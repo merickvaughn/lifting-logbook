@@ -99,12 +99,19 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
     expect(plan.statusCode).toBe(200);
     expect((plan.json() as Array<{ loadPct?: number }>)[0]?.loadPct).toBe(0.7);
 
-    const cleared = await server().inject({
-      method: 'PUT',
-      url: `/programs/custom/${id}`,
-      headers: { ...auth, 'content-type': 'application/json' },
-      payload: JSON.stringify({ specs: [{ ...SPEC_ROW, loadPct: null }] }),
-    });
+    const put = (row: Record<string, unknown>) =>
+      server().inject({
+        method: 'PUT',
+        url: `/programs/custom/${id}`,
+        headers: { ...auth, 'content-type': 'application/json' },
+        payload: JSON.stringify({ specs: [{ ...SPEC_ROW, ...row }] }),
+      });
+    // A save that leaves it out, as a client predating the field would, keeps it.
+    const kept = await put({});
+    expect(kept.statusCode).toBe(200);
+    expect((kept.json() as { specs: Array<{ loadPct?: number }> }).specs[0]?.loadPct).toBe(0.7);
+
+    const cleared = await put({ loadPct: null });
     expect(cleared.statusCode).toBe(200);
     expect((cleared.json() as { specs: Array<Record<string, unknown>> }).specs[0]).not.toHaveProperty('loadPct');
     expect((await owner.customProgramSpec.findFirst({ where: { programId: id } }))?.loadPct).toBeNull();

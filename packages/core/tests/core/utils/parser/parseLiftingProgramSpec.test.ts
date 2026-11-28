@@ -113,8 +113,8 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Load % column",
     expect(parsed).not.toHaveProperty("loadPct");
   });
 
-  it("rejects zero, more than the whole max, and text, naming the row and field", () => {
-    const rows = parseLiftingProgramSpec(withLoad("0", "85", "heavy", "1"));
+  it("rejects below 1%, more than the whole max, and text, naming the row and field", () => {
+    const rows = parseLiftingProgramSpec(withLoad("0.005", "85", "heavy", "1"));
     const { errors, valid } = validateProgramSpecImport(rows);
     expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
       [1, "loadPct", "LOAD_PCT_INVALID"],

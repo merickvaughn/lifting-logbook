@@ -690,6 +690,13 @@ export const DEFAULT_WEIGHT_UNIT: WeightUnit = 'lbs';
 // Custom Programs
 // ---------------------------------------------------------------------------
 
+/**
+ * The bounds of a program row's load percentage (#1526), as fractions: 1% to the whole max. The
+ * API, the program-spec import and the editor all check against these.
+ */
+export const LOAD_PCT_MIN = 0.01;
+export const LOAD_PCT_MAX = 1;
+
 export interface CustomProgramSpecRow {
   week: number;
   offset: number;
@@ -715,8 +722,9 @@ export interface CustomProgramSpecRow {
    */
   repsLow?: number | null;
   /**
-   * The share of the lift's max the row plans from, as a fraction above 0 and at most 1 (#1526).
-   * A response leaves it out when unset. A request stores what it sends: null or left out is unset.
+   * The share of the lift's max the row plans from, as a fraction from `LOAD_PCT_MIN` to `LOAD_PCT_MAX` (#1526).
+   * A response leaves it out when unset. In a request, null sets it unset; an update that leaves it
+   * out keeps the stored value, as `progression` does.
    */
   loadPct?: number | null;
 }

@@ -1,4 +1,4 @@
-import { ImportError, IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types';
+import { ImportError, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
 import { LiftingProgramSpec } from '../../models';
 import { integerColumnError } from './validateLiftImport';
 
@@ -60,8 +60,8 @@ export function validateProgramSpecImport(
       });
     else if (!isNum(r.wtDecrementPct))
       rowErrors.push({ row, field: 'wtDecrementPct', code: 'WT_DECREMENT_PCT_INVALID', message: 'WT Decrement % is not a number' });
-    if (r.loadPct != null && !(isNum(r.loadPct) && r.loadPct > 0 && r.loadPct <= 1))
-      rowErrors.push({ row, field: 'loadPct', code: 'LOAD_PCT_INVALID', message: 'Load % must be above 0 and at most 1 (or 100%), or blank' });
+    if (r.loadPct != null && !(isNum(r.loadPct) && r.loadPct >= LOAD_PCT_MIN && r.loadPct <= LOAD_PCT_MAX))
+      rowErrors.push({ row, field: 'loadPct', code: 'LOAD_PCT_INVALID', message: 'Load % must be from 0.01 to 1 (1% to 100%), or blank' });
     if (r.weekType !== undefined && !['training', 'test', 'deload'].includes(r.weekType))
       rowErrors.push({ row, field: 'weekType', code: 'WEEK_TYPE_INVALID', message: 'Week Type must be training, test, or deload' });
 

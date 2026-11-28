@@ -17,7 +17,7 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { LiftProgressionType, WEEK_TYPES, WeekType } from '@lifting-logbook/types';
+import { LOAD_PCT_MAX, LOAD_PCT_MIN, LiftProgressionType, WEEK_TYPES, WeekType } from '@lifting-logbook/types';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 
 // Cross-field guard: the work percentage for set i is (1 - i * wtDecrementPct), so the
@@ -65,9 +65,9 @@ export class CustomProgramSpecRowDto {
   // whose top is `reps`, so `reps` bounds it.
   @IsOptional() @IsLiftProgression() progression?: LiftProgressionType | null;
   @IsOptional() @IsProgressionReps('reps') repsLow?: number | null;
-  // The share of the lift's max the row plans from (#1526), a fraction above 0 and at most 1.
-  // Null or left out plans from the whole max.
-  @IsOptional() @IsNumber() @IsPositive() @Max(1) loadPct?: number | null;
+  // The share of the lift's max the row plans from (#1526), a fraction from 1% to the whole max.
+  // Null plans from the whole max; on an update, leaving it out keeps the stored value.
+  @IsOptional() @IsNumber() @Min(LOAD_PCT_MIN) @Max(LOAD_PCT_MAX) loadPct?: number | null;
 }
 
 export class CreateCustomProgramDto {

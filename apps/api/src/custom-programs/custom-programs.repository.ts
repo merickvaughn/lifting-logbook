@@ -9,6 +9,7 @@ import { knownProgramFromSpec, type KnownProgram } from '@lifting-logbook/core';
 import { PrismaExecutor, runInteractive } from '../adapters/prisma/prisma-tx.util';
 
 type ProgressionColumns = { progression: string | null; repsLow: number | null };
+type StoredColumns = ProgressionColumns & { loadPct: number | null };
 
 /** The natural key of a spec row, `@@unique([programId, week, offset, lift, order])`. */
 const specKey = (s: { week: number; offset: number; lift: string; order: number }): string =>
@@ -28,6 +29,15 @@ function progressionColumns(s: CustomProgramSpecRow, stored?: ProgressionColumns
     repsLow:
       s.repsLow !== undefined ? s.repsLow : keptRepsLow !== null && keptRepsLow <= s.reps ? keptRepsLow : null,
   };
+}
+
+/**
+ * The load percentage as written (#1526): like the progression columns, a row that leaves it out
+ * keeps the stored row's value and null clears it, so a client that predates the field can't
+ * reset every row to the whole max. With no stored row, left out is null.
+ */
+function loadPctColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number | null {
+  return s.loadPct === undefined ? stored?.loadPct ?? null : s.loadPct;
 }
 
 function toSpecRow(s: {
@@ -151,7 +161,7 @@ export class CustomProgramsRepository {
             wtDecrementPct: s.wtDecrementPct,
             activation: s.activation,
             weekType: s.weekType ?? null,
-            loadPct: s.loadPct ?? null,
+            loadPct: loadPctColumn(s),
             ...progressionColumns(s),
           })),
         },
@@ -172,7 +182,7 @@ export class CustomProgramsRepository {
     id: string,
     data: { name?: string; description?: string; specs?: CustomProgramSpecRow[] },
   ): Promise<CustomProgramResponse> {
-    const specPayload = (stored: Map<string, ProgressionColumns>) => data.specs !== undefined
+    const specPayload = (stored: Map<string, StoredColumns>) => data.specs !== undefined
       ? {
           deleteMany: {},
           create: data.specs.map((s) => ({
@@ -188,7 +198,7 @@ export class CustomProgramsRepository {
             wtDecrementPct: s.wtDecrementPct,
             activation: s.activation,
             weekType: s.weekType ?? null,
-            loadPct: s.loadPct ?? null,
+            loadPct: loadPctColumn(s, stored.get(specKey(s))),
             ...progressionColumns(s, stored.get(specKey(s))),
           })),
         }
@@ -203,9 +213,11 @@ export class CustomProgramsRepository {
         ? []
         : await tx.customProgramSpec.findMany({
             where: { programId: id },
-            select: { week: true, offset: true, lift: true, order: true, progression: true, repsLow: true },
+            select: { week: true, offset: true, lift: true, order: true, progression: true, repsLow: true, loadPct: true },
           });
-      const stored = new Map(storedSpecs.map((s) => [specKey(s), { progression: s.progression, repsLow: s.repsLow }]));
+      const stored = new Map(
+        storedSpecs.map((s) => [specKey(s), { progression: s.progression, repsLow: s.repsLow, loadPct: s.loadPct }]),
+      );
       const specs = specPayload(stored);
       return tx.customProgram.update({
         where: { id },

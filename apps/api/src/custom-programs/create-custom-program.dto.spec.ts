@@ -131,8 +131,9 @@ describe('CreateCustomProgramDto validation', () => {
   });
 
   it.each([
-    [0, 'isPositive'],
-    [-0.5, 'isPositive'],
+    [0, 'min'],
+    [0.005, 'min'],
+    [-0.5, 'min'],
     [85, 'max'],
     ['0.85', 'isNumber'],
   ])('rejects the load percentage %p', async (loadPct, constraint) => {

@@ -322,6 +322,36 @@ describe("updateMaxes — progression type per lift (#1211)", () => {
     });
   });
 
+  // #1526: a row at a load percentage plans its sets at that share of the max, so a set's weight
+  // is read back to the max it stands for (floored to the increment) before it progresses.
+  describe("a row with a load percentage", () => {
+    it("reads set 1 at 85% as the max it stands for, so the max moves up rather than being flagged", () => {
+      // 87.5 ÷ 0.85 = 102.94, floored to 102.5; plus the 2.5 increment is 105.
+      const spec = [row("Overhead Press", { progression: "amrap_gated", reps: 12, loadPct: 0.85 })];
+      const records = session("Overhead Press", 1, "2026-01-05", 87.5, [12, 12, 12]);
+      const result = updateMaxes(spec, [max("Overhead Press", 103.75)], records, BASE);
+      expect(result.maxes).toEqual([max("Overhead Press", 105, "2026-01-05")]);
+      expect(result.flagged).toEqual([]);
+    });
+
+    it("reads a test week's best attempt the same way", () => {
+      const spec = [row("Overhead Press", { weekType: "test", sets: 1, reps: 1, loadPct: 0.5 })];
+      const records = session("Overhead Press", 1, "2026-01-05", 55, [1]);
+      const result = updateMaxes(spec, [max("Overhead Press", 100)], records, BASE);
+      expect(result.maxes).toEqual([max("Overhead Press", 110, "2026-01-05")]);
+    });
+
+    it("starts an own max at the max a set at 70% stands for, not at the set's weight", () => {
+      const spec = [row("Cable Curl", { progression: "linear", reps: 10, loadPct: 0.7 })];
+      const options = { ...BASE, modificationModes: new Map([["wide-grip", "own" as const]]), modificationMaxes: [] };
+      const own = session("Cable Curl", 1, "2026-01-05", 21, [10, 10, 10]).map((r) => ({ ...r, modifications: ["wide-grip"] }));
+      // 21 ÷ 0.7 = 30; plus the increment is 32.5.
+      expect(updateMaxes(spec, [max("Cable Curl", 40)], own, options).modificationMaxes).toEqual([
+        { modificationId: "wide-grip", weight: 32.5, dateUpdated: new Date("2026-01-05") },
+      ]);
+    });
+  });
+
   it("moves an own max by its lift's progression", () => {
     // Linear holds an own max when one of the session's sets misses (#1153 keeps the routing).
     const spec = [row("Cable Curl", { progression: "linear", reps: 10 })];
