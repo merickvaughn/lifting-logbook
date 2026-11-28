@@ -1,4 +1,5 @@
 import type { LiftModificationMaxMode, ProgressionType, WeekType } from "@lifting-logbook/types";
+import { floorToIncrement } from "@src/core/constants";
 import { LiftingProgramSpec, LiftOverride, LiftRecord, ModificationMax, TrainingMax } from "@src/core/models";
 import { lookupLift, NamedLift } from "../../catalog/builtInLift";
 import { currentMaxLookup, liftIdFor, lookupByLift } from "../../catalog/liftIdentity";
@@ -164,6 +165,8 @@ interface Rule {
   /** The rep target: the row's `reps`, else the resolved `repsHigh`. */
   target: number | null;
   increment: number;
+  /** The row's load percentage (#1526): the share of the max its sets were planned at. 1 for none. */
+  loadShare: number;
 }
 
 /** The types a session's sets move, by reading a rep target. */
@@ -277,6 +280,7 @@ export function updateMaxes(
       sets: spec?.sets,
       target,
       increment: resolved.increment,
+      loadShare: spec?.loadPct ?? 1,
     };
   };
   // Resolved once per spec row and lift name, not once per record (as #983 did for the lookups).
@@ -448,12 +452,22 @@ function proposedMax(
 
   if (rule.weekType === 'deload') return undefined;
 
+  // A row with a load percentage planned its sets at that share of the max (#1526), so a set's
+  // weight stands for the max divided by it. That is an estimate, so it floors to the increment
+  // (docs/standards/training-max-precision.md); without a load percentage it is the weight itself.
+  // Rounded to 6 places first, so float error (21 / 0.7 = 30.000000000000004, or just under) can't
+  // floor a whole increment away.
+  const asMax = (weight: number) =>
+    rule.loadShare === 1
+      ? weight
+      : floorToIncrement(Math.round((weight / rule.loadShare) * 1e6) / 1e6, rule.increment);
+
   if (rule.weekType === 'test') {
     // Only process when we see the final set, then walk backwards to find the best
     // unaffected set (in case the final set was flagged as abnormal).
     if (record.setNum !== rule.sets) return undefined;
     const candidate = sessionSets().find((r) => r.reps > 0 && !isAbnormal(r.notes));
-    return candidate && newer(candidate.date) ? { weight: candidate.weight, date: candidate.date } : undefined;
+    return candidate && newer(candidate.date) ? { weight: asMax(candidate.weight), date: candidate.date } : undefined;
   }
 
   // training week: set 1 decides, for the types a set moves (not manual, percent_wave or rpe)
@@ -467,7 +481,7 @@ function proposedMax(
     const sets = sessionSets();
     if (sets.length < (rule.sets ?? 1) || sets.some((s) => s.reps < target)) return undefined;
   }
-  const updatedWeight = record.weight + rule.increment;
+  const updatedWeight = asMax(record.weight) + rule.increment;
   if (typeof updatedWeight !== "number" || isNaN(updatedWeight)) {
     throw new Error(`Updated weight for ${record.lift} is not a valid number: ${updatedWeight}`);
   }
