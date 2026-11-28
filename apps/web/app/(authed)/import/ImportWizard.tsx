@@ -217,6 +217,12 @@ const KIND_FIELDS: Record<ImportKind, FieldOption[]> = {
     { key: 'weekType', label: 'Week Type' },
     { key: 'loadPct', label: 'Load %' },
   ],
+  complexes: [
+    { key: 'complex', label: 'Complex' },
+    { key: 'component', label: 'Component' },
+    { key: 'lift', label: 'Lift' },
+    { key: 'reps', label: 'Reps' },
+  ],
 };
 
 function getAllFieldsForKind(kind: ImportKind): FieldOption[] {
@@ -1492,7 +1498,11 @@ export function ImportWizard({
         if (lift && d.rowIndex !== undefined && !excludedKeys.has(d.key)) liftOverridesRecord[d.rowIndex] = lift;
       }
     }
-    const excludeKeys = deltas.filter((d) => excludedKeys.has(d.key)).map(excludeKeyFor);
+    // A complex's delta covers all its rows, so it has no rowIndex, and its key is the complex's
+    // name as is: stripping a "#2" from it would miss a complex named "Complex #2" (#1514).
+    const excludeKeys = deltas
+      .filter((d) => excludedKeys.has(d.key))
+      .map((d) => (destination === 'complexes' ? d.key : excludeKeyFor(d)));
     return {
       file: sourceFile,
       opts: {
@@ -2631,7 +2641,11 @@ export function ImportWizard({
                                       ? // An incomplete row has no value to show, so its reason
                                         // goes here instead of an empty cell (#1402).
                                         (d.after ?? d.message)
-                                      : 'unchanged'}
+                                      : // A skipped complex says why (#1514).
+                                        (d.message ?? 'unchanged')}
+                                  {d.message && d.after && d.kind !== 'skip' && !d.status && (
+                                    <span className={styles.deltaMessage}>{d.message}</span>
+                                  )}
                                 </td>
                                 <td>
                                   {!excluded ? (

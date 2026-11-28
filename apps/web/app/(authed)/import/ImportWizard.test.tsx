@@ -2074,6 +2074,70 @@ describe('ImportWizard', () => {
       ).toBeInTheDocument();
     });
 
+    // #1514: a skipped complex says why in place of "unchanged", and a row that has a value and a
+    // note, such as a program row naming a complex the account lacks, shows both.
+    it("shows a skipped row's reason, and a note under a row's value", async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(
+        withDeltas([
+          { key: 'bear', label: 'Bear', kind: 'skip', before: 'Squat × 1', after: 'Squat × 2', message: 'You already have a complex named "Bear"' },
+          { key: 'flow', label: 'Flow', kind: 'skip', before: 'Squat × 1', after: 'Squat × 1' },
+          { key: 'row', label: 'Week 1 · complex:Gone (#2)', kind: 'create', after: '3×1', message: 'This account has no complex named "Gone"' },
+        ]),
+      );
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+
+      expect(screen.getByText('You already have a complex named "Bear"')).toBeInTheDocument();
+      expect(screen.getByText('unchanged')).toBeInTheDocument();
+      expect(screen.getByText('This account has no complex named "Gone"').parentElement).toHaveTextContent('3×1');
+    });
+
+    it('excludes a complex by its whole name, even one ending in "#2"', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue({
+        classification: { type: 'complexes', confidence: 0.92, bucket: 'high', reasons: [], alternatives: [] },
+        destination: 'complexes',
+        columnMappings: ['Complex', 'Component', 'Lift', 'Reps'].map((h) => ({
+          sourceHeader: h,
+          destinationField: h.toLowerCase(),
+          confidence: 1,
+          required: true,
+        })),
+        preview: {
+          creates: 2,
+          updates: 0,
+          skips: 0,
+          unresolved: 0,
+          deltas: [
+            { key: 'complex #2', label: 'Complex #2', kind: 'create', after: 'Squat × 1, Deadlift × 1' },
+            { key: 'bear', label: 'Bear', kind: 'create', after: 'Squat × 2, Deadlift × 2' },
+          ],
+        },
+        errors: [],
+      });
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'complexes', created: 1, updated: 0, skipped: 1, batchId: 'batch-complexes' },
+      });
+      const file = new File(['Complex,Component,Lift,Reps\nComplex #2,1,Squat,1\n'], 'complexes.csv', { type: 'text/csv' });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await user.upload(screen.getByLabelText('CSV file'), file);
+      await user.click(screen.getByRole('button', { name: 'Analyze' }));
+      await waitFor(() => expect(screen.getAllByText('Complexes').length).toBeGreaterThan(0));
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await user.click(screen.getByRole('button', { name: 'Exclude Complex #2' }));
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      const [, , , opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
+      expect(opts.excludeKeys).toEqual(['complex #2']);
+    });
+
     it("shows a remapped row's lift name, not its id, and counts it as a create", async () => {
       const user = userEvent.setup();
       mockDryRun.mockResolvedValue({
