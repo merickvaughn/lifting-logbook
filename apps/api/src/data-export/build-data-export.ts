@@ -8,6 +8,7 @@ import {
   serializeStrengthGoals,
   serializeTrainingMaxes,
 } from '@lifting-logbook/core';
+import type { ComplexComponent } from '@lifting-logbook/types';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import { exportParts } from './lift-record-export';
 
@@ -110,21 +111,15 @@ export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, 
   return files;
 }
 
-/**
- * The stored complexes, read from their rows. `components` is a JSON column, so a component is
- * kept only when it has the shape the API writes.
- */
+/** The stored complexes, read from their rows as `PrismaBarbellComplexRepository` reads them. */
 function storedComplexes(
   stored: UserDataRows['barbellComplexes'],
-): { id: string; name: string; components: { lift: string; reps: number }[] }[] {
+): { id: string; name: string; components: readonly ComplexComponent[] }[] {
   return stored.map((row) => ({
     id: String(row['id']),
     name: String(row['name']),
-    components: (Array.isArray(row['components']) ? row['components'] : []).flatMap((c: unknown) =>
-      typeof c === 'object' && c !== null && 'lift' in c && 'reps' in c && typeof c.lift === 'string' && typeof c.reps === 'number'
-        ? [{ lift: c.lift, reps: c.reps }]
-        : [],
-    ),
+    // Written only through the repository's `toJson`, under the DTO's checks.
+    components: row['components'] as ComplexComponent[],
   }));
 }
 

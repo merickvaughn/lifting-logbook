@@ -232,9 +232,11 @@ neither is part of the natural key or id.
   to a catalog lift or the importing account's custom lift of that name, as the editor resolves
   it. A complex whose name is a lift's or one of the account's complexes' (ignoring case), or
   that names a lift the account lacks, is a skip in the preview, saying why, so the rest still
-  import; one the account already has with the same lifts is skipped silently. A complex is
-  account-wide, so the program the import is made in only files its batch, whose undo deletes the
-  complexes it created. A separate file, not program-spec rows carrying definitions, because a
+  import; one the account already has with the same lifts is skipped silently. Rows group by the
+  name as written, since an account can hold `Bear` and `bear`; the account's complex of the same
+  spelling is matched first, and a second complex in the file differing only in case is skipped. A
+  complex is account-wide, so the program the import is made in only files its batch, whose undo
+  deletes the complexes it created and keeps one changed since. A separate file, not program-spec rows carrying definitions, because a
   complex no program plans still has to come back. Clear data keeps complexes, so a snapshot
   doesn't hold them. The missing-max list (`GET .../training-maxes/missing`) names lifts with logged sets and
   no max, so it leaves out a component that has none; the workout page asks for it instead
@@ -243,7 +245,7 @@ neither is part of the natural key or id.
   `complexIdOf` in `packages/core`). The rest of the row (sets, reps, percentages, increment) means
   what it does for a lift. An export's `program-spec.csv` writes the row as `complex:<name>`, since
   the id means nothing on another account, and a program-spec import stores `complex:<x>` as the
-  account's complex whose id is `x`, or else whose name is `x` ignoring case. A row naming neither
+  account's complex whose id is `x`, or else whose name is `x`, then `x` ignoring case. A row naming neither
   is stored as written, plans nothing, and says so in the preview, so `complexes.csv` imports
   first (#1514).
 - **Weakest-link rule.** The row's percentages are of the lowest training max among the complex's

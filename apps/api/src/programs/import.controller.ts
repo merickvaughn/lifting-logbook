@@ -93,6 +93,7 @@ import { IMPORT_REPLACE_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util'
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, parseUploadedCsv, readImportForm } from './import-file.util';
 import { CustomProgramsRepository } from '../custom-programs/custom-programs.repository';
+import { complexUnchangedSinceImport } from './complex-import';
 import { IMPORT_HANDLERS, liftsOf } from './import-handlers';
 import {
   assignImportDate,
@@ -782,13 +783,17 @@ export class ImportController {
           }
         } else if (batch.destination === 'complexes') {
           // A complexes import only creates, keyed by the new complex's id (#1514). One deleted
-          // since is gone already.
-          if (allComplexes.some((c) => c.id === key)) {
-            await repos.barbellComplex.delete(key);
-            restored++;
-          } else {
+          // since is gone already, and one the lifter has changed is kept.
+          const current = allComplexes.find((c) => c.id === key);
+          if (!current) {
             skipped++;
             flagged.push({ key, reason: 'complex no longer exists' });
+          } else if (!complexUnchangedSinceImport(current, entry.wrote)) {
+            skipped++;
+            flagged.push({ key, reason: 'complex modified after import' });
+          } else {
+            await repos.barbellComplex.delete(key);
+            restored++;
           }
         }
       }
@@ -1059,7 +1064,8 @@ export class ImportController {
     }
     let valid: unknown[] = rawValid;
 
-    // Filter excluded keys. Only a tab opened before #1123 still sends these.
+    // Filter excluded keys. A complexes delta has no `rowIndex`, so the wizard always excludes
+    // a complex by this key (#1514). For the other kinds, only a tab opened before #1123 sends one.
     if (excludeKeys.size > 0) {
       if (destination === 'lift-records') {
         valid = (valid as LiftRecord[]).filter((r) => !excludeKeys.has(liftRecordNaturalKey(r)));

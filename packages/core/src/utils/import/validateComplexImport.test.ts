@@ -31,11 +31,14 @@ describe('complexes.csv (#1514)', () => {
     expect(classifyImport(table(sets)).type).toBe('lift-records');
   });
 
-  it('orders components by Component, whatever the row order, and groups names ignoring case', () => {
-    const rows = parseComplexes(table('Complex,Component,Lift,Reps\nbear,2,Squat,2\nBear,1,Deadlift,1\n'));
+  it('orders components by Component, whatever the row order, and keeps names differing in case apart', () => {
+    const rows = parseComplexes(
+      table('Complex,Component,Lift,Reps\nBear,2,Squat,2\nBear,1,Deadlift,1\nbear,1,Squat,3\nbear,2,Deadlift,3\n'),
+    );
 
     expect(groupComplexImportRows(validateComplexImport(rows).valid)).toEqual([
-      { name: 'bear', components: [{ lift: 'Deadlift', reps: 1 }, { lift: 'Squat', reps: 2 }] },
+      { name: 'Bear', components: [{ lift: 'Deadlift', reps: 1 }, { lift: 'Squat', reps: 2 }] },
+      { name: 'bear', components: [{ lift: 'Squat', reps: 3 }, { lift: 'Deadlift', reps: 3 }] },
     ]);
   });
 

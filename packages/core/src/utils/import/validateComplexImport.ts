@@ -8,11 +8,12 @@ export interface ImportedComplex {
 }
 
 /**
- * A complex's identity in an import: its name, ignoring case, as the API's name check does
- * (#1506). It is the preview delta's `key`, and so what `excludeKeys` names.
+ * A complex's identity in an import: its name as written, trimmed. Case counts, because an account
+ * can hold complexes named `Bear` and `bear`, and an export writes each one's rows in its own
+ * spelling. It is the preview delta's `key`, and so what `excludeKeys` names.
  */
 export function complexImportKey(name: string): string {
-  return name.trim().toLowerCase();
+  return name.trim();
 }
 
 /**

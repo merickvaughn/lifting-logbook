@@ -29,6 +29,15 @@ function describe(components: readonly ComplexComponent[], customLifts: readonly
 const sameComponents = (a: readonly ComplexComponent[], b: readonly ComplexComponent[]): boolean =>
   a.length === b.length && a.every((c, i) => c.lift === b[i]?.lift && c.reps === b[i]?.reps);
 
+/**
+ * Whether a complex is as an import created it: same name and components as its pre-image's
+ * `wrote`. Undo leaves one the lifter has changed since.
+ */
+export function complexUnchangedSinceImport(current: BarbellComplex, wrote: Record<string, unknown>): boolean {
+  const components = Array.isArray(wrote['components']) ? (wrote['components'] as ComplexComponent[]) : [];
+  return current.name === wrote['name'] && sameComponents(current.components, components);
+}
+
 /** The components as stored on this account, and the lifts the account doesn't have. */
 function resolveComponents(
   components: readonly ComplexComponent[],
@@ -48,18 +57,23 @@ function resolveComponents(
  * Each complex of the file against the account (#1514). A component's lift resolves to a catalog
  * lift or one of the account's custom lifts by name, as the complex editor resolves it. A complex
  * is skipped, saying why, when its name is a lift's or one of the account's complexes' (ignoring
- * case, #1506), or when a lift it names isn't on the account, so one complex can't fail the import.
- * A name taken by an identical complex is skipped silently: that file was imported already.
+ * case, #1506), or the file's own earlier complex's, or when a lift it names isn't on the account,
+ * so one complex can't fail the import. The account's complex of the same spelling is matched
+ * first, so a re-import of an account holding `Bear` and `bear` finds each. A name taken by an
+ * identical complex is skipped silently: that file was imported already.
  */
 async function planComplexes(rows: readonly ComplexImportRow[], repos: RepositoryBundle): Promise<PlannedComplex[]> {
   const [customLifts, stored] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
-  const byName = new Map<string, BarbellComplex>(stored.map((c) => [complexImportKey(c.name), c]));
+  const byName = new Map<string, BarbellComplex>(stored.map((c) => [c.name, c]));
+  const byLowerName = new Map<string, BarbellComplex>(stored.map((c) => [c.name.toLowerCase(), c]));
+  const created = new Map<string, string>();
   return groupComplexImportRows(rows).map(({ name, components }): PlannedComplex => {
     const key = complexImportKey(name);
     const { stored: resolved, unknown } = resolveComponents(components, customLifts);
     const after = describe(components, customLifts);
     const base = { key, label: name, after };
-    const existing = byName.get(key);
+    const existing = byName.get(name) ?? byLowerName.get(name.toLowerCase());
+    const earlier = created.get(name.toLowerCase());
     if (existing) {
       const before = describe(existing.components, customLifts);
       const identical = unknown.length === 0 && sameComponents(existing.components, resolved);
@@ -68,6 +82,9 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
           ? { ...base, kind: 'skip', before }
           : { ...base, kind: 'skip', before, message: `You already have a complex named "${existing.name}", which is kept as it is` },
       };
+    }
+    if (earlier !== undefined) {
+      return { delta: { ...base, kind: 'skip', message: `This file also has a complex named "${earlier}", which is imported instead` } };
     }
     if (isLiftName(name, customLifts)) {
       return { delta: { ...base, kind: 'skip', message: `"${name}" is a lift's name on this account` } };
@@ -81,6 +98,7 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
         },
       };
     }
+    created.set(name.toLowerCase(), name);
     return { delta: { ...base, kind: 'create' }, create: { name, components: resolved } };
   });
 }
@@ -104,7 +122,7 @@ export const complexesHandler: ImportHandler<ComplexImportRow> = {
     for (const { create } of planned) {
       if (!create) continue;
       const complex = await repos.barbellComplex.create(create);
-      preImage[complex.id] = { kind: 'created', wrote: { name: complex.name } };
+      preImage[complex.id] = { kind: 'created', wrote: { name: complex.name, components: complex.components } };
     }
     const created = Object.keys(preImage).length;
     return { created, updated: 0, skipped: planned.length - created, preImage };

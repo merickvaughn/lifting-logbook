@@ -34,7 +34,6 @@ import {
   withOccurrence,
   ComplexImportRow,
   complexIdOf,
-  complexImportKey,
   complexLift,
 } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports/factory';
@@ -280,12 +279,14 @@ async function withAccountComplexes(
   const unknown = new Set<string>();
   if (!rows.some((r) => complexIdOf(r.lift) !== undefined)) return { rows, names, unknown };
   const complexes = await repos.barbellComplex.list();
-  const byName = new Map(complexes.map((c) => [complexImportKey(c.name), c]));
+  // The same spelling first, since an account can hold `Bear` and `bear`.
+  const byName = new Map(complexes.map((c) => [c.name, c]));
+  const byLowerName = new Map(complexes.map((c) => [c.name.toLowerCase(), c]));
   for (const c of complexes) names.set(c.id, c.name);
   const resolved = rows.map((r) => {
     const named = complexIdOf(r.lift);
     if (named === undefined || names.has(named)) return r;
-    const complex = byName.get(complexImportKey(named));
+    const complex = byName.get(named.trim()) ?? byLowerName.get(named.trim().toLowerCase());
     if (!complex) {
       unknown.add(named);
       return r;
@@ -301,15 +302,15 @@ const programSpecHandler: ImportHandler<LiftingProgramSpec> = {
   async preview(valid, program, repos) {
     const existing = await repos.liftingProgramSpec.getProgramSpec(program);
     const { rows, names, unknown } = await withAccountComplexes(valid, repos);
-    const preview = buildProgramSpecPreview(rows, existing);
     // A complex row reads by the complex's name, not its id, and one the account lacks says so.
+    const preview = buildProgramSpecPreview(rows, existing, (lift) => {
+      const id = complexIdOf(lift);
+      return (id === undefined ? undefined : names.get(id)) ?? lift;
+    });
     for (const delta of preview.deltas) {
       const row = delta.rowIndex === undefined ? undefined : rows[delta.rowIndex - 1];
       const named = row && complexIdOf(row.lift);
-      if (!row || named === undefined) continue;
-      const name = names.get(named);
-      if (name !== undefined) delta.label = `Week ${row.week} · ${name} (#${row.order})`;
-      else if (unknown.has(named)) {
+      if (named !== undefined && unknown.has(named)) {
         delta.message = `This account has no complex named "${named}". Import complexes.csv first, or this row plans nothing`;
       }
     }

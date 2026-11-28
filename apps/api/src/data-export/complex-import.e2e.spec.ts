@@ -141,6 +141,26 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect((await complexes()).map((c) => c.name).sort()).toEqual(['Bear', 'Pull flow']);
   });
 
+  it('keeps a complex the lifter changed after the import when the import is undone', async () => {
+    const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
+    const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
+    const patch = await inject({
+      method: 'PATCH',
+      url: `/lifts/complexes/${zercher?.id}`,
+      headers: { ...auth, 'content-type': 'application/json' },
+      payload: JSON.stringify({ name: 'Zercher Trio' }),
+    });
+    expect(patch.statusCode).toBe(200);
+
+    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
+    expect(undo.json<ImportUndoResponse>()).toMatchObject({
+      restored: 0,
+      skipped: 1,
+      flagged: [{ key: zercher?.id, reason: 'complex modified after import' }],
+    });
+    expect((await complexes()).map((c) => c.name)).toContain('Zercher Trio');
+  });
+
   // The commit, which needs a custom program and so Postgres, is in data-export.db.e2e.spec.ts.
   it("previews a program-spec row naming a complex by the account's complex, or says it has none", async () => {
     const spec = [
@@ -160,5 +180,61 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect(found).toMatchObject({ key: `1:0:complex:${pullFlow?.id}:1`, label: 'Week 1 · Pull flow (#1)' });
     expect(found?.message).toBeUndefined();
     expect(missing).toMatchObject({ message: expect.stringContaining('no complex named "Nothing Here"') });
+  });
+
+  // The API keeps complex names apart by case, so an account can hold `Duo` and `duo` (#1514).
+  it('keeps complexes whose names differ only in case apart, in both files', async () => {
+    for (const name of ['Duo', 'duo']) {
+      const body = { name, components: [{ lift: 'Deadlift', reps: 2 }, { lift: 'Squat', reps: 2 }] };
+      expect((await json('POST', '/lifts/complexes', body)).statusCode).toBe(201);
+    }
+    const spec = [
+      'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Week Type',
+      '1,0,complex:duo,5,1,3,1,FALSE,,0,,training',
+      '1,0,complex:Duo,5,2,3,1,FALSE,,0,,training',
+      '',
+    ].join('\n');
+    const specDeltas = (await upload('preview', spec, 'program-spec')).json<ImportPreviewResponse>().preview?.deltas;
+    expect(specDeltas?.map((d) => d.label)).toEqual(['Week 1 · duo (#1)', 'Week 1 · Duo (#2)']);
+
+    // A file naming both: each is the account's own, so both skip silently, and two new complexes
+    // differing only in case import the first and say why the second is skipped.
+    const file = [
+      'Complex,Component,Lift,Reps',
+      'Duo,1,Deadlift,2', 'Duo,2,Squat,2', 'duo,1,Deadlift,2', 'duo,2,Squat,2',
+      'Trio #2,1,Deadlift,3', 'Trio #2,2,Squat,3', 'trio #2,1,Deadlift,4', 'trio #2,2,Squat,4',
+      '',
+    ].join('\n');
+    const deltas = (await upload('preview', file, 'complexes')).json<ImportPreviewResponse>().preview?.deltas ?? [];
+    expect(deltas.map((d) => [d.key, d.kind, d.message])).toEqual([
+      ['Duo', 'skip', undefined],
+      ['duo', 'skip', undefined],
+      ['Trio #2', 'create', undefined],
+      ['trio #2', 'skip', 'This file also has a complex named "Trio #2", which is imported instead'],
+    ]);
+
+    // Excluding the first by its whole name, "#2" and all, imports the second in its place.
+    const commit = await inject({
+      method: 'POST',
+      url: `/programs/${PROGRAM}/import?mode=commit&destination=complexes`,
+      headers: { ...auth, 'content-type': 'multipart/form-data; boundary=----X' },
+      payload: [
+        '------X',
+        'Content-Disposition: form-data; name="file"; filename="complexes.csv"',
+        'Content-Type: text/csv',
+        '',
+        file,
+        '------X',
+        'Content-Disposition: form-data; name="excludeKeys"',
+        '',
+        JSON.stringify(['Trio #2']),
+        '------X--',
+        '',
+      ].join('\r\n'),
+    });
+    expect(commit.json<ImportCommitResponse>()).toMatchObject({ created: 1 });
+    const names = (await complexes()).map((c) => c.name);
+    expect(names).toContain('trio #2');
+    expect(names).not.toContain('Trio #2');
   });
 });

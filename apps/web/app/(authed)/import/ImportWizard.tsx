@@ -1497,7 +1497,11 @@ export function ImportWizard({
         if (lift && d.rowIndex !== undefined && !excludedKeys.has(d.key)) liftOverridesRecord[d.rowIndex] = lift;
       }
     }
-    const excludeKeys = deltas.filter((d) => excludedKeys.has(d.key)).map(excludeKeyFor);
+    // A complex's delta covers all its rows, so it has no rowIndex, and its key is the complex's
+    // name as is: stripping a "#2" from it would miss a complex named "Complex #2" (#1514).
+    const excludeKeys = deltas
+      .filter((d) => excludedKeys.has(d.key))
+      .map((d) => (destination === 'complexes' ? d.key : excludeKeyFor(d)));
     return {
       file: sourceFile,
       opts: {

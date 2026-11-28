@@ -163,6 +163,26 @@ describe("classifyImport — golden outputs", () => {
     });
   });
 
+  // An export's complexes.csv (#1514), with a custom lift (Zercher Hold) written by name.
+  it("complexes.csv", () => {
+    expect(classifyImport(loadCsvFixture("complexes.csv"))).toEqual({
+      type: "complexes",
+      confidence: 1,
+      bucket: "high",
+      reasons: [
+        "Matched 4/4 expected columns (complex, component, lift, reps)",
+        "Distinctive marker: component",
+        "4 columns (≈4 expected)"
+      ],
+      alternatives: [
+        { type: "training-maxes", confidence: 0.3786, closeCall: false },
+        { type: "lift-records", confidence: 0.3341, closeCall: false },
+        { type: "strength-goals", confidence: 0.2156, closeCall: false },
+        { type: "program-spec", confidence: 0.1561, closeCall: false }
+      ]
+    });
+  });
+
   it("ambiguous", () => {
     expect(classifyImport(AMBIGUOUS)).toEqual({
       type: null,
