@@ -268,10 +268,11 @@ Consequences:
 - A pull-up training max ("Weighted Pull-ups", or "Pull-up" in a custom program) entered as the
   added weight alone now reads as total load. The logger shows "BW" until the lifter re-enters it
   as body weight plus added.
-- The workout detail page and the rest timer have no bodyweight handling (`buildLiftDetails`), so
-  once that max is total load they show pull-up sets at the total (e.g. 225 lb) while the logger
-  shows "+45". Dips and Chin-up already behave this way
-  ([#1326](https://github.com/merickvaughn/lifting-logbook/issues/1326)).
+- The workout detail page and the rest timer show a bodyweight lift as the logger does
+  ([#1326](https://github.com/merickvaughn/lifting-logbook/issues/1326)). `loadWorkoutPlan` marks
+  each bodyweight lift and reads the same-day body weight, and `formatPlannedWeight` shows each set
+  as "+added" (or "BW") from it. With no body weight for the day, both say "body weight not logged"
+  rather than a total load that reads as the added weight. The lift's "TM:" label stays the total.
 - The logger resolves bodyweight through `lookupLift`, so a custom lift's own `isBodyweightComponent`
   is read there and a same-named custom lift's flag wins over a non-reserved built-in name, such as
   "Weighted Pull-ups". When the custom-lift read fails, the logger reads built-ins only and logs why

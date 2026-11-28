@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { complexIdOf } from '@lifting-logbook/core';
+import { complexIdOf, convertWeight, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types';
 import type { BarbellComplexResponse, FocusDayPlanResponse, WeightUnit, WorkoutResponse } from '@lifting-logbook/types';
@@ -8,6 +8,7 @@ import {
   fetchBarbellComplexes,
   fetchCustomLifts,
   fetchFocusPlan,
+  fetchLatestBodyWeight,
   fetchProgramSpec,
   fetchTrainingMaxes,
   fetchWorkout,
@@ -232,7 +233,30 @@ export async function loadWorkoutPlan(
     loadProgressionPlans(workout, liftSpecsForWorkout(workout, specs), maxes, caller, boundedCustomLifts),
     loadComplexes(workout.lifts, caller),
   ]);
-  const liftDetails = buildLiftDetails(workout, specs, maxes, progressions, complexes);
+  const planned = buildLiftDetails(workout, specs, maxes, progressions, complexes);
+
+  // A bodyweight lift's max is total load, so both pages show its sets as added weight, as the
+  // logger does (#1326). A built-in is known without the custom lifts; they are awaited only when
+  // a lift isn't one, since a custom lift can carry the flag itself.
+  const needsCustom = planned.some((d) => lookupLift(d.lift, []).builtIn === undefined);
+  const [customLifts, latestBodyWeight] = await Promise.all([
+    needsCustom ? boundedCustomLifts() : Promise.resolve([]),
+    // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+    fetchLatestBodyWeight(program).catch((err: unknown) => {
+      console.error(`[${caller}] body weight fetch failed, bodyweight lifts show no added weight`, err);
+      return null;
+    }),
+  ]);
+  const bodyWeight =
+    latestBodyWeight && latestBodyWeight.date === workout.date
+      ? convertWeight(latestBodyWeight.weight, latestBodyWeight.unit, 'lbs')
+      : null;
+  const liftDetails = planned.map((d) => {
+    const { builtIn, custom } = lookupLift(d.lift, customLifts);
+    return (custom?.isBodyweightComponent ?? builtIn?.isBodyweightComponent)
+      ? { ...d, bodyweight: { bodyWeight } }
+      : d;
+  });
 
   return {
     workout,
