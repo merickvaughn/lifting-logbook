@@ -196,7 +196,9 @@ const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'double', 
  *  - 'deload': no progression — returns input maxes unchanged, for every type.
  *
  * A row with `holdsMax` (#1527) moves no max in any week: its sets neither propose a max, flag a
- * reduction, nor end a percent_wave wave. A row without it is unchanged.
+ * reduction, nor end a percent_wave wave, and it is never the row a lift's other sets fall back to
+ * or the last week of its wave. A row without it is unchanged. Where a day plans a lift twice, only
+ * its first slot's sets can move the max (#1027), so the setting matters on that first slot.
  *
  * The target is the row's `reps` inside a program, and the resolved `repsHigh` off it; the
  * increment is the row's inside a program and the lift's own, then the default's, off it
@@ -250,7 +252,12 @@ export function updateMaxes(
   // `liftIdFor`. The map holds the same objects that sit in `newMaxes`, so a mutation
   // through it lands in the returned array.
   const maxFor = currentMaxLookup(newMaxes);
-  const programSpecFor = lookupByLift(programSpec.map((ps) => [ps.lift, ps] as const));
+  // A record its own day doesn't plan falls back to the lift's first row, preferring one that moves
+  // the max (#1527): a volume slot that holds it mustn't stop the lift's other sets progressing.
+  const holds = (ps: LiftingProgramSpec) => ps.holdsMax === true;
+  const programSpecFor = lookupByLift(
+    [...programSpec.filter((ps) => !holds(ps)), ...programSpec.filter(holds)].map((ps) => [ps.lift, ps] as const),
+  );
 
   // Each workout's stored lift name → its spec row, built once per workout.
   const days = programWorkoutKeys(options.program, programSpec);
@@ -304,7 +311,9 @@ export function updateMaxes(
   // its pass.
   const specWeeks = baseSpecMesocycleWeeks(programSpec);
   const lastSpecWeek = new Map<string, number>();
+  // A row that holds the max ends no wave (#1527), so it can't be the week that ends one either.
   for (const row of programSpec) {
+    if (row.holdsMax === true) continue;
     const id = liftIdFor(row.lift);
     lastSpecWeek.set(id, Math.max(lastSpecWeek.get(id) ?? 0, row.week));
   }

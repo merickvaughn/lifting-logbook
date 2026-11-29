@@ -59,7 +59,8 @@ is optional, and a sheet without it is a one-week block repeated, so every row i
 without the column keeps the load percentage each stored row already has.
 `Holds Max?` is optional the same way: `TRUE` for a row whose logged sets don't move the
 lift's max, such as a volume slot beside the lift's main slot (#1527). A blank cell or `FALSE`
-moves it, and a sheet without the column keeps each stored row's value.
+moves it, and a sheet without the column keeps each stored row's value. Where a day plans a lift
+twice, only its first slot's sets move the max anyway (#1027), so the setting matters there.
 
 That is the whole model: **one prescription table and one log table, joined by integer
 coordinates.** Reading the rest of this document with that in mind explains most of

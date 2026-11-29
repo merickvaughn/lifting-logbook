@@ -40,9 +40,13 @@ function loadPctColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number 
   return s.loadPct === undefined ? stored?.loadPct ?? null : s.loadPct;
 }
 
-/** Whether the row holds the max (#1527), kept and cleared the way {@link loadPctColumn} is. */
-function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns): boolean | null {
-  return s.holdsMax === undefined ? stored?.holdsMax ?? null : s.holdsMax;
+/**
+ * Whether the row holds the max (#1527), kept and cleared the way {@link loadPctColumn} is. Stored
+ * as true or null, so false and null are one stored meaning, "moves the max".
+ */
+function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns): true | null {
+  const value = s.holdsMax === undefined ? stored?.holdsMax : s.holdsMax;
+  return value === true ? true : null;
 }
 
 function toSpecRow(s: {

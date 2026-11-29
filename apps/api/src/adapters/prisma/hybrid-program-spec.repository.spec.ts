@@ -196,7 +196,7 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
 
     await repo.saveProgramSpec(CUSTOM_PROGRAM_ID, [
       spec('Squat', 4), // no column → kept
-      { ...spec('Bench', 5), holdsMax: false }, // changed → written
+      { ...spec('Bench', 5), holdsMax: false }, // FALSE → cleared, stored as null
       { ...spec('Deadlift', 5), holdsMax: null }, // blank cell → cleared
     ]);
 
@@ -204,7 +204,7 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
       upsert.mock.calls.map((c) => c[0]).find((a) => a.where.programId_week_offset_lift_order.lift === lift);
     expect(args('Squat').update).not.toHaveProperty('holdsMax');
     expect(args('Squat').create).not.toHaveProperty('holdsMax');
-    expect(args('Bench').update).toMatchObject({ holdsMax: false });
+    expect(args('Bench').update).toMatchObject({ holdsMax: null });
     expect(args('Deadlift').update).toMatchObject({ holdsMax: null });
   });
 
