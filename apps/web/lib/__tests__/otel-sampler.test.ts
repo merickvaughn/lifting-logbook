@@ -13,7 +13,8 @@ const PARENT_TRACE_ID = '75bf2c8efdf627f7d590d261b0519a98';
 const PARENT_SPAN_ID = 'd590d261b0519a98';
 
 function runChild(traceSampler: unknown) {
-  const { OTEL_TRACES_SAMPLER: _unset, ...env } = process.env;
+  // OTEL_LOG_LEVEL would make @vercel/otel log to the child's stdout, which carries the result.
+  const { OTEL_TRACES_SAMPLER: _sampler, OTEL_LOG_LEVEL: _logLevel, ...env } = process.env;
   const result = spawnSync(
     process.execPath,
     [
