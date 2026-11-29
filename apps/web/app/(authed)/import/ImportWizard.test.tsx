@@ -19,6 +19,7 @@ import {
   classifyAndCount,
   fuzzyColumnMapper,
   latestTrainingMaxFirst,
+  liftIdFor,
   parseCsvText,
   parseTrainingMaxes,
   trainingMaxRowKind,
@@ -1516,6 +1517,94 @@ describe('ImportWizard', () => {
     const text = await readFileText(commitFile);
     expect(text).toContain('squat');
     expect(text).not.toContain('bench');
+  });
+
+  // #1512: a max the file spells its own way could only be kept under that spelling or removed.
+  describe('training-maxes: mapping a lift the app does not know', () => {
+    const MAPPING_PREVIEW: ImportPreviewResponse = {
+      ...TM_PREVIEW,
+      preview: {
+        creates: 2,
+        updates: 0,
+        skips: 0,
+        unresolved: 0,
+        deltas: [
+          { key: 'Incline Bench P.', label: 'Incline Bench P.', kind: 'create', after: '132.5', date: '2026-01-05' },
+          { key: 'Incline Bench Press', label: 'Incline Bench Press', kind: 'create', after: '140', date: '2026-01-05' },
+        ],
+      },
+    };
+    const MAPPING_FILE = () =>
+      new File(['Date Updated,Lift,Weight\n1/5/2026,Incline Bench P.,132.5'], 'tm.csv', { type: 'text/csv' });
+
+    it('commits the row under the catalog lift it was mapped to', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue({
+        ...MAPPING_PREVIEW,
+        preview: { ...MAPPING_PREVIEW.preview, creates: 1, deltas: MAPPING_PREVIEW.preview.deltas.slice(0, 1) },
+      });
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-map' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      await user.click(screen.getByLabelText('Lift for Incline Bench P.'));
+      await user.paste('Incline Bench Press');
+      expect(screen.queryByText('No lift matches')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+
+      const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
+      const [header, ...rows] = (await readFileText(commitFile)).split('\n');
+      expect(header).toBe('Date Updated,Lift,Weight');
+      // The name the file would have used had it spelled the lift the catalog's way, which
+      // the server's import slot map stores as incline-bench-press's lift.
+      expect(rows).toEqual(['2026-01-05,"Incline Bench Press",132.5']);
+      const sentLift = rows[0]!.split(',')[1]!.replace(/"/g, '');
+      expect(liftIdFor(sentLift)).toBe('incline-bench-press');
+    });
+
+    it('offers no mapping for a lift the app knows', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(MAPPING_PREVIEW);
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      expect(screen.getByLabelText('Lift for Incline Bench P.')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Lift for Incline Bench Press')).not.toBeInTheDocument();
+    });
+
+    it('holds Next while the mapping names no lift, and keeps the file name once it is cleared', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(MAPPING_PREVIEW);
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 2, updated: 0, skipped: 0, batchId: 'batch-map' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      await user.click(input);
+      await user.paste('Incline Bench Prss');
+      expect(screen.getByText('No lift matches')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+
+      await user.clear(input);
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+
+      const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
+      expect(await readFileText(commitFile)).toContain('"Incline Bench P.",132.5');
+    });
   });
 
   it('training-maxes: Back from PREVIEW preserves REVIEW weight edits', async () => {
