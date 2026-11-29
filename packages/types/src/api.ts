@@ -572,6 +572,11 @@ export interface LiftingProgramSpecResponse {
   progression?: LiftProgressionType;
   /** The bottom of the row's rep range; `reps` is the top. */
   repsLow?: number;
+  /**
+   * The share of the lift's max the row plans from, as a fraction (#1526). Absent means 100%.
+   * It scales the whole plan: warm-ups and work sets are the row's percentages of it.
+   */
+  loadPct?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -685,6 +690,13 @@ export const DEFAULT_WEIGHT_UNIT: WeightUnit = 'lbs';
 // Custom Programs
 // ---------------------------------------------------------------------------
 
+/**
+ * The bounds of a program row's load percentage (#1526), as fractions: 1% to the whole max. The
+ * API, the program-spec import and the editor all check against these.
+ */
+export const LOAD_PCT_MIN = 0.01;
+export const LOAD_PCT_MAX = 1;
+
 export interface CustomProgramSpecRow {
   week: number;
   offset: number;
@@ -709,6 +721,12 @@ export interface CustomProgramSpecRow {
    * except that a kept value above the row's `reps` is cleared.
    */
   repsLow?: number | null;
+  /**
+   * The share of the lift's max the row plans from, as a fraction from `LOAD_PCT_MIN` to `LOAD_PCT_MAX` (#1526).
+   * A response leaves it out when unset. In a request, null sets it unset; an update that leaves it
+   * out keeps the stored value, as `progression` does.
+   */
+  loadPct?: number | null;
 }
 
 export interface CustomProgramResponse {
@@ -780,11 +798,14 @@ export type ImportErrorCode =
   | 'SETS_INVALID'
   | 'WT_DECREMENT_PCT_INVALID'
   | 'WEEK_TYPE_INVALID'
+  | 'LOAD_PCT_INVALID'
   | 'FILE_PARSE_FAILED'
   | 'ROW_LIMIT_EXCEEDED'
   | 'OCCURRENCE_INVALID'
   | 'STATUS_INVALID'
   | 'COMPLEX_ROUND_INVALID'
+  | 'COMPLEX_NAME_INVALID'
+  | 'COMPONENT_INVALID'
   | 'UNEXPECTED_ERROR';
 
 /** A single validation error from a CSV import attempt. */
@@ -862,15 +883,17 @@ export interface ImportLiftRecordsResponse {
 // ---------------------------------------------------------------------------
 
 /**
- * The four destinations the Smart Import wizard can route a CSV to. Mirrors the
- * four CSV exports the app stores: lift history, training maxes, strength goals,
- * and a program spec.
+ * The destinations the Smart Import wizard can route a CSV to. Mirrors the CSV files Download My
+ * Data writes: lift history, training maxes, strength goals, a program spec, and the lifter's
+ * barbell complexes (#1514). Complexes belong to the lifter, not a program, so that import ignores
+ * the program it's made in.
  */
 export type ImportKind =
   | 'lift-records'
   | 'training-maxes'
   | 'strength-goals'
-  | 'program-spec';
+  | 'program-spec'
+  | 'complexes';
 
 /** Confidence bucket for a classification, derived from per-type thresholds. */
 export type ImportConfidenceBucket = 'high' | 'medium' | 'low';
@@ -927,7 +950,9 @@ export interface ImportDelta {
   /**
    * Why the row is not 'ok', from the first of its validation errors. An incomplete row has no
    * `after` to show, so without this the Review table says only "incomplete" and the lifter can't
-   * tell a bad date from a missing weight (#1402).
+   * tell a bad date from a missing weight (#1402). A skipped complex says why it is skipped, such
+   * as a name the account already uses, and a program-spec row naming a complex the account
+   * doesn't have says so (#1514).
    */
   message?: string;
   /**

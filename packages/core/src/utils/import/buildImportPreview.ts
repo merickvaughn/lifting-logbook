@@ -329,6 +329,7 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     wtDecrementPct: r.wtDecrementPct,
     activation: r.activation,
     weekType: r.weekType ?? null,
+    loadPct: r.loadPct ?? null,
   });
 }
 
@@ -339,17 +340,21 @@ export function programSpecRowKind(
 ): ImportRowKind {
   const prior = existingByKey.get(programSpecNaturalKey(r));
   if (!prior) return 'create';
-  return programSpecComparable(prior) === programSpecComparable(r) ? 'skip' : 'update';
+  // A file with no `Load %` column keeps the stored value (#1526), so it can't differ on it.
+  const incoming = r.loadPct === undefined ? { ...r, loadPct: prior.loadPct ?? null } : r;
+  return programSpecComparable(prior) === programSpecComparable(incoming) ? 'skip' : 'update';
 }
 
 /**
  * Program-spec rows upsert by natural key: create if absent, update if config differs, else skip.
  * A delta's `rowIndex` is the row's position in `incoming`, so `incoming` must be every parsed
- * row, in order, for it to name the same row at commit.
+ * row, in order, for it to name the same row at commit. `liftLabel` names a row's lift in its
+ * label, so a `complex:<id>` row can read by the complex's name.
  */
 export function buildProgramSpecPreview(
   incoming: LiftingProgramSpec[],
   existing: LiftingProgramSpec[],
+  liftLabel: (lift: string) => string = (lift) => lift,
 ): ImportPreview {
   const existingByKey = new Map(existing.map((r) => [programSpecNaturalKey(r), r]));
   const deltas: ImportDelta[] = [];
@@ -367,7 +372,7 @@ export function buildProgramSpecPreview(
     // about-to-be-created) spec row as its first occurrence.
     const prior = existingByKey.get(key);
     const displayKey = dedupeDisplayKey(key, seenCounts);
-    const label = `Week ${r.week} · ${r.lift} (#${r.order})`;
+    const label = `Week ${r.week} · ${liftLabel(r.lift)} (#${r.order})`;
     const after = specValue(r);
     deltas.push(
       prior

@@ -1,5 +1,6 @@
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import {
+  COMPLEX_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
 } from '../../constants';
@@ -61,6 +62,7 @@ export interface ProgramSpecExportRow {
   wtDecrementPct: number;
   activation: string;
   weekType?: string | null;
+  loadPct?: number | null;
 }
 
 /**
@@ -258,11 +260,37 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['WT Decrement %', (r) => r.wtDecrementPct],
   ['Activation', (r) => escapeCsvFormula(r.activation)],
   ['Week Type', (r) => escapeCsvFormula(r.weekType ?? '')],
+  // Blank for a row that plans from the whole max (#1526); a fraction, as the other percents.
+  ['Load %', (r) => r.loadPct ?? ''],
 ];
 
 export function serializeProgramSpec(rows: readonly ProgramSpecExportRow[]): string {
   return serializeCsvText([
     PROGRAM_SPEC_COLUMNS.map(([header]) => header),
     ...rows.map((r) => PROGRAM_SPEC_COLUMNS.map(([, value]) => value(r))),
+  ]);
+}
+
+/** A barbell complex as `complexes.csv` writes it: its name and its components, lifts by name. */
+export interface ComplexExportRow {
+  name: string;
+  components: readonly { lift: string; reps: number }[];
+}
+
+/**
+ * `complexes.csv` (#1514): one row per component, in order, which the `complexes` import reads
+ * back (`parseComplexes`). A custom lift is written by name, as every other file writes one.
+ */
+export function serializeComplexes(complexes: readonly ComplexExportRow[]): string {
+  return serializeCsvText([
+    Object.keys(COMPLEX_HEADER_MAP),
+    ...complexes.flatMap((c) =>
+      c.components.map((component, i) => [
+        escapeCsvFormula(c.name),
+        i + 1,
+        escapeCsvFormula(component.lift),
+        component.reps,
+      ]),
+    ),
   ]);
 }
