@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import {
+  PRISMA_MIGRATE_LOCK_KEY,
   localMigrationNames,
   resolveRolledBack,
   rollBackForeignFailedMigrations,
@@ -19,6 +20,7 @@ const OWNER_URL = OWNER_DATABASE_URL ?? '';
 
 // Each test runs the Prisma CLI up to three times; a contended Windows run is slow (#567, #1329).
 const DB_E2E_TIMEOUT_MS = 120_000;
+const CLI_TIMEOUT_MS = 30_000;
 
 // Marks this suite's rows so cleanup removes only them.
 const MARKER = 'roll-back-foreign-failed-migrations e2e';
@@ -32,8 +34,10 @@ describeOrSkip('Staging migrate pre-step (#1522, e2e)', () => {
     const result = spawnSync(
       process.execPath,
       [require.resolve('prisma/build/index.js'), 'migrate', 'deploy', `--schema=${path.join(__dirname, 'schema.prisma')}`],
-      { env: env(), encoding: 'utf8' },
+      // spawnSync blocks the worker, so Jest's own timeout can't stop a hung CLI.
+      { env: env(), encoding: 'utf8', timeout: CLI_TIMEOUT_MS },
     );
+    expect(result.error).toBeUndefined();
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
   }
 
@@ -85,18 +89,39 @@ describeOrSkip('Staging migrate pre-step (#1522, e2e)', () => {
   );
 
   it(
-    "leaves this build's own failed migration and a recent foreign one in place",
+    "leaves this build's own failed migration in place",
     async () => {
       const own = [...localMigrationNames()].sort().pop() ?? '';
       expect(own).not.toBe('');
       await insertFailedRow(own, new Date(Date.now() - 60 * 60 * 1000));
-      await insertFailedRow(FOREIGN, new Date());
       const resolve = jest.fn();
 
       const names = await rollBackForeignFailedMigrations({ prisma: owner, resolve, log: () => undefined });
 
       expect(names).toEqual([]);
       expect(resolve).not.toHaveBeenCalled();
+    },
+    DB_E2E_TIMEOUT_MS,
+  );
+
+  it(
+    "touches nothing while another session holds Prisma Migrate's advisory lock",
+    async () => {
+      await insertFailedRow(FOREIGN, new Date(Date.now() - 60 * 60 * 1000));
+      const resolve = jest.fn();
+      const other = new PrismaClient({ datasources: { db: { url: OWNER_URL } } });
+      try {
+        // The transaction keeps one connection, so the lock is held while the pre-step looks.
+        const names = await other.$transaction(async (tx) => {
+          // $executeRaw, because Prisma can't read back the void the lock function returns.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRISMA_MIGRATE_LOCK_KEY}::bigint)`;
+          return rollBackForeignFailedMigrations({ prisma: owner, resolve, log: () => undefined });
+        });
+        expect(names).toEqual([]);
+        expect(resolve).not.toHaveBeenCalled();
+      } finally {
+        await other.$disconnect();
+      }
     },
     DB_E2E_TIMEOUT_MS,
   );

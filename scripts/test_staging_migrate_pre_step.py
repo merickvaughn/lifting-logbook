@@ -17,7 +17,7 @@ This checks the wiring the e2e can't see:
 2. The shared migrate command still runs `migrate deploy` and `migrate status`.
 3. The script is where the job runs it from: the API image copies apps/api/prisma and works in
    /app/apps/api.
-4. No workflow overrides the migrate job's args or command when it executes the job, which
+4. No workflow overrides the migrate job's args or command when it updates or executes the job, which
    would skip the script.
 
 Run locally:  ``python scripts/test_staging_migrate_pre_step.py -v``
@@ -90,19 +90,20 @@ def problems_in_terraform(tf):
     return found
 
 
-def execute_calls(text):
-    """Each `gcloud run jobs execute` call, up to the first newline not escaped by a backslash.
+def job_calls(text):
+    """Each `gcloud run jobs update` or `execute` call, up to the first newline not escaped by a backslash.
 
-    The escaped newline comes first in the alternation: otherwise `[^\\n]` takes the backslash and
-    the match ends at the newline after it, leaving out the call's later lines.
+    Both take --args and --command; `update` saves them on the job. The escaped newline comes first
+    in the alternation: otherwise `[^\\n]` takes the backslash and the match ends at the newline
+    after it, leaving out the call's later lines.
     """
-    return re.findall(r"gcloud run jobs execute(?:\\\n|[^\n])*", text)
+    return re.findall(r"gcloud run jobs (?:update|execute)(?:\\\n|[^\n])*", text)
 
 
 def workflow_overrides(text):
-    """`gcloud run jobs execute` calls on a migrate job that pass --args or --command."""
+    """`gcloud run jobs update`/`execute` calls on a migrate job that pass --args or --command."""
     found = []
-    for call in execute_calls(text):
+    for call in job_calls(text):
         if "-migrate" in call and re.search(r"--(args|command)\b", call):
             found.append(call.strip())
     return found
@@ -143,9 +144,10 @@ class RepoWiring(unittest.TestCase):
     def test_no_workflow_overrides_the_migrate_jobs_args(self):
         for path in WORKFLOWS:
             text = read(path)
-            calls = execute_calls(text)
-            # Each workflow's execute call spans lines; reading only its first would pass vacuously.
-            self.assertTrue(any("--wait" in c for c in calls), path)
+            calls = job_calls(text)
+            # Both calls span lines; reading only their first lines would pass vacuously.
+            self.assertTrue(any("-migrate" in c and "--image=" in c for c in calls), path)
+            self.assertTrue(any("-migrate" in c and "--wait" in c for c in calls), path)
             self.assertEqual(workflow_overrides(text), [], path)
 
 
@@ -183,6 +185,11 @@ class CheckerCalibration(unittest.TestCase):
         text = "gcloud run jobs execute lifting-logbook-stg-migrate \\\n  --args=foo \\\n  --wait\n"
         self.assertEqual(len(workflow_overrides(text)), 1)
         self.assertEqual(workflow_overrides("gcloud run jobs execute lifting-logbook-stg-migrate --wait\n"), [])
+
+    def test_workflow_update_override_is_caught(self):
+        text = "gcloud run jobs update lifting-logbook-stg-migrate \\\n  --image=x \\\n  --command=sh \\\n  --quiet\n"
+        self.assertEqual(len(workflow_overrides(text)), 1)
+        self.assertEqual(workflow_overrides("gcloud run jobs update lifting-logbook-stg-migrate --image=x\n"), [])
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 // Staging only: before `prisma migrate deploy`, mark as rolled back any failed migration that
 // isn't in this build's prisma/migrations (#1522).
@@ -24,40 +25,55 @@ const { execFileSync } = require('node:child_process');
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
 const SCHEMA_PATH = path.join(__dirname, 'schema.prisma');
 
-// The migrate job sets no task timeout, so Cloud Run's default of 10 minutes applies: a row
-// started longer ago than that no longer has a job running it. A younger one may still be
-// migrating, so it's left alone.
-const MIN_AGE_MS = 10 * 60 * 1000;
+// Prisma Migrate holds `pg_advisory_lock(72707369)` for as long as it migrates (the string is in
+// the 5.22 schema engine). A single bigint key shows in pg_locks as classid 0, objid the key and
+// objsubid 1. While another session holds it, a migration may be running, so nothing is touched.
+const PRISMA_MIGRATE_LOCK_KEY = 72707369;
 
 const LOG_PREFIX = '[staging-migrate]';
 
-function localMigrationNames(dir = MIGRATIONS_DIR) {
+/**
+ * @typedef {object} MigrationRow
+ * @property {string} migration_name
+ * @property {Date | null} finished_at
+ * @property {Date | null} rolled_back_at
+ */
+
+/**
+ * @typedef {object} RawQueryClient
+ * @property {(query: TemplateStringsArray, ...values: unknown[]) => PromiseLike<any>} $queryRaw
+ *   Rows come back untyped, as from PrismaClient's own `$queryRaw`.
+ */
+
+/** @returns {Set<string>} */
+function localMigrationNames() {
   return new Set(
     fs
-      .readdirSync(dir, { withFileTypes: true })
+      .readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name),
   );
 }
 
-// Splits the failed rows that aren't in localNames into those to roll back and those started too
-// recently to touch. A name with any recent failed row counts as recent, because
-// `migrate resolve --rolled-back` marks every failed row of that name.
-function foreignFailedMigrations(rows, localNames, now, minAgeMs = MIN_AGE_MS) {
-  const old = new Set();
-  const tooRecent = new Set();
+/**
+ * The names of the failed rows (neither finished nor rolled back) that aren't in localNames.
+ * @param {MigrationRow[]} rows
+ * @param {Set<string>} localNames
+ * @returns {string[]}
+ */
+function foreignFailedMigrations(rows, localNames) {
+  const names = new Set();
   for (const row of rows) {
     if (row.finished_at !== null || row.rolled_back_at !== null) continue;
-    if (localNames.has(row.migration_name)) continue;
-    const ageMs = now.getTime() - new Date(row.started_at).getTime();
-    (ageMs < minAgeMs ? tooRecent : old).add(row.migration_name);
+    if (!localNames.has(row.migration_name)) names.add(row.migration_name);
   }
-  return {
-    rollBack: [...old].filter((name) => !tooRecent.has(name)).sort(),
-    tooRecent: [...tooRecent].sort(),
-  };
+  return [...names].sort();
 }
 
+/**
+ * @param {string} name
+ * @param {NodeJS.ProcessEnv} [env]
+ */
 function resolveRolledBack(name, env = process.env) {
   // execFile with no shell, so the name can't be read as shell syntax.
   execFileSync(
@@ -67,31 +83,40 @@ function resolveRolledBack(name, env = process.env) {
   );
 }
 
-async function rollBackForeignFailedMigrations({
-  prisma,
-  resolve,
-  localNames = localMigrationNames(),
-  now = new Date(),
-  log = console.log,
-}) {
-  const [{ present }] =
-    await prisma.$queryRaw`SELECT to_regclass('_prisma_migrations') IS NOT NULL AS present`;
-  if (!present) return [];
+/**
+ * @param {object} options
+ * @param {RawQueryClient} options.prisma
+ * @param {(name: string) => void} options.resolve
+ * @param {Set<string>} [options.localNames]
+ * @param {(line: string) => void} [options.log]
+ * @returns {Promise<string[]>} the names marked rolled back
+ */
+async function rollBackForeignFailedMigrations({ prisma, resolve, localNames = localMigrationNames(), log = console.log }) {
+  /** @type {{ present: boolean }[]} */
+  const [table] = await prisma.$queryRaw`SELECT to_regclass('_prisma_migrations') IS NOT NULL AS present`;
+  if (!table?.present) return [];
 
+  /** @type {{ running: boolean }[]} */
+  const [lock] = await prisma.$queryRaw`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_locks
+      WHERE locktype = 'advisory' AND classid = 0 AND objid = ${PRISMA_MIGRATE_LOCK_KEY} AND objsubid = 1
+    ) AS running`;
+  if (lock?.running) {
+    log(
+      `${LOG_PREFIX} Another session holds Prisma Migrate's advisory lock, so a migration may be ` +
+        'running. Left failed migrations in place; if migrate deploy fails with P3009, re-run (#1522).',
+    );
+    return [];
+  }
+
+  /** @type {MigrationRow[]} */
   const rows = await prisma.$queryRaw`
-    SELECT migration_name, started_at, finished_at, rolled_back_at
+    SELECT migration_name, finished_at, rolled_back_at
     FROM _prisma_migrations
     WHERE finished_at IS NULL AND rolled_back_at IS NULL`;
-  const { rollBack, tooRecent } = foreignFailedMigrations(rows, localNames, now);
-
-  for (const name of tooRecent) {
-    log(
-      `${LOG_PREFIX} Left failed migration ${name} in place: it isn't in this build, but it ` +
-        'started less than 10 minutes ago, so its migrate job may still be running. If ' +
-        'migrate deploy fails with P3009, re-run this job once it is older (#1522).',
-    );
-  }
-  for (const name of rollBack) {
+  const names = foreignFailedMigrations(rows, localNames);
+  for (const name of names) {
     log(
       `${LOG_PREFIX} Marking failed migration ${name} rolled back: it isn't in this build's ` +
         "prisma/migrations, so another branch's staging run left it. Any schema changes it " +
@@ -99,12 +124,12 @@ async function rollBackForeignFailedMigrations({
     );
     resolve(name);
   }
-  log(`${LOG_PREFIX} Rolled back ${rollBack.length} failed migration(s) from other branches.`);
-  return rollBack;
+  log(`${LOG_PREFIX} Rolled back ${names.length} failed migration(s) from other branches.`);
+  return names;
 }
 
 module.exports = {
-  MIN_AGE_MS,
+  PRISMA_MIGRATE_LOCK_KEY,
   foreignFailedMigrations,
   localMigrationNames,
   resolveRolledBack,
