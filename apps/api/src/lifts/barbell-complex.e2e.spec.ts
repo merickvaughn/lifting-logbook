@@ -82,6 +82,40 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     expect((await user('PATCH', `/lifts/complexes/${other.id}`, { name: 'Bear' })).statusCode).toBe(409);
   });
 
+  it("answers 409 for another complex's name in any case, on create and on rename (#1532)", async () => {
+    const user = as('complex-conflict-case');
+    const bear = await create(user, 'Bear');
+    const other = await create(user, 'Clean complex');
+    const created = await user('POST', '/lifts/complexes', { name: ' bear ', components: BEAR_COMPONENTS });
+    expect(created.statusCode).toBe(409);
+    expect(created.json()).toMatchObject({ message: "A complex named 'bear' already exists" });
+    expect((await user('PATCH', `/lifts/complexes/${other.id}`, { name: 'BEAR' })).statusCode).toBe(409);
+    // A complex's own name in another case isn't another complex's.
+    const recased = await user('PATCH', `/lifts/complexes/${bear.id}`, { name: 'BEAR' });
+    expect(recased.statusCode).toBe(200);
+    expect(recased.json()).toMatchObject({ name: 'BEAR' });
+  });
+
+  // A pair named before the check ignored case: the editor sends the name on every save.
+  it('keeps complexes named before #1532 editable under their own names', async () => {
+    const id = 'complex-case-pair-before-1532';
+    const user = as(id);
+    const repos = await app.get<IRepositoryFactory>(REPOSITORY_FACTORY).forUser({ id, email: `${id}@example.com`, provider: 'dev' });
+    const upper = await repos.barbellComplex.create({ name: 'Bear', components: BEAR_COMPONENTS });
+    const lower = await repos.barbellComplex.create({ name: 'bear', components: BEAR_COMPONENTS });
+
+    const edited = await user('PATCH', `/lifts/complexes/${upper.id}`, {
+      name: 'Bear',
+      components: BEAR_COMPONENTS.slice(0, 2),
+    });
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toMatchObject({ name: 'Bear', components: BEAR_COMPONENTS.slice(0, 2) });
+    expect((await user('PATCH', `/lifts/complexes/${lower.id}`, { name: ' bear ' })).statusCode).toBe(200);
+    // A changed name is still checked against the other.
+    expect((await user('PATCH', `/lifts/complexes/${lower.id}`, { name: 'BEAR' })).statusCode).toBe(409);
+    expect((await user('PATCH', `/lifts/complexes/${lower.id}`, { name: 'Little bear' })).statusCode).toBe(200);
+  });
+
   it('answers 404 for an unknown id', async () => {
     const user = as('complex-not-found');
     const missing = '00000000-0000-4000-8000-000000000000';
