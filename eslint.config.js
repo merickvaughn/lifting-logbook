@@ -17,6 +17,9 @@ module.exports = [
       // this same directory doesn't silently reproduce the same require()-vs-ESM break.
       // See #887.
       'apps/api/scripts/**/*.js',
+      // Same reason: the migrate job runs this with plain node from the API image, which doesn't
+      // compile prisma/, so it stays CommonJS (#1522). Its .d.ts and specs are still linted.
+      'apps/api/prisma/roll-back-foreign-failed-migrations.js',
     ],
   },
   // flat/recommended includes the @typescript-eslint parser and recommended rules
