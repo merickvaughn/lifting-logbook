@@ -94,7 +94,7 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
         delta: {
           ...base,
           kind: 'skip',
-          message: `This account has no lift named ${unknown.map((l) => `"${l}"`).join(', ')}. Add it as a custom lift, then import again`,
+          message: `This account has no lift named ${unknown.map((l) => `"${l}"`).join(', ')}. Import custom-lifts.csv or add it as a custom lift, then import again`,
         },
       };
     }

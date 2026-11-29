@@ -69,6 +69,7 @@ import {
   programSpecNaturalKey,
   complexImportKey,
   type ComplexImportRow,
+  type CustomLiftImportRow,
   withImportProgram,
   parseLiftRecords,
   segmentLiftHistory,
@@ -94,6 +95,7 @@ import { ImportSuggestionsService } from '../import-suggestions/import-suggestio
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, parseUploadedCsv, readImportForm } from './import-file.util';
 import { CustomProgramsRepository } from '../custom-programs/custom-programs.repository';
 import { complexUnchangedSinceImport } from './complex-import';
+import { customLiftImportKey, customLiftUnchangedSinceImport } from './custom-lift-import';
 import { IMPORT_HANDLERS, liftsOf } from './import-handlers';
 import {
   assignImportDate,
@@ -583,6 +585,7 @@ export class ImportController {
       ? await repos.strengthGoal.getGoals(program)
       : [];
     const allComplexes = batch.destination === 'complexes' ? await repos.barbellComplex.list() : [];
+    const allCustomLifts = batch.destination === 'custom-lifts' ? await repos.customLift.list() : [];
 
     if (batch.destination === 'lift-records') {
       const asOf = assignImportDate(today);
@@ -793,6 +796,19 @@ export class ImportController {
             flagged.push({ key, reason: 'complex modified after import' });
           } else {
             await repos.barbellComplex.delete(key);
+            restored++;
+          }
+        } else if (batch.destination === 'custom-lifts') {
+          // As for complexes: a custom-lifts import only creates, keyed by the new lift's id (#1531).
+          const current = allCustomLifts.find((l) => l.id === key);
+          if (!current) {
+            skipped++;
+            flagged.push({ key, reason: 'custom lift no longer exists' });
+          } else if (!customLiftUnchangedSinceImport(current, entry.wrote)) {
+            skipped++;
+            flagged.push({ key, reason: 'custom lift modified after import' });
+          } else {
+            await repos.customLift.delete(key);
             restored++;
           }
         }
@@ -1073,6 +1089,9 @@ export class ImportController {
         valid = (valid as LiftingProgramSpec[]).filter((r) => !excludeKeys.has(programSpecNaturalKey(r)));
       } else if (destination === 'complexes') {
         valid = (valid as ComplexImportRow[]).filter((r) => !excludeKeys.has(complexImportKey(r.complex)));
+      } else if (destination === 'custom-lifts') {
+        // Keyed by name, as a complex is (#1531).
+        valid = (valid as CustomLiftImportRow[]).filter((r) => !excludeKeys.has(customLiftImportKey(r)));
       } else {
         // Training-max and strength-goal delta keys are the lift name.
         valid = (valid as (TrainingMax | StrengthGoalEntry)[]).filter((r) => !excludeKeys.has(r.lift));

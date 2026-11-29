@@ -26,6 +26,7 @@ const KIND_LABEL: Record<string, string> = {
   'strength-goals': 'strength goals',
   'program-spec': 'a program definition',
   complexes: 'barbell complexes',
+  'custom-lifts': 'custom lifts',
 };
 
 type Props = {

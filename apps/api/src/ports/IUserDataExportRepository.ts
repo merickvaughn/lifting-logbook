@@ -18,7 +18,16 @@ export interface UserDataRows {
   trainingMaxes: (TrainingMaxExportRow & { program: string })[];
   strengthGoals: (StrengthGoalExportRow & { program: string })[];
   customPrograms: { id: string; name: string; specs: ProgramSpecExportRow[] }[];
-  customLifts: { id: string; name: string }[];
+  /** As stored: the movement profile is three columns, which `custom-lifts.csv` writes (#1531). */
+  customLifts: (StoredRow & {
+    id: string;
+    name: string;
+    classification: string;
+    patterns: string[];
+    jointActions: string[];
+    complexity: string;
+    isBodyweightComponent: boolean;
+  })[];
   /**
    * Barbell complex definitions (#1495, #1506): each a name and its components, where a custom
    * lift is its id, as `customLifts` holds it.

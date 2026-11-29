@@ -82,9 +82,20 @@ describe('Settings → Data', () => {
     render(<DownloadAll />);
 
     expect(screen.getByRole('link', { name: 'Import' })).toHaveAttribute('href', '/import');
-    for (const file of ['lift-records.csv', 'training-maxes.csv', 'strength-goals.csv', 'program-spec.csv', 'complexes.csv', 'logbook.json']) {
+    for (const file of ['custom-lifts.csv', 'lift-records.csv', 'training-maxes.csv', 'strength-goals.csv', 'program-spec.csv', 'complexes.csv']) {
       expect(screen.getByText(file)).toBeInTheDocument();
     }
-    expect(screen.getByText('logbook.json').parentElement).toHaveTextContent('logbook.json is the complete record');
+    const [listed] = screen.getAllByText('logbook.json');
+    expect(listed?.parentElement).toHaveTextContent('logbook.json is the complete record');
+    expect(screen.getByText('custom-lifts.csv').parentElement).toHaveTextContent('Upload it first');
+  });
+
+  // #1531: no import reads supplements or focus blocks back, and the page says so.
+  it('says supplements and focus blocks are not restored by importing', () => {
+    render(<DownloadAll />);
+
+    expect(screen.getByText(/Your supplements and focus blocks are only in/)).toHaveTextContent(
+      "importing doesn't bring them back",
+    );
   });
 });

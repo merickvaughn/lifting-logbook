@@ -235,7 +235,8 @@ neither is part of the natural key or id.
   to a catalog lift or the importing account's custom lift of that name, as the editor resolves
   it. A complex whose name is a lift's or one of the account's complexes' (ignoring case), or
   that names a lift the account lacks, is a skip in the preview, saying why, so the rest still
-  import; one the account already has with the same lifts is skipped silently. Rows group by the
+  import; one the account already has with the same lifts is skipped silently. Importing
+  `custom-lifts.csv` first gives a new account the custom lifts a complex names (#1531). Rows group by the
   name as written, since an account can hold `Bear` and `bear`; the account's complex of the same
   spelling is matched first, and a second complex in the file differing only in case is skipped. A
   complex is account-wide, so the program the import is made in only files its batch, whose undo
@@ -330,6 +331,22 @@ another spelling of the lift, or listed under one earlier in the same file
 ([#1191](https://github.com/merickvaughn/lifting-logbook/issues/1191)), counts as a duplicate when
 weight and reps also match, so re-importing a file doesn't double it. Weight and reps have to match
 because one day can hold `Pull-up` and `Weighted Pull-ups` as two slots of the catalog's `pull-up`.
+
+Every file Download My Data writes names a custom lift by its name, since its uuid means nothing on
+another account, and an import resolves that name only against the importing account's own custom
+lifts. So the export also writes `custom-lifts.csv`, one row per lift (`Custom Lift`,
+`Classification`, `Patterns`, `Joint Actions`, `Complexity`, `Bodyweight`; the two lists separated by
+`;`), and `/import` reads it back as a sixth kind, `custom-lifts`
+([#1531](https://github.com/merickvaughn/lifting-logbook/issues/1531)). It has to be imported before
+the files that name its lifts, which the Download My Data page says. A lift whose name the account
+already has as a custom lift (ignoring case), that the file names twice, or that the custom-lift API
+refuses (a built-in alias, `complex:…`, or one of the account's complexes' names) is a skip in the
+preview, saying why, and the account's own lift is kept as it is; one the account has exactly as the
+file defines it is skipped silently. Custom lifts are account-wide, so the program the import is made
+in only files its batch, whose undo deletes the lifts it created and keeps one changed since. Undo
+doesn't check whether a set or max now names a lift it deletes, as deleting a custom lift by hand
+doesn't. Supplements and focus blocks are written only to `logbook.json`, which no import reads, and
+the page says so.
 
 Every schema column references a lift by **name string**, not by `Lift.id` — see divergence
 D3. But the column is not single-vocabulary: the import path can persist a canonical

@@ -6,6 +6,16 @@ import { buildExportFiles, exportFileName, rowCounts, zipExportFiles } from './b
 const NOW = new Date('2026-11-06T12:00:00.000Z');
 const DAY = new Date('2026-01-05T00:00:00.000Z');
 
+const customLift = (id: string, name: string): UserDataRows['customLifts'][number] => ({
+  id,
+  name,
+  classification: 'accessory',
+  patterns: [],
+  jointActions: [],
+  complexity: 'simple',
+  isBodyweightComponent: false,
+});
+
 const emptyRows = (): UserDataRows => ({
   liftRecords: [],
   trainingMaxes: [],
@@ -66,11 +76,12 @@ const spec = {
 };
 
 describe('buildExportFiles', () => {
-  it('writes the six files for an empty account, with no rows and every table present', () => {
+  it('writes the seven files for an empty account, with no rows and every table present', () => {
     const files = buildExportFiles(emptyRows(), NOW);
 
     expect(Object.keys(files).sort()).toEqual([
       'complexes.csv',
+      'custom-lifts.csv',
       'lift-records.csv',
       'logbook.json',
       'program-spec.csv',
@@ -93,7 +104,7 @@ describe('buildExportFiles', () => {
     const rows = emptyRows();
     const customId = '11111111-2222-3333-4444-555555555555';
     rows.userSettings = { activeProgram: customId };
-    rows.customLifts = [{ id: 'lift-uuid', name: 'Zercher Hold' }];
+    rows.customLifts = [customLift('lift-uuid', 'Zercher Hold')];
     rows.barbellComplexes = [
       { id: 'complex-uuid', name: 'Bear', components: [{ lift: 'Squat', reps: 2 }, { lift: 'lift-uuid', reps: 3 }] },
     ];
@@ -115,7 +126,28 @@ describe('buildExportFiles', () => {
     ]);
   });
 
-  it('keeps a single-program account to the six files', () => {
+  it('writes each custom lift with its classification and movement profile (#1531)', () => {
+    const rows = emptyRows();
+    rows.customLifts = [
+      {
+        ...customLift('a', '=Odd, name'),
+        classification: 'compound',
+        patterns: ['push', 'vertical'],
+        jointActions: ['extension'],
+        complexity: 'compound',
+        isBodyweightComponent: true,
+      },
+      customLift('b', 'Zercher Hold'),
+    ];
+
+    expect(parseCsvText(buildExportFiles(rows, NOW)['custom-lifts.csv']!)).toEqual([
+      ['Custom Lift', 'Classification', 'Patterns', 'Joint Actions', 'Complexity', 'Bodyweight'],
+      ["'=Odd, name", 'compound', 'push; vertical', 'extension', 'compound', 'TRUE'],
+      ['Zercher Hold', 'accessory', '', '', 'simple', 'FALSE'],
+    ]);
+  });
+
+  it('keeps a single-program account to the seven files', () => {
     const rows = emptyRows();
     rows.userSettings = { activeProgram: 'rpt' };
     rows.liftRecords = [record()];
@@ -124,7 +156,7 @@ describe('buildExportFiles', () => {
 
     const files = buildExportFiles(rows, NOW);
 
-    expect(Object.keys(files)).toHaveLength(6);
+    expect(Object.keys(files)).toHaveLength(7);
     expect(parseCsvText(files['training-maxes.csv']!)[1]).toEqual(['2026-01-05', 'Squat', '300']);
     expect(files['strength-goals.csv']).toContain('Squat');
   });
@@ -230,7 +262,7 @@ describe('buildExportFiles', () => {
     const rows = emptyRows();
     const customId = '11111111-2222-3333-4444-555555555555';
     rows.userSettings = { activeProgram: customId };
-    rows.customLifts = [{ id: 'lift-id', name: 'Zercher Squat' }];
+    rows.customLifts = [customLift('lift-id', 'Zercher Squat')];
     rows.liftRecords = [record({ lift: 'lift-id' }), record({ lift: 'gone-id', setNum: 2 })];
     rows.trainingMaxes = [{ program: customId, dateUpdated: DAY, lift: 'lift-id', weight: 300 }];
     rows.strengthGoals = [{ program: customId, lift: 'lift-id', goalType: 'absolute', target: 400, unit: 'lbs' }];
