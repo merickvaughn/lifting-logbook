@@ -230,7 +230,29 @@ rejected head-based ratio sampling for discarding most errors and slow traces.
 - An operator who sets `OTEL_TRACES_SAMPLER` explicitly (for example back to a `parentbased_*`
   sampler) overrides this default and reopens the gap.
 - **Not changed:** `apps/web` (`@vercel/otel`) keeps its own sampler. It sees browser requests to the
-  Next.js server, which this change doesn't cover.
+  Next.js server, which this change doesn't cover. Superseded by the next addendum.
+
+---
+
+## Addendum — 2026-11-29 (#1536, #1537): the web runtime runs `always_on` too
+
+**What went wrong.** The web runtime had the API's gap. `@vercel/otel` falls back to `always_on` only
+when `OTEL_TRACES_SAMPLER` is unset, but it reads that variable from OTel's `DEFAULT_ENVIRONMENT`,
+which sets it to `parentbased_always_on`. So the web SDK followed the `traceparent` that Cloud Run's
+front end puts on every request, which says not sampled on about 86% of them (131 of 910 production web
+requests sampled, 2026-11-27 to 11-29). Those requests recorded no spans, including the ERROR span
+`/api/client-errors` records for a browser mutation failure. Two test beacons got a 204 and left
+nothing in Tempo. A real beacon whose request happened to be sampled did arrive. The #1343 addendum's
+remark that the Next.js server sends sampled traces held only for requests the front end sampled.
+
+**Decision.** `buildOtelOptions()` (`apps/web/lib/otel-options.ts`) passes `traceSampler: 'always_on'`
+unless `OTEL_TRACES_SAMPLER` is set, for the same reasons as the API: the collector decides retention,
+and the front end's flag isn't a retention decision.
+
+**Consequences.** Every web request is recorded and reaches the collector, which raises its buffered
+volume the way the API change did. `apps/web/lib/__tests__/otel-sampler.test.ts` registers the SDK
+through `registerOTel` with these options and asserts a span under a not-sampled remote parent is
+recorded, exported flagged sampled, and keeps the parent's trace ID and span.
 
 ---
 
