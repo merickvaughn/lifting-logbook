@@ -1565,7 +1565,7 @@ describe('ImportWizard', () => {
       // The name the file would have used had it spelled the lift the catalog's way, which
       // the server's import slot map stores as incline-bench-press's lift.
       expect(rows).toEqual(['2026-01-05,"Incline Bench Press",132.5']);
-      const sentLift = rows[0]!.split(',')[1]!.replace(/"/g, '');
+      const sentLift = rows[0]?.split(',')[1]?.replace(/"/g, '') ?? '';
       expect(liftIdFor(sentLift)).toBe('incline-bench-press');
     });
 
