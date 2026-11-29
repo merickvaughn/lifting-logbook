@@ -9,12 +9,12 @@ import {
 } from '@lifting-logbook/types';
 import { CustomLiftImportRow } from '../parser/parseCustomLifts';
 
-/** The longest name the custom-lift API takes (`CreateCustomLiftDto`). */
+/** The longest name a custom lift can have: the custom-lift API's DTOs and the import both read it. */
 export const CUSTOM_LIFT_MAX_NAME_LENGTH = 100;
 
 // Records, so a value added to a type fails to compile here until it is listed.
-const CLASSIFICATIONS: Record<LiftClassification, true> = { compound: true, accessory: true };
-const PATTERNS: Record<MovementTag, true> = {
+const CLASSIFICATION_SET: Record<LiftClassification, true> = { compound: true, accessory: true };
+const PATTERN_SET: Record<MovementTag, true> = {
   push: true,
   pull: true,
   vertical: true,
@@ -23,7 +23,7 @@ const PATTERNS: Record<MovementTag, true> = {
   carry: true,
   squat: true,
 };
-const JOINT_ACTIONS: Record<JointAction, true> = {
+const JOINT_ACTION_SET: Record<JointAction, true> = {
   flexion: true,
   extension: true,
   'internal-rotation': true,
@@ -31,15 +31,22 @@ const JOINT_ACTIONS: Record<JointAction, true> = {
   abduction: true,
   adduction: true,
 };
-const COMPLEXITIES: Record<MovementComplexity, true> = { simple: true, compound: true };
+const COMPLEXITY_SET: Record<MovementComplexity, true> = { simple: true, compound: true };
 
 // Own keys only, so a cell reading `constructor` isn't taken for a value (ES2020 has no Object.hasOwn).
 const isIn = <T extends string>(values: Record<T, true>) => (v: string): v is T =>
   Object.prototype.hasOwnProperty.call(values, v);
-const isClassification = isIn(CLASSIFICATIONS);
-const isPattern = isIn(PATTERNS);
-const isJointAction = isIn(JOINT_ACTIONS);
-const isComplexity = isIn(COMPLEXITIES);
+const isClassification = isIn(CLASSIFICATION_SET);
+const isPattern = isIn(PATTERN_SET);
+const isJointAction = isIn(JOINT_ACTION_SET);
+const isComplexity = isIn(COMPLEXITY_SET);
+
+// The values a custom lift can take. The custom-lift API's `@IsIn` checks read these too, so the
+// API and the import accept the same ones.
+export const LIFT_CLASSIFICATIONS: readonly LiftClassification[] = Object.keys(CLASSIFICATION_SET).filter(isClassification);
+export const MOVEMENT_TAGS: readonly MovementTag[] = Object.keys(PATTERN_SET).filter(isPattern);
+export const JOINT_ACTIONS: readonly JointAction[] = Object.keys(JOINT_ACTION_SET).filter(isJointAction);
+export const MOVEMENT_COMPLEXITIES: readonly MovementComplexity[] = Object.keys(COMPLEXITY_SET).filter(isComplexity);
 
 /** A custom lift as the repository stores it. */
 export interface ImportedCustomLift {
@@ -49,35 +56,87 @@ export interface ImportedCustomLift {
   isBodyweightComponent: boolean;
 }
 
+const listed = (values: Record<string, true>) => Object.keys(values).join(', ');
+
+type RowError = Omit<ImportError, 'row'>;
+
 /**
- * The lift a row defines, or `undefined` when a value is not one the API takes. Repeated patterns
- * and joint actions are kept once.
+ * Every check a row of `custom-lifts.csv` must pass, in one place: validation reports `errors`,
+ * and `lift` is the narrowed lift, set exactly when there are none. Repeated patterns and joint
+ * actions are kept once.
  */
-export function customLiftInputOf(row: CustomLiftImportRow): ImportedCustomLift | undefined {
-  const { name, classification, complexity, isBodyweightComponent } = row;
-  const patterns = [...new Set(row.patterns)];
-  const jointActions = [...new Set(row.jointActions)];
-  if (
-    !name ||
-    name.length > CUSTOM_LIFT_MAX_NAME_LENGTH ||
-    !isClassification(classification) ||
-    !isComplexity(complexity) ||
-    isBodyweightComponent === null
-  ) {
-    return undefined;
+function checkCustomLiftRow(r: CustomLiftImportRow): { lift?: ImportedCustomLift; errors: RowError[] } {
+  const errors: RowError[] = [];
+  if (!r.name) {
+    errors.push({ field: IMPORT_ERROR_FIELD_LIFT, code: 'LIFT_EMPTY', message: 'Custom Lift is empty' });
+  } else if (r.name.length > CUSTOM_LIFT_MAX_NAME_LENGTH) {
+    errors.push({
+      field: IMPORT_ERROR_FIELD_LIFT,
+      code: 'LIFT_NAME_INVALID',
+      message: `Custom Lift is longer than ${CUSTOM_LIFT_MAX_NAME_LENGTH} characters`,
+    });
   }
+  const { classification, complexity, isBodyweightComponent } = r;
+  if (!isClassification(classification)) {
+    errors.push({
+      field: 'classification',
+      code: 'CLASSIFICATION_INVALID',
+      message: `Classification must be one of ${listed(CLASSIFICATION_SET)}`,
+    });
+  }
+  const patterns = [...new Set(r.patterns)];
   const validPatterns = patterns.filter(isPattern);
+  if (validPatterns.length !== patterns.length) {
+    const bad = patterns.filter((p) => !isPattern(p));
+    errors.push({
+      field: 'patterns',
+      code: 'MOVEMENT_PROFILE_INVALID',
+      message: `"${bad.join('", "')}" is not a pattern; patterns are ${listed(PATTERN_SET)}`,
+    });
+  }
+  const jointActions = [...new Set(r.jointActions)];
   const validJointActions = jointActions.filter(isJointAction);
-  if (validPatterns.length !== patterns.length || validJointActions.length !== jointActions.length) return undefined;
+  if (validJointActions.length !== jointActions.length) {
+    const bad = jointActions.filter((a) => !isJointAction(a));
+    errors.push({
+      field: 'jointActions',
+      code: 'MOVEMENT_PROFILE_INVALID',
+      message: `"${bad.join('", "')}" is not a joint action; joint actions are ${listed(JOINT_ACTION_SET)}`,
+    });
+  }
+  if (!isComplexity(complexity)) {
+    errors.push({
+      field: 'complexity',
+      code: 'MOVEMENT_PROFILE_INVALID',
+      message: `Complexity must be one of ${listed(COMPLEXITY_SET)}`,
+    });
+  }
+  if (isBodyweightComponent === null) {
+    errors.push({ field: 'isBodyweightComponent', code: 'BODYWEIGHT_INVALID', message: 'Bodyweight must be TRUE or FALSE' });
+  }
+  if (errors.length > 0 || !isClassification(classification) || !isComplexity(complexity) || isBodyweightComponent === null) {
+    return { errors };
+  }
   return {
-    name,
-    classification,
-    movementProfile: { patterns: validPatterns, jointActions: validJointActions, complexity },
-    isBodyweightComponent,
+    lift: {
+      name: r.name,
+      classification,
+      movementProfile: { patterns: validPatterns, jointActions: validJointActions, complexity },
+      isBodyweightComponent,
+    },
+    errors,
   };
 }
 
-const listed = (values: Record<string, true>) => Object.keys(values).join(', ');
+/**
+ * The lift a row defines. Throws for a row {@link validateCustomLiftImport} rejects, since only
+ * valid rows reach the importer.
+ */
+export function customLiftInputOf(row: CustomLiftImportRow): ImportedCustomLift {
+  const { lift, errors } = checkCustomLiftRow(row);
+  if (!lift) throw new Error(`Not a valid custom lift row: ${errors.map((e) => e.message).join('; ')}`);
+  return lift;
+}
 
 /**
  * Validates `custom-lifts.csv` rows (#1531), collecting every error. Row numbers are 1-based and
@@ -93,56 +152,9 @@ export function validateCustomLiftImport(rows: CustomLiftImportRow[]): {
 } {
   const errors: ImportError[] = [];
   const valid = rows.filter((r, i) => {
-    const row = i + 1;
-    const before = errors.length;
-    if (!r.name) {
-      errors.push({ row, field: IMPORT_ERROR_FIELD_LIFT, code: 'LIFT_EMPTY', message: 'Custom Lift is empty' });
-    } else if (r.name.length > CUSTOM_LIFT_MAX_NAME_LENGTH) {
-      errors.push({
-        row,
-        field: IMPORT_ERROR_FIELD_LIFT,
-        code: 'LIFT_NAME_INVALID',
-        message: `Custom Lift is longer than ${CUSTOM_LIFT_MAX_NAME_LENGTH} characters`,
-      });
-    }
-    if (!isClassification(r.classification)) {
-      errors.push({
-        row,
-        field: 'classification',
-        code: 'CLASSIFICATION_INVALID',
-        message: `Classification must be one of ${listed(CLASSIFICATIONS)}`,
-      });
-    }
-    const badPatterns = r.patterns.filter((p) => !isPattern(p));
-    if (badPatterns.length > 0) {
-      errors.push({
-        row,
-        field: 'patterns',
-        code: 'MOVEMENT_PROFILE_INVALID',
-        message: `"${badPatterns.join('", "')}" is not a pattern; patterns are ${listed(PATTERNS)}`,
-      });
-    }
-    const badJointActions = r.jointActions.filter((a) => !isJointAction(a));
-    if (badJointActions.length > 0) {
-      errors.push({
-        row,
-        field: 'jointActions',
-        code: 'MOVEMENT_PROFILE_INVALID',
-        message: `"${badJointActions.join('", "')}" is not a joint action; joint actions are ${listed(JOINT_ACTIONS)}`,
-      });
-    }
-    if (!isComplexity(r.complexity)) {
-      errors.push({
-        row,
-        field: 'complexity',
-        code: 'MOVEMENT_PROFILE_INVALID',
-        message: `Complexity must be one of ${listed(COMPLEXITIES)}`,
-      });
-    }
-    if (r.isBodyweightComponent === null) {
-      errors.push({ row, field: 'isBodyweightComponent', code: 'BODYWEIGHT_INVALID', message: 'Bodyweight must be TRUE or FALSE' });
-    }
-    return errors.length === before;
+    const rowErrors = checkCustomLiftRow(r).errors;
+    errors.push(...rowErrors.map((e) => ({ row: i + 1, ...e })));
+    return rowErrors.length === 0;
   });
   return { valid, errors };
 }

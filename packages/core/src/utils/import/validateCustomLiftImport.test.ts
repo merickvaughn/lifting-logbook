@@ -2,7 +2,14 @@ import { serializeCustomLifts } from '../export/serializeExportCsv';
 import { parseCsvText } from '../parser/parseCsvText';
 import { parseCustomLifts } from '../parser/parseCustomLifts';
 import { classifyImport } from './classifyImport';
-import { customLiftInputOf, validateCustomLiftImport } from './validateCustomLiftImport';
+import {
+  JOINT_ACTIONS,
+  LIFT_CLASSIFICATIONS,
+  MOVEMENT_COMPLEXITIES,
+  MOVEMENT_TAGS,
+  customLiftInputOf,
+  validateCustomLiftImport,
+} from './validateCustomLiftImport';
 
 const table = (csv: string) => parseCsvText(csv);
 
@@ -81,6 +88,22 @@ describe('custom-lifts.csv (#1531)', () => {
       [7, 'BODYWEIGHT_INVALID'],
     ]);
     expect(errors[3]?.message).toContain('"twist" is not a pattern');
-    expect(rows.slice(0, 7).map(customLiftInputOf)).toEqual(Array(7).fill(undefined));
+    // Only rows validation passes reach the importer, so a row it fails is an error there too.
+    for (const row of rows.slice(0, 7)) expect(() => customLiftInputOf(row)).toThrow('Not a valid custom lift row');
+  });
+
+  it('trims a name again once the formula apostrophe is off', () => {
+    const rows = parseCustomLifts(
+      table(['Custom Lift,Classification,Patterns,Joint Actions,Complexity,Bodyweight', `"'\tSquat",compound,,,,`, ''].join('\n')),
+    );
+
+    expect(rows.map((r) => r.name)).toEqual(['Squat']);
+  });
+
+  it('lists the values the custom-lift API checks against, the same ones the import takes', () => {
+    expect(LIFT_CLASSIFICATIONS).toEqual(['compound', 'accessory']);
+    expect(MOVEMENT_TAGS).toEqual(['push', 'pull', 'vertical', 'horizontal', 'hinge', 'carry', 'squat']);
+    expect(JOINT_ACTIONS).toEqual(['flexion', 'extension', 'internal-rotation', 'external-rotation', 'abduction', 'adduction']);
+    expect(MOVEMENT_COMPLEXITIES).toEqual(['simple', 'compound']);
   });
 });

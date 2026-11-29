@@ -1,9 +1,8 @@
 import { IsBoolean, IsIn, IsObject, IsString, MaxLength, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { CUSTOM_LIFT_MAX_NAME_LENGTH, LIFT_CLASSIFICATIONS } from '@lifting-logbook/core';
 import { LiftClassification } from '@lifting-logbook/types';
 import { MovementProfileDto } from './movement-profile.dto';
-
-const CLASSIFICATIONS: LiftClassification[] = ['compound', 'accessory'];
 
 // @ValidateIf, not @IsOptional(), on every field below: @IsOptional() skips
 // validation when a value is null OR undefined, but only undefined (the key
@@ -27,12 +26,12 @@ export class UpdateCustomLiftDto {
   @ValidateIf((o: UpdateCustomLiftDto) => o.name !== undefined)
   @IsString()
   @MinLength(1)
-  @MaxLength(100)
+  @MaxLength(CUSTOM_LIFT_MAX_NAME_LENGTH)
   name?: string;
 
   @ValidateIf((o: UpdateCustomLiftDto) => o.classification !== undefined)
   @IsString()
-  @IsIn(CLASSIFICATIONS)
+  @IsIn(LIFT_CLASSIFICATIONS)
   classification?: LiftClassification;
 
   // Reject primitives that would otherwise bypass @ValidateNested (a silent no-op

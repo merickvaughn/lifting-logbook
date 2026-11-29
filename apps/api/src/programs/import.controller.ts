@@ -95,7 +95,8 @@ import { ImportSuggestionsService } from '../import-suggestions/import-suggestio
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, parseUploadedCsv, readImportForm } from './import-file.util';
 import { CustomProgramsRepository } from '../custom-programs/custom-programs.repository';
 import { complexUnchangedSinceImport } from './complex-import';
-import { customLiftImportKey, customLiftUnchangedSinceImport } from './custom-lift-import';
+import { createdRecordUndoBlocker } from './create-only-import';
+import { customLiftIdsInUse, customLiftImportKey, customLiftUndoBlocker } from './custom-lift-import';
 import { IMPORT_HANDLERS, liftsOf } from './import-handlers';
 import {
   assignImportDate,
@@ -586,6 +587,11 @@ export class ImportController {
       : [];
     const allComplexes = batch.destination === 'complexes' ? await repos.barbellComplex.list() : [];
     const allCustomLifts = batch.destination === 'custom-lifts' ? await repos.customLift.list() : [];
+    // Which of the lifts it created the account's data now names, read once (#1531).
+    const customLiftsInUse =
+      batch.destination === 'custom-lifts'
+        ? customLiftIdsInUse(await repos.userDataExport.readAll(), Object.keys(batch.preImage))
+        : new Set<string>();
 
     if (batch.destination === 'lift-records') {
       const asOf = assignImportDate(today);
@@ -784,31 +790,20 @@ export class ImportController {
             flagged.push({ key, reason: 'program-spec row updates cannot be undone automatically' });
             skipped++;
           }
-        } else if (batch.destination === 'complexes') {
-          // A complexes import only creates, keyed by the new complex's id (#1514). One deleted
-          // since is gone already, and one the lifter has changed is kept.
-          const current = allComplexes.find((c) => c.id === key);
-          if (!current) {
+        } else if (batch.destination === 'complexes' || batch.destination === 'custom-lifts') {
+          // These imports only create, keyed by the new record's id (#1514, #1531), and undo
+          // deletes each one unless it says why to keep it.
+          const reason =
+            batch.destination === 'complexes'
+              ? createdRecordUndoBlocker('complex', allComplexes.find((c) => c.id === key), (current) =>
+                  complexUnchangedSinceImport(current, entry.wrote),
+                )
+              : customLiftUndoBlocker(key, entry.wrote, allCustomLifts, customLiftsInUse);
+          if (reason !== undefined) {
             skipped++;
-            flagged.push({ key, reason: 'complex no longer exists' });
-          } else if (!complexUnchangedSinceImport(current, entry.wrote)) {
-            skipped++;
-            flagged.push({ key, reason: 'complex modified after import' });
+            flagged.push({ key, reason });
           } else {
-            await repos.barbellComplex.delete(key);
-            restored++;
-          }
-        } else if (batch.destination === 'custom-lifts') {
-          // As for complexes: a custom-lifts import only creates, keyed by the new lift's id (#1531).
-          const current = allCustomLifts.find((l) => l.id === key);
-          if (!current) {
-            skipped++;
-            flagged.push({ key, reason: 'custom lift no longer exists' });
-          } else if (!customLiftUnchangedSinceImport(current, entry.wrote)) {
-            skipped++;
-            flagged.push({ key, reason: 'custom lift modified after import' });
-          } else {
-            await repos.customLift.delete(key);
+            await (batch.destination === 'complexes' ? repos.barbellComplex.delete(key) : repos.customLift.delete(key));
             restored++;
           }
         }
@@ -1090,7 +1085,8 @@ export class ImportController {
       } else if (destination === 'complexes') {
         valid = (valid as ComplexImportRow[]).filter((r) => !excludeKeys.has(complexImportKey(r.complex)));
       } else if (destination === 'custom-lifts') {
-        // Keyed by name, as a complex is (#1531).
+        // Keyed by name, as a complex is (#1531). Excluding the first of two names differing only in
+        // case imports the second in its place, as for complexes.
         valid = (valid as CustomLiftImportRow[]).filter((r) => !excludeKeys.has(customLiftImportKey(r)));
       } else {
         // Training-max and strength-goal delta keys are the lift name.

@@ -1,6 +1,5 @@
 import {
   ComplexImportRow,
-  ImportPreImage,
   NamedLift,
   complexImportKey,
   groupComplexImportRows,
@@ -8,17 +7,14 @@ import {
   parseComplexes,
   validateComplexImport,
 } from '@lifting-logbook/core';
-import { BarbellComplex, ComplexComponent, ImportDelta, ImportPreview } from '@lifting-logbook/types';
+import { BarbellComplex, ComplexComponent } from '@lifting-logbook/types';
 import { complexComponentLift, isLiftName } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
+import { createOnlyHandler, PlannedCreate } from './create-only-import';
 import type { ImportHandler } from './import-handlers';
 
-/** What the import does with one complex of the file. */
-interface PlannedComplex {
-  delta: ImportDelta;
-  /** Set when the complex is created: its name and components as stored. */
-  create?: { name: string; components: ComplexComponent[] };
-}
+/** What the import does with one complex of the file; `create` is its name and components as stored. */
+type PlannedComplex = PlannedCreate<{ name: string; components: ComplexComponent[] }>;
 
 function describe(components: readonly ComplexComponent[], customLifts: readonly NamedLift[]): string {
   return components
@@ -108,23 +104,12 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
  * only files its batch for undo. A commit creates the complexes the preview shows as new and leaves
  * the rest; its pre-image keys each created complex by id, which undo deletes.
  */
-export const complexesHandler: ImportHandler<ComplexImportRow> = {
+export const complexesHandler: ImportHandler<ComplexImportRow> = createOnlyHandler({
   parse: parseComplexes,
   validate: validateComplexImport,
-  async preview(valid, _program, repos): Promise<ImportPreview> {
-    const deltas = (await planComplexes(valid, repos)).map((p) => p.delta);
-    const count = (kind: ImportDelta['kind']) => deltas.filter((d) => d.kind === kind).length;
-    return { creates: count('create'), updates: 0, skips: count('skip'), unresolved: 0, deltas };
+  plan: planComplexes,
+  async create(input: { name: string; components: ComplexComponent[] }, repos) {
+    const complex = await repos.barbellComplex.create(input);
+    return { id: complex.id, wrote: { name: complex.name, components: complex.components } };
   },
-  async commit(valid, _program, repos) {
-    const planned = await planComplexes(valid, repos);
-    const preImage: ImportPreImage = {};
-    for (const { create } of planned) {
-      if (!create) continue;
-      const complex = await repos.barbellComplex.create(create);
-      preImage[complex.id] = { kind: 'created', wrote: { name: complex.name, components: complex.components } };
-    }
-    const created = Object.keys(preImage).length;
-    return { created, updated: 0, skipped: planned.length - created, preImage };
-  },
-};
+});

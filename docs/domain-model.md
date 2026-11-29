@@ -343,9 +343,9 @@ already has as a custom lift (ignoring case), that the file names twice, or that
 refuses (a built-in alias, `complex:…`, or one of the account's complexes' names) is a skip in the
 preview, saying why, and the account's own lift is kept as it is; one the account has exactly as the
 file defines it is skipped silently. Custom lifts are account-wide, so the program the import is made
-in only files its batch, whose undo deletes the lifts it created and keeps one changed since. Undo
-doesn't check whether a set or max now names a lift it deletes, as deleting a custom lift by hand
-doesn't. Supplements and focus blocks are written only to `logbook.json`, which no import reads, and
+in only files its batch, whose undo deletes the lifts it created. It keeps one changed since, and one
+the account's other data now names by id (a set, a max, a complex's component, or anything else
+stored), such as the sets a later import of the same export resolved to it. Supplements and focus blocks are written only to `logbook.json`, which no import reads, and
 the page says so.
 
 Every schema column references a lift by **name string**, not by `Lift.id` — see divergence

@@ -19,7 +19,6 @@ import { DomainNotFoundFilter } from '../programs/not-found.filter';
 import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 
 const PROGRAM = '5-3-1';
-const USER = 'custom-lift-import-e2e';
 const HEADER = 'Custom Lift,Classification,Patterns,Joint Actions,Complexity,Bodyweight';
 
 // One lift per outcome: a name the account uses in another case and with another definition, one it
@@ -39,14 +38,17 @@ const FILE = [
 
 describe('custom-lifts import (e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
+  // Each test has its own account, seeded the same way, so none depends on what another left.
+  let accounts = 0;
+  let user = '';
 
-  const auth = { authorization: `Bearer ${USER}` };
+  const auth = () => ({ authorization: `Bearer ${user}` });
   const inject = (options: InjectOptions) => app.getHttpAdapter().getInstance().inject(options);
   const json = (method: 'POST' | 'GET' | 'PATCH', url: string, body?: unknown) =>
     inject({
       method,
       url,
-      headers: { ...auth, 'content-type': 'application/json' },
+      headers: { ...auth(), 'content-type': 'application/json' },
       ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
     });
   const upload = (mode: 'preview' | 'commit', csv: string, destination?: string, excludeKeys?: string[]) => {
@@ -66,10 +68,12 @@ describe('custom-lifts import (e2e, in-memory adapters)', () => {
     return inject({
       method: 'POST',
       url: `/programs/${PROGRAM}/import?mode=${mode}${destination ? `&destination=${destination}` : ''}`,
-      headers: { ...auth, 'content-type': `multipart/form-data; boundary=${boundary}` },
+      headers: { ...auth(), 'content-type': `multipart/form-data; boundary=${boundary}` },
       payload: parts.join('\r\n'),
     });
   };
+  const undo = (batchId: string) =>
+    inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${batchId}/undo`, headers: auth() });
   const lifts = async () => (await json('GET', '/lifts/custom')).json<CustomLiftResponse[]>();
 
   beforeAll(async () => {
@@ -80,7 +84,10 @@ describe('custom-lifts import (e2e, in-memory adapters)', () => {
     app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
+  });
 
+  beforeEach(async () => {
+    user = `custom-lift-import-e2e-${++accounts}`;
     for (const body of [
       { name: 'Zercher Hold', classification: 'accessory' },
       {
@@ -131,6 +138,14 @@ describe('custom-lifts import (e2e, in-memory adapters)', () => {
     ]);
   });
 
+  it('reads a built-in name behind an apostrophe and whitespace as that name, and skips it', async () => {
+    const res = await upload('preview', `${HEADER}\n"'\tSquat",compound,,,simple,FALSE\n`, 'custom-lifts');
+
+    expect(res.json<ImportPreviewResponse>().preview?.deltas.map((d) => [d.key, d.kind, d.message])).toEqual([
+      ['Squat', 'skip', `"Squat" is a built-in lift's name`],
+    ]);
+  });
+
   it('commits the lifts it can, leaves the account\'s own as they were, and undo removes them', async () => {
     const res = await upload('commit', FILE, 'custom-lifts');
 
@@ -146,9 +161,9 @@ describe('custom-lifts import (e2e, in-memory adapters)', () => {
     });
     expect(after.find((l) => l.name === 'Zercher Hold')?.classification).toBe('accessory');
 
-    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
-    expect(undo.statusCode).toBe(200);
-    expect(undo.json<ImportUndoResponse>()).toMatchObject({ restored: 2, skipped: 0 });
+    const res2 = await undo(commit.batchId);
+    expect(res2.statusCode).toBe(200);
+    expect(res2.json<ImportUndoResponse>()).toMatchObject({ restored: 2, skipped: 0 });
     expect((await lifts()).map((l) => l.name).sort()).toEqual(['Sled Push', 'Zercher Hold']);
   });
 
@@ -159,12 +174,34 @@ describe('custom-lifts import (e2e, in-memory adapters)', () => {
     expect((await lifts()).map((l) => l.name)).not.toContain('Hip Thrust Hold');
     expect((await json('PATCH', `/lifts/custom/${ringDip?.id}`, { classification: 'accessory' })).statusCode).toBe(200);
 
-    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
-    expect(undo.json<ImportUndoResponse>()).toMatchObject({
+    expect((await undo(commit.batchId)).json<ImportUndoResponse>()).toMatchObject({
       restored: 0,
       skipped: 1,
       flagged: [{ key: ringDip?.id, reason: 'custom lift modified after import' }],
     });
     expect((await lifts()).map((l) => l.name)).toContain('Ring Dip');
+  });
+
+  it('excluding a lift imports the file\'s later spelling of it in its place, as for complexes', async () => {
+    const commit = (await upload('commit', FILE, 'custom-lifts', ['Ring Dip'])).json<ImportCommitResponse>();
+
+    expect(commit).toMatchObject({ created: 2 });
+    const names = (await lifts()).map((l) => l.name);
+    expect(names).toContain('RING DIP');
+    expect(names).not.toContain('Ring Dip');
+  });
+
+  it('keeps a lift the account has used since the import when the import is undone', async () => {
+    const commit = (await upload('commit', FILE, 'custom-lifts')).json<ImportCommitResponse>();
+    const hipThrust = (await lifts()).find((l) => l.name === 'Hip Thrust Hold');
+    const complex = { name: 'Hinge Pair', components: [{ lift: 'Hip Thrust Hold', reps: 5 }, { lift: 'Deadlift', reps: 1 }] };
+    expect((await json('POST', '/lifts/complexes', complex)).statusCode).toBe(201);
+
+    expect((await undo(commit.batchId)).json<ImportUndoResponse>()).toMatchObject({
+      restored: 1,
+      skipped: 1,
+      flagged: [{ key: hipThrust?.id, reason: 'custom lift in use since import' }],
+    });
+    expect((await lifts()).map((l) => l.name).sort()).toEqual(['Hip Thrust Hold', 'Sled Push', 'Zercher Hold']);
   });
 });

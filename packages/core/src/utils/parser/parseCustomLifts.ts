@@ -40,7 +40,9 @@ export function parseCustomLifts(data: SpreadsheetCell[][]): CustomLiftImportRow
   return tableToObjects(data, undefined).map((obj) => {
     const cell = (header: keyof typeof CUSTOM_LIFT_HEADER_MAP) => String(obj[header] ?? "").trim();
     return {
-      name: unescapeCsvFormula(cell("Custom Lift")),
+      // Trimmed again once the apostrophe is off, so `'<TAB>Squat` can't keep its whitespace past
+      // the built-in-name check, which the custom-lift API runs on a trimmed name.
+      name: unescapeCsvFormula(cell("Custom Lift")).trim(),
       classification: cell("Classification").toLowerCase(),
       patterns: list(cell("Patterns")),
       jointActions: list(cell("Joint Actions")),

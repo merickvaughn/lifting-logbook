@@ -69,4 +69,10 @@ describe('complexes.csv (#1514)', () => {
       [6, 'COMPLEX_NAME_INVALID'],
     ]);
   });
+
+  it('trims a name again once the formula apostrophe is off', () => {
+    const rows = parseComplexes(table(`Complex,Component,Lift,Reps\n"'\tBear",1,"'\tSquat",1\n`));
+
+    expect(rows.map((r) => [r.complex, r.lift])).toEqual([['Bear', 'Squat']]);
+  });
 });

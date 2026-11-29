@@ -1,23 +1,16 @@
 import {
   CustomLiftImportRow,
-  ImportPreImage,
   ImportedCustomLift,
-  canonicalAliasFor,
-  complexIdOf,
   customLiftInputOf,
   parseCustomLifts,
   validateCustomLiftImport,
 } from '@lifting-logbook/core';
-import { CustomLift, ImportDelta, ImportPreview } from '@lifting-logbook/types';
+import { CustomLift } from '@lifting-logbook/types';
+import { isComplexName, isReservedLiftName } from '../lifts/custom-lift-name';
 import { RepositoryBundle } from '../ports/factory';
+import { UserDataRows } from '../ports/IUserDataExportRepository';
+import { createOnlyHandler, createdRecordUndoBlocker, PlannedCreate } from './create-only-import';
 import type { ImportHandler } from './import-handlers';
-
-/** What the import does with one custom lift of the file. */
-interface PlannedCustomLift {
-  delta: ImportDelta;
-  /** Set when the lift is created. */
-  create?: ImportedCustomLift;
-}
 
 type LiftDefinition = Pick<CustomLift, 'name' | 'classification' | 'movementProfile' | 'isBodyweightComponent'>;
 
@@ -47,9 +40,9 @@ function sameLift(a: LiftDefinition, b: LiftDefinition): boolean {
   );
 }
 
-/** The key a custom lift's delta and `excludeKeys` use: its name, trimmed. */
+/** The name a custom lift's delta and `excludeKeys` use; the parser has trimmed it already. */
 export function customLiftImportKey(row: Pick<CustomLiftImportRow, 'name'>): string {
-  return row.name.trim();
+  return row.name;
 }
 
 /** What a commit's pre-image records of a lift it created, for undo to compare against. */
@@ -79,29 +72,64 @@ export function customLiftUnchangedSinceImport(current: CustomLift, wrote: Recor
   );
 }
 
+/** Whether `value`, or anything it holds, is the string `id`. */
+function holds(value: unknown, id: string): boolean {
+  if (value === id) return true;
+  if (Array.isArray(value)) return value.some((v) => holds(v, id));
+  if (value !== null && typeof value === 'object') return Object.values(value).some((v) => holds(v, id));
+  return false;
+}
+
+/**
+ * The given custom lift ids that the account's other data names: a set, a max, a goal, a program
+ * row, a complex's component, or anything else stored. Ids are generated, so one turning up
+ * anywhere else is a reference to that lift; the custom lifts themselves are left out.
+ */
+export function customLiftIdsInUse(rows: UserDataRows, ids: readonly string[]): Set<string> {
+  const tables = Object.entries(rows)
+    .filter(([table]) => table !== 'customLifts')
+    .map(([, value]) => value);
+  return new Set(ids.filter((id) => tables.some((table) => holds(table, id))));
+}
+
+/**
+ * Why undo keeps a lift a custom-lifts import created, or `undefined` to delete it. Besides one
+ * deleted or changed since, it keeps one the account's other data now names, such as the sets a
+ * later import of the same export resolved to it: deleting it would leave them naming a lift that
+ * no longer exists.
+ */
+export function customLiftUndoBlocker(
+  id: string,
+  wrote: Record<string, unknown>,
+  stored: readonly CustomLift[],
+  inUse: ReadonlySet<string>,
+): string | undefined {
+  return (
+    createdRecordUndoBlocker('custom lift', stored.find((l) => l.id === id), (current) =>
+      customLiftUnchangedSinceImport(current, wrote),
+    ) ?? (inUse.has(id) ? 'custom lift in use since import' : undefined)
+  );
+}
+
 /**
  * Each custom lift of the file against the account (#1531). A lift is skipped, saying why, when the
  * account already has a custom lift of that name (ignoring case, as the import's lift lookup
- * does), when the file names it twice, or when the name is one the custom-lift API refuses: a
- * built-in lift's, a `complex:` row's, or one of the account's complexes'. One the account already
- * has exactly as the file defines it is skipped silently: that file was imported already.
+ * does), when the file names it twice, or when the name is one the custom-lift API refuses
+ * (`custom-lift-name.ts`). One the account already has exactly as the file defines it is skipped
+ * silently: that file was imported already.
  */
 async function planCustomLifts(
   rows: readonly CustomLiftImportRow[],
   repos: RepositoryBundle,
-): Promise<PlannedCustomLift[]> {
+): Promise<PlannedCreate<ImportedCustomLift>[]> {
   const [stored, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
   // The same spelling first, since an account can hold `Press` and `press`.
   const byName = new Map(stored.map((l) => [l.name, l]));
   const byLowerName = new Map(stored.map((l) => [l.name.toLowerCase(), l]));
-  const complexNames = new Set(complexes.map((c) => c.name.toLowerCase()));
   const created = new Map<string, string>();
-  return rows.map((row): PlannedCustomLift => {
-    const key = customLiftImportKey(row);
-    // Validated rows only reach here, so this is always defined.
+  return rows.map((row): PlannedCreate<ImportedCustomLift> => {
     const lift = customLiftInputOf(row);
-    if (!lift) return { delta: { key, label: key, kind: 'skip', message: 'This row is not a custom lift' } };
-    const base = { key, label: lift.name, after: describe(lift) };
+    const base = { key: customLiftImportKey(row), label: lift.name, after: describe(lift) };
     const lower = lift.name.toLowerCase();
     const existing = byName.get(lift.name) ?? byLowerName.get(lower);
     if (existing) {
@@ -121,10 +149,10 @@ async function planCustomLifts(
     if (earlier !== undefined) {
       return { delta: { ...base, kind: 'skip', message: `This file also has a custom lift named "${earlier}", which is imported instead` } };
     }
-    if (canonicalAliasFor(lift.name) !== undefined || complexIdOf(lift.name) !== undefined) {
+    if (isReservedLiftName(lift.name)) {
       return { delta: { ...base, kind: 'skip', message: `"${lift.name}" is a built-in lift's name` } };
     }
-    if (complexNames.has(lower)) {
+    if (isComplexName(lift.name, complexes)) {
       return { delta: { ...base, kind: 'skip', message: `"${lift.name}" is a complex's name on this account` } };
     }
     created.set(lower, lift.name);
@@ -132,28 +160,13 @@ async function planCustomLifts(
   });
 }
 
-/**
- * `custom-lifts.csv` (#1531). Custom lifts belong to the lifter, so the program the import is made
- * in only files its batch for undo. A commit creates the lifts the preview shows as new and leaves
- * the rest; its pre-image keys each created lift by id, which undo deletes.
- */
-export const customLiftsHandler: ImportHandler<CustomLiftImportRow> = {
+/** `custom-lifts.csv` (#1531): custom lifts belong to the lifter, and undo deletes the ones it created. */
+export const customLiftsHandler: ImportHandler<CustomLiftImportRow> = createOnlyHandler({
   parse: parseCustomLifts,
   validate: validateCustomLiftImport,
-  async preview(valid, _program, repos): Promise<ImportPreview> {
-    const deltas = (await planCustomLifts(valid, repos)).map((p) => p.delta);
-    const count = (kind: ImportDelta['kind']) => deltas.filter((d) => d.kind === kind).length;
-    return { creates: count('create'), updates: 0, skips: count('skip'), unresolved: 0, deltas };
+  plan: planCustomLifts,
+  async create(input: ImportedCustomLift, repos) {
+    const lift = await repos.customLift.create(input);
+    return { id: lift.id, wrote: wroteOf(lift) };
   },
-  async commit(valid, _program, repos) {
-    const planned = await planCustomLifts(valid, repos);
-    const preImage: ImportPreImage = {};
-    for (const { create } of planned) {
-      if (!create) continue;
-      const lift = await repos.customLift.create(create);
-      preImage[lift.id] = { kind: 'created', wrote: wroteOf(lift) };
-    }
-    const created = Object.keys(preImage).length;
-    return { created, updated: 0, skipped: planned.length - created, preImage };
-  },
-};
+});
