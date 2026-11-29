@@ -64,13 +64,16 @@ export class InMemoryLiftingProgramSpecRepository
       (r, _kind, key) => {
         // Stores what the Prisma adapter's upsert stores (#1210): never the imported row's
         // progression fields, but the stored row's, except a `repsLow` the new `reps` falls below;
-        // and the stored `loadPct` when the file has no `Load %` column (#1526).
-        const { progression: _p, repsLow: _r, loadPct, ...imported } = r;
+        // and the stored `loadPct` when the file has no `Load %` column (#1526), and the stored
+        // `holdsMax` when it has no `Holds Max?` column (#1527).
+        const { progression: _p, repsLow: _r, loadPct, holdsMax, ...imported } = r;
         const stored = existingByKey.get(key);
         const keptLoadPct = loadPct === undefined ? stored?.loadPct : loadPct;
+        const keptHoldsMax = holdsMax === undefined ? stored?.holdsMax : holdsMax;
         byKey.set(key, {
           ...imported,
           ...(keptLoadPct != null && { loadPct: keptLoadPct }),
+          ...(keptHoldsMax === true && { holdsMax: true }),
           ...(stored?.progression !== undefined && { progression: stored.progression }),
           ...(stored?.repsLow !== undefined && stored.repsLow <= r.reps && { repsLow: stored.repsLow }),
         });

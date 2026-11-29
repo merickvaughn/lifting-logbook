@@ -59,10 +59,17 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       trainingMaxes: this.trainingMax.allByProgram(),
       strengthGoals: this.strengthGoal.allByProgram(),
       customPrograms: [],
-      customLifts: (await this.customLift.list()).map((lift) => {
-        const { userId: _userId, ...rest } = lift;
-        return rest;
-      }),
+      // In the columns the table stores, as the Prisma adapter reads them (#1531).
+      customLifts: (await this.customLift.list()).map((lift) => ({
+        id: lift.id,
+        name: lift.name,
+        classification: lift.classification,
+        patterns: lift.movementProfile.patterns,
+        jointActions: lift.movementProfile.jointActions,
+        complexity: lift.movementProfile.complexity,
+        isBodyweightComponent: lift.isBodyweightComponent ?? false,
+        createdAt: lift.createdAt,
+      })),
       barbellComplexes: (await this.barbellComplex.list()).map((complex) => {
         const { userId: _userId, ...rest } = complex;
         return rest;

@@ -6,6 +6,7 @@ export const KIND_LABEL: Record<ImportKind, string> = {
   'strength-goals': 'Strength Goals',
   'program-spec': 'Program',
   complexes: 'Complexes',
+  'custom-lifts': 'Custom Lifts',
 };
 
 export const ALL_KINDS: ImportKind[] = [
@@ -14,6 +15,7 @@ export const ALL_KINDS: ImportKind[] = [
   'strength-goals',
   'program-spec',
   'complexes',
+  'custom-lifts',
 ];
 
 /** A program the wizard can import into. */

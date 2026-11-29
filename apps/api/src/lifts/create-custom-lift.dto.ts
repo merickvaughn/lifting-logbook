@@ -1,9 +1,8 @@
 import { IsBoolean, IsIn, IsObject, IsString, MaxLength, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { CUSTOM_LIFT_MAX_NAME_LENGTH, LIFT_CLASSIFICATIONS } from '@lifting-logbook/core';
 import { LiftClassification } from '@lifting-logbook/types';
 import { MovementProfileDto } from './movement-profile.dto';
-
-const CLASSIFICATIONS: LiftClassification[] = ['compound', 'accessory'];
 
 export class CreateCustomLiftDto {
   // Untrimmed whitespace would defeat the controller's canonicalAliasFor
@@ -19,11 +18,11 @@ export class CreateCustomLiftDto {
   })
   @IsString()
   @MinLength(1)
-  @MaxLength(100)
+  @MaxLength(CUSTOM_LIFT_MAX_NAME_LENGTH)
   name!: string;
 
   @IsString()
-  @IsIn(CLASSIFICATIONS)
+  @IsIn(LIFT_CLASSIFICATIONS)
   classification!: LiftClassification;
 
   // @ValidateIf, not @IsOptional() — see UpdateCustomLiftDto's comment for

@@ -481,6 +481,8 @@ model CustomProgramSpec {
   repsLow        Int?
   // The share of the lift's max the row plans from, as a fraction (#1526). Null means 100%.
   loadPct        Float?
+  // True for a row whose logged sets don't move the lift's max (#1527). Null moves it.
+  holdsMax       Boolean?
   program        CustomProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
 
   // Enforces the natural key the import path keys on, so two concurrent imports of

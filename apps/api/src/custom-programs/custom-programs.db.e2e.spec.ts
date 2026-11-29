@@ -117,6 +117,43 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
     expect((await owner.customProgramSpec.findFirst({ where: { programId: id } }))?.loadPct).toBeNull();
   });
 
+  // #1527: a row's holds-max setting is stored, read back by the editor and by planning, kept by a
+  // save that leaves it out, and cleared by one that sends null.
+  it('stores a holds-max setting, returns it to the editor and the spec, and clears it on null', async () => {
+    const created = await post('holds max', { holdsMax: true });
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json() as { id: string };
+    const auth = { authorization: `Bearer ${USER}` };
+
+    const read = await server().inject({ method: 'GET', url: `/programs/custom/${id}`, headers: auth });
+    expect((read.json() as { specs: Array<{ holdsMax?: boolean }> }).specs[0]?.holdsMax).toBe(true);
+    const plan = await server().inject({ method: 'GET', url: `/programs/${id}/spec`, headers: auth });
+    expect(plan.statusCode).toBe(200);
+    expect((plan.json() as Array<{ holdsMax?: boolean }>)[0]?.holdsMax).toBe(true);
+
+    const put = (row: Record<string, unknown>) =>
+      server().inject({
+        method: 'PUT',
+        url: `/programs/custom/${id}`,
+        headers: { ...auth, 'content-type': 'application/json' },
+        payload: JSON.stringify({ specs: [{ ...SPEC_ROW, ...row }] }),
+      });
+    const kept = await put({});
+    expect(kept.statusCode).toBe(200);
+    expect((kept.json() as { specs: Array<{ holdsMax?: boolean }> }).specs[0]?.holdsMax).toBe(true);
+
+    const cleared = await put({ holdsMax: null });
+    expect(cleared.statusCode).toBe(200);
+    expect((cleared.json() as { specs: Array<Record<string, unknown>> }).specs[0]).not.toHaveProperty('holdsMax');
+    expect((await owner.customProgramSpec.findFirst({ where: { programId: id } }))?.holdsMax).toBeNull();
+  });
+
+  it('returns 400 for a holds-max setting that is not a boolean', async () => {
+    const res = await post('holds max text', { holdsMax: 'yes' });
+    expect(res.statusCode).toBe(400);
+    expect((res.json() as { message: string[] }).message).toEqual(['specs.0.holdsMax must be a boolean value']);
+  });
+
   it('returns 400 for a load percentage above the whole max', async () => {
     const res = await post('load percentage too high', { loadPct: 85 });
     expect(res.statusCode).toBe(400);

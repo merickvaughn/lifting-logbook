@@ -1,5 +1,6 @@
 export * from './parseComplexes';
 export * from './parseCsvText';
+export * from './parseCustomLifts';
 export * from './parseLiftingProgramSpec';
 export * from './parseLiftRecords';
 export * from './parseStrengthGoals';

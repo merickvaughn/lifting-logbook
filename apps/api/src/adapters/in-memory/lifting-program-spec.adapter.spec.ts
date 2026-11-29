@@ -97,3 +97,24 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec load percentage (
     ]);
   });
 });
+
+// The same for a holds-max setting and the `Holds Max?` column (#1527).
+describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec holds max (#1527)', () => {
+  it('keeps a stored setting for a file without the column, and sets or clears it for one with it', async () => {
+    const repo = new SeededRepository();
+    repo.seed(PROGRAM, [spec('Squat', 5, { holdsMax: true }), spec('Bench Press', 5), spec('Deadlift', 5, { holdsMax: true })]);
+
+    await repo.saveProgramSpec(PROGRAM, [
+      spec('Squat', 4),
+      spec('Bench Press', 4, { holdsMax: true }),
+      spec('Deadlift', 4, { holdsMax: null }),
+    ]);
+
+    const rows = await repo.getProgramSpec(PROGRAM);
+    expect(rows.map((r) => [r.lift, r.holdsMax])).toEqual([
+      ['Squat', true],
+      ['Bench Press', true],
+      ['Deadlift', undefined],
+    ]);
+  });
+});

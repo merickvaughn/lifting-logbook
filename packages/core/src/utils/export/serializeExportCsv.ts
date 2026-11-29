@@ -1,6 +1,7 @@
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import {
   COMPLEX_HEADER_MAP,
+  CUSTOM_LIFT_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
 } from '../../constants';
@@ -63,6 +64,7 @@ export interface ProgramSpecExportRow {
   activation: string;
   weekType?: string | null;
   loadPct?: number | null;
+  holdsMax?: boolean | null;
 }
 
 /**
@@ -262,6 +264,8 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Week Type', (r) => escapeCsvFormula(r.weekType ?? '')],
   // Blank for a row that plans from the whole max (#1526); a fraction, as the other percents.
   ['Load %', (r) => r.loadPct ?? ''],
+  // TRUE for a row that doesn't move the lift's max (#1527), blank for one that does.
+  ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
 ];
 
 export function serializeProgramSpec(rows: readonly ProgramSpecExportRow[]): string {
@@ -292,5 +296,33 @@ export function serializeComplexes(complexes: readonly ComplexExportRow[]): stri
         component.reps,
       ]),
     ),
+  ]);
+}
+
+/** A custom lift as `custom-lifts.csv` writes it (#1531). */
+export interface CustomLiftExportRow {
+  name: string;
+  classification: string;
+  patterns: readonly string[];
+  jointActions: readonly string[];
+  complexity: string;
+  isBodyweightComponent: boolean;
+}
+
+/**
+ * `custom-lifts.csv` (#1531): one row per custom lift, which the `custom-lifts` import reads back
+ * (`parseCustomLifts`). Every other file names a custom lift, so this one is imported first.
+ */
+export function serializeCustomLifts(lifts: readonly CustomLiftExportRow[]): string {
+  return serializeCsvText([
+    Object.keys(CUSTOM_LIFT_HEADER_MAP),
+    ...lifts.map((l) => [
+      escapeCsvFormula(l.name),
+      l.classification,
+      l.patterns.join('; '),
+      l.jointActions.join('; '),
+      l.complexity,
+      l.isBodyweightComponent ? 'TRUE' : 'FALSE',
+    ]),
   ]);
 }

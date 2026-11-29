@@ -188,6 +188,26 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
     expect(args('Deadlift').update).toMatchObject({ loadPct: null });
   });
 
+  // #1527: the same for `holdsMax` and the `Holds Max?` column.
+  it('writes holdsMax only when the imported row carries it', async () => {
+    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, holdsMax: true });
+    const { prisma, upsert } = makeSavePrisma([stored('Squat'), stored('Bench'), stored('Deadlift')]);
+    const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
+
+    await repo.saveProgramSpec(CUSTOM_PROGRAM_ID, [
+      spec('Squat', 4), // no column → kept
+      { ...spec('Bench', 5), holdsMax: false }, // FALSE → cleared, stored as null
+      { ...spec('Deadlift', 5), holdsMax: null }, // blank cell → cleared
+    ]);
+
+    const args = (lift: string) =>
+      upsert.mock.calls.map((c) => c[0]).find((a) => a.where.programId_week_offset_lift_order.lift === lift);
+    expect(args('Squat').update).not.toHaveProperty('holdsMax');
+    expect(args('Squat').create).not.toHaveProperty('holdsMax');
+    expect(args('Bench').update).toMatchObject({ holdsMax: null });
+    expect(args('Deadlift').update).toMatchObject({ holdsMax: null });
+  });
+
   it('classifies create/update/skip from one snapshot read and counts an in-batch duplicate as skipped', async () => {
     const toRow = (s: LiftingProgramSpec) => ({ ...s, weekType: null });
     const { prisma, findFirst, findMany, upsert, $transaction } = makeSavePrisma([

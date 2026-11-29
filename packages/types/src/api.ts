@@ -577,6 +577,8 @@ export interface LiftingProgramSpecResponse {
    * It scales the whole plan: warm-ups and work sets are the row's percentages of it.
    */
   loadPct?: number;
+  /** True for a row whose logged sets don't move the lift's max (#1527). Absent moves it. */
+  holdsMax?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -727,6 +729,12 @@ export interface CustomProgramSpecRow {
    * out keeps the stored value, as `progression` does.
    */
   loadPct?: number | null;
+  /**
+   * True for a row whose logged sets don't move the lift's max (#1527). A response leaves it out
+   * unless true. In a request, null or false moves the max; an update that leaves it out keeps the
+   * stored value, as `loadPct` does.
+   */
+  holdsMax?: boolean | null;
 }
 
 export interface CustomProgramResponse {
@@ -799,6 +807,7 @@ export type ImportErrorCode =
   | 'WT_DECREMENT_PCT_INVALID'
   | 'WEEK_TYPE_INVALID'
   | 'LOAD_PCT_INVALID'
+  | 'HOLDS_MAX_INVALID'
   | 'FILE_PARSE_FAILED'
   | 'ROW_LIMIT_EXCEEDED'
   | 'OCCURRENCE_INVALID'
@@ -806,6 +815,10 @@ export type ImportErrorCode =
   | 'COMPLEX_ROUND_INVALID'
   | 'COMPLEX_NAME_INVALID'
   | 'COMPONENT_INVALID'
+  | 'LIFT_NAME_INVALID'
+  | 'CLASSIFICATION_INVALID'
+  | 'MOVEMENT_PROFILE_INVALID'
+  | 'BODYWEIGHT_INVALID'
   | 'UNEXPECTED_ERROR';
 
 /** A single validation error from a CSV import attempt. */
@@ -885,15 +898,16 @@ export interface ImportLiftRecordsResponse {
 /**
  * The destinations the Smart Import wizard can route a CSV to. Mirrors the CSV files Download My
  * Data writes: lift history, training maxes, strength goals, a program spec, and the lifter's
- * barbell complexes (#1514). Complexes belong to the lifter, not a program, so that import ignores
- * the program it's made in.
+ * barbell complexes (#1514) and custom lifts (#1531). Complexes and custom lifts belong to the
+ * lifter, not a program, so those imports ignore the program they're made in.
  */
 export type ImportKind =
   | 'lift-records'
   | 'training-maxes'
   | 'strength-goals'
   | 'program-spec'
-  | 'complexes';
+  | 'complexes'
+  | 'custom-lifts';
 
 /** Confidence bucket for a classification, derived from per-type thresholds. */
 export type ImportConfidenceBucket = 'high' | 'medium' | 'low';

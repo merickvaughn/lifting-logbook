@@ -68,6 +68,9 @@ export class CustomProgramSpecRowDto {
   // The share of the lift's max the row plans from (#1526), a fraction from 1% to the whole max.
   // Null plans from the whole max; on an update, leaving it out keeps the stored value.
   @IsOptional() @IsNumber() @Min(LOAD_PCT_MIN) @Max(LOAD_PCT_MAX) loadPct?: number | null;
+  // True for a row whose logged sets don't move the lift's max (#1527). Null or false moves it; on
+  // an update, leaving it out keeps the stored value.
+  @IsOptional() @IsBoolean() holdsMax?: boolean | null;
 }
 
 export class CreateCustomProgramDto {

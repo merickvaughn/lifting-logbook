@@ -36,6 +36,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
   const hasWeekColumn = (data[0] ?? []).some((h) => String(h) === "Week");
   const headers = (data[0] ?? []).map((h) => String(h));
   const hasLoadPctColumn = headers.includes("Load %");
+  const hasHoldsMaxColumn = headers.includes("Holds Max?");
   const useWeightPct = !headers.includes("WT Decrement %") && headers.includes("Weight %");
   const parsed = rawObjects.map((obj) => {
     const result: Record<string, unknown> = {};
@@ -46,7 +47,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       // sheet carrying both columns keeps `WT Decrement %` as its decrement, and an
       // always-set `weightPct` would re-point that column's validation error at
       // `weightPct` (validateProgramSpecImport).
-      if (key === "weightPct" || key === "loadPct") continue;
+      if (key === "weightPct" || key === "loadPct" || key === "holdsMax") continue;
       let value: unknown = key === "week" && !hasWeekColumn ? 1 : obj[header];
       if (type === "number") {
         value = Number(value);
@@ -66,6 +67,19 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       const raw = String(obj["Load %"] ?? "").trim();
       result.loadPct =
         raw === "" ? null : raw.endsWith("%") ? Number(raw.slice(0, -1)) / 100 : Number(raw);
+    }
+    // `Holds Max?` (#1527), read the same way: left out with no such column, so an import keeps the
+    // stored value; a blank cell is null, a row that moves the max. TRUE or FALSE, as `AMRAP?` is,
+    // in any case; anything else stays text for the validator to name.
+    if (hasHoldsMaxColumn) {
+      const cell = obj["Holds Max?"];
+      const raw = String(cell ?? "").trim();
+      result.holdsMax =
+        typeof cell === "boolean" ? cell
+        : raw === "" ? null
+        : raw.toUpperCase() === "TRUE" ? true
+        : raw.toUpperCase() === "FALSE" ? false
+        : raw;
     }
     if (useWeightPct) {
       result.weightPct = String(obj["Weight %"] ?? "");

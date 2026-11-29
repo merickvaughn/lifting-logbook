@@ -124,3 +124,31 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Load % column",
     expect(valid.map((r) => r.loadPct)).toEqual([1]);
   });
 });
+
+// A row that doesn't move the lift's max (#1527).
+describe("parseLiftingProgramSpec + validateProgramSpecImport: a Holds Max? column", () => {
+  const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
+  const row: SpreadsheetCell[] = [1, 0, "Squat", 5, 1, 3, 5, "FALSE", "0.5", "0", ""];
+  const withHolds = (...cells: SpreadsheetCell[]): SpreadsheetCell[][] => [
+    [...header, "Holds Max?"],
+    ...cells.map((cell, i) => [...row.slice(0, 4), i + 1, ...row.slice(5), cell]),
+  ];
+
+  it("reads TRUE and FALSE in any case, a sheet's boolean cell, and a blank as none", () => {
+    const rows = parseLiftingProgramSpec(withHolds("TRUE", "false", "", true));
+    expect(rows.map((r) => r.holdsMax)).toEqual([true, false, null, true]);
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+  });
+
+  it("leaves it out for a sheet with no Holds Max? column, so an import keeps the stored value", () => {
+    const [parsed] = parseLiftingProgramSpec([header, row]);
+    expect(parsed).not.toHaveProperty("holdsMax");
+  });
+
+  it("rejects anything else, naming the row and field", () => {
+    const rows = parseLiftingProgramSpec(withHolds("yes", "TRUE"));
+    const { errors, valid } = validateProgramSpecImport(rows);
+    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([[1, "holdsMax", "HOLDS_MAX_INVALID"]]);
+    expect(valid.map((r) => r.holdsMax)).toEqual([true]);
+  });
+});

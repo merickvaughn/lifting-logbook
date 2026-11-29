@@ -26,7 +26,8 @@ export function parseComplexes(data: SpreadsheetCell[][]): ComplexImportRow[] {
           ? String(value ?? "").trim() === ""
             ? NaN
             : Number(value)
-          : unescapeCsvFormula(String(value ?? "").trim());
+          : // Trimmed again once the apostrophe is off, as `parseCustomLifts` does.
+            unescapeCsvFormula(String(value ?? "").trim()).trim();
     }
     return result as unknown as ComplexImportRow;
   });

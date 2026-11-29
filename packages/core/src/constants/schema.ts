@@ -40,6 +40,19 @@ export const COMPLEX_HEADER_MAP: Record<
   Lift: { key: "lift", type: "string" },
   Reps: { key: "reps", type: "number" },
 };
+// Custom lift header mapping (#1531): one row per lift. `Patterns` and `Joint Actions` list their
+// values separated by `;`, and `Bodyweight` is TRUE or FALSE.
+export const CUSTOM_LIFT_HEADER_MAP: Record<
+  string,
+  { key: string; type: string }
+> = {
+  "Custom Lift": { key: "name", type: "string" },
+  Classification: { key: "classification", type: "string" },
+  Patterns: { key: "patterns", type: "string" },
+  "Joint Actions": { key: "jointActions", type: "string" },
+  Complexity: { key: "complexity", type: "string" },
+  Bodyweight: { key: "isBodyweightComponent", type: "string" },
+};
 // LiftingProgramSpec header mapping for parsing
 export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   string,
@@ -64,6 +77,10 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // Optional (#1526): a blank cell is no load percentage, and a sheet without the column keeps
   // what is stored. The parser reads it itself, since a missing number column would be NaN.
   "Load %": { key: "loadPct", type: "number" },
+  // Optional (#1527), read by the parser itself as `Load %` is, so this `type` is unused there:
+  // TRUE or FALSE in any case and trimmed (unlike `AMRAP?`, which is case-sensitive), a blank cell
+  // for a row that moves the max, and no column keeps what is stored.
+  "Holds Max?": { key: "holdsMax", type: "boolean|string" },
 };
 
 export const WEEKDAY_MAP: Record<string, number> = {

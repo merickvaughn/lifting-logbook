@@ -49,7 +49,7 @@ still holds the original column headers verbatim:
 |---|---|
 | `LiftRecord` | `Program`, `Macrocycle #` (legacy `Cycle #` accepted), `Workout #`, `Date`, `Lift`, `Set #`, `Weight`, `Reps`, `Notes` |
 | `TrainingMax` | `Date Updated`, `Lift`, `Weight` |
-| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %` |
+| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?` |
 
 A sheet states its per-set drop as **either** `WT Decrement %` (one number) or `Weight %`
 (a per-set list like `1,.95,.9`, which the parser reads as the decrement it implies); `Week`
@@ -57,6 +57,10 @@ is optional, and a sheet without it is a one-week block repeated, so every row i
 `Load %` is optional too: the share of the lift's max a row plans from (`0.85`, or a sheet's
 `85%`), for a lighter volume slot or a complex (#1526). A blank cell is the whole max; a sheet
 without the column keeps the load percentage each stored row already has.
+`Holds Max?` is optional the same way: `TRUE` for a row whose logged sets don't move the
+lift's max, such as a volume slot beside the lift's main slot (#1527). A blank cell or `FALSE`
+moves it, and a sheet without the column keeps each stored row's value. Where a day plans a lift
+twice, only its first slot's sets move the max anyway (#1027), so the setting matters there.
 
 That is the whole model: **one prescription table and one log table, joined by integer
 coordinates.** Reading the rest of this document with that in mind explains most of
@@ -220,14 +224,18 @@ neither is part of the natural key or id.
 
 **Definitions and planning** ([#1495](https://github.com/merickvaughn/lifting-logbook/issues/1495)):
 
-- A complex is defined once per lifter, as a `barbell_complex` row: a name, unique per lifter, and
-  2 to 8 components in order (`COMPLEX_LIMITS`), each a lift and its reps per round. A catalog lift
+- A complex is defined once per lifter, as a `barbell_complex` row: a name, unique per lifter
+  ignoring case, and 2 to 8 components in order (`COMPLEX_LIMITS`), each a lift and its reps per round. A catalog lift
   is stored by name and a custom lift by its id, where its training max lives
   ([#1291](https://github.com/merickvaughn/lifting-logbook/issues/1291)), so a rename doesn't
   break it. The API answers each component with a `name` to show, `Deleted lift` once its custom
   lift is gone. A complex can't take a lift's name, and a custom lift can't take a complex's name
   or start with `complex:`. Both checks ignore case
-  ([#1506](https://github.com/merickvaughn/lifting-logbook/issues/1506)).
+  ([#1506](https://github.com/merickvaughn/lifting-logbook/issues/1506)). Creating or renaming a
+  complex to another of the account's complexes' names in any case answers 409
+  ([#1532](https://github.com/merickvaughn/lifting-logbook/issues/1532)). The check is the API's:
+  the database index on the name is case-sensitive, so an account named before it can still hold
+  `Bear` and `bear`, and an edit that keeps a complex's own name isn't checked.
 - Download My Data writes the definitions to `logbook.json` as `barbellComplexes`, and to
   `complexes.csv`, one row per component (`Complex`, `Component`, `Lift`, `Reps`) with a custom
   lift by name. `/import` reads that file back as a fifth kind, `complexes`
@@ -235,7 +243,8 @@ neither is part of the natural key or id.
   to a catalog lift or the importing account's custom lift of that name, as the editor resolves
   it. A complex whose name is a lift's or one of the account's complexes' (ignoring case), or
   that names a lift the account lacks, is a skip in the preview, saying why, so the rest still
-  import; one the account already has with the same lifts is skipped silently. Rows group by the
+  import; one the account already has with the same lifts is skipped silently. Importing
+  `custom-lifts.csv` first gives a new account the custom lifts a complex names (#1531). Rows group by the
   name as written, since an account can hold `Bear` and `bear`; the account's complex of the same
   spelling is matched first, and a second complex in the file differing only in case is skipped. A
   complex is account-wide, so the program the import is made in only files its batch, whose undo
@@ -330,6 +339,22 @@ another spelling of the lift, or listed under one earlier in the same file
 ([#1191](https://github.com/merickvaughn/lifting-logbook/issues/1191)), counts as a duplicate when
 weight and reps also match, so re-importing a file doesn't double it. Weight and reps have to match
 because one day can hold `Pull-up` and `Weighted Pull-ups` as two slots of the catalog's `pull-up`.
+
+Every file Download My Data writes names a custom lift by its name, since its uuid means nothing on
+another account, and an import resolves that name only against the importing account's own custom
+lifts. So the export also writes `custom-lifts.csv`, one row per lift (`Custom Lift`,
+`Classification`, `Patterns`, `Joint Actions`, `Complexity`, `Bodyweight`; the two lists separated by
+`;`), and `/import` reads it back as a sixth kind, `custom-lifts`
+([#1531](https://github.com/merickvaughn/lifting-logbook/issues/1531)). It has to be imported before
+the files that name its lifts, which the Download My Data page says. A lift whose name the account
+already has as a custom lift (ignoring case), that the file names twice, or that the custom-lift API
+refuses (a built-in alias, `complex:…`, or one of the account's complexes' names) is a skip in the
+preview, saying why, and the account's own lift is kept as it is; one the account has exactly as the
+file defines it is skipped silently. Custom lifts are account-wide, so the program the import is made
+in only files its batch, whose undo deletes the lifts it created. It keeps one changed since, and one
+the account's other data now names by id (a set, a max, a complex's component, or anything else
+stored), such as the sets a later import of the same export resolved to it. Supplements and focus blocks are written only to `logbook.json`, which no import reads, and
+the page says so.
 
 Every schema column references a lift by **name string**, not by `Lift.id` — see divergence
 D3. But the column is not single-vocabulary: the import path can persist a canonical

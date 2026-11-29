@@ -11,7 +11,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { canonicalAliasFor, complexIdOf } from '@lifting-logbook/core';
+import { isComplexName, isReservedLiftName } from './custom-lift-name';
 import { CustomLift, CustomLiftResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
@@ -22,13 +22,9 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { CreateCustomLiftDto } from './create-custom-lift.dto';
 import { UpdateCustomLiftDto } from './update-custom-lift.dto';
 
-/**
- * Refuses a custom lift name a complex already has, ignoring case (#1506): the timer and a lift's
- * settings find a lift by the name a plan shows, so the two would read as one.
- */
+/** Refuses a custom lift name a complex already has, ignoring case (#1506). */
 async function assertNotComplexName(name: string, repos: Pick<RepositoryBundle, 'barbellComplex'>): Promise<void> {
-  const lower = name.trim().toLowerCase();
-  if ((await repos.barbellComplex.list()).some((c) => c.name.toLowerCase() === lower)) {
+  if (isComplexName(name.trim(), await repos.barbellComplex.list())) {
     throw new BadRequestException(`'${name.trim()}' is a complex's name; give the lift another`);
   }
 }
@@ -81,7 +77,7 @@ export class CustomLiftController {
     // whitespace must not be allowed to slip past this guard.
     // `complex:` is how a program row names a complex (#1495), so a lift by such a name would plan
     // as one and could not be logged.
-    if (canonicalAliasFor(dto.name) !== undefined || complexIdOf(dto.name) !== undefined) {
+    if (isReservedLiftName(dto.name)) {
       throw new ReservedLiftNameConflictError(dto.name);
     }
 
@@ -111,7 +107,7 @@ export class CustomLiftController {
     // typeof === 'string') — UpdateCustomLiftDto's @ValidateIf means a
     // request carrying `name: null` already 400ed before reaching here; see
     // that DTO's own comment for why @IsOptional() alone wasn't sufficient.
-    if (dto.name !== undefined && (canonicalAliasFor(dto.name) !== undefined || complexIdOf(dto.name) !== undefined)) {
+    if (dto.name !== undefined && isReservedLiftName(dto.name)) {
       throw new ReservedLiftNameConflictError(dto.name);
     }
 

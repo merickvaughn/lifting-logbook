@@ -33,6 +33,7 @@ export type {
 } from './segmentLiftHistory';
 export * from './splitLiftRecords';
 export * from './validateComplexImport';
+export * from './validateCustomLiftImport';
 export * from './validateLiftImport';
 export * from './validateLiftImportSoft';
 export * from './validateProgramSpecImport';

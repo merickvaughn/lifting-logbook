@@ -84,6 +84,7 @@ describe('Download My Data HTTP (e2e, in-memory adapters)', () => {
 
     expect(Object.keys(files).sort()).toEqual([
       'complexes.csv',
+      'custom-lifts.csv',
       'lift-records.csv',
       'logbook.json',
       'program-spec.csv',
