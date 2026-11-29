@@ -94,6 +94,9 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     const recased = await user('PATCH', `/lifts/complexes/${bear.id}`, { name: 'BEAR' });
     expect(recased.statusCode).toBe(200);
     expect(recased.json()).toMatchObject({ name: 'BEAR' });
+    // An unknown id is a 404 even with a name another complex holds.
+    const missing = '00000000-0000-4000-8000-000000000000';
+    expect((await user('PATCH', `/lifts/complexes/${missing}`, { name: 'bear' })).statusCode).toBe(404);
   });
 
   // A pair named before the check ignored case: the editor sends the name on every save.
