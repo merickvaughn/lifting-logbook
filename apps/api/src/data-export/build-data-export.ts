@@ -3,6 +3,7 @@ import {
   complexIdOf,
   complexLift,
   serializeComplexes,
+  serializeCustomLifts,
   serializeLiftRecords,
   serializeProgramSpec,
   serializeStrengthGoals,
@@ -39,7 +40,8 @@ export function rowCounts(rows: UserDataRows): Record<string, number> {
  * Every CSV writes a custom lift by name, not id: it reads in a spreadsheet, and import resolves
  * either, but only the name means anything on another account. `complexes.csv` holds the lifter's
  * complexes, which belong to no program, and a spec row names a complex by name for the same
- * reason (#1514).
+ * reason (#1514). `custom-lifts.csv` defines those named lifts, so an account without them can
+ * import it first and the others then resolve (#1531).
  */
 export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, string> {
   const names = new Map(rows.customLifts.map((lift) => [lift.id, lift.name]));
@@ -99,6 +101,7 @@ export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, 
     }
   }
 
+  files['custom-lifts.csv'] = serializeCustomLifts(rows.customLifts);
   files['complexes.csv'] = serializeComplexes(
     complexes.map((c) => ({ name: c.name, components: c.components.map(named) })),
   );

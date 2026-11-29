@@ -17,6 +17,9 @@ import { loadCsvFixture } from "../../../testUtils";
  * AMBIGUOUS), captured by a throwaway test that printed the JSON and then
  * transcribed here with the keys unquoted. Regenerate the same way after an
  * intentional scoring or threshold change, and review the diff of the literal.
+ *
+ * #1531 added the custom-lifts profile: each fixture gains it as an alternative,
+ * and no score of an existing profile moved.
  */
 const AMBIGUOUS = [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]];
 
@@ -50,6 +53,11 @@ describe("classifyImport — golden outputs", () => {
         },
         {
           type: "complexes",
+          confidence: 0,
+          closeCall: false
+        },
+        {
+          type: "custom-lifts",
           confidence: 0,
           closeCall: false
         }
@@ -88,6 +96,11 @@ describe("classifyImport — golden outputs", () => {
           type: "complexes",
           confidence: 0,
           closeCall: false
+        },
+        {
+          type: "custom-lifts",
+          confidence: 0,
+          closeCall: false
         }
       ]
     });
@@ -123,6 +136,11 @@ describe("classifyImport — golden outputs", () => {
           type: "complexes",
           confidence: 0,
           closeCall: false
+        },
+        {
+          type: "custom-lifts",
+          confidence: 0,
+          closeCall: false
         }
       ]
     });
@@ -147,6 +165,12 @@ describe("classifyImport — golden outputs", () => {
         {
           type: "lift-records",
           confidence: 0.2528,
+          closeCall: false
+        },
+        // #1531: shape alone, 5 columns against the 6 expected.
+        {
+          type: "custom-lifts",
+          confidence: 0.1667,
           closeCall: false
         },
         {
@@ -178,7 +202,29 @@ describe("classifyImport — golden outputs", () => {
         { type: "training-maxes", confidence: 0.3786, closeCall: false },
         { type: "lift-records", confidence: 0.3341, closeCall: false },
         { type: "strength-goals", confidence: 0.2156, closeCall: false },
-        { type: "program-spec", confidence: 0.1561, closeCall: false }
+        { type: "program-spec", confidence: 0.1561, closeCall: false },
+        { type: "custom-lifts", confidence: 0, closeCall: false }
+      ]
+    });
+  });
+
+  // An export's custom-lifts.csv (#1531).
+  it("custom-lifts.csv", () => {
+    expect(classifyImport(loadCsvFixture("custom-lifts.csv"))).toEqual({
+      type: "custom-lifts",
+      confidence: 1,
+      bucket: "high",
+      reasons: [
+        "Matched 6/6 expected columns (custom lift, classification, patterns, joint actions, complexity, bodyweight)",
+        "Distinctive markers: classification, joint actions",
+        "6 columns (≈6 expected)"
+      ],
+      alternatives: [
+        { type: "strength-goals", confidence: 0.2156, closeCall: false },
+        { type: "training-maxes", confidence: 0.2, closeCall: false },
+        { type: "lift-records", confidence: 0.1889, closeCall: false },
+        { type: "program-spec", confidence: 0.1508, closeCall: false },
+        { type: "complexes", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -202,6 +248,11 @@ describe("classifyImport — golden outputs", () => {
         {
           type: "strength-goals",
           confidence: 0.12,
+          closeCall: true
+        },
+        {
+          type: "custom-lifts",
+          confidence: 0.1,
           closeCall: true
         },
         {

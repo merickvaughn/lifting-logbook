@@ -184,8 +184,18 @@ async function seedUser(
     data: { userId, lift: 'Squat', muscleGroups: [mark], substitutions: [] },
   });
   const customLift = await prisma.customLift.create({
-    data: { userId, name: `${mark} press`, classification: 'accessory', patterns: [], jointActions: [] },
+    data: {
+      userId,
+      name: `${mark} press`,
+      classification: 'compound',
+      patterns: ['push', 'vertical'],
+      jointActions: ['extension'],
+      complexity: 'compound',
+      isBodyweightComponent: true,
+    },
   });
+  // A set of the custom lift, stored by its id, which an import must resolve by name (#1531).
+  await prisma.liftRecord.create({ data: sets(customLift.id, 95) });
   // A custom lift component is stored by its id (#1291), which the import must resolve by name.
   const complex = await prisma.barbellComplex.create({
     data: {
@@ -336,6 +346,9 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     prisma = new PrismaClient({ datasources: { db: { url: OWNER_URL } } });
     await cleanUsers(prisma);
     await seedUser(prisma, USER_OWNER, 'owner-marker', OWNER_PROGRAM_ID);
+    await prisma.customLift.create({
+      data: { userId: USER_OWNER, name: 'owner-marker row', classification: 'compound', patterns: ['pull'], jointActions: [] },
+    });
     await seedUser(prisma, USER_OTHER, OTHER_MARK, OTHER_PROGRAM_ID);
     // `logbook.json` holds one settings row, so only the value can show whose it is.
     await prisma.userSettings.update({
@@ -362,9 +375,9 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     await prisma.trainingMax.create({
       data: { userId: USER_IMPORT, program: ACTIVE_PROGRAM, lift: 'Deadlift', weight: 350, dateUpdated: DAY },
     });
-    // The owner's complex names this custom lift, which the importing account has under its own id.
+    // A custom lift of the importing account's own, which custom-lifts.csv names in another case.
     await prisma.customLift.create({
-      data: { userId: USER_IMPORT, name: 'owner-marker press', classification: 'accessory', patterns: [], jointActions: [] },
+      data: { userId: USER_IMPORT, name: 'OWNER-MARKER ROW', classification: 'accessory', patterns: [], jointActions: [] },
     });
 
     app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
@@ -442,7 +455,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   });
 
   it("keeps the owner's complex with its components in order (#1506)", async () => {
-    const press = await prisma.customLift.findFirstOrThrow({ where: { userId: USER_OWNER } });
+    const press = await prisma.customLift.findFirstOrThrow({ where: { userId: USER_OWNER, name: 'owner-marker press' } });
     expect(logbook.tables['barbellComplexes']).toEqual([
       expect.objectContaining({
         name: 'owner-marker complex',
@@ -535,6 +548,8 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   });
 
   describe.each<[string, ImportKind, () => string, string]>([
+    // First: the files after it name these lifts (#1531).
+    ['custom-lifts.csv', 'custom-lifts', () => files['custom-lifts.csv']!, ACTIVE_PROGRAM],
     ['lift-records.csv', 'lift-records', () => files['lift-records.csv']!, ACTIVE_PROGRAM],
     ['training-maxes.csv', 'training-maxes', () => files['training-maxes.csv']!, ACTIVE_PROGRAM],
     ['strength-goals.csv', 'strength-goals', () => files['strength-goals.csv']!, ACTIVE_PROGRAM],
@@ -566,7 +581,43 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     });
   });
 
-  // The imports above ran in file order: complexes.csv, then the custom program's spec.
+  it('writes custom-lifts.csv with each lift by name and its definition (#1531)', () => {
+    expect(parseCsvText(files['custom-lifts.csv']!)).toEqual([
+      ['Custom Lift', 'Classification', 'Patterns', 'Joint Actions', 'Complexity', 'Bodyweight'],
+      ['owner-marker press', 'compound', 'push; vertical', 'extension', 'compound', 'TRUE'],
+      ['owner-marker row', 'compound', 'pull', '', 'simple', 'FALSE'],
+    ]);
+  });
+
+  // The imports above ran in file order, custom-lifts.csv first.
+  it("recreates the owner's custom lifts, keeps the importing account's own, and the sets name the new lift (#1531)", async () => {
+    const imported = await prisma.customLift.findMany({ where: { userId: USER_IMPORT }, orderBy: { name: 'asc' } });
+    expect(imported.map(({ name, classification, patterns, jointActions, complexity, isBodyweightComponent }) => ({
+      name, classification, patterns, jointActions, complexity, isBodyweightComponent,
+    }))).toEqual([
+      // The account's own lift of the same name, in another case: kept as it was, not duplicated.
+      { name: 'OWNER-MARKER ROW', classification: 'accessory', patterns: [], jointActions: [], complexity: 'simple', isBodyweightComponent: false },
+      {
+        name: 'owner-marker press',
+        classification: 'compound',
+        patterns: ['push', 'vertical'],
+        jointActions: ['extension'],
+        complexity: 'compound',
+        isBodyweightComponent: true,
+      },
+    ]);
+    const press = await prisma.customLift.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker press' } });
+    const owners = await prisma.customLift.findFirstOrThrow({ where: { userId: USER_OWNER, name: 'owner-marker press' } });
+    expect(press.id).not.toBe(owners.id);
+    expect(await prisma.liftRecord.findFirst({ where: { userId: USER_IMPORT, lift: press.id } })).toMatchObject({
+      program: ACTIVE_PROGRAM,
+      weight: 95,
+      reps: 5,
+    });
+    expect(await prisma.liftRecord.count({ where: { userId: USER_IMPORT, lift: owners.id } })).toBe(0);
+  });
+
+  // complexes.csv ran before the custom program's spec.
   it("restores the complex on the importing account's lifts, and the spec row plans it (#1514)", async () => {
     const press = await prisma.customLift.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker press' } });
     const restored = await prisma.barbellComplex.findFirstOrThrow({

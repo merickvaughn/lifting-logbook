@@ -42,6 +42,10 @@ export default function DownloadAll() {
       </p>
       <ul>
         <li>
+          <code>custom-lifts.csv</code> has the lifts you added. Upload it first: the other files
+          name these lifts, and find them only once your account has them.
+        </li>
+        <li>
           <code>lift-records.csv</code> has every set you logged, in every program. A long
           history is split into numbered parts, which you upload oldest first.
         </li>
@@ -60,6 +64,10 @@ export default function DownloadAll() {
           program&apos;s name and description.
         </li>
       </ul>
+      <p>
+        Your supplements and focus blocks are only in <code>logbook.json</code>, so importing
+        doesn&apos;t bring them back. On a new account, add them again by hand.
+      </p>
       <div>
         <BusyButton onClick={handleDownload} busy={downloading}>
           {downloading ? 'Preparing…' : 'Download my data'}

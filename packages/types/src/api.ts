@@ -815,6 +815,10 @@ export type ImportErrorCode =
   | 'COMPLEX_ROUND_INVALID'
   | 'COMPLEX_NAME_INVALID'
   | 'COMPONENT_INVALID'
+  | 'LIFT_NAME_INVALID'
+  | 'CLASSIFICATION_INVALID'
+  | 'MOVEMENT_PROFILE_INVALID'
+  | 'BODYWEIGHT_INVALID'
   | 'UNEXPECTED_ERROR';
 
 /** A single validation error from a CSV import attempt. */
@@ -894,15 +898,16 @@ export interface ImportLiftRecordsResponse {
 /**
  * The destinations the Smart Import wizard can route a CSV to. Mirrors the CSV files Download My
  * Data writes: lift history, training maxes, strength goals, a program spec, and the lifter's
- * barbell complexes (#1514). Complexes belong to the lifter, not a program, so that import ignores
- * the program it's made in.
+ * barbell complexes (#1514) and custom lifts (#1531). Complexes and custom lifts belong to the
+ * lifter, not a program, so those imports ignore the program they're made in.
  */
 export type ImportKind =
   | 'lift-records'
   | 'training-maxes'
   | 'strength-goals'
   | 'program-spec'
-  | 'complexes';
+  | 'complexes'
+  | 'custom-lifts';
 
 /** Confidence bucket for a classification, derived from per-type thresholds. */
 export type ImportConfidenceBucket = 'high' | 'medium' | 'low';

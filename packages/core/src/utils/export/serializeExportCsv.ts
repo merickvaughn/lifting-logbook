@@ -1,6 +1,7 @@
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import {
   COMPLEX_HEADER_MAP,
+  CUSTOM_LIFT_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
 } from '../../constants';
@@ -295,5 +296,33 @@ export function serializeComplexes(complexes: readonly ComplexExportRow[]): stri
         component.reps,
       ]),
     ),
+  ]);
+}
+
+/** A custom lift as `custom-lifts.csv` writes it (#1531). */
+export interface CustomLiftExportRow {
+  name: string;
+  classification: string;
+  patterns: readonly string[];
+  jointActions: readonly string[];
+  complexity: string;
+  isBodyweightComponent: boolean;
+}
+
+/**
+ * `custom-lifts.csv` (#1531): one row per custom lift, which the `custom-lifts` import reads back
+ * (`parseCustomLifts`). Every other file names a custom lift, so this one is imported first.
+ */
+export function serializeCustomLifts(lifts: readonly CustomLiftExportRow[]): string {
+  return serializeCsvText([
+    Object.keys(CUSTOM_LIFT_HEADER_MAP),
+    ...lifts.map((l) => [
+      escapeCsvFormula(l.name),
+      l.classification,
+      l.patterns.join('; '),
+      l.jointActions.join('; '),
+      l.complexity,
+      l.isBodyweightComponent ? 'TRUE' : 'FALSE',
+    ]),
   ]);
 }

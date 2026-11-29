@@ -224,6 +224,14 @@ const KIND_FIELDS: Record<ImportKind, FieldOption[]> = {
     { key: 'lift', label: 'Lift' },
     { key: 'reps', label: 'Reps' },
   ],
+  'custom-lifts': [
+    { key: 'name', label: 'Custom Lift' },
+    { key: 'classification', label: 'Classification' },
+    { key: 'patterns', label: 'Patterns' },
+    { key: 'jointActions', label: 'Joint Actions' },
+    { key: 'complexity', label: 'Complexity' },
+    { key: 'isBodyweightComponent', label: 'Bodyweight' },
+  ],
 };
 
 function getAllFieldsForKind(kind: ImportKind): FieldOption[] {
@@ -1500,10 +1508,11 @@ export function ImportWizard({
       }
     }
     // A complex's delta covers all its rows, so it has no rowIndex, and its key is the complex's
-    // name as is: stripping a "#2" from it would miss a complex named "Complex #2" (#1514).
+    // name as is: stripping a "#2" from it would miss a complex named "Complex #2" (#1514). A
+    // custom lift's delta is keyed by its name the same way (#1531).
     const excludeKeys = deltas
       .filter((d) => excludedKeys.has(d.key))
-      .map((d) => (destination === 'complexes' ? d.key : excludeKeyFor(d)));
+      .map((d) => (destination === 'complexes' || destination === 'custom-lifts' ? d.key : excludeKeyFor(d)));
     return {
       file: sourceFile,
       opts: {

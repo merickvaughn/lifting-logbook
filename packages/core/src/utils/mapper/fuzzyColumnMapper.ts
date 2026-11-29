@@ -1,6 +1,7 @@
 import { SpreadsheetCell } from '../../models';
 import {
   COMPLEX_HEADER_MAP,
+  CUSTOM_LIFT_HEADER_MAP,
   LEGACY_LIFT_RECORD_HEADERS,
   LIFT_RECORD_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
@@ -151,6 +152,8 @@ function getRequiredFields(kind: ImportKind, assign: boolean): Set<string> {
     // For now, mark lift, goalType, unit as required (target/ratio checked per-row)
     ['strength-goals', new Set<string>()],
     ['complexes', new Set(['complex', 'component', 'lift', 'reps'])],
+    // The other columns have the defaults a lift created without them gets.
+    ['custom-lifts', new Set(['name', 'classification'])],
   ]);
 
   return required.get(kind) ?? new Set();
@@ -169,6 +172,8 @@ function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; ty
       return LIFTING_PROGRAM_SPEC_HEADER_MAP;
     case 'complexes':
       return COMPLEX_HEADER_MAP;
+    case 'custom-lifts':
+      return CUSTOM_LIFT_HEADER_MAP;
     default:
       return {};
   }

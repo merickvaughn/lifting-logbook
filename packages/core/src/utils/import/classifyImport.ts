@@ -124,6 +124,18 @@ const PROFILES: readonly KindProfile[] = [
     transposed: false,
     scanAllCells: false,
   },
+  {
+    // `custom-lifts.csv` (#1531). Not 'weight' as an anti-token: `Bodyweight` contains it. No lift
+    // hit rate: every lift in the file is a custom one.
+    kind: 'custom-lifts',
+    signatureTokens: ['custom lift', 'classification', 'patterns', 'joint actions', 'complexity', 'bodyweight'],
+    distinctiveTokens: ['classification', 'joint actions'],
+    antiTokens: ['date', 'set', 'reps', 'workout', 'cycle', 'program', 'component'],
+    expectedCols: 6,
+    usesLiftColumn: false,
+    transposed: false,
+    scanAllCells: false,
+  },
 ];
 
 const norm = (cell: SpreadsheetCell | undefined): string =>
