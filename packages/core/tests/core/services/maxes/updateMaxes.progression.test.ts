@@ -352,6 +352,50 @@ describe("updateMaxes — progression type per lift (#1211)", () => {
     });
   });
 
+  // #1527: the owner's OH Press-HV slot, 5×12 beside a main 3×8 on one training max.
+  describe("a row that holds the max", () => {
+    const hv = (fields: Partial<LiftingProgramSpec> = {}) =>
+      row("Overhead Press", { progression: "amrap_gated", sets: 5, reps: 12, holdsMax: true, ...fields });
+    const records = session("Overhead Press", 1, "2026-01-05", 90, [12, 12, 12, 12, 12]);
+
+    it("leaves the max unchanged and flags nothing for set 1 at 90 × 12 against a 103.75 max", () => {
+      const result = updateMaxes([hv()], [max("Overhead Press", 103.75)], records, BASE);
+      expect(result.maxes).toEqual([max("Overhead Press", 103.75)]);
+      expect(result.flagged).toEqual([]);
+    });
+
+    it("proposes the reduction without it, as before", () => {
+      const result = updateMaxes([hv({ holdsMax: null })], [max("Overhead Press", 103.75)], records, BASE);
+      expect(result.flagged).toEqual([{ lift: "Overhead Press", currentWeight: 103.75, proposedWeight: 92.5 }]);
+    });
+
+    it("still lets the lift's main row move the max", () => {
+      const spec = [row("Overhead Press", { progression: "amrap_gated", reps: 8 }), hv({ offset: 1 })];
+      const main = session("Overhead Press", 1, "2026-01-05", 105, [8, 8, 8]);
+      const volume = session("Overhead Press", 2, "2026-01-06", 90, [12, 12, 12, 12, 12]);
+      const result = updateMaxes(spec, [max("Overhead Press", 103.75)], [...main, ...volume], BASE);
+      expect(result.maxes).toEqual([max("Overhead Press", 107.5, "2026-01-05")]);
+      expect(result.flagged).toEqual([]);
+    });
+
+    it("sets no max in a test week, and ends no percent_wave wave", () => {
+      const test = updateMaxes(
+        [hv({ weekType: "test", sets: 1, reps: 1 })],
+        [max("Overhead Press", 100)],
+        session("Overhead Press", 1, "2026-01-05", 120, [1]),
+        BASE,
+      );
+      expect(test.maxes).toEqual([max("Overhead Press", 100)]);
+      const wave = updateMaxes(
+        [hv({ progression: "percent_wave" })],
+        [max("Overhead Press", 100)],
+        records,
+        BASE,
+      );
+      expect(wave.maxes).toEqual([max("Overhead Press", 100)]);
+    });
+  });
+
   it("moves an own max by its lift's progression", () => {
     // Linear holds an own max when one of the session's sets misses (#1153 keeps the routing).
     const spec = [row("Cable Curl", { progression: "linear", reps: 10 })];

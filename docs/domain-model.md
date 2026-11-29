@@ -49,7 +49,7 @@ still holds the original column headers verbatim:
 |---|---|
 | `LiftRecord` | `Program`, `Macrocycle #` (legacy `Cycle #` accepted), `Workout #`, `Date`, `Lift`, `Set #`, `Weight`, `Reps`, `Notes` |
 | `TrainingMax` | `Date Updated`, `Lift`, `Weight` |
-| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %` |
+| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?` |
 
 A sheet states its per-set drop as **either** `WT Decrement %` (one number) or `Weight %`
 (a per-set list like `1,.95,.9`, which the parser reads as the decrement it implies); `Week`
@@ -57,6 +57,9 @@ is optional, and a sheet without it is a one-week block repeated, so every row i
 `Load %` is optional too: the share of the lift's max a row plans from (`0.85`, or a sheet's
 `85%`), for a lighter volume slot or a complex (#1526). A blank cell is the whole max; a sheet
 without the column keeps the load percentage each stored row already has.
+`Holds Max?` is optional the same way: `TRUE` for a row whose logged sets don't move the
+lift's max, such as a volume slot beside the lift's main slot (#1527). A blank cell or `FALSE`
+moves it, and a sheet without the column keeps each stored row's value.
 
 That is the whole model: **one prescription table and one log table, joined by integer
 coordinates.** Reading the rest of this document with that in mind explains most of

@@ -167,6 +167,8 @@ interface Rule {
   increment: number;
   /** The row's load percentage (#1526): the share of the max its sets were planned at. 1 for none. */
   loadShare: number;
+  /** The row doesn't move the max (#1527): a volume slot beside the lift's main slot. */
+  holdsMax: boolean;
 }
 
 /** The types a session's sets move, by reading a rep target. */
@@ -192,6 +194,9 @@ const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'double', 
  *            Abnormal-notes fallback: walk backwards through sets until an unaffected set is found.
  *            The same for every type.
  *  - 'deload': no progression — returns input maxes unchanged, for every type.
+ *
+ * A row with `holdsMax` (#1527) moves no max in any week: its sets neither propose a max, flag a
+ * reduction, nor end a percent_wave wave. A row without it is unchanged.
  *
  * The target is the row's `reps` inside a program, and the resolved `repsHigh` off it; the
  * increment is the row's inside a program and the lift's own, then the default's, off it
@@ -281,6 +286,7 @@ export function updateMaxes(
       target,
       increment: resolved.increment,
       loadShare: spec?.loadPct ?? 1,
+      holdsMax: spec?.holdsMax === true,
     };
   };
   // Resolved once per spec row and lift name, not once per record (as #983 did for the lookups).
@@ -313,7 +319,7 @@ export function updateMaxes(
   type WaveBumps = Map<number | 'off', { first: Date; last: Date; increment: number }>;
   const time = (date: Date) => new Date(date).getTime();
   const noteWave = (bumps: WaveBumps, record: LiftRecord, spec: LiftingProgramSpec | undefined, rule: Rule) => {
-    if (rule.type !== 'percent_wave' || rule.weekType === 'test') return;
+    if (rule.holdsMax || rule.type !== 'percent_wave' || rule.weekType === 'test') return;
     const key = spec ? waveOf(record, spec) : options.endOfMacrocycle ? 'off' : undefined;
     if (key === undefined) return;
     const seen = bumps.get(key);
@@ -450,7 +456,8 @@ function proposedMax(
   const newer = (date: Date) =>
     !current || new Date(date).getTime() > new Date(current.dateUpdated).getTime();
 
-  if (rule.weekType === 'deload') return undefined;
+  // A deload moves no max, nor does a row set not to (#1527), whatever its week or type.
+  if (rule.weekType === 'deload' || rule.holdsMax) return undefined;
 
   // A row with a load percentage planned its sets at that share of the max (#1526), so a set's
   // weight stands for the max divided by it. That is an estimate, so it floors to the increment

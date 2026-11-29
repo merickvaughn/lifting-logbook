@@ -9,7 +9,7 @@ import { knownProgramFromSpec, type KnownProgram } from '@lifting-logbook/core';
 import { PrismaExecutor, runInteractive } from '../adapters/prisma/prisma-tx.util';
 
 type ProgressionColumns = { progression: string | null; repsLow: number | null };
-type StoredColumns = ProgressionColumns & { loadPct: number | null };
+type StoredColumns = ProgressionColumns & { loadPct: number | null; holdsMax: boolean | null };
 
 /** The natural key of a spec row, `@@unique([programId, week, offset, lift, order])`. */
 const specKey = (s: { week: number; offset: number; lift: string; order: number }): string =>
@@ -40,6 +40,11 @@ function loadPctColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number 
   return s.loadPct === undefined ? stored?.loadPct ?? null : s.loadPct;
 }
 
+/** Whether the row holds the max (#1527), kept and cleared the way {@link loadPctColumn} is. */
+function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns): boolean | null {
+  return s.holdsMax === undefined ? stored?.holdsMax ?? null : s.holdsMax;
+}
+
 function toSpecRow(s: {
   week: number;
   offset: number;
@@ -56,6 +61,7 @@ function toSpecRow(s: {
   progression: string | null;
   repsLow: number | null;
   loadPct: number | null;
+  holdsMax: boolean | null;
 }): CustomProgramSpecRow {
   return {
     week: s.week,
@@ -73,6 +79,7 @@ function toSpecRow(s: {
     ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
     ...(s.repsLow !== null && { repsLow: s.repsLow }),
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
+    ...(s.holdsMax === true && { holdsMax: true }),
   };
 }
 
@@ -162,6 +169,7 @@ export class CustomProgramsRepository {
             activation: s.activation,
             weekType: s.weekType ?? null,
             loadPct: loadPctColumn(s),
+            holdsMax: holdsMaxColumn(s),
             ...progressionColumns(s),
           })),
         },
@@ -199,6 +207,7 @@ export class CustomProgramsRepository {
             activation: s.activation,
             weekType: s.weekType ?? null,
             loadPct: loadPctColumn(s, stored.get(specKey(s))),
+            holdsMax: holdsMaxColumn(s, stored.get(specKey(s))),
             ...progressionColumns(s, stored.get(specKey(s))),
           })),
         }
@@ -213,10 +222,13 @@ export class CustomProgramsRepository {
         ? []
         : await tx.customProgramSpec.findMany({
             where: { programId: id },
-            select: { week: true, offset: true, lift: true, order: true, progression: true, repsLow: true, loadPct: true },
+            select: { week: true, offset: true, lift: true, order: true, progression: true, repsLow: true, loadPct: true, holdsMax: true },
           });
       const stored = new Map(
-        storedSpecs.map((s) => [specKey(s), { progression: s.progression, repsLow: s.repsLow, loadPct: s.loadPct }]),
+        storedSpecs.map((s) => [
+          specKey(s),
+          { progression: s.progression, repsLow: s.repsLow, loadPct: s.loadPct, holdsMax: s.holdsMax },
+        ]),
       );
       const specs = specPayload(stored);
       return tx.customProgram.update({

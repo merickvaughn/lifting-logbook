@@ -42,6 +42,8 @@ export type WeekParams = {
   repsLow?: CustomProgramSpecRow['repsLow'];
   /** The share of the lift's max the row plans from, as a fraction (#1526). Unset is 100%. */
   loadPct?: CustomProgramSpecRow['loadPct'];
+  /** True for a row whose logged sets don't move the lift's max (#1527). Unset moves it. */
+  holdsMax?: CustomProgramSpecRow['holdsMax'];
 };
 
 export type LiftInstance = {
@@ -111,6 +113,7 @@ function pickWeekParams(row: CustomProgramSpecRow): WeekParams {
   if (row.progression !== undefined) params.progression = row.progression;
   if (row.repsLow !== undefined) params.repsLow = row.repsLow;
   if (row.loadPct != null) params.loadPct = row.loadPct;
+  if (row.holdsMax === true) params.holdsMax = true;
   return params;
 }
 
@@ -154,6 +157,9 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
             repsLow: params.repsLow != null && params.repsLow <= params.reps ? params.repsLow : null,
             // Sent explicitly too, null for a row that plans from the whole max (#1526).
             loadPct: params.loadPct ?? null,
+            // And null for a row that moves the max (#1527), so a save can't keep a stored value
+            // the editor no longer shows.
+            holdsMax: params.holdsMax === true ? true : null,
           });
         }
       });

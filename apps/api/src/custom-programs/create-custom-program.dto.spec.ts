@@ -140,6 +140,15 @@ describe('CreateCustomProgramDto validation', () => {
     expect(await flattenConstraintKeys(dtoWith({ loadPct }))).toContain(constraint);
   });
 
+  // #1527: whether a row's logged sets leave the lift's max alone.
+  it.each([true, false, null])('accepts the holds-max setting %s', async (holdsMax) => {
+    expect(await validate(dtoWith({ holdsMax }), { whitelist: true })).toHaveLength(0);
+  });
+
+  it.each(['true', 1])('rejects the holds-max setting %p', async (holdsMax) => {
+    expect(await flattenConstraintKeys(dtoWith({ holdsMax }))).toContain('isBoolean');
+  });
+
   // #1187: weekType is the closed WeekType set; an omitted one is fine.
   it.each(['training', 'test', 'deload'])('accepts the weekType %s', async (weekType) => {
     expect(await validate(dtoWith({ weekType }), { whitelist: true })).toHaveLength(0);

@@ -179,6 +179,7 @@ export const toLiftingProgramSpecResponse = (
   ...(s.progression !== undefined && { progression: s.progression }),
   ...(s.repsLow !== undefined && { repsLow: s.repsLow }),
   ...(s.loadPct != null && { loadPct: s.loadPct }),
+  ...(s.holdsMax === true && { holdsMax: true }),
 });
 
 /**

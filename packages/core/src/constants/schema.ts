@@ -64,6 +64,9 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // Optional (#1526): a blank cell is no load percentage, and a sheet without the column keeps
   // what is stored. The parser reads it itself, since a missing number column would be NaN.
   "Load %": { key: "loadPct", type: "number" },
+  // Optional (#1527), read by the parser itself as `Load %` is: TRUE for a row whose sets don't
+  // move the lift's max, a blank cell for one that does, and no column keeps what is stored.
+  "Holds Max?": { key: "holdsMax", type: "boolean|string" },
 };
 
 export const WEEKDAY_MAP: Record<string, number> = {

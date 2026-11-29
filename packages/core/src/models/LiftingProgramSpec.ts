@@ -34,4 +34,11 @@ export interface LiftingProgramSpec {
    * import reads as "keep the stored value".
    */
   loadPct?: number | null;
+  /**
+   * True for a row whose logged sets don't move the lift's max (#1527): a volume slot beside the
+   * lift's main slot, whose set 1 would otherwise propose a lower max every run. Absent, null or
+   * false moves it. From a spec file, null is a blank `Holds Max?` cell and absent is a file
+   * without the column, which an import reads as "keep the stored value".
+   */
+  holdsMax?: boolean | null;
 }
