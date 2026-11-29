@@ -63,6 +63,7 @@ export interface ProgramSpecExportRow {
   activation: string;
   weekType?: string | null;
   loadPct?: number | null;
+  holdsMax?: boolean | null;
 }
 
 /**
@@ -262,6 +263,8 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Week Type', (r) => escapeCsvFormula(r.weekType ?? '')],
   // Blank for a row that plans from the whole max (#1526); a fraction, as the other percents.
   ['Load %', (r) => r.loadPct ?? ''],
+  // TRUE for a row that doesn't move the lift's max (#1527), blank for one that does.
+  ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
 ];
 
 export function serializeProgramSpec(rows: readonly ProgramSpecExportRow[]): string {

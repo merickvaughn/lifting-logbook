@@ -352,7 +352,7 @@ describe('serializeProgramSpec', () => {
   // percentage, rather than a file without the column (#1526).
   it('reads back through parseLiftingProgramSpec and is classified', () => {
     const table = parseCsvText(serializeProgramSpec([spec]));
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: null }]);
     expect(classifyImport(table).type).toBe('program-spec');
   });
 
@@ -360,7 +360,14 @@ describe('serializeProgramSpec', () => {
     const table = parseCsvText(serializeProgramSpec([{ ...spec, loadPct: 0.85 }]));
     const [header = [], row = []] = table;
     expect(row[header.indexOf('Load %')]).toBe('0.85');
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: 0.85 }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: 0.85, holdsMax: null }]);
+  });
+
+  it('writes TRUE for a row that holds the max, which reads back unchanged (#1527)', () => {
+    const table = parseCsvText(serializeProgramSpec([{ ...spec, holdsMax: true }]));
+    const [header = [], row = []] = table;
+    expect(row[header.indexOf('Holds Max?')]).toBe('TRUE');
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: true }]);
   });
 
   it('escapes a week type, which the custom-program API accepts as free text', () => {
@@ -370,6 +377,6 @@ describe('serializeProgramSpec', () => {
 
   it('leaves a missing week type empty, which the parser defaults', () => {
     const table = parseCsvText(serializeProgramSpec([{ ...spec, amrap: 'FALSE', weekType: null }]));
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, amrap: false, weekType: 'training', loadPct: null }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, amrap: false, weekType: 'training', loadPct: null, holdsMax: null }]);
   });
 });

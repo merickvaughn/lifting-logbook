@@ -216,6 +216,7 @@ const KIND_FIELDS: Record<ImportKind, FieldOption[]> = {
     { key: 'activation', label: 'Activation' },
     { key: 'weekType', label: 'Week Type' },
     { key: 'loadPct', label: 'Load %' },
+    { key: 'holdsMax', label: 'Holds Max?' },
   ],
   complexes: [
     { key: 'complex', label: 'Complex' },

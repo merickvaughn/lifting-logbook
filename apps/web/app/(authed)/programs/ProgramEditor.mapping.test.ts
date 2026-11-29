@@ -174,6 +174,20 @@ describe('daysFromSpecs', () => {
     ]);
   });
 
+  // #1527: a save replaces every row, so a dropped setting would let the volume slot move the max.
+  it('carries each week’s holds-max setting through an edit round-trip, null where a week has none', () => {
+    const rows: CustomProgramSpecRow[] = [1, 2, 3].map((week) => ({
+      ...legacyRow(week, 'Overhead Press', 1),
+      ...(week !== 3 && { holdsMax: week === 1 ? true : false }),
+    }));
+    const saved = specsFromDays(daysFromSpecs(rows));
+    expect(saved.map((s) => [s.week, s.holdsMax])).toEqual([
+      [1, true],
+      [2, null],
+      [3, null],
+    ]);
+  });
+
   it('collapses a legacy all-offset-0 program to a single populated day', () => {
     const legacy: CustomProgramSpecRow[] = [1, 2, 3].flatMap((week) => [
       legacyRow(week, 'Squat', 1),

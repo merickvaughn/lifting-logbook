@@ -381,6 +381,15 @@ describe("buildProgramSpecPreview", () => {
     expect(buildProgramSpecPreview([spec()], stored)).toMatchObject({ updates: 0, skips: 1 });
     expect(buildProgramSpecPreview([spec({ loadPct: null })], [spec()])).toMatchObject({ updates: 0, skips: 1 });
   });
+
+  // #1527: the same for a holds-max setting, where a blank cell and a stored false both move the max.
+  it("updates on a changed holds-max setting, and skips a file without the column", () => {
+    const stored = [spec({ holdsMax: true })];
+    expect(buildProgramSpecPreview([spec({ holdsMax: null })], stored)).toMatchObject({ updates: 1, skips: 0 });
+    expect(buildProgramSpecPreview([spec()], stored)).toMatchObject({ updates: 0, skips: 1 });
+    expect(buildProgramSpecPreview([spec({ holdsMax: true })], stored)).toMatchObject({ updates: 0, skips: 1 });
+    expect(buildProgramSpecPreview([spec({ holdsMax: null })], [spec({ holdsMax: false })])).toMatchObject({ skips: 1 });
+  });
 });
 
 // The shared create/update/skip decision used by BOTH the preview builders above

@@ -62,6 +62,8 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'wtDecrementPct', code: 'WT_DECREMENT_PCT_INVALID', message: 'WT Decrement % is not a number' });
     if (r.loadPct != null && !(isNum(r.loadPct) && r.loadPct >= LOAD_PCT_MIN && r.loadPct <= LOAD_PCT_MAX))
       rowErrors.push({ row, field: 'loadPct', code: 'LOAD_PCT_INVALID', message: 'Load % must be from 0.01 to 1 (1% to 100%), or blank' });
+    if (r.holdsMax != null && typeof r.holdsMax !== 'boolean')
+      rowErrors.push({ row, field: 'holdsMax', code: 'HOLDS_MAX_INVALID', message: 'Holds Max? must be TRUE, FALSE, or blank' });
     if (r.weekType !== undefined && !['training', 'test', 'deload'].includes(r.weekType))
       rowErrors.push({ row, field: 'weekType', code: 'WEEK_TYPE_INVALID', message: 'Week Type must be training, test, or deload' });
 

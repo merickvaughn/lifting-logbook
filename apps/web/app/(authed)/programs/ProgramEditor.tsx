@@ -359,6 +359,7 @@ export default function ProgramEditor({
                             <th>Increment</th>
                             <th>Warmup %</th>
                             <th>Load %</th>
+                            <th>Holds Max</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -422,6 +423,15 @@ export default function ProgramEditor({
                                     value={p.loadPct}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} load percent`}
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'loadPct', v)}
+                                  />
+                                </td>
+                                <td>
+                                  <input
+                                    type="checkbox"
+                                    checked={p.holdsMax === true}
+                                    title="Sets logged on this row don't move the lift's max"
+                                    aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} holds max`}
+                                    onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'holdsMax', e.target.checked)}
                                   />
                                 </td>
                               </tr>

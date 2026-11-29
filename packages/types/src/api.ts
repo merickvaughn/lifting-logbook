@@ -577,6 +577,8 @@ export interface LiftingProgramSpecResponse {
    * It scales the whole plan: warm-ups and work sets are the row's percentages of it.
    */
   loadPct?: number;
+  /** True for a row whose logged sets don't move the lift's max (#1527). Absent moves it. */
+  holdsMax?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -727,6 +729,12 @@ export interface CustomProgramSpecRow {
    * out keeps the stored value, as `progression` does.
    */
   loadPct?: number | null;
+  /**
+   * True for a row whose logged sets don't move the lift's max (#1527). A response leaves it out
+   * unless true. In a request, null or false moves the max; an update that leaves it out keeps the
+   * stored value, as `loadPct` does.
+   */
+  holdsMax?: boolean | null;
 }
 
 export interface CustomProgramResponse {
@@ -799,6 +807,7 @@ export type ImportErrorCode =
   | 'WT_DECREMENT_PCT_INVALID'
   | 'WEEK_TYPE_INVALID'
   | 'LOAD_PCT_INVALID'
+  | 'HOLDS_MAX_INVALID'
   | 'FILE_PARSE_FAILED'
   | 'ROW_LIMIT_EXCEEDED'
   | 'OCCURRENCE_INVALID'

@@ -34,6 +34,7 @@ type SpecRow = {
   progression: string | null;
   repsLow: number | null;
   loadPct: number | null;
+  holdsMax: boolean | null;
 };
 
 /** The 400 for a built-in program: its spec is immutable seed data. */
@@ -60,6 +61,7 @@ function toSpec(s: SpecRow): LiftingProgramSpec {
     ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
     ...(s.repsLow !== null && { repsLow: s.repsLow }),
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
+    ...(s.holdsMax === true && { holdsMax: true }),
   };
 }
 
@@ -167,6 +169,9 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               // A file with no `Load %` column leaves `loadPct` out, so the upsert keeps a stored
               // value on update (#1526); a blank cell is null and clears it.
               ...(r.loadPct !== undefined && { loadPct: r.loadPct }),
+              // `holdsMax` the same way for a file with no `Holds Max?` column (#1527).
+              // Stored as true or null, one meaning for "moves the max", as the in-memory adapter.
+              ...(r.holdsMax !== undefined && { holdsMax: r.holdsMax === true ? true : null }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
               // override, such as a backfilled `amrap_gated`. A created row gets null.
