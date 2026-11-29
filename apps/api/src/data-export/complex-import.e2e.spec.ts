@@ -14,6 +14,8 @@ import type {
   ImportUndoResponse,
 } from '@lifting-logbook/types';
 import { AppModule } from '../app.module';
+import { IRepositoryFactory } from '../ports/factory';
+import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { DomainConflictFilter } from '../programs/conflict.filter';
 import { DomainNotFoundFilter } from '../programs/not-found.filter';
 import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
@@ -184,9 +186,13 @@ describe('complexes import (e2e, in-memory adapters)', () => {
 
   // The API keeps complex names apart by case, so an account can hold `Duo` and `duo` (#1514).
   it('keeps complexes whose names differ only in case apart, in both files', async () => {
+    // The API refuses a second complex differing only in case (#1532), so the pair an account named
+    // before that holds is seeded through the repository.
+    const repos = await app
+      .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+      .forUser({ id: USER, email: `${USER}@example.com`, provider: 'dev' });
     for (const name of ['Duo', 'duo']) {
-      const body = { name, components: [{ lift: 'Deadlift', reps: 2 }, { lift: 'Squat', reps: 2 }] };
-      expect((await json('POST', '/lifts/complexes', body)).statusCode).toBe(201);
+      await repos.barbellComplex.create({ name, components: [{ lift: 'Deadlift', reps: 2 }, { lift: 'Squat', reps: 2 }] });
     }
     const spec = [
       'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Week Type',

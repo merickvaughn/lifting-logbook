@@ -15,6 +15,7 @@ import { NamedLift, lookupLift } from '@lifting-logbook/core';
 import { BarbellComplex, BarbellComplexResponse, ComplexComponent } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
+import { BarbellComplexConflictError, BarbellComplexNotFoundError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { complexComponentLift, isLiftName } from './barbell-complex.util';
@@ -59,11 +60,27 @@ function checkedComponents(
   });
 }
 
-/** A complex's name, trimmed. A lift's name is refused ({@link isLiftName}). */
-function checkedName(name: string, customLifts: readonly NamedLift[]): string {
+/**
+ * A complex's name, trimmed. A lift's name is refused ({@link isLiftName}), and so is the name of
+ * another of the account's complexes, `exceptId` aside, ignoring case (#1532): `Bear` and `bear`
+ * would read as one complex in the editor, on the workout page and in a program row. The database
+ * index on the name is case-sensitive, so the case-blind check is made here. It reads then writes,
+ * so two concurrent saves of `Bear` and `bear` can both pass; a lifter's complexes come from their
+ * own editor, so that is accepted rather than enforced by a case-blind index.
+ */
+function checkedName(
+  name: string,
+  customLifts: readonly NamedLift[],
+  complexes: readonly BarbellComplex[],
+  exceptId?: string,
+): string {
   const trimmed = name.trim();
   if (isLiftName(trimmed, customLifts)) {
     throw new BadRequestException(`'${trimmed}' is a lift's name; give the complex another`);
+  }
+  const lower = trimmed.toLowerCase();
+  if (complexes.some((c) => c.id !== exceptId && c.name.toLowerCase() === lower)) {
+    throw new BarbellComplexConflictError(trimmed);
   }
   return trimmed;
 }
@@ -84,8 +101,8 @@ export class BarbellComplexController {
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateBarbellComplexDto, @CurrentUser() user: AuthUser): Promise<BarbellComplexResponse> {
     const repos = await this.factory.forUser(user);
-    const customLifts = await repos.customLift.list();
-    const name = checkedName(dto.name, customLifts);
+    const [customLifts, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
+    const name = checkedName(dto.name, customLifts, complexes);
     const components = checkedComponents(customLifts, dto.components);
     return toBarbellComplexResponse(await repos.barbellComplex.create({ name, components }), customLifts);
   }
@@ -97,19 +114,21 @@ export class BarbellComplexController {
     @CurrentUser() user: AuthUser,
   ): Promise<BarbellComplexResponse> {
     const repos = await this.factory.forUser(user);
-    const customLifts = await repos.customLift.list();
-    const stored = (await repos.barbellComplex.list()).find((c) => c.id === id);
+    const [customLifts, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
+    const stored = complexes.find((c) => c.id === id);
+    // Before the name check, which compares against every complex, so an unknown id is a 404.
+    if (stored === undefined) throw new BarbellComplexNotFoundError(id);
     // The editor sends the name on every save, so an unchanged one is kept unchecked: a complex
-    // named before the check ignored case (#1506) stays editable.
+    // named before the checks ignored case (#1506, #1532) stays editable.
     const name =
       dto.name === undefined
         ? undefined
-        : dto.name.trim() === stored?.name
+        : dto.name.trim() === stored.name
           ? stored.name
-          : checkedName(dto.name, customLifts);
+          : checkedName(dto.name, customLifts, complexes, id);
     let components: ComplexComponent[] | undefined;
     if (dto.components !== undefined) {
-      components = checkedComponents(customLifts, dto.components, stored?.components);
+      components = checkedComponents(customLifts, dto.components, stored.components);
     }
     const updated = await repos.barbellComplex.update(id, {
       ...(name !== undefined ? { name } : {}),

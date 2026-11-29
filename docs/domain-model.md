@@ -220,14 +220,18 @@ neither is part of the natural key or id.
 
 **Definitions and planning** ([#1495](https://github.com/merickvaughn/lifting-logbook/issues/1495)):
 
-- A complex is defined once per lifter, as a `barbell_complex` row: a name, unique per lifter, and
-  2 to 8 components in order (`COMPLEX_LIMITS`), each a lift and its reps per round. A catalog lift
+- A complex is defined once per lifter, as a `barbell_complex` row: a name, unique per lifter
+  ignoring case, and 2 to 8 components in order (`COMPLEX_LIMITS`), each a lift and its reps per round. A catalog lift
   is stored by name and a custom lift by its id, where its training max lives
   ([#1291](https://github.com/merickvaughn/lifting-logbook/issues/1291)), so a rename doesn't
   break it. The API answers each component with a `name` to show, `Deleted lift` once its custom
   lift is gone. A complex can't take a lift's name, and a custom lift can't take a complex's name
   or start with `complex:`. Both checks ignore case
-  ([#1506](https://github.com/merickvaughn/lifting-logbook/issues/1506)).
+  ([#1506](https://github.com/merickvaughn/lifting-logbook/issues/1506)). Creating or renaming a
+  complex to another of the account's complexes' names in any case answers 409
+  ([#1532](https://github.com/merickvaughn/lifting-logbook/issues/1532)). The check is the API's:
+  the database index on the name is case-sensitive, so an account named before it can still hold
+  `Bear` and `bear`, and an edit that keeps a complex's own name isn't checked.
 - Download My Data writes the definitions to `logbook.json` as `barbellComplexes`, and to
   `complexes.csv`, one row per component (`Complex`, `Component`, `Lift`, `Reps`) with a custom
   lift by name. `/import` reads that file back as a fifth kind, `complexes`
