@@ -566,8 +566,13 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
       { lift: 'Squat', weight: 225 },
     ]);
   }
-  const lastWork = (d: { plannedSets: { type: 'warmup' | 'work'; weight: number }[] }) =>
-    d.plannedSets.filter((s) => s.type === 'work')[0]!;
+  type SetOf = { plannedSets: { type: 'warmup' | 'work'; weight: number }[] };
+  const firstOfType = (d: SetOf, type: 'warmup' | 'work') => {
+    const set = d.plannedSets.find((s) => s.type === type);
+    if (!set) throw new Error(`expected a ${type} set`);
+    return set;
+  };
+  const lastWork = (d: SetOf) => firstOfType(d, 'work');
 
   it('shows "+45" on the page and in the timer for a 225 max at a 180 body weight', async () => {
     seedPullUps();
@@ -575,7 +580,9 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
 
     const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
     if (!plan) throw new Error('expected a plan');
-    const [pullUps, squat] = plan.liftDetails as [(typeof plan.liftDetails)[number], (typeof plan.liftDetails)[number]];
+    const pullUps = plan.liftDetails[0];
+    const squat = plan.liftDetails[1];
+    if (!pullUps || !squat) throw new Error('expected two lifts');
 
     expect(formatPlannedWeight(lastWork(pullUps), pullUps, 'lbs')).toBe('+45 lbs');
     // A lift without a bodyweight component keeps its plain load.
@@ -583,6 +590,37 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
     const timer = await plan.timerLifts(null);
     expect(timer[0]?.sets.find((s) => s.type === 'work')?.spec).toBe('5 × +45 lbs');
     expect(timer[1]?.sets.find((s) => s.type === 'work')?.spec).toBe('5 × 225 lbs');
+  });
+
+  it('shows "BW" for a warm-up at or under body weight', async () => {
+    seedPullUps();
+    // Warm-ups at 40-60% of a 225 max are 90-135, all under the 180 body weight.
+    mockedSpec.mockResolvedValue([
+      { ...spec('Weighted Pull-ups'), warmUpPct: '0.4,0.5,0.6' },
+      spec('Squat'),
+    ]);
+    mockedBodyWeight.mockResolvedValue({ date: DAY, weight: 180, unit: 'lbs' });
+
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
+    const pullUps = plan?.liftDetails[0];
+    if (!pullUps) throw new Error('expected a plan');
+    const warmUp = firstOfType(pullUps, 'warmup');
+
+    expect(warmUp.weight).toBeLessThanOrEqual(180);
+    expect(formatPlannedWeight(warmUp, pullUps, 'lbs')).toBe('BW');
+  });
+
+  it("follows a same-named custom lift's own flag over a built-in alias, as the logger does", async () => {
+    seedPullUps();
+    mockedBodyWeight.mockResolvedValue({ date: DAY, weight: 180, unit: 'lbs' });
+    mockedCustomLifts.mockResolvedValue([{ name: 'Weighted Pull-ups', isBodyweightComponent: false }]);
+
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
+    const pullUps = plan?.liftDetails[0];
+    if (!pullUps) throw new Error('expected a plan');
+
+    expect(pullUps.bodyweight).toBeUndefined();
+    expect(formatPlannedWeight(lastWork(pullUps), pullUps, 'lbs')).toBe('225 lbs');
   });
 
   it('says the body weight is not logged, not a total load, when the day has none', async () => {

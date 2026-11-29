@@ -224,6 +224,13 @@ export async function loadWorkoutPlan(
 
   if (!workout) return null;
 
+  // Started here so it runs alongside the progression and complex reads below, not after them.
+  // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+  const latestBodyWeightPromise = fetchLatestBodyWeight(program).catch((err: unknown) => {
+    console.error(`[${caller}] body weight fetch failed, bodyweight lifts show no added weight`, err);
+    return null;
+  });
+
   // Each lift plans by its progression type, as on the logger, so the two agree (#1249). A
   // failed read inside plans the lift by its row and logs it under this page's name. Only a lift
   // whose row names no type reads the settings, and with them the custom lifts: through the same
@@ -236,16 +243,14 @@ export async function loadWorkoutPlan(
   const planned = buildLiftDetails(workout, specs, maxes, progressions, complexes);
 
   // A bodyweight lift's max is total load, so both pages show its sets as added weight, as the
-  // logger does (#1326). A built-in is known without the custom lifts; they are awaited only when
-  // a lift isn't one, since a custom lift can carry the flag itself.
-  const needsCustom = planned.some((d) => lookupLift(d.lift, []).builtIn === undefined);
+  // logger does (#1326). Only a reserved name always means the built-in; any other name can be
+  // overridden by a same-named custom lift's own flag, as `lookupLift` resolves it, so the custom
+  // lifts are awaited unless every lift is reserved. The probe's `custom` comes back undefined
+  // for a reserved name and defined for any other.
+  const needsCustom = planned.some((d) => lookupLift(d.lift, [{ name: d.lift }]).custom !== undefined);
   const [customLifts, latestBodyWeight] = await Promise.all([
     needsCustom ? boundedCustomLifts() : Promise.resolve([]),
-    // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-    fetchLatestBodyWeight(program).catch((err: unknown) => {
-      console.error(`[${caller}] body weight fetch failed, bodyweight lifts show no added weight`, err);
-      return null;
-    }),
+    latestBodyWeightPromise,
   ]);
   const bodyWeight =
     latestBodyWeight && latestBodyWeight.date === workout.date
