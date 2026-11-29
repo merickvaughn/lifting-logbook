@@ -1521,28 +1521,27 @@ describe('ImportWizard', () => {
 
   // #1512: a max the file spells its own way could only be kept under that spelling or removed.
   describe('training-maxes: mapping a lift the app does not know', () => {
-    const MAPPING_PREVIEW: ImportPreviewResponse = {
-      ...TM_PREVIEW,
-      preview: {
-        creates: 2,
-        updates: 0,
-        skips: 0,
-        unresolved: 0,
-        deltas: [
-          { key: 'Incline Bench P.', label: 'Incline Bench P.', kind: 'create', after: '132.5', date: '2026-01-05' },
-          { key: 'Incline Bench Press', label: 'Incline Bench Press', kind: 'create', after: '140', date: '2026-01-05' },
-        ],
-      },
+    const UNKNOWN_MAX: ImportDelta = {
+      key: 'Incline Bench P.',
+      label: 'Incline Bench P.',
+      kind: 'create',
+      after: '132.5',
+      date: '2026-01-05',
     };
+    const previewOf = (deltas: ImportDelta[]): ImportPreviewResponse => ({
+      ...TM_PREVIEW,
+      preview: { creates: deltas.length, updates: 0, skips: 0, unresolved: 0, deltas },
+    });
+    const MAPPING_PREVIEW = previewOf([
+      UNKNOWN_MAX,
+      { key: 'Incline Bench Press', label: 'Incline Bench Press', kind: 'create', after: '140', date: '2026-01-05' },
+    ]);
     const MAPPING_FILE = () =>
       new File(['Date Updated,Lift,Weight\n1/5/2026,Incline Bench P.,132.5'], 'tm.csv', { type: 'text/csv' });
 
     it('commits the row under the catalog lift it was mapped to', async () => {
       const user = userEvent.setup();
-      mockPreview.mockResolvedValue({
-        ...MAPPING_PREVIEW,
-        preview: { ...MAPPING_PREVIEW.preview, creates: 1, deltas: MAPPING_PREVIEW.preview.deltas.slice(0, 1) },
-      });
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
       mockCommit.mockResolvedValue({
         ok: true,
         data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-map' },
