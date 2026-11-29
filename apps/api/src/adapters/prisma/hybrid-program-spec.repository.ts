@@ -35,6 +35,7 @@ type SpecRow = {
   repsLow: number | null;
   loadPct: number | null;
   holdsMax: boolean | null;
+  modifications: string[];
 };
 
 /** The 400 for a built-in program: its spec is immutable seed data. */
@@ -62,6 +63,7 @@ function toSpec(s: SpecRow): LiftingProgramSpec {
     ...(s.repsLow !== null && { repsLow: s.repsLow }),
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.modifications.length > 0 && { modifications: s.modifications }),
   };
 }
 
@@ -174,7 +176,8 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               ...(r.holdsMax !== undefined && { holdsMax: r.holdsMax === true ? true : null }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
-              // override, such as a backfilled `amrap_gated`. A created row gets null.
+              // override, such as a backfilled `amrap_gated`, and its start-on `modifications`
+              // (#1155). A created row gets null and none.
             };
             // ...except a stored `repsLow` the imported `reps` falls below, which is cleared:
             // the bottom of a range can't be above its top.

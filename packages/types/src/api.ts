@@ -579,6 +579,8 @@ export interface LiftingProgramSpecResponse {
   loadPct?: number;
   /** True for a row whose logged sets don't move the lift's max (#1527). Absent moves it. */
   holdsMax?: boolean;
+  /** Ids of the modifications this slot starts with on (#1155). Absent means none. */
+  modifications?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -735,6 +737,11 @@ export interface CustomProgramSpecRow {
    * stored value, as `loadPct` does.
    */
   holdsMax?: boolean | null;
+  /**
+   * Ids of the modifications this slot starts with on (#1155). Left out keeps the stored row's
+   * list, so a client that predates the field can't clear it; `[]` clears it.
+   */
+  modifications?: string[];
 }
 
 export interface CustomProgramResponse {
