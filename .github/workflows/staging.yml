@@ -57,6 +57,13 @@ env:
   # recreates it in STAGING_LOCK_PROJECT if something deleted it (#1261). deploy.yml sets both the same way.
   STAGING_LOCK_PROJECT: ${{ vars.GCP_STAGING_PROJECT_ID }}
   STAGING_LOCK_BUCKET: ${{ vars.GCP_STAGING_PROJECT_ID }}-ci-locks
+  # Which staging database this run migrates and points the API at (#1540). A pull_request run
+  # resets and migrates the PR database (lifting_logbook_pr) with the -migrate-pr job, so an
+  # unmerged PR's migrations never reach the shared database. A merge_group run migrates the
+  # shared database (lifting_logbook), as deploy.yml's post-merge deploy does.
+  # scripts/test_staging_migrate_pre_step.py fails if a pull_request run gets the shared one.
+  STAGING_MIGRATE_JOB: ${{ github.event_name == 'pull_request' && 'lifting-logbook-stg-migrate-pr' || 'lifting-logbook-stg-migrate' }}
+  STAGING_DATABASE_URL_SECRET: ${{ github.event_name == 'pull_request' && 'lifting-logbook-stg-pr-database-url' || 'lifting-logbook-stg-database-url' }}
 
 jobs:
   # ── 0. Preflight: detect whether staging is configured ────────────────────
@@ -457,36 +464,62 @@ jobs:
       # connection-exhaustion/auth/timeout errors in Cloud SQL logs. The only
       # DB-side error class observed is schema drift (`relation … does not exist`)
       # — exactly what continue-on-error would MASK. So the masking is removed:
-      # a bounded retry absorbs the rare transient blip (prisma migrate deploy is
-      # idempotent), and a genuine migration failure now hard-fails the deploy.
+      # the job-image update is retried for transient blips, the job itself runs once
+      # (on a pull_request run it resets the PR database, #1540), and a genuine
+      # migration failure now hard-fails the deploy.
       # See docs/runbooks/staging-ci-flakiness.md and ADR-027.
       - name: Run database migrations (staging)
         id: migrate
         run: |
-          # Bounded retry covering BOTH the job-image update and the execute:
-          # each is idempotent (same image ref; idempotent migrate deploy), so a
-          # transient blip on either call succeeds on retry, while a genuine
-          # failure exhausts all attempts and hard-fails (no masking).
-          for attempt in 1 2 3; do
-            if gcloud run jobs update lifting-logbook-stg-migrate \
-                 --image="${{ needs.build-images.outputs.ar_repo }}/api:${{ needs.build-images.outputs.image_tag }}" \
-                 --region="${{ env.REGION }}" \
-                 --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
-                 --quiet \
-               && gcloud run jobs execute lifting-logbook-stg-migrate \
-                 --region="${{ env.REGION }}" \
-                 --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
-                 --wait; then
-              echo "Migrate succeeded on attempt ${attempt}."
-              exit 0
+          # STAGING_MIGRATE_JOB is the -migrate-pr job on a pull_request run (#1540). That job resets
+          # the PR database and replays every migration. Each job's Cloud Run log names the
+          # database it migrated ([staging-migrate] ... database <name>).
+          echo "Migrating with $STAGING_MIGRATE_JOB (${{ github.event_name }} run)."
+          GCLOUD_SCOPE=(--region="${{ env.REGION }}" --project="${{ vars.GCP_STAGING_PROJECT_ID }}")
+
+          # An execution outlives its step when the run is cancelled or --wait drops, and the
+          # unlock then lets the next run in. Two `migrate reset`s at once can wipe or re-migrate
+          # the other's database, so wait out any running execution of this job before starting
+          # one. The 10-minute bound is the job's own timeout. A failed lookup counts as running
+          # and is retried: the step runs without pipefail, so piping the list straight into awk
+          # would read a failure as "nothing running".
+          for wait in $(seq 1 60); do
+            if ! EXECUTIONS=$(gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" \
+                --limit=10 --format='value(metadata.name,status.completionTime)'); then
+              RUNNING="(the executions lookup failed)"
+            else
+              RUNNING=$(printf '%s\n' "$EXECUTIONS" | awk 'NF == 1 { print $1 }')
             fi
-            if [ "${attempt}" -lt 3 ]; then
-              echo "Migrate attempt ${attempt} failed; retrying in $((attempt * 15))s..."
-              sleep $((attempt * 15))
+            [ -z "$RUNNING" ] && break
+            if [ "$wait" -eq 60 ]; then
+              echo "::error title=Staging migrate job still running::$STAGING_MIGRATE_JOB execution(s) $RUNNING still running after 10 minutes; cancel them with gcloud run jobs executions cancel."
+              exit 1
             fi
+            echo "Waiting for running execution(s) of $STAGING_MIGRATE_JOB to finish: $RUNNING"
+            sleep 10
           done
-          echo "::error title=Staging migration failed::The in-VPC Prisma migrate job exited non-zero on all 3 attempts. This is a genuine migration/schema failure, not transient flakiness (#498 diagnosis). See ADR-027 and docs/runbooks/staging-ci-flakiness.md."
-          exit 1
+
+          # Bounded retry of the job-image update only, for transient gcloud blips; it is
+          # idempotent (same image ref). The execute runs once: a retry would start a second
+          # execution while a dropped --wait's first may still run, and would replay a genuine
+          # migration failure.
+          for attempt in 1 2 3; do
+            if gcloud run jobs update "$STAGING_MIGRATE_JOB" \
+                 --image="${{ needs.build-images.outputs.ar_repo }}/api:${{ needs.build-images.outputs.image_tag }}" \
+                 "${GCLOUD_SCOPE[@]}" --quiet; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error title=Staging migrate job update failed::The job-image update of $STAGING_MIGRATE_JOB failed on all 3 attempts."
+              exit 1
+            fi
+            echo "Job update attempt ${attempt} failed; retrying in $((attempt * 15))s..."
+            sleep $((attempt * 15))
+          done
+          if ! gcloud run jobs execute "$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" --wait; then
+            echo "::error title=Staging migration failed::The in-VPC Prisma migrate job $STAGING_MIGRATE_JOB failed. Read its Cloud Run execution log. See ADR-027 and docs/runbooks/staging-ci-flakiness.md."
+            exit 1
+          fi
 
       - name: Set up GKE credentials
         if: needs.terraform-staging.outputs.gke_enabled == 'true'
@@ -508,7 +541,7 @@ jobs:
         if: needs.terraform-staging.outputs.gke_enabled == 'true'
         run: |
           DB_URL=$(gcloud secrets versions access latest \
-            --secret="lifting-logbook-stg-database-url" \
+            --secret="$STAGING_DATABASE_URL_SECRET" \
             --project="${{ vars.GCP_STAGING_PROJECT_ID }}")
           # system-database-url is no longer synced into the cluster Secret (#534):
           # the owner/superuser cred is unused on the runtime Prisma path, so it is
@@ -553,6 +586,7 @@ jobs:
             --set gcp.serviceAccountEmail="${{ needs.terraform-staging.outputs.api_wi_sa }}" \
             --set env.NODE_ENV=staging \
             --set env.OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4318" \
+            --set-string secrets.databaseUrl="$STAGING_DATABASE_URL_SECRET" \
             --wait --timeout=10m --force
 
       - name: Fetch GKE API pod logs on failure
@@ -639,7 +673,11 @@ jobs:
             SHEET_MIRROR_TASKS_SA_EMAIL=sheet-mirror-tasks@${{ vars.GCP_STAGING_PROJECT_ID }}.iam.gserviceaccount.com
             SHEET_MIRROR_API_URL=${{ needs.terraform-staging.outputs.cloud_run_api_url }}
             DEPLOYMENT_ENVIRONMENT=staging
-          ingress_secret_env: GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-stg-google-oauth-client-secret
+          # DATABASE_URL is set on every deploy, never left at the live value, so a merge-queue run
+          # after a pull_request run points the API back at the shared database (#1540).
+          ingress_secret_env: |
+            GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-stg-google-oauth-client-secret
+            DATABASE_URL=${{ env.STAGING_DATABASE_URL_SECRET }}
 
       # Guard against a HOLLOW GREEN (#823). The deploy step above intentionally
       # carries continue-on-error: true (#498 — a failed *revision* must still let
@@ -971,7 +1009,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/staging-env-lock.py acquire --bucket "$STAGING_LOCK_BUCKET" --recreate-in-project "$STAGING_LOCK_PROJECT" --timeout-min 0
 
-      # Fail fast, naming both images, if staging doesn't run this run's build (#1208). The lock
+      # Fail fast, naming both images, if staging doesn't run this run's build (#1208), or if the API
+      # reads a different database's secret than this run's (#1540). The lock
       # should make that impossible; this proves it held before ~2m of npm ci and a test run that
       # would otherwise exercise someone else's code, or hang as it did on 2026-11-11.
       - name: Verify staging runs this run's images
@@ -980,7 +1019,7 @@ jobs:
           python3 scripts/check-staging-deployed-image.py \
             --project="${{ vars.GCP_STAGING_PROJECT_ID }}" --region="${{ env.REGION }}" \
             --ar-repo="${{ needs.build-images.outputs.ar_repo }}" --tag="${{ needs.build-images.outputs.image_tag }}" \
-            --when="before the tests"
+            --when="before the tests" --database-url-secret="$STAGING_DATABASE_URL_SECRET"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -1068,7 +1107,7 @@ jobs:
           python3 scripts/check-staging-deployed-image.py \
             --project="${{ vars.GCP_STAGING_PROJECT_ID }}" --region="${{ env.REGION }}" \
             --ar-repo="${{ needs.build-images.outputs.ar_repo }}" --tag="${{ needs.build-images.outputs.image_tag }}" \
-            --when="after the tests failed"
+            --when="after the tests failed" --database-url-secret="$STAGING_DATABASE_URL_SECRET"
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4

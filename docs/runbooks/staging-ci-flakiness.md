@@ -73,8 +73,9 @@ The pipeline now self-heals the transient classes; manual action is the exceptio
    staging-AR→prod-AR copies ([#397](https://github.com/merickvaughn/lifting-logbook/issues/397) /
    [ADR-029](../adr/ADR-029-per-env-artifact-registry-push.md)); they are exposed to the same
    transient AR 504s and carry the same 3-attempt retry.
-2. **Migrate** runs a bounded 3-attempt retry and then **hard-fails** — there is no longer a
-   `continue-on-error` masking it. A red migrate step is a *genuine* migration/schema failure:
+2. **Migrate** in `staging.yml` retries only the job-image update (3 attempts), waits out any
+   execution of the job a cancelled run left running, runs the job once, and **hard-fails** —
+   there is no longer a `continue-on-error` masking it. A red migrate step is a *genuine* migration/schema failure:
    read the step log, fix the migration (or `prisma migrate resolve` via
    `scripts/migrate-staging-db.sh`), do not blindly re-run.
 3. If a transient still slips past the retries, re-run only the failed jobs:

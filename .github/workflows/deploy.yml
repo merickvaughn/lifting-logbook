@@ -467,6 +467,7 @@ jobs:
             --set gcp.serviceAccountEmail="${{ steps.tf-outputs.outputs.api_wi_sa }}" \
             --set env.NODE_ENV=staging \
             --set env.OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4318" \
+            --set-string secrets.databaseUrl=lifting-logbook-stg-database-url \
             --wait --timeout=10m --force
 
       - name: Fetch GKE API pod logs on failure
@@ -561,7 +562,11 @@ jobs:
             SHEET_MIRROR_TASKS_SA_EMAIL=sheet-mirror-tasks@${{ vars.GCP_STAGING_PROJECT_ID }}.iam.gserviceaccount.com
             SHEET_MIRROR_API_URL=${{ steps.tf-outputs.outputs.cloud_run_api_url }}
             DEPLOYMENT_ENVIRONMENT=staging
-          ingress_secret_env: GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-stg-google-oauth-client-secret
+          # The shared staging database, set on every deploy: a pull_request staging run points
+          # the API at the PR database, and this deploy points it back (#1540).
+          ingress_secret_env: |
+            GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-stg-google-oauth-client-secret
+            DATABASE_URL=lifting-logbook-stg-database-url
 
       # web sidecar via the shared composite action (see the api step above). web_sa
       # triggers the least-privilege grant of the three otel secrets to the web workload

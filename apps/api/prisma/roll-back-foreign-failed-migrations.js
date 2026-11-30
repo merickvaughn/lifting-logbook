@@ -3,8 +3,8 @@
 // Staging only: before `prisma migrate deploy`, mark as rolled back any failed migration that
 // isn't in this build's prisma/migrations (#1522).
 //
-// Every staging run, including an unmerged PR's `pull_request` run, migrates the one shared
-// staging database. When a PR's migration fails there, Prisma records a failed row in
+// Every merge-queue entry migrates the one shared staging database (and, before #1540, so did
+// every unmerged PR's `pull_request` run). When a PR's migration fails there, Prisma records a failed row in
 // _prisma_migrations and refuses to apply anything while it stays (P3009), so every other
 // branch's deploy failed until someone resolved it by hand. On 2026-11-28 PR #1502's renamed
 // migration did this and took unrelated PRs out of the merge queue.
