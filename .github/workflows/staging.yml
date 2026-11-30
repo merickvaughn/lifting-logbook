@@ -464,8 +464,9 @@ jobs:
       # connection-exhaustion/auth/timeout errors in Cloud SQL logs. The only
       # DB-side error class observed is schema drift (`relation … does not exist`)
       # — exactly what continue-on-error would MASK. So the masking is removed:
-      # a bounded retry absorbs the rare transient blip (prisma migrate deploy is
-      # idempotent), and a genuine migration failure now hard-fails the deploy.
+      # the job-image update is retried for transient blips, the job itself runs once
+      # (on a pull_request run it resets the PR database, #1540), and a genuine
+      # migration failure now hard-fails the deploy.
       # See docs/runbooks/staging-ci-flakiness.md and ADR-027.
       - name: Run database migrations (staging)
         id: migrate
@@ -479,10 +480,16 @@ jobs:
           # An execution outlives its step when the run is cancelled or --wait drops, and the
           # unlock then lets the next run in. Two `migrate reset`s at once can wipe or re-migrate
           # the other's database, so wait out any running execution of this job before starting
-          # one. The 10-minute bound is the job's own timeout.
+          # one. The 10-minute bound is the job's own timeout. A failed lookup counts as running
+          # and is retried: the step runs without pipefail, so piping the list straight into awk
+          # would read a failure as "nothing running".
           for wait in $(seq 1 60); do
-            RUNNING=$(gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" \
-              --limit=10 --format='value(metadata.name,status.completionTime)' | awk 'NF == 1 { print $1 }')
+            if ! EXECUTIONS=$(gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" \
+                --limit=10 --format='value(metadata.name,status.completionTime)'); then
+              RUNNING="(the executions lookup failed)"
+            else
+              RUNNING=$(printf '%s\n' "$EXECUTIONS" | awk 'NF == 1 { print $1 }')
+            fi
             [ -z "$RUNNING" ] && break
             if [ "$wait" -eq 60 ]; then
               echo "::error title=Staging migrate job still running::$STAGING_MIGRATE_JOB execution(s) $RUNNING still running after 10 minutes; cancel them with gcloud run jobs executions cancel."

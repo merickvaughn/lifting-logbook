@@ -193,11 +193,16 @@ def problems_in_staging_workflow(text):
         found.append("staging.yml names the shared migrate job or database secret outside the event choice")
     if re.search(r"\bSTAGING_(MIGRATE_JOB|DATABASE_URL_SECRET)=", text):
         found.append("staging.yml reassigns STAGING_MIGRATE_JOB or STAGING_DATABASE_URL_SECRET (e.g. via $GITHUB_ENV)")
-    # An execution left running by a cancelled run must not overlap this run's `migrate reset`.
-    wait = text.find('gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB"')
+    # An execution left running by a cancelled run must not overlap this run's `migrate reset`, and
+    # a failed lookup must not read as "nothing running": the step runs without pipefail, so the
+    # lookup's own exit status has to be checked.
+    wait = text.find('if ! EXECUTIONS=$(gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB"')
     execute = text.find('gcloud run jobs execute "$STAGING_MIGRATE_JOB"')
     if wait < 0 or execute < 0 or wait > execute:
-        found.append("the migrate step doesn't wait out a running $STAGING_MIGRATE_JOB execution before it executes")
+        found.append(
+            "the migrate step doesn't wait out a running $STAGING_MIGRATE_JOB execution, checking that "
+            "the lookup succeeded, before it executes"
+        )
     return found
 
 
@@ -433,6 +438,10 @@ class PrDatabaseCalibration(unittest.TestCase):
 
     def test_migrate_step_doesnt_wait_out_a_running_execution(self):
         bad = self.broken(STAGING_YML, 'gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB"', "true")
+        self.assertTrue(problems_in_staging_workflow(bad))
+
+    def test_lookup_piped_straight_into_awk(self):
+        bad = self.broken(STAGING_YML, "if ! EXECUTIONS=$(gcloud run jobs executions list", "if ! true; then :; fi; RUNNING=$(gcloud run jobs executions list")
         self.assertTrue(problems_in_staging_workflow(bad))
 
     def test_pr_job_drifts_from_the_shared_job(self):
