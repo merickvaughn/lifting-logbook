@@ -470,35 +470,49 @@ jobs:
       - name: Run database migrations (staging)
         id: migrate
         run: |
-          # Bounded retry covering BOTH the job-image update and the execute:
-          # each is idempotent (same image ref; idempotent migrate deploy or reset), so a
-          # transient blip on either call succeeds on retry, while a genuine
-          # failure exhausts all attempts and hard-fails (no masking).
           # STAGING_MIGRATE_JOB is the -migrate-pr job on a pull_request run (#1540). That job resets
-          # the PR database and replays every migration, so each attempt is a full replay, and a
-          # genuine migration failure is replayed three times before the step fails. Each job's
-          # Cloud Run log names the database it migrated ([staging-migrate] ... database <name>).
+          # the PR database and replays every migration. Each job's Cloud Run log names the
+          # database it migrated ([staging-migrate] ... database <name>).
           echo "Migrating with $STAGING_MIGRATE_JOB (${{ github.event_name }} run)."
+          GCLOUD_SCOPE=(--region="${{ env.REGION }}" --project="${{ vars.GCP_STAGING_PROJECT_ID }}")
+
+          # An execution outlives its step when the run is cancelled or --wait drops, and the
+          # unlock then lets the next run in. Two `migrate reset`s at once can wipe or re-migrate
+          # the other's database, so wait out any running execution of this job before starting
+          # one. The 10-minute bound is the job's own timeout.
+          for wait in $(seq 1 60); do
+            RUNNING=$(gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" \
+              --limit=10 --format='value(metadata.name,status.completionTime)' | awk 'NF == 1 { print $1 }')
+            [ -z "$RUNNING" ] && break
+            if [ "$wait" -eq 60 ]; then
+              echo "::error title=Staging migrate job still running::$STAGING_MIGRATE_JOB execution(s) $RUNNING still running after 10 minutes; cancel them with gcloud run jobs executions cancel."
+              exit 1
+            fi
+            echo "Waiting for running execution(s) of $STAGING_MIGRATE_JOB to finish: $RUNNING"
+            sleep 10
+          done
+
+          # Bounded retry of the job-image update only, for transient gcloud blips; it is
+          # idempotent (same image ref). The execute runs once: a retry would start a second
+          # execution while a dropped --wait's first may still run, and would replay a genuine
+          # migration failure.
           for attempt in 1 2 3; do
             if gcloud run jobs update "$STAGING_MIGRATE_JOB" \
                  --image="${{ needs.build-images.outputs.ar_repo }}/api:${{ needs.build-images.outputs.image_tag }}" \
-                 --region="${{ env.REGION }}" \
-                 --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
-                 --quiet \
-               && gcloud run jobs execute "$STAGING_MIGRATE_JOB" \
-                 --region="${{ env.REGION }}" \
-                 --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
-                 --wait; then
-              echo "Migrate succeeded on attempt ${attempt}."
-              exit 0
+                 "${GCLOUD_SCOPE[@]}" --quiet; then
+              break
             fi
-            if [ "${attempt}" -lt 3 ]; then
-              echo "Migrate attempt ${attempt} failed; retrying in $((attempt * 15))s..."
-              sleep $((attempt * 15))
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error title=Staging migrate job update failed::The job-image update of $STAGING_MIGRATE_JOB failed on all 3 attempts."
+              exit 1
             fi
+            echo "Job update attempt ${attempt} failed; retrying in $((attempt * 15))s..."
+            sleep $((attempt * 15))
           done
-          echo "::error title=Staging migration failed::The in-VPC Prisma migrate job exited non-zero on all 3 attempts. This is a genuine migration/schema failure, not transient flakiness (#498 diagnosis). See ADR-027 and docs/runbooks/staging-ci-flakiness.md."
-          exit 1
+          if ! gcloud run jobs execute "$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" --wait; then
+            echo "::error title=Staging migration failed::The in-VPC Prisma migrate job $STAGING_MIGRATE_JOB failed. Read its Cloud Run execution log. See ADR-027 and docs/runbooks/staging-ci-flakiness.md."
+            exit 1
+          fi
 
       - name: Set up GKE credentials
         if: needs.terraform-staging.outputs.gke_enabled == 'true'
@@ -565,15 +579,8 @@ jobs:
             --set gcp.serviceAccountEmail="${{ needs.terraform-staging.outputs.api_wi_sa }}" \
             --set env.NODE_ENV=staging \
             --set env.OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4318" \
+            --set-string secrets.databaseUrl="$STAGING_DATABASE_URL_SECRET" \
             --wait --timeout=10m --force
-
-      # The synced database-url changes between pull_request and other runs (#1540), but pods read
-      # it only at start, and Helm restarts them only when the image or values change. Restart them
-      # so the GKE API reads this run's database. Non-fatal, like the Helm deploy above.
-      - name: Restart GKE API pods onto this run's database
-        if: needs.terraform-staging.outputs.gke_enabled == 'true' && steps.helm-deploy-api.outcome == 'success'
-        continue-on-error: true
-        run: kubectl rollout restart deployment/api -n staging && kubectl rollout status deployment/api -n staging --timeout=5m
 
       - name: Fetch GKE API pod logs on failure
         if: steps.helm-deploy-api.outcome == 'failure'

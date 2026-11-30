@@ -66,11 +66,11 @@ def read(path):
         return f.read()
 
 
-def strip_hcl_comments(text):
+def strip_hash_comments(text):
     return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
 
-def migrate_job_block(tf, kind="google_cloud_run_v2_job", name="migrate"):
+def resource_block(tf, kind="google_cloud_run_v2_job", name="migrate"):
     """The body of the `<kind> "<name>"` resource, up to its closing brace."""
     start = tf.find(f'resource "{kind}" "{name}"')
     if start < 0:
@@ -85,8 +85,8 @@ def migrate_job_block(tf, kind="google_cloud_run_v2_job", name="migrate"):
 
 def problems_in_terraform(tf):
     """What's wrong with the migrate job's wiring in this cloud-run.tf text, or [] if nothing."""
-    tf = strip_hcl_comments(tf)
-    block = migrate_job_block(tf)
+    tf = strip_hash_comments(tf)
+    block = resource_block(tf)
     if block is None:
         return ['no google_cloud_run_v2_job "migrate" resource']
     found = []
@@ -163,13 +163,9 @@ def event_choice(text, var):
     return m.groups() if m else None
 
 
-def strip_yaml_comments(text):
-    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-
-
 def problems_in_staging_workflow(text):
     """What lets a pull_request run reach the shared staging database in this staging.yml, or []."""
-    text = strip_yaml_comments(text)
+    text = strip_hash_comments(text)
     found = []
     if event_choice(text, "STAGING_MIGRATE_JOB") != (PR_JOB, SHARED_JOB):
         found.append(
@@ -197,6 +193,11 @@ def problems_in_staging_workflow(text):
         found.append("staging.yml names the shared migrate job or database secret outside the event choice")
     if re.search(r"\bSTAGING_(MIGRATE_JOB|DATABASE_URL_SECRET)=", text):
         found.append("staging.yml reassigns STAGING_MIGRATE_JOB or STAGING_DATABASE_URL_SECRET (e.g. via $GITHUB_ENV)")
+    # An execution left running by a cancelled run must not overlap this run's `migrate reset`.
+    wait = text.find('gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB"')
+    execute = text.find('gcloud run jobs execute "$STAGING_MIGRATE_JOB"')
+    if wait < 0 or execute < 0 or wait > execute:
+        found.append("the migrate step doesn't wait out a running $STAGING_MIGRATE_JOB execution before it executes")
     return found
 
 
@@ -211,7 +212,7 @@ def api_deploy_step(text, service):
 
 def problems_in_deploy_workflow(text):
     """What's wrong with deploy.yml's post-merge staging migrate and deploy, or []."""
-    text = strip_yaml_comments(text)
+    text = strip_hash_comments(text)
     found = []
     targets = [t for t in migrate_job_targets(text) if "-stg-" in t[1] or "STAGING" in t[1]]
     for verb in ("update", "execute"):
@@ -231,26 +232,41 @@ def staging_only(block):
     return re.search(r'count\s*=\s*var\.environment\s*==\s*"staging"\s*\?\s*1\s*:\s*0', block) is not None
 
 
+def job_shape(block):
+    """A migrate job's body without what the two jobs are meant to differ in, whitespace collapsed.
+
+    Pull_request runs should test the job merge-queue runs use, so the service account, VPC
+    access, resources and lifecycle must stay the same.
+    """
+    body = block[block.index("{") :]
+    body = re.sub(r"args\s*=\s*\[.*?\n\s*\]", "", body, flags=re.S)
+    body = re.sub(r"^\s*(count|name|secret|depends_on)\s*=.*$", "", body, flags=re.M)
+    return re.sub(r"\s+", " ", body).strip()
+
+
 def problems_in_pr_terraform(cloud_run_tf, main_tf):
     """What's wrong with the PR database, its secrets and the -migrate-pr job, or []."""
-    cloud_run_tf, main_tf = strip_hcl_comments(cloud_run_tf), strip_hcl_comments(main_tf)
+    cloud_run_tf, main_tf = strip_hash_comments(cloud_run_tf), strip_hash_comments(main_tf)
     found = []
     if not re.search(r'pr_db_name\s*=\s*"\$\{var\.db_name\}_pr"', main_tf):
         found.append('no local.pr_db_name = "${var.db_name}_pr"')
-    db = migrate_job_block(main_tf, "google_sql_database", "pr")
+    db = resource_block(main_tf, "google_sql_database", "pr")
     if db is None or not staging_only(db) or not re.search(r"\bname\s*=\s*local\.pr_db_name\b", db):
         found.append("google_sql_database.pr isn't a staging-only database named local.pr_db_name")
     for secret in ("pr_database_url", "pr_migrator_database_url"):
-        version = migrate_job_block(main_tf, "google_secret_manager_secret_version", secret)
+        version = resource_block(main_tf, "google_secret_manager_secret_version", secret)
         if version is None or not staging_only(version):
             found.append(f"no staging-only google_secret_manager_secret_version.{secret}")
         elif not re.search(r":5432/\$\{google_sql_database\.pr\[0\]\.name\}(\?|\")", version):
             found.append(f"{secret} doesn't connect to google_sql_database.pr")
-    job = migrate_job_block(cloud_run_tf, "google_cloud_run_v2_job", "migrate_pr")
+    job = resource_block(cloud_run_tf, "google_cloud_run_v2_job", "migrate_pr")
     if job is None:
         return found + ['no google_cloud_run_v2_job "migrate_pr"']
     if not staging_only(job):
         found.append("the migrate_pr job isn't staging-only")
+    shared = resource_block(cloud_run_tf)
+    if shared is not None and job_shape(shared) != job_shape(job):
+        found.append("the migrate_pr job differs from the migrate job beyond its name, count, args, secret and dependencies")
     if not re.search(r'name\s*=\s*"\$\{local\.name_prefix\}-migrate-pr"', job):
         found.append("the migrate_pr job isn't named ${local.name_prefix}-migrate-pr")
     secrets = re.findall(r"secret\s*=\s*(\S+)", job)
@@ -413,6 +429,17 @@ class PrDatabaseCalibration(unittest.TestCase):
 
     def test_pr_job_without_the_database_check(self):
         bad = self.broken(CLOUD_RUN_TF, 'case \\"$DB\\" in ${local.pr_db_name}) ;; *)', "case x in *) ;; *)")
+        self.assertTrue(problems_in_pr_terraform(bad, read(MAIN_TF)))
+
+    def test_migrate_step_doesnt_wait_out_a_running_execution(self):
+        bad = self.broken(STAGING_YML, 'gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB"', "true")
+        self.assertTrue(problems_in_staging_workflow(bad))
+
+    def test_pr_job_drifts_from_the_shared_job(self):
+        text = read(CLOUD_RUN_TF)
+        start = text.index('resource "google_cloud_run_v2_job" "migrate_pr"')
+        bad = text[:start] + text[start:].replace('memory = "512Mi"', 'memory = "1Gi"', 1)
+        self.assertNotEqual(bad, text)
         self.assertTrue(problems_in_pr_terraform(bad, read(MAIN_TF)))
 
     def test_pr_job_checks_the_whole_url(self):
