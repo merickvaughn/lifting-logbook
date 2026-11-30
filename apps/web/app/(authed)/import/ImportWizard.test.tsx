@@ -1604,6 +1604,67 @@ describe('ImportWizard', () => {
       const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
       expect(await readFileText(commitFile)).toContain('"Incline Bench P.",132.5');
     });
+
+    it('describes why a mapping is held on the input itself', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(MAPPING_PREVIEW);
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      await user.click(input);
+      await user.paste('Incline Bench Prss');
+      expect(input).toHaveAccessibleDescription('No lift matches');
+    });
+
+    // A file listing both spellings would commit two rows for one lift, and the server keeps one.
+    it('holds a mapping onto a lift another row sets until one of them is removed', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(MAPPING_PREVIEW);
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-map' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      await user.click(input);
+      await user.paste('incline-bench-press');
+      expect(input).toHaveAccessibleDescription(/Incline Bench Press is also in this file/);
+      expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+
+      await user.click(screen.getByRole('button', { name: 'Remove Incline Bench Press' }));
+      expect(input).not.toHaveAccessibleDescription(/also in this file/);
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+
+      const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
+      const [, ...rows] = (await readFileText(commitFile)).split('\n');
+      expect(rows).toEqual(['2026-01-05,"incline-bench-press",132.5']);
+    });
+
+    it('holds a mapping onto a lift the file leaves unchanged', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(
+        previewOf([
+          UNKNOWN_MAX,
+          { key: 'Incline Bench Press', label: 'Incline Bench Press', kind: 'skip', before: '140', after: '140' },
+        ]),
+      );
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      await user.click(input);
+      await user.paste('Incline Bench Press');
+      expect(input).toHaveAccessibleDescription(/Incline Bench Press is also in this file/);
+      expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    });
   });
 
   it('training-maxes: Back from PREVIEW preserves REVIEW weight edits', async () => {

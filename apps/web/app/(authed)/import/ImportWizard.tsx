@@ -28,6 +28,7 @@ import {
   IMPORT_LIFT_ALIASES,
   LIFT_CATALOG,
   formatWeight,
+  liftIdFor,
 } from '@lifting-logbook/core';
 import { ApiClientError, type CommitImportOpts } from '@lifting-logbook/api-client';
 import {
@@ -720,7 +721,13 @@ export function ImportWizard({
   // The lift each mapped training max commits as, and how many listed maxes hold text that
   // names no lift, which blocks Next until it's fixed or cleared. A row left blank keeps the
   // file's name, as before (#1512).
-  const { mappedMaxLifts, unmatchedMaxCount } = useMemo(() => {
+  //
+  // A mapped row can also land on a lift another row of the commit sets: a listed max, or an
+  // unchanged row the commit sends back as a skip. The server keeps one row per lift, picked
+  // by date and file order, so one max would silently go. Such a row is held, naming the
+  // other, until one of them changes (#1512 review). Lifts compare by catalog id, as the
+  // spelling collisions do (#1135).
+  const { mappedMaxLifts, unmatchedMaxCount, maxLiftClashes } = useMemo(() => {
     const mapped = new Map<string, string>();
     let unmatched = 0;
     for (const row of reviewMaxes ?? []) {
@@ -730,8 +737,25 @@ export function ImportWizard({
       if (resolved) mapped.set(row.lift, resolved);
       else unmatched += 1;
     }
-    return { mappedMaxLifts: mapped, unmatchedMaxCount: unmatched };
-  }, [reviewMaxes, maxLiftText, excludedKeys, resolveLiftValue]);
+    // Every row the commit sends as its lift's newest, as trainingMaxCommitRows picks them.
+    const listed = new Set((reviewMaxes ?? []).map((row) => row.lift));
+    const sent = [
+      ...(reviewMaxes ?? [])
+        .filter((row) => !excludedKeys.has(row.lift) && Number(row.weight) > 0)
+        .map((row) => ({ key: row.lift, label: row.label, lift: mapped.get(row.lift) ?? row.lift })),
+      ...(previewBody?.deltas ?? [])
+        .filter(
+          (d) => d.kind === 'skip' && d.key === naturalKeyOf(d) && !listed.has(d.key) && !excludedKeys.has(d.key),
+        )
+        .map((d) => ({ key: d.key, label: d.label, lift: d.key })),
+    ];
+    const clashes = new Map<string, string>();
+    for (const [key, lift] of mapped) {
+      const other = sent.find((row) => row.key !== key && liftIdFor(row.lift) === liftIdFor(lift));
+      if (other) clashes.set(key, other.label);
+    }
+    return { mappedMaxLifts: mapped, unmatchedMaxCount: unmatched, maxLiftClashes: clashes };
+  }, [reviewMaxes, maxLiftText, excludedKeys, resolveLiftValue, previewBody]);
 
   // The create-in-flight guard must be keyed by the NAME actually being
   // submitted to POST /lifts/custom, not by the row's original CSV text: N
@@ -2306,12 +2330,19 @@ export function ImportWizard({
                       <ul className={styles.maxEditList} aria-label="Training maxes to import">
                         {reviewMaxes
                           .filter((row) => !excludedKeys.has(row.lift))
-                          .map((row) => {
+                          .map((row, index) => {
                             const liftName = row.label;
                             // The server keeps a name it doesn't know as written, so offer to map it (#1512).
                             const unrecognised = !exactKnownLiftKeys.has(row.lift);
                             const mapText = maxLiftText.get(row.lift) ?? '';
                             const unmatched = mapText.trim() !== '' && !mappedMaxLifts.has(row.lift);
+                            const clash = maxLiftClashes.get(row.lift);
+                            const mapHint = unmatched
+                              ? 'No lift matches'
+                              : clash !== undefined
+                                ? `${clash} is also in this file, and only one max per lift is kept. Map this row to another lift, or remove one of them.`
+                                : null;
+                            const mapHintId = `max-map-hint-${index}`;
                             return (
                             <li key={row.lift} className={styles.maxEditRow}>
                               <span className={styles.maxEditLift}>{liftName}</span>
@@ -2323,14 +2354,19 @@ export function ImportWizard({
                                   value={mapText}
                                   placeholder="Map to a lift…"
                                   aria-label={`Lift for ${liftName}`}
-                                  aria-invalid={unmatched}
+                                  aria-invalid={mapHint !== null}
+                                  aria-describedby={mapHint !== null ? mapHintId : undefined}
                                   onChange={(e) => {
                                     const text = e.target.value;
                                     setMaxLiftText((prev) => new Map(prev).set(row.lift, text));
                                   }}
                                 />
                               )}
-                              {unmatched && <span className={styles.stepHint}>No lift matches</span>}
+                              {mapHint !== null && (
+                                <span id={mapHintId} className={styles.stepHint}>
+                                  {mapHint}
+                                </span>
+                              )}
                               <input
                                 type="number"
                                 className={styles.maxEditWeight}
@@ -3111,7 +3147,8 @@ export function ImportWizard({
                 !previewBody ||
                 trainingMaxRowsToSend === 0 ||
                 // Text that names no lift would commit as the file's name, not the lift typed (#1512).
-                unmatchedMaxCount > 0
+                unmatchedMaxCount > 0 ||
+                maxLiftClashes.size > 0
               }
             >
               Next
