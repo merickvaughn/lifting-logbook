@@ -469,7 +469,7 @@ resource "google_cloud_run_v2_job" "migrate" {
         command = ["/bin/sh", "-c"]
         args = [
           var.environment == "staging"
-          ? "node prisma/roll-back-foreign-failed-migrations.js && ${local.migrate_command}"
+          ? "echo \"[staging-migrate] Migrating database $${DATABASE_URL##*/}\" && node prisma/roll-back-foreign-failed-migrations.js && ${local.migrate_command}"
           : local.migrate_command
         ]
 
@@ -519,12 +519,16 @@ resource "google_cloud_run_v2_job" "migrate" {
 #
 # A pull_request staging run executes this job instead of the migrate job above, so the PR's
 # migrations land in the PR database (main.tf google_sql_database.pr), never in the shared one
-# that merge-queue runs and main's deploys migrate. It resets that database (`migrate reset`
-# drops and recreates the schema, then applies every migration) so nothing from an earlier PR
-# run stays, then runs the shared migrate command, whose `migrate status` checks the end state.
-# The case statement refuses any other database, so a wrong secret can't reset the shared one,
-# and the first line names the database in the job's log. The staging lock (#1208) means one
-# run uses the PR database at a time. scripts/test_staging_migrate_pre_step.py checks the wiring.
+# that merge-queue runs and main's deploys migrate. In order, it:
+#   1. names the database in its log, and refuses any but the PR one (the case statement), so a
+#      wrong secret can't reset the shared database;
+#   2. ends other sessions on it, so the previous PR run's API (still serving it) can't hold a
+#      lock that would leave the reset waiting; a failure here only warns;
+#   3. resets it (`migrate reset` drops and recreates the schema, then applies every migration),
+#      so nothing from an earlier PR run stays, and `migrate status` checks the end state.
+# The staging lock (#1208) means one run uses the PR database at a time. It routes PR runs away
+# from the shared database; it is not an access boundary, since both databases share an instance,
+# its roles and the owner login. scripts/test_staging_migrate_pre_step.py checks the wiring.
 resource "google_cloud_run_v2_job" "migrate_pr" {
   count    = var.environment == "staging" ? 1 : 0
   name     = "${local.name_prefix}-migrate-pr"
@@ -545,7 +549,7 @@ resource "google_cloud_run_v2_job" "migrate_pr" {
 
         command = ["/bin/sh", "-c"]
         args = [
-          "echo \"[staging-migrate] Resetting and migrating database $${DATABASE_URL##*/} (#1540)\" && case \"$DATABASE_URL\" in */${local.pr_db_name}) ;; *) echo \"[staging-migrate] Refusing to reset $${DATABASE_URL##*/}: this job resets only ${local.pr_db_name}\" >&2; exit 1 ;; esac && npx prisma migrate reset --force --skip-seed --skip-generate --schema=prisma/schema.prisma && ${local.migrate_command}"
+          "DB=$${DATABASE_URL##*/}; DB=$${DB%%\\?*}; echo \"[staging-migrate] Resetting and migrating database $DB (#1540)\" && case \"$DB\" in ${local.pr_db_name}) ;; *) echo \"[staging-migrate] Refusing to reset $DB: this job resets only ${local.pr_db_name}\" >&2; exit 1 ;; esac && { echo 'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid();' | npx prisma db execute --stdin --schema=prisma/schema.prisma || echo \"[staging-migrate] Could not end other sessions on $DB; resetting anyway\" >&2; } && npx prisma migrate reset --force --skip-seed --skip-generate --schema=prisma/schema.prisma && npx prisma migrate status --schema=prisma/schema.prisma"
         ]
 
         env {

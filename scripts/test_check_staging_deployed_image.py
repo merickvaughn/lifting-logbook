@@ -152,5 +152,63 @@ class MainTests(unittest.TestCase):
         self.assertNotIn("Another run deployed staging", out)
 
 
+PR_SECRET = "lifting-logbook-stg-pr-database-url"
+SHARED_SECRET = "lifting-logbook-stg-database-url"
+
+
+def with_database_secret(secret, described=GOOD):
+    """The api fixture with its DATABASE_URL reading `secret` (the scrubbed fixture has none)."""
+    described = copy.deepcopy(described)
+    for c in described["spec"]["template"]["spec"]["containers"]:
+        if c["name"] == "api":
+            env = [e for e in c.get("env") or [] if e["name"] != "DATABASE_URL"]
+            env.append({"name": "DATABASE_URL", "valueFrom": {"secretKeyRef": {"key": "latest", "name": secret}}})
+            c["env"] = env
+    return described
+
+
+def run_main_with_database(fake, secret):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = check.main(
+            ["--project=p", "--region=r", f"--ar-repo={REPO}", f"--tag={TAG}", "--when=before the tests",
+             f"--database-url-secret={secret}"],
+            run=fake, sleep=lambda s: None,
+        )
+    return code, out.getvalue()
+
+
+class DatabaseSecretTests(unittest.TestCase):
+    """--database-url-secret (#1540): the api must read this run's database secret."""
+
+    def test_matching_secret_passes(self):
+        api = with_database_secret(PR_SECRET)
+        code, out = run_main_with_database(
+            FakeGcloud({"lifting-logbook-stg-api": [api], "lifting-logbook-stg-web": [as_web(GOOD)]}), PR_SECRET
+        )
+        self.assertEqual(code, 0, out)
+
+    def test_pull_request_run_on_the_shared_database_fails(self):
+        api = with_database_secret(SHARED_SECRET)
+        code, out = run_main_with_database(
+            FakeGcloud({"lifting-logbook-stg-api": [api], "lifting-logbook-stg-web": [as_web(GOOD)]}), PR_SECRET
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("::error title=Staging API is on the wrong database (before the tests)::", out)
+        self.assertIn(SHARED_SECRET, out)
+
+    def test_missing_database_secret_fails(self):
+        code, out = run_main_with_database(
+            FakeGcloud({"lifting-logbook-stg-api": [GOOD], "lifting-logbook-stg-web": [as_web(GOOD)]}), SHARED_SECRET
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("<no DATABASE_URL secret>", out)
+
+    def test_without_the_flag_the_database_is_not_checked(self):
+        api = with_database_secret(SHARED_SECRET)
+        code, out = run_main(FakeGcloud({"lifting-logbook-stg-api": [api], "lifting-logbook-stg-web": [as_web(GOOD)]}))
+        self.assertEqual(code, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main()

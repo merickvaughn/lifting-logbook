@@ -20,7 +20,8 @@ This checks the wiring the e2e can't see:
 4. No workflow overrides the migrate job's args or command when it updates or executes the job, which
    would skip the script.
 
-And, since #1540, that a pull_request run never migrates the shared staging database:
+And, since #1540, that the workflow never routes a pull_request run to the shared staging database
+(routing only: both databases share an instance and its roles, so this is not an access boundary):
 
 5. staging.yml picks the -migrate-pr job and the PR database's secret for pull_request runs, and
    the shared job and secret otherwise; its migrate step, its GKE secret sync and its API deploy
@@ -54,7 +55,8 @@ SCRIPT_PATH = os.path.join(ROOT, "apps", "api", *SCRIPT.split("/"))
 
 ARGS_RE = re.compile(
     r'args\s*=\s*\[\s*var\.environment\s*==\s*"staging"\s*'
-    r'\?\s*"node (?P<script>\S+) && \$\{local\.migrate_command\}"\s*'
+    r'\?\s*"echo \\"\[staging-migrate\] Migrating database \$\$\{DATABASE_URL##\*/\}\\" && '
+    r'node (?P<script>\S+) && \$\{local\.migrate_command\}"\s*'
     r':\s*local\.migrate_command\s*\]'
 )
 
@@ -91,8 +93,8 @@ def problems_in_terraform(tf):
     m = ARGS_RE.search(block)
     if not m:
         found.append(
-            'the migrate job\'s args are not `var.environment == "staging" ? "node <script> && '
-            '${local.migrate_command}" : local.migrate_command`'
+            'the migrate job\'s args are not `var.environment == "staging" ? "echo <database name> && '
+            'node <script> && ${local.migrate_command}" : local.migrate_command`'
         )
     elif m.group("script") != SCRIPT:
         found.append(f"the staging args run {m.group('script')}, not {SCRIPT}")
@@ -186,13 +188,25 @@ def problems_in_staging_workflow(text):
     for verb, target in targets:
         if target != '"$STAGING_MIGRATE_JOB"':
             found.append(f"`gcloud run jobs {verb} {target}` doesn't go through $STAGING_MIGRATE_JOB")
-    if "DATABASE_URL=${{ env.STAGING_DATABASE_URL_SECRET }}" not in text:
-        found.append("the API deploy doesn't set DATABASE_URL=${{ env.STAGING_DATABASE_URL_SECRET }}")
+    if "DATABASE_URL=${{ env.STAGING_DATABASE_URL_SECRET }}\n" not in api_deploy_step(text, "lifting-logbook-stg-api"):
+        found.append("the API deploy step doesn't set DATABASE_URL=${{ env.STAGING_DATABASE_URL_SECRET }}")
     if '--secret="$STAGING_DATABASE_URL_SECRET"' not in text:
         found.append('the GKE secret sync doesn\'t read --secret="$STAGING_DATABASE_URL_SECRET"')
-    if text.count(SHARED_SECRET) != 1 or text.count(f"'{SHARED_JOB}'") != 1:
+    # Every mention, quoted or not, flags first or last: only the event choice may name them.
+    if len(re.findall(re.escape(SHARED_SECRET), text)) != 1 or len(re.findall(rf"{re.escape(SHARED_JOB)}(?!-pr)", text)) != 1:
         found.append("staging.yml names the shared migrate job or database secret outside the event choice")
+    if re.search(r"\bSTAGING_(MIGRATE_JOB|DATABASE_URL_SECRET)=", text):
+        found.append("staging.yml reassigns STAGING_MIGRATE_JOB or STAGING_DATABASE_URL_SECRET (e.g. via $GITHUB_ENV)")
     return found
+
+
+def api_deploy_step(text, service):
+    """The workflow step that deploys `service`: from its `service:` line to the next step."""
+    start = text.find(f"service: {service}\n")
+    if start < 0:
+        return ""
+    end = text.find("\n      - name:", start)
+    return text[start : end if end >= 0 else len(text)] + "\n"
 
 
 def problems_in_deploy_workflow(text):
@@ -206,7 +220,7 @@ def problems_in_deploy_workflow(text):
     for verb, target in targets:
         if target != SHARED_JOB:
             found.append(f"deploy.yml's staging deploy runs `gcloud run jobs {verb} {target}`")
-    if f"DATABASE_URL={SHARED_SECRET}\n" not in text + "\n":
+    if f"DATABASE_URL={SHARED_SECRET}\n" not in api_deploy_step(text, "lifting-logbook-stg-api"):
         found.append(f"deploy.yml's staging API deploy doesn't set DATABASE_URL={SHARED_SECRET}")
     if PR_SECRET in text:
         found.append(f"deploy.yml uses {PR_SECRET}")
@@ -242,7 +256,10 @@ def problems_in_pr_terraform(cloud_run_tf, main_tf):
     secrets = re.findall(r"secret\s*=\s*(\S+)", job)
     if secrets != ["google_secret_manager_secret.pr_migrator_database_url[0].secret_id"]:
         found.append(f"the migrate_pr job's DATABASE_URL comes from {secrets}, not the PR migrator secret")
-    guard = job.find('case \\"$DATABASE_URL\\" in */${local.pr_db_name}) ;; *)')
+    derive = job.find("DB=$${DATABASE_URL##*/}; DB=$${DB%%\\\\?*};")
+    guard = job.find('case \\"$DB\\" in ${local.pr_db_name}) ;; *)')
+    if derive < 0 or derive > guard:
+        found.append("the migrate_pr job doesn't take DB from DATABASE_URL, without its query string, before the check")
     reset = job.find("npx prisma migrate reset")
     if guard < 0 or reset < 0 or guard > reset:
         found.append("the migrate_pr job doesn't refuse a database other than local.pr_db_name before it resets")
@@ -262,7 +279,7 @@ resource "google_cloud_run_v2_job" "migrate" {
         command = ["/bin/sh", "-c"]
         args = [
           var.environment == "staging"
-          ? "node prisma/roll-back-foreign-failed-migrations.js && ${local.migrate_command}"
+          ? "echo \\"[staging-migrate] Migrating database $${DATABASE_URL##*/}\\" && node prisma/roll-back-foreign-failed-migrations.js && ${local.migrate_command}"
           : local.migrate_command
         ]
       }
@@ -395,8 +412,43 @@ class PrDatabaseCalibration(unittest.TestCase):
         self.assertTrue(problems_in_pr_terraform(bad, read(MAIN_TF)))
 
     def test_pr_job_without_the_database_check(self):
-        bad = self.broken(CLOUD_RUN_TF, 'case \\"$DATABASE_URL\\" in */${local.pr_db_name}) ;; *)', "case x in *) ;; *)")
+        bad = self.broken(CLOUD_RUN_TF, 'case \\"$DB\\" in ${local.pr_db_name}) ;; *)', "case x in *) ;; *)")
         self.assertTrue(problems_in_pr_terraform(bad, read(MAIN_TF)))
+
+    def test_pr_job_checks_the_whole_url(self):
+        bad = self.broken(CLOUD_RUN_TF, "DB=$${DATABASE_URL##*/}; DB=$${DB%%\\\\?*};", "DB=$DATABASE_URL;")
+        self.assertTrue(problems_in_pr_terraform(bad, read(MAIN_TF)))
+
+    def test_flags_first_call_to_the_shared_job(self):
+        bad = self.broken(STAGING_YML, 'gcloud run jobs execute "$STAGING_MIGRATE_JOB"', f"gcloud run jobs execute --region=x {SHARED_JOB}")
+        self.assertTrue(problems_in_staging_workflow(bad))
+
+    def test_unquoted_shared_job_elsewhere(self):
+        bad = self.broken(STAGING_YML, "      - name: Set up GKE credentials\n", f"      - name: Extra\n        run: gcloud run jobs describe {SHARED_JOB}\n      - name: Set up GKE credentials\n")
+        self.assertTrue(problems_in_staging_workflow(bad))
+
+    def test_choice_overridden_through_github_env(self):
+        bad = self.broken(STAGING_YML, "      - name: Set up GKE credentials\n", f'      - name: Extra\n        run: echo "STAGING_MIGRATE_JOB={SHARED_JOB}" >> "$GITHUB_ENV"\n      - name: Set up GKE credentials\n')
+        self.assertTrue(problems_in_staging_workflow(bad))
+
+    def test_database_url_moved_to_the_web_deploy(self):
+        text = read(STAGING_YML)
+        line = "            DATABASE_URL=${{ env.STAGING_DATABASE_URL_SECRET }}\n"
+        self.assertIn(line, text)
+        bad = text.replace(line, "").replace("          service: lifting-logbook-stg-web\n", "          service: lifting-logbook-stg-web\n" + line, 1)
+        self.assertNotEqual(bad, text)
+        self.assertTrue(problems_in_staging_workflow(bad))
+
+    def test_post_merge_deploy_uses_the_pr_secret(self):
+        bad = self.broken(DEPLOY_YML, '--secret="lifting-logbook-stg-database-url"', f'--secret="{PR_SECRET}"')
+        self.assertTrue(problems_in_deploy_workflow(bad))
+
+    def test_pr_runtime_secret_points_at_the_shared_database(self):
+        text = read(MAIN_TF)
+        start = text.index('resource "google_secret_manager_secret_version" "pr_database_url"')
+        bad = text[:start] + text[start:].replace("${google_sql_database.pr[0].name}", "${var.db_name}", 1)
+        self.assertNotEqual(bad, text)
+        self.assertTrue(problems_in_pr_terraform(read(CLOUD_RUN_TF), bad))
 
     def test_pr_job_in_production_too(self):
         text = read(CLOUD_RUN_TF)

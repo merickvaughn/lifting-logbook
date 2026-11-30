@@ -196,7 +196,12 @@ serves every PR run in turn. Production has neither the database nor the job.
 existing rows is first exercised in the merge queue, against the shared database. After a
 `pull_request` run, staging's API serves the PR database's data until the next merge-queue run or
 post-merge deploy. `scripts/test_staging_migrate_pre_step.py` fails if a `pull_request` run's
-migrate step, API deploy or GKE secret sync can reach the shared database.
+migrate step, API deploy or GKE secret sync is routed to the shared database, and the integration
+job checks at run time that the API reads this run's database secret. This routes runs; it is not
+an access boundary. Both databases share one instance, its roles and the owner login, so a PR
+migration's role-level statements (`ALTER ROLE lifting_app`) still reach the shared database. A
+separate instance, or a PR-only owner role outside `cloudsqlsuperuser`, would be needed for that,
+and nothing so far calls for one.
 
 ## References
 
