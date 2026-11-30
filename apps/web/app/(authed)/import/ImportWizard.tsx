@@ -750,7 +750,8 @@ export function ImportWizard({
         .map((d) => ({ key: d.key, label: d.label, lift: d.key })),
     ];
     const clashes = new Map<string, string>();
-    for (const [key, lift] of mapped) {
+    // Only a mapped row the commit sends can clash: a cleared weight isn't sent.
+    for (const { key, lift } of sent.filter((row) => mapped.has(row.key))) {
       const other = sent.find((row) => row.key !== key && liftIdFor(row.lift) === liftIdFor(lift));
       if (other) clashes.set(key, other.label);
     }

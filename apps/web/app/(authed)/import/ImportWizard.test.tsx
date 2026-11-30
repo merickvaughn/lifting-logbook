@@ -1647,6 +1647,21 @@ describe('ImportWizard', () => {
       expect(rows).toEqual(['2026-01-05,"incline-bench-press",132.5']);
     });
 
+    it('does not hold a mapped row whose weight is cleared, since it is not sent', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(MAPPING_PREVIEW);
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      await user.click(input);
+      await user.paste('Incline Bench Press');
+      await user.clear(screen.getByLabelText('Weight for Incline Bench P.'));
+      expect(input).not.toHaveAccessibleDescription(/also in this file/);
+      expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+    });
+
     it('holds a mapping onto a lift the file leaves unchanged', async () => {
       const user = userEvent.setup();
       mockPreview.mockResolvedValue(
