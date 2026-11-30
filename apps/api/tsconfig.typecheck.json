@@ -23,6 +23,7 @@
     // tsconfig.json sets composite:true) but kept for consistency with the other
     // workspaces' typecheck configs.
     "composite": false,
+    "allowJs": true,
     "rootDir": "../../",
     "baseUrl": ".",
     "paths": {
@@ -39,5 +40,8 @@
   // src/testing/ holds helpers only spec files import; tsconfig.build.json excludes it from
   // nest build, so this is the only place it's type-checked (#1200).
   // prisma/ holds the staging seed, which nothing else type-checks before it runs (#1022).
-  "include": ["scripts/**/*.ts", "src/testing/**/*.ts", "prisma/**/*.ts"]
+  // The staging migrate pre-step stays plain JavaScript, since the API image runs it with node and
+  // doesn't compile prisma/. allowJs lets the specs import it, and its `// @ts-check` with JSDoc
+  // makes this check read it as typed (#1522).
+  "include": ["scripts/**/*.ts", "src/testing/**/*.ts", "prisma/**/*.ts", "prisma/roll-back-foreign-failed-migrations.js"]
 }

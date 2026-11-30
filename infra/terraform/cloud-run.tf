@@ -430,6 +430,10 @@ resource "google_vpc_access_connector" "main" {
 # entrypoint to run migrations instead of the server. It runs as the API
 # workload SA, which already holds roles/cloudsql.client and
 # roles/secretmanager.secretAccessor (see api_workload_roles in gke.tf).
+locals {
+  migrate_command = "npx prisma migrate deploy --schema=prisma/schema.prisma && npx prisma migrate status --schema=prisma/schema.prisma"
+}
+
 resource "google_cloud_run_v2_job" "migrate" {
   name     = "${local.name_prefix}-migrate"
   location = var.region
@@ -456,9 +460,17 @@ resource "google_cloud_run_v2_job" "migrate" {
         # order (idempotent); `migrate status` then asserts a clean end-state,
         # so a non-zero exit (failed apply or leftover pending migration) fails
         # the job and, via `--wait`, the deploy.
+        #
+        # Staging first marks as rolled back any failed migration this build doesn't have
+        # (#1522): every staging run, an unmerged PR's included, migrates the one shared
+        # database, and a failed row another branch left would otherwise block every deploy
+        # with P3009. Production never runs it, so a failed production migration stays for a
+        # person to resolve. scripts/test_staging_migrate_pre_step.py checks both halves.
         command = ["/bin/sh", "-c"]
         args = [
-          "npx prisma migrate deploy --schema=prisma/schema.prisma && npx prisma migrate status --schema=prisma/schema.prisma"
+          var.environment == "staging"
+          ? "node prisma/roll-back-foreign-failed-migrations.js && ${local.migrate_command}"
+          : local.migrate_command
         ]
 
         # Migrator connection (#517): connects as the owner/superuser role via the

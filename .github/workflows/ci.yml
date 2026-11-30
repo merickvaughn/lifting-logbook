@@ -191,6 +191,11 @@ jobs:
       - name: Check staging terraform apply runs under the staging lock
         run: python scripts/test_staging_terraform_under_lock.py -v
 
+      # Staging's migrate job rolls back other branches' failed migrations before migrate deploy,
+      # and production's never does (#1522).
+      - name: Check the staging migrate job's pre-step wiring
+        run: python scripts/test_staging_migrate_pre_step.py -v
+
       # deploy.yml's staging smoke test (the gate deploy-production needs) probes staging only while
       # deploy-staging holds the staging lock, and asserts /version == github.sha on web and api,
       # so another run's deploy can't stand in for this merge's build (#1052). Needs PyYAML.
