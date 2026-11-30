@@ -28,6 +28,7 @@ import {
   IMPORT_LIFT_ALIASES,
   LIFT_CATALOG,
   formatWeight,
+  liftIdFor,
 } from '@lifting-logbook/core';
 import { ApiClientError, type CommitImportOpts } from '@lifting-logbook/api-client';
 import {
@@ -308,6 +309,8 @@ export function ImportWizard({
 
   // Phase 3 state
   const [reviewMaxes, setReviewMaxes] = useState<EditableMax[] | null>(null);
+  // Text typed to map a training max the app doesn't recognise to a lift, by the row's lift (#1512).
+  const [maxLiftText, setMaxLiftText] = useState<ReadonlyMap<string, string>>(new Map());
   // Rows of a spelling collision the user kept as custom lifts, as `key|spelling` (#1135).
   const [keptSpellings, setKeptSpellings] = useState<ReadonlySet<string>>(new Set());
   const [plannedCommit, setPlannedCommit] = useState<PlannedCommit | null>(null);
@@ -715,6 +718,46 @@ export function ImportWizard({
       ? trainingMaxCommitRows(reviewMaxes, previewBody?.deltas ?? [], excludedKeys, localToday()).length
       : null;
 
+  // The lift each mapped training max commits as, and how many listed maxes hold text that
+  // names no lift, which blocks Next until it's fixed or cleared. A row left blank keeps the
+  // file's name, as before (#1512).
+  //
+  // A mapped row can also land on a lift another row of the commit sets: a listed max, or an
+  // unchanged row the commit sends back as a skip. The server keeps one row per lift, picked
+  // by date and file order, so one max would silently go. Such a row is held, naming the
+  // other, until one of them changes (#1512 review). Lifts compare by catalog id, as the
+  // spelling collisions do (#1135).
+  const { mappedMaxLifts, unmatchedMaxCount, maxLiftClashes } = useMemo(() => {
+    const mapped = new Map<string, string>();
+    let unmatched = 0;
+    for (const row of reviewMaxes ?? []) {
+      const text = maxLiftText.get(row.lift)?.trim();
+      if (!text || excludedKeys.has(row.lift)) continue;
+      const resolved = resolveLiftValue(text);
+      if (resolved) mapped.set(row.lift, resolved);
+      else unmatched += 1;
+    }
+    // Every row the commit sends as its lift's newest, as trainingMaxCommitRows picks them.
+    const listed = new Set((reviewMaxes ?? []).map((row) => row.lift));
+    const sent = [
+      ...(reviewMaxes ?? [])
+        .filter((row) => !excludedKeys.has(row.lift) && Number(row.weight) > 0)
+        .map((row) => ({ key: row.lift, label: row.label, lift: mapped.get(row.lift) ?? row.lift })),
+      ...(previewBody?.deltas ?? [])
+        .filter(
+          (d) => d.kind === 'skip' && d.key === naturalKeyOf(d) && !listed.has(d.key) && !excludedKeys.has(d.key),
+        )
+        .map((d) => ({ key: d.key, label: d.label, lift: d.key })),
+    ];
+    const clashes = new Map<string, string>();
+    // Only a mapped row the commit sends can clash: a cleared weight isn't sent.
+    for (const { key, lift } of sent.filter((row) => mapped.has(row.key))) {
+      const other = sent.find((row) => row.key !== key && liftIdFor(row.lift) === liftIdFor(lift));
+      if (other) clashes.set(key, other.label);
+    }
+    return { mappedMaxLifts: mapped, unmatchedMaxCount: unmatched, maxLiftClashes: clashes };
+  }, [reviewMaxes, maxLiftText, excludedKeys, resolveLiftValue, previewBody]);
+
   // The create-in-flight guard must be keyed by the NAME actually being
   // submitted to POST /lifts/custom, not by the row's original CSV text: N
   // ambiguous rows sharing the same originalLift each render their own
@@ -766,6 +809,7 @@ export function ImportWizard({
     setSelectedKeys(new Set());
     lastSelectedKey.current = null;
     setReviewMaxes(null);
+    setMaxLiftText(new Map());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
     setCommitErrors(null);
@@ -1483,7 +1527,7 @@ export function ImportWizard({
       // are authoritative at commit time. The rebuilt file leaves out an excluded row and its
       // lift's older rows, so excludeKeys isn't sent on top. The rows Review doesn't list go
       // back in, so the server counts them as skipped (#1128).
-      const csv = buildTrainingMaxesCsv(reviewMaxes, deltas, excludedKeys, localToday());
+      const csv = buildTrainingMaxesCsv(reviewMaxes, deltas, excludedKeys, localToday(), mappedMaxLifts);
       // No column overrides: this CSV has canonical headers and rows from a preview
       // that already applied them. Sending them again would rename columns twice.
       return { file: new File([csv], sourceFile.name, { type: 'text/csv' }) };
@@ -1783,6 +1827,7 @@ export function ImportWizard({
     setAssignErrors(null);
     setError(null);
     setReviewMaxes(null);
+    setMaxLiftText(new Map());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
     setExcludedKeys(new Set());
@@ -2232,10 +2277,39 @@ export function ImportWizard({
                 </div>
               ) : previewBody ? (
                 <>
+                  {/* Lift catalog datalist for ambiguous lift-history rows and
+                      unrecognised training maxes (#1512): DEFAULT_SLOT_MAP's
+                      names (ALL_SLOT_MAP_ALIASES), every catalog lift's display
+                      name (#1116), and this user's custom lifts (#911). A
+                      catalog id still resolves when typed; it isn't listed
+                      because each lift would then show up twice. Deduplicated
+                      on the exact value: a custom lift with a built-in's exact
+                      name would otherwise list that name twice. A case variant
+                      ("squat" vs. "Squat") stays listed, because it is a
+                      distinct, reachable key on the server (#911 review, third
+                      pass). */}
+                  <datalist id="lift-catalog">
+                    {[
+                      ...new Set([
+                        ...ALL_SLOT_MAP_ALIASES,
+                        ...LIFT_CATALOG.map((lift) => lift.name),
+                        ...customLifts.map((lift) => lift.name),
+                      ]),
+                    ].map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+
                   {/* Training maxes: editable list */}
                   {destination === 'training-maxes' && reviewMaxes !== null ? (
                     <>
                       <p className={styles.stepHint}>Edit weights or remove rows before committing.</p>
+                      {reviewMaxes.some((row) => !excludedKeys.has(row.lift) && !exactKnownLiftKeys.has(row.lift)) && (
+                        <p className={styles.stepHint}>
+                          A lift with a box beside it isn&apos;t one the app knows. Pick the lift it is, or
+                          leave the box empty to keep the name from the file.
+                        </p>
+                      )}
                       {previewBody.spellingCollisions?.map((collision) => (
                         <SpellingCollisionNotice
                           key={collision.key}
@@ -2257,11 +2331,43 @@ export function ImportWizard({
                       <ul className={styles.maxEditList} aria-label="Training maxes to import">
                         {reviewMaxes
                           .filter((row) => !excludedKeys.has(row.lift))
-                          .map((row) => {
+                          .map((row, index) => {
                             const liftName = row.label;
+                            // The server keeps a name it doesn't know as written, so offer to map it (#1512).
+                            const unrecognised = !exactKnownLiftKeys.has(row.lift);
+                            const mapText = maxLiftText.get(row.lift) ?? '';
+                            const unmatched = mapText.trim() !== '' && !mappedMaxLifts.has(row.lift);
+                            const clash = maxLiftClashes.get(row.lift);
+                            const mapHint = unmatched
+                              ? 'No lift matches'
+                              : clash !== undefined
+                                ? `${clash} is also in this file, and only one max per lift is kept. Map this row to another lift, or remove one of them.`
+                                : null;
+                            const mapHintId = `max-map-hint-${index}`;
                             return (
                             <li key={row.lift} className={styles.maxEditRow}>
                               <span className={styles.maxEditLift}>{liftName}</span>
+                              {unrecognised && (
+                                <input
+                                  type="text"
+                                  list="lift-catalog"
+                                  className={styles.maxEditMap}
+                                  value={mapText}
+                                  placeholder="Map to a lift…"
+                                  aria-label={`Lift for ${liftName}`}
+                                  aria-invalid={mapHint !== null}
+                                  aria-describedby={mapHint !== null ? mapHintId : undefined}
+                                  onChange={(e) => {
+                                    const text = e.target.value;
+                                    setMaxLiftText((prev) => new Map(prev).set(row.lift, text));
+                                  }}
+                                />
+                              )}
+                              {mapHint !== null && (
+                                <span id={mapHintId} className={styles.stepHint}>
+                                  {mapHint}
+                                </span>
+                              )}
                               <input
                                 type="number"
                                 className={styles.maxEditWeight}
@@ -2409,28 +2515,6 @@ export function ImportWizard({
                           </button>
                         </div>
                       )}
-
-                      {/* Lift catalog datalist for ambiguous rows: DEFAULT_SLOT_MAP's
-                          names (ALL_SLOT_MAP_ALIASES), every catalog lift's display
-                          name (#1116), and this user's custom lifts (#911). A
-                          catalog id still resolves when typed; it isn't listed
-                          because each lift would then show up twice. Deduplicated
-                          on the exact value: a custom lift with a built-in's exact
-                          name would otherwise list that name twice. A case variant
-                          ("squat" vs. "Squat") stays listed, because it is a
-                          distinct, reachable key on the server (#911 review, third
-                          pass). */}
-                      <datalist id="lift-catalog">
-                        {[
-                          ...new Set([
-                            ...ALL_SLOT_MAP_ALIASES,
-                            ...LIFT_CATALOG.map((lift) => lift.name),
-                            ...customLifts.map((lift) => lift.name),
-                          ]),
-                        ].map((name) => (
-                          <option key={name} value={name} />
-                        ))}
-                      </datalist>
 
                       {/* Delta table */}
                       <table className={styles.deltaTable}>
@@ -3062,7 +3146,10 @@ export function ImportWizard({
                 // A create resolving after the dry run would change what Commit should send.
                 busyLiftNames.size > 0 ||
                 !previewBody ||
-                trainingMaxRowsToSend === 0
+                trainingMaxRowsToSend === 0 ||
+                // Text that names no lift would commit as the file's name, not the lift typed (#1512).
+                unmatchedMaxCount > 0 ||
+                maxLiftClashes.size > 0
               }
             >
               Next

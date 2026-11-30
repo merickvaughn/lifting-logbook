@@ -41,4 +41,9 @@ export interface LiftingProgramSpec {
    * without the column, which an import reads as "keep the stored value".
    */
   holdsMax?: boolean | null;
+  /**
+   * Ids of the lift modifications this slot starts with on (#1155). Absent means none. They
+   * belong to the slot's lift, so a Manage Lifts `replace` doesn't carry them over.
+   */
+  modifications?: string[];
 }

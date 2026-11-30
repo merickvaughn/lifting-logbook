@@ -150,6 +150,7 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
       weekType: null,
       progression: 'double',
       repsLow,
+      modifications: [],
     });
     const { prisma, upsert } = makeSavePrisma([stored('Squat', 8), stored('Bench', 8)]);
     const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
@@ -170,7 +171,7 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
   // #1526: a file with no `Load %` column leaves `loadPct` out of the upsert, so a stored value
   // survives the update; a file with the column writes what it says, null included.
   it('writes loadPct only when the imported row carries it', async () => {
-    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, loadPct: 0.85 });
+    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, loadPct: 0.85, modifications: [] });
     const { prisma, upsert } = makeSavePrisma([stored('Squat'), stored('Bench'), stored('Deadlift')]);
     const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
 
@@ -190,7 +191,7 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
 
   // #1527: the same for `holdsMax` and the `Holds Max?` column.
   it('writes holdsMax only when the imported row carries it', async () => {
-    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, holdsMax: true });
+    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, holdsMax: true, modifications: [] });
     const { prisma, upsert } = makeSavePrisma([stored('Squat'), stored('Bench'), stored('Deadlift')]);
     const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
 
@@ -209,7 +210,7 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
   });
 
   it('classifies create/update/skip from one snapshot read and counts an in-batch duplicate as skipped', async () => {
-    const toRow = (s: LiftingProgramSpec) => ({ ...s, weekType: null });
+    const toRow = (s: LiftingProgramSpec) => ({ ...s, weekType: null, modifications: [] });
     const { prisma, findFirst, findMany, upsert, $transaction } = makeSavePrisma([
       toRow(spec('Squat', 5)),
       toRow(spec('Bench', 5)),

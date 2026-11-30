@@ -51,6 +51,11 @@ export type LiftInstance = {
   id: string;
   lift: string;
   weeks: Record<EditableWeek, WeekParams>;
+  /**
+   * Ids of the lift modifications this slot starts with on (#1155). One list for the slot, the same
+   * on all three weeks' rows.
+   */
+  modifications: string[];
 };
 
 export type WorkoutDayModel = {
@@ -160,6 +165,8 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
             // And null for a row that moves the max (#1527), so a save can't keep a stored value
             // the editor no longer shows.
             holdsMax: params.holdsMax === true ? true : null,
+            // Sent even when empty, so clearing the last one clears it in the store (#1155).
+            modifications: inst.modifications,
           });
         }
       });
@@ -220,7 +227,13 @@ export function daysFromSpecs(specs: CustomProgramSpecRow[]): WorkoutDayModel[] 
               instRows[0];
             return pickWeekParams(row);
           };
-          return { id: uid(), lift, weeks: { 1: pick(1), 2: pick(2), 3: pick(3) } };
+          const first = instRows.find((r) => r.week === 1) ?? instRows[0];
+          return {
+            id: uid(),
+            lift,
+            weeks: { 1: pick(1), 2: pick(2), 3: pick(3) },
+            modifications: first.modifications ?? [],
+          };
         });
 
       return { id: uid(), offset, instances };

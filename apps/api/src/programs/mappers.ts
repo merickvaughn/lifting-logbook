@@ -180,6 +180,7 @@ export const toLiftingProgramSpecResponse = (
   ...(s.repsLow !== undefined && { repsLow: s.repsLow }),
   ...(s.loadPct != null && { loadPct: s.loadPct }),
   ...(s.holdsMax === true && { holdsMax: true }),
+  ...(s.modifications !== undefined && s.modifications.length > 0 && { modifications: s.modifications }),
 });
 
 /**

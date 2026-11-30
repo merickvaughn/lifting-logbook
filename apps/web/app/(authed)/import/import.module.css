@@ -364,6 +364,24 @@
   white-space: nowrap;
 }
 
+/* Maps a lift the app doesn't know to one it does (#1512). */
+.maxEditMap {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.maxEditMap:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-glow);
+}
+
 .maxEditWeight {
   width: 72px;
   min-height: 36px;
