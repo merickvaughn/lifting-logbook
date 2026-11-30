@@ -10,6 +10,7 @@ import { AppModule } from '../app.module';
 import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { DomainNotFoundFilter } from './not-found.filter';
 import type { GoogleSheetWorkbookResponse, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
+import { liftIdFor } from '@lifting-logbook/core';
 import { buildXlsx, dateSerial, zipFixture } from '../adapters/google-sheets/xlsx.fixture';
 import { MAX_XLSX_PART_BYTES } from '../adapters/google-sheets/xlsx-to-tables';
 import { RLS_SKIP_TX } from '../adapters/prisma/rls-context';
@@ -545,6 +546,42 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const byLift = Object.fromEntries(maxes.map((m) => [m.lift, m.weight]));
       expect(byLift['back-squat']).toBe(300); // omitted lift survives
       expect(byLift['bench-press']).toBe(185); // imported lift updated
+    });
+
+    // #1512: Review maps a max the file spells its own way to a catalog lift, and the wizard
+    // rebuilds the file with that lift's name, as buildTrainingMaxesCsv writes it.
+    it('stores a mapped training max as the catalog lift it was mapped to', async () => {
+      const program = 'import-tm-mapped-lift';
+      const preview = (
+        await importCsv(
+          program,
+          ['Date Updated,Lift,Weight', '1/5/2026,Incline Bench P.,132.5'].join('\n'),
+          '?mode=preview&destination=training-maxes',
+        )
+      ).json() as ImportPreviewResponse;
+      // The file's own spelling is no lift the import knows, so it passes through as written.
+      expect(preview.preview?.deltas.map((d) => d.key)).toEqual(['Incline Bench P.']);
+
+      const commit = (
+        await importCsv(
+          program,
+          ['Date Updated,Lift,Weight', '2026-01-05,"Incline Bench Press",132.5'].join('\n'),
+          '?mode=commit&destination=training-maxes',
+        )
+      ).json();
+      expect(commit).toMatchObject({ created: 1, updated: 0, skipped: 0 });
+
+      const maxes = (
+        await app.getHttpAdapter().getInstance().inject({
+          method: 'GET',
+          url: `/programs/${program}/training-maxes`,
+          headers: AUTH,
+        })
+      ).json() as Array<{ lift: string; weight: number }>;
+      expect(
+        maxes.filter((m) => liftIdFor(m.lift) === 'incline-bench-press').map((m) => [m.lift, m.weight]),
+      ).toEqual([['Incline Bench Press', 132.5]]);
+      expect(maxes.map((m) => m.lift)).not.toContain('Incline Bench P.');
     });
 
     // #1117: the real Lifting_Logbook_2026 sheet lists `OH Press-HV` (2024) above

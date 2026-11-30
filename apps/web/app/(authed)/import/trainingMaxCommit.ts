@@ -57,15 +57,21 @@ export function trainingMaxCommitRows(
   return [...newest, ...older];
 }
 
-/** The training-max file the wizard commits, from {@link trainingMaxCommitRows}. */
+/**
+ * The training-max file the wizard commits, from {@link trainingMaxCommitRows}. `mappedLifts`
+ * renames a lift the file spells in a way the app doesn't know to the lift Review mapped it to,
+ * along with its older rows (#1512).
+ */
 export function buildTrainingMaxesCsv(
   reviewMaxes: readonly EditableMax[],
   deltas: readonly ImportDelta[],
   excludedKeys: ReadonlySet<string>,
   today: string,
+  mappedLifts: ReadonlyMap<string, string> = new Map(),
 ): string {
-  const lines = trainingMaxCommitRows(reviewMaxes, deltas, excludedKeys, today).map(
-    (r) => `${r.date},"${r.lift.replace(/"/g, '""')}",${r.weight}`,
-  );
+  const lines = trainingMaxCommitRows(reviewMaxes, deltas, excludedKeys, today).map((r) => {
+    const lift = mappedLifts.get(r.lift) ?? r.lift;
+    return `${r.date},"${lift.replace(/"/g, '""')}",${r.weight}`;
+  });
   return ['Date Updated,Lift,Weight', ...lines].join('\n');
 }
