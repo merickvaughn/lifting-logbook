@@ -462,9 +462,9 @@ resource "google_cloud_run_v2_job" "migrate" {
         # the job and, via `--wait`, the deploy.
         #
         # Staging first marks as rolled back any failed migration this build doesn't have
-        # (#1522): every staging run, an unmerged PR's included, migrates the one shared
-        # database, and a failed row another branch left would otherwise block every deploy
-        # with P3009. Production never runs it, so a failed production migration stays for a
+        # (#1522): every merge-queue entry migrates the shared staging database before it
+        # merges, and a failed row a dequeued entry left would otherwise block every deploy
+        # with P3009. (pull_request runs use the migrate_pr job below, #1540.) Production never runs it, so a failed production migration stays for a
         # person to resolve. scripts/test_staging_migrate_pre_step.py checks both halves.
         command = ["/bin/sh", "-c"]
         args = [
@@ -513,6 +513,71 @@ resource "google_cloud_run_v2_job" "migrate" {
   }
 
   depends_on = [google_project_service.required_apis]
+}
+
+# ─── PR migrate job (staging only, #1540) ─────────────────────────────────────
+#
+# A pull_request staging run executes this job instead of the migrate job above, so the PR's
+# migrations land in the PR database (main.tf google_sql_database.pr), never in the shared one
+# that merge-queue runs and main's deploys migrate. It resets that database (`migrate reset`
+# drops and recreates the schema, then applies every migration) so nothing from an earlier PR
+# run stays, then runs the shared migrate command, whose `migrate status` checks the end state.
+# The case statement refuses any other database, so a wrong secret can't reset the shared one,
+# and the first line names the database in the job's log. The staging lock (#1208) means one
+# run uses the PR database at a time. scripts/test_staging_migrate_pre_step.py checks the wiring.
+resource "google_cloud_run_v2_job" "migrate_pr" {
+  count    = var.environment == "staging" ? 1 : 0
+  name     = "${local.name_prefix}-migrate-pr"
+  location = var.region
+
+  template {
+    template {
+      service_account = google_service_account.api_workload.email
+      max_retries     = 0
+
+      vpc_access {
+        connector = google_vpc_access_connector.main.id
+        egress    = "PRIVATE_RANGES_ONLY"
+      }
+
+      containers {
+        image = local.api_image
+
+        command = ["/bin/sh", "-c"]
+        args = [
+          "echo \"[staging-migrate] Resetting and migrating database $${DATABASE_URL##*/} (#1540)\" && case \"$DATABASE_URL\" in */${local.pr_db_name}) ;; *) echo \"[staging-migrate] Refusing to reset $${DATABASE_URL##*/}: this job resets only ${local.pr_db_name}\" >&2; exit 1 ;; esac && npx prisma migrate reset --force --skip-seed --skip-generate --schema=prisma/schema.prisma && ${local.migrate_command}"
+        ]
+
+        env {
+          name = "DATABASE_URL"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.pr_migrator_database_url[0].secret_id
+              version = "latest"
+            }
+          }
+        }
+
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "512Mi"
+          }
+        }
+      }
+    }
+  }
+
+  # As for the migrate job: the pipeline sets the image with `gcloud run jobs update --image`.
+  lifecycle {
+    ignore_changes = [
+      template[0].template[0].containers[0].image,
+      client,
+      client_version,
+    ]
+  }
+
+  depends_on = [google_project_service.required_apis, google_secret_manager_secret_version.pr_migrator_database_url]
 }
 
 # ─── Snapshot expiry job (#1309, ADR-044) ─────────────────────────────────────

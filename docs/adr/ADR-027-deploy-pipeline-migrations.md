@@ -165,10 +165,44 @@ build/push, Terraform apply). The Cloud Run API deploy step keeps `continue-on-e
 its log-fetch step can capture a crash reason; the integration-test gate still fails the run.
 Full evidence and re-triage guidance: [`docs/runbooks/staging-ci-flakiness.md`](../runbooks/staging-ci-flakiness.md).
 
+## Addendum — 2026-11-30: pull_request runs migrate a PR database (#1540)
+
+Every staging run, an unmerged PR's `pull_request` run included, used to migrate the one shared
+staging database. A PR's migrations stayed there after the PR was closed, renamed or rewritten
+(on 2026-11-27 a renamed migration failed against the column its first name had added), and a
+failed migration blocked every other run until [#1522](https://github.com/merickvaughn/lifting-logbook/issues/1522)
+taught the staging job to roll back other branches' failed rows. Staging's schema was `main` plus
+whatever PR branches had run.
+
+**Change:** staging has a second database on the same Cloud SQL instance, `lifting_logbook_pr`,
+with its own runtime and migrator secrets. A `pull_request` run executes a separate job,
+`lifting-logbook-stg-migrate-pr`, that refuses any database but that one, resets it with
+`prisma migrate reset` (drop and recreate the schema, then apply every migration), and runs the
+same `migrate deploy && migrate status`. The run then deploys the API with `DATABASE_URL` read from
+the PR database's secret. `merge_group` runs and `deploy.yml`'s post-merge staging deploy still
+migrate `lifting_logbook` with `lifting-logbook-stg-migrate`, and set the API's `DATABASE_URL` back
+to the shared secret on every deploy. The staging lock already serializes runs, so one database
+serves every PR run in turn. Production has neither the database nor the job.
+
+**Alternatives considered:**
+- *A database per run, created from a copy of staging and dropped by `unlock-staging`.* It isolates
+  runs from each other too, but the lock already does that; it adds a create and a drop to every
+  run, and a run that dies before `unlock-staging` leaves a database behind.
+- *Skip migrations on `pull_request` runs that add one, and test them only in the merge queue.*
+  The PR's API would then run against a schema without its migration, so its integration tests
+  fail or must be skipped, and migration failures surface only once the PR is queued.
+
+**Consequences:** a PR's migrations run against an empty database, so a migration that depends on
+existing rows is first exercised in the merge queue, against the shared database. After a
+`pull_request` run, staging's API serves the PR database's data until the next merge-queue run or
+post-merge deploy. `scripts/test_staging_migrate_pre_step.py` fails if a `pull_request` run's
+migrate step, API deploy or GKE secret sync can reach the shared database.
+
 ## References
 
 - [Prisma — Deploying database changes with Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#production-and-testing-environments) — establishes `prisma migrate deploy` as the production/CI command (applies pending migrations, never resets, no prompts); the basis for the job's command.
 - [Prisma — CLI reference: `migrate status`](https://www.prisma.io/docs/orm/reference/prisma-cli-reference#migrate-status) — exit-code semantics used as the deploy-time drift guard.
+- [Prisma — CLI reference: `migrate reset`](https://www.prisma.io/docs/orm/reference/prisma-cli-reference#migrate-reset) — drops the schema and reapplies every migration; what the staging PR database's job runs before `migrate deploy` (2026-11-30 addendum).
 - [Prisma — `migrate resolve` (production troubleshooting)](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing#fixing-failed-migrations-with-migrate-resolve) — the recovery path for a failed migration referenced under Consequences.
 - [Google Cloud — Create and execute Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs) — the job resource and `gcloud run jobs execute --wait` semantics.
 - [Google Cloud — Connect from Cloud Run to Cloud SQL using private IP](https://cloud.google.com/sql/docs/postgres/connect-run#private-ip) — the in-VPC connectivity model this job depends on.

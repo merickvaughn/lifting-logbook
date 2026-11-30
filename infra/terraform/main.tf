@@ -297,6 +297,52 @@ resource "google_secret_manager_secret_version" "migrator_database_url" {
   secret_data = "postgresql://${google_sql_user.app.name}:${random_password.db_password.result}@${google_sql_database_instance.main.private_ip_address}:5432/${var.db_name}"
 }
 
+# ─── PR database (staging only, #1540) ────────────────────────────────────────
+# A pull_request staging run migrates this database, not var.db_name, and points the API at it,
+# so an unmerged PR's migrations never reach the database merge-queue runs and main's deploys
+# use. The PR migrate job (cloud-run.tf) resets it and applies every migration from scratch on
+# each such run; the staging lock means one run uses it at a time. The same two roles connect:
+# lifting_app (runtime, RLS) and the owner (migrator). Production has no PR database.
+locals {
+  pr_db_name = "${var.db_name}_pr"
+}
+
+resource "google_sql_database" "pr" {
+  count    = var.environment == "staging" ? 1 : 0
+  name     = local.pr_db_name
+  instance = google_sql_database_instance.main.name
+}
+
+resource "google_secret_manager_secret" "pr_database_url" {
+  count     = var.environment == "staging" ? 1 : 0
+  secret_id = "${local.name_prefix}-pr-database-url"
+  replication {
+    auto {}
+  }
+  depends_on = [google_project_service.required_apis]
+}
+
+resource "google_secret_manager_secret_version" "pr_database_url" {
+  count       = var.environment == "staging" ? 1 : 0
+  secret      = google_secret_manager_secret.pr_database_url[0].id
+  secret_data = "postgresql://${google_sql_user.app_rls.name}:${random_password.app_rls_password.result}@${google_sql_database_instance.main.private_ip_address}:5432/${google_sql_database.pr[0].name}?connection_limit=${local.db_connection_limit}"
+}
+
+resource "google_secret_manager_secret" "pr_migrator_database_url" {
+  count     = var.environment == "staging" ? 1 : 0
+  secret_id = "${local.name_prefix}-pr-migrator-database-url"
+  replication {
+    auto {}
+  }
+  depends_on = [google_project_service.required_apis]
+}
+
+resource "google_secret_manager_secret_version" "pr_migrator_database_url" {
+  count       = var.environment == "staging" ? 1 : 0
+  secret      = google_secret_manager_secret.pr_migrator_database_url[0].id
+  secret_data = "postgresql://${google_sql_user.app.name}:${random_password.db_password.result}@${google_sql_database_instance.main.private_ip_address}:5432/${google_sql_database.pr[0].name}"
+}
+
 resource "google_secret_manager_secret" "clerk_secret_key" {
   secret_id = "${local.name_prefix}-clerk-secret-key"
   replication {

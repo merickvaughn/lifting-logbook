@@ -57,6 +57,13 @@ env:
   # recreates it in STAGING_LOCK_PROJECT if something deleted it (#1261). deploy.yml sets both the same way.
   STAGING_LOCK_PROJECT: ${{ vars.GCP_STAGING_PROJECT_ID }}
   STAGING_LOCK_BUCKET: ${{ vars.GCP_STAGING_PROJECT_ID }}-ci-locks
+  # Which staging database this run migrates and points the API at (#1540). A pull_request run
+  # resets and migrates the PR database (lifting_logbook_pr) with the -migrate-pr job, so an
+  # unmerged PR's migrations never reach the shared database. A merge_group run migrates the
+  # shared database (lifting_logbook), as deploy.yml's post-merge deploy does.
+  # scripts/test_staging_migrate_pre_step.py fails if a pull_request run gets the shared one.
+  STAGING_MIGRATE_JOB: ${{ github.event_name == 'pull_request' && 'lifting-logbook-stg-migrate-pr' || 'lifting-logbook-stg-migrate' }}
+  STAGING_DATABASE_URL_SECRET: ${{ github.event_name == 'pull_request' && 'lifting-logbook-stg-pr-database-url' || 'lifting-logbook-stg-database-url' }}
 
 jobs:
   # ── 0. Preflight: detect whether staging is configured ────────────────────
@@ -467,13 +474,18 @@ jobs:
           # each is idempotent (same image ref; idempotent migrate deploy), so a
           # transient blip on either call succeeds on retry, while a genuine
           # failure exhausts all attempts and hard-fails (no masking).
+          # STAGING_MIGRATE_JOB is the -migrate-pr job on a pull_request run (#1540).
+          case "$STAGING_MIGRATE_JOB" in
+            *-migrate-pr) echo "Migrating the PR database, lifting_logbook_pr, reset first, with $STAGING_MIGRATE_JOB (#1540)." ;;
+            *) echo "Migrating the shared staging database, lifting_logbook, with $STAGING_MIGRATE_JOB." ;;
+          esac
           for attempt in 1 2 3; do
-            if gcloud run jobs update lifting-logbook-stg-migrate \
+            if gcloud run jobs update "$STAGING_MIGRATE_JOB" \
                  --image="${{ needs.build-images.outputs.ar_repo }}/api:${{ needs.build-images.outputs.image_tag }}" \
                  --region="${{ env.REGION }}" \
                  --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
                  --quiet \
-               && gcloud run jobs execute lifting-logbook-stg-migrate \
+               && gcloud run jobs execute "$STAGING_MIGRATE_JOB" \
                  --region="${{ env.REGION }}" \
                  --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
                  --wait; then
@@ -508,7 +520,7 @@ jobs:
         if: needs.terraform-staging.outputs.gke_enabled == 'true'
         run: |
           DB_URL=$(gcloud secrets versions access latest \
-            --secret="lifting-logbook-stg-database-url" \
+            --secret="$STAGING_DATABASE_URL_SECRET" \
             --project="${{ vars.GCP_STAGING_PROJECT_ID }}")
           # system-database-url is no longer synced into the cluster Secret (#534):
           # the owner/superuser cred is unused on the runtime Prisma path, so it is
@@ -639,7 +651,11 @@ jobs:
             SHEET_MIRROR_TASKS_SA_EMAIL=sheet-mirror-tasks@${{ vars.GCP_STAGING_PROJECT_ID }}.iam.gserviceaccount.com
             SHEET_MIRROR_API_URL=${{ needs.terraform-staging.outputs.cloud_run_api_url }}
             DEPLOYMENT_ENVIRONMENT=staging
-          ingress_secret_env: GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-stg-google-oauth-client-secret
+          # DATABASE_URL is set on every deploy, never left at the live value, so a merge-queue run
+          # after a pull_request run points the API back at the shared database (#1540).
+          ingress_secret_env: |
+            GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-stg-google-oauth-client-secret
+            DATABASE_URL=${{ env.STAGING_DATABASE_URL_SECRET }}
 
       # Guard against a HOLLOW GREEN (#823). The deploy step above intentionally
       # carries continue-on-error: true (#498 — a failed *revision* must still let
