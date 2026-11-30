@@ -11,13 +11,18 @@ container's image in spec.template (what was applied last) with the image this r
 deploy. If the tag doesn't match, it accepts the same image by digest. A mismatch fails with an
 `::error::` naming both images.
 
+With --database-url-secret, it also fails unless the api container's DATABASE_URL reads that
+Secret Manager secret (#1540): a pull_request run tests against the PR database and every other run
+against the shared one, so a deploy that kept the live value would test the wrong database.
+
 It checks what was applied, not what serves: the deploy action's "Verify the newest revision
 serves 100% of traffic" step (scripts/check-cloud-run-serving-revision.py) already proves the
 newest revision serves.
 
 Usage:
   python3 scripts/check-staging-deployed-image.py --project <p> --region <r> \\
-    --ar-repo <registry/project/repo> --tag <image-tag> [--when "before the tests"]
+    --ar-repo <registry/project/repo> --tag <image-tag> [--when "before the tests"] \\
+    [--database-url-secret <secret-name>]
 """
 import argparse
 import json
@@ -39,6 +44,29 @@ def applied_image(described, container):
         if c.get("name") == container:
             return c.get("image")
     return None
+
+
+def database_secret(described, container):
+    """The Secret Manager secret the container's DATABASE_URL reads, or None."""
+    containers = (((described.get("spec") or {}).get("template") or {}).get("spec") or {}).get("containers") or []
+    for c in containers:
+        if c.get("name") == container:
+            for e in c.get("env") or []:
+                if e.get("name") == "DATABASE_URL":
+                    return (((e.get("valueFrom") or {}).get("secretKeyRef")) or {}).get("name")
+    return None
+
+
+def database_mismatch(service, described, container, expected_secret):
+    """Return an error message, or None when the container's DATABASE_URL reads expected_secret."""
+    live = database_secret(described, container)
+    if live == expected_secret:
+        return None
+    return (
+        f"{service}'s DATABASE_URL reads '{live or '<no DATABASE_URL secret>'}', but this run should test "
+        f"against '{expected_secret}'. The deploy should have set it (#1540); see CLAUDE.md 'Which "
+        "database each run migrates'."
+    )
 
 
 def mismatch(service, described, container, expected, expected_digest=None, digest_unknown=False):
@@ -97,6 +125,7 @@ def main(argv=None, run=subprocess.run, sleep=time.sleep):
     parser.add_argument("--ar-repo", required=True)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--when", default="")
+    parser.add_argument("--database-url-secret", default="")
     args = parser.parse_args(argv)
     when = f" ({args.when})" if args.when else ""
 
@@ -123,6 +152,13 @@ def main(argv=None, run=subprocess.run, sleep=time.sleep):
             failed = True
         else:
             print(f"{service} runs this run's image {expected}.")
+        if args.database_url_secret and container == "api":
+            db_problem = database_mismatch(service, described, container, args.database_url_secret)
+            if db_problem:
+                print(f"::error title=Staging API is on the wrong database{when}::{db_problem}")
+                failed = True
+            else:
+                print(f"{service}'s DATABASE_URL reads {args.database_url_secret}.")
     return 1 if failed else 0
 
 

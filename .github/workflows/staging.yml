@@ -471,14 +471,14 @@ jobs:
         id: migrate
         run: |
           # Bounded retry covering BOTH the job-image update and the execute:
-          # each is idempotent (same image ref; idempotent migrate deploy), so a
+          # each is idempotent (same image ref; idempotent migrate deploy or reset), so a
           # transient blip on either call succeeds on retry, while a genuine
           # failure exhausts all attempts and hard-fails (no masking).
-          # STAGING_MIGRATE_JOB is the -migrate-pr job on a pull_request run (#1540).
-          case "$STAGING_MIGRATE_JOB" in
-            *-migrate-pr) echo "Migrating the PR database, lifting_logbook_pr, reset first, with $STAGING_MIGRATE_JOB (#1540)." ;;
-            *) echo "Migrating the shared staging database, lifting_logbook, with $STAGING_MIGRATE_JOB." ;;
-          esac
+          # STAGING_MIGRATE_JOB is the -migrate-pr job on a pull_request run (#1540). That job resets
+          # the PR database and replays every migration, so each attempt is a full replay, and a
+          # genuine migration failure is replayed three times before the step fails. Each job's
+          # Cloud Run log names the database it migrated ([staging-migrate] ... database <name>).
+          echo "Migrating with $STAGING_MIGRATE_JOB (${{ github.event_name }} run)."
           for attempt in 1 2 3; do
             if gcloud run jobs update "$STAGING_MIGRATE_JOB" \
                  --image="${{ needs.build-images.outputs.ar_repo }}/api:${{ needs.build-images.outputs.image_tag }}" \
@@ -566,6 +566,14 @@ jobs:
             --set env.NODE_ENV=staging \
             --set env.OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4318" \
             --wait --timeout=10m --force
+
+      # The synced database-url changes between pull_request and other runs (#1540), but pods read
+      # it only at start, and Helm restarts them only when the image or values change. Restart them
+      # so the GKE API reads this run's database. Non-fatal, like the Helm deploy above.
+      - name: Restart GKE API pods onto this run's database
+        if: needs.terraform-staging.outputs.gke_enabled == 'true' && steps.helm-deploy-api.outcome == 'success'
+        continue-on-error: true
+        run: kubectl rollout restart deployment/api -n staging && kubectl rollout status deployment/api -n staging --timeout=5m
 
       - name: Fetch GKE API pod logs on failure
         if: steps.helm-deploy-api.outcome == 'failure'
@@ -987,7 +995,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/staging-env-lock.py acquire --bucket "$STAGING_LOCK_BUCKET" --recreate-in-project "$STAGING_LOCK_PROJECT" --timeout-min 0
 
-      # Fail fast, naming both images, if staging doesn't run this run's build (#1208). The lock
+      # Fail fast, naming both images, if staging doesn't run this run's build (#1208), or if the API
+      # reads a different database's secret than this run's (#1540). The lock
       # should make that impossible; this proves it held before ~2m of npm ci and a test run that
       # would otherwise exercise someone else's code, or hang as it did on 2026-11-11.
       - name: Verify staging runs this run's images
@@ -996,7 +1005,7 @@ jobs:
           python3 scripts/check-staging-deployed-image.py \
             --project="${{ vars.GCP_STAGING_PROJECT_ID }}" --region="${{ env.REGION }}" \
             --ar-repo="${{ needs.build-images.outputs.ar_repo }}" --tag="${{ needs.build-images.outputs.image_tag }}" \
-            --when="before the tests"
+            --when="before the tests" --database-url-secret="$STAGING_DATABASE_URL_SECRET"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -1084,7 +1093,7 @@ jobs:
           python3 scripts/check-staging-deployed-image.py \
             --project="${{ vars.GCP_STAGING_PROJECT_ID }}" --region="${{ env.REGION }}" \
             --ar-repo="${{ needs.build-images.outputs.ar_repo }}" --tag="${{ needs.build-images.outputs.image_tag }}" \
-            --when="after the tests failed"
+            --when="after the tests failed" --database-url-secret="$STAGING_DATABASE_URL_SECRET"
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
