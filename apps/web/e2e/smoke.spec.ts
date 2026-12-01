@@ -24,10 +24,26 @@ test('home page renders with primary navigation', async ({ page }) => {
 // 2. No active macrocycle → redirect to onboarding
 // ---------------------------------------------------------------------------
 
-test('no active macrocycle redirects to onboarding', async ({ page, request }) => {
-  await request.get(`${MOCK_API}/__reset?noCurrentMacrocycle=true`);
+test('no active macrocycle and no training maxes redirects to onboarding', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?noCurrentMacrocycle=true&noTrainingMaxes=true`);
   await page.goto('/macrocycle');
   await expect(page).toHaveURL(/\/onboarding/);
+});
+
+// #1550: training maxes but no current macrocycle (an import's Replace removed it) starts the
+// next macrocycle from the stored maxes rather than sending the lifter through onboarding.
+test('no active macrocycle with training maxes starts the next one from them', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?noCurrentMacrocycle=true`);
+  const maxesBefore = await (await request.get(`${MOCK_API}/programs/5-3-1/training-maxes`)).json();
+
+  await page.goto('/macrocycle');
+  await expect(page.getByRole('heading', { name: 'Start your next macrocycle' })).toBeVisible();
+  await expect(page).toHaveURL(/\/macrocycle$/);
+  await page.getByRole('button', { name: 'Start macrocycle' }).click();
+
+  await expect(page).toHaveURL(/\/macrocycle\/1/, { timeout: 15_000 });
+  const maxesAfter = await (await request.get(`${MOCK_API}/programs/5-3-1/training-maxes`)).json();
+  expect(maxesAfter).toEqual(maxesBefore);
 });
 
 // ---------------------------------------------------------------------------
