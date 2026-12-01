@@ -786,11 +786,15 @@ const server = createServer(async (req, res) => {
   // Test control: reset state between tests
   // GET /__reset           — reset to defaults
   // GET /__reset?noCurrentMacrocycle=true — reset with no active macrocycle
+  // GET /__reset?noTrainingMaxes=true — reset with no training maxes (a brand-new account, #1550)
   // -------------------------------------------------------------------------
   if (url.pathname === '/__reset') {
     state = createInitialState();
     if (url.searchParams.get('noCurrentMacrocycle') === 'true') {
       state.noCurrentMacrocycle = true;
+    }
+    if (url.searchParams.get('noTrainingMaxes') === 'true') {
+      state.trainingMaxes = [];
     }
     if (url.searchParams.get('withSchedule') === 'true') {
       state.workoutSchedule = { type: 'fixed', days: [0, 2, 4] }; // Mon/Wed/Fri
@@ -1809,6 +1813,8 @@ const server = createServer(async (req, res) => {
 
     // POST /programs/:p/macrocycles/initialize
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[1] === 'initialize') {
+      // The macrocycle it starts is now current (#1550).
+      state.noCurrentMacrocycle = false;
       json(res, MACROCYCLE_DASHBOARD);
       return;
     }

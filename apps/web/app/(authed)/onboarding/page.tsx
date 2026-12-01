@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { LIFT_NAMES } from "@lifting-logbook/types";
-import { fetchMacrocycleDashboard, fetchLiftCatalog } from "@/lib/api";
+import { fetchMacrocycleDashboard, fetchLiftCatalog, fetchTrainingMaxes } from "@/lib/api";
 import { getActiveProgram } from "@/lib/active-program";
 import { OnboardingFlow } from "./OnboardingFlow";
 
@@ -20,6 +20,11 @@ export default async function OnboardingPage() {
   // fallback-covered-by: apps/web/app/(authed)/onboarding/page.test.tsx
   const existingDashboard = await fetchMacrocycleDashboard(program).catch(() => null);
   if (existingDashboard) redirect(`/macrocycle/${existingDashboard.macrocycleNum}`);
+
+  // A lifter with training maxes but no current macrocycle, such as after an import's Replace
+  // removed it, starts the next one from /macrocycle: this flow would write new maxes over the
+  // stored ones (#1550). A failed read throws rather than risk that.
+  if ((await fetchTrainingMaxes(program)).length > 0) redirect("/macrocycle");
 
   // The catalog (built-in + the user's custom lifts) powers the add-a-lift
   // picker on the "Enter Lifts" step. getLifts keys off the authenticated user

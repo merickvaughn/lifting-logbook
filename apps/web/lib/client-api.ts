@@ -180,4 +180,6 @@ export const {
   updateTrainingMaxes,
   dismissMissingTrainingMax,
   undismissMissingTrainingMax,
+  // /macrocycle starts the next macrocycle from the stored maxes when none is current (#1550).
+  initializeMacrocycle,
 } = createApiClient({ baseUrl: getApiUrl, getAuthHeaders: getClientAuthHeaders });
