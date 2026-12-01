@@ -2,6 +2,7 @@ import {
   ComplexImportRow,
   NamedLift,
   complexImportKey,
+  complexLift,
   groupComplexImportRows,
   lookupLift,
   parseComplexes,
@@ -10,7 +11,8 @@ import {
 import { BarbellComplex, ComplexComponent } from '@lifting-logbook/types';
 import { complexComponentLift, isLiftName } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
-import { createOnlyHandler, PlannedCreate } from './create-only-import';
+import { UserDataRows } from '../ports/IUserDataExportRepository';
+import { createOnlyHandler, createdRecordUndoBlocker, idsInUse, PlannedCreate } from './create-only-import';
 import type { ImportHandler } from './import-handlers';
 
 /** What the import does with one complex of the file; `create` is its name and components as stored. */
@@ -32,6 +34,33 @@ const sameComponents = (a: readonly ComplexComponent[], b: readonly ComplexCompo
 export function complexUnchangedSinceImport(current: BarbellComplex, wrote: Record<string, unknown>): boolean {
   const components = Array.isArray(wrote['components']) ? (wrote['components'] as ComplexComponent[]) : [];
   return current.name === wrote['name'] && sameComponents(current.components, components);
+}
+
+/**
+ * The given complex ids that the account's other data names: a program row's `complex:<id>`
+ * (`complexLift`), or the bare id anywhere else stored. The complexes themselves are left out.
+ */
+export function complexIdsInUse(rows: UserDataRows, ids: readonly string[]): Set<string> {
+  return idsInUse(rows, 'barbellComplexes', ids, (id) => [id, complexLift(id)]);
+}
+
+/**
+ * Why undo keeps a complex a complexes import created, or `undefined` to delete it (#1547). Besides
+ * one deleted or changed since, it keeps one the account's other data now names, such as a program
+ * row a later import of the same export planned it with: deleting it would leave that row naming a
+ * complex that no longer exists.
+ */
+export function complexUndoBlocker(
+  id: string,
+  wrote: Record<string, unknown>,
+  stored: readonly BarbellComplex[],
+  inUse: ReadonlySet<string>,
+): string | undefined {
+  return (
+    createdRecordUndoBlocker('complex', stored.find((c) => c.id === id), (current) =>
+      complexUnchangedSinceImport(current, wrote),
+    ) ?? (inUse.has(id) ? 'complex in use since import' : undefined)
+  );
 }
 
 /** The components as stored on this account, and the lifts the account doesn't have. */

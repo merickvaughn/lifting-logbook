@@ -2,6 +2,7 @@ import { LiftRecord, LiftRecordExportRow } from '@lifting-logbook/core';
 import { IBarbellComplexRepository } from '../../ports/IBarbellComplexRepository';
 import { ICustomLiftRepository } from '../../ports/ICustomLiftRepository';
 import { InMemoryGoogleSheetLinkRepository } from './google-sheet-link.adapter';
+import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
 import {
   IUserDataExportRepository,
   LiftRecordExportFilter,
@@ -13,7 +14,7 @@ import { InMemorySupplementRepository } from './supplement.adapter';
 import { InMemoryTrainingMaxRepository } from './training-max.adapter';
 
 /**
- * Lift records, training maxes, strength goals, custom lifts, complexes, settings, supplements and the Google
+ * Lift records, training maxes, strength goals, custom programs, custom lifts, complexes, settings, supplements and the Google
  * Sheet link, which is
  * what the endpoint's in-memory tests read. Every other table is empty here, and row shapes and order
  * follow the in-memory stores. Only Postgres is authoritative for `logbook.json`, which is proven
@@ -29,6 +30,9 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     private readonly userSettings: IUserSettingsRepository,
     private readonly supplement: InMemorySupplementRepository,
     private readonly googleSheetLink: InMemoryGoogleSheetLinkRepository,
+    // Left out where one spec store serves every user (SystemDbRepositoryFactory), so an export
+    // can't carry another user's programs.
+    private readonly liftingProgramSpec?: InMemoryLiftingProgramSpecRepository,
   ) {}
 
   private allLiftRecords(): LiftRecordExportRow[] {
@@ -58,7 +62,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       liftRecords: this.allLiftRecords(),
       trainingMaxes: this.trainingMax.allByProgram(),
       strengthGoals: this.strengthGoal.allByProgram(),
-      customPrograms: [],
+      customPrograms: this.liftingProgramSpec?.customPrograms() ?? [],
       // In the columns the table stores, as the Prisma adapter reads them (#1531).
       customLifts: (await this.customLift.list()).map((lift) => ({
         id: lift.id,
