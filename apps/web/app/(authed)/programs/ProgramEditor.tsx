@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import type { InputHTMLAttributes } from 'react';
-import { LIFT_CATALOG, baseSpecMesocycleWeeks, complexIdOf, complexLift } from '@lifting-logbook/core';
+import {
+  LIFT_CATALOG,
+  baseSpecMesocycleWeeks,
+  complexIdOf,
+  complexLift,
+  programWorkoutKeys,
+  withLengthWeeks,
+} from '@lifting-logbook/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -38,6 +45,10 @@ import {
 import styles from './programs.module.css';
 
 type Mode = 'new' | 'clone' | 'edit';
+
+/** How many workouts a macrocycle of the program has, as the API numbers them. */
+const workoutCount = (p: CustomProgramResponse): number =>
+  programWorkoutKeys(p.id, withLengthWeeks(p.specs, p.lengthWeeks)).length;
 
 type Props = {
   mode: Mode;
@@ -350,9 +361,10 @@ export default function ProgramEditor({
     startTransition(async () => {
       try {
         const saved = await persist(specs);
-        // A new length moves the current macrocycle's end, so its scheduled days are re-dated,
-        // as saving a schedule does (#1552). The save stands if the re-date fails.
-        if (mode === 'edit' && existing && (saved.lengthWeeks ?? null) !== (existing.lengthWeeks ?? null)) {
+        // A change in the workout count (a new length, or weeks added to or removed from the
+        // block) moves the current macrocycle's end, so its scheduled days are re-dated, as
+        // saving a schedule does (#1552). The save stands if the re-date fails.
+        if (mode === 'edit' && existing && workoutCount(saved) !== workoutCount(existing)) {
           try {
             await redateMacrocycle(saved.id, localToday());
           } catch (err) {

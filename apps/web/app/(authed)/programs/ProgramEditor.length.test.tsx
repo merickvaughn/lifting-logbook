@@ -143,7 +143,20 @@ describe('ProgramEditor — macrocycle length (#1552)', () => {
     expect(mockRedate).toHaveBeenCalledWith('p1', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
   });
 
-  it('does not re-date when the length is unchanged', async () => {
+  it('re-dates when a spec edit changes the workout count with the length unchanged', async () => {
+    const user = userEvent.setup();
+    const onSaved = jest.fn();
+    // The block shrinks from three weeks to one with no length set: 3 workouts become 1.
+    mockUpdate.mockResolvedValue({ ...existing(null), specs: [row(1)] });
+    renderEditor(existing(null), onSaved);
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('p1'));
+    expect(mockRedate).toHaveBeenCalledWith('p1', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+  });
+
+  it('does not re-date when the workout count is unchanged', async () => {
     const user = userEvent.setup();
     const onSaved = jest.fn();
     mockUpdate.mockResolvedValue(existing(12));
