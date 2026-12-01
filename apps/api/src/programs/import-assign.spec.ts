@@ -62,6 +62,24 @@ describe('import-assign helpers (#1253)', () => {
       const options = assignProgramOptions(programs);
       expect(options[options.length - 1]).toEqual({ id: 'c1', name: 'My Split', workouts: null, weeks: 1 });
     });
+
+    // #1552: a program's set length is its run's length when the importer matches against it.
+    it("reports a custom program's set macrocycle length as its weeks and workouts", async () => {
+      const findMany = jest.fn().mockResolvedValue([
+        {
+          id: 'c1',
+          name: 'RPT',
+          lengthWeeks: 12,
+          specs: [{ week: 1, offset: 0, lift: 'Squat', wtDecrementPct: 0.1 }],
+        },
+      ]);
+      const db = { customProgram: { findMany } } as unknown as PrismaExecutor;
+
+      const [program] = await new CustomProgramsRepository(db, 'user-1').listKnownPrograms();
+
+      expect(findMany.mock.calls[0]?.[0].select.lengthWeeks).toBe(true);
+      expect(program).toEqual(expect.objectContaining({ lengthWeeks: 12, workoutCount: 12 }));
+    });
   });
 
   describe('splitMaxCounts', () => {

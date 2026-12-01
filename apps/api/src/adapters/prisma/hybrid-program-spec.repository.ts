@@ -6,6 +6,7 @@ import {
   parseProgramSpecNaturalKey,
   programSpecRowKind,
   normalizeAmrap,
+  withLengthWeeks,
 } from '@lifting-logbook/core';
 import {
   ILiftingProgramSpecRepository,
@@ -87,11 +88,14 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
   private async getCustomSpec(id: string): Promise<LiftingProgramSpec[]> {
     // Guard on the owning program's userId — a bare where:{ programId } would let
     // any authenticated user read another user's custom program spec by UUID.
-    const rows = await this.prisma.customProgramSpec.findMany({
-      where: { programId: id, program: { userId: this.userId } },
-      orderBy: [{ week: 'asc' }, { order: 'asc' }],
+    const program = await this.prisma.customProgram.findFirst({
+      where: { id, userId: this.userId },
+      select: { lengthWeeks: true, specs: { orderBy: [{ week: 'asc' }, { order: 'asc' }] } },
     });
-    return rows.map((s) => toSpec(s));
+    if (!program) return [];
+    // The program's length rides on its rows, so every `programLengthWeeks(program, spec)`
+    // reader tiles the block to it (#1552).
+    return withLengthWeeks(program.specs.map((s) => toSpec(s)), program.lengthWeeks);
   }
 
   async assertWritable(program: string): Promise<void> {

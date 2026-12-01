@@ -581,6 +581,11 @@ export interface LiftingProgramSpecResponse {
   holdsMax?: boolean;
   /** Ids of the modifications this slot starts with on (#1155). Absent means none. */
   modifications?: string[];
+  /**
+   * The custom program's macrocycle length in weeks (#1552), the same on every row of its spec.
+   * Absent for a built-in program and a custom program with none set.
+   */
+  lengthWeeks?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -749,6 +754,8 @@ export interface CustomProgramResponse {
   name: string;
   description: string | null;
   baseTemplate: string | null;
+  /** How many weeks a macrocycle of the program runs (#1552). Null runs one spec block. */
+  lengthWeeks: number | null;
   createdAt: string;
   specs: CustomProgramSpecRow[];
 }
@@ -765,14 +772,25 @@ export interface CreateCustomProgramRequest {
   name: string;
   description?: string;
   baseTemplate?: string;
+  /** How many weeks a macrocycle runs (#1552), within the `CUSTOM_PROGRAM_LENGTH_*` bounds. */
+  lengthWeeks?: number | null;
   specs: CustomProgramSpecRow[];
 }
 
 export interface UpdateCustomProgramRequest {
   name?: string;
   description?: string;
+  /** Left out keeps the stored length; null clears it (#1552). */
+  lengthWeeks?: number | null;
   specs?: CustomProgramSpecRow[];
 }
+
+/**
+ * The bounds of a custom program's macrocycle length in weeks (#1552). A year is the most a
+ * macrocycle of a training program plausibly runs.
+ */
+export const CUSTOM_PROGRAM_LENGTH_MIN = 1;
+export const CUSTOM_PROGRAM_LENGTH_MAX = 52;
 
 export interface SwitchProgramResponse {
   activeProgram: string;

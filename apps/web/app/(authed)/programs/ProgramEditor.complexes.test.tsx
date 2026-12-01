@@ -106,6 +106,7 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
       name: 'Old',
       description: null,
       baseTemplate: null,
+      lengthWeeks: null,
       createdAt: '2026-11-27T00:00:00.000Z',
       specs: [
         {
@@ -144,6 +145,7 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
       name: 'Old',
       description: null,
       baseTemplate: null,
+      lengthWeeks: null,
       createdAt: '2026-11-27T00:00:00.000Z',
       specs: [
         {

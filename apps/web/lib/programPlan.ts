@@ -51,8 +51,8 @@ export interface ProgramSummary {
 /**
  * Resolves the canonical plan metadata for a program (issue #680). Registered
  * built-ins come from the core PROGRAM_LENGTHS registry; unregistered / custom
- * programs fall back to a single flat block of their own defined length,
- * preserving pre-#680 behavior.
+ * programs are one flat "repeating" span, as long as the length the lifter set
+ * (#1552) or, with none, one block of their own defined length (pre-#680 behavior).
  */
 export function resolveProgramPlanMeta(
   program: string,
@@ -60,8 +60,11 @@ export function resolveProgramPlanMeta(
 ): ProgramLengthMeta {
   const registered = PROGRAM_LENGTHS[program];
   if (registered) return registered;
-  const mesocycleWeeks = baseSpecMesocycleWeeks(specs);
-  return { lengthWeeks: mesocycleWeeks, mesocycleWeeks, phaseStyle: 'repeating' };
+  return {
+    lengthWeeks: programLengthWeeks(program, specs),
+    mesocycleWeeks: baseSpecMesocycleWeeks(specs),
+    phaseStyle: 'repeating',
+  };
 }
 
 export type PhaseTemplate = {

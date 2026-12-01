@@ -173,6 +173,8 @@ export interface ApiClientConfig {
 type FetchInit = RequestInit & { next?: { revalidate?: number; tags?: string[] } };
 
 const enc = encodeURIComponent;
+/** Custom programs are addressed by UUID, built-in templates by slug. */
+const CUSTOM_PROGRAM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const JSON_HEADERS: Record<string, string> = { 'Content-Type': 'application/json' };
 
 // Bounds every request this package makes. Before this, no call site anywhere in
@@ -503,7 +505,12 @@ export function createApiClient(config: ApiClientConfig) {
 
     // -- Program spec ------------------------------------------------------
     fetchProgramSpec(program: string): Promise<LiftingProgramSpecResponse[]> {
-      return request(`/programs/${enc(program)}/spec`, { next: { revalidate: 3600 } });
+      // A custom program (addressed by UUID) can be edited, its length included (#1552), so its
+      // spec is read fresh; a built-in's only changes with a deploy.
+      return request(
+        `/programs/${enc(program)}/spec`,
+        CUSTOM_PROGRAM_ID.test(program) ? { cache: 'no-store' } : { next: { revalidate: 3600 } },
+      );
     },
 
     // -- Training maxes ----------------------------------------------------

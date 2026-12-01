@@ -19,7 +19,15 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { LOAD_PCT_MAX, LOAD_PCT_MIN, LiftProgressionType, WEEK_TYPES, WeekType } from '@lifting-logbook/types';
+import {
+  CUSTOM_PROGRAM_LENGTH_MAX,
+  CUSTOM_PROGRAM_LENGTH_MIN,
+  LOAD_PCT_MAX,
+  LOAD_PCT_MIN,
+  LiftProgressionType,
+  WEEK_TYPES,
+  WeekType,
+} from '@lifting-logbook/types';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -85,6 +93,9 @@ export class CreateCustomProgramDto {
   @IsString() name!: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsString() baseTemplate?: string;
+  // How many weeks a macrocycle runs (#1552). Null or left out runs one spec block.
+  @IsOptional() @IsInt() @Min(CUSTOM_PROGRAM_LENGTH_MIN) @Max(CUSTOM_PROGRAM_LENGTH_MAX)
+  lengthWeeks?: number | null;
   @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true }) @Type(() => CustomProgramSpecRowDto)
   specs!: CustomProgramSpecRowDto[];
 }

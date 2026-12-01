@@ -1,19 +1,33 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import type { InputHTMLAttributes } from 'react';
-import { LIFT_CATALOG, complexIdOf, complexLift } from '@lifting-logbook/core';
+import {
+  LIFT_CATALOG,
+  baseSpecMesocycleWeeks,
+  complexIdOf,
+  complexLift,
+  programWorkoutKeys,
+  withLengthWeeks,
+} from '@lifting-logbook/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { DEFAULT_WEIGHT_INCREMENT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
+import {
+  CUSTOM_PROGRAM_LENGTH_MAX,
+  CUSTOM_PROGRAM_LENGTH_MIN,
+  DEFAULT_WEIGHT_INCREMENT,
+  LOAD_PCT_MAX,
+  LOAD_PCT_MIN,
+} from '@lifting-logbook/types';
 import type {
   BarbellComplexResponse,
   CustomProgramResponse,
   CustomProgramSpecRow,
   LiftModificationResponse,
 } from '@lifting-logbook/types';
-import { createCustomProgram, updateCustomProgram, switchProgram } from './actions';
+import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
 import { templateSeedSpecs } from '@/lib/programs';
+import { localToday } from '@/lib/calendarDay';
 import { fetchLiftModificationsByLift } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import {
@@ -31,6 +45,10 @@ import {
 import styles from './programs.module.css';
 
 type Mode = 'new' | 'clone' | 'edit';
+
+/** How many workouts a macrocycle of the program has, as the API numbers them. */
+const workoutCount = (p: CustomProgramResponse): number =>
+  programWorkoutKeys(p.id, withLengthWeeks(p.specs, p.lengthWeeks)).length;
 
 type Props = {
   mode: Mode;
@@ -160,6 +178,13 @@ export default function ProgramEditor({
   const [description, setDescription] = useState(
     mode === 'edit' ? (existing?.description ?? '') : '',
   );
+  // The macrocycle length in weeks (#1552), as typed. Blank runs one block of the weeks below.
+  const [lengthWeeks, setLengthWeeks] = useState(
+    existing?.lengthWeeks != null ? String(existing.lengthWeeks) : '',
+  );
+  // A number input reports text it can't parse as '' (blank), so the input's own validity says
+  // whether a blank value is really blank.
+  const lengthInput = useRef<HTMLInputElement>(null);
 
   const [days, setDays] = useState<WorkoutDayModel[]>(() => {
     // Load an existing program's specs whenever they are provided, regardless of
@@ -277,13 +302,24 @@ export default function ProgramEditor({
     );
   }
 
-  // Validates name + at least one exercise and returns the spec rows, or null
+  // Validates name, length + at least one exercise and returns the spec rows and length, or null
   // (with an error set) when invalid. Uniqueness of (week, offset, lift, order)
   // is guaranteed by construction — offsets strictly increase across days and
   // order is the within-day position — so no duplicate-key guard is needed here.
-  function collectSpecs(): CustomProgramSpecRow[] | null {
+  function collectSpecs(): { specs: CustomProgramSpecRow[]; length: number | null } | null {
     if (!name.trim()) {
       setError('Name is required.');
+      return null;
+    }
+    const length = lengthWeeks.trim() === '' ? null : Number(lengthWeeks);
+    if (
+      lengthInput.current?.validity.badInput ||
+      (length !== null &&
+        !(Number.isInteger(length) && length >= CUSTOM_PROGRAM_LENGTH_MIN && length <= CUSTOM_PROGRAM_LENGTH_MAX))
+    ) {
+      setError(
+        `Macrocycle length must be a whole number of weeks from ${CUSTOM_PROGRAM_LENGTH_MIN} to ${CUSTOM_PROGRAM_LENGTH_MAX}.`,
+      );
       return null;
     }
     const specs = specsFromDays(days);
@@ -291,15 +327,22 @@ export default function ProgramEditor({
       setError('Add at least one lift to a workout day.');
       return null;
     }
+    const block = baseSpecMesocycleWeeks(specs);
+    if (length !== null && length < block) {
+      setError(`Macrocycle length can't be shorter than the ${block} weeks below.`);
+      return null;
+    }
     setError(null);
-    return specs;
+    return { specs, length };
   }
 
-  async function persist(specs: CustomProgramSpecRow[]): Promise<CustomProgramResponse> {
+  async function persist({ specs, length }: { specs: CustomProgramSpecRow[]; length: number | null }): Promise<CustomProgramResponse> {
     if (mode === 'edit' && existing) {
       return updateCustomProgram(existing.id, {
         name: name.trim(),
         description: description.trim() || undefined,
+        // Null clears a stored length.
+        lengthWeeks: length,
         specs,
       });
     }
@@ -307,6 +350,7 @@ export default function ProgramEditor({
       name: name.trim(),
       description: description.trim() || undefined,
       baseTemplate: baseTemplateId,
+      ...(length !== null && { lengthWeeks: length }),
       specs,
     });
   }
@@ -317,6 +361,16 @@ export default function ProgramEditor({
     startTransition(async () => {
       try {
         const saved = await persist(specs);
+        // A change in the workout count (a new length, or weeks added to or removed from the
+        // block) moves the current macrocycle's end, so its scheduled days are re-dated, as
+        // saving a schedule does (#1552). The save stands if the re-date fails.
+        if (mode === 'edit' && existing && workoutCount(saved) !== workoutCount(existing)) {
+          try {
+            await redateMacrocycle(saved.id, localToday());
+          } catch (err) {
+            logClientError('redateMacrocycle', err, { program: saved.id });
+          }
+        }
         onSaved(saved.id);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to save program.');
@@ -360,6 +414,26 @@ export default function ProgramEditor({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Describe your program…"
+        />
+      </div>
+
+      <div className={styles.formField}>
+        <label className={styles.formLabel} htmlFor="prog-length">Macrocycle length in weeks (optional)</label>
+        <p className={styles.infoText} id="prog-length-help">
+          The {WEEKS.length} weeks below repeat until the macrocycle ends. Leave blank to run them once.
+        </p>
+        <input
+          id="prog-length"
+          className={styles.formInput}
+          type="number"
+          inputMode="numeric"
+          min={CUSTOM_PROGRAM_LENGTH_MIN}
+          max={CUSTOM_PROGRAM_LENGTH_MAX}
+          step={1}
+          ref={lengthInput}
+          value={lengthWeeks}
+          onChange={(e) => setLengthWeeks(e.target.value)}
+          aria-describedby="prog-length-help"
         />
       </div>
 

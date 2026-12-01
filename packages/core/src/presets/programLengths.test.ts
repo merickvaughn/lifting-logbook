@@ -9,6 +9,7 @@ import {
   programWorkoutKeys,
   specRowsForWorkoutDay,
   weekTypeForDate,
+  withLengthWeeks,
 } from '.';
 import { LiftingProgramSpec } from '../models/LiftingProgramSpec';
 
@@ -147,6 +148,40 @@ describe('programLengthWeeks', () => {
 
   it('returns 0 for an unregistered program with an empty spec', () => {
     expect(programLengthWeeks('unknown', [])).toBe(0);
+  });
+
+  // #1552: a custom program's rows carry the length the lifter set.
+  it("uses a custom program's set length, carried on its rows", () => {
+    expect(programLengthWeeks('some-custom-uuid', withLengthWeeks(block1, 12))).toBe(12);
+    expect(programLengthWeeks('some-custom-uuid', withLengthWeeks(block3, 12))).toBe(12);
+  });
+
+  it('never runs a set length shorter than the block, so no spec week is dropped', () => {
+    expect(programLengthWeeks('some-custom-uuid', withLengthWeeks(block3, 2))).toBe(3);
+  });
+
+  it("lets the registry win over a row-carried length for a built-in", () => {
+    expect(programLengthWeeks('rpt', withLengthWeeks(PRESET_BASE_SPECS['rpt'] ?? [], 12))).toBe(8);
+  });
+});
+
+describe('withLengthWeeks', () => {
+  it('copies the length onto every row without changing the input', () => {
+    const rows = withLengthWeeks(block3, 12);
+    expect(rows.map((r) => r.lengthWeeks)).toEqual([12, 12, 12]);
+    expect(block3.every((r) => r.lengthWeeks === undefined)).toBe(true);
+  });
+
+  it.each([null, undefined])('leaves the rows without a length for %s', (length) => {
+    expect(withLengthWeeks(block1, length).every((r) => !('lengthWeeks' in r))).toBe(true);
+  });
+
+  // The owner's case: a 1-week repeating block, length 12, numbers a 12-week macrocycle.
+  it('numbers a 1-week custom block with length 12 across 12 weeks of workouts', () => {
+    const keys = programWorkoutKeys('some-custom-uuid', withLengthWeeks(block1, 12));
+    expect(keys).toHaveLength(24);
+    expect(keys[keys.length - 1]).toEqual({ week: 12, offset: 2 });
+    expect(programWorkoutKeys('some-custom-uuid', block1)).toHaveLength(2);
   });
 });
 

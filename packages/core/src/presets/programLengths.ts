@@ -62,15 +62,32 @@ export function baseSpecMesocycleWeeks(
 
 /**
  * The authoritative program length in weeks. Prefers the canonical
- * {@link PROGRAM_LENGTHS} registry; falls back to the base-spec block size for
- * programs without an entry — this preserves the historical
- * `Math.max(...spec.week)` behavior for custom / unregistered programs.
+ * {@link PROGRAM_LENGTHS} registry. A custom program's spec rows carry the length the
+ * lifter set (`lengthWeeks`, #1552), which applies next, but never below the block
+ * size, so a short setting can't drop spec weeks. With neither, the length is the
+ * base-spec block size, the historical `Math.max(...spec.week)` behavior.
  */
 export function programLengthWeeks(
   program: string,
-  spec: ReadonlyArray<{ week: WeekNumber }>,
+  spec: ReadonlyArray<{ week: WeekNumber; lengthWeeks?: number }>,
 ): number {
-  return PROGRAM_LENGTHS[program]?.lengthWeeks ?? baseSpecMesocycleWeeks(spec);
+  const registered = PROGRAM_LENGTHS[program]?.lengthWeeks;
+  if (registered !== undefined) return registered;
+  const block = baseSpecMesocycleWeeks(spec);
+  const set = spec.find((row) => row.lengthWeeks !== undefined)?.lengthWeeks;
+  return set === undefined ? block : Math.max(set, block);
+}
+
+/**
+ * A custom program's spec rows with the program's length on each (#1552), the shape
+ * {@link programLengthWeeks} reads. A null or undefined length leaves the rows as they
+ * are, so the program runs one block.
+ */
+export function withLengthWeeks<T extends object>(
+  spec: readonly T[],
+  lengthWeeks: number | null | undefined,
+): (T & { lengthWeeks?: number })[] {
+  return lengthWeeks == null ? [...spec] : spec.map((row) => ({ ...row, lengthWeeks }));
 }
 
 /**
