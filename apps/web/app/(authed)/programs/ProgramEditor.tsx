@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import type { InputHTMLAttributes } from 'react';
-import { LIFT_CATALOG, complexIdOf, complexLift } from '@lifting-logbook/core';
+import { LIFT_CATALOG, baseSpecMesocycleWeeks, complexIdOf, complexLift } from '@lifting-logbook/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -18,8 +18,9 @@ import type {
   CustomProgramSpecRow,
   LiftModificationResponse,
 } from '@lifting-logbook/types';
-import { createCustomProgram, updateCustomProgram, switchProgram } from './actions';
+import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
 import { templateSeedSpecs } from '@/lib/programs';
+import { localToday } from '@/lib/calendarDay';
 import { fetchLiftModificationsByLift } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import {
@@ -170,6 +171,9 @@ export default function ProgramEditor({
   const [lengthWeeks, setLengthWeeks] = useState(
     existing?.lengthWeeks != null ? String(existing.lengthWeeks) : '',
   );
+  // A number input reports text it can't parse as '' (blank), so the input's own validity says
+  // whether a blank value is really blank.
+  const lengthInput = useRef<HTMLInputElement>(null);
 
   const [days, setDays] = useState<WorkoutDayModel[]>(() => {
     // Load an existing program's specs whenever they are provided, regardless of
@@ -298,8 +302,9 @@ export default function ProgramEditor({
     }
     const length = lengthWeeks.trim() === '' ? null : Number(lengthWeeks);
     if (
-      length !== null &&
-      !(Number.isInteger(length) && length >= CUSTOM_PROGRAM_LENGTH_MIN && length <= CUSTOM_PROGRAM_LENGTH_MAX)
+      lengthInput.current?.validity.badInput ||
+      (length !== null &&
+        !(Number.isInteger(length) && length >= CUSTOM_PROGRAM_LENGTH_MIN && length <= CUSTOM_PROGRAM_LENGTH_MAX))
     ) {
       setError(
         `Macrocycle length must be a whole number of weeks from ${CUSTOM_PROGRAM_LENGTH_MIN} to ${CUSTOM_PROGRAM_LENGTH_MAX}.`,
@@ -309,6 +314,11 @@ export default function ProgramEditor({
     const specs = specsFromDays(days);
     if (specs.length === 0) {
       setError('Add at least one lift to a workout day.');
+      return null;
+    }
+    const block = baseSpecMesocycleWeeks(specs);
+    if (length !== null && length < block) {
+      setError(`Macrocycle length can't be shorter than the ${block} weeks below.`);
       return null;
     }
     setError(null);
@@ -340,6 +350,15 @@ export default function ProgramEditor({
     startTransition(async () => {
       try {
         const saved = await persist(specs);
+        // A new length moves the current macrocycle's end, so its scheduled days are re-dated,
+        // as saving a schedule does (#1552). The save stands if the re-date fails.
+        if (mode === 'edit' && existing && (saved.lengthWeeks ?? null) !== (existing.lengthWeeks ?? null)) {
+          try {
+            await redateMacrocycle(saved.id, localToday());
+          } catch (err) {
+            logClientError('redateMacrocycle', err, { program: saved.id });
+          }
+        }
         onSaved(saved.id);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to save program.');
@@ -399,6 +418,7 @@ export default function ProgramEditor({
           min={CUSTOM_PROGRAM_LENGTH_MIN}
           max={CUSTOM_PROGRAM_LENGTH_MAX}
           step={1}
+          ref={lengthInput}
           value={lengthWeeks}
           onChange={(e) => setLengthWeeks(e.target.value)}
           aria-describedby="prog-length-help"

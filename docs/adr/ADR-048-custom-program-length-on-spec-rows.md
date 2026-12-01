@@ -31,6 +31,7 @@ The spec repository copies the program's length onto every row it returns, as
 `LiftingProgramSpec.lengthWeeks` (`withLengthWeeks` in `packages/core/src/presets/programLengths.ts`),
 and `toLiftingProgramSpecResponse` passes it on to the web. `programLengthWeeks` reads it after the
 registry, and never returns less than the block's weeks, so a short setting can't drop spec weeks.
+The API refuses such a setting anyway (400), so a stored length is always the one that runs.
 A null length leaves the rows without the field, which is the old behaviour.
 
 The field is read-time only. No write stores it per row, and a spec file never carries it.
@@ -58,9 +59,14 @@ The field is read-time only. No write stores it per row, and a spec file never c
   direct read must do the same.
 - A program attribute sits on row objects. The `LiftingProgramSpec` doc comment says so, so a reader
   doesn't take it for a per-row setting.
+- Every reader sees a length change at once, including for the program's current macrocycle. So an
+  update that would end that macrocycle before a workout already logged or skipped is refused (400),
+  and after a length change the editor re-dates the current macrocycle's scheduled days, as saving a
+  schedule does. The web reads a custom program's spec uncached for the same reason; a built-in's
+  keeps its hour-long revalidation.
 
 ## References
 
-- [Prisma — Relation queries (nested `select`)](https://www.prisma.io/docs/orm/prisma-client/queries/relation-queries), used to read a program's length and its rows in one query.
+- [Prisma — Relation queries (nested `select`)](https://www.prisma.io/docs/orm/prisma-client/queries/relation-queries), used to read a program's length and its rows in one call.
 - [class-validator — Validation decorators](https://github.com/typestack/class-validator#validation-decorators), for the `@IsInt`, `@Min` and `@Max` bounds on the length.
 - Alistair Cockburn, [Hexagonal Architecture](https://alistair.cockburn.us/hexagonal-architecture/), the ports-and-adapters split that keeps the length lookup in the spec repository adapter.

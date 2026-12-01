@@ -112,6 +112,14 @@ describe('createApiClient', () => {
       expect((init as { next?: { revalidate?: number } }).next).toEqual({ revalidate: 3600 });
     });
 
+    it('reads a custom program spec fresh, since its length can change (#1552)', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+      await makeClient().fetchProgramSpec('0b6f4c1e-8a2d-4c3b-9e5f-1a2b3c4d5e6f');
+      const [, init] = lastCall();
+      expect((init as { cache?: string }).cache).toBe('no-store');
+      expect((init as { next?: unknown }).next).toBeUndefined();
+    });
+
     it('throws the joined NestJS validation message on a 400', async () => {
       mockFetch.mockResolvedValue(
         new Response(JSON.stringify({ message: ['too short', 'must be a number'] }), {

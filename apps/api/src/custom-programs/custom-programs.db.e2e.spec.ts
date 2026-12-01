@@ -52,6 +52,7 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
 
   afterAll(async () => {
     // The #1552 case switches to a program, which writes a macrocycle and the user's settings.
+    await owner?.liftRecord.deleteMany({ where: { userId: USER } }).catch(() => undefined);
     await owner?.macrocycleDashboard.deleteMany({ where: { userId: USER } }).catch(() => undefined);
     await owner?.macrocycle.deleteMany({ where: { userId: USER } }).catch(() => undefined);
     await owner?.userSettings.deleteMany({ where: { userId: USER } }).catch(() => undefined);
@@ -199,10 +200,65 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
         payload: JSON.stringify(body),
       });
     expect((((await put({ name: 'renamed' })).json()) as { lengthWeeks: number | null }).lengthWeeks).toBe(12);
+
+    // A logged workout 5 in the current macrocycle refuses a length that ends it sooner.
+    const { macrocycleNum } = await owner.macrocycleDashboard.findUniqueOrThrow({
+      where: { userId_program: { userId: USER, program: id } },
+    });
+    await owner.liftRecord.create({
+      data: {
+        userId: USER,
+        program: id,
+        macrocycleNum,
+        workoutNum: 5,
+        date: new Date('2026-12-01'),
+        lift: 'Bench Press',
+        setNum: 1,
+        weight: 100,
+        reps: 5,
+      },
+    });
+    for (const shorter of [4, null]) {
+      const refused = await put({ lengthWeeks: shorter });
+      expect(refused.statusCode).toBe(400);
+      expect((refused.json() as { message: string }).message).toContain('workout 5 is already logged or skipped');
+    }
+    expect((await put({ lengthWeeks: 5 })).statusCode).toBe(200);
+    await owner.liftRecord.deleteMany({ where: { userId: USER } });
+
     expect((((await put({ lengthWeeks: null })).json()) as { lengthWeeks: number | null }).lengthWeeks).toBeNull();
     const oneWeek = await server().inject({ method: 'GET', url: `/programs/${id}/workouts/2`, headers: auth });
     expect(oneWeek.statusCode).toBe(400);
     expect((oneWeek.json() as { message: string }).message).toContain('1-week schedule');
+  });
+
+  it('returns 400 for a macrocycle length shorter than the block, on create and update', async () => {
+    const headers = { authorization: `Bearer ${USER}`, 'content-type': 'application/json' };
+    const threeWeeks = [SPEC_ROW, { ...SPEC_ROW, week: 3 }];
+    const short = await server().inject({
+      method: 'POST',
+      url: '/programs/custom',
+      headers,
+      payload: JSON.stringify({ name: 'short', lengthWeeks: 2, specs: threeWeeks }),
+    });
+    expect(short.statusCode).toBe(400);
+    expect((short.json() as { message: string }).message).toContain("shorter than the program's 3-week block");
+
+    const created = await server().inject({
+      method: 'POST',
+      url: '/programs/custom',
+      headers,
+      payload: JSON.stringify({ name: 'three weeks', specs: threeWeeks }),
+    });
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json() as { id: string };
+    const shortened = await server().inject({
+      method: 'PUT',
+      url: `/programs/custom/${id}`,
+      headers,
+      payload: JSON.stringify({ lengthWeeks: 2 }),
+    });
+    expect(shortened.statusCode).toBe(400);
   });
 
   it.each([0, 53, 2.5, '12'])('returns 400 for a macrocycle length of %j', async (lengthWeeks) => {

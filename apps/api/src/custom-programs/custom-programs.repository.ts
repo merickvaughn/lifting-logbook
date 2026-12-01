@@ -1,11 +1,17 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   CustomProgramResponse,
   CustomProgramSummaryResponse,
   CustomProgramSpecRow,
   isLiftProgressionType,
 } from '@lifting-logbook/types';
-import { knownProgramFromSpec, withLengthWeeks, type KnownProgram } from '@lifting-logbook/core';
+import {
+  baseSpecMesocycleWeeks,
+  knownProgramFromSpec,
+  programWorkoutKeys,
+  withLengthWeeks,
+  type KnownProgram,
+} from '@lifting-logbook/core';
 import { PrismaExecutor, runInteractive } from '../adapters/prisma/prisma-tx.util';
 
 type ProgressionColumns = { progression: string | null; repsLow: number | null; modifications: string[] };
@@ -48,6 +54,51 @@ function loadPctColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number 
 function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns): true | null {
   const value = s.holdsMax === undefined ? stored?.holdsMax : s.holdsMax;
   return value === true ? true : null;
+}
+
+/**
+ * A set length shorter than the block would be ignored (the block always runs whole), so it is
+ * refused rather than stored and silently overridden (#1552).
+ */
+function assertLengthCoversBlock(lengthWeeks: number | null, specs: ReadonlyArray<{ week: number }>): void {
+  const block = baseSpecMesocycleWeeks(specs);
+  if (lengthWeeks !== null && lengthWeeks < block) {
+    throw new BadRequestException(
+      `Macrocycle length ${lengthWeeks} is shorter than the program's ${block}-week block.`,
+    );
+  }
+}
+
+/**
+ * Refuses a length or spec change that would leave a logged or skipped workout of the program's
+ * current macrocycle past its new end, where every workout endpoint would then return 400 for it
+ * (#1552). Without a current macrocycle, nothing is at stake.
+ */
+async function assertKeepsCurrentWorkouts(
+  tx: PrismaExecutor,
+  userId: string,
+  program: string,
+  workoutCount: number,
+): Promise<void> {
+  const dashboard = await tx.macrocycleDashboard.findUnique({
+    where: { userId_program: { userId, program } },
+    select: { macrocycleNum: true },
+  });
+  if (!dashboard) return;
+  const where = { userId, program, macrocycleNum: dashboard.macrocycleNum, workoutNum: { gt: workoutCount } };
+  // One after the other: an interactive transaction runs on one connection.
+  const logged = await tx.liftRecord.findFirst({ where, orderBy: { workoutNum: 'desc' }, select: { workoutNum: true } });
+  const skipped = await tx.workoutSkipOverride.findFirst({
+    where,
+    orderBy: { workoutNum: 'desc' },
+    select: { workoutNum: true },
+  });
+  const last = Math.max(logged?.workoutNum ?? 0, skipped?.workoutNum ?? 0);
+  if (last > 0) {
+    throw new BadRequestException(
+      `This change ends the current macrocycle at workout ${workoutCount}, but workout ${last} is already logged or skipped.`,
+    );
+  }
 }
 
 function toSpecRow(s: {
@@ -162,6 +213,7 @@ export class CustomProgramsRepository {
     lengthWeeks?: number | null;
     specs: CustomProgramSpecRow[];
   }): Promise<CustomProgramResponse> {
+    assertLengthCoversBlock(data.lengthWeeks ?? null, data.specs);
     const row = await this.prisma.customProgram.create({
       data: {
         userId: this.userId,
@@ -234,6 +286,15 @@ export class CustomProgramsRepository {
         where: { id, userId: this.userId },
       });
       if (!existing) throw new NotFoundException(`Custom program ${id} not found`);
+      if (data.lengthWeeks !== undefined || data.specs !== undefined) {
+        const lengthWeeks = data.lengthWeeks !== undefined ? data.lengthWeeks : existing.lengthWeeks;
+        const keys =
+          data.specs ??
+          (await tx.customProgramSpec.findMany({ where: { programId: id }, select: { week: true, offset: true } }));
+        assertLengthCoversBlock(lengthWeeks, keys);
+        const workoutCount = programWorkoutKeys(id, withLengthWeeks(keys, lengthWeeks)).length;
+        await assertKeepsCurrentWorkouts(tx, this.userId, id, workoutCount);
+      }
       const storedSpecs = data.specs === undefined
         ? []
         : await tx.customProgramSpec.findMany({
