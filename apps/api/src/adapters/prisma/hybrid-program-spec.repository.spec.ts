@@ -4,13 +4,35 @@ import { HybridLiftingProgramSpecRepository } from './hybrid-program-spec.reposi
 
 const CUSTOM_PROGRAM_ID = '11111111-1111-4111-8111-111111111111';
 
-function makePrisma(): PrismaClient {
+/** A custom program read resolves to `program`: null for one the user doesn't own. */
+function makePrisma(program: Record<string, unknown> | null = null): PrismaClient {
   return {
-    customProgramSpec: {
-      findMany: jest.fn().mockResolvedValue([]),
+    customProgram: {
+      findFirst: jest.fn().mockResolvedValue(program),
     },
   } as unknown as PrismaClient;
 }
+
+/** A stored custom spec row, as Prisma returns it. */
+const storedRow = (week: number) => ({
+  week,
+  offset: 0,
+  lift: 'Squat',
+  increment: 5,
+  order: 1,
+  sets: 3,
+  reps: 5,
+  amrap: false,
+  warmUpPct: '0.65',
+  wtDecrementPct: 0.1,
+  activation: 'main',
+  weekType: null,
+  progression: null,
+  repsLow: null,
+  loadPct: null,
+  holdsMax: null,
+  modifications: [],
+});
 
 const spec = (lift: string, sets: number): LiftingProgramSpec => ({
   week: 1,
@@ -56,7 +78,7 @@ describe('HybridLiftingProgramSpecRepository', () => {
 
     // In-memory built-in program resolves without touching the DB.
     expect(spec.length).toBeGreaterThan(0);
-    expect(prisma.customProgramSpec.findMany).not.toHaveBeenCalled();
+    expect(prisma.customProgram.findFirst).not.toHaveBeenCalled();
   });
 
   it('resolves leangains spec from the in-memory adapter', async () => {
@@ -66,7 +88,7 @@ describe('HybridLiftingProgramSpecRepository', () => {
     const leangainsSpec = await repo.getProgramSpec('leangains');
 
     expect(leangainsSpec.length).toBeGreaterThan(0);
-    expect(prisma.customProgramSpec.findMany).not.toHaveBeenCalled();
+    expect(prisma.customProgram.findFirst).not.toHaveBeenCalled();
   });
 
   // Regression guard for issue #739. The Hybrid repo delegates every built-in
@@ -86,7 +108,7 @@ describe('HybridLiftingProgramSpecRepository', () => {
 
       expect(result.length).toBeGreaterThan(0);
       expect(result).toHaveLength(expectedSpec.length);
-      expect(prisma.customProgramSpec.findMany).not.toHaveBeenCalled();
+      expect(prisma.customProgram.findFirst).not.toHaveBeenCalled();
     },
   );
 
@@ -96,26 +118,45 @@ describe('HybridLiftingProgramSpecRepository', () => {
 
     await repo.getProgramSpec(CUSTOM_PROGRAM_ID);
 
-    expect(prisma.customProgramSpec.findMany).toHaveBeenCalledWith(
+    expect(prisma.customProgram.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { programId: CUSTOM_PROGRAM_ID, program: { userId: 'user-1' } },
+        where: { id: CUSTOM_PROGRAM_ID, userId: 'user-1' },
       }),
     );
   });
 
   it("returns [] when another user's id yields no owned rows", async () => {
-    const prisma = makePrisma();
-    // findMany already resolves to [] for a non-owner because of the userId guard.
+    // findFirst resolves to null for a non-owner because of the userId guard.
+    const prisma = makePrisma(null);
     const repo = new HybridLiftingProgramSpecRepository(prisma, 'attacker');
 
     const spec = await repo.getProgramSpec(CUSTOM_PROGRAM_ID);
 
     expect(spec).toEqual([]);
-    expect(prisma.customProgramSpec.findMany).toHaveBeenCalledWith(
+    expect(prisma.customProgram.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { programId: CUSTOM_PROGRAM_ID, program: { userId: 'attacker' } },
+        where: { id: CUSTOM_PROGRAM_ID, userId: 'attacker' },
       }),
     );
+  });
+
+  // #1552: the program's length rides on every row, so readers tile the block to it.
+  it("puts the program's length on every row of a custom spec", async () => {
+    const prisma = makePrisma({ lengthWeeks: 12, specs: [storedRow(1), storedRow(2)] });
+    const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
+
+    const spec = await repo.getProgramSpec(CUSTOM_PROGRAM_ID);
+
+    expect(spec.map((s) => s.lengthWeeks)).toEqual([12, 12]);
+  });
+
+  it('leaves the length off the rows when the program has none', async () => {
+    const prisma = makePrisma({ lengthWeeks: null, specs: [storedRow(1)] });
+    const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
+
+    const [row] = await repo.getProgramSpec(CUSTOM_PROGRAM_ID);
+
+    expect(row).not.toHaveProperty('lengthWeeks');
   });
 });
 

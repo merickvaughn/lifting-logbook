@@ -5,7 +5,13 @@ import type { InputHTMLAttributes } from 'react';
 import { LIFT_CATALOG, complexIdOf, complexLift } from '@lifting-logbook/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { DEFAULT_WEIGHT_INCREMENT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
+import {
+  CUSTOM_PROGRAM_LENGTH_MAX,
+  CUSTOM_PROGRAM_LENGTH_MIN,
+  DEFAULT_WEIGHT_INCREMENT,
+  LOAD_PCT_MAX,
+  LOAD_PCT_MIN,
+} from '@lifting-logbook/types';
 import type {
   BarbellComplexResponse,
   CustomProgramResponse,
@@ -160,6 +166,10 @@ export default function ProgramEditor({
   const [description, setDescription] = useState(
     mode === 'edit' ? (existing?.description ?? '') : '',
   );
+  // The macrocycle length in weeks (#1552), as typed. Blank runs one block of the weeks below.
+  const [lengthWeeks, setLengthWeeks] = useState(
+    existing?.lengthWeeks != null ? String(existing.lengthWeeks) : '',
+  );
 
   const [days, setDays] = useState<WorkoutDayModel[]>(() => {
     // Load an existing program's specs whenever they are provided, regardless of
@@ -277,13 +287,23 @@ export default function ProgramEditor({
     );
   }
 
-  // Validates name + at least one exercise and returns the spec rows, or null
+  // Validates name, length + at least one exercise and returns the spec rows and length, or null
   // (with an error set) when invalid. Uniqueness of (week, offset, lift, order)
   // is guaranteed by construction — offsets strictly increase across days and
   // order is the within-day position — so no duplicate-key guard is needed here.
-  function collectSpecs(): CustomProgramSpecRow[] | null {
+  function collectSpecs(): { specs: CustomProgramSpecRow[]; length: number | null } | null {
     if (!name.trim()) {
       setError('Name is required.');
+      return null;
+    }
+    const length = lengthWeeks.trim() === '' ? null : Number(lengthWeeks);
+    if (
+      length !== null &&
+      !(Number.isInteger(length) && length >= CUSTOM_PROGRAM_LENGTH_MIN && length <= CUSTOM_PROGRAM_LENGTH_MAX)
+    ) {
+      setError(
+        `Macrocycle length must be a whole number of weeks from ${CUSTOM_PROGRAM_LENGTH_MIN} to ${CUSTOM_PROGRAM_LENGTH_MAX}.`,
+      );
       return null;
     }
     const specs = specsFromDays(days);
@@ -292,14 +312,16 @@ export default function ProgramEditor({
       return null;
     }
     setError(null);
-    return specs;
+    return { specs, length };
   }
 
-  async function persist(specs: CustomProgramSpecRow[]): Promise<CustomProgramResponse> {
+  async function persist({ specs, length }: { specs: CustomProgramSpecRow[]; length: number | null }): Promise<CustomProgramResponse> {
     if (mode === 'edit' && existing) {
       return updateCustomProgram(existing.id, {
         name: name.trim(),
         description: description.trim() || undefined,
+        // Null clears a stored length.
+        lengthWeeks: length,
         specs,
       });
     }
@@ -307,6 +329,7 @@ export default function ProgramEditor({
       name: name.trim(),
       description: description.trim() || undefined,
       baseTemplate: baseTemplateId,
+      ...(length !== null && { lengthWeeks: length }),
       specs,
     });
   }
@@ -360,6 +383,25 @@ export default function ProgramEditor({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Describe your program…"
+        />
+      </div>
+
+      <div className={styles.formField}>
+        <label className={styles.formLabel} htmlFor="prog-length">Macrocycle length in weeks (optional)</label>
+        <p className={styles.infoText} id="prog-length-help">
+          The {WEEKS.length} weeks below repeat until the macrocycle ends. Leave blank to run them once.
+        </p>
+        <input
+          id="prog-length"
+          className={styles.formInput}
+          type="number"
+          inputMode="numeric"
+          min={CUSTOM_PROGRAM_LENGTH_MIN}
+          max={CUSTOM_PROGRAM_LENGTH_MAX}
+          step={1}
+          value={lengthWeeks}
+          onChange={(e) => setLengthWeeks(e.target.value)}
+          aria-describedby="prog-length-help"
         />
       </div>
 

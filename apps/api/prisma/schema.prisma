@@ -452,6 +452,9 @@ model CustomProgram {
   name         String
   description  String?
   baseTemplate String?
+  // How many weeks a macrocycle of this program runs, its spec block tiled across them (#1552).
+  // Null runs one block, as before.
+  lengthWeeks  Int?
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   specs        CustomProgramSpec[]

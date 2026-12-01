@@ -100,6 +100,17 @@ describe('resolveProgramPlanMeta', () => {
       phaseStyle: 'repeating',
     });
   });
+
+  // #1552: the spec endpoint puts a custom program's set length on every row.
+  it("runs a custom program for the length its rows carry, and reports it as the duration", () => {
+    const specs = [1, 2, 3].map((week) => makeSpec({ week, lengthWeeks: 12 }));
+    expect(resolveProgramPlanMeta('custom-uuid', specs)).toEqual({
+      lengthWeeks: 12,
+      mesocycleWeeks: 3,
+      phaseStyle: 'repeating',
+    });
+    expect(deriveProgramSummary(specs, 'custom-uuid').durationWeeks).toBe(12);
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -1656,10 +1656,12 @@ const server = createServer(async (req, res) => {
       name: body.name ?? 'Custom Program',
       description: body.description ?? null,
       baseTemplate: body.baseTemplate ?? null,
+      lengthWeeks: body.lengthWeeks ?? null,
       createdAt: '2026-01-01',
       specs: Array.isArray(body.specs) ? body.specs : [],
     };
-    const { specs: _specs, ...summary } = created;
+    // The list (summary) response has no length, as the real one (#1552).
+    const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = created;
     state.customPrograms.push(summary);
     json(res, created, 201);
     return;
@@ -1680,12 +1682,13 @@ const server = createServer(async (req, res) => {
       name: body.name ?? 'Custom Program',
       description: body.description ?? null,
       baseTemplate: body.baseTemplate ?? existing?.baseTemplate ?? null,
+      lengthWeeks: body.lengthWeeks ?? null,
       createdAt: existing?.createdAt ?? '2026-01-01',
       specs: Array.isArray(body.specs) ? body.specs : [],
     };
     // Mirror POST: persist to state so a later GET /programs/custom reflects the
     // edit — an edit-mode e2e asserting a rename would otherwise pass on stale data.
-    const { specs: _specs, ...summary } = updated;
+    const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = updated;
     if (existing) Object.assign(existing, summary);
     else state.customPrograms.push(summary);
     json(res, updated);

@@ -51,6 +51,10 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
+    // The #1552 case switches to a program, which writes a macrocycle and the user's settings.
+    await owner?.macrocycleDashboard.deleteMany({ where: { userId: USER } }).catch(() => undefined);
+    await owner?.macrocycle.deleteMany({ where: { userId: USER } }).catch(() => undefined);
+    await owner?.userSettings.deleteMany({ where: { userId: USER } }).catch(() => undefined);
     await owner?.customProgram.deleteMany({ where: { userId: USER } }).catch(() => undefined);
     await app?.close().catch(() => undefined);
     await owner?.$disconnect().catch(() => undefined);
@@ -158,6 +162,57 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
     const res = await post('load percentage too high', { loadPct: 85 });
     expect(res.statusCode).toBe(400);
     expect((res.json() as { message: string[] }).message).toEqual(['specs.0.loadPct must not be greater than 1']);
+  });
+
+  // #1552: the macrocycle length is stored, kept by a save that leaves it out, cleared by null, and
+  // tiles a 1-week block across that many weeks when the program's macrocycle is generated.
+  it('stores a macrocycle length and generates a macrocycle that long', async () => {
+    const auth = { authorization: `Bearer ${USER}` };
+    const created = await server().inject({
+      method: 'POST',
+      url: '/programs/custom',
+      headers: { ...auth, 'content-type': 'application/json' },
+      payload: JSON.stringify({ name: 'twelve weeks', lengthWeeks: 12, specs: [SPEC_ROW] }),
+    });
+    expect(created.statusCode).toBe(201);
+    const { id, lengthWeeks } = created.json() as { id: string; lengthWeeks: number | null };
+    expect(lengthWeeks).toBe(12);
+
+    const spec = await server().inject({ method: 'GET', url: `/programs/${id}/spec`, headers: auth });
+    expect((spec.json() as Array<{ lengthWeeks?: number }>).map((r) => r.lengthWeeks)).toEqual([12]);
+
+    // Switching generates the first macrocycle: one workout a week for 12 weeks.
+    const switched = await server().inject({ method: 'POST', url: `/programs/${id}/switch`, headers: auth });
+    expect(switched.statusCode).toBe(200);
+    const last = await server().inject({ method: 'GET', url: `/programs/${id}/workouts/12`, headers: auth });
+    expect(last.statusCode).toBe(200);
+    expect((last.json() as { week: number }).week).toBe(12);
+    const past = await server().inject({ method: 'GET', url: `/programs/${id}/workouts/13`, headers: auth });
+    expect(past.statusCode).toBe(400);
+    expect((past.json() as { message: string }).message).toContain('12-week schedule');
+
+    const put = (body: Record<string, unknown>) =>
+      server().inject({
+        method: 'PUT',
+        url: `/programs/custom/${id}`,
+        headers: { ...auth, 'content-type': 'application/json' },
+        payload: JSON.stringify(body),
+      });
+    expect((((await put({ name: 'renamed' })).json()) as { lengthWeeks: number | null }).lengthWeeks).toBe(12);
+    expect((((await put({ lengthWeeks: null })).json()) as { lengthWeeks: number | null }).lengthWeeks).toBeNull();
+    const oneWeek = await server().inject({ method: 'GET', url: `/programs/${id}/workouts/2`, headers: auth });
+    expect(oneWeek.statusCode).toBe(400);
+    expect((oneWeek.json() as { message: string }).message).toContain('1-week schedule');
+  });
+
+  it.each([0, 53, 2.5, '12'])('returns 400 for a macrocycle length of %j', async (lengthWeeks) => {
+    const res = await server().inject({
+      method: 'POST',
+      url: '/programs/custom',
+      headers: { authorization: `Bearer ${USER}`, 'content-type': 'application/json' },
+      payload: JSON.stringify({ name: `bad length ${lengthWeeks}`, lengthWeeks, specs: [SPEC_ROW] }),
+    });
+    expect(res.statusCode).toBe(400);
   });
 
   it('still reads back a stored row whose weekType is outside WeekType', async () => {

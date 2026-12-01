@@ -5,7 +5,7 @@ import {
   CustomProgramSpecRow,
   isLiftProgressionType,
 } from '@lifting-logbook/types';
-import { knownProgramFromSpec, type KnownProgram } from '@lifting-logbook/core';
+import { knownProgramFromSpec, withLengthWeeks, type KnownProgram } from '@lifting-logbook/core';
 import { PrismaExecutor, runInteractive } from '../adapters/prisma/prisma-tx.util';
 
 type ProgressionColumns = { progression: string | null; repsLow: number | null; modifications: string[] };
@@ -124,13 +124,18 @@ export class CustomProgramsRepository {
       select: {
         id: true,
         name: true,
+        lengthWeeks: true,
         specs: {
           select: { week: true, offset: true, lift: true, wtDecrementPct: true },
           orderBy: [{ week: 'asc' }, { offset: 'asc' }, { order: 'asc' }, { id: 'asc' }],
         },
       },
     });
-    return rows.map((r) => ({ ...knownProgramFromSpec(r.id, r.specs), name: r.name }));
+    // The program's length rides on its rows, as `getProgramSpec` returns them (#1552).
+    return rows.map((r) => ({
+      ...knownProgramFromSpec(r.id, withLengthWeeks(r.specs, r.lengthWeeks)),
+      name: r.name,
+    }));
   }
 
   async get(id: string): Promise<CustomProgramResponse> {
@@ -144,6 +149,7 @@ export class CustomProgramsRepository {
       name: row.name,
       description: row.description,
       baseTemplate: row.baseTemplate,
+      lengthWeeks: row.lengthWeeks,
       createdAt: row.createdAt.toISOString(),
       specs: row.specs.map(toSpecRow),
     };
@@ -153,6 +159,7 @@ export class CustomProgramsRepository {
     name: string;
     description?: string;
     baseTemplate?: string;
+    lengthWeeks?: number | null;
     specs: CustomProgramSpecRow[];
   }): Promise<CustomProgramResponse> {
     const row = await this.prisma.customProgram.create({
@@ -161,6 +168,7 @@ export class CustomProgramsRepository {
         name: data.name,
         description: data.description ?? null,
         baseTemplate: data.baseTemplate ?? null,
+        lengthWeeks: data.lengthWeeks ?? null,
         specs: {
           create: data.specs.map((s) => ({
             week: s.week,
@@ -188,6 +196,7 @@ export class CustomProgramsRepository {
       name: row.name,
       description: row.description,
       baseTemplate: row.baseTemplate,
+      lengthWeeks: row.lengthWeeks,
       createdAt: row.createdAt.toISOString(),
       specs: row.specs.map(toSpecRow),
     };
@@ -195,7 +204,7 @@ export class CustomProgramsRepository {
 
   async update(
     id: string,
-    data: { name?: string; description?: string; specs?: CustomProgramSpecRow[] },
+    data: { name?: string; description?: string; lengthWeeks?: number | null; specs?: CustomProgramSpecRow[] },
   ): Promise<CustomProgramResponse> {
     const specPayload = (stored: Map<string, StoredColumns>) => data.specs !== undefined
       ? {
@@ -259,6 +268,7 @@ export class CustomProgramsRepository {
         data: {
           ...(data.name !== undefined && { name: data.name }),
           ...(data.description !== undefined && { description: data.description ?? null }),
+          ...(data.lengthWeeks !== undefined && { lengthWeeks: data.lengthWeeks }),
           ...(specs !== undefined && { specs }),
         },
         include: { specs: { orderBy: [{ week: 'asc' }, { order: 'asc' }] } },
@@ -270,6 +280,7 @@ export class CustomProgramsRepository {
       name: row.name,
       description: row.description,
       baseTemplate: row.baseTemplate,
+      lengthWeeks: row.lengthWeeks,
       createdAt: row.createdAt.toISOString(),
       specs: row.specs.map(toSpecRow),
     };

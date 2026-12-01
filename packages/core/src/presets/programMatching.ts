@@ -48,7 +48,14 @@ export function liftKey(name: string): string {
  */
 export function knownProgramFromSpec(
   id: string,
-  spec: ReadonlyArray<{ week: WeekNumber; offset: number; lift: string; wtDecrementPct?: number }>,
+  spec: ReadonlyArray<{
+    week: WeekNumber;
+    offset: number;
+    lift: string;
+    wtDecrementPct?: number;
+    /** A custom program's length (#1552), which {@link programLengthWeeks} reads. */
+    lengthWeeks?: number;
+  }>,
   compoundSetOrder?: SetOrder,
 ): KnownProgram {
   const setOrder = new Map<string, SetOrder>();
