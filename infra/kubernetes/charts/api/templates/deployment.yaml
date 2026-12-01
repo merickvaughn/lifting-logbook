@@ -22,6 +22,12 @@ spec:
       annotations:
         # Force a rollout when the ConfigMap changes
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.secrets.databaseUrl }}
+        # Pods read the synced database-url only at start, so a change of the Secret Manager
+        # secret it came from (staging switches between the PR and shared database, #1540)
+        # must roll them.
+        lifting-logbook/database-url-secret: {{ . | quote }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "lifting-logbook-api.fullname" . }}
       securityContext:
