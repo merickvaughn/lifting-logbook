@@ -163,7 +163,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect((await complexes()).map((c) => c.name)).toContain('Zercher Trio');
   });
 
-  // The commit, which needs a custom program and so Postgres, is in data-export.db.e2e.spec.ts.
+  // The round trip's commit, into a named custom program, is in data-export.db.e2e.spec.ts.
   it("previews a program-spec row naming a complex by the account's complex, or says it has none", async () => {
     const spec = [
       'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Week Type',

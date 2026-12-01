@@ -66,7 +66,12 @@ export function idsInUse(
   const tables = Object.entries(rows)
     .filter(([table]) => table !== ownTable)
     .map(([, value]) => value);
-  return new Set(ids.filter((id) => tables.some((table) => holds(table, new Set(spellings(id))))));
+  return new Set(
+    ids.filter((id) => {
+      const names = new Set(spellings(id));
+      return tables.some((table) => holds(table, names));
+    }),
+  );
 }
 
 /**
