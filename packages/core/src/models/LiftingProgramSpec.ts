@@ -46,4 +46,11 @@ export interface LiftingProgramSpec {
    * belong to the slot's lift, so a Manage Lifts `replace` doesn't carry them over.
    */
   modifications?: string[];
+  /**
+   * The custom program's macrocycle length in weeks (#1552), copied onto every row when the spec
+   * is read. It belongs to the program, not the row: a spec file never carries it and no write
+   * stores it per row. Riding on the rows lets every `programLengthWeeks(program, spec)` reader
+   * get it. Absent runs one block.
+   */
+  lengthWeeks?: number;
 }

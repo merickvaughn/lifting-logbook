@@ -275,6 +275,8 @@ function createInitialState() {
     // Empty by default so the /programs page test still sees RPT as the only
     // program; the import test opts in via /__reset?withCustomProgram=true.
     customPrograms: [],
+    // Each custom program's macrocycle length (#1552), which the summary list leaves out.
+    customProgramLengths: new Map(),
     // When true, the import preview response includes columnMappings with one
     // required field unmapped, to exercise the MAP_COLUMNS override flow.
     nonStandardColumns: false,
@@ -1656,11 +1658,14 @@ const server = createServer(async (req, res) => {
       name: body.name ?? 'Custom Program',
       description: body.description ?? null,
       baseTemplate: body.baseTemplate ?? null,
+      lengthWeeks: body.lengthWeeks ?? null,
       createdAt: '2026-01-01',
       specs: Array.isArray(body.specs) ? body.specs : [],
     };
-    const { specs: _specs, ...summary } = created;
+    // The list (summary) response has no length, as the real one (#1552).
+    const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = created;
     state.customPrograms.push(summary);
+    state.customProgramLengths.set(created.id, created.lengthWeeks);
     json(res, created, 201);
     return;
   }
@@ -1680,12 +1685,15 @@ const server = createServer(async (req, res) => {
       name: body.name ?? 'Custom Program',
       description: body.description ?? null,
       baseTemplate: body.baseTemplate ?? existing?.baseTemplate ?? null,
+      // As the real API: left out keeps the stored length, null clears it.
+      lengthWeeks: 'lengthWeeks' in body ? body.lengthWeeks : (state.customProgramLengths.get(id) ?? null),
       createdAt: existing?.createdAt ?? '2026-01-01',
       specs: Array.isArray(body.specs) ? body.specs : [],
     };
     // Mirror POST: persist to state so a later GET /programs/custom reflects the
     // edit — an edit-mode e2e asserting a rename would otherwise pass on stale data.
-    const { specs: _specs, ...summary } = updated;
+    const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = updated;
+    state.customProgramLengths.set(id, updated.lengthWeeks);
     if (existing) Object.assign(existing, summary);
     else state.customPrograms.push(summary);
     json(res, updated);

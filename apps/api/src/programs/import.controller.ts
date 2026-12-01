@@ -94,8 +94,7 @@ import { IMPORT_REPLACE_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util'
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, parseUploadedCsv, readImportForm } from './import-file.util';
 import { CustomProgramsRepository } from '../custom-programs/custom-programs.repository';
-import { complexUnchangedSinceImport } from './complex-import';
-import { createdRecordUndoBlocker } from './create-only-import';
+import { complexIdsInUse, complexUndoBlocker } from './complex-import';
 import { customLiftIdsInUse, customLiftImportKey, customLiftUndoBlocker } from './custom-lift-import';
 import { IMPORT_HANDLERS, liftsOf } from './import-handlers';
 import {
@@ -587,11 +586,13 @@ export class ImportController {
       : [];
     const allComplexes = batch.destination === 'complexes' ? await repos.barbellComplex.list() : [];
     const allCustomLifts = batch.destination === 'custom-lifts' ? await repos.customLift.list() : [];
-    // Which of the lifts it created the account's data now names, read once (#1531).
-    const customLiftsInUse =
+    // Which of the lifts or complexes it created the account's data now names, read once (#1531, #1547).
+    const createdInUse =
       batch.destination === 'custom-lifts'
         ? customLiftIdsInUse(await repos.userDataExport.readAll(), Object.keys(batch.preImage))
-        : new Set<string>();
+        : batch.destination === 'complexes'
+          ? complexIdsInUse(await repos.userDataExport.readAll(), Object.keys(batch.preImage))
+          : new Set<string>();
 
     if (batch.destination === 'lift-records') {
       const asOf = assignImportDate(today);
@@ -795,10 +796,8 @@ export class ImportController {
           // deletes each one unless it says why to keep it.
           const reason =
             batch.destination === 'complexes'
-              ? createdRecordUndoBlocker('complex', allComplexes.find((c) => c.id === key), (current) =>
-                  complexUnchangedSinceImport(current, entry.wrote),
-                )
-              : customLiftUndoBlocker(key, entry.wrote, allCustomLifts, customLiftsInUse);
+              ? complexUndoBlocker(key, entry.wrote, allComplexes, createdInUse)
+              : customLiftUndoBlocker(key, entry.wrote, allCustomLifts, createdInUse);
           if (reason !== undefined) {
             skipped++;
             flagged.push({ key, reason });

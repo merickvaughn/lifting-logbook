@@ -161,4 +161,21 @@ describe('CreateCustomProgramDto validation', () => {
   it.each(['=HYPERLINK("x")', 'Training', ''])('rejects the weekType %j', async (weekType) => {
     expect(await flattenConstraintKeys(dtoWith({ weekType }))).toContain('isIn');
   });
+
+  // #1552: the macrocycle length is a whole number of weeks from 1 to 52, or absent / null.
+  const withLength = (lengthWeeks: unknown): CreateCustomProgramDto =>
+    plainToInstance(CreateCustomProgramDto, { name: 'My Program', lengthWeeks, specs: [VALID_SPEC_ROW] });
+
+  it.each([1, 12, 52, null, undefined])('accepts the macrocycle length %j', async (lengthWeeks) => {
+    expect(await validate(withLength(lengthWeeks), { whitelist: true })).toHaveLength(0);
+  });
+
+  it.each([
+    [0, 'min'],
+    [53, 'max'],
+    [2.5, 'isInt'],
+    ['12', 'isInt'],
+  ])('rejects the macrocycle length %j (%s)', async (lengthWeeks, constraint) => {
+    expect(await flattenConstraintKeys(withLength(lengthWeeks))).toContain(constraint);
+  });
 });

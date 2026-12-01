@@ -22,7 +22,7 @@ const row = (week: number, modifications?: string[]) => ({
   warmUpPct: '0.5', wtDecrementPct: 0, activation: '', ...(modifications && { modifications }),
 });
 const existing = (modifications?: string[]): CustomProgramResponse => ({
-  id: 'p1', name: 'Mine', description: null, baseTemplate: null, createdAt: '',
+  id: 'p1', name: 'Mine', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '',
   specs: [1, 2, 3].map((w) => row(w, modifications)),
 });
 

@@ -86,6 +86,16 @@ export class InMemoryLiftingProgramSpecRepository
     return result;
   }
 
+  /**
+   * Custom programs' rows, for the data export (#1547). They have no names here, so each is
+   * named by its id.
+   */
+  customPrograms(): { id: string; name: string; specs: LiftingProgramSpec[] }[] {
+    return [...this.specByProgram]
+      .filter(([program]) => UUID_PATTERN.test(program))
+      .map(([id, specs]) => ({ id, name: id, specs }));
+  }
+
   async deleteSpecRows(program: string, naturalKeys: string[]): Promise<void> {
     if (naturalKeys.length === 0) return;
     const keySet = new Set(naturalKeys);

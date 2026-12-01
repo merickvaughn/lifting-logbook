@@ -179,6 +179,7 @@ monorepo/
 | [ADR-045](adr/ADR-045-monitoring-source-of-truth.md) | Terraform Is the Only Source of Truth for Grafana Cloud Monitoring Resources | Accepted |
 | [ADR-046](adr/ADR-046-supplement-storage.md) | Supplement Storage — Normalized Current State Beside an Append-Only Change Log | Accepted |
 | [ADR-047](adr/ADR-047-supplement-sheet-mirror.md) | The Supplement Sheet Mirror Writes With a `drive.file` OAuth Grant, KMS-Encrypted Refresh Tokens and a Cloud Tasks Queue | Accepted |
+| [ADR-048](adr/ADR-048-custom-program-length-on-spec-rows.md) | A Custom Program's Macrocycle Length Travels on Its Spec Rows | Accepted |
 
 ---
 

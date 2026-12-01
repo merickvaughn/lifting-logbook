@@ -163,7 +163,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect((await complexes()).map((c) => c.name)).toContain('Zercher Trio');
   });
 
-  // The commit, which needs a custom program and so Postgres, is in data-export.db.e2e.spec.ts.
+  // The round trip's commit, into a named custom program, is in data-export.db.e2e.spec.ts.
   it("previews a program-spec row naming a complex by the account's complex, or says it has none", async () => {
     const spec = [
       'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Week Type',
@@ -182,6 +182,40 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect(found).toMatchObject({ key: `1:0:complex:${pullFlow?.id}:1`, label: 'Week 1 · Pull flow (#1)' });
     expect(found?.message).toBeUndefined();
     expect(missing).toMatchObject({ message: expect.stringContaining('no complex named "Nothing Here"') });
+  });
+
+  // Download My Data says to import complexes.csv before the program spec that names its complexes,
+  // so undoing the complexes import afterwards mustn't leave that row naming a deleted one (#1547).
+  it('keeps a complex a program row names when the import that created it is undone', async () => {
+    const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
+    const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
+    expect(zercher).toBeDefined();
+    const customProgram = '44444444-4444-4444-4444-444444444444';
+    const boundary = '----ComplexSpecBoundary';
+    const spec = await inject({
+      method: 'POST',
+      url: `/programs/${customProgram}/import?mode=commit&destination=program-spec`,
+      headers: { ...auth, 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: [
+        `--${boundary}`,
+        'Content-Disposition: form-data; name="file"; filename="program-spec.csv"',
+        'Content-Type: text/csv',
+        '',
+        'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Week Type\n' +
+          '1,0,complex:Zercher Pair,5,1,3,1,FALSE,,0,,training\n',
+        `--${boundary}--`,
+        '',
+      ].join('\r\n'),
+    });
+    expect(spec.json<ImportCommitResponse>()).toMatchObject({ created: 1 });
+
+    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
+    expect(undo.json<ImportUndoResponse>()).toMatchObject({
+      restored: 0,
+      skipped: 1,
+      flagged: [{ key: zercher?.id, reason: 'complex in use since import' }],
+    });
+    expect((await complexes()).find((c) => c.name === 'Zercher Pair')?.id).toBe(zercher?.id);
   });
 
   // The API keeps complex names apart by case, so an account can hold `Duo` and `duo` (#1514).
