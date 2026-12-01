@@ -388,6 +388,38 @@ describe('Import: overwrite stored history (#1182, e2e, in-memory adapters)', ()
       expect(after.workoutDateOverrides).toEqual([]);
     });
 
+    // #1550: the web app now starts the next macrocycle here, rather than sending the lifter to
+    // onboarding, so starting one has to keep the training maxes and their history.
+    it('leaves training maxes and their history as they are when the next macrocycle starts after it', async () => {
+      await liveWithOverrides(-30);
+      const maxes = await server().inject({
+        method: 'PATCH',
+        url: '/programs/rpt/training-maxes',
+        headers: { 'content-type': 'application/json', ...auth() },
+        payload: JSON.stringify({ maxes: [{ lift: 'Squat', weight: 315, unit: 'lbs' }, { lift: 'Bench Press', weight: 225, unit: 'lbs' }] }),
+      });
+      expect(maxes.statusCode).toBe(200);
+      await (await repos()).trainingMaxHistory.appendHistoryEntries('rpt', [
+        { lift: 'Squat', weight: 315, reps: 1, date: utc(-60), isPR: true, source: 'test', goalMet: false },
+      ]);
+      const counts = (await rangeCounts(-35, -20)).range;
+      await commit([run(-34, 3, 200)], { scope: { kind: 'range', from: day(-35), to: day(-20) }, counts });
+      expect(await current()).toBeNull();
+      const before = await state();
+      expect(before.trainingMaxes).toHaveLength(2);
+      expect(before.trainingMaxHistory).not.toHaveLength(0);
+
+      expect((await page('POST', '/programs/rpt/macrocycles/initialize', { macrocycleDate: day(0) })).statusCode).toBe(201);
+
+      const after = await state();
+      expect(after.trainingMaxes).toEqual(before.trainingMaxes);
+      expect(after.trainingMaxHistory).toEqual(before.trainingMaxHistory);
+      expect(after.liftRecords).toEqual(before.liftRecords);
+      // Numbered past the imported macrocycle, and current.
+      expect((await macrocycles()).map((m) => [m.origin, m.macrocycleNum])).toEqual([['imported', 1], ['live', 2]]);
+      expect((await current())?.macrocycleNum).toBe(2);
+    });
+
     it('refuses a range whose start is after its end', async () => {
       const res = await server().inject({
         method: 'GET',

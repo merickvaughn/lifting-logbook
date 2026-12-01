@@ -5,6 +5,7 @@ import { LIFT_NAMES } from '@lifting-logbook/types';
 jest.mock('@/lib/api', () => ({
   fetchLiftCatalog: jest.fn(),
   fetchMacrocycleDashboard: jest.fn(),
+  fetchTrainingMaxes: jest.fn(),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -25,15 +26,19 @@ jest.mock('./OnboardingFlow', () => ({
   ),
 }));
 
-import { fetchLiftCatalog, fetchMacrocycleDashboard } from '@/lib/api';
+import { fetchLiftCatalog, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/api';
 import OnboardingPage from './page';
 import { DEFAULT_LIFTS } from './lib';
 
 const mockedFetch = fetchLiftCatalog as unknown as jest.Mock;
 const mockedFetchDashboard = fetchMacrocycleDashboard as unknown as jest.Mock;
+const mockedFetchMaxes = fetchTrainingMaxes as unknown as jest.Mock;
 
 describe('OnboardingPage — existing-macrocycle guard', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedFetchMaxes.mockResolvedValue([]);
+  });
 
   it('redirects to /macrocycle/1 when a macrocycle already exists', async () => {
     mockedFetchDashboard.mockResolvedValue({ macrocycleNum: 1, program: '5-3-1' });
@@ -48,11 +53,41 @@ describe('OnboardingPage — existing-macrocycle guard', () => {
   });
 });
 
+// #1550: onboarding writes new training maxes, so a lifter who already has them starts the next
+// macrocycle from /macrocycle instead.
+describe('OnboardingPage — stored training maxes guard', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedFetchDashboard.mockResolvedValue(null);
+  });
+
+  it('redirects to /macrocycle when training maxes exist but no macrocycle is current', async () => {
+    mockedFetchMaxes.mockResolvedValue([{ lift: 'Squat', weight: 300, unit: 'lbs', dateUpdated: '2026-11-01' }]);
+
+    await expect(OnboardingPage()).rejects.toThrow('REDIRECT:/macrocycle');
+    expect(mockedFetch).not.toHaveBeenCalled();
+  });
+
+  it('redirects to /macrocycle when the dashboard check throws and training maxes exist', async () => {
+    mockedFetchDashboard.mockRejectedValue(new Error('API down'));
+    mockedFetchMaxes.mockResolvedValue([{ lift: 'Squat', weight: 300, unit: 'lbs', dateUpdated: '2026-11-01' }]);
+
+    await expect(OnboardingPage()).rejects.toThrow('REDIRECT:/macrocycle');
+  });
+
+  it('throws rather than render the flow when the training maxes cannot be read', async () => {
+    mockedFetchMaxes.mockRejectedValue(new Error('API 500'));
+
+    await expect(OnboardingPage()).rejects.toThrow('API 500');
+  });
+});
+
 describe('OnboardingPage — catalog fetch fallback', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    // No existing macrocycle — proceed to render the onboarding flow.
+    // No existing macrocycle and no training maxes — proceed to render the onboarding flow.
     mockedFetchDashboard.mockResolvedValue(null);
+    mockedFetchMaxes.mockResolvedValue([]);
   });
 
   it('passes the fetched catalog to the flow on success', async () => {
