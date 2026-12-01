@@ -8,6 +8,7 @@ jest.mock('@/lib/api', () => ({
 
 jest.mock('@/lib/active-program', () => ({
   getActiveProgram: jest.fn(),
+  getUserSettings: jest.fn(),
 }));
 
 jest.mock('next/navigation', () => ({
@@ -23,7 +24,8 @@ jest.mock('./StartNextMacrocycle', () => ({
 }));
 
 import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/api';
-import { getActiveProgram } from '@/lib/active-program';
+import { getActiveProgram, getUserSettings } from '@/lib/active-program';
+import { PROGRAMS } from '@/lib/programs';
 import MacrocyclePage from './page';
 import StartNextMacrocycle from './StartNextMacrocycle';
 
@@ -31,6 +33,7 @@ const mockDashboard = fetchMacrocycleDashboard as unknown as jest.Mock;
 const mockMaxes = fetchTrainingMaxes as unknown as jest.Mock;
 const mockCustomPrograms = fetchCustomPrograms as unknown as jest.Mock;
 const mockActiveProgram = getActiveProgram as unknown as jest.Mock;
+const mockSettings = getUserSettings as unknown as jest.Mock;
 
 const CUSTOM_ID = '0b6f2c1e-6a3d-4b1e-9f1a-2c3d4e5f6a7b';
 const MAXES = [
@@ -42,6 +45,7 @@ describe('MacrocyclePage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockActiveProgram.mockResolvedValue('rpt');
+    mockSettings.mockResolvedValue({ activeProgram: 'rpt' });
   });
 
   it('forwards to the current macrocycle', async () => {
@@ -67,7 +71,11 @@ describe('MacrocyclePage', () => {
     const element = (await MacrocyclePage()) as ReactElement;
 
     expect(element.type).toBe(StartNextMacrocycle);
-    expect(element.props).toEqual({ program: 'rpt', programName: 'Reverse Pyramid Training (Lyle/Eric Helms)',maxCount: 2 });
+    expect(element.props).toEqual({
+      program: 'rpt',
+      programName: PROGRAMS.find((p) => p.id === 'rpt')?.name,
+      maxCount: 2,
+    });
     expect(mockMaxes).toHaveBeenCalledWith('rpt');
   });
 
@@ -96,9 +104,27 @@ describe('MacrocyclePage', () => {
     errSpy.mockRestore();
   });
 
+  // Each failure below would once have sent the lifter to onboarding, which can write new
+  // training maxes over the stored ones.
+  it('shows the error page rather than onboarding when the dashboard cannot be read', async () => {
+    mockDashboard.mockRejectedValue(new Error('API 500'));
+
+    await expect(MacrocyclePage()).rejects.toThrow('API 500');
+  });
+
   it('shows the error page rather than onboarding when the training maxes cannot be read', async () => {
     mockDashboard.mockResolvedValue(null);
     mockMaxes.mockRejectedValue(new Error('API 500'));
+
+    await expect(MacrocyclePage()).rejects.toThrow('API 500');
+  });
+
+  // getActiveProgram falls back to a default program on a failed settings read, and the form would
+  // then start a macrocycle on a program the lifter isn't on.
+  it('shows the error page rather than the start form when the settings cannot be read', async () => {
+    mockDashboard.mockResolvedValue(null);
+    mockMaxes.mockResolvedValue(MAXES);
+    mockSettings.mockRejectedValue(new Error('API 500'));
 
     await expect(MacrocyclePage()).rejects.toThrow('API 500');
   });
