@@ -1,6 +1,7 @@
 import { ImportPreImage, SpreadsheetCell } from '@lifting-logbook/core';
 import { ImportDelta, ImportError, ImportPreview } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
+import { UserDataRows } from '../ports/IUserDataExportRepository';
 import type { ImportHandler } from './import-handlers';
 
 /** What a create-only import does with one row: its preview delta, and what to create, if anything. */
@@ -41,6 +42,31 @@ export function createOnlyHandler<T, C>(kind: {
       return { created, updated: 0, skipped: planned.length - created, preImage };
     },
   };
+}
+
+/** Whether `value`, or anything it holds, is one of the strings `names`. */
+function holds(value: unknown, names: ReadonlySet<string>): boolean {
+  if (typeof value === 'string') return names.has(value);
+  if (Array.isArray(value)) return value.some((v) => holds(v, names));
+  if (value !== null && typeof value === 'object') return Object.values(value).some((v) => holds(v, names));
+  return false;
+}
+
+/**
+ * The given record ids that the account's data outside `ownTable` names, in any of the ways
+ * `spellings` gives for an id. Ids are generated, so one turning up anywhere else is a reference
+ * to that record.
+ */
+export function idsInUse(
+  rows: UserDataRows,
+  ownTable: keyof UserDataRows,
+  ids: readonly string[],
+  spellings: (id: string) => readonly string[] = (id) => [id],
+): Set<string> {
+  const tables = Object.entries(rows)
+    .filter(([table]) => table !== ownTable)
+    .map(([, value]) => value);
+  return new Set(ids.filter((id) => tables.some((table) => holds(table, new Set(spellings(id))))));
 }
 
 /**

@@ -248,7 +248,9 @@ neither is part of the natural key or id.
   name as written, since an account can hold `Bear` and `bear`; the account's complex of the same
   spelling is matched first, and a second complex in the file differing only in case is skipped. A
   complex is account-wide, so the program the import is made in only files its batch, whose undo
-  deletes the complexes it created and keeps one changed since. A separate file, not program-spec rows carrying definitions, because a
+  deletes the complexes it created and keeps one changed since, or one the account's other data
+  now names, as a program row's `complex:<id>` or by its bare id, flagged `complex in use since
+  import` ([#1547](https://github.com/merickvaughn/lifting-logbook/issues/1547)). A separate file, not program-spec rows carrying definitions, because a
   complex no program plans still has to come back. Clear data keeps complexes, so a snapshot
   doesn't hold them. The missing-max list (`GET .../training-maxes/missing`) names lifts with logged sets and
   no max, so it leaves out a component that has none; the workout page asks for it instead

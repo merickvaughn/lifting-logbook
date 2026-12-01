@@ -56,6 +56,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       const trainingData = new InMemoryTrainingDataRepository();
       const supplement = new InMemorySupplementRepository();
       const googleSheetLink = new InMemoryGoogleSheetLinkRepository();
+      const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed);
       const bundle: RepositoryBundle = {
         dataSnapshot: new InMemoryDataSnapshotRepository(),
         trainingData,
@@ -69,7 +70,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         macrocycleScheduledWorkout: new InMemoryMacrocycleScheduledWorkoutRepository(),
         importBatch: new InMemoryImportBatchRepository(),
         liftMetadata: new InMemoryLiftMetadataRepository(),
-        liftingProgramSpec: new InMemoryLiftingProgramSpecRepository(preSeed),
+        liftingProgramSpec,
         liftModification: new InMemoryLiftModificationRepository(user.id, sharedRecords),
         liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
         programPhilosophy: new InMemoryProgramPhilosophyRepository(),
@@ -86,6 +87,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
           userSettings,
           supplement,
           googleSheetLink,
+          liftingProgramSpec,
         ),
         userSettings,
         workout: new InMemoryWorkoutRepository(sharedRecords),
