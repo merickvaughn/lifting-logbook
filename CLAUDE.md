@@ -76,6 +76,28 @@ Architecture follows hexagonal / Ports & Adapters. `packages/core` has zero infr
 
 ---
 
+## Lifts in the owner's account: catalog, not custom
+
+Before creating a lift for the owner (an import, a complex, a program), check the catalog in
+[`packages/core/src/catalog/lifts.ts`](packages/core/src/catalog/lifts.ts). **A well-known lift
+missing from the catalog is added to the catalog by PR, never created as a custom lift in the
+owner's account**, even to unblock the task. Follow
+[PR #1501](https://github.com/merickvaughn/lifting-logbook/pull/1501) (an entry with id, name,
+classification, movement profile, muscles and progression, plus identity and import tests), wait for
+it to reach production, then use the catalog name. A custom lift is only for a movement that is
+genuinely the lifter's own: it has no catalog metadata, and its training max and history are keyed
+by its id, so they must be migrated if the lift later joins the catalog. On 2026-12-03 Power Clean
+and Good Morning were created as custom lifts for two complexes and had to be moved onto catalog
+entries ([#1555](https://github.com/merickvaughn/lifting-logbook/issues/1555)).
+
+The API enforces this for new lifts: `POST /lifts/custom` and a rename refuse any catalog name, id
+or alias, and the custom-lift import skips a row named that way ([ADR-036](docs/adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md)
+Amendment 5). A custom lift named that way before the guard is kept, and it still outranks the
+catalog entry: while it holds the name, `lookupLift` resolves the name to it and a complex or import
+stores its id. To move data onto the catalog lift, rename or delete the custom lift first.
+
+---
+
 ## GitHub Project & Epic Assignment
 
 All new issues must be added to the **Lifting Logbook** project and assigned an epic before work begins.

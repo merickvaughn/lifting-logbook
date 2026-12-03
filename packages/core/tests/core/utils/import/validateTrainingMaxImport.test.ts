@@ -126,4 +126,18 @@ describe("validateTrainingMaxImport", () => {
     expect(valid[0]).toMatchObject({ lift: "Wide-Grip CBL Curls", weight: 65 });
     expect(builtInLiftFor(valid[0]!.lift)?.id).toBe("wide-grip-cable-curl");
   });
+
+  // #1555: a Power Clean or Good Morning max imports as the catalog lift's, under its own name.
+  it.each([
+    ["Power Clean", "power-clean"],
+    ["Good Morning", "good-morning"],
+  ])("imports a %s max as the catalog lift %s's", (name, id) => {
+    const { valid, errors } = validateTrainingMaxImport(
+      [makeMax({ lift: name as TrainingMax["lift"], weight: 95 })],
+      buildImportSlotMap([]),
+    );
+    expect(errors).toHaveLength(0);
+    expect(valid[0]).toMatchObject({ lift: name, weight: 95 });
+    expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
+  });
 });
