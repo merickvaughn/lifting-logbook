@@ -34,9 +34,11 @@ This ADR records how that list is stored and where it sits in name resolution.
    itself. So a row named by an alias is stored exactly as a row named by its lift. The saved key is
    the lift's id where the id resolves to what the lift as chosen stores; otherwise it is the name as
    chosen. That covers a preset's per-entry alias such as `Weighted Pull-ups`, which import keeps as
-   written (#947), and a catalog name such as `Back Squat`, which import stores as written while its
-   id `back-squat` is stored as `back-squat`. Custom lift names aren't keys, so a custom lift named like a
-   catalog id or name can't take over an alias. An alias whose lift is gone resolves nothing.
+   written (#947), and a catalog name such as `Back Squat`, which import stores as written while
+   its id `back-squat` is stored as `back-squat`. Custom lift names aren't keys, so a custom lift
+   named like a catalog id or name can't take over an alias. An alias whose lift is gone resolves
+   nothing. A name-keyed alias is gone in that sense if the catalog renames or drops the name, just
+   as rows imported under that name stop matching it (see Consequences).
 3. **Precedence:** `DEFAULT_SLOT_MAP`, custom lifts, aliases, catalog. Saving skips a spelling that
    already resolves, so the order matters only when a name is taken later. A custom lift taking an
    alias's name, by create or rename, removes the alias, since the lift outranks it. The catalog
@@ -51,6 +53,9 @@ This ADR records how that list is stored and where it sits in name resolution.
 5. **Settings lists and removes aliases** (`GET` and `DELETE /lifts/aliases`). There is no create
    endpoint: Review is the only place a lifter makes one. Removing an alias changes no stored row.
    Deleting a custom lift removes the aliases meaning it, so none is left that Settings can't show.
+   That holds for every path that deletes one: Settings, and undoing the `custom-lifts.csv` import
+   that created it. A `custom-lifts.csv` import creating a lift under an alias's name removes the
+   alias, as creating it in Settings does, and undoing that import doesn't bring the alias back.
 
 ## Alternatives considered
 
@@ -80,9 +85,15 @@ This ADR records how that list is stored and where it sits in name resolution.
   request inside the RLS transaction.
 - Download My Data writes the aliases to `logbook.json`. Clear data keeps them, as setup.
 - The Smart Import form takes six fields, up from five (`MAX_IMPORT_FIELDS`).
-- Logs carry the number of aliases saved, never a spelling: lift names can be personal.
+- Logs carry the number of aliases saved and skipped, never a spelling: lift names can be personal.
+- An alias keyed by a catalog name or per-entry alias stops resolving if the catalog renames or
+  drops that name, and Settings then hides it, since it means no lift. A catalog rename is already a
+  data change for rows imported under the old name, so it needs a migration for both.
+- Settings labels an alias by what it means when saved. If the lifter later creates a custom lift
+  named like a catalog lift, an alias saved for the catalog lift still lists under that name and
+  still stores the catalog lift, while a row typed with the name now stores the custom lift.
 
 ## References
 
 - [PostgreSQL 16 — Row Security Policies](https://www.postgresql.org/docs/16/ddl-rowsecurity.html): the `lift_alias_user_isolation` policy, forced for the table owner too.
-- [Prisma — CRUD, upsert](https://www.prisma.io/docs/orm/prisma-client/queries/crud#update-or-create-records): remembering a spelling again points it at the lift chosen last.
+- [Prisma — CRUD, create multiple records](https://www.prisma.io/docs/orm/prisma-client/queries/crud#create-multiple-records): `createMany` with `skipDuplicates`, after deleting the names being saved, so remembering a spelling again points it at the lift chosen last.
