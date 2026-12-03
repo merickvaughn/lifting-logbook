@@ -90,8 +90,8 @@ by its id, so they must be migrated if the lift later joins the catalog. On 2026
 and Good Morning were created as custom lifts for two complexes and had to be moved onto catalog
 entries ([#1555](https://github.com/merickvaughn/lifting-logbook/issues/1555)).
 
-The API enforces this for new lifts: `POST /lifts/custom`, a rename, and the custom-lift import
-refuse any catalog name, id or alias ([ADR-036](docs/adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md)
+The API enforces this for new lifts: `POST /lifts/custom` and a rename refuse any catalog name, id
+or alias, and the custom-lift import skips a row named that way ([ADR-036](docs/adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md)
 Amendment 5). A custom lift named that way before the guard is kept, and it still outranks the
 catalog entry: while it holds the name, `lookupLift` resolves the name to it and a complex or import
 stores its id. To move data onto the catalog lift, rename or delete the custom lift first.

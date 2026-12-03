@@ -312,9 +312,9 @@ in the API as well as in the project `CLAUDE.md`.
 catalog lift's display name, id and alias, ignoring case, besides the `DEFAULT_SLOT_MAP` names and
 `complex:` rows it already refused. Both callers apply it:
 
-- `POST /lifts/custom`, and a `PATCH` that changes a lift's name, answer the reserved-name 409. A
-  `PATCH` that keeps the lift's current name isn't checked, so a custom lift named before this
-  change stays editable.
+- `POST /lifts/custom`, and a `PATCH` that changes a lift's name, answer the reserved-name 409, whose
+  message names the built-in lift to use instead. A `PATCH` that keeps the lift's current name isn't
+  checked, so a custom lift named before this change stays editable.
 - The custom-lift import (#1531) skips the row with its existing "is a built-in lift's name" message.
 
 **What stays as it was.** Only the guard changes. The catalog names stay out of `DEFAULT_SLOT_MAP`,
@@ -328,10 +328,10 @@ custom lift's id.
 
 - Restoring an export (#1531) that holds a custom lift named like a catalog lift no longer recreates
   it. That's the case for any export made before the lift joined the catalog. The row is skipped, the
-  rest of the import continues, and the file's other rows that name the lift (sets, training maxes,
-  complex components) resolve to the catalog lift by name. Rows that refer to the custom lift by its
-  id, if any, find no lift. Mapping such a row onto the catalog lift explicitly, rather than skipping
-  it, is proposed in #1555's PR and not decided here.
+  rest of the import continues. Every export CSV writes a custom lift by name, never by id
+  (`build-data-export.ts`), so the file's other rows that name the lift (sets, training maxes,
+  complex components) resolve to the catalog lift. Reporting such a row as mapped to the catalog
+  lift, rather than as skipped, is proposed in #1555's PR and not decided here.
 - A lifter can no longer make a private copy of a catalog lift to give it other muscles or a
   bodyweight flag. Per-lift muscle overrides (`LiftMetadata`) remain the way to change those.
 - Adding a catalog entry now also reserves its name for every new custom lift. An account that

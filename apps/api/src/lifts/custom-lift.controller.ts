@@ -11,7 +11,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { isComplexName, isReservedLiftName } from './custom-lift-name';
+import { builtInNameFor, isComplexName, isReservedLiftName } from './custom-lift-name';
 import { CustomLift, CustomLiftResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
@@ -78,7 +78,7 @@ export class CustomLiftController {
     // `complex:` is how a program row names a complex (#1495), so a lift by such a name would plan
     // as one and could not be logged.
     if (isReservedLiftName(dto.name)) {
-      throw new ReservedLiftNameConflictError(dto.name);
+      throw new ReservedLiftNameConflictError(dto.name, builtInNameFor(dto.name));
     }
 
     const repos = await this.factory.forUser(user);
@@ -113,7 +113,7 @@ export class CustomLiftController {
     // catalog names) stays editable.
     if (dto.name !== undefined && (await customLift.list()).find((l) => l.id === id)?.name !== dto.name) {
       if (isReservedLiftName(dto.name)) {
-        throw new ReservedLiftNameConflictError(dto.name);
+        throw new ReservedLiftNameConflictError(dto.name, builtInNameFor(dto.name));
       }
       await assertNotComplexName(dto.name, repos);
     }

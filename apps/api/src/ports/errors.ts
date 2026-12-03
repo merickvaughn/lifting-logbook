@@ -153,8 +153,12 @@ export class MacrocycleNumberConflictError extends Error {
 // endpoint's 409 mean two different things with no way to tell them apart
 // from the response alone (issue #911 review, third pass).
 export class ReservedLiftNameConflictError extends Error {
-  constructor(public readonly liftName: string) {
-    super(`'${liftName}' is a reserved lift name and cannot be used for a custom lift`);
+  // `builtInName` names the catalog lift to use instead, once every catalog name is refused (#1555).
+  constructor(public readonly liftName: string, builtInName?: string) {
+    super(
+      `'${liftName}' is a reserved lift name and cannot be used for a custom lift` +
+        (builtInName === undefined ? '' : `; use the built-in lift '${builtInName}'`),
+    );
     this.name = 'ReservedLiftNameConflictError';
   }
 }

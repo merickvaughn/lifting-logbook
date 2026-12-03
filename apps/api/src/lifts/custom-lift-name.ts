@@ -1,14 +1,25 @@
-import { LIFT_CATALOG, canonicalAliasFor, complexIdOf } from '@lifting-logbook/core';
+import { LIFT_CATALOG, builtInLiftFor, canonicalAliasFor, complexIdOf } from '@lifting-logbook/core';
 
 /**
  * The names no custom lift can take, which both the custom-lift API and the custom-lift import
  * (#1531) refuse, so the two can't drift apart. `name` is trimmed by both callers.
  */
 
-/** Every catalog lift's name, id and alias, lower-cased (#1555). */
-const CATALOG_NAMES_LOWER: ReadonlySet<string> = new Set(
-  LIFT_CATALOG.flatMap((lift) => [lift.name, lift.id, ...(lift.aliases ?? [])]).map((name) => name.toLowerCase()),
+/** Every catalog lift's name, id and alias, lower-cased, to its display name (#1555). */
+const CATALOG_NAMES_LOWER: ReadonlyMap<string, string> = new Map(
+  LIFT_CATALOG.flatMap((lift) =>
+    [lift.name, lift.id, ...(lift.aliases ?? [])].map((name) => [name.toLowerCase(), lift.name] as const),
+  ),
 );
+
+/**
+ * The display name of the built-in lift `name` spells in any case, such as `Front Squat` for
+ * `front squat` or `Back Squat` for `squat`, so a refusal can say which lift to use instead.
+ */
+export function builtInNameFor(name: string): string | undefined {
+  const alias = canonicalAliasFor(name);
+  return CATALOG_NAMES_LOWER.get(name.toLowerCase()) ?? (alias === undefined ? undefined : builtInLiftFor(alias)?.name);
+}
 
 /**
  * A built-in lift's name in any case (#911): a slot-map name, or since #1555 any catalog lift's name,
