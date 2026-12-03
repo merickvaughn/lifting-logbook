@@ -50,6 +50,15 @@ describe("validateLiftImport", () => {
     expect(errors.map((e) => [e.row, e.code])).toEqual([[3, "COMPLEX_ROUND_INVALID"], [4, "COMPLEX_ROUND_INVALID"]]);
   });
 
+  it("keeps a held set, and rejects a Holds Max? cell that isn't TRUE, FALSE or blank (#1578)", () => {
+    const unreadable = { ...makeRecord({ setNum: 2 }), holdsMax: "yes" } as unknown as LiftRecord;
+    const { valid, errors } = validateLiftImport([makeRecord({ holdsMax: true }), unreadable], TEST_SLOT_MAP);
+    expect(valid.map((r) => r.holdsMax)).toEqual([true]);
+    expect(errors.map((e) => [e.row, e.code, e.message])).toEqual([
+      [2, "HOLDS_MAX_INVALID", "Holds Max? must be TRUE, FALSE, or blank"],
+    ]);
+  });
+
   // Workout #, Set # and Reps are integers in the database, so a fraction must fail the row in
   // the dry run and the preview as it would the commit, not reach the query (#1160).
   describe.each([

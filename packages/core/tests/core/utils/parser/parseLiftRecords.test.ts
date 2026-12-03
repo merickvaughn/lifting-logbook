@@ -21,16 +21,17 @@ describe("parseLiftRecords", () => {
   });
 
   // #1578: a set that never moves a training max, from any lift-record file.
-  it("reads an optional Holds Max? column as true only for a true cell", () => {
+  it("reads an optional Holds Max? column: TRUE holds, FALSE or blank moves, anything else is kept for validation", () => {
     const header = ["Program", "Macrocycle #", "Workout #", "Date", "Lift", "Set #", "Weight", "Reps", "Notes", " holds max? "];
     const rows = parseLiftRecords([
       header,
       ["rpt", "1", "1", "10/7/2020", "Squat", "1", "185", "5", "", "TRUE"],
       ["rpt", "1", "1", "10/7/2020", "Squat", "2", "185", "5", "", "true"],
       ["rpt", "1", "1", "10/7/2020", "Squat", "3", "185", "5", "", ""],
-      ["rpt", "1", "1", "10/7/2020", "Squat", "4", "185", "5", "", "no"],
+      ["rpt", "1", "1", "10/7/2020", "Squat", "4", "185", "5", "", "False"],
+      ["rpt", "1", "1", "10/7/2020", "Squat", "5", "185", "5", "", "yes"],
     ]);
-    expect(rows.map((r) => r.holdsMax)).toEqual([true, true, undefined, undefined]);
+    expect(rows.map((r) => r.holdsMax)).toEqual([true, true, undefined, undefined, "yes"]);
   });
 
   it("reads no complex from a file without the columns", () => {

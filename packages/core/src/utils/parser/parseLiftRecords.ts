@@ -32,8 +32,8 @@ export type AssignBlankField = "macrocycleNum" | "workoutNum" | "date";
  *
  * In any file, optional `Complex` and `Round` columns are read into `complex` and `complexRound`
  * (#1494), matched trimmed and in any case. A blank `Complex` cell leaves both absent. An
- * optional `Holds Max?` column reads `true`, in any case, as `holdsMax` (#1578); any other cell
- * leaves it absent.
+ * optional `Holds Max?` column reads `true`, in any case, as `holdsMax` (#1578), and `false` or a
+ * blank cell leaves it absent. Any other cell is kept as its text, which validation rejects.
  *
  * In any exported file, `Program`, `Lift` and `Notes` lose the apostrophe the export put in front
  * of a formula character (decision 22, `unescapeCsvFormula`).
@@ -141,7 +141,11 @@ export function parseLiftRecords(
       const round = cell(roundHeader);
       if (round !== "") result.complexRound = Number(round);
     }
-    if (cell(holdsMaxHeader).toLowerCase() === "true") result.holdsMax = true;
+    // TRUE holds the max; FALSE or blank moves it. Any other cell is kept as written, so
+    // validation rejects the row rather than reading it as moving the max.
+    const holdsMax = cell(holdsMaxHeader);
+    if (holdsMax.toLowerCase() === "true") result.holdsMax = true;
+    else if (holdsMax !== "" && holdsMax.toLowerCase() !== "false") result.holdsMax = holdsMax;
     return result as unknown as ParsedLiftRecord;
   });
 }
