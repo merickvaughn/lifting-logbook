@@ -451,3 +451,64 @@ describe("updateMaxes — progression type per lift (#1211)", () => {
     expect(hit.maxes).toEqual([max("Cable Curl", 30)]);
   });
 });
+
+// #1578: a set past the plan, a set of a lift added for the day, or a set the lifter declined at
+// Finish holds the max, whatever the progression type.
+describe("updateMaxes — a held set (#1578)", () => {
+  const held = (records: LiftRecord[]): LiftRecord[] => records.map((r) => ({ ...r, holdsMax: true }));
+
+  it("doesn't let an extra set past the plan stop a linear lift moving", () => {
+    const spec = [row("Back Squat", { progression: "linear", reps: 5 })];
+    const planned = session("Back Squat", 1, "2026-01-05", 100, [5, 5, 5]);
+    const extra = session("Back Squat", 1, "2026-01-05", 100, [5, 5, 5, 3]).slice(3);
+    // Counted, the extra set misses its 5 reps, so linear holds the max.
+    expect(updateMaxes(spec, [max("Back Squat", 100)], [...planned, ...extra], BASE).maxes).toEqual([
+      max("Back Squat", 100),
+    ]);
+    const result = updateMaxes(spec, [max("Back Squat", 100)], [...planned, ...held(extra)], BASE);
+    expect(result.maxes).toEqual([max("Back Squat", 102.5, "2026-01-05")]);
+  });
+
+  it("doesn't move the max for a held set 1 that hit its target", () => {
+    const spec = [row("Bench Press", { progression: "amrap_gated", reps: 5 })];
+    const hit = session("Bench Press", 1, "2026-01-05", 200, [5, 5, 5]);
+    expect(updateMaxes(spec, [max("Bench Press", 200)], hit, BASE).maxes).toEqual([
+      max("Bench Press", 202.5, "2026-01-05"),
+    ]);
+    expect(updateMaxes(spec, [max("Bench Press", 200)], held(hit), BASE).maxes).toEqual([max("Bench Press", 200)]);
+  });
+
+  it("neither moves nor flags a max for a lift whose sets are all held", () => {
+    const spec = [row("Bench Press", { progression: "amrap_gated", reps: 5 })];
+    const light = session("Bench Press", 1, "2026-01-05", 150, [5, 5, 5]);
+    // Counted, 150 x 5 against a 200 max proposes a reduction.
+    expect(updateMaxes(spec, [max("Bench Press", 200)], light, BASE).flagged).not.toEqual([]);
+    const result = updateMaxes(spec, [max("Bench Press", 200)], held(light), BASE);
+    expect(result.maxes).toEqual([max("Bench Press", 200)]);
+    expect(result.flagged).toEqual([]);
+  });
+
+  it("isn't a test week's best attempt", () => {
+    const spec = [row("Deadlift", { weekType: "test", sets: 2, reps: 1 })];
+    const attempt = session("Deadlift", 1, "2026-01-05", 200, [1]);
+    const heavier = session("Deadlift", 1, "2026-01-05", 240, [1, 1]).slice(1);
+    const alone = updateMaxes(spec, [max("Deadlift", 180)], attempt, BASE);
+    expect(updateMaxes(spec, [max("Deadlift", 180)], [...attempt, ...heavier], BASE).maxes).not.toEqual(alone.maxes);
+    const result = updateMaxes(spec, [max("Deadlift", 180)], [...attempt, ...held(heavier)], BASE);
+    expect(result.maxes).toEqual(alone.maxes);
+  });
+
+  it("moves no own max", () => {
+    const spec = [row("Cable Curl", { progression: "linear", reps: 10 })];
+    const options = {
+      ...BASE,
+      modificationModes: new Map([["wide-grip", "own" as const]]),
+      modificationMaxes: [{ modificationId: "wide-grip", weight: 25, dateUpdated: new Date("2026-01-01") }],
+    };
+    const own = session("Cable Curl", 1, "2026-01-05", 25, [10, 10, 10]).map((r) => ({ ...r, modifications: ["wide-grip"] }));
+    expect(updateMaxes(spec, [max("Cable Curl", 30)], own, options).modificationMaxes).not.toEqual(options.modificationMaxes);
+    expect(updateMaxes(spec, [max("Cable Curl", 30)], held(own), options).modificationMaxes).toEqual(
+      options.modificationMaxes,
+    );
+  });
+});

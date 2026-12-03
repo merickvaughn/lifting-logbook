@@ -62,7 +62,9 @@ describe("applyLiftOverrides — the planned list", () => {
     const o: LiftOverride[] = [{ lift: "Chin-up", action: "add" }];
     const { planned } = applyLiftOverrides(lifts, o);
     expect(names(planned)).toEqual([...lifts, "Chin-up"]);
-    expect(planned[3]).toEqual({ lift: "Chin-up" });
+    // Marked added, so its sets hold the max (#1578).
+    expect(planned[3]).toEqual({ lift: "Chin-up", added: true });
+    expect(planned.slice(0, 3).some((l) => "added" in l)).toBe(false);
   });
 
   it("add — no-op when the lift is already planned", () => {
@@ -79,7 +81,7 @@ describe("applyLiftOverrides — the planned list", () => {
     expect(applyLiftOverrides(lifts, o).planned).toEqual([
       { lift: "Dips", replaces: "Bench Press" },
       { lift: "Deadlift" },
-      { lift: "Chin-up" },
+      { lift: "Chin-up", added: true },
     ]);
   });
 
@@ -232,7 +234,7 @@ describe("applyLiftOverrides — a lift’s add and its replace, stored apart (#
       { lift: "Front Squat", replaces: "Squat" },
       { lift: "Bench Press" },
       { lift: "Deadlift" },
-      { lift: "Squat" },
+      { lift: "Squat", added: true },
     ]);
     // A lift the plan shows owns the sets under its own name (telling the two
     // Squats' sets apart needs occurrence identity in overrides, #1109).
@@ -248,7 +250,11 @@ describe("applyLiftOverrides — a lift’s add and its replace, stored apart (#
     ];
     const { planned, renamed, removed } = applyLiftOverrides(lifts, o);
     // It names the added lift as its slot, which has no prescription to inherit.
-    expect(planned.slice(3)).toEqual([{ lift: "Pull-up", replaces: "Chin-up" }, { lift: "Face Pulls" }]);
+    // The swap keeps the slot, so the replacement is added too (#1578).
+    expect(planned.slice(3)).toEqual([
+      { lift: "Pull-up", replaces: "Chin-up", added: true },
+      { lift: "Face Pulls", added: true },
+    ]);
     expect(Object.fromEntries(renamed)).toEqual({ "Chin-up": "Pull-up" });
     expect(removed.size).toBe(0);
   });
@@ -260,7 +266,7 @@ describe("applyLiftOverrides — a lift’s add and its replace, stored apart (#
       { lift: "Chin-up", action: "replace", replacedBy: "Pull-up" },
       { lift: "Pull-up", action: "replace", replacedBy: "Chin-up" },
     ];
-    expect(applyLiftOverrides(lifts, undone).planned[3]).toEqual({ lift: "Chin-up" });
+    expect(applyLiftOverrides(lifts, undone).planned[3]).toEqual({ lift: "Chin-up", added: true });
 
     // Then Chin-up → Pull-up again: Chin-up's replace is re-saved after the undo.
     // A set logged as Pull-up before the undo is the slot's, so it comes back too.
@@ -270,7 +276,7 @@ describe("applyLiftOverrides — a lift’s add and its replace, stored apart (#
       { lift: "Chin-up", action: "replace", replacedBy: "Pull-up" },
     ];
     const { planned, renamed } = applyLiftOverrides(lifts, redone);
-    expect(planned[3]).toEqual({ lift: "Pull-up", replaces: "Chin-up" });
+    expect(planned[3]).toEqual({ lift: "Pull-up", replaces: "Chin-up", added: true });
     expect(Object.fromEntries(renamed)).toEqual({ "Chin-up": "Pull-up" });
   });
 });

@@ -20,6 +20,19 @@ describe("parseLiftRecords", () => {
     expect(badRound!.complexRound).toBeNaN();
   });
 
+  // #1578: a set that never moves a training max, from any lift-record file.
+  it("reads an optional Holds Max? column as true only for a true cell", () => {
+    const header = ["Program", "Macrocycle #", "Workout #", "Date", "Lift", "Set #", "Weight", "Reps", "Notes", " holds max? "];
+    const rows = parseLiftRecords([
+      header,
+      ["rpt", "1", "1", "10/7/2020", "Squat", "1", "185", "5", "", "TRUE"],
+      ["rpt", "1", "1", "10/7/2020", "Squat", "2", "185", "5", "", "true"],
+      ["rpt", "1", "1", "10/7/2020", "Squat", "3", "185", "5", "", ""],
+      ["rpt", "1", "1", "10/7/2020", "Squat", "4", "185", "5", "", "no"],
+    ]);
+    expect(rows.map((r) => r.holdsMax)).toEqual([true, true, undefined, undefined]);
+  });
+
   it("reads no complex from a file without the columns", () => {
     const [r] = parseLiftRecords([
       ["Program", "Macrocycle #", "Workout #", "Date", "Lift", "Set #", "Weight", "Reps", "Notes"],

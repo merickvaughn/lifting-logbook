@@ -6,6 +6,7 @@ import { LiftRecord, SpreadsheetCell } from "@src/core/models";
 import {
   LIFT_RECORD_COMPLEX_HEADER,
   LIFT_RECORD_EXPORT_TOKEN,
+  LIFT_RECORD_HOLDS_MAX_HEADER,
   LIFT_RECORD_MODIFICATION_SEPARATOR,
   LIFT_RECORD_ROUND_HEADER,
   unescapeCsvFormula,
@@ -30,7 +31,9 @@ export type AssignBlankField = "macrocycleNum" | "workoutNum" | "date";
  * (#1308): the ids the export joined, which the importer checks against the account.
  *
  * In any file, optional `Complex` and `Round` columns are read into `complex` and `complexRound`
- * (#1494), matched trimmed and in any case. A blank `Complex` cell leaves both absent.
+ * (#1494), matched trimmed and in any case. A blank `Complex` cell leaves both absent. An
+ * optional `Holds Max?` column reads `true`, in any case, as `holdsMax` (#1578); any other cell
+ * leaves it absent.
  *
  * In any exported file, `Program`, `Lift` and `Notes` lose the apostrophe the export put in front
  * of a formula character (decision 22, `unescapeCsvFormula`).
@@ -77,6 +80,7 @@ export function parseLiftRecords(
   const anyHeader = (name: string) => headers.find((h) => h.trim().toLowerCase() === name.toLowerCase());
   const complexHeader = anyHeader(LIFT_RECORD_COMPLEX_HEADER);
   const roundHeader = anyHeader(LIFT_RECORD_ROUND_HEADER);
+  const holdsMaxHeader = anyHeader(LIFT_RECORD_HOLDS_MAX_HEADER);
   return rawObjects.map((obj) => {
     const result: Record<string, unknown> = {};
     const blankFields: AssignBlankField[] = [];
@@ -137,6 +141,7 @@ export function parseLiftRecords(
       const round = cell(roundHeader);
       if (round !== "") result.complexRound = Number(round);
     }
+    if (cell(holdsMaxHeader).toLowerCase() === "true") result.holdsMax = true;
     return result as unknown as ParsedLiftRecord;
   });
 }
