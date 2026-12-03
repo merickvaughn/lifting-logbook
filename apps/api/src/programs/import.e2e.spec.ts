@@ -237,6 +237,17 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(corrected).not.toBe(LIFT_CSV);
       const changed = (await importCsv('import-lr-changed', corrected, '?mode=preview')).json();
       expect(changed.preview).toMatchObject({ creates: 0, skips: 1, changed: 1 });
+      // The web Preview reads the dry run, which follows excludes: leaving out the changed row
+      // leaves nothing that differs.
+      const withNewRow = `${corrected}\n5-3-1,1,1,2026-01-02,Bench P.,1,180,5,`;
+      const dryRun = (await importCsv('import-lr-changed', withNewRow, '?mode=dry-run&destination=lift-records')).json();
+      expect(dryRun).toMatchObject({ created: 1, skipped: 1, changed: 1 });
+      const excluded = (
+        await importCsv('import-lr-changed', withNewRow, '?mode=dry-run&destination=lift-records', {
+          excludeKeys: JSON.stringify(['__row_1']),
+        })
+      ).json();
+      expect(excluded).toMatchObject({ created: 1, skipped: 0, changed: 0 });
       const commit = (await importCsv('import-lr-changed', corrected, '?mode=commit&destination=lift-records')).json();
       expect(commit).toMatchObject({ created: 0, skipped: 1, changed: 1 });
       const same = (await importCsv('import-lr-changed', LIFT_CSV, '?mode=preview')).json();
@@ -2025,12 +2036,13 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(dryRun.statusCode).toBe(200);
       const commit = await importCsv(program, file, `?mode=commit&${query}`, fields);
       expect(commit.statusCode).toBe(200);
-      const { destination, created, updated, skipped, split } = commit.json();
+      const { destination, created, updated, skipped, changed, split } = commit.json();
       expect(dryRun.json()).toEqual({
         destination,
         created,
         updated,
         skipped,
+        ...(changed !== undefined ? { changed } : {}),
         ...(split ? { split } : {}),
       });
       return commit.json();

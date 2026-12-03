@@ -1204,6 +1204,8 @@ export interface ImportDryRunResponse extends ImportWriteResult {
   destination: ImportKind;
   /** Counts for rows split to a second destination, as on {@link ImportCommitResponse}. */
   split?: { destination: ImportKind; created: number; updated: number; skipped: number };
+  /** As on {@link ImportCommitResponse}; with an Assign breakdown it's `assigned.changed` instead. */
+  changed?: number;
   /** Present when the dry run took an Assign breakdown (#1254). */
   assigned?: ImportAssignedCounts;
 }

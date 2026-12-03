@@ -711,6 +711,9 @@ export function ImportWizard({
   }, [previewBody, excludedKeys, rowLiftText, resolveLiftValue]);
   const needsLiftCount = reviewCounts.needsLiftKeys.size;
   const unresolvedCount = needsLiftCount + reviewCounts.incomplete;
+  // Skipped rows that differ from their stored set, from the dry run like Preview's other counts,
+  // so it follows Review's excludes and edits (#1223).
+  const changedCount = plannedCommit?.counts.changed ?? plannedCommit?.counts.assigned?.changed ?? 0;
   // How many rows a training-max commit would send. Review lists only creates and updates, so an
   // empty list can still send unchanged rows, for the server to report as skipped (#1128).
   const trainingMaxRowsToSend =
@@ -2918,12 +2921,12 @@ export function ImportWizard({
                 </p>
               )}
 
-              {(previewBody?.changed ?? 0) > 0 && (
+              {changedCount > 0 && (
                 <p className={styles.stepHint} data-testid="import-changed-note">
-                  {previewBody?.changed} skipped {previewBody?.changed === 1 ? 'row differs' : 'rows differ'} from the set
-                  already stored, in weight or reps. The stored {previewBody?.changed === 1 ? 'set stays' : 'sets stay'} as{' '}
-                  {previewBody?.changed === 1 ? 'it is' : 'they are'}, so this upload won&apos;t apply{' '}
-                  {previewBody?.changed === 1 ? 'that change' : 'those changes'}.
+                  {changedCount} skipped {changedCount === 1 ? 'row differs' : 'rows differ'} from the set
+                  already stored, in weight or reps. The stored {changedCount === 1 ? 'set stays' : 'sets stay'} as{' '}
+                  {changedCount === 1 ? 'it is' : 'they are'}, so this upload won&apos;t apply{' '}
+                  {changedCount === 1 ? 'that change' : 'those changes'}.
                 </p>
               )}
 
