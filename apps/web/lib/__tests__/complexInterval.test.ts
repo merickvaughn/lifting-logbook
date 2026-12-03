@@ -65,6 +65,7 @@ describe('a complex with interval timing (#1556)', () => {
     const [plan] = toTimerLiftPlans(buildLiftDetails(workout, [row], maxes, [], [ROW_CLEAN_PRESS]), 'lbs', [], null);
     expect(plan?.lift).toBe('Row, Clean, Press, Front Squat');
     expect(plan?.durations).toEqual({ prep: 0, workSet: 60, restWork: 30 });
+    expect(plan?.intervals).toBe(true);
   });
 
   it('counts 10 rounds of 60 s work with 30 s rest between them', () => {
@@ -80,6 +81,10 @@ describe('a complex with interval timing (#1556)', () => {
     expect(queue.filter((p) => p.kind === 'set').map((p) => p.set.setLabel)).toEqual(
       Array.from({ length: 10 }, (_, k) => `Round ${k + 1}`),
     );
+    // Each rest between rounds moves on by itself, even with rest set to count up.
+    const rests = queue.filter((p) => p.kind === 'rest');
+    expect(rests).toHaveLength(9);
+    expect(rests.every((p) => p.autoAdvance === true)).toBe(true);
   });
 
   it('times its warm-ups on the preset, with no "Get set", then its rounds', () => {
@@ -125,6 +130,7 @@ describe('a complex with interval timing (#1556)', () => {
     const [plan] = toTimerLiftPlans(detail ? [detail] : [], 'lbs', [], null);
     expect(plan).toBeDefined();
     expect(plan).not.toHaveProperty('durations');
+    expect(plan).not.toHaveProperty('intervals');
   });
 
   it('reads a complex from an API before #1556, which sends no interval, as untimed', () => {

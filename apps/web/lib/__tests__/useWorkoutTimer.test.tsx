@@ -258,6 +258,30 @@ describe('advancing', () => {
     expect(result.current.overrun).toBe(true);
   });
 
+  it('moves on from a rest between interval rounds even when countUp is on (#1556)', () => {
+    const lifts: TimerLiftPlan[] = [
+      {
+        lift: 'Bear',
+        intervals: true,
+        durations: { prep: 0, workSet: 60, restWork: 30 },
+        sets: [
+          { type: 'work', setLabel: 'Round 1', spec: '1 × 65 lbs' },
+          { type: 'work', setLabel: 'Round 2', spec: '1 × 65 lbs' },
+        ],
+      },
+    ];
+    expect(loadTimerSettings().behavior.countUp).toBe(true);
+
+    const { result } = renderHook(() => useWorkoutTimer(lifts, WORKOUT));
+    act(() => result.current.startAt(1));
+    expect(result.current.phase?.kind).toBe('rest');
+
+    act(() => advance(31_000));
+
+    expect(result.current.phase?.kind).toBe('set');
+    expect(result.current.phase?.set.setLabel).toBe('Round 2');
+  });
+
   it('auto-advances past rest when countUp is off', () => {
     const settings = loadTimerSettings();
     settings.behavior.countUp = false;

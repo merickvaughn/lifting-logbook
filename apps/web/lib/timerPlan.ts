@@ -101,8 +101,10 @@ export function toTimerLiftPlans(
       // A timed complex's rounds run on its own work and rest, back to back with no "Get set",
       // ahead of the lifter's preset and overrides, as a focus block's do. The durations are the
       // whole slot's, so its warm-ups also go without "Get set", on the preset's set and rest.
+      // Its rests between rounds move on by themselves, even when rest counts up.
       ...(interval !== undefined && {
         durations: { prep: 0, workSet: interval.workSeconds, restWork: interval.restSeconds },
+        intervals: true,
       }),
     };
   });

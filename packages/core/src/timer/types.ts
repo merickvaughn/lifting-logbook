@@ -99,6 +99,12 @@ export interface TimerLiftPlan {
    * `resolveDuration` as before.
    */
   durations?: Partial<TimerPresetDurations> | undefined;
+  /**
+   * Whether the lift is done as intervals (#1556), as a timed barbell complex is: the rest
+   * after each working set is fixed, so it hands over to the next set when it runs out rather
+   * than counting up past zero (`behavior.countUp`).
+   */
+  intervals?: boolean | undefined;
   sets: TimerSetPlan[];
 }
 
@@ -176,6 +182,11 @@ export interface TimerPhase {
   setOrdinal: number;
   /** The next *set* phase after this one, for "Up next: …" copy. `null` at the end. */
   next: { lift: string; setLabel: string; spec: string } | null;
+  /**
+   * Set on an interval rest (see {@link TimerLiftPlan.intervals}): the timer moves on when it
+   * runs out, whatever `behavior.countUp` says.
+   */
+  autoAdvance?: true;
 }
 
 /**
