@@ -368,6 +368,25 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('lift aliases (#1574)', () => {
+    it('lists the aliases', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+      await expect(makeClient().fetchLiftAliases()).resolves.toEqual([]);
+      expect(lastCall()[0]).toBe('http://api.test/lifts/aliases');
+    });
+
+    it('DELETEs an alias by its encoded id, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteLiftAlias('a 1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/lifts/aliases/a%201');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteLiftAlias('a1')).rejects.toThrow();
+    });
+  });
+
   describe('barbell complexes (#1495)', () => {
     const components = [
       { lift: 'Deadlift', reps: 5 },

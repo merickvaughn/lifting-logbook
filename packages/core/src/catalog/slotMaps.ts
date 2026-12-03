@@ -145,20 +145,33 @@ const CATALOG_IMPORT_NAMES: Readonly<Record<string, string>> = Object.fromEntrie
  * The slot map import validates against: buildEffectiveSlotMap's output plus every
  * built-in catalog lift (issue #1116).
  *
- * Precedence, highest first: DEFAULT_SLOT_MAP, then custom lifts, then the catalog.
- * A custom lift beats the catalog for the same reason it does in lookupLift: a
- * catalog name outside DEFAULT_SLOT_MAP is not reserved, so a user may already have a
- * custom lift with that name, and their rows must keep resolving to it.
+ * Precedence, highest first: DEFAULT_SLOT_MAP, then custom lifts, then the lifter's
+ * aliases (#1574), then the catalog. A custom lift beats the catalog for the same reason
+ * it does in lookupLift: a catalog name outside DEFAULT_SLOT_MAP is not reserved, so a
+ * user may already have a custom lift with that name, and their rows must keep resolving
+ * to it. An alias sits between them for the same reason: saving one refuses a name that
+ * already resolves, but a later catalog entry may take its name.
+ *
+ * An alias resolves to what its lift's id resolves to here, so a row named by an alias is
+ * stored as a row named by its lift would be. An alias whose lift is gone (a deleted custom
+ * lift) resolves nothing.
  *
  * A value here is what import stores, which is not always a catalog id, so unlike
  * DEFAULT_SLOT_MAP this map must not be passed to resolveLift.
  */
-export function buildImportSlotMap(customLifts: readonly CustomLift[]): Record<string, string> {
-  return Object.assign(
-    Object.create(null),
-    CATALOG_IMPORT_NAMES,
-    buildEffectiveSlotMap(customLifts),
-  ) as Record<string, string>;
+export function buildImportSlotMap(
+  customLifts: readonly CustomLift[],
+  aliases: readonly { name: string; liftId: string }[] = [],
+): Record<string, string> {
+  const effective = buildEffectiveSlotMap(customLifts);
+  const base: Record<string, string> = Object.assign(Object.create(null), CATALOG_IMPORT_NAMES, effective);
+  const aliased: Record<string, string> = Object.create(null);
+  for (const { name, liftId } of aliases) {
+    // `base` has no prototype, so a name like `toString` reads as undefined, not a function.
+    const lift = base[liftId];
+    if (lift !== undefined) aliased[name] = lift;
+  }
+  return Object.assign(Object.create(null), CATALOG_IMPORT_NAMES, aliased, effective) as Record<string, string>;
 }
 
 /**

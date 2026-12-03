@@ -12,13 +12,13 @@ export const MAX_IMPORT_ROWS = 5_000;
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 
 /**
- * Most form fields one Smart Import request may carry. A commit reads five (`excludeKeys`,
- * `liftOverrides`, `today`, `breakdown`, `notes`). multipart buffers every field in memory,
+ * Most form fields one Smart Import request may carry. A commit reads six (`excludeKeys`,
+ * `liftOverrides`, `today`, `breakdown`, `notes`, `rememberLifts`). multipart buffers every field in memory,
  * so the count is what bounds that memory. It is counted here rather than through multipart's
  * `limits.fields`, which destroys the file stream when it trips before the file arrives and
  * leaves a bare `ERR_STREAM_PREMATURE_CLOSE` (a 500) instead of a status code (#1146).
  */
-export const MAX_IMPORT_FIELDS = 5;
+export const MAX_IMPORT_FIELDS = 6;
 
 /** An uploaded file as `@fastify/multipart` exposes it. */
 interface UploadedFile {

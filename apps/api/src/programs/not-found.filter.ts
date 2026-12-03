@@ -9,6 +9,7 @@ import {
   BarbellComplexNotFoundError,
   CustomLiftNotFoundError,
   FocusBlockNotFoundError,
+  LiftAliasNotFoundError,
   HistoryEntryNotFoundError,
   LiftModificationNotFoundError,
   ProgramNotFoundError,
@@ -24,7 +25,8 @@ type DomainNotFound =
   | CustomLiftNotFoundError
   | FocusBlockNotFoundError
   | LiftModificationNotFoundError
-  | BarbellComplexNotFoundError;
+  | BarbellComplexNotFoundError
+  | LiftAliasNotFoundError;
 
 /**
  * Translates framework-agnostic domain "not found" errors raised by port
@@ -38,6 +40,7 @@ type DomainNotFound =
   StrengthGoalNotFoundError,
   CustomLiftNotFoundError,
   FocusBlockNotFoundError,
+  LiftAliasNotFoundError,
   LiftModificationNotFoundError,
   BarbellComplexNotFoundError,
 )

@@ -40,6 +40,7 @@ import type {
   ImportBatchSummary,
   ImportUndoResponse,
   TrainingMaxImportBatchSummary,
+  LiftAliasResponse,
   LiftMetadataResponse,
   LiftModificationResponse,
   LiftModificationsByLiftResponse,
@@ -1186,6 +1187,16 @@ export function createApiClient(config: ApiClientConfig) {
         body: JSON.stringify(body),
         cache: 'no-store',
       });
+    },
+
+    // -- Lift aliases (#1574) ------------------------------------------------
+    // The import commit saves them (`rememberLifts`); Settings lists and removes them.
+    fetchLiftAliases(): Promise<LiftAliasResponse[]> {
+      return request('/lifts/aliases', { cache: 'no-store' });
+    },
+    // Idempotent: an alias already gone is the end state asked for.
+    deleteLiftAlias(id: string): Promise<void> {
+      return requestVoidIdempotent(`/lifts/aliases/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
     },
 
     // -- Barbell complexes (#1495) -------------------------------------------

@@ -152,6 +152,7 @@ import {
 } from './import-overwrite';
 import { describeFailure } from '../observability/describe-failure';
 import { liftNamesFor, liftNamesOf, effectiveSlotMapFor, progressionSettingsFor } from './effective-slot-map.util';
+import { liftAliasesToSave, parseRememberLifts } from '../lifts/lift-alias.util';
 import { GoogleSheetImportDto } from './google-sheet-import.dto';
 import {
   GoogleSheetFetchError,
@@ -252,13 +253,18 @@ export class ImportController {
       const exported = assignEnabled && override === 'lift-records' && isLiftRecordExport(table[0] ?? []);
       const splitDest = splitDestParam === '1' && !exported;
       const repos = await this.factory.forUser(user);
+      // Checked before anything is written, and saved once the commit succeeds (#1574).
+      const remember =
+        mode === 'commit'
+          ? liftAliasesToSave(parseRememberLifts(fields.get('rememberLifts')), await repos.customLift.list())
+          : [];
       const breakdown = parseBreakdown(fields.get('breakdown'));
       if (breakdown) {
         if (!assignEnabled) throw new BadRequestException('A breakdown needs the Assign step, which is off');
         if (override !== 'lift-records') {
           throw new BadRequestException('A breakdown groups lift records: send destination=lift-records');
         }
-        return this.importBreakdown(mode, program, table, repos, user.id, {
+        const result = await this.importBreakdown(mode, program, table, repos, user.id, {
           breakdown,
           excludeKeys,
           liftOverrides,
@@ -266,6 +272,8 @@ export class ImportController {
           exported,
           importDate: assignImportDate(fields.get('today')),
         });
+        await this.rememberLifts(repos, remember);
+        return result;
       }
       // With the flag on, read blank numbers as the preview does, so the strict validator
       // rejects them rather than storing `Number('')`'s 0 that Review never showed (#1253).
@@ -274,9 +282,10 @@ export class ImportController {
         // The lifter's day bounds a lift record's date, not the server's (#1427).
         ...(override === 'lift-records' ? { importDate: assignImportDate(fields.get('today')) } : {}),
       });
-      return mode === 'commit'
-        ? this.commit(program, override, rows, repos, user.id)
-        : this.dryRun(program, override, rows, repos);
+      if (mode !== 'commit') return this.dryRun(program, override, rows, repos);
+      const result = await this.commit(program, override, rows, repos, user.id);
+      await this.rememberLifts(repos, remember);
+      return result;
     }
 
     // Preview path
@@ -1497,6 +1506,16 @@ export class ImportController {
   }
 
   /** Writes the rows {@link resolveCommitRows} produced. */
+  /** Saves the aliases a commit's Remember ticks asked for (#1574). Logs a count, never a name. */
+  private async rememberLifts(
+    repos: RepositoryBundle,
+    aliases: readonly { name: string; liftId: string }[],
+  ): Promise<void> {
+    if (aliases.length === 0) return;
+    await repos.liftAlias.save(aliases);
+    this.logger.log({ aliases: aliases.length }, 'Import remembered lift aliases (#1574)');
+  }
+
   private async commit(
     program: string,
     destination: ImportKind,
