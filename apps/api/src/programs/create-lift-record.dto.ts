@@ -84,6 +84,25 @@ export class LiftRecordSetDto {
   @ArrayUnique()
   @IsString({ each: true })
   modifications?: string[];
+
+  // The complex the set was done in, by name, as logged and imported sets name it (#1494, #1496),
+  // in a workout or in a non-cycle workout's first set (#1571).
+  // Not checked against the lifter's complexes: like an imported set's, the tag stands for the set
+  // even after the complex is renamed or deleted.
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(COMPLEX_LIMITS.MAX_NAME_LENGTH)
+  complex?: string;
+
+  // A round is at most the set number, since each round takes a set of its own. Refused without
+  // `complex` by LiftRecordsController.createLiftRecord and NonCycleWorkoutsController.create.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_SET_NUM)
+  complexRound?: number;
 }
 
 // Implements the shared request contract in @lifting-logbook/types for every field
@@ -110,24 +129,6 @@ export class CreateLiftRecordDto
   @IsOptional()
   @IsString()
   program?: string;
-
-  // The complex the set was done in, by name, as logged and imported sets name it (#1494, #1496).
-  // Not checked against the lifter's complexes: like an imported set's, the tag stands for the set
-  // even after the complex is renamed or deleted.
-  @IsOptional()
-  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(COMPLEX_LIMITS.MAX_NAME_LENGTH)
-  complex?: string;
-
-  // A round is at most the set number, since each round takes a set of its own. Refused without
-  // `complex` by LiftRecordsController.createLiftRecord.
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(MAX_SET_NUM)
-  complexRound?: number;
 
   // Upper bounds are generous (well beyond any realistic program length) — they exist
   // to turn an obvious client bug (a stray digit, an off-by-orders-of-magnitude loop

@@ -314,6 +314,10 @@ export interface CreateNonCycleWorkoutRequest {
   reps: number;
   notes?: string;
   modifications?: string[];
+  /** The complex the first set was done in (#1571), as {@link CreateLiftRecordRequest.complex}. */
+  complex?: string;
+  /** Which round of {@link complex}, from 1. Only with `complex`. */
+  complexRound?: number;
 }
 
 /** One non-cycle workout and its sets. */

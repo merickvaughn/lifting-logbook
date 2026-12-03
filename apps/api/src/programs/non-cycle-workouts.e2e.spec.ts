@@ -161,6 +161,50 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       expect((read.json() as NonCycleWorkoutResponse).records.map((r) => r.setNum)).toEqual([1, 2]);
     });
 
+    it('starts with a complex’s set and takes the complex’s later sets, tagged with the complex and round (#1571)', async () => {
+      const { inject } = newUser();
+      const started = await inject('POST', '/non-cycle-workouts', {
+        date: TODAY,
+        lift: 'Barbell Row',
+        occurrence: 20,
+        setNum: 1,
+        weight: 67.5,
+        reps: 8,
+        complex: 'Row, Clean, Press, Front Squat',
+        complexRound: 1,
+      });
+      expect(started.statusCode).toBe(201);
+      const workout = started.json() as NonCycleWorkoutResponse;
+      expect(workout.records).toEqual([
+        expect.objectContaining({ lift: 'Barbell Row', occurrence: 20, complex: 'Row, Clean, Press, Front Squat', complexRound: 1 }),
+      ]);
+      const next = await inject('POST', `/programs/${NON_CYCLE_PROGRAM}/lift-records`, {
+        macrocycleNum: 1,
+        workoutNum: workout.workoutNum,
+        date: TODAY,
+        lift: 'Power Clean',
+        occurrence: 20,
+        setNum: 2,
+        weight: 67.5,
+        reps: 8,
+        complex: 'Row, Clean, Press, Front Squat',
+        complexRound: 1,
+      }, workout.macrocycleId);
+      expect(next.statusCode).toBe(201);
+      const read = (await inject('GET', `/non-cycle-workouts/${workout.workoutNum}`)).json() as NonCycleWorkoutResponse;
+      expect(read.records.map((r) => [r.lift, r.complex, r.complexRound])).toEqual([
+        ['Barbell Row', 'Row, Clean, Press, Front Squat', 1],
+        ['Power Clean', 'Row, Clean, Press, Front Squat', 1],
+      ]);
+    });
+
+    it('refuses a round without its complex when starting one', async () => {
+      const { inject } = newUser();
+      const res = await inject('POST', '/non-cycle-workouts', { date: TODAY, lift: 'Squat', setNum: 1, weight: 135, reps: 5, complexRound: 1 });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ message: 'complexRound needs complex' });
+    });
+
     it('keeps a program’s workout numbers at 1000', async () => {
       const { inject } = newUser();
       expect((await inject('POST', `/programs/${PROGRAM_A}/macrocycles/initialize`, { macrocycleDate: TODAY })).statusCode).toBe(201);

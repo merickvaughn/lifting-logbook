@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { complexSetKey, formatWeight } from '@lifting-logbook/core';
-import type { WeightUnit } from '@lifting-logbook/types';
+import type { CreateLiftRecordRequest, LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
 import { ComplexSummary } from '@/components/complex/ComplexPlanView';
+import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { createLiftRecord, deleteLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -35,6 +36,11 @@ function byRound(logged: readonly LoggedComplexSet[]): [number, LoggedComplexSet
  * **Save rounds** writes one set per lift per round, tagged with the complex's name and the round,
  * where `complexSetKey` places it, clear of the lifts' own sets. Removing a logged round deletes
  * its sets. Weights are entered in lbs, as every logged set's are.
+ *
+ * A non-cycle workout (#1571) passes `saveSet`, which starts the workout with the first set, and
+ * renders the card inside a `WorkoutTimerProvider`, where **Time the rounds** starts the timer on
+ * the page rather than linking to the details page. `timerLiftIndex` is the complex's place in
+ * that timer's plan.
  */
 export default function ComplexCard({
   slot,
@@ -44,15 +50,21 @@ export default function ComplexCard({
   workoutNum,
   date,
   unit,
+  saveSet,
+  timerLiftIndex,
 }: {
   slot: ComplexSlot;
   program: string;
   macrocycleNum: number;
-  macrocycleId?: string;
+  macrocycleId?: string | undefined;
   workoutNum: number;
   date: string;
   unit: WeightUnit;
+  /** Writes one set; by default `createLiftRecord` into this workout. */
+  saveSet?: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
+  timerLiftIndex?: number;
 }) {
+  const timer = useTimerRowState();
   const { complex, tm, workWeights, ordinal } = slot;
   const { name, components } = complex;
   const [logged, setLogged] = useState(slot.logged);
@@ -126,23 +138,20 @@ export default function ComplexCard({
         if (!key || p.saved[j] !== undefined) continue;
         const reps = Number(p.reps[j]);
         try {
-          const record = await createLiftRecord(
+          const request: CreateLiftRecordRequest = {
             program,
-            {
-              program,
-              macrocycleNum,
-              workoutNum,
-              date,
-              lift: component.lift,
-              occurrence: key.occurrence,
-              setNum: key.setNum,
-              weight: load,
-              reps,
-              complex: name,
-              complexRound: p.round,
-            },
-            macrocycleId,
-          );
+            macrocycleNum,
+            workoutNum,
+            date,
+            lift: component.lift,
+            occurrence: key.occurrence,
+            setNum: key.setNum,
+            weight: load,
+            reps,
+            complex: name,
+            complexRound: p.round,
+          };
+          const record = await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId));
           const set = { id: record.id, setNum: key.setNum, weight: load, reps, lift: component.lift, complexRound: p.round };
           setLogged((list) => [...list.filter((s) => s.id !== set.id), set]);
           markSaved(p.round, j, record.id);
@@ -194,6 +203,14 @@ export default function ComplexCard({
 
   const nameOf = (lift: string) => components.find((c) => c.lift === lift)?.name ?? lift;
 
+  /** Starts the page's timer at this complex's first round, or at the start of its plan. */
+  function startTimer() {
+    if (!timer) return;
+    const first = timerLiftIndex === undefined ? null : timer.setIndexOf(timerLiftIndex, 'Round 1');
+    if (first === null) timer.startSession();
+    else timer.startAtSet(first);
+  }
+
   return (
     <section className={styles.complexCard} aria-labelledby={`complex-${ordinal}-heading`}>
       <h3 id={`complex-${ordinal}-heading`} className={styles.complexName} ref={headingRef} tabIndex={-1}>
@@ -210,9 +227,12 @@ export default function ComplexCard({
       : (workWeights[0] !== undefined || slot.timerAvailable) && (
           <p className={styles.complexNote}>
             {workWeights[0] !== undefined && <>Rounds at {formatWeight(workWeights[0], 'lbs', unit)}. </>}
-            {slot.timerAvailable && (
-              <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>
-            )}
+            {slot.timerAvailable &&
+              (timer ?
+                <button type="button" className={styles.editBtn} onClick={startTimer}>
+                  ▶ Time the rounds
+                </button>
+              : <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>)}
           </p>
         )
       }

@@ -18,6 +18,11 @@ interface Props {
   timer: UseWorkoutTimerResult;
   macrocycleNum: number;
   workoutNum: number;
+  /**
+   * Where **Full timer & settings** goes: the workout's timer page by default. `null` leaves the
+   * link out, for a page with no timer page of its own, such as a non-cycle workout (#1571).
+   */
+  timerHref?: string | null;
 }
 
 /**
@@ -26,7 +31,12 @@ interface Props {
  * Renders nothing until a session is running, so the workout-detail page is
  * unchanged for anyone not using the timer.
  */
-export default function WorkoutTimerDock({ timer, macrocycleNum, workoutNum }: Props) {
+export default function WorkoutTimerDock({
+  timer,
+  macrocycleNum,
+  workoutNum,
+  timerHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`,
+}: Props) {
   const { phase, running, paused, remaining, progress, overrun, setOrdinal } = timer;
   const [expanded, setExpanded] = useState(false);
 
@@ -194,12 +204,11 @@ export default function WorkoutTimerDock({ timer, macrocycleNum, workoutNum }: P
               </button>
             </div>
 
-            <Link
-              href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`}
-              className={styles.sheetLink}
-            >
-              Full timer &amp; settings
-            </Link>
+            {timerHref !== null && (
+              <Link href={timerHref} className={styles.sheetLink}>
+                Full timer &amp; settings
+              </Link>
+            )}
           </div>
         </div>
       )}

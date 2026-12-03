@@ -78,6 +78,8 @@ interface Props {
   /** The macrocycle's stable id, which keys the persisted run (#1198). */
   macrocycleId?: string | undefined;
   workoutNum: number;
+  /** The dock's link to a full timer page; `null` for none (see `WorkoutTimerDock`). */
+  timerHref?: string | null;
   children: React.ReactNode;
 }
 
@@ -94,6 +96,7 @@ export default function WorkoutTimerProvider({
   macrocycleNum,
   macrocycleId,
   workoutNum,
+  timerHref,
   children,
 }: Props) {
   const workout = useMemo(
@@ -145,7 +148,12 @@ export default function WorkoutTimerProvider({
   return (
     <TimerRowStateContext.Provider value={rowState}>
       {children}
-      <WorkoutTimerDock timer={timer} macrocycleNum={macrocycleNum} workoutNum={workoutNum} />
+      <WorkoutTimerDock
+        timer={timer}
+        macrocycleNum={macrocycleNum}
+        workoutNum={workoutNum}
+        {...(timerHref !== undefined && { timerHref })}
+      />
     </TimerRowStateContext.Provider>
   );
 }

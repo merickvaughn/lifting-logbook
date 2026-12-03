@@ -158,6 +158,27 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
       expect(relisted.find((c) => c.id === created.id)?.trainingMax).toBeNull();
     });
 
+    it('keeps its own max when its rounds are logged heavier: only the lifter changes it', async () => {
+      const user = as('complex-own-max-logged');
+      const res = await user('POST', '/lifts/complexes', { name: 'Row complex', components: BEAR_COMPONENTS, trainingMax: 67.5 });
+      const { id } = res.json() as BarbellComplexResponse;
+      const today = new Date().toISOString().slice(0, 10);
+      const started = await user('POST', '/non-cycle-workouts', {
+        date: today,
+        lift: BEAR_COMPONENTS[0]?.lift,
+        occurrence: 20,
+        setNum: 1,
+        weight: 95,
+        reps: 8,
+        complex: 'Row complex',
+        complexRound: 1,
+      });
+      expect(started.statusCode).toBe(201);
+
+      const listed = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
+      expect(listed.find((c) => c.id === id)?.trainingMax).toBe(67.5);
+    });
+
     it.each([
       ['zero', 0],
       ['a negative weight', -5],

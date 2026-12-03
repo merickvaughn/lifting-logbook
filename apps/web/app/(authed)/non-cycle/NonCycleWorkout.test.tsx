@@ -50,7 +50,9 @@ const WORKOUT: NonCycleWorkoutResponse = {
 };
 
 function renderWorkout(workout: NonCycleWorkoutResponse | null, unit: 'lbs' | 'kg' = 'lbs') {
-  return render(<NonCycleWorkout program="5-3-1" catalog={['Squat', 'Bench Press']} unit={unit} workout={workout} />);
+  return render(
+    <NonCycleWorkout program="5-3-1" catalog={['Squat', 'Bench Press']} complexes={[]} unit={unit} workout={workout} />,
+  );
 }
 
 async function enterSet(user: ReturnType<typeof userEvent.setup>, weight: string, reps: string) {
