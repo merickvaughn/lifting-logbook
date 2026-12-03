@@ -183,6 +183,33 @@ follow the lift, gets `amrap_gated` back: nothing stored separates that from a m
 editor showed both blank. The test now runs both migrations as a role without superuser or
 `BYPASSRLS` that is a member of the tables' owner.
 
+## Amendment: a held set (#1578, 2026-12-03)
+
+A lifter can now change a program workout for the day: add sets past the plan, add a lift, or log
+a weight other than the plan's (#1576). None of that should move a training max unless the lifter
+says so, and once they say no, it never should. A set past the plan or a set of a lift added for
+the day is held when it's logged. At Finish workout the lifter is asked about each lift whose
+weight differs from the plan (#1580): yes writes the new max and holds the lift's sets, so the
+macrocycle-end pass doesn't count them a second time; no holds them only.
+
+`lift_record.holdsMax` (boolean, not null, default false) stores this per set. The default leaves
+every existing set moving the max as it did, and adding a column with a constant default doesn't
+rewrite the table [2]; the table's row-level security policies cover it as they do every column
+[1]. `updateMaxes` leaves held sets out of every max: not a deciding set, a session set, a test
+week's attempt, a wave's, or an own max's. `missingTrainingMaxes` still estimates from them,
+because a held set is still weight the lifter moved. The workout response marks a lift an `add`
+put in the day, and one swapped into its slot, as `added`, so the logger knows to hold its sets.
+The sets export and import carry the flag as a `Holds Max?` column, named as the program spec's
+column for a row that holds the max (#1527).
+
+Rejected:
+
+- A `hold` lift-override action. Overrides are per lift and per workout, but a lift's planned sets
+  and its extra sets need different answers, and a held set must stay held when the override is
+  later removed.
+- Counting everything, as before. Then an extra set that missed its reps would stop a linear lift
+  moving, and a light added lift would propose a reduction for a lift the program trains heavier.
+
 ## References
 
 1. PostgreSQL 16 documentation, [§5.8 Row Security Policies](https://www.postgresql.org/docs/16/ddl-rowsecurity.html) — policies apply per row, so new columns on `lift_metadata`, `user_settings` and `custom_program_spec` inherit them.

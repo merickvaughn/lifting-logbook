@@ -108,6 +108,24 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back'] },
     progression: LINEAR_5,
   },
+  // A good morning hinges at the hip with the bar on the back, as an RDL does with the bar in the
+  // hands, so it takes the RDL's profile and muscles. It's role-`accessory`: programs use it to
+  // build the hinge, not as a main lift (issue #1555).
+  {
+    id: 'good-morning', name: 'Good Morning', classification: 'accessory',
+    movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back', 'Core'] },
+    progression: DOUBLE_8_12,
+  },
+  // A power clean starts as a deadlift and finishes with a shrug and a catch at the shoulders, so it
+  // is a hinge with the deadlift's prime movers and the traps added. Starting Strength programs it
+  // as a main lift on sets of 5 or fewer, so it is role-`compound` on the compound default (#1555).
+  {
+    id: 'power-clean', name: 'Power Clean', classification: 'compound',
+    movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Glutes', 'Hamstrings', 'Quads'], secondary: ['Traps', 'Upper Back', 'Lower Back', 'Calves'] },
+    progression: LINEAR_5,
+  },
   {
     id: 'hip-thrust', name: 'Hip Thrust', classification: 'accessory',
     movementProfile: { patterns: ['hinge'], jointActions: ['extension'], complexity: 'simple' },

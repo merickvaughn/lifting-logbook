@@ -52,6 +52,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   const where = { userId: { in: USERS } };
   await prisma.liftRecord.deleteMany({ where });
   await prisma.barbellComplex.deleteMany({ where });
+  await prisma.customLift.deleteMany({ where });
   // Specs cascade from their program.
   await prisma.customProgram.deleteMany({ where });
   await prisma.macrocycle.deleteMany({ where });
@@ -299,5 +300,36 @@ describeOrSkip('Barbell complexes HTTP (e2e, PrismaRepositoryFactory, #1495)', (
     expect(lifts.map((l) => [l.lift, l.sets.map((s) => [s.lift, s.complexRound])])).toEqual([
       [complexLift(bear.id), [['Deadlift', 1]]],
     ]);
+  });
+
+  // #1555: a custom lift named like a catalog lift before the guard refused it, as the owner's Power
+  // Clean was. It stays editable, a new one is refused, and renaming it moves a complex onto the
+  // catalog lift: while it holds the name, `Power Clean` resolves to it and stores its id.
+  it('keeps a catalog-named custom lift editable, refuses a new one, and moves a complex onto the catalog lift', async () => {
+    const legacy = await prisma.customLift.create({
+      data: { userId: USER_OWNER, name: 'Power Clean', classification: 'compound', patterns: [], jointActions: [] },
+    });
+    const refused = await owner('POST', '/lifts/custom', { name: 'Power Clean', classification: 'compound' });
+    expect(refused.statusCode).toBe(409);
+    expect((refused.json() as { message: string }).message).toMatch(/reserved lift name/i);
+
+    const kept = await owner('PATCH', `/lifts/custom/${legacy.id}`, { name: 'Power Clean', classification: 'accessory' });
+    expect(kept.statusCode).toBe(200);
+
+    const clean = [{ lift: 'Power Clean', reps: 3 }, { lift: 'Front Squat', reps: 2 }];
+    const res = await owner('POST', '/lifts/complexes', { name: 'Clean complex', components: clean });
+    const complex = res.json() as BarbellComplexResponse;
+    expect(complex.components[0]).toEqual({ lift: legacy.id, reps: 3, name: 'Power Clean' });
+
+    const renamed = await owner('PATCH', `/lifts/custom/${legacy.id}`, { name: 'Power Clean (old custom)' });
+    expect(renamed.statusCode).toBe(200);
+    const moved = await owner('PATCH', `/lifts/complexes/${complex.id}`, { components: clean });
+    expect(moved.statusCode).toBe(200);
+    expect((moved.json() as BarbellComplexResponse).components).toEqual([
+      { lift: 'Power Clean', reps: 3, name: 'Power Clean' },
+      { lift: 'Front Squat', reps: 2, name: 'Front Squat' },
+    ]);
+    expect((await owner('DELETE', `/lifts/custom/${legacy.id}`)).statusCode).toBe(204);
+    expect((await owner('GET', '/lifts/custom')).json()).toEqual([]);
   });
 });

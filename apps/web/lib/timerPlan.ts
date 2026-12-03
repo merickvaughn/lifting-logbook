@@ -2,8 +2,8 @@ import { formatWeight, liftClassificationFor } from '@lifting-logbook/core';
 import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
 import type { ComplexInterval, FocusDayPlanResponse, WeightUnit } from '@lifting-logbook/types';
 import { describePrescription, workoutOrder } from './focusWorkout';
-import { slotName } from './workoutPlan';
-import type { PlannedSet } from './workoutPlan';
+import { formatPlannedWeight, slotName } from './workoutPlan';
+import type { PlannedSet, WorkoutLiftDetail } from './workoutPlan';
 
 /**
  * How long the workout pages wait for the custom-lift list before rendering
@@ -48,6 +48,8 @@ export interface TimerPlanInput {
    * times a complex with interval timing (#1556) by it.
    */
   complex?: { name: string; interval?: ComplexInterval };
+  /** Set for a bodyweight-component lift (#1326): its sets show as added weight. */
+  bodyweight?: WorkoutLiftDetail['bodyweight'];
 }
 
 /**
@@ -96,7 +98,7 @@ export function toTimerLiftPlans(
       sets: detail.plannedSets.map((set) => ({
         type: set.type,
         setLabel: set.setLabel,
-        spec: `${set.reps} × ${formatWeight(set.weight, 'lbs', unit)}`,
+        spec: `${set.reps} × ${formatPlannedWeight(set, detail, unit)}`,
       })),
       // A timed complex's rounds run on its own work and rest, back to back with no "Get set",
       // ahead of the lifter's preset and overrides, as a focus block's do. The durations are the

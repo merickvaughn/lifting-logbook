@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsInt,
   IsNotEmpty,
@@ -129,6 +130,12 @@ export class CreateLiftRecordDto
   @IsOptional()
   @IsString()
   program?: string;
+
+  // An extra set past the plan, or a set of a lift added for the day (#1578): it never moves a
+  // training max.
+  @IsOptional()
+  @IsBoolean()
+  holdsMax?: boolean;
 
   // Upper bounds are generous (well beyond any realistic program length) — they exist
   // to turn an obvious client bug (a stray digit, an off-by-orders-of-magnitude loop

@@ -50,6 +50,15 @@ describe("validateLiftImport", () => {
     expect(errors.map((e) => [e.row, e.code])).toEqual([[3, "COMPLEX_ROUND_INVALID"], [4, "COMPLEX_ROUND_INVALID"]]);
   });
 
+  it("keeps a held set, and rejects a Holds Max? cell that isn't TRUE, FALSE or blank (#1578)", () => {
+    const unreadable = { ...makeRecord({ setNum: 2 }), holdsMax: "yes" } as unknown as LiftRecord;
+    const { valid, errors } = validateLiftImport([makeRecord({ holdsMax: true }), unreadable], TEST_SLOT_MAP);
+    expect(valid.map((r) => r.holdsMax)).toEqual([true]);
+    expect(errors.map((e) => [e.row, e.code, e.message])).toEqual([
+      [2, "HOLDS_MAX_INVALID", "Holds Max? must be TRUE, FALSE, or blank"],
+    ]);
+  });
+
   // Workout #, Set # and Reps are integers in the database, so a fraction must fail the row in
   // the dry run and the preview as it would the commit, not reach the query (#1160).
   describe.each([
@@ -330,6 +339,19 @@ describe("validateLiftImport", () => {
       expect(errors).toEqual([]);
       expect(valid[0]!.lift).toBe("Wide-Grip CBL Curls");
       expect(builtInLiftFor(valid[0]!.lift)?.id).toBe("wide-grip-cable-curl");
+    });
+
+    // #1555: the 2020–2021 complexes' Power Clean and Good Morning rows are catalog lifts at
+    // Review, with nothing to remap, rather than names to create custom lifts for.
+    it.each([
+      ["Power Clean", "power-clean"],
+      ["Good Morning", "good-morning"],
+    ])("recognizes %s as the catalog lift %s", (name, id) => {
+      expect(IMPORT_LIFT_ALIASES).toContain(name);
+      const { valid, errors } = validateLiftImport([makeRecord({ lift: name as LiftRecord["lift"] })], importMap);
+      expect(errors).toEqual([]);
+      expect(valid[0]!.lift).toBe(name);
+      expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
     });
 
     it("stores a catalog lift outside the slot map under the name a program uses", () => {

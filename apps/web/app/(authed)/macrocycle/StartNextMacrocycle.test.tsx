@@ -36,6 +36,12 @@ describe('StartNextMacrocycle (#1550)', () => {
     );
   });
 
+  it('offers a non-cycle workout while no macrocycle is current (#1577)', () => {
+    renderStart();
+
+    expect(screen.getByRole('link', { name: 'Record a non-cycle workout' })).toHaveAttribute('href', '/non-cycle/new');
+  });
+
   it("starts the macrocycle from today by default and opens it", async () => {
     const user = userEvent.setup();
     mockInitialize.mockResolvedValue({ macrocycleNum: 3 } as Awaited<ReturnType<typeof initializeMacrocycle>>);

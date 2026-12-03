@@ -32,6 +32,7 @@ import {
   toUTCMidnight,
   validateLiftImport,
   withComplex,
+  withHoldsMax,
   withImportProgram,
   withModifications,
   withOccurrence,
@@ -170,6 +171,7 @@ export class LiftRecordsController {
       notes: body.notes ?? '',
       ...withModifications(body.modifications),
       ...withComplex(body.complex, body.complexRound),
+      ...withHoldsMax(body.holdsMax),
     };
     const written = await liftRecord.appendLiftRecords(program, [record]);
     if (written === 0) {
@@ -198,7 +200,8 @@ export class LiftRecordsController {
         existing.notes === record.notes &&
         sameModifications(existing, record) &&
         existing.complex === record.complex &&
-        existing.complexRound === record.complexRound
+        existing.complexRound === record.complexRound &&
+        Boolean(existing.holdsMax) === Boolean(record.holdsMax)
       ) {
         return toLiftRecordResponse(existing, modificationNames);
       }

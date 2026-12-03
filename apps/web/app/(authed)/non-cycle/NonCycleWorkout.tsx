@@ -183,6 +183,8 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
    * chosen, and the rest go into it. A save made while the start is in flight waits for it.
    */
   async function addSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
+    // A failed start is reported by the save that made it; this one then starts the workout itself.
+    // fallback-covered-by: apps/web/app/(authed)/non-cycle/NonCycleWorkout.complex.test.tsx
     while (!workoutRef.current && startingRef.current) await startingRef.current.catch(() => undefined);
     const current = workoutRef.current;
     if (!current) {

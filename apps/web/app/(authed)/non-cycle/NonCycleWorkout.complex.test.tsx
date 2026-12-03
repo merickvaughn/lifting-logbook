@@ -331,6 +331,37 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
     expect((createLiftRecord as jest.Mock).mock.calls.every(([, r]) => r.workoutNum === 7)).toBe(true);
   });
 
+  // Covers the `.catch(() => undefined)` in NonCycleWorkout's `addSet`: a save waiting on a start
+  // that fails goes on to start the workout itself, while the failed save reports its own error.
+  it('starts the workout from a waiting complex save when the first save’s start fails', async () => {
+    const user = userEvent.setup();
+    let fail: (err: Error) => void = () => undefined;
+    (createNonCycleWorkout as jest.Mock)
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }))
+      .mockImplementationOnce(async (first: Record<string, unknown>) => ({
+        workoutNum: 7,
+        date: today,
+        macrocycleId: 'mc-non-cycle',
+        records: [stored({ ...first, date: today })],
+      }));
+    renderWorkout(null);
+    await screen.findByDisplayValue(today);
+
+    await user.type(setForm().getByLabelText('Lift'), 'Squat');
+    await user.type(setForm().getByLabelText('Weight (lbs)'), '135');
+    await user.type(setForm().getByLabelText('Reps'), '5');
+    await user.click(screen.getByRole('button', { name: 'Save set' }));
+    await addComplex(user, COMPLEX.name);
+    await user.click(screen.getByRole('button', { name: `Add a round of ${COMPLEX.name}` }));
+    await user.click(screen.getByRole('button', { name: `Save ${COMPLEX.name} rounds` }));
+
+    fail(new Error('network down'));
+    await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(3));
+    expect(createNonCycleWorkout).toHaveBeenCalledTimes(2);
+    expect((createNonCycleWorkout as jest.Mock).mock.calls[1]?.[0]).toMatchObject({ complex: COMPLEX.name });
+    expect(await screen.findByText('Couldn’t save the set. Please try again.')).toBeInTheDocument();
+  });
+
   it('lists a set of a complex with no card among the single sets, saying which complex and round', () => {
     renderWorkout({
       workoutNum: 7,
