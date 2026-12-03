@@ -263,9 +263,15 @@ neither is part of the natural key or id.
   is stored as written, plans nothing, and says so in the preview, so `complexes.csv` imports
   first (#1514).
 - **Weakest-link rule.** The row's percentages are of the lowest training max among the complex's
-  lifts (`complexMax`), rounded as any planned set is. That lift is shown as limiting. A complex has
-  no max or progression of its own, and while any of its lifts has no max it plans nothing and asks
-  for the missing ones.
+  lifts (`complexMax`), rounded as any planned set is. That lift is shown as limiting. While any of
+  its lifts has no max it plans nothing and asks for the missing ones. A complex has no
+  progression of its own.
+- **Its own training max** ([#1571](https://github.com/merickvaughn/lifting-logbook/issues/1571)).
+  A complex may have one, `barbell_complex.trainingMax` in lbs, set only in Settings → Complexes.
+  When set it replaces the weakest-link max: the row's percentages apply to it, and its lifts'
+  maxes don't matter. No logged set changes it.
+- **Outside a program** (#1571). A non-cycle workout logs a complex on the same card, starting at
+  its own max, and times a timed complex's rounds on that page.
 - **Delete.** Deleting a complex leaves the rows that name it. They plan nothing and read as a
   deleted complex (`Unknown complex` where a workout is planned) until the row is changed.
 

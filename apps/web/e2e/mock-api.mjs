@@ -350,18 +350,22 @@ function nonCycleWorkout(workoutNum) {
 }
 
 function nonCycleRecord(fields) {
-  const { lift, date, workoutNum, setNum } = fields;
+  const { lift, date, workoutNum, setNum, occurrence } = fields;
   return {
-    id: `non-cycle-1-${workoutNum}-${date}-${lift}-${setNum}`,
+    id: `non-cycle-1-${workoutNum}-${date}-${lift}-${occurrence ?? 0}-${setNum}`,
     program: 'non-cycle',
     macrocycleNum: 1,
     workoutNum,
     date,
     lift,
+    ...(occurrence ? { occurrence } : {}),
     setNum,
     weight: fields.weight,
     reps: fields.reps,
     notes: fields.notes ?? '',
+    // A complex's sets carry its name and round (#1571).
+    ...(fields.complex !== undefined ? { complex: fields.complex } : {}),
+    ...(fields.complexRound !== undefined ? { complexRound: fields.complexRound } : {}),
   };
 }
 
