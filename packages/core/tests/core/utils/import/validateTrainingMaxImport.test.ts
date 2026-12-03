@@ -140,4 +140,19 @@ describe("validateTrainingMaxImport", () => {
     expect(valid[0]).toMatchObject({ lift: name, weight: 95 });
     expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
   });
+
+  // #1559: the LG_Modified sheet's maxes import as the catalog lifts they name.
+  it.each([
+    ["Spider Curls", "spider-curl", 45],
+    ["Reverse Lunge", "reverse-lunge", 115],
+    ["Incline Bench P.", "incline-bench-press", 132.5],
+  ])("imports a %s max as %s's", (name, id, weight) => {
+    const { valid, errors } = validateTrainingMaxImport(
+      [makeMax({ lift: name as TrainingMax["lift"], weight })],
+      buildImportSlotMap([]),
+    );
+    expect(errors).toHaveLength(0);
+    expect(valid[0]).toMatchObject({ weight });
+    expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
+  });
 });

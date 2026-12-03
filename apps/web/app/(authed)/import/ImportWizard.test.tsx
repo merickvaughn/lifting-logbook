@@ -1522,8 +1522,8 @@ describe('ImportWizard', () => {
   // #1512: a max the file spells its own way could only be kept under that spelling or removed.
   describe('training-maxes: mapping a lift the app does not know', () => {
     const UNKNOWN_MAX: ImportDelta = {
-      key: 'Incline Bench P.',
-      label: 'Incline Bench P.',
+      key: 'Incl. Bench P.',
+      label: 'Incl. Bench P.',
       kind: 'create',
       after: '132.5',
       date: '2026-01-05',
@@ -1537,7 +1537,7 @@ describe('ImportWizard', () => {
       { key: 'Incline Bench Press', label: 'Incline Bench Press', kind: 'create', after: '140', date: '2026-01-05' },
     ]);
     const MAPPING_FILE = () =>
-      new File(['Date Updated,Lift,Weight\n1/5/2026,Incline Bench P.,132.5'], 'tm.csv', { type: 'text/csv' });
+      new File(['Date Updated,Lift,Weight\n1/5/2026,Incl. Bench P.,132.5'], 'tm.csv', { type: 'text/csv' });
 
     it('commits the row under the catalog lift it was mapped to', async () => {
       const user = userEvent.setup();
@@ -1550,7 +1550,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      await user.click(screen.getByLabelText('Lift for Incline Bench P.'));
+      await user.click(screen.getByLabelText('Lift for Incl. Bench P.'));
       await user.paste('Incline Bench Press');
       expect(screen.queryByText('No lift matches')).not.toBeInTheDocument();
 
@@ -1575,7 +1575,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      expect(screen.getByLabelText('Lift for Incline Bench P.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toBeInTheDocument();
       expect(screen.queryByLabelText('Lift for Incline Bench Press')).not.toBeInTheDocument();
     });
 
@@ -1590,7 +1590,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.click(input);
       await user.paste('Incline Bench Prss');
       expect(screen.getByText('No lift matches')).toBeInTheDocument();
@@ -1602,7 +1602,7 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
       const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
-      expect(await readFileText(commitFile)).toContain('"Incline Bench P.",132.5');
+      expect(await readFileText(commitFile)).toContain('"Incl. Bench P.",132.5');
     });
 
     it('describes why a mapping is held on the input itself', async () => {
@@ -1612,7 +1612,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.click(input);
       await user.paste('Incline Bench Prss');
       expect(input).toHaveAccessibleDescription('No lift matches');
@@ -1630,7 +1630,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.click(input);
       await user.paste('incline-bench-press');
       expect(input).toHaveAccessibleDescription(/Incline Bench Press is also in this file/);
@@ -1654,10 +1654,10 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.click(input);
       await user.paste('Incline Bench Press');
-      await user.clear(screen.getByLabelText('Weight for Incline Bench P.'));
+      await user.clear(screen.getByLabelText('Weight for Incl. Bench P.'));
       expect(input).not.toHaveAccessibleDescription(/also in this file/);
       expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
     });
@@ -1674,7 +1674,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.click(input);
       await user.paste('Incline Bench Press');
       expect(input).toHaveAccessibleDescription(/Incline Bench Press is also in this file/);
