@@ -23,7 +23,7 @@ import {
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
-import { loadTimerRun, saveTimerRun } from '@/lib/timerSettings';
+import { provisionalWorkoutKey } from '@/lib/timerSettings';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
 import {
   complexesOnPage,
@@ -86,13 +86,14 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
   const [cards, setCards] = useState<AddedComplex[]>(() => initialCards(complexes, initial?.records ?? NO_RECORDS));
   const [complexChoice, setComplexChoice] = useState('');
   // The timer's run is kept under the workout it's for. A new workout has no number until its
-  // first set, which can be saved part way through a timed round, so a new page keys its run by a
-  // token of its own, not shared with any other new page, and the run moves to the workout's key
-  // when it starts (startWorkout), where a reload finds it.
+  // first set, which can be saved part way through a timed round, so a new page keys its run
+  // provisionally, by a token no other new page shares. When the workout starts, the key becomes
+  // the workout's and the timer keeps its run (`useWorkoutTimer`), so a reload finds it. A reload
+  // before the first set gets a new token, so a timer run on a page with no sets yet ends there.
   const [timerKey, setTimerKey] = useState(() =>
     initial ?
       { workoutNum: initial.workoutNum, macrocycleId: initial.macrocycleId }
-    : { workoutNum: 0, macrocycleId: `new-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` },
+    : provisionalWorkoutKey(NON_CYCLE_PROGRAM, 1),
   );
 
   // The browser knows the lifter's calendar day; the server doesn't.
@@ -131,7 +132,7 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
   }
 
   const records = workout?.records ?? NO_RECORDS;
-  const shownComplexes = useMemo(() => complexesOnPage(complexes, records, cards), [complexes, records, cards]);
+  const shownComplexes = useMemo(() => complexesOnPage(complexes, cards), [complexes, cards]);
   // Single sets; a complex's sets are on its card. Sets of a complex with no card, renamed or
   // deleted since, or not fetched, are listed with the single sets.
   const singleSets = records.filter(
@@ -201,7 +202,7 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
 
   /**
    * Starts the workout with its first set. The address follows its new number without leaving the
-   * page, and a running timer moves to the workout's key, so it carries on and a reload finds it.
+   * page, and the timer's key becomes the workout's.
    */
   async function startWorkout(first: CreateNonCycleWorkoutRequest): Promise<NonCycleWorkoutResponse> {
     const start = createNonCycleWorkout(first);
@@ -214,10 +215,7 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
     }
     workoutRef.current = started;
     emptiedRef.current = false;
-    const key = { workoutNum: started.workoutNum, macrocycleId: started.macrocycleId };
-    const run = loadTimerRun({ program: NON_CYCLE_PROGRAM, macrocycleNum: 1, ...timerKey });
-    if (run) saveTimerRun({ ...run, workout: { program: NON_CYCLE_PROGRAM, macrocycleNum: 1, ...key } });
-    setTimerKey(key);
+    setTimerKey({ workoutNum: started.workoutNum, macrocycleId: started.macrocycleId });
     setWorkout(started);
     window.history.replaceState(null, '', `/non-cycle/${started.workoutNum}`);
     return started;
@@ -483,7 +481,7 @@ function SetRow({
           {label}: {formatWeight(record.weight, 'lbs', unit)} × {record.reps}
           {tag}
         </span>
-        <button type="button" className={styles.secondary} onClick={startEditing} aria-label={`Edit ${label}`}>
+        <button type="button" className={styles.secondary} onClick={startEditing} aria-label={`Edit ${label}${tag}`}>
           Edit
         </button>
       </li>

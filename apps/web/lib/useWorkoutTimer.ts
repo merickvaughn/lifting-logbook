@@ -22,6 +22,7 @@ import type {
 } from '@lifting-logbook/core';
 import { beep, buzz, releaseWakeLock, requestWakeLock } from './timerAlerts';
 import {
+  isProvisionalWorkoutKey,
   loadTimerRun,
   loadTimerSettings,
   saveTimerRun,
@@ -132,9 +133,25 @@ export function useWorkoutTimer(
   // `workout` is required to be referentially stable (callers memoize it on the
   // route params), so this settles once per workout rather than re-reading
   // storage on every render.
+  //
+  // A run started under a provisional key, before its workout had a number, carries on under
+  // the workout's key when it gets one (#1571). It moves from memory, not from storage, which a
+  // tick in between could have written under the old key.
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  }, [run]);
   useEffect(() => {
     setSettings(loadTimerSettings());
-    setRun(loadTimerRun(workout));
+    const current = runRef.current;
+    const stored = loadTimerRun(workout);
+    if (!stored && current && isProvisionalWorkoutKey(current.workout) && !isProvisionalWorkoutKey(workout)) {
+      const moved = { ...current, workout };
+      saveTimerRun(moved);
+      setRun(moved);
+    } else {
+      setRun(stored);
+    }
     setHydrated(true);
   }, [workout]);
 

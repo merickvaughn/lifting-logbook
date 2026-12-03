@@ -6,9 +6,11 @@ import { createLiftRecord, createNonCycleWorkout, deleteLiftRecord, fetchNonCycl
 import { loadTimerRun } from '@/lib/timerSettings';
 import { localToday } from '@/lib/calendarDay';
 
+const mockRefresh = jest.fn();
+const mockPathname = jest.fn(() => '/non-cycle/new');
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
-  usePathname: () => '/non-cycle/new',
+  useRouter: () => ({ push: jest.fn(), refresh: mockRefresh }),
+  usePathname: () => mockPathname(),
 }));
 jest.mock('@/lib/client-api', () => ({
   createLiftRecord: jest.fn(),
@@ -211,6 +213,7 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
+    mockPathname.mockReturnValue('/non-cycle/new');
     (fetchNonCycleReference as jest.Mock).mockResolvedValue({ lift: 'Squat', reference: null });
     (createNonCycleWorkout as jest.Mock).mockImplementation(async (first: Record<string, unknown>) => ({
       workoutNum: 7,
@@ -277,6 +280,8 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
 
   it('goes back to a new workout when the only round is removed, and starts a new one with the next set', async () => {
     const user = userEvent.setup();
+    // The address is still the deleted workout's until the router catches up with replaceState.
+    mockPathname.mockReturnValue('/non-cycle/7');
     (deleteLiftRecord as jest.Mock).mockResolvedValue(undefined);
     const replaceState = jest.spyOn(window.history, 'replaceState');
     const tag = { complex: COMPLEX.name, complexRound: 1, occurrence: 20 };
@@ -292,6 +297,8 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'New non-cycle workout' })).toBeInTheDocument();
     expect(replaceState).toHaveBeenLastCalledWith(null, '', '/non-cycle/new');
     expect(screen.queryByRole('button', { name: 'Delete workout' })).not.toBeInTheDocument();
+    // Not refreshed for the deleted workout's number, which the server no longer has.
+    expect(mockRefresh).not.toHaveBeenCalled();
     // The card stays, and its next round starts a workout rather than adding to the deleted one.
     await saveRound(user, COMPLEX.name);
     expect(createNonCycleWorkout).toHaveBeenCalledTimes(1);
@@ -332,6 +339,38 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
       records: [stored({ complex: 'Old name', complexRound: 2, occurrence: 20, lift: 'Barbell Row', setNum: 5 })],
     });
     expect(screen.getByText(/Barbell Row set 5: 67\.5 lbs × 8 \(Old name, round 2\)/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Barbell Row set 5 (Old name, round 2)' })).toBeInTheDocument();
+  });
+
+  it('keeps the slot of a complex with no card, so a complex added after doesn’t reuse its set keys', async () => {
+    const user = userEvent.setup();
+    renderWorkout({
+      workoutNum: 7,
+      date: today,
+      macrocycleId: 'mc-non-cycle',
+      records: [stored({ complex: 'Old name', complexRound: 1, occurrence: 20, lift: 'Barbell Row', setNum: 1 })],
+    });
+
+    await addComplex(user, COMPLEX.name);
+    await saveRound(user, COMPLEX.name);
+    await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(4));
+
+    expect(occurrences().map(([, occurrence]) => occurrence)).toEqual([19, 19, 19, 19]);
+  });
+
+  it('keeps a complex’s timer running when another complex’s round is saved first', async () => {
+    const user = userEvent.setup();
+    const second = { ...COMPLEX, id: 'c-second', name: 'Second' };
+    renderWorkout(null, [COMPLEX, second]);
+    await addComplex(user, COMPLEX.name);
+    await addComplex(user, 'Second');
+    const secondCard = within(screen.getByRole('region', { name: 'Second' }));
+    await user.click(secondCard.getByRole('button', { name: '▶ Time the rounds' }));
+    expect(await screen.findByRole('button', { name: 'Expand timer' })).toBeInTheDocument();
+
+    await saveRound(user, 'Second');
+
+    expect(screen.getByRole('button', { name: 'Expand timer' })).toBeInTheDocument();
   });
 
   it('numbers a single set among the lift’s single sets, not its complex sets', async () => {

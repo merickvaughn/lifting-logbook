@@ -20,7 +20,7 @@ export interface ComplexOnPage {
  * Each logged complex's slot, by name: the one its sets' occurrence implies (`complexSetKey`).
  * A complex renamed or deleted since keeps its slot here, so no other complex is given it.
  */
-export function loggedComplexSlots(records: readonly LiftRecordResponse[]): Map<string, number> {
+function loggedComplexSlots(records: readonly LiftRecordResponse[]): Map<string, number> {
   const slots = new Map<string, number>();
   for (const r of records) {
     if (r.complex !== undefined && r.occurrence !== undefined && !slots.has(r.complex)) {
@@ -41,26 +41,18 @@ export function initialCards(
 }
 
 /**
- * The complexes with a card. `cards` holds the page's cards in the order they appeared, each at
- * the slot it had then, so neither a card's slot nor its place moves as rounds are saved or
- * removed: its sets are keyed by its slot, and the timer finds its rounds by its place. A complex
- * with sets but no card, which only a fresh copy of the workout could bring, follows at the slot
- * its sets are in.
+ * The complexes with a card: the page's cards in the order they appeared, each at the slot it had
+ * then, so neither a card's slot nor its place moves as rounds are saved or removed. Its sets are
+ * keyed by its slot, and the timer finds its rounds by its place.
  */
 export function complexesOnPage(
   complexes: readonly BarbellComplexResponse[],
-  records: readonly LiftRecordResponse[],
   cards: readonly AddedComplex[],
 ): ComplexOnPage[] {
-  const shown = cards.flatMap(({ id, slot }) => {
+  return cards.flatMap(({ id, slot }) => {
     const complex = complexes.find((c) => c.id === id);
     return complex ? [{ complex, slot }] : [];
   });
-  const rest = [...loggedComplexSlots(records)]
-    .flatMap(([name, slot]) => complexes.filter((c) => c.name === name).map((complex) => ({ complex, slot })))
-    .filter(({ complex }) => !shown.some((s) => s.complex.id === complex.id))
-    .sort((a, b) => a.slot - b.slot);
-  return [...shown, ...rest];
 }
 
 /** The lowest slot no complex in the workout, logged or added, has. */
@@ -110,7 +102,7 @@ export function nonCycleComplexSlot(
  * the complex, with its own max as the training max the timer shows. `null` for a complex without
  * timing, which the page doesn't time.
  */
-export function nonCycleTimerInput(complex: BarbellComplexResponse): TimerPlanInput | null {
+function nonCycleTimerInput(complex: BarbellComplexResponse): TimerPlanInput | null {
   if (complex.interval == null) return null;
   const weight = complex.trainingMax ?? 0;
   return {
