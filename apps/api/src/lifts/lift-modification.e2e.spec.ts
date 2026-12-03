@@ -5,6 +5,8 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { LiftModificationResponse, LiftRecordResponse, WorkoutResponse } from '@lifting-logbook/types';
 import { AppModule } from '../app.module';
 import { SEED_PROGRAM } from '../adapters/in-memory/fixtures';
+import { IRepositoryFactory } from '../ports/factory';
+import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { DomainConflictFilter } from '../programs/conflict.filter';
 import { DomainNotFoundFilter } from '../programs/not-found.filter';
 import { injectPage } from '../testing/macrocycle-id';
@@ -47,6 +49,17 @@ describe('Lift modifications HTTP (e2e, in-memory adapters)', () => {
       await inject(user, 'POST', '/programs/rpt/macrocycles/initialize', {});
     }
     return inject(user, method, url, body);
+  };
+
+  /**
+   * A custom lift named like a catalog lift, which the API has refused since #1555 but an account
+   * can still hold from before, written through the repository as such a lift was.
+   */
+  const legacyNamesakeOf = async (user: string, name: string) => {
+    const repos = await app
+      .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+      .forUser({ id: user, email: `${user}@example.com`, provider: 'dev' });
+    return repos.customLift.create({ name, classification: 'accessory' });
   };
 
   const set = (overrides: Record<string, unknown> = {}) => ({
@@ -130,7 +143,7 @@ describe('Lift modifications HTTP (e2e, in-memory adapters)', () => {
 
     it('reads several lifts in one request, each under the name it was asked by (#1242)', async () => {
       const user = as('mods-by-lift');
-      expect((await user('POST', '/lifts/custom', { name: 'Cable Curl', classification: 'accessory' })).statusCode).toBe(201);
+      await legacyNamesakeOf('mods-by-lift', 'Cable Curl');
       const wide = await createOn(user, 'Cable Curl', 'Wide grip');
       const paused = await createOn(user, 'Squat', 'Paused');
       await createOn(user, 'Deadlift', 'Deficit');
@@ -228,10 +241,10 @@ describe('Lift modifications HTTP (e2e, in-memory adapters)', () => {
       ['after', false],
     ])('attaches under every spelling when a custom lift sharing a catalog name is made %s it', async (_label, customFirst) => {
       const user = as(`mods-set-namesake-${_label}`);
-      const makeCustom = () => user('POST', '/lifts/custom', { name: 'Cable Curl', classification: 'accessory' });
-      if (customFirst) expect((await makeCustom()).statusCode).toBe(201);
+      const makeCustom = () => legacyNamesakeOf(`mods-set-namesake-${_label}`, 'Cable Curl');
+      if (customFirst) await makeCustom();
       const wide = await createOn(user, 'Cable Curl', 'Wide grip');
-      if (!customFirst) expect((await makeCustom()).statusCode).toBe(201);
+      if (!customFirst) await makeCustom();
 
       const lifts = ['Cable Curl', 'cable-curl', 'Cable Curls'];
       for (const [i, lift] of lifts.entries()) {

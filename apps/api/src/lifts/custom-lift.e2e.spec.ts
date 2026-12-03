@@ -55,6 +55,32 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
   const create = (body: unknown, headers?: Record<string, string>) =>
     inject('POST', '/lifts/custom', { body, headers });
 
+  // #1555: a catalog lift is used from the catalog, so its name, id or alias, in any case, is
+  // refused with the reserved-name 409, for Power Clean and Good Morning as for Front Squat. The
+  // message names the catalog lift to use instead.
+  it.each([
+    ['Power Clean', 'Power Clean'],
+    ['Good Morning', 'Good Morning'],
+    ['Front Squat', 'Front Squat'],
+    ['good morning', 'Good Morning'],
+    ['power-clean', 'Power Clean'],
+    ['Calf Raises', 'Calf Raise'],
+    ['squat', 'Back Squat'],
+  ])('refuses the catalog name %s with the reserved-name 409, naming %s', async (name, builtIn) => {
+    const res = await create({ name, classification: 'compound' });
+    expect(res.statusCode).toBe(409);
+    const { message } = res.json() as { message: string };
+    expect(message).toMatch(/reserved lift name/i);
+    expect(message).toContain(`use the built-in lift '${builtIn}'`);
+  });
+
+  it('refuses a rename to a catalog name', async () => {
+    const { id } = (await create({ name: 'Clean Rename Target', classification: 'compound' })).json() as CustomLiftResponse;
+    const res = await inject('PATCH', `/lifts/custom/${id}`, { body: { name: 'Power Clean' } });
+    expect(res.statusCode).toBe(409);
+    expect((res.json() as { message: string }).message).toMatch(/reserved lift name/i);
+  });
+
   it('creates a custom lift, returning a uuid id and isCustom:true', async () => {
     const res = await create({
       name: 'Safety Bar Squat',

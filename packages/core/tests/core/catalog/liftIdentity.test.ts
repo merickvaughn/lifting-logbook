@@ -31,6 +31,9 @@ describe("liftIdFor (#1118)", () => {
     ["Wide-Grip CBL Curls", "wide-grip-cable-curl"],
     ["Wide-Grip Cable Curl", "wide-grip-cable-curl"],
     ["CBL Curls", "cable-curl"],
+    // #1555: the 2020–2021 complexes' lifts, which were custom lifts until they joined the catalog.
+    ["Power Clean", "power-clean"],
+    ["Good Morning", "good-morning"],
   ])("resolves %s to %s", (name, id) => {
     expect(liftIdFor(name)).toBe(id);
   });
