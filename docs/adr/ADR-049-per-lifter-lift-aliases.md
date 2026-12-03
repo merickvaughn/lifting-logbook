@@ -25,15 +25,18 @@ This ADR records how that list is stored and where it sits in name resolution.
 
 1. **A `lift_alias` table**, one row per lifter and spelling (`@@unique([userId, name])`), with
    forced row-level security like every other per-user table. A row stores the lift's **id**: a
-   catalog id, a custom lift's uuid, or a catalog per-entry alias such as `Weighted Pull-ups` (see
-   2). There is no foreign key, because catalog lifts aren't rows (as for `lift_modification.lift`,
-   ADR-041).
-2. **An alias resolves through `liftAliasTargets`**, a map keyed by those ids alone, to what import
-   stores for its lift: a `DEFAULT_SLOT_MAP` lift as its id, another catalog lift as its display
-   name, a preset's per-entry alias as itself (import keeps those as written, #947), a custom lift as
-   its uuid. So a row named by an alias is stored exactly as a row named by its lift. Keying by ids
-   alone means a custom lift named like a catalog id can't take over an alias. An alias whose lift
-   is gone resolves nothing.
+   catalog id or a custom lift's uuid, or, where import stores a built-in name as written rather
+   than as its id's value, that name (see 2). There is no foreign key, because catalog lifts aren't
+   rows (as for `lift_modification.lift`, ADR-041).
+2. **An alias resolves through `liftAliasTargets`** to what import stores for its key: every
+   built-in name import knows (a catalog id, display name or per-entry alias, or a `DEFAULT_SLOT_MAP`
+   name) maps to what import stores for it with no custom lifts, and a custom lift's uuid maps to
+   itself. So a row named by an alias is stored exactly as a row named by its lift. The saved key is
+   the lift's id where the id resolves to what the lift as chosen stores; otherwise it is the name as
+   chosen. That covers a preset's per-entry alias such as `Weighted Pull-ups`, which import keeps as
+   written (#947), and a catalog name such as `Back Squat`, which import stores as written while its
+   id `back-squat` is stored as `back-squat`. Custom lift names aren't keys, so a custom lift named like a
+   catalog id or name can't take over an alias. An alias whose lift is gone resolves nothing.
 3. **Precedence:** `DEFAULT_SLOT_MAP`, custom lifts, aliases, catalog. Saving skips a spelling that
    already resolves, so the order matters only when a name is taken later. A custom lift taking an
    alias's name, by create or rename, removes the alias, since the lift outranks it. The catalog

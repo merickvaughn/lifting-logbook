@@ -142,25 +142,18 @@ const CATALOG_IMPORT_NAMES: Readonly<Record<string, string>> = Object.fromEntrie
 );
 
 /**
- * What each lift id a lift alias may store resolves to at import (#1574): a catalog lift's id,
- * a catalog per-entry alias (a preset's own spelling, which import keeps as written, #947) or a
- * custom lift's id. Each value is what import stores for that key with no custom lifts, so a row
- * named by an alias is stored as a row named by its lift. Keyed by ids alone: a custom lift named
- * like a catalog id can't take over an alias that means the catalog lift (#1590 review).
+ * What each lift key a lift alias may store resolves to at import (#1574): every built-in name
+ * import knows (a catalog id, display name or per-entry alias, or a DEFAULT_SLOT_MAP name), mapped
+ * to what import stores for it with no custom lifts, plus each custom lift's id, mapped to itself.
+ * So a row named by an alias is stored as a row named by its key.
+ *
+ * Custom lift names are left out, so a custom lift named like a catalog id or name can't take over
+ * an alias that means the catalog lift (#1590 review). An alias usually stores an id; it stores a
+ * name only where import stores that name rather than the id's value: a preset's per-entry alias,
+ * kept as written (#947), or a catalog name such as `Back Squat` whose id is in DEFAULT_SLOT_MAP.
  */
-const CATALOG_ALIAS_TARGETS: Readonly<Record<string, string>> = Object.fromEntries(
-  LIFT_CATALOG.flatMap((lift): [string, string][] => [
-    [lift.id, lift.name],
-    ...(lift.aliases ?? []).map((alias): [string, string] => [alias, alias]),
-  ]).map(([key, value]) => [
-    key,
-    (Object.prototype.hasOwnProperty.call(DEFAULT_SLOT_MAP, key) ? DEFAULT_SLOT_MAP[key] : undefined) ?? value,
-  ]),
-);
-
-/** CATALOG_ALIAS_TARGETS plus each custom lift's id, mapped to itself. */
 export function liftAliasTargets(customLifts: readonly CustomLift[]): Record<string, string> {
-  const targets: Record<string, string> = Object.assign(Object.create(null), CATALOG_ALIAS_TARGETS);
+  const targets: Record<string, string> = Object.assign(Object.create(null), CATALOG_IMPORT_NAMES, DEFAULT_SLOT_MAP);
   for (const lift of customLifts) targets[lift.id] = lift.id;
   return targets;
 }

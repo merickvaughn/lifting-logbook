@@ -82,6 +82,9 @@ describe('Lift aliases HTTP (e2e, in-memory adapters, #1574)', () => {
   const repos = () => app.get<IRepositoryFactory>(REPOSITORY_FACTORY).forUser({ id: userId });
   const aliases = async (user = userId) => (await send('GET', '/lifts/aliases', undefined, user)).json() as LiftAliasResponse[];
 
+  const CUSTOM_LIFTS_CSV = (name: string) =>
+    ['Custom Lift,Classification,Patterns,Joint Actions,Complexity,Bodyweight', `${name},accessory,,,simple,FALSE`].join('\n');
+
   const liftsCsv = (lift: string) =>
     ['Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes', `5-3-1,1,1,2026-01-01,${lift},1,180,5,`].join('\n');
 
@@ -131,6 +134,21 @@ describe('Lift aliases HTTP (e2e, in-memory adapters, #1574)', () => {
       expect(again.json()).toMatchObject({ created: 0, skipped: 2 });
       const stored = await (await repos()).liftRecord.getLiftRecords(PROGRAM, 1);
       expect(stored.map((r) => r.lift).sort()).toEqual(['back-squat', belt.id].sort());
+    });
+
+    // Import stores `Back Squat` as written but its id as `back-squat` (#1590 re-review).
+    it('stores a catalog lift chosen by a name import keeps as written the way that name stores', async () => {
+      const csv = liftsCsv('Bk Sq');
+      const res = await commitLifts(csv, {
+        liftOverrides: JSON.stringify({ '1': 'Back Squat' }),
+        rememberLifts: JSON.stringify({ 'Bk Sq': 'Back Squat' }),
+      });
+      expect(res.statusCode).toBe(200);
+      expect((await aliases()).map((a) => [a.name, a.liftId, a.lift])).toEqual([['Bk Sq', 'Back Squat', 'Back Squat']]);
+      const again = await commitLifts(csv);
+      expect(again.json()).toMatchObject({ created: 0, skipped: 1 });
+      const stored = await (await repos()).liftRecord.getLiftRecords(PROGRAM, 1);
+      expect(stored.map((r) => r.lift)).toEqual(['Back Squat']);
     });
 
     it('saves nothing on a dry run', async () => {
@@ -318,10 +336,26 @@ describe('Lift aliases HTTP (e2e, in-memory adapters, #1574)', () => {
           payload: JSON.stringify({ name: 'Incl. Bench' }),
         });
       }],
+      ['importing', async () => importCsv(CUSTOM_LIFTS_CSV('Incl. Bench'), '?mode=commit&destination=custom-lifts')],
     ])('removes an alias when %s a custom lift takes its name', async (_kind, takeName) => {
       await commitLifts(INCLINE, REMEMBER_INCLINE);
       expect((await aliases()).map((a) => a.name)).toEqual(['Incl. Bench']);
       expect((await takeName()).statusCode).toBeLessThan(300);
+      expect(await (await repos()).liftAlias.list()).toEqual([]);
+    });
+
+    // As deleting the lift in Settings does (#1590 re-review).
+    it("removes a custom lift's aliases when undo deletes the import that created it", async () => {
+      const committed = await importCsv(CUSTOM_LIFTS_CSV('Belt Squat'), '?mode=commit&destination=custom-lifts');
+      expect(committed.statusCode).toBe(200);
+      const { batchId } = committed.json() as { batchId: string };
+      const belt = ((await send('GET', '/lifts/custom')).json() as CustomLiftResponse[]).find((l) => l.name === 'Belt Squat');
+      expect(belt).toBeDefined();
+      await (await repos()).liftAlias.save([{ name: 'BSq', liftId: belt?.id ?? '' }]);
+
+      const undone = await send('POST', `/programs/${PROGRAM}/import/${batchId}/undo`);
+      expect(undone.statusCode).toBe(200);
+      expect(undone.json()).toMatchObject({ restored: 1 });
       expect(await (await repos()).liftAlias.list()).toEqual([]);
     });
   });

@@ -24,8 +24,9 @@ const MAX_REMEMBERED_LIFTS = 500;
  *   reports that row, and the alias is never saved pointing at nothing.
  *
  * The id saved is one that resolves (liftAliasTargets) to what the lift as chosen stores, so a
- * second import of the file stores the same lift. A catalog per-entry alias such as
- * `Weighted Pull-ups` is saved as itself, since import keeps it as written (#947).
+ * second import of the file stores the same lift: the lift's id where that resolves to it, else the
+ * name as chosen, as for a per-entry alias such as `Weighted Pull-ups` (kept as written, #947) or
+ * `Back Squat` (stored as written, while its id `back-squat` is stored as itself).
  */
 export function liftAliasesToSave(
   requested: Record<string, string>,
@@ -41,7 +42,9 @@ export function liftAliasesToSave(
     const stored = Object.prototype.hasOwnProperty.call(stores, lift) ? stores[lift] : undefined;
     if (stored === undefined) continue;
     const { builtIn, custom } = lookupLift(lift, customLifts);
-    const liftId = [custom?.id, lift, builtIn?.id].find((id) => id !== undefined && targets[id] === stored);
+    // The id first, so a catalog rename doesn't strand the alias; the lift as chosen where import
+    // stores that name rather than its id's value.
+    const liftId = [custom?.id, builtIn?.id, lift].find((id) => id !== undefined && targets[id] === stored);
     if (liftId !== undefined) aliases.set(name, liftId);
   }
   return [...aliases].map(([name, liftId]) => ({ name, liftId }));

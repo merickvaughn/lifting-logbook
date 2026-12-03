@@ -808,7 +808,13 @@ export class ImportController {
             skipped++;
             flagged.push({ key, reason });
           } else {
-            await (batch.destination === 'complexes' ? repos.barbellComplex.delete(key) : repos.customLift.delete(key));
+            if (batch.destination === 'complexes') {
+              await repos.barbellComplex.delete(key);
+            } else {
+              await repos.customLift.delete(key);
+              // As deleting it in Settings does: no alias is left meaning a lift that's gone (#1574).
+              await repos.liftAlias.deleteFor({ liftId: key });
+            }
             restored++;
           }
         }
@@ -1506,9 +1512,10 @@ export class ImportController {
   private async rememberLifts(repos: RepositoryBundle, requested: Record<string, string>): Promise<void> {
     if (Object.keys(requested).length === 0) return;
     const aliases = liftAliasesToSave(requested, await repos.customLift.list());
-    if (aliases.length === 0) return;
     await repos.liftAlias.save(aliases);
-    this.logger.log({ aliases: aliases.length }, 'Import remembered lift aliases (#1574)');
+    // Counts only, never a spelling. `skipped` makes a tick that saved nothing visible.
+    const skipped = Object.keys(requested).length - aliases.length;
+    this.logger.log({ aliases: aliases.length, skipped }, 'Import remembered lift aliases (#1574)');
   }
 
   /** Writes the rows {@link resolveCommitRows} produced. */

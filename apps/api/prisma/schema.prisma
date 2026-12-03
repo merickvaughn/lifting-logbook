@@ -276,8 +276,9 @@ model LiftAlias {
   userId    String
   // The sheet's spelling, exact case, as import matches it.
   name      String
-  // A catalog id or a custom lift's uuid. No foreign key, because catalog lifts are not rows; an
-  // alias whose custom lift is deleted resolves nothing.
+  // A catalog id, a custom lift's uuid, or a built-in name import stores as written (a preset's
+  // per-entry alias, or a name like `Back Squat`); see ADR-049. No foreign key, because catalog
+  // lifts are not rows; deleting a custom lift deletes its aliases.
   liftId    String
   createdAt DateTime @default(now())
 

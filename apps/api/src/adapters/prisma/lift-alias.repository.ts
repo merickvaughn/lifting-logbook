@@ -22,6 +22,8 @@ export class PrismaLiftAliasRepository implements ILiftAliasRepository {
     });
     await this.prisma.liftAlias.createMany({
       data: aliases.map(({ name, liftId }) => ({ userId: this.userId, name, liftId })),
+      // A concurrent save of the same name keeps the first rather than failing the import.
+      skipDuplicates: true,
     });
   }
 

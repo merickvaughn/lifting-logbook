@@ -506,9 +506,18 @@ describe("buildImportSlotMap", () => {
       expect(merged['Incl. Bench']).toBe('Incline Bench Press');
     });
 
-    it("does not resolve an alias through a lift's display name, only its id", () => {
-      const merged = buildImportSlotMap([], [{ name: 'Incl. Bench', liftId: 'Incline Bench Press' }]);
-      expect(Object.prototype.hasOwnProperty.call(merged, 'Incl. Bench')).toBe(false);
+    // Import stores `Back Squat` as written, but its id as the id (#1590 re-review).
+    it("resolves an alias of a catalog name to what import stores for that name", () => {
+      const merged = buildImportSlotMap([], [{ name: 'Sqaut', liftId: 'Back Squat' }]);
+      expect(merged['Sqaut']).toBe(merged['Back Squat']);
+      expect(merged['Sqaut']).toBe('Back Squat');
+    });
+
+    it("does not resolve an alias through a custom lift's name, only its id", () => {
+      const merged = buildImportSlotMap([customLift('Belt Squat', 'custom-belt-squat')], [
+        { name: 'BSq', liftId: 'Belt Squat' },
+      ]);
+      expect(Object.prototype.hasOwnProperty.call(merged, 'BSq')).toBe(false);
     });
 
     it("does not resolve an alias through a name that is itself an alias", () => {

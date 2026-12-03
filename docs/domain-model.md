@@ -339,8 +339,8 @@ A **lift alias** (`lift_alias`, [#1574](https://github.com/merickvaughn/lifting-
 is a lifter's own spelling of a lift, kept per lifter rather than added to the catalog. Ticking
 **Remember for future imports** at Review saves one when the import commits (the `rememberLifts`
 form field), and Settings → Lift Aliases lists and removes them. An alias stores the lift's **id**
-(a catalog id, a custom lift's uuid, or a per-entry alias, which import keeps as written) and
-resolves through `liftAliasTargets` to what import stores for that lift, so a row named by an alias
+(a catalog id or a custom lift's uuid), or a built-in name where import keeps that name as written
+(a per-entry alias, or a name like `Back Squat`), and resolves through `liftAliasTargets` to what import stores for that lift, so a row named by an alias
 is stored exactly as a row named by its lift. A spelling that already resolves (a catalog name, id
 or per-entry alias, a slot name, one of the lifter's custom lifts, or a `complex:` row) is never
 saved as an alias. Deleting a custom lift removes the aliases meaning it, and a custom lift taking
