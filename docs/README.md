@@ -180,6 +180,7 @@ monorepo/
 | [ADR-046](adr/ADR-046-supplement-storage.md) | Supplement Storage — Normalized Current State Beside an Append-Only Change Log | Accepted |
 | [ADR-047](adr/ADR-047-supplement-sheet-mirror.md) | The Supplement Sheet Mirror Writes With a `drive.file` OAuth Grant, KMS-Encrypted Refresh Tokens and a Cloud Tasks Queue | Accepted |
 | [ADR-048](adr/ADR-048-custom-program-length-on-spec-rows.md) | A Custom Program's Macrocycle Length Travels on Its Spec Rows | Accepted |
+| [ADR-049](adr/ADR-049-per-lifter-lift-aliases.md) | A Lifter's Lift Aliases Are Per-Lifter Rows, Resolved Between Custom Lifts and the Catalog | Accepted |
 
 ---
 
