@@ -5,6 +5,7 @@ import {
   splitLiftRecordsForImport,
 } from '@lifting-logbook/core';
 import { LiftRecordExportPart, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { LiftRecordGroup } from '../ports/IUserDataExportRepository';
 import { MAX_IMPORT_ROWS } from '../programs/import-file.util';
 
 /** The `macrocycle` columns a status lookup reads. */
@@ -50,16 +51,105 @@ export function exportParts<R extends LiftRecordExportRow>(
 
 const ymd = (date: Date) => date.toISOString().slice(0, 10);
 
+/** The per-workout counts of `records`, as `readLiftRecordGroups` reads them. */
+export function groupsOf(records: readonly LiftRecordExportRow[]): LiftRecordGroup[] {
+  const groups = new Map<string, LiftRecordGroup>();
+  for (const r of records) {
+    const key = JSON.stringify([r.program, r.macrocycleNum, r.workoutNum]);
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, { program: r.program, macrocycleNum: r.macrocycleNum, workoutNum: r.workoutNum, rows: 1, first: r.date });
+    } else {
+      group.rows++;
+      if (r.date < group.first) group.first = r.date;
+    }
+  }
+  return [...groups.values()];
+}
+
+/** Some of one macrocycle's sets, or one non-cycle workout's, in the order the repository reads them. */
+export interface ExportSegment {
+  program: string;
+  macrocycleNum: number;
+  /** Only for a non-cycle workout, which is its own group. */
+  workoutNum?: number;
+  skip: number;
+  take: number;
+  /** A slice of an oversized group, not all of it. */
+  cut?: true;
+  /** The group's earliest date, so a set moved to another day changes the split's fingerprint. */
+  from: string;
+}
+
 /**
- * Identifies which sets fall in which part. Any set added or removed changes it, since that can
+ * Where {@link exportParts} cuts, worked out from counts alone (#1341), so a part can be read
+ * without the rest. It follows `splitLiftRecordsForImport`: groups oldest first, a part full
+ * before the next group starts, and a group over the limit cut in read order.
+ */
+export function planParts(groups: readonly LiftRecordGroup[], maxRows = MAX_IMPORT_ROWS): ExportSegment[][] {
+  const merged = new Map<string, ExportSegment & { rows: number; first: Date }>();
+  for (const g of groups) {
+    const nonCycle = g.program === NON_CYCLE_PROGRAM;
+    const key = JSON.stringify(nonCycle ? [g.program, g.macrocycleNum, g.workoutNum] : [g.program, g.macrocycleNum]);
+    const seen = merged.get(key);
+    if (!seen) {
+      merged.set(key, {
+        program: g.program,
+        macrocycleNum: g.macrocycleNum,
+        ...(nonCycle && { workoutNum: g.workoutNum }),
+        skip: 0,
+        take: 0,
+        from: '',
+        rows: g.rows,
+        first: g.first,
+      });
+    } else {
+      seen.rows += g.rows;
+      if (g.first < seen.first) seen.first = g.first;
+    }
+  }
+  const ordered = [...merged.values()].sort(
+    (a, b) =>
+      a.first.getTime() - b.first.getTime() ||
+      a.program.localeCompare(b.program) ||
+      a.macrocycleNum - b.macrocycleNum ||
+      (a.workoutNum ?? 0) - (b.workoutNum ?? 0),
+  );
+
+  const parts: ExportSegment[][] = [];
+  let current: ExportSegment[] = [];
+  let used = 0;
+  const segment = (g: (typeof ordered)[number], skip: number, take: number): ExportSegment => {
+    const { rows, first, ...rest } = g;
+    return { ...rest, skip, take, ...(take < rows && { cut: true as const }), from: ymd(first) };
+  };
+  for (const g of ordered) {
+    if (used > 0 && used + g.rows > maxRows) {
+      parts.push(current);
+      current = [];
+      used = 0;
+    }
+    let start = 0;
+    for (; g.rows - start > maxRows; start += maxRows) parts.push([segment(g, start, maxRows)]);
+    current.push(segment(g, start, g.rows - start));
+    used += g.rows - start;
+  }
+  if (current.length > 0) parts.push(current);
+  return parts;
+}
+
+/**
+ * Identifies how the sets split into parts. Any set added or removed changes it, since that can
  * move a macrocycle into another part, and a lifter downloading parts one at a time would then
  * miss it. Edits to a set's weight, reps or notes don't move anything, so they don't count.
  */
-export function splitFingerprint(parts: readonly (readonly LiftRecordExportRow[])[]): string {
-  const identities = parts.map((rows) =>
-    rows.map((r) => [r.program, r.macrocycleNum, r.workoutNum, ymd(r.date), r.lift, r.occurrence, r.setNum]),
-  );
-  return createHash('sha256').update(JSON.stringify(identities)).digest('hex').slice(0, 16);
+export function splitFingerprint(plan: readonly (readonly ExportSegment[])[]): string {
+  return createHash('sha256').update(JSON.stringify(plan)).digest('hex').slice(0, 16);
+}
+
+/** {@link splitFingerprint} of the split already made, for a listing that has every set. */
+export function partsFingerprint(parts: readonly (readonly LiftRecordExportRow[])[]): string {
+  return splitFingerprint(planParts(groupsOf(parts.flat())));
 }
 
 export function describeParts(parts: readonly (readonly LiftRecordExportRow[])[]): LiftRecordExportPart[] {

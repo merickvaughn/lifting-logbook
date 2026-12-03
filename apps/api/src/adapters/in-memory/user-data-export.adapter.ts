@@ -1,11 +1,13 @@
 import { LiftRecord, LiftRecordExportRow } from '@lifting-logbook/core';
 import { IBarbellComplexRepository } from '../../ports/IBarbellComplexRepository';
 import { ICustomLiftRepository } from '../../ports/ICustomLiftRepository';
+import { groupsOf } from '../../data-export/lift-record-export';
 import { InMemoryGoogleSheetLinkRepository } from './google-sheet-link.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
 import {
   IUserDataExportRepository,
   LiftRecordExportFilter,
+  LiftRecordGroup,
   UserDataRows,
 } from '../../ports/IUserDataExportRepository';
 import { IUserSettingsRepository } from '../../ports/IUserSettingsRepository';
@@ -46,14 +48,35 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     );
   }
 
-  async readLiftRecords(filter: LiftRecordExportFilter): Promise<LiftRecordExportRow[]> {
+  private takenBy(filter: LiftRecordExportFilter): LiftRecordExportRow[] {
     return this.allLiftRecords().filter(
       (r) =>
         (filter.program === undefined || r.program === filter.program) &&
         (filter.macrocycleNum === undefined || r.macrocycleNum === filter.macrocycleNum) &&
+        (filter.workoutNums === undefined || filter.workoutNums.includes(r.workoutNum)) &&
         (filter.from === undefined || r.date.getTime() >= filter.from.getTime()) &&
         (filter.to === undefined || r.date.getTime() <= filter.to.getTime()),
     );
+  }
+
+  async readLiftRecords(
+    filter: LiftRecordExportFilter,
+    slice?: { skip: number; take: number },
+  ): Promise<LiftRecordExportRow[]> {
+    const rows = this.takenBy(filter);
+    if (!slice) return rows;
+    // The order Postgres reads in: the sets of one workout and date follow each other.
+    const key = (r: LiftRecordExportRow) =>
+      [r.date.getTime(), r.workoutNum, r.lift, r.occurrence, r.setNum] as const;
+    const sorted = rows.sort((a, b) => {
+      const [x, y] = [key(a), key(b)];
+      return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]) || x[3] - y[3] || x[4] - y[4];
+    });
+    return sorted.slice(slice.skip, slice.skip + slice.take);
+  }
+
+  async readLiftRecordGroups(filter: LiftRecordExportFilter): Promise<LiftRecordGroup[]> {
+    return groupsOf(this.takenBy(filter));
   }
 
   async readAll(): Promise<UserDataRows> {

@@ -25,9 +25,13 @@ import { buildExportFiles, exportFileName, rowCounts, zipExportFiles } from './b
 import {
   calendarDay,
   describeParts,
+  ExportSegment,
   exportParts,
   liftRecordExportFileName,
+  partsFingerprint,
+  planParts,
   splitFingerprint,
+  withStatuses,
 } from './lift-record-export';
 import { LiftRecordExportDownloadQueryDto, LiftRecordExportQueryDto } from './lift-record-export.dto';
 
@@ -95,11 +99,11 @@ export class DataExportController {
     @Query() query: LiftRecordExportQueryDto,
   ): Promise<LiftRecordExportPartsResponse> {
     const started = Date.now();
-    const parts = await this.readParts(user, query, started);
+    const parts = await this.readAllParts(user, query, started);
     const response = {
       rows: parts.reduce((n, p) => n + p.length, 0),
       parts: describeParts(parts),
-      split: splitFingerprint(parts),
+      split: partsFingerprint(parts),
     };
     this.logger.log(
       { filters: filtersSet(query), rows: response.rows, parts: parts.length, durationMs: Date.now() - started },
@@ -121,40 +125,56 @@ export class DataExportController {
   ): Promise<StreamableFile> {
     const started = Date.now();
     const part = query.part === undefined ? 1 : Number(query.part);
-    const parts = await this.readParts(user, query, started);
-    if (query.split !== undefined && query.split !== splitFingerprint(parts)) {
-      this.logger.warn({ filters: filtersSet(query), part, parts: parts.length }, 'Sets export split changed (#1308)');
-      throw new ConflictException(
-        'Your sets have changed since the parts were listed, so they may now be split differently. List the parts again and download each one.',
-      );
-    }
-    if (part > Math.max(parts.length, 1)) {
-      throw new NotFoundException(`This download has ${parts.length} part${parts.length === 1 ? '' : 's'}.`);
-    }
-    const rows = parts[part - 1] ?? [];
+    let partCount = 0;
+    const rows = await this.guarded(query, started, async () => {
+      const repos = await this.factory.forUser(user);
+      const filter = await resolveFilter(query, repos);
+      // Counts first, so only this part's rows are read (#1341).
+      const plan = planParts(await repos.userDataExport.readLiftRecordGroups(filter));
+      partCount = plan.length;
+      if (query.split !== undefined && query.split !== splitFingerprint(plan)) {
+        this.logger.warn({ filters: filtersSet(query), part, parts: plan.length }, 'Sets export split changed (#1308)');
+        throw new ConflictException(
+          'Your sets have changed since the parts were listed, so they may now be split differently. List the parts again and download each one.',
+        );
+      }
+      if (part > Math.max(plan.length, 1)) {
+        throw new NotFoundException(`This download has ${plan.length} part${plan.length === 1 ? '' : 's'}.`);
+      }
+      const records = [];
+      for (const read of readsOf(plan[part - 1] ?? [])) {
+        records.push(...(await repos.userDataExport.readLiftRecords({ ...filter, ...read.filter }, read.slice)));
+      }
+      return withStatuses(records, await repos.macrocycle.listAll());
+    });
     const csv = serializeLiftRecords(rows);
     this.logger.log(
-      { filters: filtersSet(query), rows: rows.length, part, parts: parts.length, durationMs: Date.now() - started },
+      { filters: filtersSet(query), rows: rows.length, part, parts: partCount, durationMs: Date.now() - started },
       'Sets export downloaded (#1308)',
     );
     return new StreamableFile(Buffer.from(csv, 'utf8'), {
       type: 'text/csv; charset=utf-8',
-      disposition: `attachment; filename="${liftRecordExportFileName(new Date(), part, parts.length)}"`,
+      disposition: `attachment; filename="${liftRecordExportFileName(new Date(), part, partCount)}"`,
     });
   }
 
+  /** The listing reads every set, once: it has to say what each part holds. */
+  private async readAllParts(user: AuthUser, query: LiftRecordExportQueryDto, started: number) {
+    const read = await this.guarded(query, started, async () => {
+      const repos = await this.factory.forUser(user);
+      const filter = await resolveFilter(query, repos);
+      return {
+        records: await repos.userDataExport.readLiftRecords(filter),
+        macrocycles: await repos.macrocycle.listAll(),
+      };
+    });
+    return exportParts(read.records, read.macrocycles);
+  }
+
   /** The transaction covers the reads alone, so splitting doesn't hold a pooled connection. */
-  private async readParts(user: AuthUser, query: LiftRecordExportQueryDto, started: number) {
-    let read;
+  private async guarded<T>(query: LiftRecordExportQueryDto, started: number, reads: () => Promise<T>): Promise<T> {
     try {
-      read = await this.rlsContext.withUserContext(async () => {
-        const repos = await this.factory.forUser(user);
-        const filter = await resolveFilter(query, repos);
-        return {
-          records: await repos.userDataExport.readLiftRecords(filter),
-          macrocycles: await repos.macrocycle.listAll(),
-        };
-      }, DATA_EXPORT_TX_TIMEOUT_MS);
+      return await this.rlsContext.withUserContext(reads, DATA_EXPORT_TX_TIMEOUT_MS);
     } catch (err) {
       if (err instanceof HttpException) throw err;
       const code = err instanceof PrismaClientKnownRequestError ? err.code : undefined;
@@ -169,8 +189,33 @@ export class DataExportController {
       }
       throw err;
     }
-    return exportParts(read.records, read.macrocycles);
   }
+}
+
+/**
+ * The reads that fetch one part: a macrocycle's sets (or a slice of an oversized one) each, and
+ * the whole non-cycle workouts of one macrocycle number together, so a part of many workouts
+ * isn't one query each.
+ */
+function readsOf(part: readonly ExportSegment[]) {
+  const reads: { filter: LiftRecordExportFilter; slice?: { skip: number; take: number } }[] = [];
+  for (const s of part) {
+    const filter: LiftRecordExportFilter = { program: s.program, macrocycleNum: s.macrocycleNum };
+    if (s.workoutNum === undefined || s.cut) {
+      reads.push({
+        filter: s.workoutNum === undefined ? filter : { ...filter, workoutNums: [s.workoutNum] },
+        slice: { skip: s.skip, take: s.take },
+      });
+      continue;
+    }
+    const last = reads[reads.length - 1];
+    if (last?.filter.workoutNums && last.filter.program === s.program && last.filter.macrocycleNum === s.macrocycleNum) {
+      last.filter.workoutNums.push(s.workoutNum);
+    } else {
+      reads.push({ filter: { ...filter, workoutNums: [s.workoutNum] } });
+    }
+  }
+  return reads;
 }
 
 /** Which filters a request set, for the log: their values can name a custom program. */

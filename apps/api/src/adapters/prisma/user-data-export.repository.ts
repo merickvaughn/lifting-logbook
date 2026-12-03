@@ -2,6 +2,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import {
   IUserDataExportRepository,
   LiftRecordExportFilter,
+  LiftRecordGroup,
   UserDataRows,
 } from '../../ports/IUserDataExportRepository';
 
@@ -81,18 +82,41 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
     };
   }
 
-  async readLiftRecords(filter: LiftRecordExportFilter) {
+  private liftRecordWhere(filter: LiftRecordExportFilter): Prisma.LiftRecordWhereInput {
     const where: Prisma.LiftRecordWhereInput = { userId: this.userId };
     if (filter.program !== undefined) where.program = filter.program;
     if (filter.macrocycleNum !== undefined) where.macrocycleNum = filter.macrocycleNum;
+    if (filter.workoutNums !== undefined) where.workoutNum = { in: filter.workoutNums };
     if (filter.from || filter.to) {
       where.date = { ...(filter.from && { gte: filter.from }), ...(filter.to && { lte: filter.to }) };
     }
+    return where;
+  }
+
+  async readLiftRecords(filter: LiftRecordExportFilter, slice?: { skip: number; take: number }) {
     return withoutUserId(
       await this.prisma.liftRecord.findMany({
-        where,
+        where: this.liftRecordWhere(filter),
         orderBy: LIFT_RECORD_ORDER,
+        ...slice,
       }),
     );
+  }
+
+  async readLiftRecordGroups(filter: LiftRecordExportFilter): Promise<LiftRecordGroup[]> {
+    const groups = await this.prisma.liftRecord.groupBy({
+      by: ['program', 'macrocycleNum', 'workoutNum'],
+      where: this.liftRecordWhere(filter),
+      _count: { _all: true },
+      _min: { date: true },
+    });
+    return groups.map((g) => ({
+      program: g.program,
+      macrocycleNum: g.macrocycleNum,
+      workoutNum: g.workoutNum,
+      rows: g._count._all,
+      // Every group has a row, so the earliest date exists.
+      first: g._min.date as Date,
+    }));
   }
 }
