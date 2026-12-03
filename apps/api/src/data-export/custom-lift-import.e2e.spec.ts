@@ -146,6 +146,18 @@ describe('custom-lifts import (e2e, in-memory adapters)', () => {
     ]);
   });
 
+  // #1555: an export from before the catalog had a lift can hold a custom lift by its name. It is
+  // skipped like any built-in name, and the file's other rows that name it then name the catalog lift.
+  it('skips a custom lift named like any catalog lift, not only a slot-map name', async () => {
+    const file = `${HEADER}\nPower Clean,compound,,,simple,FALSE\nfront squat,compound,,,simple,FALSE\n`;
+    const res = await upload('preview', file, 'custom-lifts');
+
+    expect(res.json<ImportPreviewResponse>().preview?.deltas.map((d) => [d.key, d.kind, d.message])).toEqual([
+      ['Power Clean', 'skip', `"Power Clean" is a built-in lift's name`],
+      ['front squat', 'skip', `"front squat" is a built-in lift's name`],
+    ]);
+  });
+
   it('commits the lifts it can, leaves the account\'s own as they were, and undo removes them', async () => {
     const res = await upload('commit', FILE, 'custom-lifts');
 

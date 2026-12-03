@@ -1,16 +1,27 @@
-import { canonicalAliasFor, complexIdOf } from '@lifting-logbook/core';
+import { LIFT_CATALOG, canonicalAliasFor, complexIdOf } from '@lifting-logbook/core';
 
 /**
  * The names no custom lift can take, which both the custom-lift API and the custom-lift import
  * (#1531) refuse, so the two can't drift apart. `name` is trimmed by both callers.
  */
 
+/** Every catalog lift's name, id and alias, lower-cased (#1555). */
+const CATALOG_NAMES_LOWER: ReadonlySet<string> = new Set(
+  LIFT_CATALOG.flatMap((lift) => [lift.name, lift.id, ...(lift.aliases ?? [])]).map((name) => name.toLowerCase()),
+);
+
 /**
- * A built-in lift's name in any case (#911), or a `complex:` row's (#1495): a custom lift by such a
- * name would never be reachable by it, or would plan as a complex.
+ * A built-in lift's name in any case (#911): a slot-map name, or since #1555 any catalog lift's name,
+ * id or alias, so a well-known lift is used from the catalog rather than copied into a custom lift.
+ * Or a `complex:` row's (#1495), which would plan as a complex. A custom lift named before #1555 by
+ * a catalog name is kept; the API lets it keep that name (ADR-036 Amendment 5).
  */
 export function isReservedLiftName(name: string): boolean {
-  return canonicalAliasFor(name) !== undefined || complexIdOf(name) !== undefined;
+  return (
+    canonicalAliasFor(name) !== undefined ||
+    CATALOG_NAMES_LOWER.has(name.toLowerCase()) ||
+    complexIdOf(name) !== undefined
+  );
 }
 
 /**

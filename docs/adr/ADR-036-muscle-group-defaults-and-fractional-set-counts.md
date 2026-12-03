@@ -301,6 +301,50 @@ percent-encoding in SQL, which core does in TypeScript, and settle a row whose r
 exists. That would be a second copy of the decoding, run once, against data that only the running
 app can interpret.
 
+## Amendment 5: a custom lift can't take a catalog name (2026-12-03, [#1555](https://github.com/merickvaughn/lifting-logbook/issues/1555))
+
+This reverses the custom-lift guard half of Amendment 3. On 2026-12-03 a session created Power Clean
+and Good Morning as custom lifts in the owner's account, because the catalog had neither. The owner
+ruled that a well-known lift belongs in the catalog, never in a custom lift, and chose to enforce it
+in the API as well as in the project `CLAUDE.md`.
+
+**Decision.** `isReservedLiftName` (`apps/api/src/lifts/custom-lift-name.ts`) now also refuses every
+catalog lift's display name, id and alias, ignoring case, besides the `DEFAULT_SLOT_MAP` names and
+`complex:` rows it already refused. Both callers apply it:
+
+- `POST /lifts/custom`, and a `PATCH` that changes a lift's name, answer the reserved-name 409. A
+  `PATCH` that keeps the lift's current name isn't checked, so a custom lift named before this
+  change stays editable.
+- The custom-lift import (#1531) skips the row with its existing "is a built-in lift's name" message.
+
+**What stays as it was.** Only the guard changes. The catalog names stay out of `DEFAULT_SLOT_MAP`,
+so Amendment 3's precedence holds: an existing custom lift named like a catalog lift still outranks
+it in `lookupLift` and `buildImportSlotMap`, and its rows keep resolving to it. Existing custom lifts
+aren't renamed, merged or deleted. To move a lifter's data onto the catalog lift, rename or delete
+the custom lift first; while it holds the name, a complex or import that names the lift stores the
+custom lift's id.
+
+**Consequences.**
+
+- Restoring an export (#1531) that holds a custom lift named like a catalog lift no longer recreates
+  it. That's the case for any export made before the lift joined the catalog. The row is skipped, the
+  rest of the import continues, and the file's other rows that name the lift (sets, training maxes,
+  complex components) resolve to the catalog lift by name. Rows that refer to the custom lift by its
+  id, if any, find no lift. Mapping such a row onto the catalog lift explicitly, rather than skipping
+  it, is proposed in #1555's PR and not decided here.
+- A lifter can no longer make a private copy of a catalog lift to give it other muscles or a
+  bodyweight flag. Per-lift muscle overrides (`LiftMetadata`) remain the way to change those.
+- Adding a catalog entry now also reserves its name for every new custom lift. An account that
+  already has a custom lift by that name keeps it, as above.
+
+Alternatives rejected:
+
+- Keeping Amendment 3 and relying on the `CLAUDE.md` rule alone. That covers agents but not a lifter
+  or a client typing the name, and the owner asked for both.
+- Adding the catalog names to `DEFAULT_SLOT_MAP`. That would also reserve them, but it would make them
+  outrank existing same-named custom lifts and store import rows as ids, the shadowing Amendment 3
+  was written to avoid.
+
 ## References
 
 - Pelland, J. C., Remmert, J. F., Robinson, Z. P., Hinson, S. R., Zourdos, M. C. "The Resistance
