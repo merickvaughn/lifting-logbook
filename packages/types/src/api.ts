@@ -1857,6 +1857,11 @@ export interface BarbellComplexResponse {
   components: ComplexComponentResponse[];
   /** Its interval timing (#1556), or `null` for none. */
   interval: ComplexInterval | null;
+  /**
+   * Its own training max in lbs (#1571), or `null` for none. When set it is the complex's training
+   * max in place of its weakest component's.
+   */
+  trainingMax: number | null;
   createdAt: string; // ISO 8601 date string
 }
 
@@ -1874,6 +1879,8 @@ export interface CreateBarbellComplexRequest {
   components: ComplexComponent[];
   /** Interval timing (#1556); absent or `null` for none. */
   interval?: ComplexInterval | null;
+  /** Its own training max in lbs (#1571); absent or `null` for none. */
+  trainingMax?: number | null;
 }
 
 /**
@@ -1884,6 +1891,8 @@ export interface UpdateBarbellComplexRequest {
   name?: string;
   components?: ComplexComponent[];
   interval?: ComplexInterval | null;
+  /** Its own training max in lbs (#1571): absent keeps it, `null` clears it. */
+  trainingMax?: number | null;
 }
 
 /**

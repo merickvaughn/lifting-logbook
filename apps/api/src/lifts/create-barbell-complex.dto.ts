@@ -4,6 +4,8 @@ import {
   IsArray,
   IsInt,
   IsNotEmpty,
+  IsNumber,
+  IsPositive,
   IsString,
   Max,
   IsObject,
@@ -14,6 +16,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { COMPLEX_LIMITS, ComplexComponent, ComplexInterval, CreateBarbellComplexRequest } from '@lifting-logbook/types';
+import { MAX_WEIGHT } from '../programs/lift-record.limits';
 import { trimString } from './create-lift-modification.dto';
 
 /** One component. Whether `lift` names a lift is checked in the controller, against the custom lifts. */
@@ -68,4 +71,11 @@ export class CreateBarbellComplexDto implements CreateBarbellComplexRequest {
   @ValidateNested()
   @Type(() => ComplexIntervalDto)
   interval?: ComplexIntervalDto | null;
+
+  /** Absent or `null`: no max of its own (#1571). In lbs, with a lift's max's bounds. */
+  @ValidateIf((o: CreateBarbellComplexDto) => o.trainingMax !== undefined && o.trainingMax !== null)
+  @IsNumber()
+  @IsPositive()
+  @Max(MAX_WEIGHT)
+  trainingMax?: number | null;
 }

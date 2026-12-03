@@ -148,6 +148,27 @@ describeOrSkip('Barbell complexes HTTP (e2e, PrismaRepositoryFactory, #1495)', (
     ).rejects.toThrow(/barbell_complex_interval_check/);
   });
 
+  it('stores a complex’s own training max, keeps it and clears it (#1571)', async () => {
+    const res = await owner('POST', '/lifts/complexes', { name: 'Row complex', components: BEAR, trainingMax: 67.5 });
+    expect(res.statusCode).toBe(201);
+    const { id } = res.json() as BarbellComplexResponse;
+    expect(await prisma.barbellComplex.findUniqueOrThrow({ where: { id } })).toMatchObject({ trainingMax: 67.5 });
+
+    const renamed = await owner('PATCH', `/lifts/complexes/${id}`, { name: 'Row, Clean, Press, Front Squat' });
+    expect(renamed.json()).toMatchObject({ trainingMax: 67.5 });
+
+    const cleared = await owner('PATCH', `/lifts/complexes/${id}`, { trainingMax: null });
+    expect((cleared.json() as BarbellComplexResponse).trainingMax).toBeNull();
+    expect(await prisma.barbellComplex.findUniqueOrThrow({ where: { id } })).toMatchObject({ trainingMax: null });
+  });
+
+  it('refuses a training max of 0 or below, at the database (#1571)', async () => {
+    const created = await create('Weightless');
+    await expect(
+      prisma.barbellComplex.update({ where: { id: created.id }, data: { trainingMax: 0 } }),
+    ).rejects.toThrow(/barbell_complex_training_max_check/);
+  });
+
   it('answers 409 on a taken name and 404 on an unknown id', async () => {
     await create('Bear');
     const second = await create('Clean complex');

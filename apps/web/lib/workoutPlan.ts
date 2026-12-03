@@ -268,8 +268,13 @@ export interface ComplexPlan {
   name: string;
   /** In order, each with its reps per round and the name to show. */
   components: ComplexComponentResponse[];
-  /** The name of the component whose max the weight comes from; absent while unplanned. */
+  /**
+   * The name of the component whose max the weight comes from; absent while unplanned, or when the
+   * complex has a training max of its own.
+   */
   limitingLift?: string;
+  /** Set when the complex plans from a training max of its own (#1571), not its weakest lift's. */
+  ownMax?: true;
   /** Its interval timing (#1556); absent for a complex timed like any lift. */
   interval?: ComplexInterval;
   /**
@@ -328,18 +333,24 @@ export function planComplex(
     // `!= null`: an API from before #1556 sends no `interval` at all.
     ...(found.interval != null && { interval: found.interval }),
   };
+  const plan = (tm: number, extra: Pick<ComplexPlan, 'limitingLift' | 'ownMax'>) => {
+    const rowSets = spec ? computePlannedSets(spec, tm) : [];
+    return {
+      complex: { ...complex, ...extra, missing: [] },
+      tm,
+      // A timed complex is done in rounds (#1556), on every page that plans it.
+      plannedSets: complex.interval === undefined ? rowSets : intervalRounds(rowSets, complex.interval),
+    };
+  };
+  // A max of its own replaces the weakest-link max (#1571), so the row's percentages apply to it
+  // and a component with no max doesn't hold it up. `!= null`: an API before #1571 sends none.
+  if (found.trainingMax != null) return plan(found.trainingMax, { ownMax: true });
   const max = complexMax(found.components, (key) => maxFor(key) ?? maxFor(nameOf(key)));
   if ('missing' in max) {
     const missing = max.missing.map((key) => ({ lift: key, name: nameOf(key) }));
     return { complex: { ...complex, missing }, tm: 0, plannedSets: [] };
   }
-  const rowSets = spec ? computePlannedSets(spec, max.weight) : [];
-  return {
-    complex: { ...complex, limitingLift: nameOf(max.limitingLift), missing: [] },
-    tm: max.weight,
-    // A timed complex is done in rounds (#1556), on every page that plans it.
-    plannedSets: complex.interval === undefined ? rowSets : intervalRounds(rowSets, complex.interval),
-  };
+  return plan(max.weight, { limitingLift: nameOf(max.limitingLift) });
 }
 
 /** A complex's interval timing in words (#1556), e.g. `60 s work, 30 s rest, up to 10 rounds`. */

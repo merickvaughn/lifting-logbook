@@ -184,6 +184,11 @@ export interface BarbellComplex {
   components: ComplexComponent[];
   /** Its interval timing, or `null` for a complex timed like any lift. */
   interval: ComplexInterval | null;
+  /**
+   * Its own training max in lbs (#1571), or `null` to plan from its weakest component's max. Set
+   * only by the lifter: no logged set changes it.
+   */
+  trainingMax: number | null;
   createdAt: Date;
 }
 

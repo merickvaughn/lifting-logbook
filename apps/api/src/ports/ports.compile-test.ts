@@ -286,6 +286,7 @@ const _barbellComplexRepo: IBarbellComplexRepository = {
       name: input.name,
       components: input.components,
       interval: input.interval,
+      trainingMax: input.trainingMax,
       createdAt: new Date(),
     }),
   update: (id) => Promise.reject(new Error(id)),

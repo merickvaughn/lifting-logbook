@@ -32,6 +32,10 @@ interface Draft {
   timing: Record<keyof ComplexInterval, string>;
   /** Whether the saved complex has timing: a save that leaves an untimed one untimed sends none. */
   wasTimed: boolean;
+  /** Its own training max in lbs as typed (#1571); empty for none. */
+  trainingMax: string;
+  /** Whether the saved complex has its own max: a save that leaves none sends none. */
+  hadMax: boolean;
 }
 
 /** What a complex without timing offers when timing is turned on. */
@@ -47,6 +51,8 @@ const EMPTY_DRAFT: Draft = {
   timed: false,
   timing: DEFAULT_TIMING,
   wasTimed: false,
+  trainingMax: '',
+  hadMax: false,
 };
 
 /** The draft of a saved complex. */
@@ -66,11 +72,17 @@ function draftOf(c: BarbellComplexResponse): Draft {
         }
       : DEFAULT_TIMING,
     wasTimed: c.interval != null,
+    // `!= null`: an API from before #1571 sends no `trainingMax`.
+    trainingMax: c.trainingMax != null ? String(c.trainingMax) : '',
+    hadMax: c.trainingMax != null,
   };
 }
 
 /** The field a refusal is about, so it can be marked invalid and point at the message. */
-type Field = 'name' | `lift-${number}` | `reps-${number}` | keyof ComplexInterval;
+type Field = 'name' | `lift-${number}` | `reps-${number}` | keyof ComplexInterval | 'trainingMax';
+
+/** The highest training max the API takes, in lbs, as for a lift's. */
+const MAX_TRAINING_MAX = 10000;
 
 /**
  * Each timing field's label and upper bound for a complex of `lifts` lifts. Each round takes a set
@@ -90,10 +102,15 @@ function describe(components: readonly ComplexComponentResponse[]): string {
   return components.map((c) => `${c.name} × ${c.reps}`).join(' → ');
 }
 
+type ComplexRequest = {
+  name: string;
+  components: ComplexComponent[];
+  interval?: ComplexInterval | null;
+  trainingMax?: number | null;
+};
+
 /** The draft as a request, or what to fix and where. */
-function toRequest(
-  draft: Draft,
-): { name: string; components: ComplexComponent[]; interval?: ComplexInterval | null } | { message: string; field: Field } {
+function toRequest(draft: Draft): ComplexRequest | { message: string; field: Field } {
   const name = draft.name.trim();
   if (name === '') return { message: 'Give the complex a name.', field: 'name' };
   const components: ComplexComponent[] = [];
@@ -108,8 +125,18 @@ function toRequest(
     }
     components.push({ lift: c.lift, reps });
   }
+  // Only clearing a max sends `null`, so a complex without one saves as it did before #1571.
+  const typedMax = draft.trainingMax.trim();
+  const maxValue = Number(typedMax);
+  if (typedMax !== '' && (!Number.isFinite(maxValue) || maxValue <= 0 || maxValue > MAX_TRAINING_MAX)) {
+    return { message: `Training max must be a number above 0, up to ${MAX_TRAINING_MAX}.`, field: 'trainingMax' };
+  }
+  const withMax: ComplexRequest =
+    typedMax !== '' ? { name, components, trainingMax: maxValue }
+    : draft.hadMax ? { name, components, trainingMax: null }
+    : { name, components };
   // Only clearing timing sends `null`, so an untimed complex saves as it did before #1556.
-  if (!draft.timed) return draft.wasTimed ? { name, components, interval: null } : { name, components };
+  if (!draft.timed) return draft.wasTimed ? { ...withMax, interval: null } : withMax;
   const interval: ComplexInterval = { workSeconds: 0, restSeconds: 0, rounds: 0 };
   for (const { field, label, max: maxFor } of TIMING_FIELDS) {
     const max = maxFor(components.length);
@@ -119,7 +146,7 @@ function toRequest(
     }
     interval[field] = value;
   }
-  return { name, components, interval };
+  return { ...withMax, interval };
 }
 
 /**
@@ -146,6 +173,7 @@ export default function ComplexesEditor({
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
   const errorId = useId();
+  const hintId = useId();
 
   useEffect(() => {
     if (focusTarget === null) return;
@@ -246,7 +274,7 @@ export default function ComplexesEditor({
       <p>
         A complex is a run of lifts done back to back with one bar, such as a Bear. Add one to a
         program day from the Programs editor; it is planned from the lowest training max among its
-        lifts.
+        lifts, or from a training max you give the complex itself.
       </p>
 
       {complexes.length === 0 ?
@@ -257,6 +285,7 @@ export default function ComplexesEditor({
               <span className={styles.summary}>
                 <strong>{c.name}</strong> <span>{describe(c.components)}</span>
                 {c.interval != null && <span> · {describeInterval(c.interval)}</span>}
+                {c.trainingMax != null && <span> · training max {c.trainingMax} lbs</span>}
               </span>
               <span className={styles.actions}>
                 <button type="button" className={styles.button} disabled={busy} onClick={() => open(draftOf(c))}>
@@ -392,6 +421,25 @@ export default function ComplexesEditor({
               Add lift
             </button>
           </div>
+          <label className={styles.row}>
+            Training max (lbs), optional{' '}
+            <input
+              type="number"
+              className={styles.number}
+              inputMode="decimal"
+              min={0}
+              step="any"
+              data-focus="trainingMax"
+              value={draft.trainingMax}
+              onChange={(e) => edit({ ...draft, trainingMax: e.target.value })}
+              aria-describedby={hintId}
+              {...invalidProps('trainingMax')}
+            />
+          </label>
+          <p id={hintId} className={styles.hint}>
+            Left empty, the complex is planned from the lowest training max among its lifts. A
+            program row’s percentages apply to whichever it uses.
+          </p>
           <fieldset className={styles.timing}>
             <legend>Interval timing</legend>
             <label>
