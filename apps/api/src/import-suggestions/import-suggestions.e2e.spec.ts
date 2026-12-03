@@ -10,7 +10,7 @@ import type {
   ImportCommitResponse,
   ImportSuggestionsResponse,
 } from '@lifting-logbook/types';
-import { IMPORT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_HOURLY_LIMIT, IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types';
 import { AppModule } from '../app.module';
 import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { DomainNotFoundFilter } from '../programs/not-found.filter';
@@ -282,7 +282,7 @@ describe('Import suggestions (#1174, e2e, in-memory adapters)', () => {
       expect((await client(app, newUser()).suggest(csv)).json<ImportSuggestionsResponse>().status).toBe('ready');
     });
 
-    it('sends every set only around breaks and flags for a file over 1,500 sets', async () => {
+    it('sends every set only around breaks and flags for a file over the set cap', async () => {
       // Two runs of 20 sessions with 40 sets each (1,600), a 32-day break between them.
       const csv = csvOf([...fiveThreeOne(0, 20, { sets: 20 }), ...fiveThreeOne(70, 20, { sets: 20 })]);
       const res = await client(app, newUser()).suggest(csv);
@@ -292,12 +292,12 @@ describe('Import suggestions (#1174, e2e, in-memory adapters)', () => {
       expect(full).toEqual([day(36), day(38), day(70), day(72)]);
     });
 
-    it('makes no call for a file still over 1,500 sets after reducing it', async () => {
+    it('makes no call for a file still over the set cap after reducing it', async () => {
       // Lifts in no known program, so every set of every session must go: 1,800.
       const sessions = Array.from({ length: 30 }, (_, i) => ({ day: i * 2, lifts: ['Front Squat', 'Hip Thrust'], sets: 30 }));
       const res = await client(app, newUser()).suggest(csvOf(sessions));
 
-      expect(res.json<ImportSuggestionsResponse>()).toEqual({ status: 'too-large', sets: 1_800, limit: 1_500 });
+      expect(res.json<ImportSuggestionsResponse>()).toEqual({ status: 'too-large', sets: 1_800, limit: IMPORT_SUGGESTION_MAX_SETS });
       expect(calls).toHaveLength(0);
     });
   });

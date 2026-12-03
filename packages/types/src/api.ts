@@ -1659,8 +1659,17 @@ export interface AssignContinueMax {
   computed: number | null;
 }
 
-/** Most sets one suggestion request carries (proposal decision 11). */
-export const IMPORT_SUGGESTION_MAX_SETS = 1500;
+/**
+ * Most sets one suggestion request carries (proposal decision 11). Sized so a request fits a
+ * 32,768-token context with the output cap free: the #1175 comparison measured about 22.5 tokens a
+ * set (1,390 sets, 31,200 tokens), so 1,300 sets at {@link IMPORT_SUGGESTION_TOKENS_PER_SET} leaves
+ * room for the answer. 1,500 did not (#1348).
+ */
+export const IMPORT_SUGGESTION_MAX_SETS = 1300;
+/** Context window the suggestion models are sized for. */
+export const IMPORT_SUGGESTION_CONTEXT_TOKENS = 32_768;
+/** Estimated prompt tokens per set sent, rounded up from the measured 22.5 (#1348). */
+export const IMPORT_SUGGESTION_TOKENS_PER_SET = 23;
 /** Suggestion requests each user may make per hour (proposal decision 12). */
 export const IMPORT_SUGGESTION_HOURLY_LIMIT = 10;
 /** Supplement AI suggestions a lifter may request per hour (#1381). */

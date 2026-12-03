@@ -5500,11 +5500,13 @@ describe('ImportWizard Assign suggestions (#1174)', () => {
     expect(await within(panel()).findByText(/Try again in 12 minutes/)).toBeInTheDocument();
     unmount();
 
-    mockSuggest.mockResolvedValueOnce({ status: 'too-large', sets: 1_800, limit: 1_500 });
+    mockSuggest.mockResolvedValueOnce({ status: 'too-large', sets: 1_800, limit: 1_300 });
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
     await toAssign(user);
     await user.click(yes());
-    expect(await within(panel()).findByText(/1800 sets, over the 1500 a request can carry/)).toBeInTheDocument();
+    expect(await within(panel()).findByText(/1800 sets, over the 1300 a request can carry/)).toBeInTheDocument();
+    // It says what the lifter can do about it (#1348).
+    expect(within(panel()).getByRole('status')).toHaveTextContent(/Import a shorter range/);
   });
 });
 

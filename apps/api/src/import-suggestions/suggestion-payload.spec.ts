@@ -1,4 +1,8 @@
-import { IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types';
+import {
+  IMPORT_SUGGESTION_CONTEXT_TOKENS,
+  IMPORT_SUGGESTION_MAX_SETS,
+  IMPORT_SUGGESTION_TOKENS_PER_SET,
+} from '@lifting-logbook/types';
 import type { LiftRecord } from '@lifting-logbook/core';
 import {
   ALLOWED_PAYLOAD_PATHS,
@@ -11,6 +15,7 @@ import {
   twoRuns,
   ymdOf,
 } from '../testing/import-suggestion-fixtures';
+import { SUGGESTION_MAX_OUTPUT_TOKENS } from './import-suggestions.service';
 import { buildSuggestionPayload, type SuggestionProgram } from './suggestion-payload';
 
 function build(
@@ -128,7 +133,7 @@ describe('buildSuggestionPayload (#1174)', () => {
     });
   });
 
-  describe('over the 1,500-set cap', () => {
+  describe('over the set cap', () => {
     // 40 sessions of 40 sets: 1,600, with a 32-day break between two runs of 20.
     const bigTwoRuns = () =>
       rowsOf([...fiveThreeOne(0, 20, { setsPerLift: 20 }), ...fiveThreeOne(70, 20, { setsPerLift: 20 })]);
@@ -194,10 +199,57 @@ describe('buildSuggestionPayload (#1174)', () => {
     });
 
     it('does not reduce a file at the cap', () => {
-      // 25 sessions of 60 sets: exactly 1,500.
-      const rows = rowsOf(fiveThreeOne(0, 25, { setsPerLift: 30 }));
+      // 26 sessions of 50 sets: exactly 1,300.
+      const rows = rowsOf(fiveThreeOne(0, 26, { setsPerLift: 25 }));
+      expect(rows).toHaveLength(IMPORT_SUGGESTION_MAX_SETS);
       const built = build(rows);
-      expect(built).toMatchObject({ sets: 1_500, fits: true, summarizedSessions: 0 });
+      expect(built).toMatchObject({ sets: IMPORT_SUGGESTION_MAX_SETS, fits: true, summarizedSessions: 0 });
+    });
+
+    it('leaves the output cap free in a 32,768-token context for a file at the cap (#1348)', () => {
+      const prompt = IMPORT_SUGGESTION_MAX_SETS * IMPORT_SUGGESTION_TOKENS_PER_SET;
+      expect(prompt + SUGGESTION_MAX_OUTPUT_TOKENS).toBeLessThanOrEqual(IMPORT_SUGGESTION_CONTEXT_TOKENS);
+      // A 1,400-set file, which fit the old 1,500 cap, is summarized instead.
+      const rows = rowsOf([...fiveThreeOne(0, 14, { setsPerLift: 25 }), ...fiveThreeOne(60, 14, { setsPerLift: 25 })]);
+      expect(rows).toHaveLength(1_400);
+      const built = build(rows);
+      expect(built.summarizedSessions).toBeGreaterThan(0);
+      expect(built.fits).toBe(true);
+      expect(built.sets * IMPORT_SUGGESTION_TOKENS_PER_SET + SUGGESTION_MAX_OUTPUT_TOKENS).toBeLessThanOrEqual(
+        IMPORT_SUGGESTION_CONTEXT_TOKENS,
+      );
+    });
+
+    it('fits a multi-year history of 2,000+ sets with a dozen stretches by summarizing (#1348)', () => {
+      // 12 runs of 14 sessions (12 sets each) a month apart, with a lone session inside every break:
+      // every break and flag keeps its neighbours, which alone filled the cap before the fallback.
+      const sessions = Array.from({ length: 12 }, (_, i) => [
+        ...fiveThreeOne(i * 90, 14, { setsPerLift: 6 }),
+        { day: i * 90 + 45, lifts: ['back-squat'], setsPerLift: 3 },
+      ]).flat();
+      const rows = rowsOf(sessions);
+      expect(rows.length).toBeGreaterThan(2_000);
+      expect(segment(rows).stretches.length).toBeGreaterThanOrEqual(12);
+      const built = build(rows);
+
+      expect(built.fits).toBe(true);
+      expect(built.summarizedSessions).toBeGreaterThan(0);
+      expect(built.sets).toBeLessThanOrEqual(IMPORT_SUGGESTION_MAX_SETS);
+    });
+
+    it('drops the sessions near a flag, keeping only the flagged ones, when keeping them still doesn’t fit', () => {
+      // Lone sessions every 5 days between short runs: neighbours of each cover nearly everything.
+      const sessions = Array.from({ length: 30 }, (_, i) => [
+        ...fiveThreeOne(i * 40, 4, { setsPerLift: 10 }),
+        { day: i * 40 + 20, lifts: ['back-squat'], setsPerLift: 3 },
+      ]).flat();
+      const rows = rowsOf(sessions);
+      expect(rows.length).toBeGreaterThan(IMPORT_SUGGESTION_MAX_SETS);
+      const built = build(rows);
+
+      expect(built.fits).toBe(true);
+      const full = built.payload.sessions.filter((s) => 'sets' in s).map((s) => s.date);
+      for (const lone of built.payload.flags.lone) expect(full).toContain(lone.date);
     });
   });
 });
