@@ -282,6 +282,14 @@ export function complexColumns(r: { complex?: string | null; complexRound?: numb
   return { complex, complexRound };
 }
 
+/**
+ * `{ holdsMax: true }` for a set that never moves a training max, else `{}` (#1578), so a set that
+ * moves one keeps the shape it had before the flag existed. Spread it into the object.
+ */
+export function withHoldsMax(holdsMax: boolean | null | undefined): { holdsMax?: true } {
+  return holdsMax ? { holdsMax: true } : {};
+}
+
 /** Inverse of {@link liftRecordSetSegment}; null when malformed. Occurrence 0 is left absent. */
 function parseSetSegment(segment: string): { setNum: number; occurrence?: number } | null {
   const [set = '', occ, ...extra] = segment.split('~');

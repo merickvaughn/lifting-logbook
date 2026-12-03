@@ -11,7 +11,12 @@
 // browser condition rather than a production incident. Same rationale as
 // workoutDraftStorage.ts and timerSettings.ts.
 
-import type { TimerAlertMode } from '@lifting-logbook/core';
+import type {
+  TimerAlertMode,
+  TimerAudioSession,
+  TimerBehavior,
+  TimerSound,
+} from '@lifting-logbook/core';
 
 type AudioContextCtor = typeof AudioContext;
 
@@ -34,7 +39,7 @@ function resolveAudioContextCtor(): AudioContextCtor | null {
  *
  * Must first be called from inside a user gesture — browsers start a context
  * created outside one in the `suspended` state, and a suspended context plays
- * nothing. The Start button calls {@link beep} for exactly this reason.
+ * nothing. The Start button calls {@link playSound} for exactly this reason.
  */
 function getAudioContext(): AudioContext | null {
   if (audioContext) return audioContext;
@@ -58,16 +63,180 @@ function wantsBuzz(mode: TimerAlertMode): boolean {
   return mode === 'Both' || mode === 'Vibrate';
 }
 
+// ---------------------------------------------------------------------------
+// Sounds (#1584)
+// ---------------------------------------------------------------------------
+
 /**
- * A short sine tone.
- *
- * Gain is ramped exponentially rather than switched, because an instant
- * amplitude step produces an audible click at both ends of the tone. The ramp
- * floor is 0.0001 rather than 0 — `exponentialRampToValueAtTime` rejects a
- * target of zero.
+ * Something the timer can play: a sound the lifter picks, or the fixed `start` chirp
+ * the Start button plays to unlock audio.
  */
-export function beep(mode: TimerAlertMode, frequency: number, ms: number): void {
-  if (!wantsBeep(mode)) return;
+type TimerCue = TimerSound | 'start';
+
+/**
+ * One oscillator. `at` and `dur` are seconds from the cue's start; `peak` is the gain
+ * at volume 100. A tone rings down from its peak over `dur`, like a struck bell,
+ * unless it sets `hold`, which keeps it at its peak and then releases, like a buzzer.
+ */
+interface Tone {
+  hz: number;
+  at: number;
+  dur: number;
+  peak: number;
+  wave?: OscillatorType;
+  hold?: true;
+}
+
+/**
+ * A bell's partials: a fundamental plus the inharmonic overtones (×2, ×2.76, ×5.4)
+ * that make a struck metal bar sound like a bell rather than a beep. The upper
+ * partials die away faster, as they do on a real bell.
+ */
+const BELL_HZ = 660;
+
+/** Seconds between the strikes of a Bell ×2 or ×3. */
+const BELL_GAP = 0.4;
+
+/**
+ * A bell struck `count` times. Each strike but the last is damped when the next one
+ * lands, as a hand on the bell would, so strikes never ring over each other; the last
+ * rings out in full.
+ */
+function bellStrikes(count: number): Tone[] {
+  const tones: Tone[] = [];
+  for (let strike = 0; strike < count; strike++) {
+    const at = strike * BELL_GAP;
+    const ringOut = strike === count - 1;
+    const partials: [ratio: number, peak: number, dur: number][] = [
+      [1, 0.4, 1.6],
+      [2, 0.2, 1.2],
+      [2.76, 0.12, 0.8],
+      [5.4, 0.06, 0.4],
+    ];
+    for (const [ratio, peak, dur] of partials) {
+      tones.push({ hz: BELL_HZ * ratio, at, dur: ringOut ? dur : Math.min(dur, BELL_GAP), peak });
+    }
+  }
+  return tones;
+}
+
+/** A referee-style trill: two pitches alternating every 70 ms. */
+const whistleNote = (i: number): Tone => ({
+  hz: i % 2 === 0 ? 2600 : 3000,
+  at: i * 0.07,
+  dur: 0.07,
+  peak: 0.3,
+  hold: true,
+});
+
+/**
+ * How each cue is built. The peaks of one cue's simultaneous tones stay below 1 at
+ * volume 100, so nothing clips. `beep` and `tick` are the timer's original set-end and
+ * countdown tones.
+ */
+const RECIPES: Record<Exclude<TimerCue, 'none'>, Tone[]> = {
+  beep: [{ hz: 940, at: 0, dur: 0.4, peak: 0.5 }],
+  'double-beep': [
+    { hz: 880, at: 0, dur: 0.12, peak: 0.5 },
+    { hz: 880, at: 0.2, dur: 0.12, peak: 0.5 },
+  ],
+  bell: bellStrikes(1),
+  'bell-2': bellStrikes(2),
+  'bell-3': bellStrikes(3),
+  chime: [
+    { hz: 784, at: 0, dur: 0.6, peak: 0.35 },
+    { hz: 1047, at: 0.15, dur: 0.8, peak: 0.35 },
+  ],
+  buzzer: [
+    { hz: 180, at: 0, dur: 0.6, peak: 0.2, wave: 'square', hold: true },
+    { hz: 184, at: 0, dur: 0.6, peak: 0.2, wave: 'square', hold: true },
+  ],
+  whistle: Array.from({ length: 6 }, (_, i) => whistleNote(i)),
+  tick: [{ hz: 760, at: 0, dur: 0.09, peak: 0.5 }],
+  start: [{ hz: 880, at: 0, dur: 0.06, peak: 0.5 }],
+};
+
+/** `exponentialRampToValueAtTime` rejects a target of zero, so ramps end here. */
+const GAIN_FLOOR = 0.0001;
+
+/**
+ * Schedules one tone. Gain is ramped rather than switched, because an instant
+ * amplitude step produces an audible click at both ends of the tone.
+ */
+function scheduleTone(ctx: AudioContext, tone: Tone, scale: number): void {
+  const oscillator = ctx.createOscillator();
+  const gain = ctx.createGain();
+  oscillator.type = tone.wave ?? 'sine';
+  oscillator.frequency.value = tone.hz;
+  oscillator.connect(gain);
+  gain.connect(ctx.destination);
+
+  const start = ctx.currentTime + tone.at;
+  const end = start + tone.dur;
+  const peak = Math.max(GAIN_FLOOR, tone.peak * scale);
+  gain.gain.setValueAtTime(GAIN_FLOOR, start);
+  gain.gain.exponentialRampToValueAtTime(peak, start + 0.01);
+  if (tone.hold) gain.gain.setValueAtTime(peak, Math.max(start + 0.01, end - 0.02));
+  gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, end);
+
+  oscillator.start(start);
+  oscillator.stop(end + 0.02);
+}
+
+/**
+ * What `navigator.audioSession` looks like where it exists (Safari 16.4+). Declared
+ * here because TypeScript's DOM types don't include the Audio Session API yet.
+ * https://w3c.github.io/audio-session/
+ */
+interface AudioSessionLike {
+  type: string;
+}
+
+const SESSION_TYPE: Record<TimerAudioSession, string> = {
+  mix: 'ambient',
+  duck: 'transient',
+  through: 'playback',
+};
+
+function audioSession(): AudioSessionLike | undefined {
+  if (typeof navigator === 'undefined') return undefined;
+  return (navigator as { audioSession?: AudioSessionLike }).audioSession;
+}
+
+/** True where the browser lets a page choose how its audio mixes with music. */
+export function supportsAudioSession(): boolean {
+  return audioSession() !== undefined;
+}
+
+/** Points `navigator.audioSession.type` at `mode`, where the browser has it. */
+function applyAudioSession(mode: TimerAudioSession): void {
+  const session = audioSession();
+  if (!session) return;
+  const type = SESSION_TYPE[mode];
+  try {
+    if (session.type !== type) session.type = type;
+  } catch {
+    // An unsupported type throws in some builds; the browser's default still plays.
+  }
+}
+
+/**
+ * Plays a cue at the master volume, if the alert mode allows sound.
+ *
+ * Applies the audio session first, so it is in place before the first sound of a
+ * run. A preview passes an alert mode of `Beep` so it is heard whatever the lifter's
+ * alert setting is.
+ *
+ * At volume 0 the context is still created and resumed, just nothing is scheduled:
+ * the Start tap is the gesture iOS needs to unlock audio, so a lifter who starts at
+ * 0 % and turns the volume up mid-run still hears the timer.
+ */
+export function playSound(
+  cue: TimerCue,
+  behavior: Pick<TimerBehavior, 'alert' | 'volume' | 'audioSession'>,
+): void {
+  if (cue === 'none' || !wantsBeep(behavior.alert)) return;
+  applyAudioSession(behavior.audioSession);
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -75,21 +244,9 @@ export function beep(mode: TimerAlertMode, frequency: number, ms: number): void 
     // A context created before the first gesture, or auto-suspended on tab hide,
     // resumes here rather than silently playing nothing.
     if (ctx.state === 'suspended') void ctx.resume();
-
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.value = frequency;
-    oscillator.connect(gain);
-    gain.connect(ctx.destination);
-
-    const seconds = ms / 1000;
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + seconds);
-
-    oscillator.start();
-    oscillator.stop(ctx.currentTime + seconds + 0.02);
+    if (behavior.volume <= 0) return;
+    const scale = Math.min(100, behavior.volume) / 100;
+    for (const tone of RECIPES[cue]) scheduleTone(ctx, tone, scale);
   } catch {
     // Audio is an enhancement; a refused or exhausted context must not break the tick.
   }

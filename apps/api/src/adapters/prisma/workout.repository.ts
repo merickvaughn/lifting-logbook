@@ -45,6 +45,7 @@ export class PrismaWorkoutRepository implements IWorkoutRepository {
           notes: r.notes,
           modifications: r.modifications ?? [],
           ...complexColumns(r),
+          holdsMax: r.holdsMax ?? false,
         })),
       }),
     ]);

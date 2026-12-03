@@ -29,4 +29,11 @@ export interface LiftRecord {
   complex?: string;
   /** Which round of {@link complex} the set belongs to, from 1; absent when the source doesn't say. */
   complexRound?: number;
+  /**
+   * The set never moves a training max, the lift's or a modification's own (#1578): an extra set
+   * past the plan, a set of a lift added for the day, or a set whose max the lifter decided at
+   * Finish workout. It still counts for PRs and volume, and still informs a missing max's
+   * estimate. Absent means false.
+   */
+  holdsMax?: boolean;
 }

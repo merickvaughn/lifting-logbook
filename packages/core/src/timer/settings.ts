@@ -1,10 +1,15 @@
 import type { LiftClassification } from '@lifting-logbook/types';
 import { lookupByStoredId } from '../catalog/liftIdentity';
+import { TIMER_AUDIO_SESSIONS, TIMER_PHASE_KINDS, TIMER_SOUNDS } from './types';
 import type {
+  TimerAudioSession,
   TimerBehavior,
   TimerDurationField,
+  TimerPhaseKind,
+  TimerPhaseSound,
   TimerPresetDurations,
   TimerSettings,
+  TimerSound,
 } from './types';
 
 /**
@@ -107,9 +112,48 @@ export const TIMER_FIELD_COPY: Record<
   },
 };
 
-const DEFAULT_BEHAVIOR: TimerBehavior = {
+/** The longest countdown a phase can tick through, in seconds (#1584). */
+export const MAX_TIMER_COUNTDOWN_SECONDS = 10;
+
+/** Display names for each sound, in picker order. */
+export const TIMER_SOUND_LABELS: Record<TimerSound, string> = {
+  beep: 'Beep',
+  'double-beep': 'Double beep',
+  bell: 'Bell ×1',
+  'bell-2': 'Bell ×2',
+  'bell-3': 'Bell ×3',
+  chime: 'Chime',
+  buzzer: 'Buzzer',
+  whistle: 'Whistle',
+  tick: 'Tick',
+  none: 'None',
+};
+
+/**
+ * The shipped sounds (#1584), as the owner chose them: one bell when work starts (the
+ * end of rest and of "Prepare"), two when rest starts (the end of a set or round), and
+ * three when the workout is done ({@link DEFAULT_BEHAVIOR}'s `done`). A 3 s tick
+ * countdown runs on every phase, rest included, so a round with no "Prepare" (a timed
+ * complex, #1556) is still announced.
+ */
+const DEFAULT_SOUNDS: Record<TimerPhaseKind, TimerPhaseSound> = {
+  set: { end: 'bell-2', tick: 'tick', countdown: 3 },
+  rest: { end: 'bell', tick: 'tick', countdown: 3 },
+  prep: { end: 'bell', tick: 'tick', countdown: 3 },
+  activation: { end: 'beep', tick: 'tick', countdown: 3 },
+};
+
+function defaultSounds(): Record<TimerPhaseKind, TimerPhaseSound> {
+  const out = {} as Record<TimerPhaseKind, TimerPhaseSound>;
+  for (const kind of TIMER_PHASE_KINDS) out[kind] = { ...DEFAULT_SOUNDS[kind] };
+  return out;
+}
+
+const DEFAULT_BEHAVIOR: Omit<TimerBehavior, 'sounds'> = {
   alert: 'Both',
-  countdown3: true,
+  done: 'bell-3',
+  volume: 70,
+  audioSession: 'mix',
   countUp: true,
   awake: true,
   skipWarmups: false,
@@ -146,7 +190,7 @@ export function defaultTimerSettings(): TimerSettings {
       accessoryOn: true,
       accessory: { ...DEFAULT_ACCESSORY_DURATIONS },
     },
-    behavior: { ...DEFAULT_BEHAVIOR },
+    behavior: { ...DEFAULT_BEHAVIOR, sounds: defaultSounds() },
   };
 }
 
@@ -342,6 +386,43 @@ function toAlertMode(value: unknown): TimerBehavior['alert'] {
     : DEFAULT_BEHAVIOR.alert;
 }
 
+function toSound(value: unknown, fallback: TimerSound): TimerSound {
+  return (TIMER_SOUNDS as readonly unknown[]).includes(value) ? (value as TimerSound) : fallback;
+}
+
+function toAudioSession(value: unknown): TimerAudioSession {
+  return (TIMER_AUDIO_SESSIONS as readonly unknown[]).includes(value)
+    ? (value as TimerAudioSession)
+    : DEFAULT_BEHAVIOR.audioSession;
+}
+
+/** A whole number clamped to `[0, max]`, or `null` when `value` isn't a finite number. */
+function toBounded(value: unknown, max: number): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.min(max, Math.max(0, Math.round(value)));
+}
+
+/**
+ * Per-phase sounds, field by field. A blob from before #1584 has no `sounds` but may
+ * carry the old `countdown3` switch; `false` there meant "no ticks", so every
+ * countdown starts at 0 rather than turning ticks back on for a lifter who had
+ * turned them off.
+ */
+function toSounds(raw: unknown, legacyCountdown3: unknown): Record<TimerPhaseKind, TimerPhaseSound> {
+  const out = defaultSounds();
+  if (legacyCountdown3 === false) for (const kind of TIMER_PHASE_KINDS) out[kind].countdown = 0;
+  if (!isRecord(raw)) return out;
+  for (const kind of TIMER_PHASE_KINDS) {
+    const entry = raw[kind];
+    if (!isRecord(entry)) continue;
+    const sound = out[kind];
+    sound.end = toSound(entry.end, sound.end);
+    sound.tick = toSound(entry.tick, sound.tick);
+    sound.countdown = toBounded(entry.countdown, MAX_TIMER_COUNTDOWN_SECONDS) ?? sound.countdown;
+  }
+  return out;
+}
+
 /**
  * Merges an untrusted persisted value onto the defaults.
  *
@@ -408,7 +489,10 @@ export function normalizeTimerSettings(raw: unknown): TimerSettings {
     },
     behavior: {
       alert: toAlertMode(rawBehavior.alert),
-      countdown3: toBool(rawBehavior.countdown3, DEFAULT_BEHAVIOR.countdown3),
+      sounds: toSounds(rawBehavior.sounds, rawBehavior.countdown3),
+      done: toSound(rawBehavior.done, DEFAULT_BEHAVIOR.done),
+      volume: toBounded(rawBehavior.volume, 100) ?? DEFAULT_BEHAVIOR.volume,
+      audioSession: toAudioSession(rawBehavior.audioSession),
       countUp: toBool(rawBehavior.countUp, DEFAULT_BEHAVIOR.countUp),
       awake: toBool(rawBehavior.awake, DEFAULT_BEHAVIOR.awake),
       skipWarmups: toBool(rawBehavior.skipWarmups, DEFAULT_BEHAVIOR.skipWarmups),

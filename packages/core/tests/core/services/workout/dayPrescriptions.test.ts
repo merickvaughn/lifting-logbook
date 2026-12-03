@@ -112,7 +112,7 @@ describe("resolveDayPrescriptions", () => {
     expect(planned).toEqual([
       { lift: "Front Squat", replaces: "Squat" },
       { lift: "Bench Press" },
-      { lift: "Curl" },
+      { lift: "Curl", added: true },
     ]);
     expect(renamed).toEqual(new Map([["Squat", "Front Squat"]]));
     expect(removed).toEqual(new Set(["Deadlift"]));

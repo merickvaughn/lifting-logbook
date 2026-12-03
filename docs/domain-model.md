@@ -474,7 +474,10 @@ store keeps the add rather than `applyLiftOverrides` inferring it, because a rep
 a lift the plan doesn't show is routine once re-saves reorder a chain of swaps: treating
 it as an add would list a lift twice when a chain is redone after an undo. The
 workout response names the slot on the replacement's `replaces`, so clients resolve the
-prescription without the override table (#1014). The step from a swap to a prescription
+prescription without the override table (#1014). It marks a lift an `add` put in the day as
+`added`, and the replacement of an added lift too, since the slot stays added (#1578). The day's
+plan has no slot for such a lift, so its sets are logged held (see [Progression](#progression)).
+The step from a swap to a prescription
 is `packages/core`'s `services/workout/dayPrescriptions.ts`. `plannedLiftRows` is the
 page rule: a lift takes its own row in the day, or for a replacement the row of the slot
 it `replaces`; the workout pages resolve a lift's prescription with it.
@@ -618,6 +621,21 @@ A set done in a complex (`complex` set) moves no max, under any modification, an
 the session a `linear` or `double` lift is judged on
 ([#1494](https://github.com/merickvaughn/lifting-logbook/issues/1494)).
 
+A **held set** (`lift_record.holdsMax`, [#1578](https://github.com/merickvaughn/lifting-logbook/issues/1578))
+moves no max either, the lift's or a modification's own. It isn't a deciding set, part of the
+session a `linear` or `double` lift is judged on, a test week's attempt, or a wave's set. Three kinds
+of set are held:
+
+- an extra set past the plan;
+- a set of a lift added for the day;
+- a lift's sets once the lifter has answered for its max at Finish workout.
+
+Unlike a complex set, it still counts toward `missingTrainingMaxes`' estimate, since it's weight
+the lifter moved. That's why `updateMaxes` drops it, not `movesLiftMax`. The lift-record export
+writes it as a `Holds Max?` column (`TRUE` or blank), and import reads that column from any file.
+A cell other than `TRUE`, `FALSE` or blank is a row error. The rule and the alternatives rejected
+are in [ADR-043](adr/ADR-043-lift-progression-resolution-and-storage.md)'s #1578 amendment.
+
 Modifications decide which max a set moves, through the same gates:
 
 1. Any `none` modification on: no max moves, and the set isn't a test week's attempt. A
@@ -721,6 +739,7 @@ classDiagram
         +string[] modifications
         +string? complex
         +int? complexRound
+        +bool holdsMax
     }
     class LiftModification {
         <<persisted>>

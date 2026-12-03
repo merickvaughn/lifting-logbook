@@ -1010,7 +1010,7 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
           headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
           ...(body !== undefined && { payload: JSON.stringify(body) }),
         });
-      type Lift = { lift: string; planned: boolean; replaces?: string; sets: { reps: number }[] };
+      type Lift = { lift: string; planned: boolean; replaces?: string; added?: true; sets: { reps: number }[] };
       const workoutLifts = async (workoutNum: number) => {
         const res = await send('GET', `/programs/${PROGRAM}/workouts/${workoutNum}`);
         expect(res.statusCode).toBe(200);
@@ -1037,13 +1037,16 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
 
         const lifts = await workoutLifts(1);
         expect(lifts.some((l) => l.lift === 'Chin-up')).toBe(false);
-        // It names the added lift as its slot, which has no prescription.
+        // It names the added lift as its slot, which has no prescription, and is added too (#1578).
         expect(lifts.find((l) => l.lift === 'Pull-up')).toEqual({
           lift: 'Pull-up',
           sets: [],
           planned: true,
           replaces: 'Chin-up',
+          added: true,
         });
+        // A lift the program plans isn't marked added.
+        expect(lifts.filter((l) => l.added).map((l) => l.lift)).toEqual(['Pull-up']);
       });
 
       it('puts the replacement in the added lift’s place, with the sets logged under it', async () => {
@@ -1068,6 +1071,8 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
         expect(names).not.toContain('Chin-up');
         // Ahead of the lift added after Chin-up, not behind it as an unplanned lift.
         expect(names.slice(-2)).toEqual(['Pull-up', 'Face Pulls']);
+        // An added lift is marked as one (#1578).
+        expect(lifts.find((l) => l.lift === 'Face Pulls')?.added).toBe(true);
         expect(lifts.find((l) => l.lift === 'Pull-up')?.sets.map((s) => s.reps)).toEqual([8]);
       });
     });
@@ -2252,6 +2257,27 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
 
       const res = await patchValidation(created.json().id, { weight: null });
       expect(res.statusCode).toBe(400);
+    });
+
+    // #1578: a held set says so, and Finish workout can clear or set it later.
+    it('stores holdsMax on POST and changes it on PATCH, leaving it off a plain set', async () => {
+      const held = await postValidation(validBody({ setNum: 7, holdsMax: true }));
+      expect(held.statusCode).toBe(201);
+      expect(held.json().holdsMax).toBe(true);
+      const cleared = await patchValidation(held.json().id, { holdsMax: false });
+      expect(cleared.statusCode).toBe(200);
+      expect(cleared.json()).not.toHaveProperty('holdsMax');
+      const plain = await postValidation(validBody({ setNum: 8 }));
+      expect(plain.json()).not.toHaveProperty('holdsMax');
+      const setAgain = await patchValidation(plain.json().id, { holdsMax: true });
+      expect(setAgain.json().holdsMax).toBe(true);
+      // A reps edit leaves the flag as it was.
+      expect((await patchValidation(plain.json().id, { reps: 4 })).json().holdsMax).toBe(true);
+    });
+
+    it.each([['a string', 'yes'], ['null', null]])('PATCH rejects holdsMax as %s with 400', async (_label, value) => {
+      const created = await postValidation(validBody({ setNum: 9 }));
+      expect((await patchValidation(created.json().id, { holdsMax: value })).statusCode).toBe(400);
     });
   });
 
