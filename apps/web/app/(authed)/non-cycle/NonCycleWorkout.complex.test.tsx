@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
-import { createLiftRecord, createNonCycleWorkout, fetchNonCycleReference } from '@/lib/client-api';
+import { createLiftRecord, createNonCycleWorkout, deleteLiftRecord, fetchNonCycleReference } from '@/lib/client-api';
+import { loadTimerRun } from '@/lib/timerSettings';
 import { localToday } from '@/lib/calendarDay';
 
 jest.mock('next/navigation', () => ({
@@ -197,5 +198,172 @@ describe('NonCycleWorkout — barbell complexes (#1571)', () => {
   it('shows no complexes section when the lifter has none', () => {
     renderWorkout(null, []);
     expect(screen.queryByRole('heading', { name: 'Barbell complexes' })).not.toBeInTheDocument();
+  });
+});
+
+describe('NonCycleWorkout — complexes, after review (#1571)', () => {
+  const today = localToday();
+  const occurrences = () => [
+    ...(createNonCycleWorkout as jest.Mock).mock.calls.map(([r]) => [r.complex, r.occurrence, r.setNum]),
+    ...(createLiftRecord as jest.Mock).mock.calls.map(([, r]) => [r.complex, r.occurrence, r.setNum]),
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    localStorage.clear();
+    (fetchNonCycleReference as jest.Mock).mockResolvedValue({ lift: 'Squat', reference: null });
+    (createNonCycleWorkout as jest.Mock).mockImplementation(async (first: Record<string, unknown>) => ({
+      workoutNum: 7,
+      date: today,
+      macrocycleId: 'mc-non-cycle',
+      records: [stored({ ...first, date: today })],
+    }));
+    (createLiftRecord as jest.Mock).mockImplementation(async (_program: string, request: Record<string, unknown>) =>
+      stored({ ...request }),
+    );
+  });
+
+  /** The single-set form, apart from the complex cards' own weight and reps fields. */
+  const setForm = () => within(screen.getByRole('button', { name: 'Save set' }).closest('form') as HTMLElement);
+
+  async function saveRound(user: ReturnType<typeof userEvent.setup>, name: string) {
+    // A complex with no max of its own starts with no weight.
+    const weight = screen.getByLabelText(`Weight (lbs) for ${name}`);
+    if ((weight as HTMLInputElement).value === '') await user.type(weight, '60');
+    await user.click(screen.getByRole('button', { name: `Add a round of ${name}` }));
+    await user.click(screen.getByRole('button', { name: `Save ${name} rounds` }));
+    await within(screen.getByRole('region', { name })).findByText(/Saved round/);
+  }
+
+  it('keeps each complex at the slot it was added at, so saving the second first never puts two on one set key', async () => {
+    const user = userEvent.setup();
+    renderWorkout(null);
+    // Both complexes have the same lifts, so a shared slot would mean shared set keys.
+    await addComplex(user, COMPLEX.name);
+    await addComplex(user, 'Bear');
+
+    await saveRound(user, 'Bear');
+    await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(3));
+    await saveRound(user, COMPLEX.name);
+    await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(7));
+
+    expect(occurrences()).toEqual([
+      ['Bear', 19, 1], ['Bear', 19, 2], ['Bear', 19, 3], ['Bear', 19, 4],
+      [COMPLEX.name, 20, 1], [COMPLEX.name, 20, 2], [COMPLEX.name, 20, 3], [COMPLEX.name, 20, 4],
+    ]);
+  });
+
+  it('keeps a reopened workout’s complexes at the slots their sets are in, whatever order the sets come in', async () => {
+    const user = userEvent.setup();
+    const tag = (complex: string, occurrence: number) => ({ complex, complexRound: 1, occurrence });
+    // The API lists sets by lift name, so the complex in slot 1 can come first.
+    renderWorkout({
+      workoutNum: 7,
+      date: today,
+      macrocycleId: 'mc-non-cycle',
+      records: [
+        stored({ ...tag(COMPLEX.name, 19), lift: 'Barbell Row', setNum: 1 }),
+        stored({ ...tag('Bear', 20), lift: 'Barbell Row', setNum: 1 }),
+      ],
+    });
+
+    await saveRound(user, COMPLEX.name);
+    await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(4));
+
+    expect(occurrences().map(([, occurrence, setNum]) => [occurrence, setNum])).toEqual([
+      [19, 5], [19, 6], [19, 7], [19, 8],
+    ]);
+  });
+
+  it('goes back to a new workout when the only round is removed, and starts a new one with the next set', async () => {
+    const user = userEvent.setup();
+    (deleteLiftRecord as jest.Mock).mockResolvedValue(undefined);
+    const replaceState = jest.spyOn(window.history, 'replaceState');
+    const tag = { complex: COMPLEX.name, complexRound: 1, occurrence: 20 };
+    renderWorkout({
+      workoutNum: 7,
+      date: today,
+      macrocycleId: 'mc-non-cycle',
+      records: [stored({ ...tag, lift: 'Barbell Row', setNum: 1 }), stored({ ...tag, lift: 'Power Clean', setNum: 2 })],
+    });
+
+    await user.click(screen.getByRole('button', { name: `Remove ${COMPLEX.name} round 1` }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'New non-cycle workout' })).toBeInTheDocument();
+    expect(replaceState).toHaveBeenLastCalledWith(null, '', '/non-cycle/new');
+    expect(screen.queryByRole('button', { name: 'Delete workout' })).not.toBeInTheDocument();
+    // The card stays, and its next round starts a workout rather than adding to the deleted one.
+    await saveRound(user, COMPLEX.name);
+    expect(createNonCycleWorkout).toHaveBeenCalledTimes(1);
+    replaceState.mockRestore();
+  });
+
+  it('starts the workout once when a single set and a complex are saved before it exists', async () => {
+    const user = userEvent.setup();
+    let finish: (value: NonCycleWorkoutResponse) => void = () => undefined;
+    (createNonCycleWorkout as jest.Mock).mockImplementation(
+      (first: Record<string, unknown>) =>
+        new Promise((resolve) => {
+          finish = (value) => resolve({ ...value, records: [stored({ ...first, date: today })] });
+        }),
+    );
+    renderWorkout(null);
+    await screen.findByDisplayValue(today);
+
+    await user.type(setForm().getByLabelText('Lift'), 'Squat');
+    await user.type(setForm().getByLabelText('Weight (lbs)'), '135');
+    await user.type(setForm().getByLabelText('Reps'), '5');
+    await user.click(screen.getByRole('button', { name: 'Save set' }));
+    await addComplex(user, COMPLEX.name);
+    await user.click(screen.getByRole('button', { name: `Add a round of ${COMPLEX.name}` }));
+    await user.click(screen.getByRole('button', { name: `Save ${COMPLEX.name} rounds` }));
+
+    finish({ workoutNum: 7, date: today, macrocycleId: 'mc-non-cycle', records: [] });
+    await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(4));
+    expect(createNonCycleWorkout).toHaveBeenCalledTimes(1);
+    expect((createLiftRecord as jest.Mock).mock.calls.every(([, r]) => r.workoutNum === 7)).toBe(true);
+  });
+
+  it('lists a set of a complex with no card among the single sets, saying which complex and round', () => {
+    renderWorkout({
+      workoutNum: 7,
+      date: today,
+      macrocycleId: 'mc-non-cycle',
+      records: [stored({ complex: 'Old name', complexRound: 2, occurrence: 20, lift: 'Barbell Row', setNum: 5 })],
+    });
+    expect(screen.getByText(/Barbell Row set 5: 67\.5 lbs × 8 \(Old name, round 2\)/)).toBeInTheDocument();
+  });
+
+  it('numbers a single set among the lift’s single sets, not its complex sets', async () => {
+    const user = userEvent.setup();
+    const tag = { complex: COMPLEX.name, complexRound: 3, occurrence: 20 };
+    renderWorkout({
+      workoutNum: 7,
+      date: today,
+      macrocycleId: 'mc-non-cycle',
+      records: [stored({ ...tag, lift: 'Barbell Row', setNum: 9 })],
+    });
+
+    await user.clear(setForm().getByLabelText('Lift'));
+    await user.type(setForm().getByLabelText('Lift'), 'Barbell Row');
+    await user.type(setForm().getByLabelText('Weight (lbs)'), '95');
+    await user.type(setForm().getByLabelText('Reps'), '8');
+    await user.click(screen.getByRole('button', { name: 'Save set' }));
+
+    await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
+    expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({ lift: 'Barbell Row', setNum: 1 });
+  });
+
+  it('keeps a running timer when the first round starts the workout, under the workout’s own key', async () => {
+    const user = userEvent.setup();
+    renderWorkout(null);
+    await addComplex(user, COMPLEX.name);
+    await user.click(screen.getByRole('button', { name: '▶ Time the rounds' }));
+    expect(await screen.findByText(/Round 1/)).toBeInTheDocument();
+
+    await saveRound(user, COMPLEX.name);
+
+    expect(loadTimerRun({ program: 'non-cycle', macrocycleNum: 1, workoutNum: 7, macrocycleId: 'mc-non-cycle' })).not.toBeNull();
+    expect(screen.getAllByText(/Round 1/).length).toBeGreaterThan(0);
   });
 });

@@ -15,7 +15,6 @@ import {
 import { Transform, Type } from 'class-transformer';
 import { COMPLEX_LIMITS, UpdateBarbellComplexRequest } from '@lifting-logbook/types';
 import { ComplexComponentDto, ComplexIntervalDto } from './create-barbell-complex.dto';
-import { MAX_WEIGHT } from '../programs/lift-record.limits';
 import { trimString } from './create-lift-modification.dto';
 
 // @ValidateIf, not @IsOptional(): see UpdateCustomLiftDto's comment on why an explicit `null` must
@@ -47,6 +46,6 @@ export class UpdateBarbellComplexDto implements UpdateBarbellComplexRequest {
   @ValidateIf((o: UpdateBarbellComplexDto) => o.trainingMax !== undefined && o.trainingMax !== null)
   @IsNumber()
   @IsPositive()
-  @Max(MAX_WEIGHT)
+  @Max(COMPLEX_LIMITS.MAX_TRAINING_MAX)
   trainingMax?: number | null;
 }

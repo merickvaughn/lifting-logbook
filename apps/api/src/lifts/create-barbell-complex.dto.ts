@@ -16,7 +16,6 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { COMPLEX_LIMITS, ComplexComponent, ComplexInterval, CreateBarbellComplexRequest } from '@lifting-logbook/types';
-import { MAX_WEIGHT } from '../programs/lift-record.limits';
 import { trimString } from './create-lift-modification.dto';
 
 /** One component. Whether `lift` names a lift is checked in the controller, against the custom lifts. */
@@ -76,6 +75,6 @@ export class CreateBarbellComplexDto implements CreateBarbellComplexRequest {
   @ValidateIf((o: CreateBarbellComplexDto) => o.trainingMax !== undefined && o.trainingMax !== null)
   @IsNumber()
   @IsPositive()
-  @Max(MAX_WEIGHT)
+  @Max(COMPLEX_LIMITS.MAX_TRAINING_MAX)
   trainingMax?: number | null;
 }

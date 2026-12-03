@@ -38,6 +38,7 @@ function byRound(logged: readonly LoggedComplexSet[]): [number, LoggedComplexSet
  * its sets. Weights are entered in lbs, as every logged set's are.
  *
  * A non-cycle workout (#1571) passes `saveSet`, which starts the workout with the first set, and
+ * `onRemoved`, which keeps its own list of the workout's sets in step with removed rounds, and
  * renders the card inside a `WorkoutTimerProvider`, where **Time the rounds** starts the timer on
  * the page rather than linking to the details page. `timerLiftIndex` is the complex's place in
  * that timer's plan.
@@ -51,6 +52,7 @@ export default function ComplexCard({
   date,
   unit,
   saveSet,
+  onRemoved,
   timerLiftIndex,
 }: {
   slot: ComplexSlot;
@@ -62,6 +64,8 @@ export default function ComplexCard({
   unit: WeightUnit;
   /** Writes one set; by default `createLiftRecord` into this workout. */
   saveSet?: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
+  /** Told of each set a removed round deletes, for a page that keeps the workout's sets. */
+  onRemoved?: (id: string) => void;
   timerLiftIndex?: number;
 }) {
   const timer = useTimerRowState();
@@ -156,7 +160,13 @@ export default function ComplexCard({
           setLogged((list) => [...list.filter((s) => s.id !== set.id), set]);
           markSaved(p.round, j, record.id);
         } catch (err) {
-          logClientError('createLiftRecord', err, { program, macrocycleNum, workoutNum, complex: name, round: p.round });
+          logClientError(saveSet ? 'saveComplexSet' : 'createLiftRecord', err, {
+            program,
+            macrocycleNum,
+            workoutNum,
+            complex: name,
+            round: p.round,
+          });
           if (followMovedMacrocycle(err)) return;
           setPending((list) => list.filter((x) => !done.includes(x.round)));
           setError(writeFailureMessage(err, `Failed to save round ${p.round}. Try again.`));
@@ -186,6 +196,7 @@ export default function ComplexCard({
       try {
         await deleteLiftRecord(program, set.id, macrocycleId);
         setLogged((list) => list.filter((s) => s.id !== set.id));
+        onRemoved?.(set.id);
         // A round saved part way sends this set again if it's saved again.
         setPending((list) => list.map((p) => ({ ...p, saved: p.saved.map((id) => (id === set.id ? undefined : id)) })));
       } catch (err) {

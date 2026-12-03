@@ -81,9 +81,6 @@ function draftOf(c: BarbellComplexResponse): Draft {
 /** The field a refusal is about, so it can be marked invalid and point at the message. */
 type Field = 'name' | `lift-${number}` | `reps-${number}` | keyof ComplexInterval | 'trainingMax';
 
-/** The highest training max the API takes, in lbs, as for a lift's. */
-const MAX_TRAINING_MAX = 10000;
-
 /**
  * Each timing field's label and upper bound for a complex of `lifts` lifts. Each round takes a set
  * number per lift, so more lifts leave room for fewer rounds (`maxComplexRounds`).
@@ -128,8 +125,8 @@ function toRequest(draft: Draft): ComplexRequest | { message: string; field: Fie
   // Only clearing a max sends `null`, so a complex without one saves as it did before #1571.
   const typedMax = draft.trainingMax.trim();
   const maxValue = Number(typedMax);
-  if (typedMax !== '' && (!Number.isFinite(maxValue) || maxValue <= 0 || maxValue > MAX_TRAINING_MAX)) {
-    return { message: `Training max must be a number above 0, up to ${MAX_TRAINING_MAX}.`, field: 'trainingMax' };
+  if (typedMax !== '' && (!Number.isFinite(maxValue) || maxValue <= 0 || maxValue > COMPLEX_LIMITS.MAX_TRAINING_MAX)) {
+    return { message: `Training max must be a number above 0, up to ${COMPLEX_LIMITS.MAX_TRAINING_MAX}.`, field: 'trainingMax' };
   }
   const withMax: ComplexRequest =
     typedMax !== '' ? { name, components, trainingMax: maxValue }
