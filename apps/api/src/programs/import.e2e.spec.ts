@@ -67,7 +67,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     program: string,
     csv: string,
     query = '',
-    fields: Record<string, string> = {},
+    fields: Record<string, string> | Array<[string, string]> = {},
     order: 'fields-first' | 'file-first' = 'fields-first',
   ) => {
     const boundary = '----SmartImportBoundary';
@@ -78,7 +78,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       '',
       csv,
     ];
-    const fieldParts = Object.entries(fields).flatMap(([name, value]) => [
+    const fieldParts = (Array.isArray(fields) ? fields : Object.entries(fields)).flatMap(([name, value]) => [
       `--${boundary}`,
       `Content-Disposition: form-data; name="${name}"`,
       '',
@@ -229,6 +229,29 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(body.classification.type).toBe('lift-records');
       expect(body.destination).toBe('lift-records');
       expect(body.preview.creates).toBe(1);
+    });
+
+    it('counts skipped rows whose weight differs from the stored set, and none for an unchanged file (#1223)', async () => {
+      await importCsv('import-lr-changed', LIFT_CSV, '?mode=commit&destination=lift-records');
+      const corrected = LIFT_CSV.replace(',180,', ',185,');
+      expect(corrected).not.toBe(LIFT_CSV);
+      const changed = (await importCsv('import-lr-changed', corrected, '?mode=preview')).json();
+      expect(changed.preview).toMatchObject({ creates: 0, skips: 1, changed: 1 });
+      // The web Preview reads the dry run, which follows excludes: leaving out the changed row
+      // leaves nothing that differs.
+      const withNewRow = `${corrected}\n5-3-1,1,1,2026-01-02,Bench P.,1,180,5,`;
+      const dryRun = (await importCsv('import-lr-changed', withNewRow, '?mode=dry-run&destination=lift-records')).json();
+      expect(dryRun).toMatchObject({ created: 1, skipped: 1, changed: 1 });
+      const excluded = (
+        await importCsv('import-lr-changed', withNewRow, '?mode=dry-run&destination=lift-records', {
+          excludeKeys: JSON.stringify(['__row_1']),
+        })
+      ).json();
+      expect(excluded).toMatchObject({ created: 1, skipped: 0, changed: 0 });
+      const commit = (await importCsv('import-lr-changed', corrected, '?mode=commit&destination=lift-records')).json();
+      expect(commit).toMatchObject({ created: 0, skipped: 1, changed: 1 });
+      const same = (await importCsv('import-lr-changed', LIFT_CSV, '?mode=preview')).json();
+      expect(same.preview).toMatchObject({ skips: 1, changed: 0 });
     });
 
     // Regression guard (#911 review, fourth pass): a CSV whose exercise
@@ -832,14 +855,14 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     // raw text already matches an existing custom lift's name resolves immediately.
     it('recognizes an existing custom lift by name at preview time — no longer ambiguous', async () => {
       const created = await createCustomLift({
-        name: 'Wide-Grip CBL Curls',
+        name: 'Drag Curls',
         classification: 'accessory',
       });
       expect(created.statusCode).toBe(201);
 
       const CUSTOM_LIFT_CSV = [
         'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes',
-        '5-3-1,1,1,2026-01-01,Wide-Grip CBL Curls,1,90,10,',
+        '5-3-1,1,1,2026-01-01,Drag Curls,1,90,10,',
       ].join('\n');
       // destination is passed explicitly (as the Wizard itself does once a
       // destination is confirmed) rather than relying on auto-classification —
@@ -1800,6 +1823,33 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(res.json().message).toBe('No file uploaded');
     });
 
+    describe('form field count (#1146)', () => {
+      const fieldsOf = (n: number) =>
+        Object.fromEntries(Array.from({ length: n }, (_, i) => [`extra${i}`, 'x']));
+
+      it.each(['fields-first', 'file-first'] as const)(
+        'rejects too many fields with 413, %s',
+        async (order) => {
+          const res = await importCsv('p1146-many-fields', LIFT_CSV, COMMIT, fieldsOf(50), order);
+          expect(res.statusCode).toBe(413);
+        },
+      );
+
+      it('counts a repeated field name each time it is sent', async () => {
+        const repeated = Array.from({ length: 50 }, () => ['notes', '1'] as [string, string]);
+        const res = await importCsv('p1146-repeated-field', LIFT_CSV, COMMIT, repeated);
+        expect(res.statusCode).toBe(413);
+      });
+
+      it('commits with both excludeKeys and liftOverrides', async () => {
+        const res = await importCsv('p1146-both-fields', LIFT_CSV, COMMIT, {
+          excludeKeys: JSON.stringify(['1:1:20260101:bench-press:1']),
+          liftOverrides: JSON.stringify({ '1': 'bench-press' }),
+        });
+        expect(res.statusCode).toBe(200);
+      });
+    });
+
     it('reads a field sent after the file', async () => {
       const res = await importCsv(
         'p1121-field-after-file',
@@ -1986,12 +2036,13 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(dryRun.statusCode).toBe(200);
       const commit = await importCsv(program, file, `?mode=commit&${query}`, fields);
       expect(commit.statusCode).toBe(200);
-      const { destination, created, updated, skipped, split } = commit.json();
+      const { destination, created, updated, skipped, changed, split } = commit.json();
       expect(dryRun.json()).toEqual({
         destination,
         created,
         updated,
         skipped,
+        ...(changed !== undefined ? { changed } : {}),
         ...(split ? { split } : {}),
       });
       return commit.json();

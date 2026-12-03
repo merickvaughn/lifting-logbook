@@ -173,5 +173,7 @@ The three recovery options the error names:
    pending so non-DB tests still run:
    ```bash
    LIFTING_SKIP_DB_E2E=1 npm test -w @lifting-logbook/api
+   # or through turbo, which passes it on because turbo.json's test task lists it in env (#1167):
+   LIFTING_SKIP_DB_E2E=1 npx turbo run test --filter=@lifting-logbook/api
    ```
    Cite issue #394 in the PR body when this escape hatch is used.

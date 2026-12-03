@@ -31,6 +31,9 @@ describe("liftIdFor (#1118)", () => {
     ["Wide-Grip CBL Curls", "wide-grip-cable-curl"],
     ["Wide-Grip Cable Curl", "wide-grip-cable-curl"],
     ["CBL Curls", "cable-curl"],
+    // #1555: the 2020–2021 complexes' lifts, which were custom lifts until they joined the catalog.
+    ["Power Clean", "power-clean"],
+    ["Good Morning", "good-morning"],
     // #1559: the LG_Modified sheet's names, from the production non-catalog lift review.
     ["Spider Curls", "spider-curl"],
     ["Spider Curl", "spider-curl"],

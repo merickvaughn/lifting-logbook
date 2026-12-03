@@ -74,7 +74,8 @@ function buildDockerUnavailableMessage(underlying) {
     '  2. Set DATABASE_URL=postgresql://lifting:lifting@localhost:5433/lifting_test',
     '     after `docker-compose -f docker-compose.test.yml up -d`.',
     '  3. If your change does NOT touch apps/api/prisma or any DB repository,',
-    '     set LIFTING_SKIP_DB_E2E=1 to skip the DB suite for this run.',
+    '     set LIFTING_SKIP_DB_E2E=1 to skip the DB suite for this run, e.g.',
+    '     `LIFTING_SKIP_DB_E2E=1 npm test -w @lifting-logbook/api`.',
     '',
     `Underlying error: ${underlying && underlying.message ? underlying.message : String(underlying)}`,
   ].join('\n');

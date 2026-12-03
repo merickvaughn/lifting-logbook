@@ -1493,7 +1493,13 @@ export class ImportController {
         ...previewCounts(buildTrainingMaxPreview(splitMaxes, existingMaxes, new Map())),
       };
     }
-    return { destination, ...previewCounts(preview), ...(split ? { split } : {}) };
+    return {
+      destination,
+      ...previewCounts(preview),
+      // Lift records only: the Preview step reads it here, so it follows Review's excludes and edits (#1223).
+      ...(preview.changed !== undefined ? { changed: preview.changed } : {}),
+      ...(split ? { split } : {}),
+    };
   }
 
   /** Writes the rows {@link resolveCommitRows} produced. */

@@ -332,6 +332,19 @@ describe("validateLiftImport", () => {
       expect(builtInLiftFor(valid[0]!.lift)?.id).toBe("wide-grip-cable-curl");
     });
 
+    // #1555: the 2020–2021 complexes' Power Clean and Good Morning rows are catalog lifts at
+    // Review, with nothing to remap, rather than names to create custom lifts for.
+    it.each([
+      ["Power Clean", "power-clean"],
+      ["Good Morning", "good-morning"],
+    ])("recognizes %s as the catalog lift %s", (name, id) => {
+      expect(IMPORT_LIFT_ALIASES).toContain(name);
+      const { valid, errors } = validateLiftImport([makeRecord({ lift: name as LiftRecord["lift"] })], importMap);
+      expect(errors).toEqual([]);
+      expect(valid[0]!.lift).toBe(name);
+      expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
+    });
+
     // #1559: the LG_Modified sheet's names are recognized at Review, with nothing to remap.
     it.each([
       ["Spider Curls", "spider-curl"],

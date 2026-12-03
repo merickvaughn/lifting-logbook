@@ -76,6 +76,28 @@ Architecture follows hexagonal / Ports & Adapters. `packages/core` has zero infr
 
 ---
 
+## Lifts in the owner's account: catalog, not custom
+
+Before creating a lift for the owner (an import, a complex, a program), check the catalog in
+[`packages/core/src/catalog/lifts.ts`](packages/core/src/catalog/lifts.ts). **A well-known lift
+missing from the catalog is added to the catalog by PR, never created as a custom lift in the
+owner's account**, even to unblock the task. Follow
+[PR #1501](https://github.com/merickvaughn/lifting-logbook/pull/1501) (an entry with id, name,
+classification, movement profile, muscles and progression, plus identity and import tests), wait for
+it to reach production, then use the catalog name. A custom lift is only for a movement that is
+genuinely the lifter's own: it has no catalog metadata, and its training max and history are keyed
+by its id, so they must be migrated if the lift later joins the catalog. On 2026-12-03 Power Clean
+and Good Morning were created as custom lifts for two complexes and had to be moved onto catalog
+entries ([#1555](https://github.com/merickvaughn/lifting-logbook/issues/1555)).
+
+The API enforces this for new lifts: `POST /lifts/custom` and a rename refuse any catalog name, id
+or alias, and the custom-lift import skips a row named that way ([ADR-036](docs/adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md)
+Amendment 5). A custom lift named that way before the guard is kept, and it still outranks the
+catalog entry: while it holds the name, `lookupLift` resolves the name to it and a complex or import
+stores its id. To move data onto the catalog lift, rename or delete the custom lift first.
+
+---
+
 ## GitHub Project & Epic Assignment
 
 All new issues must be added to the **Lifting Logbook** project and assigned an epic before work begins.
@@ -553,7 +575,7 @@ npm run typecheck
 - Run `npm run build` first if you have touched compiled output (e.g., API controllers, shared types in `packages/types`).
 - The API DB E2E suite (`apps/api/src/programs/programs.db.e2e.spec.ts`) auto-provisions Postgres via Testcontainers in `apps/api/jest.global-setup.js`. Docker Desktop must be running; no `DATABASE_URL` configuration is required locally. In CI, the existing service container provides `DATABASE_URL` and globalSetup uses it directly.
 - **A session doesn't need to start Docker by hand.** dev-env's `pre-tool-use-docker-start.py` hook starts Docker Desktop before any command matching `docker_test_commands` in `.claude/hook-config.json` (API, root, and unfiltered test runs), and leaves it stopped for `web`, `core`, `types`, `mobile`, `api-client` and `LIFTING_SKIP_DB_E2E` runs ([dev-env ADR-158](https://github.com/brownm09/dev-env/blob/main/docs/adr/158-docker-lifecycle-outside-the-app-process-tree.md), [#1178](https://github.com/merickvaughn/lifting-logbook/issues/1178)).
-- **When Docker is down:** globalSetup hard-fails with a multi-line actionable message naming three recovery options (fix Docker, use `docker-compose.test.yml`, or set `LIFTING_SKIP_DB_E2E=1`). The escape hatch is only valid when the diff under test touches no DB code (no changes under `apps/api/prisma/`, no repository changes); cite [issue #394](https://github.com/merickvaughn/lifting-logbook/issues/394) in the PR body when it is used. See [`docs/testing/e2e-coverage.md`](docs/testing/e2e-coverage.md) for the full recovery procedure.
+- **When Docker is down:** globalSetup hard-fails with a multi-line actionable message naming three recovery options (fix Docker, use `docker-compose.test.yml`, or set `LIFTING_SKIP_DB_E2E=1`, as in `LIFTING_SKIP_DB_E2E=1 npm test -w @lifting-logbook/api` or `LIFTING_SKIP_DB_E2E=1 npx turbo run test --filter=@lifting-logbook/api`; turbo's strict env mode passes it on only because `turbo.json`'s `test` task lists it in `env`, [#1167](https://github.com/merickvaughn/lifting-logbook/issues/1167)). The escape hatch is only valid when the diff under test touches no DB code (no changes under `apps/api/prisma/`, no repository changes); cite [issue #394](https://github.com/merickvaughn/lifting-logbook/issues/394) in the PR body when it is used. See [`docs/testing/e2e-coverage.md`](docs/testing/e2e-coverage.md) for the full recovery procedure.
 
 Individual workspaces can be verified independently:
 
