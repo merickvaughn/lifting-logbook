@@ -171,6 +171,7 @@ const _workoutDateOverrideRepo: IWorkoutDateOverrideRepository = {
 const _liftAliasRepo: ILiftAliasRepository = {
   list: () => Promise.resolve([]),
   save: () => Promise.resolve(),
+  deleteFor: () => Promise.resolve(),
   delete: () => Promise.resolve(),
 };
 
