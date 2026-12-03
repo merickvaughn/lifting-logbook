@@ -5,9 +5,9 @@ import { buildLiftDetails, intervalRounds } from '../workoutPlan';
 
 // The owner's complex (#1556): 60 s work, 30 s rest, up to 10 rounds.
 const TIMING = { workSeconds: 60, restSeconds: 30, rounds: 10 };
-const COMPLEX_1A: BarbellComplexResponse = {
-  id: 'c-1a',
-  name: 'Complex 1A (4 lifts)',
+const ROW_CLEAN_PRESS: BarbellComplexResponse = {
+  id: 'c-rcpf',
+  name: 'Row, Clean, Press, Front Squat',
   components: [
     { lift: 'Barbell Row', reps: 8, name: 'Barbell Row' },
     { lift: 'Power Clean', reps: 5, name: 'Power Clean' },
@@ -21,7 +21,7 @@ const COMPLEX_1A: BarbellComplexResponse = {
 /** Three sets at half the lowest max, as a load percentage plans them (#1526). */
 const row: LiftingProgramSpecResponse = {
   week: 1,
-  lift: complexLift(COMPLEX_1A.id),
+  lift: complexLift(ROW_CLEAN_PRESS.id),
   order: 1,
   offset: 0,
   increment: 5,
@@ -34,7 +34,7 @@ const row: LiftingProgramSpecResponse = {
   loadPct: 0.5,
 };
 
-const workout = { week: 1, offset: 0, lifts: [{ lift: complexLift(COMPLEX_1A.id), sets: [], planned: true }] };
+const workout = { week: 1, offset: 0, lifts: [{ lift: complexLift(ROW_CLEAN_PRESS.id), sets: [], planned: true }] };
 const maxes = [
   { lift: 'Barbell Row', weight: 185, dateUpdated: '2026-11-20' },
   { lift: 'Power Clean', weight: 130, dateUpdated: '2026-11-20' },
@@ -44,7 +44,7 @@ const maxes = [
 
 describe('a complex with interval timing (#1556)', () => {
   it('plans its rounds at the first working weight, in place of the row’s working sets', () => {
-    const [detail] = buildLiftDetails(workout, [row], maxes, [], [COMPLEX_1A]);
+    const [detail] = buildLiftDetails(workout, [row], maxes, [], [ROW_CLEAN_PRESS]);
     expect(detail?.complex?.interval).toEqual(TIMING);
     expect(detail?.plannedSets).toHaveLength(10);
     expect(detail?.plannedSets.map((s) => [s.type, s.setLabel, s.weight])).toEqual(
@@ -54,7 +54,7 @@ describe('a complex with interval timing (#1556)', () => {
   });
 
   it('keeps the row’s warm-ups ahead of its rounds', () => {
-    const [detail] = buildLiftDetails(workout, [{ ...row, warmUpPct: '0.4' }], maxes, [], [COMPLEX_1A]);
+    const [detail] = buildLiftDetails(workout, [{ ...row, warmUpPct: '0.4' }], maxes, [], [ROW_CLEAN_PRESS]);
     expect(detail?.plannedSets.map((s) => s.setLabel)).toEqual([
       'Warm-up 1',
       ...Array.from({ length: 10 }, (_, k) => `Round ${k + 1}`),
@@ -62,13 +62,13 @@ describe('a complex with interval timing (#1556)', () => {
   });
 
   it('times each round with its work and rest, with no "Get set" countdown', () => {
-    const [plan] = toTimerLiftPlans(buildLiftDetails(workout, [row], maxes, [], [COMPLEX_1A]), 'lbs', [], null);
-    expect(plan?.lift).toBe('Complex 1A (4 lifts)');
+    const [plan] = toTimerLiftPlans(buildLiftDetails(workout, [row], maxes, [], [ROW_CLEAN_PRESS]), 'lbs', [], null);
+    expect(plan?.lift).toBe('Row, Clean, Press, Front Squat');
     expect(plan?.durations).toEqual({ prep: 0, workSet: 60, restWork: 30 });
   });
 
   it('counts 10 rounds of 60 s work with 30 s rest between them', () => {
-    const plans = toTimerLiftPlans(buildLiftDetails(workout, [row], maxes, [], [COMPLEX_1A]), 'lbs', [], null);
+    const plans = toTimerLiftPlans(buildLiftDetails(workout, [row], maxes, [], [ROW_CLEAN_PRESS]), 'lbs', [], null);
     const queue = buildTimerQueue(plans, defaultTimerSettings());
     expect(queue.map((p) => [p.kind, p.dur])).toEqual(
       Array.from({ length: 10 }, (_, k) => [
@@ -84,14 +84,14 @@ describe('a complex with interval timing (#1556)', () => {
 
   it('wins over a per-lift override the lifter set for the complex', () => {
     const settings = defaultTimerSettings();
-    settings.overrides['Complex 1A (4 lifts)'] = { workSet: 20, restWork: 200, prep: 15 };
-    const plans = toTimerLiftPlans(buildLiftDetails(workout, [row], maxes, [], [COMPLEX_1A]), 'lbs', [], null);
+    settings.overrides['Row, Clean, Press, Front Squat'] = { workSet: 20, restWork: 200, prep: 15 };
+    const plans = toTimerLiftPlans(buildLiftDetails(workout, [row], maxes, [], [ROW_CLEAN_PRESS]), 'lbs', [], null);
     const queue = buildTimerQueue(plans, settings);
     expect(new Set(queue.map((p) => `${p.kind}:${p.dur}`))).toEqual(new Set(['set:60', 'rest:30']));
   });
 
   it('plans and times a complex without timing as before', () => {
-    const untimed = { ...COMPLEX_1A, interval: null };
+    const untimed = { ...ROW_CLEAN_PRESS, interval: null };
     const [detail] = buildLiftDetails(workout, [row], maxes, [], [untimed]);
     expect(detail?.complex).not.toHaveProperty('interval');
     expect(detail?.plannedSets.map((s) => [s.setLabel, s.weight])).toEqual([
@@ -105,7 +105,7 @@ describe('a complex with interval timing (#1556)', () => {
   });
 
   it('reads a complex from an API before #1556, which sends no interval, as untimed', () => {
-    const { interval: _interval, ...older } = COMPLEX_1A;
+    const { interval: _interval, ...older } = ROW_CLEAN_PRESS;
     // The cast stands in for an older API's response, which the type no longer describes.
     const [detail] = buildLiftDetails(workout, [row], maxes, [], [older as BarbellComplexResponse]);
     expect(detail?.complex).not.toHaveProperty('interval');

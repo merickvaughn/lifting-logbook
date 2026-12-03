@@ -58,7 +58,7 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
       expect((await create(user, 'Untimed')).interval).toBeNull();
 
       const res = await user('POST', '/lifts/complexes', {
-        name: 'Complex 1A',
+        name: 'Row complex',
         components: BEAR_COMPONENTS,
         interval: TIMING,
       });
@@ -69,9 +69,9 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
       expect(listed.find((c) => c.id === created.id)?.interval).toEqual(TIMING);
 
       // A save that doesn't send the timing keeps it.
-      const renamed = await user('PATCH', `/lifts/complexes/${created.id}`, { name: 'Complex 1A (4 lifts)' });
+      const renamed = await user('PATCH', `/lifts/complexes/${created.id}`, { name: 'Row, Clean, Press, Front Squat' });
       expect(renamed.statusCode).toBe(200);
-      expect(renamed.json()).toMatchObject({ name: 'Complex 1A (4 lifts)', interval: TIMING });
+      expect(renamed.json()).toMatchObject({ name: 'Row, Clean, Press, Front Squat', interval: TIMING });
 
       const changed = await user('PATCH', `/lifts/complexes/${created.id}`, {
         interval: { workSeconds: 45, restSeconds: 15, rounds: 8 },

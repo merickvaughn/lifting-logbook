@@ -123,13 +123,13 @@ describeOrSkip('Barbell complexes HTTP (e2e, PrismaRepositoryFactory, #1495)', (
 
   it('stores a complex’s interval timing in its three columns, keeps it and clears it (#1556)', async () => {
     const timing = { workSeconds: 60, restSeconds: 30, rounds: 10 };
-    const res = await owner('POST', '/lifts/complexes', { name: 'Complex 1A', components: BEAR, interval: timing });
+    const res = await owner('POST', '/lifts/complexes', { name: 'Row complex', components: BEAR, interval: timing });
     expect(res.statusCode).toBe(201);
     const { id } = res.json() as BarbellComplexResponse;
     expect(await prisma.barbellComplex.findUniqueOrThrow({ where: { id } })).toMatchObject(timing);
     expect(((await owner('GET', '/lifts/complexes')).json() as BarbellComplexResponse[])[0]?.interval).toEqual(timing);
 
-    const renamed = await owner('PATCH', `/lifts/complexes/${id}`, { name: 'Complex 1A (4 lifts)' });
+    const renamed = await owner('PATCH', `/lifts/complexes/${id}`, { name: 'Row, Clean, Press, Front Squat' });
     expect(renamed.json()).toMatchObject({ interval: timing });
 
     const cleared = await owner('PATCH', `/lifts/complexes/${id}`, { interval: null });

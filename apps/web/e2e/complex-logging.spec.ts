@@ -36,3 +36,30 @@ test('logs two rounds of a complex, and shows them again on reload', async ({ pa
   await expect(reloaded.getByText('Round 1: deadlift × 1, squat × 2 at 135 lbs')).toBeVisible();
   await expect(reloaded.getByText('Round 2: deadlift × 1, squat × 1 at 135 lbs')).toBeVisible();
 });
+
+// Interval timing (#1556): set in Settings → Complexes, it turns the complex's working sets into
+// timed rounds on the workout's details page, where the timer counts them.
+test('times a complex in rounds once Settings gives it interval timing', async ({ page }) => {
+  await page.goto('/settings/complexes');
+  await page.getByRole('button', { name: 'Edit Bear' }).click();
+  await page.getByLabel('Time each round, with rest between').check();
+  await page.getByLabel('Work (seconds)').fill('45');
+  await page.getByLabel('Rest (seconds)').fill('15');
+  await page.getByLabel('Rounds, at most').fill('3');
+  await page.getByRole('button', { name: 'Save complex' }).click();
+  await expect(
+    page.getByRole('list', { name: 'Your complexes' }).getByText(/45 s work, 15 s rest, up to 3 rounds/),
+  ).toBeVisible();
+
+  await page.goto('/macrocycle/1/workout/1');
+  const card = page.getByRole('region', { name: 'Bear' });
+  await expect(card.getByText('Intervals: 45 s work, 15 s rest, up to 3 rounds')).toBeVisible();
+  await card.getByRole('link', { name: 'Time the rounds' }).click();
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\/detail$/);
+
+  await page.getByRole('button', { name: /Bear/ }).first().click();
+  for (const round of ['Round 1', 'Round 2', 'Round 3']) {
+    await expect(page.getByText(round, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByText('Round 4', { exact: true })).toHaveCount(0);
+});
