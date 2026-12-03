@@ -555,12 +555,12 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const preview = (
         await importCsv(
           program,
-          ['Date Updated,Lift,Weight', '1/5/2026,Incline Bench P.,132.5'].join('\n'),
+          ['Date Updated,Lift,Weight', '1/5/2026,Incl. Bench P.,132.5'].join('\n'),
           '?mode=preview&destination=training-maxes',
         )
       ).json() as ImportPreviewResponse;
       // The file's own spelling is no lift the import knows, so it passes through as written.
-      expect(preview.preview?.deltas.map((d) => d.key)).toEqual(['Incline Bench P.']);
+      expect(preview.preview?.deltas.map((d) => d.key)).toEqual(['Incl. Bench P.']);
 
       const commit = (
         await importCsv(
@@ -581,7 +581,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(
         maxes.filter((m) => liftIdFor(m.lift) === 'incline-bench-press').map((m) => [m.lift, m.weight]),
       ).toEqual([['Incline Bench Press', 132.5]]);
-      expect(maxes.map((m) => m.lift)).not.toContain('Incline Bench P.');
+      expect(maxes.map((m) => m.lift)).not.toContain('Incl. Bench P.');
     });
 
     // #1117: the real Lifting_Logbook_2026 sheet lists `OH Press-HV` (2024) above

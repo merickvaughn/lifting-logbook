@@ -332,6 +332,18 @@ describe("validateLiftImport", () => {
       expect(builtInLiftFor(valid[0]!.lift)?.id).toBe("wide-grip-cable-curl");
     });
 
+    // #1559: the LG_Modified sheet's names are recognized at Review, with nothing to remap.
+    it.each([
+      ["Spider Curls", "spider-curl"],
+      ["Reverse Lunge", "reverse-lunge"],
+      ["Incline Bench P.", "incline-bench-press"],
+    ])("recognizes %s as %s", (name, id) => {
+      expect(IMPORT_LIFT_ALIASES).toContain(name);
+      const { valid, errors } = validateLiftImport([makeRecord({ lift: name as LiftRecord["lift"] })], importMap);
+      expect(errors).toEqual([]);
+      expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
+    });
+
     it("stores a catalog lift outside the slot map under the name a program uses", () => {
       for (const form of ["Incline Bench Press", "incline-bench-press"]) {
         const records = [makeRecord({ lift: form as LiftRecord["lift"] })];
