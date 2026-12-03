@@ -1,4 +1,4 @@
-import { suggestCatalogLifts } from '@lifting-logbook/core';
+import { liftIdFor, suggestCatalogLifts } from '@lifting-logbook/core';
 import type { ImportDelta, ImportKind } from '@lifting-logbook/types';
 
 /**
@@ -9,6 +9,10 @@ import type { ImportDelta, ImportKind } from '@lifting-logbook/types';
  * so is one that names a known lift once case is ignored: Review already resolves those, or holds
  * them when the case fits two lifts (#911), and a suggestion would override that.
  * Each distinct name is matched once, however many rows share it.
+ *
+ * A training max keeps one row per lift, so Review holds a row mapped onto a lift another row of
+ * the commit already sets (#1512). A suggestion that would land there, or that two names share, is
+ * left out: pre-filling it would block a file that commits as it stands.
  */
 export function suggestedLiftNames(
   deltas: readonly ImportDelta[],
@@ -24,10 +28,20 @@ export function suggestedLiftNames(
     }
   }
   const suggested = new Map<string, string>();
+  const namesPerLift = new Map<string, number>();
   for (const name of names) {
     if (knownLower.has(name.toLowerCase())) continue;
     const [best] = suggestCatalogLifts(name);
-    if (best) suggested.set(name, best.lift.name);
+    if (!best) continue;
+    suggested.set(name, best.lift.name);
+    namesPerLift.set(best.lift.id, (namesPerLift.get(best.lift.id) ?? 0) + 1);
+  }
+  if (destination === 'training-maxes') {
+    const inFile = new Set(deltas.map((d) => liftIdFor(d.key)));
+    for (const [name, lift] of suggested) {
+      const id = liftIdFor(lift);
+      if (inFile.has(id) || (namesPerLift.get(id) ?? 0) > 1) suggested.delete(name);
+    }
   }
   return suggested;
 }

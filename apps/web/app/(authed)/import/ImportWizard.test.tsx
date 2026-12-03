@@ -1695,7 +1695,7 @@ describe('ImportWizard', () => {
       await navigateToReview(user, MAPPING_FILE());
 
       expect(screen.getByLabelText('Lift for Incline Bench P.')).toHaveValue('Incline Bench Press');
-      expect(screen.getByText('Suggested')).toBeInTheDocument();
+      expect(screen.getByLabelText('Lift for Incline Bench P.')).toHaveAccessibleDescription('Suggested');
 
       await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
@@ -1703,6 +1703,29 @@ describe('ImportWizard', () => {
       const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
       const [, ...rows] = (await readFileText(commitFile)).split('\n');
       expect(rows).toEqual(['2026-01-05,"Incline Bench Press",132.5']);
+    });
+
+    // A max keeps one row per lift, so a suggestion onto a lift the file already has would hold
+    // Next on a file that commits as it stands (#1582 review). Two names sharing one is the same.
+    it.each([
+      ['another row already sets', MAPPING_PREVIEW],
+      [
+        'another unknown name shares',
+        previewOf([
+          UNKNOWN_MAX,
+          { key: 'Incl Bench', label: 'Incl Bench', kind: 'create', after: '140', date: '2026-01-05' },
+        ]),
+      ],
+    ])('leaves the box empty when the suggestion is a lift %s', async (_case, preview) => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(preview);
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      expect(screen.getByLabelText('Lift for Incline Bench P.')).toHaveValue('');
+      expect(screen.queryByText('Suggested')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
     });
 
     it('keeps the file name when the lifter clears the suggestion', async () => {
@@ -1768,6 +1791,7 @@ describe('ImportWizard', () => {
 
       expect(screen.getByLabelText('Lift name for row 1')).toHaveValue('Dumbbell Row');
       expect(screen.getByLabelText('Lift name for row 2')).toHaveValue('Dumbbell Row');
+      expect(screen.getByLabelText('Lift name for row 1')).toHaveAccessibleDescription('Suggested for "DB Row"');
       expect(screen.getAllByText('Suggested for "DB Row"')).toHaveLength(2);
 
       await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview

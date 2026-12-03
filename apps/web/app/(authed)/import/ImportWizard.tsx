@@ -2376,6 +2376,13 @@ export function ImportWizard({
                                 ? `${clash} is also in this file, and only one max per lift is kept. Map this row to another lift, or remove one of them.`
                                 : null;
                             const mapHintId = `max-map-hint-${index}`;
+                            const suggested =
+                              unrecognised && mapText !== '' && suggestedNames.get(row.lift) === mapText;
+                            const suggestedId = `max-suggested-${index}`;
+                            const describedBy =
+                              [suggested ? suggestedId : null, mapHint !== null ? mapHintId : null]
+                                .filter((id) => id !== null)
+                                .join(' ') || undefined;
                             return (
                             <li key={row.lift} className={styles.maxEditRow}>
                               <span className={styles.maxEditLift}>{liftName}</span>
@@ -2388,15 +2395,17 @@ export function ImportWizard({
                                   placeholder="Map to a lift…"
                                   aria-label={`Lift for ${liftName}`}
                                   aria-invalid={mapHint !== null}
-                                  aria-describedby={mapHint !== null ? mapHintId : undefined}
+                                  aria-describedby={describedBy}
                                   onChange={(e) => {
                                     const text = e.target.value;
                                     setMaxLiftText((prev) => new Map(prev).set(row.lift, text));
                                   }}
                                 />
                               )}
-                              {unrecognised && mapText !== '' && suggestedNames.get(row.lift) === mapText && (
-                                <span className={styles.stepHint}>Suggested</span>
+                              {suggested && (
+                                <span id={suggestedId} className={styles.stepHint}>
+                                  Suggested
+                                </span>
                               )}
                               {mapHint !== null && (
                                 <span id={mapHintId} className={styles.stepHint}>
@@ -2582,6 +2591,11 @@ export function ImportWizard({
                             const storedLiftValue = rowLiftText(d);
                             const rawLiftValue = customLiftNames.get(storedLiftValue) ?? storedLiftValue;
                             const currentLiftValue = rawLiftValue.trim();
+                            const suggestedLift =
+                              d.originalLift !== undefined &&
+                              currentLiftValue !== '' &&
+                              suggestedNames.get(d.originalLift) === currentLiftValue;
+                            const suggestedId = `row-suggested-${d.rowIndex}`;
                             const draft = rowIndex !== undefined ? createDrafts.get(rowIndex) : undefined;
                             const showCreateNew =
                               isAmbiguous &&
@@ -2653,6 +2667,7 @@ export function ImportWizard({
                                         value={rawLiftValue}
                                         placeholder="Type a lift name…"
                                         aria-label={`Lift name for row ${d.rowIndex}`}
+                                        aria-describedby={suggestedLift ? suggestedId : undefined}
                                         onChange={(e) => {
                                           if (d.rowIndex === undefined) return;
                                           const rIdx = d.rowIndex;
@@ -2680,13 +2695,11 @@ export function ImportWizard({
                                           clearCreateDraftError(rIdx);
                                         }}
                                       />
-                                      {d.originalLift !== undefined &&
-                                        currentLiftValue !== '' &&
-                                        suggestedNames.get(d.originalLift) === currentLiftValue && (
-                                          <span className={styles.stepHint}>
-                                            Suggested for &quot;{d.originalLift}&quot;
-                                          </span>
-                                        )}
+                                      {suggestedLift && (
+                                        <span id={suggestedId} className={styles.stepHint}>
+                                          Suggested for &quot;{d.originalLift}&quot;
+                                        </span>
+                                      )}
                                       {showCreateNew && rowIndex !== undefined && (
                                         <div className={styles.createLiftAffordance}>
                                           <span className={styles.createLiftPrompt}>
