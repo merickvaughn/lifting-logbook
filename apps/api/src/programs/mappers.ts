@@ -15,6 +15,7 @@ import {
   liftOccurrenceKey,
   liftOccurrences,
   withComplex,
+  withHoldsMax,
   withOccurrence,
   normalizeAmrap,
   noScheduleWorkoutDateUTC,
@@ -160,6 +161,7 @@ export const toLiftRecordResponse = (
   notes: r.notes,
   ...modificationRefs(r, modificationNames),
   ...withComplex(r.complex, r.complexRound),
+  ...withHoldsMax(r.holdsMax),
 });
 
 export const toLiftingProgramSpecResponse = (
@@ -511,6 +513,7 @@ export const toWorkoutResponse = (
       notes: r.notes,
       ...modificationRefs(r, modificationNames),
       ...withComplex(r.complex, r.complexRound),
+      ...withHoldsMax(r.holdsMax),
     };
     const complexSlot = complexSlotOf(r);
     if (complexSlot) {
@@ -560,7 +563,7 @@ export const toWorkoutResponse = (
   if (plannedLifts) {
     const emitted = new Set<string>();
     const occurrences = liftOccurrences(plannedLifts);
-    lifts = plannedLifts.map(({ lift, replaces }, i) => {
+    lifts = plannedLifts.map(({ lift, replaces, added }, i) => {
       const occurrence = occurrences[i] ?? 0;
       emitted.add(liftOccurrenceKey(lift, occurrence));
       const sets = liftMap.get(liftOccurrenceKey(lift, occurrence))?.sets ?? [];
@@ -569,6 +572,7 @@ export const toWorkoutResponse = (
         sets,
         planned: sets.length === 0,
         ...(replaces !== undefined && { replaces }),
+        ...(added && { added }),
         ...withOccurrence(occurrence),
       };
     });
