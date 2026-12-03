@@ -226,7 +226,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
       .get<IRepositoryFactory>(REPOSITORY_FACTORY)
       .forUser({ id: USER, email: `${USER}@example.com`, provider: 'dev' });
     for (const name of ['Duo', 'duo']) {
-      await repos.barbellComplex.create({ name, components: [{ lift: 'Deadlift', reps: 2 }, { lift: 'Squat', reps: 2 }] });
+      await repos.barbellComplex.create({ name, components: [{ lift: 'Deadlift', reps: 2 }, { lift: 'Squat', reps: 2 }], interval: null });
     }
     const spec = [
       'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Week Type',

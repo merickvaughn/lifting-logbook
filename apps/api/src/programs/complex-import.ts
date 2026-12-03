@@ -138,7 +138,8 @@ export const complexesHandler: ImportHandler<ComplexImportRow> = createOnlyHandl
   validate: validateComplexImport,
   plan: planComplexes,
   async create(input: { name: string; components: ComplexComponent[] }, repos) {
-    const complex = await repos.barbellComplex.create(input);
+    // complexes.csv has no timing columns yet (#1558).
+    const complex = await repos.barbellComplex.create({ ...input, interval: null });
     return { id: complex.id, wrote: { name: complex.name, components: complex.components } };
   },
 });

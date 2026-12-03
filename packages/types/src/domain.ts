@@ -150,7 +150,22 @@ export const COMPLEX_LIMITS = {
   MIN_COMPONENTS: 2,
   MAX_COMPONENTS: 10,
   MAX_REPS: 100,
+  /** The longest work or rest interval, in seconds (#1556). */
+  MAX_INTERVAL_SECONDS: 600,
+  /** The most rounds an interval complex can plan (#1556). */
+  MAX_ROUNDS: 50,
 } as const;
+
+/**
+ * How a complex is timed as intervals (#1556): each round's work lasts `workSeconds`, a rest of
+ * `restSeconds` follows it, for at most `rounds` rounds. The workout timer counts these in place of
+ * the lifter's preset set and rest times.
+ */
+export interface ComplexInterval {
+  workSeconds: number;
+  restSeconds: number;
+  rounds: number;
+}
 
 /**
  * A barbell complex (#1495): several lifts done back to back with one bar and one weight. A
@@ -163,6 +178,8 @@ export interface BarbellComplex {
   name: string;
   /** In the order they are done. */
   components: ComplexComponent[];
+  /** Its interval timing, or `null` for a complex timed like any lift. */
+  interval: ComplexInterval | null;
   createdAt: Date;
 }
 

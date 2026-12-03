@@ -302,8 +302,13 @@ model BarbellComplex {
   name       String
   // `[{ lift, reps }]` in the order they are done. `lift` is the lift's name, as a program row
   // names it, so its training max is found by name.
-  components Json
-  createdAt  DateTime @default(now())
+  components  Json
+  // Interval timing (#1556): seconds of work per round, seconds of rest between rounds, and the
+  // most rounds. All three set or all null, which a check constraint in the migration enforces.
+  workSeconds Int?
+  restSeconds Int?
+  rounds      Int?
+  createdAt   DateTime @default(now())
 
   @@unique([userId, name])
   @@map("barbell_complex")

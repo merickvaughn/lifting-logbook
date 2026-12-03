@@ -12,7 +12,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { NamedLift, lookupLift } from '@lifting-logbook/core';
-import { BarbellComplex, BarbellComplexResponse, ComplexComponent } from '@lifting-logbook/types';
+import { BarbellComplex, BarbellComplexResponse, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { BarbellComplexConflictError, BarbellComplexNotFoundError } from '../ports/errors';
@@ -33,6 +33,7 @@ function toBarbellComplexResponse(complex: BarbellComplex, customLifts: readonly
       const { builtIn, custom } = lookupLift(lift, customLifts);
       return { lift, reps, name: custom?.name ?? (builtIn ? lift : DELETED_LIFT_NAME) };
     }),
+    interval: complex.interval,
     createdAt: complex.createdAt.toISOString(),
   };
 }
@@ -58,6 +59,13 @@ function checkedComponents(
     }
     return { lift: resolved, reps };
   });
+}
+
+/** The timing as stored: only its three fields, `null` for none. */
+function toInterval(interval: ComplexInterval | null | undefined): ComplexInterval | null {
+  if (interval === undefined || interval === null) return null;
+  const { workSeconds, restSeconds, rounds } = interval;
+  return { workSeconds, restSeconds, rounds };
 }
 
 /**
@@ -104,7 +112,8 @@ export class BarbellComplexController {
     const [customLifts, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
     const name = checkedName(dto.name, customLifts, complexes);
     const components = checkedComponents(customLifts, dto.components);
-    return toBarbellComplexResponse(await repos.barbellComplex.create({ name, components }), customLifts);
+    const interval = toInterval(dto.interval);
+    return toBarbellComplexResponse(await repos.barbellComplex.create({ name, components, interval }), customLifts);
   }
 
   @Patch(':id')
@@ -133,6 +142,7 @@ export class BarbellComplexController {
     const updated = await repos.barbellComplex.update(id, {
       ...(name !== undefined ? { name } : {}),
       ...(components !== undefined ? { components } : {}),
+      ...(dto.interval !== undefined ? { interval: toInterval(dto.interval) } : {}),
     });
     return toBarbellComplexResponse(updated, customLifts);
   }
