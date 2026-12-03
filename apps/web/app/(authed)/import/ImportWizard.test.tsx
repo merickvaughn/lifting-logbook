@@ -1773,12 +1773,14 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const remember = screen.getByRole('checkbox', { name: 'Remember "Incline Bench P." for future imports' });
+      const spelling = UNKNOWN_MAX.key;
+      const remember = screen.getByRole('checkbox', { name: `Remember "${spelling}" for future imports` });
       expect(remember).toBeChecked();
+      expect(screen.getByLabelText(`Lift for ${spelling}`)).toHaveValue('Incline Bench Press');
       await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
-      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toEqual({ 'Incline Bench P.': 'Incline Bench Press' });
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toEqual({ [spelling]: 'Incline Bench Press' });
     });
 
     it('sends no alias when the lifter unticks Remember', async () => {
@@ -1791,7 +1793,7 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
-      await user.click(screen.getByRole('checkbox', { name: 'Remember "Incline Bench P." for future imports' }));
+      await user.click(screen.getByRole('checkbox', { name: `Remember "${UNKNOWN_MAX.key}" for future imports` }));
 
       await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
@@ -1805,7 +1807,7 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
-      await user.clear(screen.getByLabelText('Lift for Incline Bench P.'));
+      await user.clear(screen.getByLabelText(`Lift for ${UNKNOWN_MAX.key}`));
 
       expect(screen.queryByRole('checkbox', { name: /Remember/ })).not.toBeInTheDocument();
     });
