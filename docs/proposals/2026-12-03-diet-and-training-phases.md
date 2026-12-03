@@ -31,8 +31,11 @@ its date:
   either.
 
 Both settings have a Maintenance value, by the owner's choice (2026-12-03). The word is the same
-because it means the same thing in each, keeping what you have, and the setting it belongs to is
-always shown beside it.
+because it means the same thing in each, keeping what you have. Where a value appears without
+its setting's name (the workout and History tag below), Maintenance is written with it, "Diet
+maintenance" or "Training maintenance", so a date in both reads "Diet maintenance · Training
+maintenance" rather than "Maintenance · Maintenance". The other values belong to only one
+setting, so they stand alone.
 
 They are separate because they often apply at once ("Cut · Strength"). Small, specific targets
 such as grip strength stay with focus blocks, not a third setting.
@@ -150,6 +153,9 @@ stands and the PRD is unchanged.
 - [ ] The workout page shows the tag: component tests show "Cut · Strength" on a cycle workout's
   detail page and on a non-cycle workout dated inside both stretches, "Cut" alone when only a
   diet phase covers the date, and no tag when neither does.
+- [ ] The tag names the setting for Maintenance: a component test shows "Diet maintenance ·
+  Training maintenance" for a date in a Maintenance stretch of each, and "Cut · Training
+  maintenance" for a Cut with training Maintenance.
 - [ ] A workout's date is its logged date: a component test of a cycle workout scheduled for
   2026-03-30 (inside a Cut stretch) whose sets were logged 2026-03-31 (outside it) shows no tag,
   and the same workout with no logged sets shows "Cut".
