@@ -198,15 +198,14 @@ const SESSION_TYPE: Record<TimerAudioSession, string> = {
   through: 'playback',
 };
 
-function audioSession(): AudioSessionLike | null {
-  if (typeof navigator === 'undefined') return null;
-  const session = (navigator as { audioSession?: AudioSessionLike }).audioSession;
-  return session ?? null;
+function audioSession(): AudioSessionLike | undefined {
+  if (typeof navigator === 'undefined') return undefined;
+  return (navigator as { audioSession?: AudioSessionLike }).audioSession;
 }
 
 /** True where the browser lets a page choose how its audio mixes with music. */
 export function supportsAudioSession(): boolean {
-  return audioSession() !== null;
+  return audioSession() !== undefined;
 }
 
 /** Points `navigator.audioSession.type` at `mode`, where the browser has it. */
