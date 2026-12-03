@@ -40,13 +40,20 @@ day before. Any past date can be marked. The settings belong to the lifter, not 
 macrocycle, so switching programs changes nothing and non-cycle workouts pick them up the same
 way.
 
+**A workout's date.** A cycle workout is an ordinal that the schedule dates
+([ADR-037](../adr/ADR-037-schedule-dates-program-days.md)), while each logged set carries the
+date it was logged, and the two differ when a workout is done on another day. The logged date
+wins: a set is covered by the stretches around its own date, a workout with logged sets uses the
+date they were logged on, and a workout with none yet uses its scheduled date.
+
 **Where they show.**
 
 - **Settings** gets a Phases page that lists each setting's stretches, newest first, with add,
   edit and delete.
 - **Workout page**: the cycle workout detail page and the non-cycle workout page show a small
   "Cut · Strength" tag for the workout's date, or just the one that applies.
-- **History**: each workout row carries the same tag.
+- **History**: each Lift History row carries the same tag for the row's date, beside the
+  supplements link that already shows the stack for that day.
 - **Calendar**: two new rows, Diet phase and Training phase, draw each stretch as a band on the
   Gantt beside the program and focus-block rows.
 
@@ -134,8 +141,11 @@ stands and the PRD is unchanged.
 - [ ] The workout page shows the tag: component tests show "Cut · Strength" on a cycle workout's
   detail page and on a non-cycle workout dated inside both stretches, "Cut" alone when only a
   diet phase covers the date, and no tag when neither does.
-- [ ] History shows the tag on each workout row: a History test with two workouts, one inside a
-  Cut stretch and one outside any, shows the tag on the first only.
+- [ ] A workout's date is its logged date: a component test of a cycle workout scheduled for
+  2026-03-30 (inside a Cut stretch) whose sets were logged 2026-03-31 (outside it) shows no tag,
+  and the same workout with no logged sets shows "Cut".
+- [ ] History shows the tag on each Lift History row: a History test with two rows, one dated
+  inside a Cut stretch and one outside any, shows the tag on the first only.
 - [ ] The calendar draws Diet phase and Training phase rows: a calendar test renders a band
   labelled with each stretch's value and dates, and an open-ended stretch runs to the edge of the
   view.
@@ -148,6 +158,9 @@ stands and the PRD is unchanged.
   training phase rather than the plan page heading.
 - [ ] `docs/domain-model.md` says where the stretches sit: beside the program ladder, like focus
   blocks, and keyed by date, not by workout.
+- [ ] ADR-038, which owns the app's training vocabulary, records the change:
+  `docs/adr/ADR-038-training-time-vocabulary.md` has a dated amendment naming Diet phase and
+  Training phase and the "Phases" to "Weeks" rename.
 - [ ] Every catalog program names its default phases: a test fails if a program in the catalog
   (`apps/web/lib/programs.ts`, available or not) has no training-phase default, and checks
   Leangains defaults to Strength and Recomp and Juggernaut's 10s wave to Hypertrophy and 3s wave
