@@ -832,14 +832,14 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     // raw text already matches an existing custom lift's name resolves immediately.
     it('recognizes an existing custom lift by name at preview time — no longer ambiguous', async () => {
       const created = await createCustomLift({
-        name: 'Wide-Grip CBL Curls',
+        name: 'Drag Curls',
         classification: 'accessory',
       });
       expect(created.statusCode).toBe(201);
 
       const CUSTOM_LIFT_CSV = [
         'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes',
-        '5-3-1,1,1,2026-01-01,Wide-Grip CBL Curls,1,90,10,',
+        '5-3-1,1,1,2026-01-01,Drag Curls,1,90,10,',
       ].join('\n');
       // destination is passed explicitly (as the Wizard itself does once a
       // destination is confirmed) rather than relying on auto-classification —
