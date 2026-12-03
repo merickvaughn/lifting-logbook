@@ -52,7 +52,9 @@ describe('AppNav', () => {
     mockedUsePathname.mockReturnValue('/non-cycle/3');
     render(<AppNav />);
 
-    expect(screen.getByRole('link', { name: '+ Workout' })).toHaveAttribute('aria-current', 'page');
+    const start = screen.getByRole('link', { name: '+ Workout' });
+    expect(start).toHaveAttribute('aria-current', 'page');
+    expect(start).toHaveAttribute('href', '/non-cycle/new');
     expect(screen.getByRole('link', { name: 'History' })).not.toHaveAttribute('aria-current');
   });
 

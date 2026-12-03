@@ -20,6 +20,22 @@ for (const route of ['/calendar', '/settings']) {
   });
 }
 
+test('+ Workout starts a fresh workout after the first set of another', async ({ page }) => {
+  await page.goto('/non-cycle/new');
+  const main = page.getByRole('main');
+  await main.getByLabel('Lift').fill('squat');
+  await main.getByLabel('Weight (lbs)').fill('245');
+  await main.getByLabel('Reps').fill('3');
+  await main.getByRole('button', { name: 'Save set' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Non-cycle workout \d+$/ })).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: '+ Workout' }).click();
+
+  await expect(page).toHaveURL(/\/non-cycle\/new$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'New non-cycle workout' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Delete workout' })).toHaveCount(0);
+});
+
 test('the nav still fits a phone with + Workout in it', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/calendar');
