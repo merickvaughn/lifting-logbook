@@ -37,6 +37,36 @@ test('logs two rounds of a complex, and shows them again on reload', async ({ pa
   await expect(reloaded.getByText('Round 2: deadlift × 1, squat × 1 at 135 lbs')).toBeVisible();
 });
 
+// globals.css strips every button's background and border, so a button with no class reads as
+// plain text (#1556). Every button on Settings → Complexes, in its list and its form, must keep a
+// visible border or a filled background once the page's CSS has loaded.
+test('styles every Settings → Complexes button as a button', async ({ page }) => {
+  await page.goto('/settings/complexes');
+  const editor = page.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Complexes' }) });
+  await expect(editor.getByRole('button', { name: 'Edit Bear' })).toBeVisible();
+
+  async function expectStyled(where: string) {
+    const buttons = await editor.getByRole('button').all();
+    expect(buttons.length, `buttons in the ${where}`).toBeGreaterThan(0);
+    for (const button of buttons) {
+      const { border, background, name } = await button.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return {
+          border: style.borderTopStyle !== 'none' && style.borderTopWidth !== '0px',
+          background: style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent',
+          name: el.getAttribute('aria-label') ?? el.textContent,
+        };
+      });
+      expect(border || background, `${name} in the ${where} has a border or a background`).toBe(true);
+    }
+  }
+
+  await expectStyled('list');
+  await editor.getByRole('button', { name: 'Edit Bear' }).click();
+  await expect(editor.getByRole('button', { name: 'Save complex' })).toBeVisible();
+  await expectStyled('form');
+});
+
 // Interval timing (#1556): set in Settings → Complexes, it shows on the complex's card, which
 // links to the details page where the timer runs. The mock plans no working sets for Bear, so the
 // rounds themselves and their timing are covered by apps/web/lib/__tests__/complexInterval.test.ts.
