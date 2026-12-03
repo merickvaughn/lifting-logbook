@@ -39,6 +39,23 @@ describe('AppNav', () => {
     expect(screen.getByRole('link', { name: 'Programs' })).not.toHaveAttribute('aria-current');
   });
 
+  it('offers a non-cycle workout from every screen (#1577)', () => {
+    mockedUsePathname.mockReturnValue('/history');
+    render(<AppNav />);
+
+    const start = screen.getByRole('link', { name: '+ Workout' });
+    expect(start).toHaveAttribute('href', '/non-cycle/new');
+    expect(start).not.toHaveAttribute('aria-current');
+  });
+
+  it('marks + Workout current on a non-cycle workout', () => {
+    mockedUsePathname.mockReturnValue('/non-cycle/3');
+    render(<AppNav />);
+
+    expect(screen.getByRole('link', { name: '+ Workout' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'History' })).not.toHaveAttribute('aria-current');
+  });
+
   it('renders nothing during the onboarding flow', () => {
     mockedUsePathname.mockReturnValue('/onboarding');
     const { container } = render(<AppNav />);
