@@ -156,6 +156,8 @@ export interface SetResponse {
    * are of several lifts. Absent on a lift's own sets.
    */
   lift?: LiftName;
+  /** Present, and true, when the set never moves a training max (#1578). */
+  holdsMax?: true;
 }
 
 /** A single lift's sets within a workout. */
@@ -172,6 +174,12 @@ export interface WorkoutLiftResponse {
    * by this name, and price it from `lift`'s own training max (issue #1014).
    */
   replaces?: LiftName;
+  /**
+   * Present, and true, on a lift a Manage Lifts `add` put in this workout (#1578), and on a lift
+   * swapped into such a lift's slot: the day's plan has no slot of its own for it. Its sets are
+   * logged with `holdsMax`.
+   */
+  added?: true;
   /**
    * Which occurrence of `lift` in this workout, from 0, present only above 0: a
    * program can plan one lift twice in a day, and each occurrence lists its own
@@ -266,6 +274,8 @@ export interface LiftRecordResponse {
   complex?: string;
   /** Which round of {@link complex}, from 1, when known. */
   complexRound?: number;
+  /** Present, and true, when the set never moves a training max (#1578). */
+  holdsMax?: true;
 }
 
 /** Request body for logging a new lift record. */
@@ -294,6 +304,11 @@ export interface CreateLiftRecordRequest {
   complex?: string;
   /** Which round of {@link complex}, from 1. Only with `complex`. */
   complexRound?: number;
+  /**
+   * The set never moves a training max (#1578): an extra set past the plan, or a set of a lift
+   * added for the day. It still counts for PRs and volume. Omit, or false, for a planned set.
+   */
+  holdsMax?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -344,6 +359,8 @@ export interface UpdateLiftRecordRequest {
   notes?: string;
   /** Replaces the set's list, under the rules on {@link CreateLiftRecordRequest.modifications}. */
   modifications?: string[];
+  /** Sets {@link CreateLiftRecordRequest.holdsMax}: Finish workout holds a lift's sets once its max is decided (#1580). */
+  holdsMax?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -1021,6 +1038,11 @@ export interface ImportPreview {
    */
   unresolved: number;
   deltas: ImportDelta[];
+  /**
+   * Lift-records files only: skipped rows whose weight or reps differ from the stored set they
+   * paired with. The stored set stays as it is, so the file's change isn't applied (decision 13).
+   */
+  changed?: number;
   /** Training-max rows under different spellings of one lift; absent when there are none. */
   spellingCollisions?: ImportSpellingCollision[];
   /** Strength-goal rows under different spellings of one lift; absent when there are none. */
@@ -1175,6 +1197,8 @@ export interface ImportCommitResponse extends ImportWriteResult {
    * plain commit using neither, it matches the original CSV data-row number.
    */
   skippedDetail?: SkippedRecord[];
+  /** Lift records only: skipped rows that differ from the stored set they paired with, which stays as stored. */
+  changed?: number;
   /** Present when the commit stored an Assign breakdown (#1254). */
   assigned?: ImportAssignedCounts;
   /**
@@ -1197,6 +1221,8 @@ export interface ImportDryRunResponse extends ImportWriteResult {
   destination: ImportKind;
   /** Counts for rows split to a second destination, as on {@link ImportCommitResponse}. */
   split?: { destination: ImportKind; created: number; updated: number; skipped: number };
+  /** As on {@link ImportCommitResponse}; with an Assign breakdown it's `assigned.changed` instead. */
+  changed?: number;
   /** Present when the dry run took an Assign breakdown (#1254). */
   assigned?: ImportAssignedCounts;
 }

@@ -9,6 +9,7 @@ import {
   parseLiftRecordId,
   parseLiftRecordNaturalKey,
   withComplex,
+  withHoldsMax,
   withModifications,
   withOccurrence,
 } from '@lifting-logbook/core';
@@ -157,6 +158,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         notes: r.notes,
         modifications: r.modifications ?? [],
         ...complexColumns(r),
+        holdsMax: r.holdsMax ?? false,
       })),
       skipDuplicates: true,
     });
@@ -204,7 +206,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
   async updateLiftRecord(
     program: string,
     id: string,
-    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications'>>,
+    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>>,
   ): Promise<LiftRecord | null> {
     const parsed = parseLiftRecordId(program, id);
     if (!parsed) return null;
@@ -224,6 +226,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
           ...(updates.reps !== undefined && { reps: updates.reps }),
           ...(updates.notes !== undefined && { notes: updates.notes }),
           ...(updates.modifications !== undefined && { modifications: updates.modifications }),
+          ...(updates.holdsMax !== undefined && { holdsMax: updates.holdsMax }),
         },
       });
       return rowToLiftRecord(updated);
@@ -331,6 +334,7 @@ export function rowToLiftRecord(row: {
   modifications?: string[];
   complex?: string | null;
   complexRound?: number | null;
+  holdsMax?: boolean;
 }): LiftRecord {
   return {
     program: row.program,
@@ -347,5 +351,6 @@ export function rowToLiftRecord(row: {
     notes: row.notes,
     ...withModifications(row.modifications),
     ...withComplex(row.complex, row.complexRound),
+    ...withHoldsMax(row.holdsMax),
   };
 }

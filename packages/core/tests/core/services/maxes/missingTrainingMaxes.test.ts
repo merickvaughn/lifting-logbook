@@ -185,6 +185,12 @@ describe('missingTrainingMaxes (#1246)', () => {
     expect(missing[0]).toMatchObject({ lift: 'Romanian Deadlift', setCount: 1, estimate: { from: { weight: 100 } } });
   });
 
+  it('estimates from a held set, which moves no max but is still a set the lifter did (#1578)', () => {
+    const held = { ...set({ weight: 120 }), holdsMax: true };
+    const missing = missingTrainingMaxes({ trainingMaxes: [], records: [held], modificationModes: noModes });
+    expect(missing).toEqual([expect.objectContaining({ lift: 'Romanian Deadlift', setCount: 1, estimate: expect.objectContaining({ from: expect.objectContaining({ weight: 120 }) }) })]);
+  });
+
   it("leaves out a later occurrence's sets, which never move the max (#1027)", () => {
     const missing = missingTrainingMaxes({
       trainingMaxes: [],

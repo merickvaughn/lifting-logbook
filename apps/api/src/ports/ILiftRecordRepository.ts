@@ -135,7 +135,7 @@ export interface ILiftRecordRepository {
   updateLiftRecord(
     program: string,
     id: string,
-    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications'>>,
+    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>>,
   ): Promise<LiftRecord | null>;
 
   /**

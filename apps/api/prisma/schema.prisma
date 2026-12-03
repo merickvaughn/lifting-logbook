@@ -32,6 +32,10 @@ model LiftRecord {
   // a set number with the lift's own set the next free occurrence.
   complex       String?
   complexRound  Int?
+  // The set never moves a training max (#1578): an extra set past the plan, a set of a lift
+  // added for the day, or a set whose max the lifter decided at Finish workout. It still counts
+  // for PRs and volume. Not part of the natural key.
+  holdsMax      Boolean  @default(false)
 
   @@unique([userId, program, macrocycleNum, workoutNum, date, lift, occurrence, setNum])
   @@index([userId, program, macrocycleNum])

@@ -9,6 +9,7 @@ jest.mock('@/lib/api', () => ({
   fetchCustomLifts: jest.fn(),
   // No active focus block unless a test says otherwise.
   fetchFocusPlan: jest.fn().mockResolvedValue({ groups: [] }),
+  fetchLatestBodyWeight: jest.fn().mockResolvedValue(null),
   // A lift with no spec row reads the progression settings (#1249); none of the lifter's own.
   fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
 }));

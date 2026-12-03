@@ -34,6 +34,8 @@ export interface LiftRecordExportRow {
   /** The complex the set was done in, and its round; absent or null for an ordinary set (#1494). */
   complex?: string | null;
   complexRound?: number | null;
+  /** A set that never moves a training max (#1578); absent or false writes an empty cell. */
+  holdsMax?: boolean | null;
 }
 
 export interface TrainingMaxExportRow {
@@ -76,10 +78,12 @@ export const LIFT_RECORD_EXPORT_TOKEN = 'Occurrence';
 /** The complex a set was done in, and its round (#1494). Import reads both from any file. */
 export const LIFT_RECORD_COMPLEX_HEADER = 'Complex';
 export const LIFT_RECORD_ROUND_HEADER = 'Round';
+/** A set that never moves a training max (#1578), named as the program spec's column is (#1527). */
+export const LIFT_RECORD_HOLDS_MAX_HEADER = 'Holds Max?';
 
 /**
  * Decision 22 of docs/proposals/2026-11-06-import-macrocycle-assignment.md: the lift-record
- * headers plus three optional columns, and `Complex` and `Round` (#1494). A file with
+ * headers plus three optional columns, `Complex` and `Round` (#1494), and `Holds Max?` (#1578). A file with
  * `Occurrence` is treated as an export, so `Occurrence` is always written, 0 included.
  */
 export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
@@ -89,6 +93,7 @@ export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
   'Status',
   LIFT_RECORD_COMPLEX_HEADER,
   LIFT_RECORD_ROUND_HEADER,
+  LIFT_RECORD_HOLDS_MAX_HEADER,
 ];
 
 /** Joins a set's modification ids in the `Modifications` column. Ids are uuids, so never contain it. */
@@ -141,6 +146,7 @@ export function serializeLiftRecords(records: readonly LiftRecordExportRow[]): s
       r.status ?? '',
       escapeCsvFormula(r.complex ?? ''),
       r.complex ? (r.complexRound ?? '') : '',
+      r.holdsMax === true ? true : '',
     ]),
   ]);
 }

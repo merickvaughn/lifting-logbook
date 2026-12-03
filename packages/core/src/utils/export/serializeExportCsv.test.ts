@@ -129,6 +129,19 @@ describe('serializeLiftRecords', () => {
     }
   });
 
+  it('writes a held set, and reads it back in either parse (#1578)', () => {
+    const table = parseCsvText(serializeLiftRecords([record({ holdsMax: true }), record({ setNum: 2 })]));
+    const [, held, plain] = table;
+    const column = LIFT_RECORD_EXPORT_HEADERS.indexOf('Holds Max?');
+    expect(held?.[column]).toBe('TRUE');
+    expect(plain?.[column]).toBe('');
+    for (const assign of [true, false]) {
+      const [first, second] = parseLiftRecords(table, { assign });
+      expect(first).toMatchObject({ holdsMax: true });
+      expect(second).not.toHaveProperty('holdsMax');
+    }
+  });
+
   it('escapes a complex name the way it escapes a lift', () => {
     const table = parseCsvText(serializeLiftRecords([record({ complex: '=HYPERLINK(1)', complexRound: 1 })]));
     expect(table[1]?.[LIFT_RECORD_EXPORT_HEADERS.indexOf('Complex')]).toBe("'=HYPERLINK(1)");

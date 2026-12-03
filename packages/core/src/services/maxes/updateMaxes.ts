@@ -245,7 +245,10 @@ export function updateMaxes(
   // read as a second set 1 under the first occurrence's rules (#1027).
   // A set whose modifications send it elsewhere is left out here, so it neither moves the lift's
   // max nor counts as a test week's attempt at it (#1152). Its own max is moved below.
-  const progressed = liftRecords.filter((r) => movesLiftMax(r, options.modificationModes));
+  // A held set (#1578) is left out of every max: not a deciding set, a session set, a test week's
+  // attempt, or a wave's. It is still a set for `missingTrainingMaxes`' estimate, so it's dropped
+  // here rather than in `movesLiftMax`.
+  const progressed = liftRecords.filter((r) => !r.holdsMax && movesLiftMax(r, options.modificationModes));
 
   // Lookups built once rather than scanned once per record (issue #983). A record, its
   // max and its spec row can each spell the lift differently (#1118), so they join on
@@ -412,7 +415,7 @@ export function updateMaxes(
     options.modificationMaxes.map((m) => [m.modificationId, { ...m }]),
   );
   const ownSets = liftRecords.flatMap((r) => {
-    const target = canMoveAMax(r) ? targetOf(r, options.modificationModes) : undefined;
+    const target = canMoveAMax(r) && !r.holdsMax ? targetOf(r, options.modificationModes) : undefined;
     return typeof target === 'object' ? [{ record: r, id: target.own }] : [];
   });
   // A session's sets of one own max in one workout, best attempt first. Few sets carry an own

@@ -8,6 +8,8 @@ import {
   complexIdOf,
   complexMax,
   currentMaxLookup,
+  formatWeight,
+  roundToDisplay,
   mesocycleWeekForProgramWeek,
   noScheduleWorkoutDateUTC,
   plannedLiftRows,
@@ -16,6 +18,7 @@ import {
 } from '@lifting-logbook/core';
 import type { ResolvedProgression } from '@lifting-logbook/core';
 import type {
+  WeightUnit,
   BarbellComplexResponse,
   ComplexComponentResponse,
   ComplexInterval,
@@ -421,6 +424,32 @@ export interface WorkoutLiftDetail {
   plannedSets: PlannedSet[];
   /** Set when the slot names a complex (#1495); `tm` is then its limiting component's max. */
   complex?: ComplexPlan;
+  /**
+   * Set when the lift is a bodyweight-component lift (#1326): its max and planned loads are total
+   * load. `bodyWeight` is the same-day body weight in lbs, or `null` when none is known.
+   */
+  bodyweight?: { bodyWeight: number | null };
+}
+
+/** Shown in place of a bodyweight lift's weight when the day has no body weight to subtract. */
+export const BODY_WEIGHT_UNKNOWN = 'body weight not logged';
+
+/**
+ * A planned set's weight as the logger shows it (#1326): "+added" (or "BW" for a warm-up at or
+ * under body weight) for a bodyweight-component lift with a known body weight, the plain load for
+ * any other lift, and {@link BODY_WEIGHT_UNKNOWN} for a bodyweight lift with none, rather than a
+ * total load that reads as the added weight.
+ */
+export function formatPlannedWeight(
+  set: Pick<PlannedSet, 'type' | 'weight'>,
+  detail: Pick<WorkoutLiftDetail, 'bodyweight'>,
+  unit: WeightUnit,
+): string {
+  if (!detail.bodyweight) return formatWeight(set.weight, 'lbs', unit);
+  const { bodyWeight } = detail.bodyweight;
+  if (bodyWeight === null) return BODY_WEIGHT_UNKNOWN;
+  if (set.type === 'warmup' && set.weight <= bodyWeight) return 'BW';
+  return `+${formatWeight(roundToDisplay(Math.max(0, set.weight - bodyWeight)), 'lbs', unit)}`;
 }
 
 /**
