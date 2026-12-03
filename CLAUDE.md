@@ -719,7 +719,9 @@ entry is a **type error**, not a phase that silently paints accent-colored
 kinds mapped to the *same* class;
 [`apps/web/components/timer/TimerDial.test.tsx`](apps/web/components/timer/TimerDial.test.tsx) covers
 that half by asserting every phase kind resolves to a *distinct* class. Adding a sixth phase means
-touching the class map and the copy records (compile-enforced), `KIND_RANK` in
+touching the class map and the copy records (compile-enforced), the per-phase sound records
+(`DEFAULT_SOUNDS` in `packages/core/src/timer/settings.ts`, and `PHASE_SOUND_COPY` and `clone` in
+the timer's `TimerSettingsPanel.tsx`; compile-enforced, [#1584](https://github.com/merickvaughn/lifting-logbook/issues/1584)), `KIND_RANK` in
 `packages/core/src/timer/anchor.ts` (compile-enforced for presence; its *value* — where the kind
 sits in a set's emission order, which re-anchoring depends on — is checked by `anchor.test.ts`), a
 `.<kind> { stroke: … }` rule in `TimerDial.module.css`, `DIAL_PHASES` in the guard, and a new token in

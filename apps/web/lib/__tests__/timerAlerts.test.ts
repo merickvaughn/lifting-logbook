@@ -128,6 +128,28 @@ describe('playSound', () => {
     expect(oscillators).toHaveLength(0);
   });
 
+  it('still resumes a suspended context at volume 0, so the Start tap unlocks audio', () => {
+    const resumes: jest.Mock[] = [];
+    class SuspendedAudioContext extends FakeAudioContext {
+      state = 'suspended';
+      constructor() {
+        super();
+        resumes.push(this.resume);
+      }
+    }
+    Object.defineProperty(window, 'AudioContext', {
+      configurable: true,
+      writable: true,
+      value: SuspendedAudioContext,
+    });
+
+    load().playSound('start', { ...BEHAVIOR, volume: 0 });
+
+    expect(resumes).toHaveLength(1);
+    expect(resumes[0]).toHaveBeenCalled();
+    expect(oscillators).toHaveLength(0);
+  });
+
   it('plays nothing, without throwing, where Web Audio is missing', () => {
     Object.defineProperty(window, 'AudioContext', { configurable: true, value: undefined });
     expect(() => load().playSound('bell', BEHAVIOR)).not.toThrow();
@@ -155,6 +177,21 @@ describe('audio session', () => {
     const alerts = load();
     expect(alerts.supportsAudioSession()).toBe(false);
     expect(() => alerts.playSound('beep', { ...BEHAVIOR, audioSession: 'through' })).not.toThrow();
+    expect(oscillators.length).toBeGreaterThan(0);
+  });
+
+  // `playSound` runs inside the timer's tick, so a throw here would stop the timer.
+  it('still plays when the browser refuses the session type', () => {
+    const session = {};
+    Object.defineProperty(session, 'type', {
+      get: () => 'auto',
+      set: () => {
+        throw new TypeError('unsupported audio session type');
+      },
+    });
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: session });
+
+    expect(() => load().playSound('beep', { ...BEHAVIOR, audioSession: 'through' })).not.toThrow();
     expect(oscillators.length).toBeGreaterThan(0);
   });
 });

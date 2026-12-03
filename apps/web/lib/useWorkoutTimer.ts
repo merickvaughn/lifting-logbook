@@ -37,6 +37,13 @@ import {
  */
 const TICK_MS = 200;
 
+/**
+ * How late a phase-end cue may still play. A hidden desktop tab's interval runs
+ * about once a second, so a real transition is noticed within ~1.2 s; anything
+ * older ended while the tab was asleep and is settled without a sound.
+ */
+const STALE_CUE_MS = 2_000;
+
 export interface WorkoutTimerView {
   /**
    * `lifts`, with a live run's pinned classification applied — see
@@ -439,13 +446,22 @@ export function useWorkoutTimer(
         return;
       }
 
+      const endedAt = run.startedAt + run.pausedMs + phaseDuration(phase, run) * 1000;
+
       // Phase end: fire once, then either advance or let rest count up.
       if (alertedAtRef.current !== 0) {
         alertedAtRef.current = 0;
-        // The session's last phase ends the workout, which has its own sound.
-        const last = run.idx === queue.length - 1;
-        playSound(last ? behavior.done : behavior.sounds[phase.kind].end, behavior);
-        buzz(behavior.alert, phase.kind === 'rest' ? [120, 80, 120] : 200);
+        // A phase that ended while the tab was hidden is settled silently. Catching
+        // up walks one phase per tick, so cueing each would stack seconds-long bells
+        // 200 ms apart for transitions that are already over.
+        if (Date.now() - endedAt <= STALE_CUE_MS) {
+          // The session's last phase ends the workout, which has its own sound.
+          // `activeIndex` is the index `phase` was read from; `run.idx` can lag it
+          // by a render after a settings change rebuilds the queue.
+          const last = activeIndex === queue.length - 1;
+          playSound(last ? behavior.done : behavior.sounds[phase.kind].end, behavior);
+          buzz(behavior.alert, phase.kind === 'rest' ? [120, 80, 120] : 200);
+        }
       }
 
       if (phase.kind !== 'rest' || !behavior.countUp) {
@@ -455,11 +471,10 @@ export function useWorkoutTimer(
         // full fresh phase on return: lock the phone during a 60s set, unlock
         // five minutes later, and the lifter is told to rest the full 4:00
         // having already stood there for five.
-        const endedAt = run.startedAt + run.pausedMs + phaseDuration(phase, run) * 1000;
-        startAt(run.idx + 1, Math.min(endedAt, Date.now()));
+        startAt(activeIndex + 1, Math.min(endedAt, Date.now()));
       }
     };
-  }, [run, phase, queue.length, startAt]);
+  }, [run, phase, activeIndex, queue.length, startAt]);
 
   const active = run !== null && run.pausedAt === null;
 

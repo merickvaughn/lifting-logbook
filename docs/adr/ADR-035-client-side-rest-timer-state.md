@@ -679,6 +679,11 @@ playing.
   The dial's enlarged countdown digits follow the same per-phase countdown.
 - iOS Safari ignores `navigator.vibrate`, so on an iPhone sound is the only alert. Whether `transient`
   ducks music depends on the WebKit build ([WebKit 264473](https://bugs.webkit.org/show_bug.cgi?id=264473)).
+- A phase that ended while the tab was hidden is settled without its cue (more than 2 s late), so
+  catching up several phases on return doesn't stack bells.
+- Reverting this amendment resets sound preferences: normalization stops writing `countdown3`, and
+  the old code reads its absence as `true`, so a lifter who had turned every countdown off gets
+  3-2-1 ticks back. The settings live on one device, so the cost is that one switch.
 
 ### Verification
 

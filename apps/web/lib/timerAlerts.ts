@@ -71,12 +71,12 @@ function wantsBuzz(mode: TimerAlertMode): boolean {
  * Something the timer can play: a sound the lifter picks, or the fixed `start` chirp
  * the Start button plays to unlock audio.
  */
-export type TimerCue = TimerSound | 'start';
+type TimerCue = TimerSound | 'start';
 
 /**
  * One oscillator. `at` and `dur` are seconds from the cue's start; `peak` is the gain
- * at volume 100. A `decay` tone rings down from its peak over `dur`, like a struck
- * bell; a `hold` tone stays at its peak and then releases, like a buzzer.
+ * at volume 100. A tone rings down from its peak over `dur`, like a struck bell,
+ * unless it sets `hold`, which keeps it at its peak and then releases, like a buzzer.
  */
 interface Tone {
   hz: number;
@@ -84,7 +84,7 @@ interface Tone {
   dur: number;
   peak: number;
   wave?: OscillatorType;
-  shape?: 'decay' | 'hold';
+  hold?: true;
 }
 
 /**
@@ -126,7 +126,7 @@ const whistleNote = (i: number): Tone => ({
   at: i * 0.07,
   dur: 0.07,
   peak: 0.3,
-  shape: 'hold',
+  hold: true,
 });
 
 /**
@@ -148,8 +148,8 @@ const RECIPES: Record<Exclude<TimerCue, 'none'>, Tone[]> = {
     { hz: 1047, at: 0.15, dur: 0.8, peak: 0.35 },
   ],
   buzzer: [
-    { hz: 180, at: 0, dur: 0.6, peak: 0.2, wave: 'square', shape: 'hold' },
-    { hz: 184, at: 0, dur: 0.6, peak: 0.2, wave: 'square', shape: 'hold' },
+    { hz: 180, at: 0, dur: 0.6, peak: 0.2, wave: 'square', hold: true },
+    { hz: 184, at: 0, dur: 0.6, peak: 0.2, wave: 'square', hold: true },
   ],
   whistle: Array.from({ length: 6 }, (_, i) => whistleNote(i)),
   tick: [{ hz: 760, at: 0, dur: 0.09, peak: 0.5 }],
@@ -176,7 +176,7 @@ function scheduleTone(ctx: AudioContext, tone: Tone, scale: number): void {
   const peak = Math.max(GAIN_FLOOR, tone.peak * scale);
   gain.gain.setValueAtTime(GAIN_FLOOR, start);
   gain.gain.exponentialRampToValueAtTime(peak, start + 0.01);
-  if (tone.shape === 'hold') gain.gain.setValueAtTime(peak, Math.max(start + 0.01, end - 0.02));
+  if (tone.hold) gain.gain.setValueAtTime(peak, Math.max(start + 0.01, end - 0.02));
   gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, end);
 
   oscillator.start(start);
@@ -226,12 +226,16 @@ function applyAudioSession(mode: TimerAudioSession): void {
  * Applies the audio session first, so it is in place before the first sound of a
  * run. A preview passes an alert mode of `Beep` so it is heard whatever the lifter's
  * alert setting is.
+ *
+ * At volume 0 the context is still created and resumed, just nothing is scheduled:
+ * the Start tap is the gesture iOS needs to unlock audio, so a lifter who starts at
+ * 0 % and turns the volume up mid-run still hears the timer.
  */
 export function playSound(
   cue: TimerCue,
   behavior: Pick<TimerBehavior, 'alert' | 'volume' | 'audioSession'>,
 ): void {
-  if (cue === 'none' || !wantsBeep(behavior.alert) || behavior.volume <= 0) return;
+  if (cue === 'none' || !wantsBeep(behavior.alert)) return;
   applyAudioSession(behavior.audioSession);
   const ctx = getAudioContext();
   if (!ctx) return;
@@ -240,6 +244,7 @@ export function playSound(
     // A context created before the first gesture, or auto-suspended on tab hide,
     // resumes here rather than silently playing nothing.
     if (ctx.state === 'suspended') void ctx.resume();
+    if (behavior.volume <= 0) return;
     const scale = Math.min(100, behavior.volume) / 100;
     for (const tone of RECIPES[cue]) scheduleTone(ctx, tone, scale);
   } catch {

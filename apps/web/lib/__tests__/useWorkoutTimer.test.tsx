@@ -548,6 +548,32 @@ describe('alerts', () => {
     expect(result.current.running).toBe(false);
   });
 
+  it('settles a phase that ended while the tab was hidden without a cue, then cues the next', () => {
+    const settings = loadTimerSettings();
+    settings.behavior.countUp = false;
+    saveTimerSettings(settings);
+
+    const { result, rerender } = render();
+    act(() => result.current.startAt(1)); // a 30 s set, then rest
+    const setDuration = result.current.duration;
+    jest.mocked(playSound).mockClear();
+
+    // The set ended 5 s ago with the interval stopped (a locked phone).
+    act(() => {
+      jest.setSystemTime(Date.now() + (setDuration + 5) * 1000);
+    });
+    act(() => advance(200));
+    rerender();
+
+    expect(result.current.phase?.kind).toBe('rest');
+    expect(cues()).not.toContain('bell-2');
+    expect(jest.mocked(buzz)).not.toHaveBeenCalled();
+
+    // Rest then ends in real time, so its end sound plays as usual.
+    act(() => advance((result.current.remaining + 1) * 1000));
+    expect(cues()).toContain('bell');
+  });
+
   it('plays no ticks for a phase whose countdown is off', () => {
     const settings = loadTimerSettings();
     settings.behavior.sounds.set = { end: 'buzzer', tick: 'double-beep', countdown: 0 };

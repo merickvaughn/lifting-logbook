@@ -193,6 +193,12 @@ describe('WorkoutTimerView', () => {
         return JSON.parse(raw ?? '{}').settings?.behavior;
       }
 
+      // Reset here, not at the end of a test, so a failing assertion can't leave the
+      // music row on for every later test in the file.
+      afterEach(() => {
+        jest.mocked(supportsAudioSession).mockReturnValue(false);
+      });
+
       it('saves a phase’s end sound, countdown and the volume', async () => {
         const user = userEvent.setup();
         renderView();
@@ -242,7 +248,6 @@ describe('WorkoutTimerView', () => {
           'through',
         );
         expect(storedBehavior().audioSession).toBe('through');
-        jest.mocked(supportsAudioSession).mockReturnValue(false);
       });
     });
 
