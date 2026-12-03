@@ -201,15 +201,17 @@ export default function ComplexCard({
       </h3>
       <ComplexSummary complex={complex} tm={tm} unit={unit} />
       {/* A timed complex is done in rounds at one weight, which the details page times (#1556). */}
-      {workWeights.length > 0 &&
-        (complex.interval === undefined ?
+      {complex.interval === undefined ?
+        workWeights.length > 0 && (
           <p className={styles.complexNote}>
             Working sets at {workWeights.map((w) => formatWeight(w, 'lbs', unit)).join(', ')}
           </p>
-        : <p className={styles.complexNote}>
-            Rounds at {formatWeight(workWeights[0] ?? 0, 'lbs', unit)}.{' '}
-            <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>
-          </p>)}
+        )
+      : <p className={styles.complexNote}>
+          {workWeights[0] !== undefined && <>Rounds at {formatWeight(workWeights[0], 'lbs', unit)}. </>}
+          <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>
+        </p>
+      }
       {complex.missing.length > 0 && (
         <p className={styles.complexNote}>Needs a training max for {complex.missing.map((m) => m.name).join(', ')}.</p>
       )}
