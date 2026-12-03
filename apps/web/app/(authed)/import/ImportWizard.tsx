@@ -49,6 +49,7 @@ import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
 import { LIFT_CLASSIFICATIONS } from './liftClassifications';
+import { suggestedLiftNames } from './liftSuggestions';
 import { KIND_LABEL, kindsForTarget, previousStep, Step, STEP_LABELS, visibleSteps } from './steps';
 import type { ImportTarget, StepValue } from './steps';
 import AssignStep, { type CountsRead } from './AssignStep';
@@ -621,6 +622,12 @@ export function ImportWizard({
     return set;
   }, [customLifts]);
 
+  // The lift Review pre-filled for each unknown name, so a box still holding it says so (#1573).
+  const suggestedNames = useMemo(
+    () => suggestedLiftNames(previewBody?.deltas ?? [], destination, exactKnownLiftKeys),
+    [previewBody, destination, exactKnownLiftKeys],
+  );
+
   // Case-insensitive lookup (lowercased text -> canonical-cased form) of every
   // value an ambiguous-row remap can already resolve to without creating
   // anything new (issue #911). Exact-case-only checking meant a case variant
@@ -1025,6 +1032,30 @@ export function ImportWizard({
           // A create or update row's key is the stored lift, with no duplicate suffix.
           .map((d) => ({ lift: d.key, label: spellingOf.get(d.key) ?? d.label, weight: d.after ?? '', date: d.date })),
       );
+    }
+    // Pre-fill the catalog lift each unknown name most likely means (#1573). Nothing applies until
+    // the commit, and only a row with no text of its own is filled, so returning to Review keeps
+    // what the lifter typed or cleared. A replaced preview has already cleared both maps.
+    if (rows) {
+      const suggested = suggestedLiftNames(rows.deltas, destination, exactKnownLiftKeys);
+      if (destination === 'training-maxes') {
+        setMaxLiftText((prev) => {
+          const next = new Map(prev);
+          for (const [name, lift] of suggested) if (!next.has(name)) next.set(name, lift);
+          return next;
+        });
+      } else if (destination === 'lift-records') {
+        setLiftOverrides((prev) => {
+          const next = new Map(prev);
+          for (const d of rows.deltas) {
+            const lift = d.originalLift !== undefined ? suggested.get(d.originalLift) : undefined;
+            if (d.status === 'ambiguous' && d.rowIndex !== undefined && lift && !next.has(d.rowIndex)) {
+              next.set(d.rowIndex, lift);
+            }
+          }
+          return next;
+        });
+      }
     }
     setReviewEditsDiscarded(editsDiscarded);
     setReviewFilter('all');
@@ -2306,8 +2337,9 @@ export function ImportWizard({
                       <p className={styles.stepHint}>Edit weights or remove rows before committing.</p>
                       {reviewMaxes.some((row) => !excludedKeys.has(row.lift) && !exactKnownLiftKeys.has(row.lift)) && (
                         <p className={styles.stepHint}>
-                          A lift with a box beside it isn&apos;t one the app knows. Pick the lift it is, or
-                          leave the box empty to keep the name from the file.
+                          A lift with a box beside it isn&apos;t one the app knows. Where a catalog lift is
+                          close, it&apos;s filled in for you to check. Pick the lift it is, or leave the box
+                          empty to keep the name from the file.
                         </p>
                       )}
                       {previewBody.spellingCollisions?.map((collision) => (
@@ -2362,6 +2394,9 @@ export function ImportWizard({
                                     setMaxLiftText((prev) => new Map(prev).set(row.lift, text));
                                   }}
                                 />
+                              )}
+                              {unrecognised && mapText !== '' && suggestedNames.get(row.lift) === mapText && (
+                                <span className={styles.stepHint}>Suggested</span>
                               )}
                               {mapHint !== null && (
                                 <span id={mapHintId} className={styles.stepHint}>
@@ -2645,6 +2680,13 @@ export function ImportWizard({
                                           clearCreateDraftError(rIdx);
                                         }}
                                       />
+                                      {d.originalLift !== undefined &&
+                                        currentLiftValue !== '' &&
+                                        suggestedNames.get(d.originalLift) === currentLiftValue && (
+                                          <span className={styles.stepHint}>
+                                            Suggested for &quot;{d.originalLift}&quot;
+                                          </span>
+                                        )}
                                       {showCreateNew && rowIndex !== undefined && (
                                         <div className={styles.createLiftAffordance}>
                                           <span className={styles.createLiftPrompt}>

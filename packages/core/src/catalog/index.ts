@@ -6,4 +6,5 @@ export * from './muscles';
 export * from './patterns';
 export * from './resolve';
 export * from './slotMaps';
+export * from './suggest';
 export * from './supplements';
