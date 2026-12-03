@@ -207,10 +207,14 @@ export default function ComplexCard({
             Working sets at {workWeights.map((w) => formatWeight(w, 'lbs', unit)).join(', ')}
           </p>
         )
-      : <p className={styles.complexNote}>
-          {workWeights[0] !== undefined && <>Rounds at {formatWeight(workWeights[0], 'lbs', unit)}. </>}
-          <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>
-        </p>
+      : (workWeights[0] !== undefined || slot.timerAvailable) && (
+          <p className={styles.complexNote}>
+            {workWeights[0] !== undefined && <>Rounds at {formatWeight(workWeights[0], 'lbs', unit)}. </>}
+            {slot.timerAvailable && (
+              <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>
+            )}
+          </p>
+        )
       }
       {complex.missing.length > 0 && (
         <p className={styles.complexNote}>Needs a training max for {complex.missing.map((m) => m.name).join(', ')}.</p>

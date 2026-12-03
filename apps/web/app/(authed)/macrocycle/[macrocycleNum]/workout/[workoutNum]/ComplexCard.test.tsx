@@ -28,7 +28,7 @@ const BEAR: ComplexSlot['complex'] = {
 };
 
 function slot(overrides: Partial<ComplexSlot> = {}): ComplexSlot {
-  return { complex: BEAR, tm: 150, workWeights: [135], ordinal: 0, logged: [], ...overrides };
+  return { complex: BEAR, tm: 150, workWeights: [135], ordinal: 0, logged: [], timerAvailable: true, ...overrides };
 }
 
 function renderCard(s = slot()) {
@@ -68,6 +68,14 @@ describe('ComplexCard (#1496)', () => {
       'href',
       '/macrocycle/2/workout/3/detail',
     );
+  });
+
+  it('leaves out the timer link on a workout the details page no longer times', () => {
+    const timed = { ...BEAR, interval: { workSeconds: 60, restSeconds: 30, rounds: 10 } };
+    renderCard(slot({ complex: timed, workWeights: [65], timerAvailable: false }));
+
+    expect(screen.getByText(/Rounds at 65 lbs/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
   });
 
   it('lists an untimed complex’s working sets, with no timing or timer link', () => {

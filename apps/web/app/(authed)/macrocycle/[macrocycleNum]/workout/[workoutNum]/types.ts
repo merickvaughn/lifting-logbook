@@ -130,4 +130,6 @@ export interface ComplexSlot {
   /** Which complex slot of the workout it is, from 0, which places its sets (`complexSetKey`). */
   ordinal: number;
   logged: LoggedComplexSet[];
+  /** Whether the details page times the workout (`isTimeable`), so the card links a timed complex there. */
+  timerAvailable: boolean;
 }

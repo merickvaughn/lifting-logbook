@@ -333,17 +333,24 @@ export function planComplex(
     const missing = max.missing.map((key) => ({ lift: key, name: nameOf(key) }));
     return { complex: { ...complex, missing }, tm: 0, plannedSets: [] };
   }
+  const rowSets = spec ? computePlannedSets(spec, max.weight) : [];
   return {
     complex: { ...complex, limitingLift: nameOf(max.limitingLift), missing: [] },
     tm: max.weight,
-    plannedSets: spec ? computePlannedSets(spec, max.weight) : [],
+    // A timed complex is done in rounds (#1556), on every page that plans it.
+    plannedSets: complex.interval === undefined ? rowSets : intervalRounds(rowSets, complex.interval),
   };
+}
+
+/** A complex's interval timing in words (#1556), e.g. `60 s work, 30 s rest, up to 10 rounds`. */
+export function describeInterval({ workSeconds, restSeconds, rounds }: ComplexInterval): string {
+  return `${workSeconds} s work, ${restSeconds} s rest, up to ${rounds} ${rounds === 1 ? 'round' : 'rounds'}`;
 }
 
 /**
  * A timed complex's sets as the workout times them (#1556): its warm-ups, then a work set per
- * round, labelled `Round k`, each at the first working weight the row plans, which is the weight
- * the logger's complex card starts at. Sets with no working set are returned as they are.
+ * round, labelled `Round k`, each at the first working weight the row plans. Sets with no working
+ * set are returned as they are.
  */
 export function intervalRounds(plannedSets: readonly PlannedSet[], interval: ComplexInterval): PlannedSet[] {
   const firstWork = plannedSets.find((s) => s.type === 'work');
@@ -475,10 +482,7 @@ export function buildLiftDetails(
     const spec = liftSpecs[i];
     const complexPlan = planComplex(wl.lift, spec, (lift) => maxFor(lift)?.weight, complexes);
     if (complexPlan) {
-      // A timed complex is done in rounds, which the details page lists and the timer counts.
-      const { interval } = complexPlan.complex;
-      const plannedSets =
-        interval === undefined ? complexPlan.plannedSets : intervalRounds(complexPlan.plannedSets, interval);
+      const { plannedSets } = complexPlan;
       return {
         lift: wl.lift,
         tm: complexPlan.tm,

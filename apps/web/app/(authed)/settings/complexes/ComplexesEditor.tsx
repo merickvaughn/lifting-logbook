@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { LIFT_CATALOG, lookupLift } from '@lifting-logbook/core';
+import { LIFT_CATALOG, lookupLift, maxComplexRounds } from '@lifting-logbook/core';
 import { COMPLEX_LIMITS } from '@lifting-logbook/types';
 import type {
   BarbellComplexResponse,
@@ -10,7 +10,7 @@ import type {
   ComplexComponentResponse,
   ComplexInterval,
 } from '@lifting-logbook/types';
-import { describeInterval } from '@/components/complex/ComplexPlanView';
+import { describeInterval } from '@/lib/workoutPlan';
 import { createBarbellComplex, deleteBarbellComplex, updateBarbellComplex } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './ComplexesEditor.module.css';
@@ -30,6 +30,8 @@ interface Draft {
   /** Whether it is timed as intervals (#1556), and the timing as typed. */
   timed: boolean;
   timing: Record<keyof ComplexInterval, string>;
+  /** Whether the saved complex has timing: a save that leaves an untimed one untimed sends none. */
+  wasTimed: boolean;
 }
 
 /** What a complex without timing offers when timing is turned on. */
@@ -44,6 +46,7 @@ const EMPTY_DRAFT: Draft = {
   ],
   timed: false,
   timing: DEFAULT_TIMING,
+  wasTimed: false,
 };
 
 /** The draft of a saved complex. */
@@ -62,17 +65,25 @@ function draftOf(c: BarbellComplexResponse): Draft {
           rounds: String(c.interval.rounds),
         }
       : DEFAULT_TIMING,
+    wasTimed: c.interval != null,
   };
 }
 
 /** The field a refusal is about, so it can be marked invalid and point at the message. */
 type Field = 'name' | `lift-${number}` | `reps-${number}` | keyof ComplexInterval;
 
-/** Each timing field's label and upper bound. */
-const TIMING_FIELDS: { field: keyof ComplexInterval; label: string; max: number }[] = [
-  { field: 'workSeconds', label: 'Work (seconds)', max: COMPLEX_LIMITS.MAX_INTERVAL_SECONDS },
-  { field: 'restSeconds', label: 'Rest (seconds)', max: COMPLEX_LIMITS.MAX_INTERVAL_SECONDS },
-  { field: 'rounds', label: 'Rounds, at most', max: COMPLEX_LIMITS.MAX_ROUNDS },
+/**
+ * Each timing field's label and upper bound for a complex of `lifts` lifts. Each round takes a set
+ * number per lift, so more lifts leave room for fewer rounds (`maxComplexRounds`).
+ */
+const TIMING_FIELDS: { field: keyof ComplexInterval; label: string; max: (lifts: number) => number }[] = [
+  { field: 'workSeconds', label: 'Work (seconds)', max: () => COMPLEX_LIMITS.MAX_INTERVAL_SECONDS },
+  { field: 'restSeconds', label: 'Rest (seconds)', max: () => COMPLEX_LIMITS.MAX_INTERVAL_SECONDS },
+  {
+    field: 'rounds',
+    label: 'Rounds, at most',
+    max: (lifts) => Math.min(COMPLEX_LIMITS.MAX_ROUNDS, maxComplexRounds(lifts)),
+  },
 ];
 
 function describe(components: readonly ComplexComponentResponse[]): string {
@@ -82,7 +93,7 @@ function describe(components: readonly ComplexComponentResponse[]): string {
 /** The draft as a request, or what to fix and where. */
 function toRequest(
   draft: Draft,
-): { name: string; components: ComplexComponent[]; interval: ComplexInterval | null } | { message: string; field: Field } {
+): { name: string; components: ComplexComponent[]; interval?: ComplexInterval | null } | { message: string; field: Field } {
   const name = draft.name.trim();
   if (name === '') return { message: 'Give the complex a name.', field: 'name' };
   const components: ComplexComponent[] = [];
@@ -97,9 +108,11 @@ function toRequest(
     }
     components.push({ lift: c.lift, reps });
   }
-  if (!draft.timed) return { name, components, interval: null };
+  // Only clearing timing sends `null`, so an untimed complex saves as it did before #1556.
+  if (!draft.timed) return draft.wasTimed ? { name, components, interval: null } : { name, components };
   const interval: ComplexInterval = { workSeconds: 0, restSeconds: 0, rounds: 0 };
-  for (const { field, label, max } of TIMING_FIELDS) {
+  for (const { field, label, max: maxFor } of TIMING_FIELDS) {
+    const max = maxFor(components.length);
     const value = Number(draft.timing[field]);
     if (draft.timing[field].trim() === '' || !Number.isInteger(value) || value < 1 || value > max) {
       return { message: `${label} must be a whole number from 1 to ${max}.`, field };
@@ -397,7 +410,7 @@ export default function ComplexesEditor({
                     type="number"
                     className={styles.number}
                     min={1}
-                    max={max}
+                    max={max(draft.components.length)}
                     step={1}
                     data-focus={field}
                     value={draft.timing[field]}

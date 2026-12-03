@@ -91,7 +91,9 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
       ['no rest', { ...TIMING, restSeconds: 0 }],
       ['a fraction of a second', { ...TIMING, workSeconds: 60.5 }],
       ['work over the limit', { ...TIMING, workSeconds: 601 }],
-      ['rounds over the limit', { ...TIMING, rounds: 51 }],
+      ['rounds over the limit', { ...TIMING, rounds: 26 }],
+      // Three lifts take three set numbers a round, and set numbers stop at 50.
+      ['more rounds than three lifts can log', { ...TIMING, rounds: 17 }],
       ['a missing field', { workSeconds: 60, restSeconds: 30 }],
       ['a number for the timing', 60],
     ])('refuses timing with %s', async (_label, interval) => {
@@ -101,6 +103,28 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
       const existing = await create(user, `Timed later ${String(_label)}`);
       const patched = await user('PATCH', `/lifts/complexes/${existing.id}`, { interval });
       expect(patched.statusCode).toBe(400);
+    });
+
+    it('refuses a lift added to a timed complex when its rounds no longer fit', async () => {
+      const user = as('complex-interval-lifts');
+      const res = await user('POST', '/lifts/complexes', {
+        name: 'Sixteen rounds',
+        components: BEAR_COMPONENTS,
+        interval: { ...TIMING, rounds: 16 },
+      });
+      expect(res.statusCode).toBe(201);
+      const { id } = res.json() as BarbellComplexResponse;
+      const fourLifts = [...BEAR_COMPONENTS, { lift: 'Back Squat', reps: 5 }];
+
+      // Four lifts log at most 12 rounds.
+      const added = await user('PATCH', `/lifts/complexes/${id}`, { components: fourLifts });
+      expect(added.statusCode).toBe(400);
+      expect(added.json()).toMatchObject({ message: 'A complex of 4 lifts can log at most 12 rounds' });
+      const fewer = await user('PATCH', `/lifts/complexes/${id}`, {
+        components: fourLifts,
+        interval: { ...TIMING, rounds: 12 },
+      });
+      expect(fewer.statusCode).toBe(200);
     });
   });
 

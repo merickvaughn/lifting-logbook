@@ -99,7 +99,8 @@ export function toTimerLiftPlans(
         spec: `${set.reps} × ${formatWeight(set.weight, 'lbs', unit)}`,
       })),
       // A timed complex's rounds run on its own work and rest, back to back with no "Get set",
-      // ahead of the lifter's preset and overrides, as a focus block's do.
+      // ahead of the lifter's preset and overrides, as a focus block's do. The durations are the
+      // whole slot's, so its warm-ups also go without "Get set", on the preset's set and rest.
       ...(interval !== undefined && {
         durations: { prep: 0, workSet: interval.workSeconds, restWork: interval.restSeconds },
       }),

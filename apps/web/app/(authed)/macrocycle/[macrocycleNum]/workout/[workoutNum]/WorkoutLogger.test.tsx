@@ -150,6 +150,7 @@ describe('WorkoutLogger — a complex slot (#1495, #1496)', () => {
               workWeights: [150, 105],
               ordinal: 0,
               logged: [],
+              timerAvailable: true,
             },
           ],
         })}

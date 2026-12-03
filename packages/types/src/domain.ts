@@ -152,8 +152,12 @@ export const COMPLEX_LIMITS = {
   MAX_REPS: 100,
   /** The longest work or rest interval, in seconds (#1556). */
   MAX_INTERVAL_SECONDS: 600,
-  /** The most rounds an interval complex can plan (#1556). */
-  MAX_ROUNDS: 50,
+  /**
+   * The most rounds an interval complex can plan (#1556): as many as a complex of
+   * `MIN_COMPONENTS` lifts can log, since each round takes a set number per lift and set numbers
+   * stop at 50. A complex of more lifts has room for fewer (`maxComplexRounds` in core).
+   */
+  MAX_ROUNDS: 25,
 } as const;
 
 /**

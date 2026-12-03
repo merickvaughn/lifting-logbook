@@ -61,7 +61,6 @@ describe('ComplexesEditor (#1495)', () => {
           { lift: 'custom-1', reps: 3 },
           { lift: 'Front Squat', reps: 4 },
         ],
-        interval: null,
       }),
     );
     const list = within(await screen.findByRole('list', { name: 'Your complexes' }));
@@ -94,7 +93,6 @@ describe('ComplexesEditor (#1495)', () => {
       expect(updateBarbellComplex).toHaveBeenCalledWith('c-bear', {
         name: 'Big Bear',
         components: saved.components.map(({ lift, reps }) => ({ lift, reps })),
-        interval: null,
       }),
     );
     expect(await screen.findByText('Big Bear')).toBeInTheDocument();
@@ -126,7 +124,6 @@ describe('ComplexesEditor (#1495)', () => {
           { lift: 'custom-gone', reps: 3 },
           { lift: 'Front Squat', reps: 5 },
         ],
-        interval: null,
       }),
     );
   });
@@ -255,9 +252,29 @@ describe('ComplexesEditor (#1495)', () => {
       await user.clear(screen.getByLabelText('Rounds, at most'));
       await user.click(screen.getByRole('button', { name: 'Save complex' }));
 
-      expect(screen.getByRole('alert')).toHaveTextContent('Rounds, at most must be a whole number from 1 to 50.');
+      expect(screen.getByRole('alert')).toHaveTextContent('Rounds, at most must be a whole number from 1 to 25.');
       expect(screen.getByLabelText('Rounds, at most')).toHaveAttribute('aria-invalid', 'true');
       expect(screen.getByLabelText('Rounds, at most')).toHaveFocus();
+      expect(updateBarbellComplex).not.toHaveBeenCalled();
+    });
+
+    it('allows only as many rounds as the complex’s lifts can log', async () => {
+      const user = userEvent.setup();
+      render(<ComplexesEditor initialComplexes={[BEAR]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      await user.click(screen.getByLabelText('Time each round, with rest between'));
+      expect(screen.getByLabelText('Rounds, at most')).toHaveAttribute('max', '25');
+      await user.click(screen.getByRole('button', { name: 'Add lift' }));
+      await user.click(screen.getByRole('button', { name: 'Add lift' }));
+      // Four lifts take four set numbers a round, and set numbers stop at 50.
+      expect(screen.getByLabelText('Rounds, at most')).toHaveAttribute('max', '12');
+      await user.clear(screen.getByLabelText('Rounds, at most'));
+      await user.selectOptions(screen.getByLabelText('Lift 3'), 'Push Press');
+      await user.selectOptions(screen.getByLabelText('Lift 4'), 'Back Squat');
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Rounds, at most must be a whole number from 1 to 12.');
       expect(updateBarbellComplex).not.toHaveBeenCalled();
     });
   });

@@ -216,6 +216,7 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
         workWeights: [150],
         ordinal: 0,
         logged: [{ id: 'bear-1', setNum: 2, weight: 150, reps: 1, lift: 'Front Squat', complexRound: 1 }],
+        timerAvailable: true,
       },
     ]);
   });

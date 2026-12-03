@@ -1,7 +1,7 @@
 import { buildTimerQueue, complexLift, defaultTimerSettings } from '@lifting-logbook/core';
 import type { BarbellComplexResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import { toTimerLiftPlans } from '../timerPlan';
-import { buildLiftDetails, intervalRounds } from '../workoutPlan';
+import { buildLiftDetails, describeInterval, intervalRounds, planComplex } from '../workoutPlan';
 
 // The owner's complex (#1556): 60 s work, 30 s rest, up to 10 rounds.
 const TIMING = { workSeconds: 60, restSeconds: 30, rounds: 10 };
@@ -82,6 +82,29 @@ describe('a complex with interval timing (#1556)', () => {
     );
   });
 
+  it('times its warm-ups on the preset, with no "Get set", then its rounds', () => {
+    const details = buildLiftDetails(workout, [{ ...row, warmUpPct: '0.4' }], maxes, [], [ROW_CLEAN_PRESS]);
+    const settings = defaultTimerSettings();
+    const queue = buildTimerQueue(toTimerLiftPlans(details, 'lbs', [], null), settings);
+    expect(queue.some((p) => p.kind === 'prep')).toBe(false);
+    expect(queue.slice(0, 3).map((p) => [p.kind, p.set.setLabel])).toEqual([
+      ['set', 'Warm-up 1'],
+      ['rest', 'Warm-up 1'],
+      ['set', 'Round 1'],
+    ]);
+    expect(queue[0]?.dur).toBe(settings.presets[settings.preset]?.warmupSet);
+    expect(queue[0]?.dur).not.toBe(TIMING.workSeconds);
+  });
+
+  it('plans the same rounds wherever the complex is planned: the logger, the dashboard and the details page', () => {
+    // A row whose working sets step down: the rounds still all take the first.
+    const stepped = { ...row, wtDecrementPct: 0.1 };
+    const planned = planComplex(stepped.lift, stepped, (lift) => maxes.find((m) => m.lift === lift)?.weight, [ROW_CLEAN_PRESS]);
+    const [detail] = buildLiftDetails(workout, [stepped], maxes, [], [ROW_CLEAN_PRESS]);
+    expect(planned?.plannedSets).toEqual(detail?.plannedSets);
+    expect(new Set(planned?.plannedSets.map((s) => s.weight))).toEqual(new Set([65]));
+  });
+
   it('wins over a per-lift override the lifter set for the complex', () => {
     const settings = defaultTimerSettings();
     settings.overrides['Row, Clean, Press, Front Squat'] = { workSet: 20, restWork: 200, prep: 15 };
@@ -118,5 +141,12 @@ describe('intervalRounds', () => {
     const warmups = [{ type: 'warmup' as const, setLabel: 'Warm-up 1', weight: 45, reps: 5 }];
     expect(intervalRounds(warmups, TIMING)).toEqual(warmups);
     expect(intervalRounds([], TIMING)).toEqual([]);
+  });
+});
+
+describe('describeInterval', () => {
+  it('says the timing in words, with one round singular', () => {
+    expect(describeInterval(TIMING)).toBe('60 s work, 30 s rest, up to 10 rounds');
+    expect(describeInterval({ ...TIMING, rounds: 1 })).toBe('60 s work, 30 s rest, up to 1 round');
   });
 });
