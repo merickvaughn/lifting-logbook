@@ -1,0 +1,160 @@
+import { TIMER_SOUNDS } from '@lifting-logbook/core';
+import type { TimerBehavior } from '@lifting-logbook/core';
+
+/**
+ * A stand-in for Web Audio, which jsdom doesn't implement. It records every
+ * oscillator and gain node a cue creates, so a test can read what would have played.
+ */
+interface FakeOscillator {
+  type: string;
+  frequency: { value: number };
+  connect: jest.Mock;
+  start: jest.Mock;
+  stop: jest.Mock;
+}
+
+interface FakeGain {
+  gain: { setValueAtTime: jest.Mock; exponentialRampToValueAtTime: jest.Mock };
+  connect: jest.Mock;
+}
+
+let oscillators: FakeOscillator[];
+let gains: FakeGain[];
+
+class FakeAudioContext {
+  state = 'running';
+  currentTime = 0;
+  destination = {};
+  resume = jest.fn(async () => undefined);
+  createOscillator(): FakeOscillator {
+    const oscillator = {
+      type: '',
+      frequency: { value: 0 },
+      connect: jest.fn(),
+      start: jest.fn(),
+      stop: jest.fn(),
+    };
+    oscillators.push(oscillator);
+    return oscillator;
+  }
+  createGain(): FakeGain {
+    const gain = {
+      gain: { setValueAtTime: jest.fn(), exponentialRampToValueAtTime: jest.fn() },
+      connect: jest.fn(),
+    };
+    gains.push(gain);
+    return gain;
+  }
+}
+
+const BEHAVIOR: Pick<TimerBehavior, 'alert' | 'volume' | 'audioSession'> = {
+  alert: 'Both',
+  volume: 100,
+  audioSession: 'mix',
+};
+
+/** A fresh copy of the module, since it caches its AudioContext. */
+function load(): typeof import('../timerAlerts') {
+  let mod: typeof import('../timerAlerts') | undefined;
+  jest.isolateModules(() => {
+    mod = jest.requireActual<typeof import('../timerAlerts')>('../timerAlerts');
+  });
+  if (!mod) throw new Error('timerAlerts did not load');
+  return mod;
+}
+
+/** The highest gain each node ramps up to. */
+function peaks(): number[] {
+  return gains.map((node) =>
+    Math.max(...node.gain.exponentialRampToValueAtTime.mock.calls.map(([value]) => value)),
+  );
+}
+
+beforeEach(() => {
+  oscillators = [];
+  gains = [];
+  Object.defineProperty(window, 'AudioContext', {
+    configurable: true,
+    writable: true,
+    value: FakeAudioContext,
+  });
+});
+
+afterEach(() => {
+  delete (navigator as { audioSession?: unknown }).audioSession;
+});
+
+describe('playSound', () => {
+  it.each(TIMER_SOUNDS.filter((sound) => sound !== 'none'))('plays %s', (sound) => {
+    load().playSound(sound, BEHAVIOR);
+    expect(oscillators.length).toBeGreaterThan(0);
+    for (const oscillator of oscillators) expect(oscillator.start).toHaveBeenCalled();
+  });
+
+  it('keeps every sound below clipping at full volume', () => {
+    for (const sound of TIMER_SOUNDS) {
+      gains = [];
+      load().playSound(sound, BEHAVIOR);
+      // Tones sounding at the same moment add up, so their peaks together must stay
+      // below 1. A node sounds from its first scheduled value to its last ramp.
+      const spans = gains.map((node, i) => ({
+        start: node.gain.setValueAtTime.mock.calls[0][1] as number,
+        end: node.gain.exponentialRampToValueAtTime.mock.calls.at(-1)[1] as number,
+        peak: peaks()[i] ?? 0,
+      }));
+      for (const { start } of spans) {
+        const sounding = spans.filter((span) => span.start <= start && start < span.end);
+        expect(sounding.reduce((sum, span) => sum + span.peak, 0)).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('plays nothing for none', () => {
+    load().playSound('none', BEHAVIOR);
+    expect(oscillators).toHaveLength(0);
+  });
+
+  it('scales every tone by the volume', () => {
+    load().playSound('beep', BEHAVIOR);
+    load().playSound('beep', { ...BEHAVIOR, volume: 50 });
+    expect(peaks()).toEqual([0.5, 0.25]);
+  });
+
+  it('plays nothing at volume 0, or when the alert mode is Vibrate or Silent', () => {
+    const { playSound } = load();
+    playSound('bell', { ...BEHAVIOR, volume: 0 });
+    playSound('bell', { ...BEHAVIOR, alert: 'Vibrate' });
+    playSound('bell', { ...BEHAVIOR, alert: 'Silent' });
+    expect(oscillators).toHaveLength(0);
+  });
+
+  it('plays nothing, without throwing, where Web Audio is missing', () => {
+    Object.defineProperty(window, 'AudioContext', { configurable: true, value: undefined });
+    expect(() => load().playSound('bell', BEHAVIOR)).not.toThrow();
+    expect(oscillators).toHaveLength(0);
+  });
+});
+
+describe('audio session', () => {
+  it.each([
+    ['mix', 'ambient'],
+    ['duck', 'transient'],
+    ['through', 'playback'],
+  ] as const)('maps %s to navigator.audioSession.type %s before playing', (mode, type) => {
+    const session = { type: 'auto' };
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: session });
+
+    const alerts = load();
+    expect(alerts.supportsAudioSession()).toBe(true);
+    alerts.playSound('beep', { ...BEHAVIOR, audioSession: mode });
+
+    expect(session.type).toBe(type);
+  });
+
+  it('is skipped where the browser has no audioSession', () => {
+    const alerts = load();
+    expect(alerts.supportsAudioSession()).toBe(false);
+    expect(() => alerts.playSound('beep', { ...BEHAVIOR, audioSession: 'through' })).not.toThrow();
+    expect(oscillators.length).toBeGreaterThan(0);
+  });
+});

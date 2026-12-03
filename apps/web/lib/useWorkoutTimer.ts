@@ -20,7 +20,7 @@ import type {
   TimerSettings,
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
-import { beep, buzz, releaseWakeLock, requestWakeLock } from './timerAlerts';
+import { buzz, playSound, releaseWakeLock, requestWakeLock } from './timerAlerts';
 import {
   loadTimerRun,
   loadTimerSettings,
@@ -36,12 +36,6 @@ import {
  * smoothness and nothing else. See `elapsedSeconds` in @lifting-logbook/core.
  */
 const TICK_MS = 200;
-
-/** Frequencies and durations tuned so rest and set endings are distinguishable. */
-const ALERT_SET_END = { hz: 940, ms: 400 } as const;
-const ALERT_REST_END = { hz: 520, ms: 260 } as const;
-const ALERT_COUNTDOWN = { hz: 760, ms: 90 } as const;
-const ALERT_START = { hz: 880, ms: 60 } as const;
 
 export interface WorkoutTimerView {
   /**
@@ -431,13 +425,15 @@ export function useWorkoutTimer(
       const left = phaseRemaining(phase, run, Date.now());
 
       if (left > 0) {
-        // 3-2-1 before a set only: rest ending is not time-critical the way
-        // getting under the bar on time is.
-        if (behavior.countdown3 && phase.kind !== 'rest' && left <= 3) {
+        // Each phase kind ticks through its own countdown (#1584), rest included:
+        // a timed complex's round has no "Prepare" before it, so the end of rest
+        // is its only warning.
+        const { countdown, tick } = behavior.sounds[phase.kind];
+        if (countdown > 0 && left <= countdown) {
           const second = Math.ceil(left);
           if (second !== alertedAtRef.current) {
             alertedAtRef.current = second;
-            beep(behavior.alert, ALERT_COUNTDOWN.hz, ALERT_COUNTDOWN.ms);
+            playSound(tick, behavior);
           }
         }
         return;
@@ -446,10 +442,10 @@ export function useWorkoutTimer(
       // Phase end: fire once, then either advance or let rest count up.
       if (alertedAtRef.current !== 0) {
         alertedAtRef.current = 0;
-        const isRest = phase.kind === 'rest';
-        const tone = isRest ? ALERT_REST_END : ALERT_SET_END;
-        beep(behavior.alert, tone.hz, tone.ms);
-        buzz(behavior.alert, isRest ? [120, 80, 120] : 200);
+        // The session's last phase ends the workout, which has its own sound.
+        const last = run.idx === queue.length - 1;
+        playSound(last ? behavior.done : behavior.sounds[phase.kind].end, behavior);
+        buzz(behavior.alert, phase.kind === 'rest' ? [120, 80, 120] : 200);
       }
 
       if (phase.kind !== 'rest' || !behavior.countUp) {
@@ -463,7 +459,7 @@ export function useWorkoutTimer(
         startAt(run.idx + 1, Math.min(endedAt, Date.now()));
       }
     };
-  }, [run, phase, startAt]);
+  }, [run, phase, queue.length, startAt]);
 
   const active = run !== null && run.pausedAt === null;
 
@@ -541,5 +537,5 @@ export function useWorkoutTimer(
 
 /** The gesture beep that unlocks the AudioContext. Call from the Start handler. */
 export function playStartChime(settings: TimerSettings): void {
-  beep(settings.behavior.alert, ALERT_START.hz, ALERT_START.ms);
+  playSound('start', settings.behavior);
 }

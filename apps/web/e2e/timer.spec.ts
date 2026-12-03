@@ -123,6 +123,20 @@ test('timer settings persist and change the plan estimate', async ({ page }) => 
   await expect(estimate).not.toHaveText(before ?? '');
 });
 
+test('sound settings persist across a reload (#1584)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+
+  await page.getByRole('combobox', { name: 'Rest end sound' }).selectOption('chime');
+  await page.getByRole('button', { name: 'Increase Rest countdown' }).click();
+  await page.getByRole('button', { name: 'Preview Rest end sound' }).click();
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByRole('combobox', { name: 'Rest end sound' })).toHaveValue('chime');
+  await expect(page.getByRole('status', { name: 'Rest countdown' })).toHaveText('4 s');
+});
+
 test('the timer page links back to the workout detail page', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/timer');
 
