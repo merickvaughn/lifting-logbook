@@ -253,11 +253,8 @@ export class ImportController {
       const exported = assignEnabled && override === 'lift-records' && isLiftRecordExport(table[0] ?? []);
       const splitDest = splitDestParam === '1' && !exported;
       const repos = await this.factory.forUser(user);
-      // Checked before anything is written, and saved once the commit succeeds (#1574).
-      const remember =
-        mode === 'commit'
-          ? liftAliasesToSave(parseRememberLifts(fields.get('rememberLifts')), await repos.customLift.list())
-          : [];
+      // Parsed before anything is written, and saved once the commit succeeds (#1574).
+      const remember = mode === 'commit' ? parseRememberLifts(fields.get('rememberLifts')) : {};
       const breakdown = parseBreakdown(fields.get('breakdown'));
       if (breakdown) {
         if (!assignEnabled) throw new BadRequestException('A breakdown needs the Assign step, which is off');
@@ -1505,17 +1502,16 @@ export class ImportController {
     return { destination, ...previewCounts(preview), ...(split ? { split } : {}) };
   }
 
-  /** Writes the rows {@link resolveCommitRows} produced. */
   /** Saves the aliases a commit's Remember ticks asked for (#1574). Logs a count, never a name. */
-  private async rememberLifts(
-    repos: RepositoryBundle,
-    aliases: readonly { name: string; liftId: string }[],
-  ): Promise<void> {
+  private async rememberLifts(repos: RepositoryBundle, requested: Record<string, string>): Promise<void> {
+    if (Object.keys(requested).length === 0) return;
+    const aliases = liftAliasesToSave(requested, await repos.customLift.list());
     if (aliases.length === 0) return;
     await repos.liftAlias.save(aliases);
     this.logger.log({ aliases: aliases.length }, 'Import remembered lift aliases (#1574)');
   }
 
+  /** Writes the rows {@link resolveCommitRows} produced. */
   private async commit(
     program: string,
     destination: ImportKind,

@@ -13,6 +13,12 @@ export interface ILiftAliasRepository {
   save(aliases: readonly { name: string; liftId: string }[]): Promise<void>;
 
   /**
+   * Removes the aliases a custom lift ends: those meaning it, when it is deleted (`liftId`), and the
+   * one named like it, when it takes that name (`name`), since a custom lift outranks an alias.
+   */
+  deleteFor(lift: { liftId?: string; name?: string }): Promise<void>;
+
+  /**
    * Removes an alias. Rows already imported through it keep the lift they were stored as. Throws
    * `LiftAliasNotFoundError` for an unknown id.
    */

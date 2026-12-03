@@ -25,21 +25,29 @@ This ADR records how that list is stored and where it sits in name resolution.
 
 1. **A `lift_alias` table**, one row per lifter and spelling (`@@unique([userId, name])`), with
    forced row-level security like every other per-user table. A row stores the lift's **id**: a
-   catalog id or a custom lift's uuid. There is no foreign key, because catalog lifts aren't rows
-   (as for `lift_modification.lift`, ADR-041).
-2. **An alias resolves to what its lift's id resolves to** in `buildImportSlotMap`, so a row named by
-   an alias is stored exactly as a row named by its lift: a `DEFAULT_SLOT_MAP` lift as its id, another
-   catalog lift as its display name, a custom lift as its uuid. An alias whose custom lift was deleted
-   resolves nothing and isn't listed.
-3. **Precedence:** `DEFAULT_SLOT_MAP`, custom lifts, aliases, catalog. Saving refuses a spelling that
-   already resolves, so the order matters only when the catalog later gains an alias's name; then
-   the alias keeps meaning what the lifter chose, as a custom lift does.
+   catalog id, a custom lift's uuid, or a catalog per-entry alias such as `Weighted Pull-ups` (see
+   2). There is no foreign key, because catalog lifts aren't rows (as for `lift_modification.lift`,
+   ADR-041).
+2. **An alias resolves through `liftAliasTargets`**, a map keyed by those ids alone, to what import
+   stores for its lift: a `DEFAULT_SLOT_MAP` lift as its id, another catalog lift as its display
+   name, a preset's per-entry alias as itself (import keeps those as written, #947), a custom lift as
+   its uuid. So a row named by an alias is stored exactly as a row named by its lift. Keying by ids
+   alone means a custom lift named like a catalog id can't take over an alias. An alias whose lift
+   is gone resolves nothing.
+3. **Precedence:** `DEFAULT_SLOT_MAP`, custom lifts, aliases, catalog. Saving skips a spelling that
+   already resolves, so the order matters only when a name is taken later. A custom lift taking an
+   alias's name, by create or rename, removes the alias, since the lift outranks it. The catalog
+   gaining the name doesn't: the alias keeps meaning what the lifter chose, as a custom lift does.
 4. **The import commit saves aliases**, from its `rememberLifts` field (spelling → lift), after the
-   import's writes succeed and in the same request transaction. A spelling that already resolves is
-   left out rather than refused, so a Remember tick can't fail an import. A lift that isn't one,
-   including a deleted custom lift, is a 400 before anything is written. A dry run saves nothing.
+   import's writes succeed and in the same request transaction. Nothing in the field refuses a
+   commit except malformed JSON or more than 500 entries, so a Remember tick, which Review sets by
+   default, can't fail an import. A spelling that already resolves, is empty or is longer than a
+   lift name may be is skipped, and so is a lift that isn't one, such as a custom lift deleted since
+   Preview: the commit's own row check reports that row. The id saved is one whose resolution
+   equals what the lift as chosen stores. A dry run saves nothing.
 5. **Settings lists and removes aliases** (`GET` and `DELETE /lifts/aliases`). There is no create
    endpoint: Review is the only place a lifter makes one. Removing an alias changes no stored row.
+   Deleting a custom lift removes the aliases meaning it, so none is left that Settings can't show.
 
 ## Alternatives considered
 
@@ -53,8 +61,14 @@ This ADR records how that list is stored and where it sits in name resolution.
   catalog lift that is a display name, which changes if the catalog renames the lift, and the
   Settings list would have to tell names and ids apart to show it. Resolving the id at read time
   keeps one source for how a lift is stored.
-- **Refuse a commit whose `rememberLifts` names a spelling that already resolves.** Rejected: the
-  spelling needs no alias, and failing the lifter's whole import over a checkbox helps nobody.
+- **Refuse a commit whose `rememberLifts` names a spelling that already resolves, or a lift that
+  isn't one.** Rejected: the spelling needs no alias, a deleted lift is the row's problem, which
+  the row check reports in the wizard's own terms, and failing the lifter's whole import over a
+  checkbox helps nobody.
+- **Always store the catalog lift's id.** Rejected in review of PR #1590: a lift chosen by a
+  preset's per-entry alias (`Weighted Pull-ups`) would come back on re-import as the lift's display
+  name (`Pull-up`), a different string from the first import, which the preset's plan and maxes
+  don't match.
 
 ## Consequences
 

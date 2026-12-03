@@ -24,6 +24,14 @@ export class InMemoryLiftAliasRepository implements ILiftAliasRepository {
     }
   }
 
+  async deleteFor({ liftId, name }: { liftId?: string; name?: string }): Promise<void> {
+    for (const [id, alias] of this.store) {
+      if ((liftId !== undefined && alias.liftId === liftId) || (name !== undefined && alias.name === name)) {
+        this.store.delete(id);
+      }
+    }
+  }
+
   async delete(id: string): Promise<void> {
     if (!this.store.delete(id)) throw new LiftAliasNotFoundError(id);
   }

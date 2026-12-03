@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LiftAliasResponse } from '@lifting-logbook/types';
 import { deleteLiftAlias } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -9,7 +9,8 @@ import { logClientError } from '@/lib/log-client-error';
  * The lifter's lift aliases (#1574): spellings an import remembered, each with the lift it means.
  * Removing one changes no row already imported; the next import of that spelling asks again.
  *
- * Focus moves to the heading once a Remove button goes away, so it isn't lost.
+ * Focus moves to the heading once a Remove button goes away, and to the error when a remove fails,
+ * since the disabled button loses it either way.
  */
 export default function LiftAliasesList({ initialAliases }: { initialAliases: LiftAliasResponse[] }) {
   const [aliases, setAliases] = useState(initialAliases);
@@ -17,9 +18,15 @@ export default function LiftAliasesList({ initialAliases }: { initialAliases: Li
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (error) alert.current?.focus();
+  }, [error]);
 
   async function remove(alias: LiftAliasResponse) {
     setBusy(true);
+    setStatus('');
     setError('');
     try {
       await deleteLiftAlias(alias.id);
@@ -58,7 +65,11 @@ export default function LiftAliasesList({ initialAliases }: { initialAliases: Li
         </ul>
       }
       <p role="status">{status}</p>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" ref={alert} tabIndex={-1}>
+          {error}
+        </p>
+      )}
     </section>
   );
 }

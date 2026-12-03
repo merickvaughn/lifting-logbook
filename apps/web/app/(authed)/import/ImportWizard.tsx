@@ -1580,9 +1580,6 @@ export function ImportWizard({
   // The request a commit would send for the user's current Review choices.
   function buildCommitRequest(sourceFile: File): { file: File; opts?: CommitImportOpts } {
     const deltas = previewBody?.deltas ?? [];
-    // The spellings still ticked. Only a commit saves them; a dry run or the Assign step ignores them.
-    const remembered = [...rememberableLifts].filter(([spelling]) => !forgottenLifts.has(spelling));
-    const rememberLifts = remembered.length > 0 ? Object.fromEntries(remembered) : undefined;
     if (destination === 'training-maxes' && reviewMaxes !== null) {
       // Rebuild CSV from the edited maxes list so that inline weight edits and excluded rows
       // are authoritative at commit time. The rebuilt file leaves out an excluded row and its
@@ -1591,10 +1588,7 @@ export function ImportWizard({
       const csv = buildTrainingMaxesCsv(reviewMaxes, deltas, excludedKeys, localToday(), mappedMaxLifts);
       // No column overrides: this CSV has canonical headers and rows from a preview
       // that already applied them. Sending them again would rename columns twice.
-      return {
-        file: new File([csv], sourceFile.name, { type: 'text/csv' }),
-        ...(rememberLifts ? { opts: { rememberLifts } } : {}),
-      };
+      return { file: new File([csv], sourceFile.name, { type: 'text/csv' }) };
     }
     const liftOverridesRecord: Record<number, string> = {};
     // Walks the CURRENT preview's rows, so an override left over from a
@@ -1629,7 +1623,6 @@ export function ImportWizard({
         liftOverrides: Object.keys(liftOverridesRecord).length > 0 ? liftOverridesRecord : undefined,
         // Always, so a 1RM row goes to training maxes whether or not it was remapped.
         splitDest: destination === 'lift-records',
-        rememberLifts,
       },
     };
   }
@@ -1812,7 +1805,12 @@ export function ImportWizard({
     try {
       const result = await dryRunImport(programId, request.file, destination, opts);
       if (previewGeneration.current !== startGeneration) return; // preview discarded mid-request
-      setPlannedCommit(result.ok ? { file: request.file, opts, counts: result.data } : null);
+      // The spellings still ticked go on the commit alone: the dry run, Assign and suggestions
+      // don't read them, and they key the Assign draft and suggestions cache on these options.
+      const remembered = [...rememberableLifts].filter(([spelling]) => !forgottenLifts.has(spelling));
+      const commitOpts: CommitImportOpts | undefined =
+        remembered.length > 0 ? { ...opts, rememberLifts: Object.fromEntries(remembered) } : opts;
+      setPlannedCommit(result.ok ? { file: request.file, opts: commitOpts, counts: result.data } : null);
       if (!result.ok) setCommitErrors(result.errors);
       setStep(Step.PREVIEW);
       if (!result.ok && result.errors.some((e) => e.code === 'UNRECOGNIZED_LIFT')) {

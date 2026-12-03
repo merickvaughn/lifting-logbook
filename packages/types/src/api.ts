@@ -1859,7 +1859,6 @@ export interface LiftAliasResponse {
   name: string;
   liftId: string;
   lift: string;
-  createdAt: string; // ISO 8601 date string
 }
 
 // ---------------------------------------------------------------------------

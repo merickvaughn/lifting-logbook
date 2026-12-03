@@ -15,7 +15,6 @@ const alias = (id: string, name: string, lift: string): LiftAliasResponse => ({
   name,
   liftId: lift.toLowerCase().replace(/ /g, '-'),
   lift,
-  createdAt: '2026-12-03T00:00:00.000Z',
 });
 const SQAUT = alias('a-1', 'Sqaut', 'Back Squat');
 const INCLINE = alias('a-2', 'Incl. Bench', 'Incline Bench Press');
@@ -60,7 +59,22 @@ describe('LiftAliasesList (#1574)', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Sqaut' }));
 
     expect(screen.getByRole('alert').textContent).toBe('Couldn’t remove the alias. Try again.');
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
     expect(screen.getByRole('button', { name: 'Remove Sqaut' })).toBeTruthy();
     expect(logClientError).toHaveBeenCalledWith('deleteLiftAlias', failure, { aliasId: 'a-1' });
+  });
+
+  // A failure after a remove must not leave the earlier "Removed" beside the error (#1590 review).
+  it('clears the last removal when the next remove fails', async () => {
+    const user = userEvent.setup();
+    mockedDelete.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('boom'));
+    render(<LiftAliasesList initialAliases={[INCLINE, SQAUT]} />);
+
+    await user.click(screen.getByRole('button', { name: 'Remove Sqaut' }));
+    expect(screen.getByRole('status').textContent).toBe('Removed Sqaut.');
+    await user.click(screen.getByRole('button', { name: 'Remove Incl. Bench' }));
+
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 });

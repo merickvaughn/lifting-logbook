@@ -183,23 +183,67 @@ describe('Lift aliases HTTP (e2e, in-memory adapters, #1574)', () => {
       expect(await aliases()).toEqual([]);
     });
 
-    it('refuses a deleted custom lift, writing nothing', async () => {
+    // A Remember tick never fails an import (#1590 review): the row's own check reports the lift.
+    it('saves no alias for a custom lift deleted since Preview, and the row reports it', async () => {
       const belt = (await send('POST', '/lifts/custom', { name: 'Belt Squat', classification: 'accessory' })).json() as CustomLiftResponse;
       expect((await send('DELETE', `/lifts/custom/${belt.id}`)).statusCode).toBe(204);
-      const res = await commitLifts(INCLINE, {
+      const res = await commitLifts(liftsCsv('BSq'), {
+        liftOverrides: JSON.stringify({ '1': belt.id }),
+        rememberLifts: JSON.stringify({ BSq: belt.id }),
+      });
+      expect(res.statusCode).toBe(400);
+      expect(JSON.stringify(res.json())).toContain('UNRECOGNIZED_LIFT');
+      expect(await (await repos()).liftAlias.list()).toEqual([]);
+      expect(await (await repos()).liftRecord.getLiftRecords(PROGRAM, 1)).toEqual([]);
+
+      const other = await commitLifts(INCLINE, {
         liftOverrides: JSON.stringify({ '1': 'Incline Bench Press' }),
         rememberLifts: JSON.stringify({ 'Incl. Bench': belt.id }),
       });
-      expect(res.statusCode).toBe(400);
-      expect(res.json().message).toBe(`'${belt.id}' is not a lift`);
-      expect(await aliases()).toEqual([]);
-      expect(await (await repos()).liftRecord.getLiftRecords(PROGRAM, 1)).toEqual([]);
+      expect(other.statusCode).toBe(200);
+      expect(await (await repos()).liftAlias.list()).toEqual([]);
     });
 
-    it('refuses a field that is not an object of names to lifts', async () => {
-      const res = await commitLifts(INCLINE, { ...REMEMBER_INCLINE, rememberLifts: JSON.stringify(['Incl. Bench']) });
-      expect(res.statusCode).toBe(400);
+    it('leaves out a spelling longer than a lift name may be, and still commits', async () => {
+      const long = 'X'.repeat(101);
+      const res = await commitLifts(liftsCsv(long), {
+        liftOverrides: JSON.stringify({ '1': 'Incline Bench Press' }),
+        rememberLifts: JSON.stringify({ [long]: 'Incline Bench Press' }),
+      });
+      expect(res.statusCode).toBe(200);
+      expect(await aliases()).toEqual([]);
     });
+
+    it.each([
+      ['is not an object of names to lifts', JSON.stringify(['Incl. Bench'])],
+      ['is not JSON', '{'],
+      ['names more lifts than a commit may remember', JSON.stringify(Object.fromEntries(
+        Array.from({ length: 501 }, (_, i) => [`Lift ${i}`, 'Incline Bench Press']),
+      ))],
+    ])('refuses a field that %s, writing nothing', async (_kind, field) => {
+      const res = await commitLifts(INCLINE, { ...REMEMBER_INCLINE, rememberLifts: field });
+      expect(res.statusCode).toBe(400);
+      expect(await (await repos()).liftRecord.getLiftRecords(PROGRAM, 1)).toEqual([]);
+    });
+  });
+
+  // A preset's spelling, such as `Weighted Pull-ups`, is stored as written (#947), so an alias
+  // meaning it must store it the same way, not as its catalog lift's name (#1590 review).
+  it('stores a catalog per-entry alias the way the first import did', async () => {
+    const preset = LIFT_CATALOG.find((lift) => lift.aliases?.includes('Weighted Pull-ups'));
+    expect(preset).toBeDefined();
+    const first = await commitLifts(liftsCsv('Wtd Pullups'), {
+      liftOverrides: JSON.stringify({ '1': 'Weighted Pull-ups' }),
+      rememberLifts: JSON.stringify({ 'Wtd Pullups': 'Weighted Pull-ups' }),
+    });
+    expect(first.statusCode).toBe(200);
+    expect((await aliases()).map((a) => [a.name, a.liftId, a.lift])).toEqual([
+      ['Wtd Pullups', 'Weighted Pull-ups', 'Weighted Pull-ups'],
+    ]);
+    const second = await commitLifts(liftsCsv('Wtd Pullups'));
+    expect(second.json()).toMatchObject({ created: 0, skipped: 1 });
+    const stored = await (await repos()).liftRecord.getLiftRecords(PROGRAM, 1);
+    expect(stored.map((r) => r.lift)).toEqual(['Weighted Pull-ups']);
   });
 
   describe('the other imports that resolve lift names', () => {
@@ -248,17 +292,37 @@ describe('Lift aliases HTTP (e2e, in-memory adapters, #1574)', () => {
       expect((await commitLifts(INCLINE)).statusCode).toBe(400);
     });
 
-    it("lists only the lifter's own aliases, and none whose custom lift was deleted", async () => {
+    it("lists only the lifter's own aliases, and deleting a custom lift removes its aliases", async () => {
       const belt = (await send('POST', '/lifts/custom', { name: 'Belt Squat', classification: 'accessory' })).json() as CustomLiftResponse;
       await commitLifts(liftsCsv('BSq'), {
         liftOverrides: JSON.stringify({ '1': belt.id }),
         rememberLifts: JSON.stringify({ BSq: belt.id }),
       });
-      expect((await aliases()).map((a) => a.name)).toEqual(['BSq']);
+      await commitLifts(INCLINE, REMEMBER_INCLINE);
+      expect((await aliases()).map((a) => a.name)).toEqual(['BSq', 'Incl. Bench']);
       expect(await aliases(`${userId}-other`)).toEqual([]);
 
       expect((await send('DELETE', `/lifts/custom/${belt.id}`)).statusCode).toBe(204);
-      expect(await aliases()).toEqual([]);
+      expect((await (await repos()).liftAlias.list()).map((a) => a.name)).toEqual(['Incl. Bench']);
+    });
+
+    // The custom lift outranks the alias at import, so Settings mustn't go on showing it (#1590 review).
+    it.each([
+      ['creating', async () => send('POST', '/lifts/custom', { name: 'Incl. Bench', classification: 'accessory' })],
+      ['renaming', async () => {
+        const lift = (await send('POST', '/lifts/custom', { name: 'Belt Squat', classification: 'accessory' })).json() as CustomLiftResponse;
+        return app.getHttpAdapter().getInstance().inject({
+          method: 'PATCH',
+          url: `/lifts/custom/${lift.id}`,
+          headers: { authorization: `Bearer ${userId}`, 'content-type': 'application/json' },
+          payload: JSON.stringify({ name: 'Incl. Bench' }),
+        });
+      }],
+    ])('removes an alias when %s a custom lift takes its name', async (_kind, takeName) => {
+      await commitLifts(INCLINE, REMEMBER_INCLINE);
+      expect((await aliases()).map((a) => a.name)).toEqual(['Incl. Bench']);
+      expect((await takeName()).statusCode).toBeLessThan(300);
+      expect(await (await repos()).liftAlias.list()).toEqual([]);
     });
   });
 });

@@ -13,14 +13,22 @@ export class PrismaLiftAliasRepository implements ILiftAliasRepository {
     return this.prisma.liftAlias.findMany({ where: { userId: this.userId }, orderBy: { name: 'asc' } });
   }
 
+  // Two statements however many aliases, inside the request's transaction: a name saved again is
+  // replaced, so it means the lift chosen last.
   async save(aliases: readonly { name: string; liftId: string }[]): Promise<void> {
-    for (const { name, liftId } of aliases) {
-      await this.prisma.liftAlias.upsert({
-        where: { userId_name: { userId: this.userId, name } },
-        create: { userId: this.userId, name, liftId },
-        update: { liftId },
-      });
-    }
+    if (aliases.length === 0) return;
+    await this.prisma.liftAlias.deleteMany({
+      where: { userId: this.userId, name: { in: aliases.map((a) => a.name) } },
+    });
+    await this.prisma.liftAlias.createMany({
+      data: aliases.map(({ name, liftId }) => ({ userId: this.userId, name, liftId })),
+    });
+  }
+
+  async deleteFor({ liftId, name }: { liftId?: string; name?: string }): Promise<void> {
+    const match = [...(liftId !== undefined ? [{ liftId }] : []), ...(name !== undefined ? [{ name }] : [])];
+    if (match.length === 0) return;
+    await this.prisma.liftAlias.deleteMany({ where: { userId: this.userId, OR: match } });
   }
 
   async delete(id: string): Promise<void> {

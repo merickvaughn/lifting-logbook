@@ -1895,6 +1895,8 @@ describe('ImportWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toEqual({ 'DB Row': 'Dumbbell Row' });
+      // Only the commit carries it: the dry run's options also key the Assign draft (#1590 review).
+      expect(mockDryRun.mock.calls[0]?.[3]).not.toHaveProperty('rememberLifts');
     });
 
     it('sends no alias for an unticked spelling', async () => {

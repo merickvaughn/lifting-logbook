@@ -1,38 +1,48 @@
 import { BadRequestException } from '@nestjs/common';
-import { CUSTOM_LIFT_MAX_NAME_LENGTH, buildImportSlotMap, complexIdOf, lookupLift } from '@lifting-logbook/core';
+import {
+  CUSTOM_LIFT_MAX_NAME_LENGTH,
+  buildImportSlotMap,
+  complexIdOf,
+  liftAliasTargets,
+  lookupLift,
+} from '@lifting-logbook/core';
 import { CustomLift } from '@lifting-logbook/types';
 
 /** Most aliases one import may remember: one per distinct lift name, far more than a sheet has. */
-export const MAX_REMEMBERED_LIFTS = 500;
+const MAX_REMEMBERED_LIFTS = 500;
 
 /**
  * The aliases an import commit's `rememberLifts` field asks to save (#1574), each a sheet's spelling
- * and the lift id it means.
+ * and the id of the lift it means.
  *
- * A spelling that already names a lift is left out rather than refused: a catalog name, catalog
- * alias, slot-map name, custom lift or `complex:` row resolves without an alias, and one saved under
- * it would shadow the catalog for this lifter. Leaving it out keeps a Remember tick from failing the
- * whole commit. An aliased spelling that resolves only through an alias may be pointed elsewhere.
+ * Nothing here refuses, so a Remember tick, which the wizard sets by default, can't fail an import.
+ * An entry is left out when:
+ * - its spelling is empty, longer than a lift name may be, or already names a lift (a catalog name
+ *   or alias, a slot-map name, a custom lift or a `complex:` row): an alias under such a name would
+ *   shadow the catalog for this lifter;
+ * - its lift isn't one, such as a custom lift deleted since Preview. The commit's own row check
+ *   reports that row, and the alias is never saved pointing at nothing.
  *
- * A lift that isn't one is a 400: the wizard only sends lifts it resolved. That includes a custom
- * lift deleted since, so an alias never starts out pointing at nothing.
+ * The id saved is one that resolves (liftAliasTargets) to what the lift as chosen stores, so a
+ * second import of the file stores the same lift. A catalog per-entry alias such as
+ * `Weighted Pull-ups` is saved as itself, since import keeps it as written (#947).
  */
 export function liftAliasesToSave(
   requested: Record<string, string>,
   customLifts: readonly CustomLift[],
 ): { name: string; liftId: string }[] {
-  const resolves = buildImportSlotMap(customLifts);
+  const stores = buildImportSlotMap(customLifts);
+  const targets = liftAliasTargets(customLifts);
   const aliases = new Map<string, string>();
   for (const [spelling, lift] of Object.entries(requested)) {
     const name = spelling.trim();
-    if (name === '' || name.length > CUSTOM_LIFT_MAX_NAME_LENGTH) {
-      throw new BadRequestException(`A remembered lift name must be 1 to ${CUSTOM_LIFT_MAX_NAME_LENGTH} characters`);
-    }
+    if (name === '' || name.length > CUSTOM_LIFT_MAX_NAME_LENGTH) continue;
+    if (Object.prototype.hasOwnProperty.call(stores, name) || complexIdOf(name) !== undefined) continue;
+    const stored = Object.prototype.hasOwnProperty.call(stores, lift) ? stores[lift] : undefined;
+    if (stored === undefined) continue;
     const { builtIn, custom } = lookupLift(lift, customLifts);
-    const liftId = custom?.id ?? builtIn?.id;
-    if (liftId === undefined) throw new BadRequestException(`'${lift}' is not a lift`);
-    if (Object.prototype.hasOwnProperty.call(resolves, name) || complexIdOf(name) !== undefined) continue;
-    aliases.set(name, liftId);
+    const liftId = [custom?.id, lift, builtIn?.id].find((id) => id !== undefined && targets[id] === stored);
+    if (liftId !== undefined) aliases.set(name, liftId);
   }
   return [...aliases].map(([name, liftId]) => ({ name, liftId }));
 }

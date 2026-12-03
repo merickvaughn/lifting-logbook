@@ -47,6 +47,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.macrocycle.deleteMany({ where });
   await prisma.macrocycleDashboard.deleteMany({ where });
   await prisma.userSettings.deleteMany({ where });
+  await prisma.customLift.deleteMany({ where });
 }
 
 describeOrSkip('Lift aliases (e2e, lifting_app role, #1574)', () => {
@@ -104,8 +105,13 @@ describeOrSkip('Lift aliases (e2e, lifting_app role, #1574)', () => {
     });
   };
 
-  const send = (user: string, method: 'GET' | 'DELETE', url: string) =>
-    app.getHttpAdapter().getInstance().inject({ method, url, headers: { authorization: `Bearer ${user}` } });
+  const send = (user: string, method: 'GET' | 'POST' | 'DELETE', url: string, body?: unknown) =>
+    app.getHttpAdapter().getInstance().inject({
+      method,
+      url,
+      headers: { authorization: `Bearer ${user}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+    });
 
   it('runs as the restricted role, not the owner', async () => {
     const appDb = new PrismaClient({ datasources: { db: { url: APP_ROLE_URL ?? '' } } });
@@ -145,6 +151,36 @@ describeOrSkip('Lift aliases (e2e, lifting_app role, #1574)', () => {
     expect(await owner.liftAlias.count({ where: { userId: USER_ALICE } })).toBe(0);
     expect((await owner.liftRecord.findMany({ where: { userId: USER_ALICE }, select: { lift: true } })).map((r) => r.lift))
       .toEqual(['Incline Bench Press']);
+  });
+
+  // The repository's batched save and its cleanup, under the restricted role (#1590 review).
+  it('re-points a saved spelling, and drops aliases a custom lift ends', async () => {
+    await commit(USER_ALICE, INCLINE, REMEMBER_INCLINE);
+    await commit(USER_BOB, INCLINE, REMEMBER_INCLINE);
+    await commit(USER_ALICE, INCLINE.replace('2026-01-05', '2026-01-12'), {
+      liftOverrides: JSON.stringify({ '1': 'Incline Dumbbell Press' }),
+      rememberLifts: JSON.stringify({ 'Incl. Bench': 'Incline Dumbbell Press' }),
+    });
+    expect(await owner.liftAlias.findMany({ where: { userId: USER_ALICE }, select: { name: true, liftId: true } }))
+      .toEqual([{ name: 'Incl. Bench', liftId: 'incline-db-press' }]);
+
+    // A custom lift taking the name ends Alice's alias, and leaves Bob's.
+    const created = await send(USER_ALICE, 'POST', '/lifts/custom', { name: 'Incl. Bench', classification: 'accessory' });
+    expect(created.statusCode).toBe(201);
+    expect(await owner.liftAlias.count({ where: { userId: USER_ALICE } })).toBe(0);
+    expect(await owner.liftAlias.count({ where: { userId: USER_BOB } })).toBe(1);
+
+    // Deleting a custom lift ends the aliases meaning it.
+    const belt = (await send(USER_ALICE, 'POST', '/lifts/custom', { name: 'Belt Squat', classification: 'accessory' })).json() as { id: string };
+    const csv = INCLINE.replace('Incl. Bench', 'BSq');
+    expect((await commit(USER_ALICE, csv, {
+      liftOverrides: JSON.stringify({ '1': belt.id }),
+      rememberLifts: JSON.stringify({ BSq: belt.id }),
+    })).statusCode).toBe(200);
+    expect(await owner.liftAlias.count({ where: { userId: USER_ALICE, liftId: belt.id } })).toBe(1);
+    await owner.liftRecord.deleteMany({ where: { userId: USER_ALICE, lift: belt.id } });
+    expect((await send(USER_ALICE, 'DELETE', `/lifts/custom/${belt.id}`)).statusCode).toBe(204);
+    expect(await owner.liftAlias.count({ where: { userId: USER_ALICE } })).toBe(0);
   });
 
   it('saves an alias from a commit through the Assign step', async () => {
