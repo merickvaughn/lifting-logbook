@@ -25,7 +25,7 @@ import {
 const mockSentinels: { released: boolean }[] = [];
 
 jest.mock('../timerAlerts', () => ({
-  beep: jest.fn(),
+  playSound: jest.fn(),
   buzz: jest.fn(),
   requestWakeLock: jest.fn(async () => {
     const sentinel = { released: false, release: jest.fn(async () => undefined) };
@@ -37,7 +37,7 @@ jest.mock('../timerAlerts', () => ({
   }),
 }));
 
-import { beep, buzz, requestWakeLock } from '../timerAlerts';
+import { buzz, playSound, requestWakeLock } from '../timerAlerts';
 
 /** Drives `document.visibilityState` and fires the matching event. */
 function setVisibility(state: 'visible' | 'hidden') {
@@ -504,37 +504,104 @@ describe('queue rebuilt under a live run', () => {
 });
 
 describe('alerts', () => {
-  it('fires once when a phase ends, not once per tick', () => {
+  /** The cues `playSound` was asked for, in order. */
+  const cues = () => jest.mocked(playSound).mock.calls.map(([cue]) => cue);
+
+  it('fires the end sound once when a phase ends, not once per tick', () => {
     const { result } = render();
     act(() => result.current.startAt(2)); // rest counts up, so it stays put
-    jest.mocked(beep).mockClear();
+    jest.mocked(playSound).mockClear();
 
     act(() => advance((result.current.duration + 3) * 1000));
 
-    expect(jest.mocked(beep)).toHaveBeenCalledTimes(1);
+    // Rest's shipped end sound is the bell; its 3 s of ticks come before it.
+    expect(cues().filter((cue) => cue === 'bell')).toHaveLength(1);
     expect(jest.mocked(buzz)).toHaveBeenCalledTimes(1);
   });
 
-  it('ticks the last three seconds before a set, and not before rest', () => {
+  it('ticks through rest’s own countdown with its own sounds (#1584)', () => {
+    const settings = loadTimerSettings();
+    settings.behavior.sounds.rest = { end: 'chime', tick: 'whistle', countdown: 5 };
+    saveTimerSettings(settings);
+
     const { result } = render();
-    act(() => result.current.startAt(1)); // a set phase
-    const duration = result.current.duration;
-    jest.mocked(beep).mockClear();
+    act(() => result.current.startAt(2)); // a rest phase
+    act(() => advance((result.current.duration - 6) * 1000));
+    jest.mocked(playSound).mockClear();
 
-    act(() => advance((duration - 3) * 1000));
-    act(() => advance(1_000));
-    act(() => advance(1_000));
+    act(() => advance(7_000));
 
-    // 3, 2, 1 — one call per whole second, despite five ticks per second.
-    expect(jest.mocked(beep).mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(jest.mocked(beep).mock.calls.length).toBeLessThanOrEqual(3);
+    // 5, 4, 3, 2, 1 — one tick per whole second despite five intervals a second —
+    // then the end sound.
+    expect(cues()).toEqual(['whistle', 'whistle', 'whistle', 'whistle', 'whistle', 'chime']);
+  });
 
-    // Rest: the countdown ticks must not fire.
+  it('plays the workout-done sound, not the set’s, when the last set ends', () => {
+    const { result } = render();
+    act(() => result.current.startAt(result.current.queue.length - 1)); // the last set
+    jest.mocked(playSound).mockClear();
+
+    act(() => advance((result.current.duration + 1) * 1000));
+
+    expect(cues()).toContain('bell-3');
+    expect(cues()).not.toContain('bell-2');
+    expect(result.current.running).toBe(false);
+  });
+
+  it('settles a phase that ended while the tab was hidden without a cue, then cues the next', () => {
+    const settings = loadTimerSettings();
+    settings.behavior.countUp = false;
+    saveTimerSettings(settings);
+
+    const { result, rerender } = render();
+    act(() => result.current.startAt(1)); // a 30 s set, then rest
+    const setDuration = result.current.duration;
+    jest.mocked(playSound).mockClear();
+
+    // The set ended 5 s ago with the interval stopped (a locked phone).
+    act(() => {
+      jest.setSystemTime(Date.now() + (setDuration + 5) * 1000);
+    });
+    act(() => advance(200));
+    rerender();
+
+    expect(result.current.phase?.kind).toBe('rest');
+    expect(cues()).not.toContain('bell-2');
+    expect(jest.mocked(buzz)).not.toHaveBeenCalled();
+
+    // Rest then ends in real time, so its end sound plays as usual.
+    act(() => advance((result.current.remaining + 1) * 1000));
+    expect(cues()).toContain('bell');
+  });
+
+  it('plays no ticks for a phase whose countdown is off', () => {
+    const settings = loadTimerSettings();
+    settings.behavior.sounds.set = { end: 'buzzer', tick: 'double-beep', countdown: 0 };
+    saveTimerSettings(settings);
+
+    const { result } = render();
+    act(() => result.current.startAt(1)); // a set phase, followed by a long rest
+    jest.mocked(playSound).mockClear();
+
+    act(() => advance(result.current.duration * 1000 + 100));
+
+    expect(cues()).toEqual(['buzzer']);
+  });
+
+  it('passes the volume and music setting through to every sound', () => {
+    const settings = loadTimerSettings();
+    settings.behavior.volume = 40;
+    settings.behavior.audioSession = 'through';
+    saveTimerSettings(settings);
+
+    const { result } = render();
     act(() => result.current.startAt(2));
-    jest.mocked(beep).mockClear();
-    act(() => advance((result.current.duration - 3) * 1000));
-    act(() => advance(2_000));
-    expect(jest.mocked(beep)).not.toHaveBeenCalled();
+    act(() => advance((result.current.duration + 1) * 1000));
+
+    expect(jest.mocked(playSound).mock.calls.length).toBeGreaterThan(0);
+    for (const [, behavior] of jest.mocked(playSound).mock.calls) {
+      expect(behavior).toMatchObject({ volume: 40, audioSession: 'through' });
+    }
   });
 
   it('honours a Silent alert setting', () => {
@@ -548,7 +615,7 @@ describe('alerts', () => {
 
     // The hook still calls through; the wrapper is what honours the mode. Assert it
     // was told the mode, so the decision is provably reaching the alert layer.
-    for (const call of jest.mocked(beep).mock.calls) expect(call[0]).toBe('Silent');
+    for (const call of jest.mocked(playSound).mock.calls) expect(call[1].alert).toBe('Silent');
     for (const call of jest.mocked(buzz).mock.calls) expect(call[0]).toBe('Silent');
   });
 });

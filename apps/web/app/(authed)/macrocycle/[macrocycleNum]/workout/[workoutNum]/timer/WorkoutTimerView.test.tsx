@@ -1,11 +1,13 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
+import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
 import { TIMER_STORAGE_KEY } from '@/lib/timerSettings';
 import WorkoutTimerView from './WorkoutTimerView';
 
 jest.mock('@/lib/timerAlerts', () => ({
-  beep: jest.fn(),
+  playSound: jest.fn(),
+  supportsAudioSession: jest.fn(() => false),
   buzz: jest.fn(),
   requestWakeLock: jest.fn(async () => null),
   releaseWakeLock: jest.fn(async () => undefined),
@@ -182,6 +184,71 @@ describe('WorkoutTimerView', () => {
       await user.tab();
 
       expect((screen.getByLabelText('Working set') as HTMLInputElement).value).toBe('1:00');
+    });
+
+    describe('sounds (#1584)', () => {
+      /** The persisted behavior, read straight from storage. */
+      function storedBehavior() {
+        const raw = window.localStorage.getItem(TIMER_STORAGE_KEY);
+        return JSON.parse(raw ?? '{}').settings?.behavior;
+      }
+
+      // Reset here, not at the end of a test, so a failing assertion can't leave the
+      // music row on for every later test in the file.
+      afterEach(() => {
+        jest.mocked(supportsAudioSession).mockReturnValue(false);
+      });
+
+      it('saves a phase’s end sound, countdown and the volume', async () => {
+        const user = userEvent.setup();
+        renderView();
+        await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Rest end sound' }), 'chime');
+        await user.click(screen.getByRole('button', { name: 'Decrease Set countdown' }));
+        fireEvent.change(screen.getByRole('slider', { name: 'Volume' }), { target: { value: '35' } });
+
+        const behavior = storedBehavior();
+        expect(behavior.sounds.rest.end).toBe('chime');
+        expect(behavior.sounds.set.countdown).toBe(2);
+        expect(behavior.volume).toBe(35);
+        // Editing one phase leaves the others alone.
+        expect(behavior.sounds.prep).toEqual({ end: 'bell', tick: 'tick', countdown: 3 });
+      });
+
+      it('previews a sound even when alerts are set to Silent', async () => {
+        const user = userEvent.setup();
+        renderView();
+        await user.click(screen.getByRole('tab', { name: 'Settings' }));
+        await user.click(screen.getByRole('radio', { name: 'Silent' }));
+
+        await user.click(screen.getByRole('button', { name: 'Preview Rest end sound' }));
+
+        expect(jest.mocked(playSound)).toHaveBeenLastCalledWith(
+          'bell',
+          expect.objectContaining({ alert: 'Beep', volume: 70 }),
+        );
+      });
+
+      it('offers the music setting only where the browser supports it', async () => {
+        const user = userEvent.setup();
+        renderView();
+        await user.click(screen.getByRole('tab', { name: 'Settings' }));
+        expect(screen.queryByRole('combobox', { name: 'With music playing' })).toBeNull();
+      });
+
+      it('saves the music setting where the browser supports it', async () => {
+        jest.mocked(supportsAudioSession).mockReturnValue(true);
+        const user = userEvent.setup();
+        renderView();
+        await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+        await user.selectOptions(
+          await screen.findByRole('combobox', { name: 'With music playing' }),
+          'through',
+        );
+        expect(storedBehavior().audioSession).toBe('through');
+      });
     });
 
     it('toggles a behavior switch', async () => {
@@ -391,7 +458,8 @@ describe('WorkoutTimerView', () => {
       renderView(WITH_ACTIVATION);
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
-      expect(screen.getByRole('heading', { name: 'Activation' })).toBeInTheDocument();
+      // Level 2: the Sounds section has its own "Activation" card (#1584).
+      expect(screen.getByRole('heading', { name: 'Activation', level: 2 })).toBeInTheDocument();
       expect(screen.getByLabelText('Activation')).toHaveValue('1:00');
     });
 
