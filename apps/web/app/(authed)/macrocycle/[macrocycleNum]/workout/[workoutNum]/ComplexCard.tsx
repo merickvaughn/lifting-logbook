@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { complexSetKey, formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
@@ -199,11 +200,16 @@ export default function ComplexCard({
         {name}
       </h3>
       <ComplexSummary complex={complex} tm={tm} unit={unit} />
-      {workWeights.length > 0 && (
-        <p className={styles.complexNote}>
-          Working sets at {workWeights.map((w) => formatWeight(w, 'lbs', unit)).join(', ')}
-        </p>
-      )}
+      {/* A timed complex is done in rounds at one weight, which the details page times (#1556). */}
+      {workWeights.length > 0 &&
+        (complex.interval === undefined ?
+          <p className={styles.complexNote}>
+            Working sets at {workWeights.map((w) => formatWeight(w, 'lbs', unit)).join(', ')}
+          </p>
+        : <p className={styles.complexNote}>
+            Rounds at {formatWeight(workWeights[0] ?? 0, 'lbs', unit)}.{' '}
+            <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>
+          </p>)}
       {complex.missing.length > 0 && (
         <p className={styles.complexNote}>Needs a training max for {complex.missing.map((m) => m.name).join(', ')}.</p>
       )}

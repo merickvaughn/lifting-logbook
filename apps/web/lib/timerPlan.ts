@@ -1,6 +1,6 @@
 import { formatWeight, liftClassificationFor } from '@lifting-logbook/core';
 import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
-import type { FocusDayPlanResponse, WeightUnit } from '@lifting-logbook/types';
+import type { ComplexInterval, FocusDayPlanResponse, WeightUnit } from '@lifting-logbook/types';
 import { describePrescription, workoutOrder } from './focusWorkout';
 import { slotName } from './workoutPlan';
 import type { PlannedSet } from './workoutPlan';
@@ -43,8 +43,11 @@ export interface TimerPlanInput {
    */
   activationMovement: string | undefined;
   plannedSets: PlannedSet[];
-  /** Set when the slot names a complex (#1495): the timer shows its name, not `complex:<id>`. */
-  complex?: { name: string };
+  /**
+   * Set when the slot names a complex (#1495): the timer shows its name, not `complex:<id>`, and
+   * times a complex with interval timing (#1556) by it.
+   */
+  complex?: { name: string; interval?: ComplexInterval };
 }
 
 /**
@@ -83,7 +86,9 @@ export function toTimerLiftPlans(
   customLifts: readonly ClassifiableLift[],
   focus: FocusDayPlanResponse | null,
 ): TimerLiftPlan[] {
-  const planned = details.map((detail) => ({
+  const planned = details.map((detail): TimerLiftPlan => {
+    const interval = detail.complex?.interval;
+    return {
       lift: slotName(detail),
       classification: liftClassificationFor(detail.lift, customLifts),
       tm: detail.tm > 0 ? `TM: ${formatWeight(detail.tm, 'lbs', unit)}` : undefined,
@@ -93,7 +98,13 @@ export function toTimerLiftPlans(
         setLabel: set.setLabel,
         spec: `${set.reps} × ${formatWeight(set.weight, 'lbs', unit)}`,
       })),
-    }));
+      // A timed complex's rounds run on its own work and rest, back to back with no "Get set",
+      // ahead of the lifter's preset and overrides, as a focus block's do.
+      ...(interval !== undefined && {
+        durations: { prep: 0, workSet: interval.workSeconds, restWork: interval.restSeconds },
+      }),
+    };
+  });
   if (focus === null) return planned;
   return workoutOrder(
     details.map((detail) => detail.lift),

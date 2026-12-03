@@ -82,7 +82,31 @@ There is no separate complex max: a complex gets heavier when its weakest lift d
 - Tagging complex sets already imported before this ships. They carry the complex's name in their
   notes, so a one-off backfill can tag them later if wanted.
 - Complexes with a different weight per component, or timed complexes (EMOM, AMRAP rounds for time).
+  Interval timing (a work window, a rest and a round cap) was added later; see below.
 - Reading complexes from the column-per-lift sheets, which give no reps per component.
+
+## Addendum: interval timing (2026-12-03, [#1556](https://github.com/merickvaughn/lifting-logbook/issues/1556))
+
+A complex can carry interval timing: seconds of work per round, seconds of rest between rounds,
+and the most rounds to do, set in Settings → Complexes. A complex with timing plans its warm-ups,
+then one `Round k` set per round at the first working weight its program row plans, and the
+workout timer counts each round's work and rest.
+
+**The timing is part of the complex, not of the program row that plans it.** It says how the
+complex is done, as its components and reps do, and holds in every program that plans it. A
+program row already says how heavy and how many sets, and names the complex. Timing on the row
+was rejected: it needs new program-spec columns, their CSV import and export, and an edit in every
+program that uses the complex, for a value that doesn't change between them. If a program needs a
+different timing for the same complex, a per-row override can be added on top later.
+
+**It reuses the rest timer** ([ADR-035](../adr/ADR-035-client-side-rest-timer-state.md)) rather
+than adding an interval timer. A timed complex brings its own `workSet`, `restWork` and a `prep`
+of zero, the way a focus lift brings its block's times
+([#1060](https://github.com/merickvaughn/lifting-logbook/issues/1060)), so its rounds run as the
+timer's set and rest phases, with their colors, ahead of the lifter's preset and per-lift
+overrides.
+
+Not yet carried in `complexes.csv` ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)).
 
 ## Sequence
 

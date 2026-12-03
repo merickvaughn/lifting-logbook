@@ -187,6 +187,7 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
           { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
           { lift: 'Front Squat', reps: 1, name: 'Front Squat' },
         ],
+        interval: null,
         createdAt: '2026-11-27T00:00:00.000Z',
       },
     ]);

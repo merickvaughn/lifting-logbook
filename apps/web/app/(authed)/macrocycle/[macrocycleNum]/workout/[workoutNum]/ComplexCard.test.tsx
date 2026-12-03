@@ -57,6 +57,26 @@ beforeEach(() => {
 });
 
 describe('ComplexCard (#1496)', () => {
+  it('shows a timed complex’s timing and its weight once, and links to the page that times its rounds (#1556)', () => {
+    const timed = { ...BEAR, interval: { workSeconds: 60, restSeconds: 30, rounds: 10 } };
+    renderCard(slot({ complex: timed, workWeights: [65, 65, 65] }));
+
+    expect(screen.getByText('Intervals: 60 s work, 30 s rest, up to 10 rounds')).toBeInTheDocument();
+    expect(screen.getByText(/Rounds at 65 lbs/)).toBeInTheDocument();
+    expect(screen.queryByText(/Working sets at/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Time the rounds' })).toHaveAttribute(
+      'href',
+      '/macrocycle/2/workout/3/detail',
+    );
+  });
+
+  it('lists an untimed complex’s working sets, with no timing or timer link', () => {
+    renderCard(slot({ workWeights: [135, 115] }));
+    expect(screen.getByText('Working sets at 135 lbs, 115 lbs')).toBeInTheDocument();
+    expect(screen.queryByText(/Intervals:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
+  });
+
   it('saves one set per lift per round, tagged with the complex and its round, at the card’s weight', async () => {
     const user = userEvent.setup();
     renderCard();

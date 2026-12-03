@@ -18,6 +18,7 @@ import type { ResolvedProgression } from '@lifting-logbook/core';
 import type {
   BarbellComplexResponse,
   ComplexComponentResponse,
+  ComplexInterval,
   MacrocycleDashboardResponse,
   LiftingProgramSpecResponse,
   TrainingMaxResponse,
@@ -269,6 +270,8 @@ export interface ComplexPlan {
   components: ComplexComponentResponse[];
   /** The name of the component whose max the weight comes from; absent while unplanned. */
   limitingLift?: string;
+  /** Its interval timing (#1556); absent for a complex timed like any lift. */
+  interval?: ComplexInterval;
   /**
    * Components with no training max, each as stored (where a max is saved) and by name. The complex
    * plans nothing until each has one.
@@ -318,7 +321,13 @@ export function planComplex(
     return { complex: { found: false, name: UNKNOWN_COMPLEX, components: [], missing: [] }, tm: 0, plannedSets: [] };
   }
   const nameOf = (key: string) => found.components.find((c) => c.lift === key)?.name ?? key;
-  const complex = { found: true, name: found.name, components: found.components };
+  const complex = {
+    found: true,
+    name: found.name,
+    components: found.components,
+    // `!= null`: an API from before #1556 sends no `interval` at all.
+    ...(found.interval != null && { interval: found.interval }),
+  };
   const max = complexMax(found.components, (key) => maxFor(key) ?? maxFor(nameOf(key)));
   if ('missing' in max) {
     const missing = max.missing.map((key) => ({ lift: key, name: nameOf(key) }));
@@ -329,6 +338,20 @@ export function planComplex(
     tm: max.weight,
     plannedSets: spec ? computePlannedSets(spec, max.weight) : [],
   };
+}
+
+/**
+ * A timed complex's sets as the workout times them (#1556): its warm-ups, then a work set per
+ * round, labelled `Round k`, each at the first working weight the row plans, which is the weight
+ * the logger's complex card starts at. Sets with no working set are returned as they are.
+ */
+export function intervalRounds(plannedSets: readonly PlannedSet[], interval: ComplexInterval): PlannedSet[] {
+  const firstWork = plannedSets.find((s) => s.type === 'work');
+  if (firstWork === undefined) return [...plannedSets];
+  return [
+    ...plannedSets.filter((s) => s.type === 'warmup'),
+    ...Array.from({ length: interval.rounds }, (_, k) => ({ ...firstWork, setLabel: `Round ${k + 1}` })),
+  ];
 }
 
 export interface MacrocycleProgress {
@@ -452,7 +475,10 @@ export function buildLiftDetails(
     const spec = liftSpecs[i];
     const complexPlan = planComplex(wl.lift, spec, (lift) => maxFor(lift)?.weight, complexes);
     if (complexPlan) {
-      const { plannedSets } = complexPlan;
+      // A timed complex is done in rounds, which the details page lists and the timer counts.
+      const { interval } = complexPlan.complex;
+      const plannedSets =
+        interval === undefined ? complexPlan.plannedSets : intervalRounds(complexPlan.plannedSets, interval);
       return {
         lift: wl.lift,
         tm: complexPlan.tm,
