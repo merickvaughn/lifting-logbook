@@ -312,6 +312,9 @@ export function ImportWizard({
   const [reviewMaxes, setReviewMaxes] = useState<EditableMax[] | null>(null);
   // Text typed to map a training max the app doesn't recognise to a lift, by the row's lift (#1512).
   const [maxLiftText, setMaxLiftText] = useState<ReadonlyMap<string, string>>(new Map());
+  // File spellings whose "Remember for future imports" the lifter unticked (#1574). Ticked is the
+  // default, so this holds the exceptions.
+  const [forgottenLifts, setForgottenLifts] = useState<ReadonlySet<string>>(new Set());
   // Rows of a spelling collision the user kept as custom lifts, as `key|spelling` (#1135).
   const [keptSpellings, setKeptSpellings] = useState<ReadonlySet<string>>(new Set());
   const [plannedCommit, setPlannedCommit] = useState<PlannedCommit | null>(null);
@@ -765,6 +768,29 @@ export function ImportWizard({
     return { mappedMaxLifts: mapped, unmatchedMaxCount: unmatched, maxLiftClashes: clashes };
   }, [reviewMaxes, maxLiftText, excludedKeys, resolveLiftValue, previewBody]);
 
+  // Each file spelling Review mapped to a lift, which the commit can save as an alias so the next
+  // import resolves it by itself (#1574): an ambiguous lift record's, or an unrecognised training
+  // max's. A spelling whose rows map to different lifts is left out, since it can't mean both.
+  // The checkbox sits on a spelling's first lift-record row only, as one choice per spelling.
+  const { rememberableLifts, rememberRowKeys } = useMemo(() => {
+    const mapped = new Map<string, string>(destination === 'training-maxes' ? mappedMaxLifts : []);
+    const firstRows = new Map<string, string>();
+    if (destination === 'lift-records') {
+      const split = new Set<string>();
+      for (const d of previewBody?.deltas ?? []) {
+        const spelling = d.originalLift;
+        if (d.status !== 'ambiguous' || !spelling || excludedKeys.has(d.key) || exactKnownLiftKeys.has(spelling)) continue;
+        const lift = resolveLiftValue(rowLiftText(d));
+        if (lift === undefined) continue;
+        if (mapped.has(spelling) && mapped.get(spelling) !== lift) split.add(spelling);
+        mapped.set(spelling, lift);
+        if (!firstRows.has(spelling)) firstRows.set(spelling, d.key);
+      }
+      for (const spelling of split) mapped.delete(spelling);
+    }
+    return { rememberableLifts: mapped, rememberRowKeys: new Set(firstRows.values()) };
+  }, [destination, mappedMaxLifts, previewBody, excludedKeys, exactKnownLiftKeys, resolveLiftValue, rowLiftText]);
+
   // The create-in-flight guard must be keyed by the NAME actually being
   // submitted to POST /lifts/custom, not by the row's original CSV text: N
   // ambiguous rows sharing the same originalLift each render their own
@@ -817,6 +843,7 @@ export function ImportWizard({
     lastSelectedKey.current = null;
     setReviewMaxes(null);
     setMaxLiftText(new Map());
+    setForgottenLifts(new Set());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
     setCommitErrors(null);
@@ -1553,6 +1580,9 @@ export function ImportWizard({
   // The request a commit would send for the user's current Review choices.
   function buildCommitRequest(sourceFile: File): { file: File; opts?: CommitImportOpts } {
     const deltas = previewBody?.deltas ?? [];
+    // The spellings still ticked. Only a commit saves them; a dry run or the Assign step ignores them.
+    const remembered = [...rememberableLifts].filter(([spelling]) => !forgottenLifts.has(spelling));
+    const rememberLifts = remembered.length > 0 ? Object.fromEntries(remembered) : undefined;
     if (destination === 'training-maxes' && reviewMaxes !== null) {
       // Rebuild CSV from the edited maxes list so that inline weight edits and excluded rows
       // are authoritative at commit time. The rebuilt file leaves out an excluded row and its
@@ -1561,7 +1591,10 @@ export function ImportWizard({
       const csv = buildTrainingMaxesCsv(reviewMaxes, deltas, excludedKeys, localToday(), mappedMaxLifts);
       // No column overrides: this CSV has canonical headers and rows from a preview
       // that already applied them. Sending them again would rename columns twice.
-      return { file: new File([csv], sourceFile.name, { type: 'text/csv' }) };
+      return {
+        file: new File([csv], sourceFile.name, { type: 'text/csv' }),
+        ...(rememberLifts ? { opts: { rememberLifts } } : {}),
+      };
     }
     const liftOverridesRecord: Record<number, string> = {};
     // Walks the CURRENT preview's rows, so an override left over from a
@@ -1596,8 +1629,33 @@ export function ImportWizard({
         liftOverrides: Object.keys(liftOverridesRecord).length > 0 ? liftOverridesRecord : undefined,
         // Always, so a 1RM row goes to training maxes whether or not it was remapped.
         splitDest: destination === 'lift-records',
+        rememberLifts,
       },
     };
+  }
+
+  // "Remember for future imports" beside a spelling Review mapped to a lift, ticked by default
+  // (#1574). Every row of a spelling shares one tick, since the alias is per spelling.
+  function rememberToggle(spelling: string | undefined) {
+    if (spelling === undefined || !rememberableLifts.has(spelling)) return null;
+    return (
+      <label className={styles.stepHint}>
+        <input
+          type="checkbox"
+          checked={!forgottenLifts.has(spelling)}
+          onChange={(e) => {
+            const remember = e.target.checked;
+            setForgottenLifts((prev) => {
+              const next = new Set(prev);
+              if (remember) next.delete(spelling);
+              else next.add(spelling);
+              return next;
+            });
+          }}
+        />{' '}
+        Remember &quot;{spelling}&quot; for future imports
+      </label>
+    );
   }
 
   // The request for the user's Review choices. The commit is blocked until unresolved rows are
@@ -1859,6 +1917,7 @@ export function ImportWizard({
     setError(null);
     setReviewMaxes(null);
     setMaxLiftText(new Map());
+    setForgottenLifts(new Set());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
     setExcludedKeys(new Set());
@@ -2407,6 +2466,7 @@ export function ImportWizard({
                                   Suggested
                                 </span>
                               )}
+                              {unrecognised && rememberToggle(row.lift)}
                               {mapHint !== null && (
                                 <span id={mapHintId} className={styles.stepHint}>
                                   {mapHint}
@@ -2700,6 +2760,7 @@ export function ImportWizard({
                                           Suggested for &quot;{d.originalLift}&quot;
                                         </span>
                                       )}
+                                      {rememberRowKeys.has(d.key) && rememberToggle(d.originalLift)}
                                       {showCreateNew && rowIndex !== undefined && (
                                         <div className={styles.createLiftAffordance}>
                                           <span className={styles.createLiftPrompt}>

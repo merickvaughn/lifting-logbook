@@ -1760,6 +1760,55 @@ describe('ImportWizard', () => {
 
       expect(screen.getByLabelText('Lift for Incline Bench P.')).toHaveValue('');
     });
+
+    // #1574: the commit saves the spelling as an alias, so the next import maps it by itself.
+    it('remembers the mapped spelling for future imports unless the lifter unticks it', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-remember' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      const remember = screen.getByRole('checkbox', { name: 'Remember "Incline Bench P." for future imports' });
+      expect(remember).toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toEqual({ 'Incline Bench P.': 'Incline Bench Press' });
+    });
+
+    it('sends no alias when the lifter unticks Remember', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-remember' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+      await user.click(screen.getByRole('checkbox', { name: 'Remember "Incline Bench P." for future imports' }));
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toBeUndefined();
+    });
+
+    it('offers no Remember for a spelling left unmapped', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+      await user.clear(screen.getByLabelText('Lift for Incline Bench P.'));
+
+      expect(screen.queryByRole('checkbox', { name: /Remember/ })).not.toBeInTheDocument();
+    });
   });
 
   // #1573: an ambiguous lift-history row is filled in with the catalog lift its text most likely
@@ -1821,6 +1870,47 @@ describe('ImportWizard', () => {
 
       expect(screen.getByLabelText('Lift name for row 1')).toHaveValue('Sauna');
       expect(screen.queryByText(/^Suggested/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /Remember/ })).not.toBeInTheDocument();
+    });
+
+    // #1574: one Remember per spelling, however many rows use it.
+    it('remembers a mapped spelling once, and not after the lifter unticks it', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row'), ambiguousRow(2, 'DB Row')]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'lift-records', created: 2, updated: 0, skipped: 0, batchId: 'batch-remember' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+
+      const remember = screen.getAllByRole('checkbox', { name: 'Remember "DB Row" for future imports' });
+      expect(remember).toHaveLength(1);
+      expect(remember[0]).toBeChecked();
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toEqual({ 'DB Row': 'Dumbbell Row' });
+    });
+
+    it('sends no alias for an unticked spelling', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row')]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'lift-records', created: 1, updated: 0, skipped: 0, batchId: 'batch-remember' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+      await user.click(screen.getByRole('checkbox', { name: 'Remember "DB Row" for future imports' }));
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toBeUndefined();
     });
   });
 

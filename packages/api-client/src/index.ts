@@ -253,6 +253,9 @@ function importForm(file: File, opts?: CommitImportOpts): FormData {
     form.append('liftOverrides', JSON.stringify(opts.liftOverrides));
   }
   if (opts?.breakdown) form.append('breakdown', JSON.stringify(opts.breakdown));
+  if (opts?.rememberLifts && Object.keys(opts.rememberLifts).length > 0) {
+    form.append('rememberLifts', JSON.stringify(opts.rememberLifts));
+  }
   if (opts?.today) form.append('today', opts.today);
   form.append('file', file);
   return form;
@@ -278,6 +281,8 @@ export interface CommitImportOpts {
   breakdown?: ImportBreakdown;
   /** The lifter's local day, `YYYY-MM-DD`, that suggested statuses are judged against (#1253). */
   today?: string;
+  /** File spelling → lift, saved as the lifter's aliases when the commit succeeds (#1574). */
+  rememberLifts?: Record<string, string>;
 }
 
 // Carries the upstream HTTP status alongside the message so a caller that needs
