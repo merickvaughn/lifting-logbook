@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
+import { BodyWeightEntry, ComplexComponent, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
 import { DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -1881,6 +1881,8 @@ export interface BarbellComplexResponse {
   id: string; // uuid — the REST key, and what a program row names as `complex:<id>`
   name: string;
   components: ComplexComponentResponse[];
+  /** Its interval timing (#1556), or `null` for none. */
+  interval: ComplexInterval | null;
   createdAt: string; // ISO 8601 date string
 }
 
@@ -1896,12 +1898,18 @@ export interface ComplexComponentResponse extends ComplexComponent {
 export interface CreateBarbellComplexRequest {
   name: string;
   components: ComplexComponent[];
+  /** Interval timing (#1556); absent or `null` for none. */
+  interval?: ComplexInterval | null;
 }
 
-/** Request body for PATCH /lifts/complexes/:id. Components, when given, replace the list. */
+/**
+ * Request body for PATCH /lifts/complexes/:id. Components, when given, replace the list. `interval`
+ * absent keeps the stored timing, `null` clears it.
+ */
 export interface UpdateBarbellComplexRequest {
   name?: string;
   components?: ComplexComponent[];
+  interval?: ComplexInterval | null;
 }
 
 /**

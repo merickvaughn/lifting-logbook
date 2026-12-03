@@ -464,7 +464,8 @@ export function useWorkoutTimer(
         }
       }
 
-      if (phase.kind !== 'rest' || !behavior.countUp) {
+      // An interval's rest (#1556) is fixed, so it moves on even when rest counts up.
+      if (phase.kind !== 'rest' || !behavior.countUp || phase.autoAdvance === true) {
         // Start the next phase from the instant this one actually ended, not
         // from now. A hidden tab's interval is throttled to ~1/s and stopped
         // outright on mobile Safari, so `Date.now()` here would hand back a

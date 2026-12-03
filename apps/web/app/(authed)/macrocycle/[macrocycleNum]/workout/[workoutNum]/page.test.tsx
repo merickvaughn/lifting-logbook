@@ -187,6 +187,7 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
           { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
           { lift: 'Front Squat', reps: 1, name: 'Front Squat' },
         ],
+        interval: null,
         createdAt: '2026-11-27T00:00:00.000Z',
       },
     ]);
@@ -215,6 +216,7 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
         workWeights: [150],
         ordinal: 0,
         logged: [{ id: 'bear-1', setNum: 2, weight: 150, reps: 1, lift: 'Front Squat', complexRound: 1 }],
+        timerAvailable: true,
       },
     ]);
   });

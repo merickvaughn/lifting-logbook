@@ -39,6 +39,14 @@ export function complexSetKey(
 }
 
 /**
+ * The most rounds a complex of `components` lifts can log (#1556): each round takes a set number
+ * per lift, so `complexSetKey` runs out after this many.
+ */
+export function maxComplexRounds(components: number): number {
+  return Math.floor(MAX_SET_NUM / components);
+}
+
+/**
  * The max a complex plans from, or the components that have none. `limitingLift` is the
  * component the weight comes from.
  */

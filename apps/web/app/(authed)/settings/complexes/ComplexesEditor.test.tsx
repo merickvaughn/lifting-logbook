@@ -19,6 +19,7 @@ const BEAR: BarbellComplexResponse = {
     { lift: 'Deadlift', reps: 5, name: 'Deadlift' },
     { lift: 'Front Squat', reps: 5, name: 'Front Squat' },
   ],
+  interval: null,
   createdAt: '2026-11-27T00:00:00.000Z',
 };
 
@@ -36,6 +37,7 @@ describe('ComplexesEditor (#1495)', () => {
         { lift: 'custom-1', reps: 3, name: 'Hang Clean' },
         { lift: 'Front Squat', reps: 4, name: 'Front Squat' },
       ],
+      interval: null,
       createdAt: '2026-11-27T00:00:00.000Z',
     };
     jest.mocked(createBarbellComplex).mockResolvedValue({ ok: true, data: created });
@@ -188,6 +190,106 @@ describe('ComplexesEditor (#1495)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t delete the complex. Try again.');
     expect(logClientError).toHaveBeenCalledWith('deleteBarbellComplex', err, { complexId: 'c-bear' });
     expect(screen.getByText('Bear')).toBeInTheDocument();
+  });
+
+  describe('interval timing (#1556)', () => {
+    const TIMED: BarbellComplexResponse = { ...BEAR, interval: { workSeconds: 60, restSeconds: 30, rounds: 10 } };
+
+    it('sets a complex’s timing, sends it and lists it', async () => {
+      const user = userEvent.setup();
+      jest.mocked(updateBarbellComplex).mockResolvedValue({ ok: true, data: TIMED });
+      render(<ComplexesEditor initialComplexes={[BEAR]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      expect(screen.queryByLabelText('Work (seconds)')).not.toBeInTheDocument();
+      await user.click(screen.getByLabelText('Time each round, with rest between'));
+      for (const [label, value] of [
+        ['Work (seconds)', '60'],
+        ['Rest (seconds)', '30'],
+        ['Rounds, at most', '10'],
+      ] as const) {
+        await user.clear(screen.getByLabelText(label));
+        await user.type(screen.getByLabelText(label), value);
+      }
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      await waitFor(() =>
+        expect(updateBarbellComplex).toHaveBeenCalledWith('c-bear', {
+          name: 'Bear',
+          components: BEAR.components.map(({ lift, reps }) => ({ lift, reps })),
+          interval: { workSeconds: 60, restSeconds: 30, rounds: 10 },
+        }),
+      );
+      const list = within(await screen.findByRole('list', { name: 'Your complexes' }));
+      expect(list.getByText(/60 s work, 30 s rest, up to 10 rounds/)).toBeInTheDocument();
+    });
+
+    it('opens a timed complex with its timing, and clears it when turned off', async () => {
+      const user = userEvent.setup();
+      jest.mocked(updateBarbellComplex).mockResolvedValue({ ok: true, data: BEAR });
+      render(<ComplexesEditor initialComplexes={[TIMED]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      expect(screen.getByLabelText('Time each round, with rest between')).toBeChecked();
+      expect(screen.getByLabelText('Work (seconds)')).toHaveValue(60);
+      expect(screen.getByLabelText('Rest (seconds)')).toHaveValue(30);
+      expect(screen.getByLabelText('Rounds, at most')).toHaveValue(10);
+      await user.click(screen.getByLabelText('Time each round, with rest between'));
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      await waitFor(() =>
+        expect(updateBarbellComplex).toHaveBeenCalledWith('c-bear', expect.objectContaining({ interval: null })),
+      );
+    });
+
+    // An empty field: the browser's own `min`/`max` check stops an out-of-range value first.
+    it('refuses a missing timing field before sending it, pointing at the field', async () => {
+      const user = userEvent.setup();
+      render(<ComplexesEditor initialComplexes={[BEAR]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      await user.click(screen.getByLabelText('Time each round, with rest between'));
+      await user.clear(screen.getByLabelText('Rounds, at most'));
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Rounds, at most must be a whole number from 1 to 25.');
+      expect(screen.getByLabelText('Rounds, at most')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Rounds, at most')).toHaveFocus();
+      expect(updateBarbellComplex).not.toHaveBeenCalled();
+    });
+
+    it('allows only as many rounds as the complex’s lifts can log', async () => {
+      const user = userEvent.setup();
+      render(<ComplexesEditor initialComplexes={[BEAR]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      await user.click(screen.getByLabelText('Time each round, with rest between'));
+      expect(screen.getByLabelText('Rounds, at most')).toHaveAttribute('max', '25');
+      await user.click(screen.getByRole('button', { name: 'Add lift' }));
+      await user.click(screen.getByRole('button', { name: 'Add lift' }));
+      // Four lifts take four set numbers a round, and set numbers stop at 50.
+      expect(screen.getByLabelText('Rounds, at most')).toHaveAttribute('max', '12');
+      await user.clear(screen.getByLabelText('Rounds, at most'));
+      await user.selectOptions(screen.getByLabelText('Lift 3'), 'Push Press');
+      await user.selectOptions(screen.getByLabelText('Lift 4'), 'Back Squat');
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Rounds, at most must be a whole number from 1 to 12.');
+      expect(updateBarbellComplex).not.toHaveBeenCalled();
+    });
+  });
+
+  it('gives every button a class, since globals.css strips a bare button’s border and background', async () => {
+    const user = userEvent.setup();
+    render(<ComplexesEditor initialComplexes={[BEAR]} customLifts={[]} />);
+    const classed = () => {
+      for (const button of screen.getAllByRole('button')) expect(button.className).not.toBe('');
+    };
+    await user.click(screen.getByRole('button', { name: 'Delete Bear' }));
+    classed();
+    await user.click(screen.getByRole('button', { name: 'Keep it' }));
+    await user.click(screen.getByRole('button', { name: 'New complex' }));
+    classed();
   });
 
   describe('focus', () => {

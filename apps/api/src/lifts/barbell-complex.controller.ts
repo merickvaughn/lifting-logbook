@@ -11,8 +11,8 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { NamedLift, lookupLift } from '@lifting-logbook/core';
-import { BarbellComplex, BarbellComplexResponse, ComplexComponent } from '@lifting-logbook/types';
+import { NamedLift, lookupLift, maxComplexRounds } from '@lifting-logbook/core';
+import { BarbellComplex, BarbellComplexResponse, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { BarbellComplexConflictError, BarbellComplexNotFoundError } from '../ports/errors';
@@ -33,6 +33,7 @@ function toBarbellComplexResponse(complex: BarbellComplex, customLifts: readonly
       const { builtIn, custom } = lookupLift(lift, customLifts);
       return { lift, reps, name: custom?.name ?? (builtIn ? lift : DELETED_LIFT_NAME) };
     }),
+    interval: complex.interval,
     createdAt: complex.createdAt.toISOString(),
   };
 }
@@ -58,6 +59,21 @@ function checkedComponents(
     }
     return { lift: resolved, reps };
   });
+}
+
+/**
+ * The timing, refused when it plans more rounds than a complex of these lifts can log: each round
+ * takes a set number per lift ({@link maxComplexRounds}).
+ */
+function checkedInterval(
+  interval: ComplexInterval | null,
+  components: readonly ComplexComponent[],
+): ComplexInterval | null {
+  const most = maxComplexRounds(components.length);
+  if (interval !== null && interval.rounds > most) {
+    throw new BadRequestException(`A complex of ${components.length} lifts can log at most ${most} rounds`);
+  }
+  return interval;
 }
 
 /**
@@ -104,7 +120,8 @@ export class BarbellComplexController {
     const [customLifts, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
     const name = checkedName(dto.name, customLifts, complexes);
     const components = checkedComponents(customLifts, dto.components);
-    return toBarbellComplexResponse(await repos.barbellComplex.create({ name, components }), customLifts);
+    const interval = checkedInterval(dto.interval === undefined ? null : dto.interval, components);
+    return toBarbellComplexResponse(await repos.barbellComplex.create({ name, components, interval }), customLifts);
   }
 
   @Patch(':id')
@@ -130,9 +147,14 @@ export class BarbellComplexController {
     if (dto.components !== undefined) {
       components = checkedComponents(customLifts, dto.components, stored.components);
     }
+    // Checked when the timing or the lifts change: more lifts leave room for fewer rounds.
+    if (dto.interval !== undefined || components !== undefined) {
+      checkedInterval(dto.interval === undefined ? stored.interval : dto.interval, components ?? stored.components);
+    }
     const updated = await repos.barbellComplex.update(id, {
       ...(name !== undefined ? { name } : {}),
       ...(components !== undefined ? { components } : {}),
+      ...(dto.interval !== undefined ? { interval: dto.interval } : {}),
     });
     return toBarbellComplexResponse(updated, customLifts);
   }

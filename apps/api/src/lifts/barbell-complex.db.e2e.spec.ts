@@ -122,6 +122,33 @@ describeOrSkip('Barbell complexes HTTP (e2e, PrismaRepositoryFactory, #1495)', (
     expect(await prisma.barbellComplex.count({ where: { userId: USER_OWNER } })).toBe(0);
   });
 
+  it('stores a complex’s interval timing in its three columns, keeps it and clears it (#1556)', async () => {
+    const timing = { workSeconds: 60, restSeconds: 30, rounds: 10 };
+    const res = await owner('POST', '/lifts/complexes', { name: 'Row complex', components: BEAR, interval: timing });
+    expect(res.statusCode).toBe(201);
+    const { id } = res.json() as BarbellComplexResponse;
+    expect(await prisma.barbellComplex.findUniqueOrThrow({ where: { id } })).toMatchObject(timing);
+    expect(((await owner('GET', '/lifts/complexes')).json() as BarbellComplexResponse[])[0]?.interval).toEqual(timing);
+
+    const renamed = await owner('PATCH', `/lifts/complexes/${id}`, { name: 'Row, Clean, Press, Front Squat' });
+    expect(renamed.json()).toMatchObject({ interval: timing });
+
+    const cleared = await owner('PATCH', `/lifts/complexes/${id}`, { interval: null });
+    expect((cleared.json() as BarbellComplexResponse).interval).toBeNull();
+    expect(await prisma.barbellComplex.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      workSeconds: null,
+      restSeconds: null,
+      rounds: null,
+    });
+  });
+
+  it('refuses a row with only part of the timing, at the database (#1556)', async () => {
+    const created = await create('Half timed');
+    await expect(
+      prisma.barbellComplex.update({ where: { id: created.id }, data: { workSeconds: 60 } }),
+    ).rejects.toThrow(/barbell_complex_interval_check/);
+  });
+
   it('answers 409 on a taken name and 404 on an unknown id', async () => {
     await create('Bear');
     const second = await create('Clean complex');

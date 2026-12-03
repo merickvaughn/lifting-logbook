@@ -50,6 +50,84 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     return res.json() as BarbellComplexResponse;
   }
 
+  describe('interval timing (#1556)', () => {
+    const TIMING = { workSeconds: 60, restSeconds: 30, rounds: 10 };
+
+    it('stores, keeps and clears a complex’s timing', async () => {
+      const user = as('complex-interval');
+      expect((await create(user, 'Untimed')).interval).toBeNull();
+
+      const res = await user('POST', '/lifts/complexes', {
+        name: 'Row complex',
+        components: BEAR_COMPONENTS,
+        interval: TIMING,
+      });
+      expect(res.statusCode).toBe(201);
+      const created = res.json() as BarbellComplexResponse;
+      expect(created.interval).toEqual(TIMING);
+      const listed = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
+      expect(listed.find((c) => c.id === created.id)?.interval).toEqual(TIMING);
+
+      // A save that doesn't send the timing keeps it.
+      const renamed = await user('PATCH', `/lifts/complexes/${created.id}`, { name: 'Row, Clean, Press, Front Squat' });
+      expect(renamed.statusCode).toBe(200);
+      expect(renamed.json()).toMatchObject({ name: 'Row, Clean, Press, Front Squat', interval: TIMING });
+
+      const changed = await user('PATCH', `/lifts/complexes/${created.id}`, {
+        interval: { workSeconds: 45, restSeconds: 15, rounds: 8 },
+      });
+      expect(changed.json()).toMatchObject({ interval: { workSeconds: 45, restSeconds: 15, rounds: 8 } });
+
+      const cleared = await user('PATCH', `/lifts/complexes/${created.id}`, { interval: null });
+      expect(cleared.statusCode).toBe(200);
+      expect((cleared.json() as BarbellComplexResponse).interval).toBeNull();
+      const relisted = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
+      expect(relisted.find((c) => c.id === created.id)?.interval).toBeNull();
+    });
+
+    it.each([
+      ['no work', { ...TIMING, workSeconds: 0 }],
+      ['no rounds', { ...TIMING, rounds: 0 }],
+      ['no rest', { ...TIMING, restSeconds: 0 }],
+      ['a fraction of a second', { ...TIMING, workSeconds: 60.5 }],
+      ['work over the limit', { ...TIMING, workSeconds: 601 }],
+      ['rounds over the limit', { ...TIMING, rounds: 26 }],
+      // Three lifts take three set numbers a round, and set numbers stop at 50.
+      ['more rounds than three lifts can log', { ...TIMING, rounds: 17 }],
+      ['a missing field', { workSeconds: 60, restSeconds: 30 }],
+      ['a number for the timing', 60],
+    ])('refuses timing with %s', async (_label, interval) => {
+      const user = as('complex-interval-refused');
+      const created = await user('POST', '/lifts/complexes', { name: 'Bad timing', components: BEAR_COMPONENTS, interval });
+      expect(created.statusCode).toBe(400);
+      const existing = await create(user, `Timed later ${String(_label)}`);
+      const patched = await user('PATCH', `/lifts/complexes/${existing.id}`, { interval });
+      expect(patched.statusCode).toBe(400);
+    });
+
+    it('refuses a lift added to a timed complex when its rounds no longer fit', async () => {
+      const user = as('complex-interval-lifts');
+      const res = await user('POST', '/lifts/complexes', {
+        name: 'Sixteen rounds',
+        components: BEAR_COMPONENTS,
+        interval: { ...TIMING, rounds: 16 },
+      });
+      expect(res.statusCode).toBe(201);
+      const { id } = res.json() as BarbellComplexResponse;
+      const fourLifts = [...BEAR_COMPONENTS, { lift: 'Back Squat', reps: 5 }];
+
+      // Four lifts log at most 12 rounds.
+      const added = await user('PATCH', `/lifts/complexes/${id}`, { components: fourLifts });
+      expect(added.statusCode).toBe(400);
+      expect(added.json()).toMatchObject({ message: 'A complex of 4 lifts can log at most 12 rounds' });
+      const fewer = await user('PATCH', `/lifts/complexes/${id}`, {
+        components: fourLifts,
+        interval: { ...TIMING, rounds: 12 },
+      });
+      expect(fewer.statusCode).toBe(200);
+    });
+  });
+
   it('creates, lists, updates and deletes a complex, keeping its components in order', async () => {
     const user = as('complex-crud');
     const created = await create(user, '  Bear  ');
@@ -104,8 +182,8 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     const id = 'complex-case-pair-before-1532';
     const user = as(id);
     const repos = await app.get<IRepositoryFactory>(REPOSITORY_FACTORY).forUser({ id, email: `${id}@example.com`, provider: 'dev' });
-    const upper = await repos.barbellComplex.create({ name: 'Bear', components: BEAR_COMPONENTS });
-    const lower = await repos.barbellComplex.create({ name: 'bear', components: BEAR_COMPONENTS });
+    const upper = await repos.barbellComplex.create({ name: 'Bear', components: BEAR_COMPONENTS, interval: null });
+    const lower = await repos.barbellComplex.create({ name: 'bear', components: BEAR_COMPONENTS, interval: null });
 
     const edited = await user('PATCH', `/lifts/complexes/${upper.id}`, {
       name: 'Bear',
@@ -240,7 +318,7 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     const id = 'case-collision-before-1506';
     const user = as(id);
     const repos = await app.get<IRepositoryFactory>(REPOSITORY_FACTORY).forUser({ id, email: `${id}@example.com`, provider: 'dev' });
-    const complex = await repos.barbellComplex.create({ name: 'bear crawl', components: BEAR_COMPONENTS });
+    const complex = await repos.barbellComplex.create({ name: 'bear crawl', components: BEAR_COMPONENTS, interval: null });
     const lift = await repos.customLift.create({ name: 'Bear Crawl', classification: 'compound' });
 
     const edited = await user('PATCH', `/lifts/complexes/${complex.id}`, {

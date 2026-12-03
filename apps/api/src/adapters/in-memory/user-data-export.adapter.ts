@@ -75,8 +75,11 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
         createdAt: lift.createdAt,
       })),
       barbellComplexes: (await this.barbellComplex.list()).map((complex) => {
-        const { userId: _userId, ...rest } = complex;
-        return rest;
+        // As the table stores it: the timing in its three columns (#1556).
+        const { userId: _userId, interval, ...rest } = complex;
+        const columns =
+          interval === null ? { workSeconds: null, restSeconds: null, rounds: null } : { ...interval };
+        return { ...rest, ...columns };
       }),
       userSettings: settings,
       macrocycles: [],
