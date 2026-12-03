@@ -32,8 +32,8 @@ Where each term appears on screen, in code, and what it would collide with.
 
 | # | Concept | Values | Notes |
 |---|---|---|---|
-| 1 | The eating setting | Cut, Bulk, Recomp, Maintain | "Diet" is already clear to the owner |
-| 2 | The training-emphasis setting | Hypertrophy, Strength, Power (plyometric), Peaking | "Phase" alone was too vague |
+| 1 | The eating setting | Cut, Bulk, Recomp, Maintenance | "Diet" is already clear to the owner. "Maintain" became "Maintenance" later on 2026-12-03 |
+| 2 | The training-emphasis setting | Hypertrophy, Strength, Power (plyometric), Peaking, Maintenance | "Phase" alone was too vague. Maintenance was added later on 2026-12-03 |
 | 3 | One dated record of either setting | "Cut from 1/5 to 3/30" | The owner's word is "stretch"; "period" is taken by focus blocks, "span" is used informally for row 6 above |
 | 4 | Row 6 above, if "phase" moves to the new setting | — | Needs a plain replacement on the plan page and calendar |
 

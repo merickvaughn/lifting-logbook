@@ -25,9 +25,14 @@ apply to every workout on a date, including non-cycle workouts.
 Add two separate lifter settings, each recorded as **dated stretches** that a workout picks up by
 its date:
 
-- **Diet phase**: Cut, Bulk, Recomp or Maintain.
-- **Training phase**: what the training is aimed at: Hypertrophy, Strength, Power (plyometric) or
-  Peaking.
+- **Diet phase**: Cut, Bulk, Recomp or Maintenance.
+- **Training phase**: what the training is aimed at: Hypertrophy, Strength, Power (plyometric),
+  Peaking or Maintenance, which holds strength and size on reduced training rather than building
+  either.
+
+Both settings have a Maintenance value, by the owner's choice (2026-12-03). The word is the same
+because it means the same thing in each, keeping what you have, and the setting it belongs to is
+always shown beside it.
 
 They are separate because they often apply at once ("Cut · Strength"). Small, specific targets
 such as grip strength stay with focus blocks, not a third setting.
@@ -82,7 +87,8 @@ stretch per run of mesocycles with the same default. Custom programs offer nothi
 | 12 | Juggernaut Method | Hypertrophy for the 10s and 8s waves, Strength for the 5s and 3s | — | The waves move from volume to intensity |
 | 13 | Creeping Death II | Strength | — | High-frequency squat program off a training max |
 
-None defaults to Power or Peaking: no catalog program is a plyometric or meet-peaking program.
+None defaults to Power, Peaking or Maintenance: no catalog program is a plyometric,
+meet-peaking or maintenance program.
 
 **Export.** Download My Data ([#947](https://github.com/merickvaughn/lifting-logbook/issues/947))
 includes the stretches in its JSON bundle. The import wizard does not read them: no sheet holds
@@ -118,10 +124,13 @@ stands and the PRD is unchanged.
 
 ## Acceptance Criteria
 
-- [ ] `packages/types` exports `DietPhase` (`'cut' | 'bulk' | 'recomp' | 'maintain'`) and
-  `TrainingPhase` (`'hypertrophy' | 'strength' | 'power' | 'peaking'`), and the web labels them
-  Cut, Bulk, Recomp, Maintain and Hypertrophy, Strength, Power (plyometric), Peaking: a label test
-  in `apps/web` covers every value of each union.
+- [ ] `packages/types` exports `DietPhase` (`'cut' | 'bulk' | 'recomp' | 'maintenance'`) and
+  `TrainingPhase` (`'hypertrophy' | 'strength' | 'power' | 'peaking' | 'maintenance'`), and the
+  web labels them Cut, Bulk, Recomp, Maintenance and Hypertrophy, Strength, Power (plyometric),
+  Peaking, Maintenance: a label test in `apps/web` covers every value of each union.
+- [ ] Maintenance is accepted in both settings at once: an API e2e test creates a diet-phase
+  Maintenance stretch and a training-phase Maintenance stretch over the same dates and reads both
+  back for a date inside them.
 - [ ] A Prisma migration adds the stretch storage, keyed by user (no `program` column), with
   date-only start and end columns: `apps/api/prisma/migrations/` has the new migration and
   `schema.prisma` the model.
