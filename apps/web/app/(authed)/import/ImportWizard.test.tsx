@@ -2734,6 +2734,59 @@ describe('ImportWizard', () => {
       });
     });
 
+    // The note reads the dry run of the lifter's choices, like the tiles, so the upload preview's
+    // count (2 here) never shows: Review's excludes and edits can change it (#1223).
+    it.each([
+      [
+        'many, from a plain dry run',
+        { changed: 3 },
+        '3 skipped rows differ from the set already stored, in weight or reps. The stored sets stay as they are, so this upload won\'t apply those changes.',
+      ],
+      [
+        'one, from a plain dry run',
+        { changed: 1 },
+        '1 skipped row differs from the set already stored, in weight or reps. The stored set stays as it is, so this upload won\'t apply that change.',
+      ],
+      [
+        'one, from an Assign dry run',
+        {
+          assigned: {
+            macrocycles: 1,
+            extended: 0,
+            nonCycleSessions: 0,
+            excludedSessions: 0,
+            undatedRows: 0,
+            changed: 1,
+            splitOlderThanCurrent: 0,
+            droppedModifications: 0,
+          },
+        },
+        '1 skipped row differs from the set already stored',
+      ],
+      ['none, when the dry run reports zero', { changed: 0 }, null],
+      ['none, when the dry run reports nothing', {}, null],
+    ])('says how many skipped rows differ from the stored set: %s (#1223)', async (_name, extra, text) => {
+      const user = userEvent.setup();
+      const deltas: ImportDelta[] = [{ key: 'k1', label: 'Bench set 1', kind: 'skip', rowIndex: 1 }];
+      const uploaded = liftPreview(deltas);
+      mockPreview.mockResolvedValue({ ...uploaded, preview: { ...uploaded.preview!, changed: 2 } });
+      mockDryRun.mockResolvedValue({
+        ok: true,
+        data: { destination: 'lift-records', created: 0, updated: 0, skipped: 1, ...extra },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, CSV);
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await screen.findByTestId('import-counts');
+
+      if (text === null) {
+        expect(screen.queryByTestId('import-changed-note')).not.toBeInTheDocument();
+      } else {
+        expect(screen.getByTestId('import-changed-note')).toHaveTextContent(text);
+      }
+    });
+
     it('drops the split card when nothing routes to a second destination', async () => {
       const user = userEvent.setup();
       mockPreview.mockResolvedValue({
