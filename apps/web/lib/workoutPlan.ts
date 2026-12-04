@@ -9,7 +9,7 @@ import {
   complexMax,
   currentMaxLookup,
   formatWeight,
-  roundToDisplay,
+  offeredAddedLoad,
   mesocycleWeekForProgramWeek,
   noScheduleWorkoutDateUTC,
   plannedLiftRows,
@@ -460,7 +460,7 @@ export function formatPlannedWeight(
   const { bodyWeight } = detail.bodyweight;
   if (bodyWeight === null) return BODY_WEIGHT_UNKNOWN;
   if (set.type === 'warmup' && set.weight <= bodyWeight) return 'BW';
-  return `+${formatWeight(roundToDisplay(Math.max(0, set.weight - bodyWeight)), 'lbs', unit)}`;
+  return `+${formatWeight(offeredAddedLoad(set.weight, bodyWeight), 'lbs', unit)}`;
 }
 
 /**

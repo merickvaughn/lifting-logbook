@@ -110,3 +110,55 @@ describe('proposeMaxReset — the Finish workout reset offer (#1580)', () => {
     expect(proposeMaxReset(lift)).toMatchObject({ topWeight: 210, targetHit: true, proposedMax: 215 });
   });
 });
+
+describe('proposeMaxReset — a bodyweight lift, in total load (#1608)', () => {
+  /** Dips planned at 3 × 8 @ 200 total against a 200 max, with a 180 lb body weight: +20 added. */
+  function dips(overrides: Partial<FinishedLift> = {}): FinishedLift {
+    return squat({
+      lift: 'Dips',
+      target: 8,
+      bodyWeight: 180,
+      logged: logged([20, 8], [20, 8], [20, 8]),
+      ...overrides,
+    });
+  }
+
+  it('reads the added load logged plus the body weight', () => {
+    expect(proposeMaxReset(dips({ logged: logged([30, 8], [30, 8], [30, 8]) }))).toEqual({
+      lift: 'Dips',
+      currentMax: 200,
+      proposedMax: 215,
+      topWeight: 210,
+      targetHit: true,
+      bodyweight: { bodyWeight: 180, addedWeight: 30 },
+    });
+  });
+
+  it('offers nothing for sets logged at the planned added load', () => {
+    expect(proposeMaxReset(dips())).toBeNull();
+  });
+
+  it('offers nothing at the plan with a body weight entered in kg', () => {
+    // 81.8 kg is 180.3389… lbs: the logger offers 200 − that, rounded for display, as +19.66.
+    const bodyWeight = 81.8 * 2.20462;
+    expect(proposeMaxReset(dips({ bodyWeight, logged: logged([19.66, 8], [19.66, 8], [19.66, 8]) }))).toBeNull();
+    expect(proposeMaxReset(dips({ bodyWeight, logged: logged([29.66, 8], [29.66, 8], [29.66, 8]) }))).toMatchObject({
+      topWeight: 210,
+      proposedMax: 215,
+    });
+  });
+
+  it('reads a plan lighter than the body weight as no added load', () => {
+    // Planned at 170 total with a 180 body weight: the logger offers +0.
+    const planned = [1, 2, 3].map((setNum) => ({ setNum, weight: 170 }));
+    expect(proposeMaxReset(dips({ trainingMax: 170, planned, logged: logged([0, 8], [0, 8], [0, 8]) }))).toBeNull();
+  });
+
+  it('reads a missed target at the total load', () => {
+    expect(proposeMaxReset(dips({ logged: logged([30, 8], [30, 6], [30, 5]) }))).toMatchObject({
+      topWeight: 210,
+      targetHit: false,
+      proposedMax: 210,
+    });
+  });
+});

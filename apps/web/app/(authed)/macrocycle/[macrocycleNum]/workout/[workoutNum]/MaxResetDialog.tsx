@@ -9,15 +9,19 @@ import { useFocusTrap } from '@/lib/useFocusTrap';
 import styles from './FinishDialog.module.css';
 import rowStyles from './MaxResetDialog.module.css';
 
-/** A proposal with the ids of the lift's logged sets in this workout that its answer holds. */
-export type MaxResetRow = MaxResetProposal & { recordIds: readonly string[] };
+/**
+ * A proposal with the ids of the lift's logged sets in this workout that its answer holds, and,
+ * when it holds none, the sets it read as the logger saves them once answered (#1608).
+ */
+export type MaxResetRow = MaxResetProposal & { recordIds: readonly string[]; readSets: readonly string[] };
 
 /**
  * After **Finish workout** (#1580): each lift whose working sets changed today, with the training
  * max its heaviest weight proposes. Either answer holds the lift's sets (`holdsMax`), so the
  * end-of-macrocycle pass doesn't read them again: **Yes** also writes the proposed max, **No**
  * leaves the max as it is. **Not now** (or Esc) leaves the rest unanswered, and the end of the
- * macrocycle reads their sets as it always has. Every way out calls `onDone` once.
+ * macrocycle reads their sets as it always has. Every way out calls `onDone` once. A saved answer
+ * calls `onAnswered` with its row.
  *
  * An answer saves all or nothing: if a hold or the max write fails, the holds it made are undone,
  * so an unanswered lift's sets still move its max at the macrocycle's end.
@@ -27,12 +31,14 @@ export default function MaxResetDialog({
   macrocycleId,
   proposals,
   unit,
+  onAnswered,
   onDone,
 }: {
   program: string;
   macrocycleId?: string;
   proposals: readonly MaxResetRow[];
   unit: WeightUnit;
+  onAnswered?: (row: MaxResetRow) => void;
   onDone: () => void;
 }) {
   const id = useId();
@@ -139,6 +145,7 @@ export default function MaxResetDialog({
         }
       }
       setRows((prev) => prev.filter((r) => r.lift !== row.lift));
+      onAnswered?.(row);
       setNotice(
         accept
           ? `${row.lift}'s training max is now ${weight(row.proposedMax)}.`
@@ -177,8 +184,13 @@ export default function MaxResetDialog({
                 <strong>{row.lift}</strong>: {weight(row.currentMax)} → {weight(row.proposedMax)}.{' '}
                 <span className={rowStyles.reason}>
                   {row.targetHit
-                    ? `You hit the target reps at ${weight(row.topWeight)}.`
-                    : `You missed the target reps at ${weight(row.topWeight)}.`}
+                    ? `You hit the target reps at ${weight(row.topWeight)}`
+                    : `You missed the target reps at ${weight(row.topWeight)}`}
+                  {row.bodyweight === undefined
+                    ? '.'
+                    : ` total, with ${weight(row.bodyweight.bodyWeight)} body weight and ${weight(
+                        row.bodyweight.addedWeight,
+                      )} added.`}
                 </span>
               </p>
               <div className={rowStyles.actions}>

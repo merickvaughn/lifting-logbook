@@ -156,6 +156,12 @@ export interface SetResponse {
    * are of several lifts. Absent on a lift's own sets.
    */
   lift?: LiftName;
+  /**
+   * The lift the set is stored under, present only when that is another lift than the one listing
+   * it: a set logged under a slot's earlier lift before a Manage Lifts swap (#1014). The set moves
+   * that lift's training max, not the listing lift's (#1608).
+   */
+  storedLift?: LiftName;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
 }
