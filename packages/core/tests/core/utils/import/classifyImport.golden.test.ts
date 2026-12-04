@@ -199,8 +199,10 @@ describe("classifyImport — golden outputs", () => {
         "4 columns (≈4 expected)"
       ],
       alternatives: [
-        { type: "training-maxes", confidence: 0.3786, closeCall: false },
-        { type: "lift-records", confidence: 0.3341, closeCall: false },
+        // #1555 raised these two from 0.3786 and 0.3341: Power Clean joined the catalog, so
+        // more of the Lift column reads as known lifts. The winner and bucket are unchanged.
+        { type: "training-maxes", confidence: 0.4143, closeCall: false },
+        { type: "lift-records", confidence: 0.3698, closeCall: false },
         { type: "strength-goals", confidence: 0.2156, closeCall: false },
         { type: "program-spec", confidence: 0.1561, closeCall: false },
         { type: "custom-lifts", confidence: 0, closeCall: false }

@@ -217,6 +217,21 @@ export function classifyLiftRecordRows<T, S extends LoggedSet = LoggedSet>(
 }
 
 /**
+ * How many rows {@link classifyLiftRecordRows} skipped whose weight or reps differ from the stored
+ * set they paired with (decision 13). The stored set stays as it is, so the lifter's change to the
+ * row isn't applied.
+ */
+export function countChangedSkips<T, S extends LoggedSet>(
+  classified: readonly ClassifiedLiftRecordRow<T, S>[],
+  recordOf: (row: T) => LoggedSet,
+): number {
+  return classified.filter(({ kind, paired, row }) => {
+    const r = recordOf(row);
+    return kind === 'skip' && paired !== undefined && (paired.weight !== r.weight || paired.reps !== r.reps);
+  }).length;
+}
+
+/**
  * A key's last segment: the set number, then `~occurrence` past a lift's first
  * occurrence. Every key that names one set (the natural key, the record id, the web
  * logger's draft key) ends in it.
@@ -265,6 +280,14 @@ export function complexColumns(r: { complex?: string | null; complexRound?: numb
 } {
   const { complex = null, complexRound = null } = withComplex(r.complex, r.complexRound);
   return { complex, complexRound };
+}
+
+/**
+ * `{ holdsMax: true }` for a set that never moves a training max, else `{}` (#1578), so a set that
+ * moves one keeps the shape it had before the flag existed. Spread it into the object.
+ */
+export function withHoldsMax(holdsMax: boolean | null | undefined): { holdsMax?: true } {
+  return holdsMax ? { holdsMax: true } : {};
 }
 
 /** Inverse of {@link liftRecordSetSegment}; null when malformed. Occurrence 0 is left absent. */

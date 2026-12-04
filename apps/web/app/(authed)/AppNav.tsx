@@ -30,6 +30,7 @@ export default function AppNav() {
   // before setup completes would let a user wander out mid-onboarding. Matches the
   // pre-shell behavior, where the nav lived only under the macrocycle layout.
   if (pathname.startsWith('/onboarding')) return null;
+  const nonCycleActive = pathname.startsWith('/non-cycle/');
 
   return (
     <header className={styles.appHeader}>
@@ -52,6 +53,20 @@ export default function AppNav() {
             </Link>
           );
         })}
+        {/* An action rather than a section: a non-cycle workout can start from any screen,
+            with or without a current macrocycle (#1577). On a non-cycle page it loads the
+            page afresh: a new workout's first set moves the address to its number without
+            leaving the page, so a client-side link back to /non-cycle/new would keep that
+            page, and the workout just recorded, mounted. */}
+        {nonCycleActive ? (
+          <a href="/non-cycle/new" className={`${styles.action} ${styles.active}`} aria-current="page">
+            + Workout
+          </a>
+        ) : (
+          <Link href="/non-cycle/new" className={styles.action}>
+            + Workout
+          </Link>
+        )}
         {/* Inside the nav so that a short control wraps with the links, not onto its own row. */}
         <div id={APP_NAV_TOOLS_ID} className={styles.tools} />
       </nav>

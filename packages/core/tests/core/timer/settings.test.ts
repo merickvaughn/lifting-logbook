@@ -1,6 +1,8 @@
 import {
+  MAX_TIMER_COUNTDOWN_SECONDS,
   MAX_TIMER_DURATION_SECONDS,
   STANDARD_DURATIONS,
+  TIMER_PHASE_KINDS,
   TIMER_DURATION_FIELDS,
   TIMER_PRESET_DEFAULTS,
   defaultTimerSettings,
@@ -406,7 +408,77 @@ describe('normalizeTimerSettings', () => {
 
     expect(behavior.countUp).toBe(false);
     expect(behavior.skipWarmups).toBe(false);
-    expect(behavior.countdown3).toBe(true);
+    expect(behavior.awake).toBe(true);
+  });
+
+  describe('sounds (#1584)', () => {
+    it('ships a 3 s countdown on every phase, and one, two and three bells', () => {
+      const { sounds, done, volume, audioSession } = defaultTimerSettings().behavior;
+      for (const kind of TIMER_PHASE_KINDS) expect(sounds[kind].countdown).toBe(3);
+      // One bell when work starts, two when rest starts, three when the workout is done.
+      expect(sounds.rest.end).toBe('bell');
+      expect(sounds.prep.end).toBe('bell');
+      expect(sounds.set.end).toBe('bell-2');
+      expect(done).toBe('bell-3');
+      expect(volume).toBe(70);
+      expect(audioSession).toBe('mix');
+    });
+
+    it('keeps valid per-phase sounds and defaults each bad field on its own', () => {
+      const { sounds } = normalizeTimerSettings({
+        behavior: {
+          sounds: {
+            rest: { end: 'chime', tick: 'whistle', countdown: 5 },
+            set: { end: 'klaxon', tick: 'none', countdown: 99 },
+            prep: { countdown: -4 },
+            activation: 'bell',
+          },
+        },
+      }).behavior;
+
+      expect(sounds.rest).toEqual({ end: 'chime', tick: 'whistle', countdown: 5 });
+      expect(sounds.set).toEqual({
+        end: 'bell-2',
+        tick: 'none',
+        countdown: MAX_TIMER_COUNTDOWN_SECONDS,
+      });
+      expect(sounds.prep).toEqual({ end: 'bell', tick: 'tick', countdown: 0 });
+      expect(sounds.activation).toEqual({ end: 'beep', tick: 'tick', countdown: 3 });
+    });
+
+    it('turns every countdown off for a blob that had the old 3-2-1 switch off', () => {
+      const { sounds } = normalizeTimerSettings({ behavior: { countdown3: false } }).behavior;
+      for (const kind of TIMER_PHASE_KINDS) expect(sounds[kind].countdown).toBe(0);
+    });
+
+    it('keeps the default countdowns for a blob that had the old switch on', () => {
+      const { sounds } = normalizeTimerSettings({ behavior: { countdown3: true } }).behavior;
+      for (const kind of TIMER_PHASE_KINDS) expect(sounds[kind].countdown).toBe(3);
+    });
+
+    it('keeps a valid done sound and defaults an unknown one', () => {
+      expect(normalizeTimerSettings({ behavior: { done: 'chime' } }).behavior.done).toBe('chime');
+      expect(normalizeTimerSettings({ behavior: { done: 'gong' } }).behavior.done).toBe('bell-3');
+    });
+
+    it('clamps volume to 0–100 and defaults an unknown music setting', () => {
+      expect(normalizeTimerSettings({ behavior: { volume: 140 } }).behavior.volume).toBe(100);
+      expect(normalizeTimerSettings({ behavior: { volume: -3 } }).behavior.volume).toBe(0);
+      expect(normalizeTimerSettings({ behavior: { volume: 'loud' } }).behavior.volume).toBe(70);
+      expect(normalizeTimerSettings({ behavior: { audioSession: 'through' } }).behavior.audioSession).toBe(
+        'through',
+      );
+      expect(normalizeTimerSettings({ behavior: { audioSession: 'blast' } }).behavior.audioSession).toBe(
+        'mix',
+      );
+    });
+
+    it('does not share sound objects between two normalized results', () => {
+      const a = normalizeTimerSettings({});
+      a.behavior.sounds.rest.end = 'buzzer';
+      expect(normalizeTimerSettings({}).behavior.sounds.rest.end).toBe('bell');
+      expect(defaultTimerSettings().behavior.sounds.rest.end).toBe('bell');
+    });
   });
 
   it('does not share preset objects between two normalized results', () => {

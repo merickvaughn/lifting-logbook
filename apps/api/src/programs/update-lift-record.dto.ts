@@ -1,4 +1,4 @@
-import { ArrayMaxSize, ArrayUnique, IsArray, IsInt, IsNumber, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsInt, IsNumber, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { UpdateLiftRecordRequest } from '@lifting-logbook/types';
 import { MAX_NOTES_LENGTH, MAX_REPS, MAX_SET_MODIFICATIONS, MAX_WEIGHT } from './lift-record.limits';
 
@@ -44,4 +44,9 @@ export class UpdateLiftRecordDto implements UpdateLiftRecordRequest {
   @ArrayUnique()
   @IsString({ each: true })
   modifications?: string[];
+
+  // Finish workout holds a lift's sets once the lifter has decided its max (#1578, #1580).
+  @ValidateIf((o: UpdateLiftRecordDto) => o.holdsMax !== undefined)
+  @IsBoolean()
+  holdsMax?: boolean;
 }

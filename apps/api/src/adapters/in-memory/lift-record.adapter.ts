@@ -5,6 +5,7 @@ import {
   liftIdFor,
   liftRecordNaturalKey,
   liftSpellings,
+  withHoldsMax,
   withModifications,
 } from '@lifting-logbook/core';
 import {
@@ -178,18 +179,19 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
   async updateLiftRecord(
     program: string,
     id: string,
-    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications'>>,
+    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>>,
   ): Promise<LiftRecord | null> {
     const records = this.store.get(program) ?? [];
     const idx = records.findIndex((r) => buildLiftRecordId(r.program, r) === id);
     if (idx === -1) return null;
-    const { modifications, ...current } = records[idx] as LiftRecord;
+    const { modifications, holdsMax, ...current } = records[idx] as LiftRecord;
     const updated: LiftRecord = {
       ...current,
       weight: updates.weight ?? current.weight,
       reps: updates.reps ?? current.reps,
       notes: updates.notes ?? current.notes,
       ...withModifications(updates.modifications ?? modifications),
+      ...withHoldsMax(updates.holdsMax ?? holdsMax),
     };
     const next = [...records];
     next[idx] = updated;

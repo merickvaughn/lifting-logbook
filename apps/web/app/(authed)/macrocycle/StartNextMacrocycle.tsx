@@ -89,6 +89,10 @@ export default function StartNextMacrocycle({ program, programName, maxCount }: 
       >
         {loading ? 'Starting…' : 'Start macrocycle'}
       </button>
+      {/* Training between macrocycles is common, and it needs no macrocycle (#1577). */}
+      <p className={styles.text}>
+        Training before you start? <Link href="/non-cycle/new">Record a non-cycle workout</Link>
+      </p>
     </section>
   );
 }

@@ -1522,8 +1522,8 @@ describe('ImportWizard', () => {
   // #1512: a max the file spells its own way could only be kept under that spelling or removed.
   describe('training-maxes: mapping a lift the app does not know', () => {
     const UNKNOWN_MAX: ImportDelta = {
-      key: 'Incline Bench P.',
-      label: 'Incline Bench P.',
+      key: 'Incl. Bench P.',
+      label: 'Incl. Bench P.',
       kind: 'create',
       after: '132.5',
       date: '2026-01-05',
@@ -1537,7 +1537,7 @@ describe('ImportWizard', () => {
       { key: 'Incline Bench Press', label: 'Incline Bench Press', kind: 'create', after: '140', date: '2026-01-05' },
     ]);
     const MAPPING_FILE = () =>
-      new File(['Date Updated,Lift,Weight\n1/5/2026,Incline Bench P.,132.5'], 'tm.csv', { type: 'text/csv' });
+      new File(['Date Updated,Lift,Weight\n1/5/2026,Incl. Bench P.,132.5'], 'tm.csv', { type: 'text/csv' });
 
     it('commits the row under the catalog lift it was mapped to', async () => {
       const user = userEvent.setup();
@@ -1550,7 +1550,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      await user.clear(screen.getByLabelText('Lift for Incline Bench P.'));
+      await user.clear(screen.getByLabelText('Lift for Incl. Bench P.'));
       await user.paste('Incline Bench Press');
       expect(screen.queryByText('No lift matches')).not.toBeInTheDocument();
 
@@ -1575,7 +1575,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      expect(screen.getByLabelText('Lift for Incline Bench P.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toBeInTheDocument();
       expect(screen.queryByLabelText('Lift for Incline Bench Press')).not.toBeInTheDocument();
     });
 
@@ -1590,7 +1590,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.clear(input);
       await user.paste('Incline Bench Prss');
       expect(screen.getByText('No lift matches')).toBeInTheDocument();
@@ -1602,7 +1602,7 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
       const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
-      expect(await readFileText(commitFile)).toContain('"Incline Bench P.",132.5');
+      expect(await readFileText(commitFile)).toContain('"Incl. Bench P.",132.5');
     });
 
     it('describes why a mapping is held on the input itself', async () => {
@@ -1612,7 +1612,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.clear(input);
       await user.paste('Incline Bench Prss');
       expect(input).toHaveAccessibleDescription('No lift matches');
@@ -1630,7 +1630,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.clear(input);
       await user.paste('incline-bench-press');
       expect(input).toHaveAccessibleDescription(/Incline Bench Press is also in this file/);
@@ -1654,10 +1654,10 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.clear(input);
       await user.paste('Incline Bench Press');
-      await user.clear(screen.getByLabelText('Weight for Incline Bench P.'));
+      await user.clear(screen.getByLabelText('Weight for Incl. Bench P.'));
       expect(input).not.toHaveAccessibleDescription(/also in this file/);
       expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
     });
@@ -1674,7 +1674,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
       await user.clear(input);
       await user.paste('Incline Bench Press');
       expect(input).toHaveAccessibleDescription(/Incline Bench Press is also in this file/);
@@ -1694,8 +1694,8 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      expect(screen.getByLabelText('Lift for Incline Bench P.')).toHaveValue('Incline Bench Press');
-      expect(screen.getByLabelText('Lift for Incline Bench P.')).toHaveAccessibleDescription('Suggested');
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveValue('Incline Bench Press');
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveAccessibleDescription('Suggested');
 
       await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
@@ -1723,7 +1723,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      expect(screen.getByLabelText('Lift for Incline Bench P.')).toHaveValue('');
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveValue('');
       expect(screen.queryByText('Suggested')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
     });
@@ -1738,14 +1738,14 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
-      await user.clear(screen.getByLabelText('Lift for Incline Bench P.'));
+      await user.clear(screen.getByLabelText('Lift for Incl. Bench P.'));
       expect(screen.queryByText('Suggested')).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
-      expect(await readFileText(commitFile)).toContain('"Incline Bench P.",132.5');
+      expect(await readFileText(commitFile)).toContain('"Incl. Bench P.",132.5');
     });
 
     it('keeps a cleared suggestion cleared when the lifter returns to Review', async () => {
@@ -1754,11 +1754,11 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
-      await user.clear(screen.getByLabelText('Lift for Incline Bench P.'));
+      await user.clear(screen.getByLabelText('Lift for Incl. Bench P.'));
       await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
       await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
 
-      expect(screen.getByLabelText('Lift for Incline Bench P.')).toHaveValue('');
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveValue('');
     });
   });
 
@@ -2874,6 +2874,59 @@ describe('ImportWizard', () => {
         Update: '4',
         Skip: '5',
       });
+    });
+
+    // The note reads the dry run of the lifter's choices, like the tiles, so the upload preview's
+    // count (2 here) never shows: Review's excludes and edits can change it (#1223).
+    it.each([
+      [
+        'many, from a plain dry run',
+        { changed: 3 },
+        '3 skipped rows differ from the set already stored, in weight or reps. The stored sets stay as they are, so this upload won\'t apply those changes.',
+      ],
+      [
+        'one, from a plain dry run',
+        { changed: 1 },
+        '1 skipped row differs from the set already stored, in weight or reps. The stored set stays as it is, so this upload won\'t apply that change.',
+      ],
+      [
+        'one, from an Assign dry run',
+        {
+          assigned: {
+            macrocycles: 1,
+            extended: 0,
+            nonCycleSessions: 0,
+            excludedSessions: 0,
+            undatedRows: 0,
+            changed: 1,
+            splitOlderThanCurrent: 0,
+            droppedModifications: 0,
+          },
+        },
+        '1 skipped row differs from the set already stored',
+      ],
+      ['none, when the dry run reports zero', { changed: 0 }, null],
+      ['none, when the dry run reports nothing', {}, null],
+    ])('says how many skipped rows differ from the stored set: %s (#1223)', async (_name, extra, text) => {
+      const user = userEvent.setup();
+      const deltas: ImportDelta[] = [{ key: 'k1', label: 'Bench set 1', kind: 'skip', rowIndex: 1 }];
+      const uploaded = liftPreview(deltas);
+      mockPreview.mockResolvedValue({ ...uploaded, preview: { ...uploaded.preview!, changed: 2 } });
+      mockDryRun.mockResolvedValue({
+        ok: true,
+        data: { destination: 'lift-records', created: 0, updated: 0, skipped: 1, ...extra },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, CSV);
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await screen.findByTestId('import-counts');
+
+      if (text === null) {
+        expect(screen.queryByTestId('import-changed-note')).not.toBeInTheDocument();
+      } else {
+        expect(screen.getByTestId('import-changed-note')).toHaveTextContent(text);
+      }
     });
 
     it('drops the split card when nothing routes to a second destination', async () => {
