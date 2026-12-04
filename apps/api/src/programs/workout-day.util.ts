@@ -67,6 +67,6 @@ export function resolveWorkoutDay(
     );
   }
   const dayRows = workoutKey ? specRowsForWorkoutDay(spec, workoutKey.week, workoutKey.offset) : [];
-  const { planned, renamed, removed } = resolveDayPrescriptions(dayRows, liftOverrides);
-  return { workoutKey, week, dayRows, planned, renamed, removed };
+  const { planned, renamed, removed, combined, duplicates } = resolveDayPrescriptions(dayRows, liftOverrides);
+  return { workoutKey, week, dayRows, planned, renamed, removed, combined, duplicates };
 }

@@ -75,7 +75,7 @@ export class WorkoutsController {
     // feeds the no-schedule detail date (issues #745, #1014). A scheduled workout past
     // the program's last day has no key, and so no day to plan; any sets logged against
     // it are still listed.
-    const { workoutKey, week, planned, renamed, removed } = resolveWorkoutDay(
+    const { workoutKey, week, planned, renamed, removed, combined, duplicates } = resolveWorkoutDay(
       program,
       workoutNum,
       spec,
@@ -125,6 +125,8 @@ export class WorkoutsController {
       // The day's offset, or null: no key means the program has no day for it.
       offset: workoutKey ? workoutKey.offset : null,
       renamedLifts: renamed,
+      combinedLifts: combined,
+      duplicateLifts: duplicates,
       modificationNames: await modificationNamesFor(repos, adjustedRecords),
       complexNames,
     });

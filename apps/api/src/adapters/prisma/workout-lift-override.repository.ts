@@ -7,11 +7,12 @@ import {
 import { runBatch } from './prisma-tx.util';
 
 // mirrors WorkoutLiftOverride schema
-function toLiftOverride(r: { lift: string; action: string; replacedBy: string | null }): LiftOverride {
+function toLiftOverride(r: { lift: string; action: string; replacedBy: string | null; occurrence: number }): LiftOverride {
   return {
     lift: r.lift,
     action: r.action as LiftOverride['action'],
     ...(r.replacedBy !== null && { replacedBy: r.replacedBy }),
+    ...(r.occurrence > 0 && { occurrence: r.occurrence }),
   };
 }
 
@@ -77,6 +78,8 @@ export class PrismaWorkoutLiftOverrideRepository
           workoutNum,
           lift: override.lift,
           action: { in: sameKindActions(override.action) },
+          // A later add replaces only its own occurrence (see `supersedes`).
+          ...((override.occurrence ?? 0) > 0 && override.action === 'add' && { occurrence: override.occurrence }),
         },
       }),
       db.workoutLiftOverride.create({
@@ -88,6 +91,7 @@ export class PrismaWorkoutLiftOverrideRepository
           lift: override.lift,
           action: override.action,
           replacedBy: override.replacedBy ?? null,
+          occurrence: override.occurrence ?? 0,
         },
       }),
     ]);

@@ -32,6 +32,16 @@ export interface AppliedLiftOverrides {
   renamed: Map<string, string>;
   /** Stored lift names whose logged sets are hidden: a removed lift, and every earlier name of a removed slot. */
   removed: Set<string>;
+  /**
+   * Lifts the lifter chose to Combine (#1109): the plan lists one occurrence of each, and the
+   * logged sets of every occurrence belong to it.
+   */
+  combined: Set<string>;
+  /**
+   * Lifts the plan lists more often than the program spec does, which the lifter hasn't answered
+   * Combine or Leave as-is for (#1109): the workout's advisory.
+   */
+  duplicates: string[];
 }
 
 /**
@@ -46,12 +56,15 @@ export interface AppliedLiftOverrides {
  *   slot too, since a lift's add and its replace are stored apart (#1026).
  *   Replacing an unplanned (ad hoc) lift regroups its logged sets under the
  *   replacement.
- * - `add`: appends the lift if it is not already planned.
+ * - `add`: appends the lift, even one already planned: the day then lists it twice, and
+ *   `duplicates` says so (#1109). An add carries the `occurrence` it stands for, so an add made
+ *   again after a replace of the first is kept apart from it.
+ * - `combine` / `keep`: the lifter's answer to a duplicate of that lift. Combine drops its later
+ *   occurrences from the plan (`combined`); Keep leaves them and silences the advisory.
  *
  * A lift the plan shows always owns the sets stored under its own name, even a
  * name an earlier override hid or regrouped: a set just logged against it must
- * not vanish. (Sets are keyed by name alone, so older sets under that name come
- * with it; telling them apart needs occurrence identity in overrides, #1109.)
+ * not vanish.
  *
  * Overrides must arrive in the order each was last written — the repositories
  * guarantee it — because a chain depends on it: Squat → Front Squat → Box Squat
@@ -66,6 +79,8 @@ export function applyLiftOverrides(
   // Every stored name an override has touched → the lift its sets belong to now
   // (null once removed). A name no override touched keeps its own sets.
   const owner = new Map<string, string | null>();
+  const answered = new Set<string>();
+  const combined = new Set<string>();
   const reassign = (from: string, to: string | null) => {
     for (const [name, current] of owner) {
       if (current === from) owner.set(name, to);
@@ -88,8 +103,29 @@ export function applyLiftOverrides(
       });
       reassign(o.lift, replacedBy);
     } else if (o.action === 'add') {
-      if (!planned.some((l) => l.lift === o.lift)) planned.push({ lift: o.lift, added: true });
+      planned.push({ lift: o.lift, added: true });
+    } else if (o.action === 'combine' || o.action === 'keep') {
+      answered.add(o.lift);
+      if (o.action === 'combine') combined.add(o.lift);
+      else combined.delete(o.lift);
     }
+  }
+
+  const specCounts = new Map<string, number>();
+  for (const lift of specLifts) specCounts.set(lift, (specCounts.get(lift) ?? 0) + 1);
+  const planCounts = new Map<string, number>();
+  for (const { lift } of planned) planCounts.set(lift, (planCounts.get(lift) ?? 0) + 1);
+  const duplicates = [...planCounts]
+    .filter(([lift, n]) => n > (specCounts.get(lift) ?? 0) && n > 1 && !answered.has(lift))
+    .map(([lift]) => lift);
+
+  // Combine keeps one occurrence: the one in the lift's own slot if it has one, which carries
+  // the day's prescription, else the first.
+  for (const lift of combined) {
+    const entries = planned.filter((l) => l.lift === lift);
+    if (entries.length < 2) continue;
+    const kept = entries.find((l) => l.replaces === undefined) ?? entries[0];
+    planned = planned.filter((l) => l.lift !== lift || l === kept);
   }
 
   for (const { lift } of planned) owner.delete(lift);
@@ -100,5 +136,5 @@ export function applyLiftOverrides(
     if (current === null) removed.add(name);
     else if (current !== name) renamed.set(name, current);
   }
-  return { planned, renamed, removed };
+  return { planned, renamed, removed, combined, duplicates };
 }

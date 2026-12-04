@@ -12,7 +12,23 @@ export type { LiftOverride };
  * lift to swap; overwriting the add left neither lift planned (#1026).
  */
 export function sameKindActions(action: LiftOverride['action']): LiftOverride['action'][] {
-  return action === 'replace' ? ['replace'] : ['add', 'remove'];
+  if (action === 'replace') return ['replace'];
+  // The lifter's answer to a duplicate is one answer: the later one stands (#1109).
+  if (action === 'combine' || action === 'keep') return ['combine', 'keep'];
+  return ['add', 'remove'];
+}
+
+/**
+ * Whether saving `incoming` replaces `existing`, a row of the same lift: same kind
+ * ({@link sameKindActions}), except that an add of a later occurrence replaces only the add
+ * of that occurrence, so the lift's first add stays (#1109).
+ */
+export function supersedes(incoming: LiftOverride, existing: LiftOverride): boolean {
+  if (!sameKindActions(incoming.action).includes(existing.action)) return false;
+  if (incoming.action === 'add' && (incoming.occurrence ?? 0) > 0) {
+    return existing.action === 'add' && (existing.occurrence ?? 0) === incoming.occurrence;
+  }
+  return true;
 }
 
 export interface IWorkoutLiftOverrideRepository {
