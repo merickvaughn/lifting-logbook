@@ -20,9 +20,10 @@ programs, or by anything outside a program, even though a lifter has one body we
 are running. And "latest" means the most recently inserted row, not the latest date
 ([#908](https://github.com/merickvaughn/lifting-logbook/issues/908)).
 
-The owner's past weigh-ins are already in the app, in the wrong place. Before the app had a body
-weight field, the owner wrote the morning's weight in the note of the first Chin-up set: 68
-entries from 2024-05-10 to 2026-10-29. The imported lift records carry those notes. The repo's
+The owner's past weigh-ins are already in the app, in the wrong place. In their training sheet, the
+owner wrote the morning's weight in the note of the first Chin-up set: 68 entries from 2024-05-10
+to 2026-10-29. The imported lift records carry those notes. Some of those dates may also have a
+`body_weight` row, since the table has existed since 2026-08-19. The repo's
 fixture [`packages/core/tests/fixtures/lift_records.csv`](../../packages/core/tests/fixtures/lift_records.csv),
 an earlier snapshot of the same log, shows the format:
 
@@ -53,7 +54,7 @@ a weigh-in for a date that has one replaces it. The endpoints move off the progr
 - `PUT /body-weight/:date` records or replaces the weigh-in for a date;
 - `DELETE /body-weight/:date` removes it;
 - `GET /body-weight/latest` returns the weigh-in with the latest **date**, which settles the body
-  weight half of #908.
+  weight half of #908 ([noted there](https://github.com/merickvaughn/lifting-logbook/issues/908#issuecomment-7400009830)).
 
 The `/programs/:program/body-weight` routes are removed; the web app is their only caller.
 
