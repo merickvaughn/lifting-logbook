@@ -16,7 +16,9 @@ interface Props {
   action: 'add' | 'replace';
   replacing?: string;
   catalog: string[];
-  backHref: string;
+  /** Where a saved pick goes. Absent in the logger, which stays put and calls `onSaved` (#1579). */
+  backHref?: string;
+  onSaved?: () => void;
 }
 
 export default function LiftPicker({
@@ -28,6 +30,7 @@ export default function LiftPicker({
   replacing,
   catalog,
   backHref,
+  onSaved,
 }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState('');
@@ -51,8 +54,9 @@ export default function LiftPicker({
       } else {
         await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'add', lift }, macrocycleId);
       }
-      router.push(backHref);
+      if (backHref) router.push(backHref);
       router.refresh();
+      onSaved?.();
     } catch (err) {
       // Log it so a production write failure (CORS, 5xx, auth expiry) is diagnosable rather
       // than a silently swallowed unhandled rejection (#783). The user stays on the picker to

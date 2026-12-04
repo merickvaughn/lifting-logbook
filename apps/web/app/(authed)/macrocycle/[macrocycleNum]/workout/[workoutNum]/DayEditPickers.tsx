@@ -1,0 +1,158 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { complexLift } from '@lifting-logbook/core';
+import type { BarbellComplexResponse } from '@lifting-logbook/types';
+import { fetchBarbellComplexes, fetchLiftCatalog, upsertLiftOverride } from '@/lib/client-api';
+import { logClientError } from '@/lib/log-client-error';
+import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import LiftPicker from './detail/manage-lifts/pick/LiftPicker';
+import styles from './WorkoutLogger.module.css';
+
+interface WorkoutRef {
+  program: string;
+  macrocycleNum: number;
+  macrocycleId: string | undefined;
+  workoutNum: number;
+}
+
+/**
+ * A list read when its picker opens, which mounts it: `undefined` while it loads, `null` if it
+ * failed. `read` is a module-level function, so the read runs once per open.
+ */
+function useOnOpenRead<T>(read: (program: string) => Promise<T>, op: string, program: string): T | null | undefined {
+  const [value, setValue] = useState<T | null | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    read(program).then(
+      (v) => {
+        if (!cancelled) setValue(v);
+      },
+      (err: unknown) => {
+        logClientError(op, err, { program });
+        if (!cancelled) setValue(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [read, op, program]);
+  return value;
+}
+
+/** The lifter's complexes belong to no program, so this read ignores it. */
+const readComplexes = () => fetchBarbellComplexes();
+
+/**
+ * Swap a lift, or add one, for this workout only (#1579): Manage Lifts' picker, in the logger.
+ * The day's override is written, and the page refreshes with it.
+ */
+export function CatalogPicker({
+  workout,
+  replacing,
+  onClose,
+}: {
+  workout: WorkoutRef;
+  /** The lift being swapped; absent to add one. */
+  replacing?: string;
+  onClose: () => void;
+}) {
+  const catalog = useOnOpenRead(fetchLiftCatalog, 'fetchLiftCatalog', workout.program);
+  const title = replacing ? `Swap ${replacing}` : 'Add a lift';
+  return (
+    <section className={styles.dayPicker} aria-label={title}>
+      <header className={styles.dayPickerHeader}>
+        <h3 className={styles.dayPickerTitle}>{title}</h3>
+        <button className={styles.cancelBtn} type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </header>
+      {catalog === undefined && <p role="status">Loading lifts…</p>}
+      {catalog === null && <p className={styles.setError}>The lift list didn&apos;t load. Try again.</p>}
+      {catalog && (
+        <LiftPicker
+          program={workout.program}
+          macrocycleNum={workout.macrocycleNum}
+          macrocycleId={workout.macrocycleId}
+          workoutNum={workout.workoutNum}
+          action={replacing ? 'replace' : 'add'}
+          replacing={replacing}
+          catalog={catalog}
+          onSaved={onClose}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Add one of the lifter's complexes for this workout only (#1579), logged on its complex card. */
+export function ComplexPicker({ workout, onClose }: { workout: WorkoutRef; onClose: () => void }) {
+  const router = useRouter();
+  const complexes = useOnOpenRead(readComplexes, 'fetchBarbellComplexes', workout.program);
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleAdd(complex: BarbellComplexResponse) {
+    const lift = complexLift(complex.id);
+    setPending(complex.id);
+    setError(null);
+    try {
+      await upsertLiftOverride(
+        workout.program,
+        workout.macrocycleNum,
+        workout.workoutNum,
+        { action: 'add', lift },
+        workout.macrocycleId,
+      );
+      router.refresh();
+      onClose();
+    } catch (err) {
+      logClientError('upsertLiftOverride', err, {
+        action: 'add',
+        program: workout.program,
+        macrocycleNum: workout.macrocycleNum,
+        workoutNum: workout.workoutNum,
+        lift,
+      });
+      if (!followMovedMacrocycle(err)) setError(writeFailureMessage(err, `Failed to add ${complex.name}. Try again.`));
+      setPending(null);
+    }
+  }
+
+  return (
+    <section className={styles.dayPicker} aria-label="Add a complex">
+      <header className={styles.dayPickerHeader}>
+        <h3 className={styles.dayPickerTitle}>Add a complex</h3>
+        <button className={styles.cancelBtn} type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </header>
+      {complexes === undefined && <p role="status">Loading complexes…</p>}
+      {complexes === null && <p className={styles.setError}>Your complexes didn&apos;t load. Try again.</p>}
+      {complexes?.length === 0 && <p>You have no complexes yet. Add one in Settings → Complexes.</p>}
+      {error && (
+        <p className={styles.setError} role="alert">
+          {error}
+        </p>
+      )}
+      {complexes && complexes.length > 0 && (
+        <ul className={styles.dayPickerList}>
+          {complexes.map((c) => (
+            <li key={c.id}>
+              <button
+                className={styles.dayPickerItem}
+                type="button"
+                disabled={pending !== null}
+                onClick={() => void handleAdd(c)}
+              >
+                {c.name}
+                {pending === c.id && ' …'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
