@@ -25,8 +25,6 @@ import {
   ImportAssignResponse,
   ImportClassification,
   ImportCommitResponse,
-  ImportDelta,
-  ImportUnknownLift,
   ImportDryRunResponse,
   ImportBatchSummary,
   ImportBreakdown,
@@ -166,13 +164,14 @@ import {
   LiftNameContext,
   isLiftNameKind,
   liftNameContext,
+  liftOf,
   mappedGoalClashes,
   parseLiftNames,
   unknownLiftErrors,
   unknownLiftsOf,
+  withAliasedProgramLifts,
   withLiftNames,
 } from './unknown-lifts';
-import { complexUnknownLifts } from './complex-import';
 import { GoogleSheetImportDto } from './google-sheet-import.dto';
 import {
   GoogleSheetFetchError,
@@ -953,19 +952,30 @@ export class ImportController {
     repos: RepositoryBundle,
     liftOverrides: Record<string, string>,
   ): Promise<{ errors: ImportError[]; preview: ImportPreviewResponse['preview'] }> {
+    // What a program spec's or goal file's lift names resolve against, read once (#1575). A
+    // complexes preview finds its own unknown lifts as it plans.
+    const context =
+      destination === 'program-spec' || destination === 'strength-goals'
+        ? await liftNameContext(destination, repos, program)
+        : undefined;
     const {
       valid,
       errors,
       spellingCollisions = [],
       goalSpellingCollisions = [],
-    } = await this.parseAndValidate(destination, table, repos, liftOverrides);
+    } = await this.parseAndValidate(destination, table, repos, liftOverrides, context?.slotMap);
     if (errors.length) return { errors, preview: null };
     const handler = IMPORT_HANDLERS[destination]!;
+    const rows =
+      destination === 'program-spec' && context ? withAliasedProgramLifts(valid as LiftingProgramSpec[], context) : valid;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Handler signatures are generic across four types; type narrowing from destination covers safety
-    const previewResult = await handler.preview(valid as any, program, repos);
+    const previewResult = await handler.preview(rows as any, program, repos);
     // Names Review maps to a lift, by spelling (#1575). `valid` is every parsed row here, since a
     // preview with errors is null, so a row's position is its delta's `rowIndex`.
-    const unknownLifts = await this.unknownLiftsFor(destination, valid, previewResult.deltas, repos, program);
+    const unknownLifts =
+      (destination === 'program-spec' || destination === 'strength-goals') && context
+        ? unknownLiftsOf(destination, valid as { lift: string }[], previewResult.deltas, context)
+        : [];
     const withUnknown = unknownLifts.length > 0 ? { ...previewResult, unknownLifts } : previewResult;
     if (spellingCollisions.length === 0 && goalSpellingCollisions.length === 0) {
       return { errors, preview: withUnknown };
@@ -982,24 +992,6 @@ export class ImportController {
         ...(goalSpellingCollisions.length > 0 ? { goalSpellingCollisions: labelled(goalSpellingCollisions) } : {}),
       },
     };
-  }
-
-  /**
-   * The lift names a program-spec, complexes or strength-goal preview's rows use that the account
-   * doesn't know, through its custom lifts and aliases as the commit resolves them (#1575).
-   */
-  private async unknownLiftsFor(
-    destination: ImportKind,
-    rows: unknown[],
-    deltas: ImportDelta[],
-    repos: RepositoryBundle,
-    program: string,
-  ): Promise<ImportUnknownLift[]> {
-    if (!isLiftNameKind(destination)) return [];
-    // A complex is listed only when an unknown lift is all that skips it, as its plan finds.
-    if (destination === 'complexes') return complexUnknownLifts(rows as ComplexImportRow[], repos);
-    const context = await liftNameContext(destination, repos, program);
-    return unknownLiftsOf(destination, rows as { lift: string }[], deltas, context);
   }
 
   /**
@@ -1051,15 +1043,17 @@ export class ImportController {
     if (destination === 'lift-records' || destination === 'strength-goals') {
       parsed = withLiftOverrides(parsed as (LiftRecord | StrengthGoalEntry)[], liftOverrides);
     }
-    // The custom lifts and aliases the names resolve against, read once for the request (#1575).
+    // What the lift names resolve against, read once for the request (#1575).
+    const nameKind = isLiftNameKind(destination) ? destination : undefined;
     let context: Promise<LiftNameContext> | undefined;
-    const contextFor = (kind: 'program-spec' | 'complexes' | 'strength-goals') =>
-      (context ??= liftNameContext(kind, repos, options.program ?? ''));
+    const contextFor = (): Promise<LiftNameContext> => {
+      if (nameKind === undefined || options.program === undefined) {
+        throw new Error(`resolveCommitRows resolves ${destination} lift names only with a lift-name kind and its program`);
+      }
+      return (context ??= liftNameContext(nameKind, repos, options.program));
+    };
     let slotMap: Promise<Readonly<Record<string, string>>> | undefined;
-    const slotMapOf = () =>
-      (slotMap ??= isLiftNameKind(destination)
-        ? contextFor(destination).then((c) => c.slotMap)
-        : effectiveSlotMapFor(repos));
+    const slotMapOf = () => (slotMap ??= nameKind ? contextFor().then((c) => c.slotMap) : effectiveSlotMapFor(repos));
     if (destination === 'strength-goals') {
       const overrideErrors = unrecognizedGoalOverrides(liftOverrides, await slotMapOf());
       if (overrideErrors.length > 0) {
@@ -1069,17 +1063,18 @@ export class ImportController {
     // Review's lift for each name the account doesn't know, by spelling (#1575). Positional like
     // the overrides above, so it too runs before exclusions.
     const reviewLiftNames = options.reviewLiftNames ?? {};
-    // How the file wrote each goal's lift, and which goals Review mapped, for the clash check below.
-    let fileSpellings: string[] = [];
-    let mappedRows: ReadonlySet<number> = new Set();
-    if (isLiftNameKind(destination) && Object.keys(reviewLiftNames).length > 0) {
-      fileSpellings = (parsed as { lift?: unknown }[]).map((r) => String(r.lift ?? '').trim());
-      const named = withLiftNames(parsed as { lift: unknown }[], reviewLiftNames, destination, await contextFor(destination));
+    // How the file wrote each row's lift, and whether Review mapped it, for the goal clash check
+    // below. The exclusion filter keeps them in step with `parsed`.
+    let spellings: string[] = [];
+    let mapped: boolean[] = [];
+    if (nameKind && Object.keys(reviewLiftNames).length > 0) {
+      spellings = (parsed as { lift?: unknown }[]).map(liftOf);
+      const named = withLiftNames(parsed as { lift: unknown }[], reviewLiftNames, nameKind, await contextFor());
       if (named.errors.length > 0) {
         throw new BadRequestException({ message: 'Validation failed', errors: named.errors });
       }
       parsed = named.rows;
-      mappedRows = named.mapped;
+      mapped = named.mapped;
     }
 
     // A tab opened before #1123 sends an ambiguous OR incomplete lift-records
@@ -1117,7 +1112,10 @@ export class ImportController {
           kept.push(r);
           originalIndexes.push(originalRowIndex);
         });
+        const surviving = (_: unknown, i: number) => !excludedRowIndexes.has(i + 1);
         parsed = kept;
+        spellings = spellings.filter(surviving);
+        mapped = mapped.filter(surviving);
         survivingRowOriginalIndexes = originalIndexes;
       }
     }
@@ -1152,17 +1150,13 @@ export class ImportController {
     // A program row or goal naming no lift isn't stored as written (#1575): Review maps or excludes
     // it. A complex naming one is skipped with its reason instead, as before (#1514).
     if (destination === 'program-spec' || destination === 'strength-goals') {
-      const unknown = unknownLiftErrors(destination, parsed as { lift?: unknown }[], await contextFor(destination));
+      const unknown = unknownLiftErrors(destination, parsed as { lift?: unknown }[], await contextFor());
       if (unknown.length > 0) errors = [...errors, ...unknown].sort((a, b) => a.row - b.row);
     }
-    // With no other errors, every surviving goal is valid and in file order.
-    if (destination === 'strength-goals' && errors.length === 0 && mappedRows.size > 0) {
-      const originalRow = (i: number) => survivingRowOriginalIndexes?.[i] ?? i + 1;
-      errors = mappedGoalClashes(
-        rawValid as StrengthGoalEntry[],
-        rawValid.map((_, i) => fileSpellings[originalRow(i) - 1] ?? ''),
-        (i) => mappedRows.has(originalRow(i)),
-      );
+    // With no other errors, every surviving goal is valid, so `rawValid` lines up with `spellings`.
+    if (destination === 'strength-goals' && errors.length === 0 && mapped.includes(true)) {
+      if (rawValid.length !== spellings.length) throw new Error('Goal validation dropped a row it reported no error for');
+      errors = mappedGoalClashes(rawValid as StrengthGoalEntry[], spellings, mapped);
     }
     if (errors.length > 0) {
       const originalIndexes = survivingRowOriginalIndexes;
@@ -1174,6 +1168,11 @@ export class ImportController {
       });
     }
     let valid: unknown[] = rawValid;
+    // A program row named by one of the lifter's aliases is stored as that lift (#1575), before the
+    // key filter below, as the preview's keys have it.
+    if (destination === 'program-spec') {
+      valid = withAliasedProgramLifts(valid as LiftingProgramSpec[], await contextFor());
+    }
 
     // Filter excluded keys. A complexes delta has no `rowIndex`, so the wizard always excludes
     // a complex by this key (#1514). For the other kinds, only a tab opened before #1123 sends one.
@@ -1653,6 +1652,8 @@ export class ImportController {
     table: SpreadsheetCell[][],
     repos: RepositoryBundle,
     liftOverrides: Record<string, string>,
+    /** The strength-goal slot map, when the caller has read it already. */
+    goalSlotMap?: Readonly<Record<string, string>>,
   ): Promise<{
     valid: unknown[];
     errors: ImportError[];
@@ -1697,7 +1698,7 @@ export class ImportController {
     }
     if (destination === 'strength-goals') {
       // A kept row previews under its custom lift, as the commit will store it (#1169).
-      const slotMap = await effectiveSlotMapFor(repos);
+      const slotMap = goalSlotMap ?? (await effectiveSlotMapFor(repos));
       const overrideErrors = unrecognizedGoalOverrides(liftOverrides, slotMap);
       if (overrideErrors.length > 0) return { valid: [], errors: overrideErrors };
       return validateStrengthGoalImport(withLiftOverrides(parsed as StrengthGoalEntry[], liftOverrides), slotMap);

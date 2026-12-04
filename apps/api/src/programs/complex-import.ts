@@ -9,7 +9,7 @@ import {
   parseComplexes,
   validateComplexImport,
 } from '@lifting-logbook/core';
-import { BarbellComplex, ComplexComponent, ImportUnknownLift } from '@lifting-logbook/types';
+import { BarbellComplex, ComplexComponent } from '@lifting-logbook/types';
 import { isLiftName } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
@@ -17,11 +17,8 @@ import { createOnlyHandler, createdRecordUndoBlocker, idsInUse, PlannedCreate } 
 import type { ImportHandler } from './import-handlers';
 import { complexComponentLiftFor } from './unknown-lifts';
 
-/**
- * What the import does with one complex of the file; `create` is its name and components as stored.
- * `unknown` lists the lifts it names that the account lacks, when they are all that skips it.
- */
-type PlannedComplex = PlannedCreate<{ name: string; components: ComplexComponent[] }> & { unknown?: string[] };
+/** What the import does with one complex of the file; `create` is its name and components as stored. */
+type PlannedComplex = PlannedCreate<{ name: string; components: ComplexComponent[] }>;
 
 function describe(components: readonly ComplexComponent[], customLifts: readonly NamedLift[]): string {
   return components
@@ -137,7 +134,7 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
     }
     if (unknown.length > 0) {
       return {
-        unknown,
+        unknownLifts: unknown,
         delta: {
           ...base,
           kind: 'skip',
@@ -148,20 +145,6 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
     created.set(name.toLowerCase(), name);
     return { delta: { ...base, kind: 'create' }, create: { name, components: resolved } };
   });
-}
-
-/**
- * The lifts a complexes file names that the account lacks, for Review to map (#1575), each with the
- * complexes it would let import. A complex skipped for another reason, such as a name already taken,
- * isn't listed: mapping its lifts wouldn't import it, and remembering them would save aliases for a
- * complex the lifter never imported.
- */
-export async function complexUnknownLifts(rows: readonly ComplexImportRow[], repos: RepositoryBundle): Promise<ImportUnknownLift[]> {
-  const keys = new Map<string, string[]>();
-  for (const { unknown = [], delta } of await planComplexes(rows, repos)) {
-    for (const spelling of unknown) keys.set(spelling, [...(keys.get(spelling) ?? []), delta.key]);
-  }
-  return [...keys].map(([spelling, spelled]) => ({ spelling, keys: spelled }));
 }
 
 /**

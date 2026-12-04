@@ -6324,4 +6324,25 @@ describe('ImportWizard: names a program, complex or goal file uses that the app 
       expect(mockCommit.mock.calls[0]?.[3]?.liftNames).toBeUndefined();
     });
   });
+
+  // A remapped column previews the file again, which clears the lift picked for a name and its
+  // Remember box. The lifter is told, as for the other Review edits.
+  it('says a column remap cleared the lift picked for a name', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(programPreview);
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await toReview(user);
+    const box = screen.getByLabelText(`Lift for ${UNKNOWN}`);
+    await user.clear(box);
+    await user.click(box);
+    await user.paste('Bench Press');
+
+    await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+    await user.selectOptions(screen.getByLabelText('Map column Sets'), 'reps');
+    await user.selectOptions(screen.getByLabelText('Map column Reps'), 'sets');
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+
+    expect(await screen.findByText(/lift choices and weight edits were cleared/)).toBeInTheDocument();
+    expect(screen.getByLabelText(`Lift for ${UNKNOWN}`)).toHaveValue('Incline Bench Press');
+  });
 });

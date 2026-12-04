@@ -270,9 +270,6 @@ function filterDeltas(deltas: ImportDelta[], filter: ReviewFilter): ImportDelta[
   return deltas;
 }
 
-/** The kinds whose names the app doesn't know Review maps once per spelling (#1575). */
-const LIFT_NAME_KINDS: ReadonlySet<ImportKind> = new Set<ImportKind>(['program-spec', 'complexes', 'strength-goals']);
-
 /**
  * The box that maps a name a file uses to a lift (#1512, #1575): a "Suggested" note when it holds
  * the catalog suggestion, the Remember toggle, and a hint while it needs fixing, both of which
@@ -837,7 +834,7 @@ export function ImportWizard({
   const pendingUnknownLifts = useMemo(
     () =>
       (previewBody?.unknownLifts ?? []).filter(
-        ({ keys }) => keys.length === 0 || keys.some((key) => !excludedKeys.has(key)),
+        ({ keys }) => keys.some((key) => !excludedKeys.has(key)),
       ),
     [previewBody, excludedKeys],
   );
@@ -856,13 +853,9 @@ export function ImportWizard({
   // rows map to different lifts is left out, since it can't mean both.
   // The checkbox sits on a spelling's first lift-record row only, as one choice per spelling.
   const { rememberableLifts, rememberRowKeys } = useMemo(() => {
-    const mapped = new Map<string, string>(
-      destination === 'training-maxes'
-        ? mappedMaxLifts
-        : destination !== null && LIFT_NAME_KINDS.has(destination)
-          ? mappedUnknownLifts
-          : [],
-    );
+    // Only a program-spec, complexes or goal preview lists unknown names, so for any other kind
+    // `mappedUnknownLifts` is empty.
+    const mapped = new Map<string, string>(destination === 'training-maxes' ? mappedMaxLifts : mappedUnknownLifts);
     const firstRows = new Map<string, string>();
     if (destination === 'lift-records') {
       const split = new Set<string>();
@@ -1127,7 +1120,12 @@ export function ImportWizard({
         setPreview((prev) => prev && { ...res, classification: prev.classification, columnMappings: prev.columnMappings });
         // A new preview means new rows, so Review's edits can't carry over. Say so:
         // an exclusion that silently vanished would write a row the user removed.
-        editsDiscarded = excludedKeys.size > 0 || liftOverrides.size > 0 || reviewMaxes !== null;
+        editsDiscarded =
+          excludedKeys.size > 0 ||
+          liftOverrides.size > 0 ||
+          reviewMaxes !== null ||
+          unknownLiftText.size > 0 ||
+          forgottenLifts.size > 0;
         clearPreviewRowState();
         previewedColumnOverrides.current = overridesKey;
         rows = res.preview;

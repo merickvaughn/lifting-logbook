@@ -190,6 +190,23 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
       expect(await storedSpecLifts()).toEqual(['Squat', UNKNOWN]);
     });
 
+    // The spec stores `Squat`, whose catalog name is Back Squat. Storing the mapped or aliased row as
+    // Back Squat would add a second squat to the slot rather than update the stored row.
+    it('stores a row mapped or aliased onto a lift the spec plans as the spec spells it', async () => {
+      expect((await commit(specCsv('Squat'), 'program-spec')).statusCode).toBe(200);
+
+      const mapped = await commit(specCsv(UNKNOWN), 'program-spec', { liftNames: JSON.stringify({ [UNKNOWN]: 'Back Squat' }) });
+      expect(mapped.statusCode).toBe(200);
+      expect(mapped.json()).toMatchObject({ created: 0 });
+      expect(await storedSpecLifts()).toEqual(['Squat']);
+
+      await (await repos()).liftAlias.save([{ name: 'Sqt', liftId: 'back-squat' }]);
+      const aliased = await commit(specCsv('Sqt'), 'program-spec');
+      expect(aliased.statusCode).toBe(200);
+      expect(aliased.json()).toMatchObject({ created: 0 });
+      expect(await storedSpecLifts()).toEqual(['Squat']);
+    });
+
     it('refuses a Review choice that names no lift, such as a custom lift deleted since Preview', async () => {
       for (const lift of ['Gone Custom Lift', 'complex:Bogus']) {
         const res = await commit(specCsv('Squat', UNKNOWN), 'program-spec', { liftNames: JSON.stringify({ [UNKNOWN]: lift }) });
@@ -310,6 +327,21 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
       expect((await preview(goalsCsv(UNKNOWN), 'strength-goals')).preview?.unknownLifts).toBeUndefined();
       expect((await commit(goalsCsv(UNKNOWN), 'strength-goals')).statusCode).toBe(200);
       expect((await (await repos()).strengthGoal.getGoals(PROGRAM)).map((g) => g.lift)).toEqual(['Incline Bench Press']);
+    });
+
+    // Before #1575 a goal stored a name no lift has as written, so an exported goals file can hold
+    // one. Its re-import updates that goal rather than asking for a lift and adding a second goal.
+    it('keeps a lift the program already has a goal for as written, so a re-import updates it', async () => {
+      expect((await commit(goalsCsv('Squat'), 'strength-goals')).statusCode).toBe(200);
+      const [goal] = await (await repos()).strengthGoal.getGoals(PROGRAM);
+      await (await repos()).strengthGoal.deleteGoal(PROGRAM, goal!.lift);
+      await (await repos()).strengthGoal.upsertGoal(PROGRAM, { ...goal!, lift: UNKNOWN });
+
+      expect((await preview(goalsCsv(UNKNOWN), 'strength-goals')).preview?.unknownLifts).toBeUndefined();
+      const res = await commit(goalsCsv(UNKNOWN), 'strength-goals');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 0 });
+      expect((await (await repos()).strengthGoal.getGoals(PROGRAM)).map((g) => g.lift)).toEqual([UNKNOWN]);
     });
 
     // Goals keep one per lift, so the commit would drop one goal, or store two under two spellings.

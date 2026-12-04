@@ -361,9 +361,10 @@ program spec, strength goals or complexes, the preview lists each name the accou
 and Review maps each spelling to a lift once (the `liftNames` form field). A program row or complex
 component named by an alias or mapped at Review stores a catalog lift under its display name, the
 form a plan and the complexes editor use, so a later import of a remembered spelling stores the
-same string. A program row naming a lift its program's spec already stores is kept as written, so a
-re-import updates that row. A program row or goal naming no lift fails the commit rather than being
-stored as written (ADR-049 Amendment 1).
+same string. A program row naming a lift its program's spec already stores, or a goal naming a lift
+its program already has a goal for, is kept as written, so a re-import updates that row; a row
+mapped or aliased onto a lift the spec already plans takes the spec's spelling of it. A program row
+or goal naming no lift fails the commit rather than being stored as written (ADR-049 Amendment 1).
 
 Import accepts the per-entry aliases too, stored **as written**, because a preset's plan and training
 maxes match on that string and Download My Data has to bring those rows back

@@ -1065,7 +1065,10 @@ export interface ImportPreview {
 export interface ImportUnknownLift {
   /** The name as the file writes it. */
   spelling: string;
-  /** The preview deltas whose rows use it. Once all of them are excluded, it needs no lift. */
+  /**
+   * The preview deltas whose rows use it, never empty. Once all of them are excluded, it needs no
+   * lift.
+   */
   keys: string[];
 }
 

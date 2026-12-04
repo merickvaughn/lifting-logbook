@@ -9,48 +9,64 @@ import { MAX_IMPORT_ROWS, parseStringRecordField } from './import-file.util';
  * records and training maxes map theirs row by row (`liftOverrides`) and in the max list.
  */
 export type LiftNameKind = Extract<ImportKind, 'program-spec' | 'complexes' | 'strength-goals'>;
-export const LIFT_NAME_KINDS: ReadonlySet<ImportKind> = new Set<LiftNameKind>(['program-spec', 'complexes', 'strength-goals']);
+const LIFT_NAME_KINDS: ReadonlySet<ImportKind> = new Set<LiftNameKind>(['program-spec', 'complexes', 'strength-goals']);
 export const isLiftNameKind = (kind: ImportKind): kind is LiftNameKind => LIFT_NAME_KINDS.has(kind);
 
 const has = (map: Readonly<Record<string, string>>, name: string): boolean =>
   Object.prototype.hasOwnProperty.call(map, name);
 
 /** A row's lift as the file writes it. A file with no `Lift` column parses it as `undefined`. */
-const liftOf = (row: { lift?: unknown }): string => String(row.lift ?? '').trim();
+export const liftOf = (row: { lift?: unknown }): string => String(row.lift ?? '').trim();
 
 const CATALOG_NAMES: ReadonlyMap<string, string> = new Map(LIFT_CATALOG.map((lift) => [lift.id, lift.name]));
 
+/** A program-spec row's slot: its natural key without the lift. */
+interface SpecSlot {
+  week: number;
+  offset: number;
+  order: number;
+}
+
 /**
  * What a lift name resolves against (#1575): the import slot map, which includes the lifter's custom
- * lifts and aliases, the custom lifts, and for a program spec the lifts its spec already stores.
+ * lifts and aliases, the custom lifts, and what the destination already stores.
  */
 export interface LiftNameContext {
   slotMap: Readonly<Record<string, string>>;
+  /** The slot map without the lifter's aliases: the names a file's row can use as written. */
+  written: Readonly<Record<string, string>>;
   customLifts: readonly NamedLift[];
   /**
-   * Program spec only: the lifts the program's spec stores. A row naming one is kept as written,
-   * since the spec's natural key includes the lift: resolving a spelling stored before #1575 would
-   * add a second row beside it rather than update it.
+   * The lifts the program's spec or goals store. A row naming one is kept as written: the spec's
+   * natural key includes the lift and goals are kept one per lift, so resolving a spelling stored
+   * before #1575 would add a second row beside it rather than update it. Empty for complexes.
    */
-  stored?: ReadonlySet<string>;
+  stored: ReadonlySet<string>;
+  /** Program spec only: its stored rows by lift (`liftIdFor`), for `programRowLift`. */
+  storedSlots?: ReadonlyMap<string, readonly (SpecSlot & { lift: string })[]>;
 }
 
-/** Reads what a `kind` file's lift names resolve against; `program` is read for a program spec. */
+/** Reads what a `kind` file's lift names resolve against, for the program `program`. */
 export async function liftNameContext(kind: LiftNameKind, repos: RepositoryBundle, program: string): Promise<LiftNameContext> {
-  const [customLifts, aliases, spec] = await Promise.all([
+  const [customLifts, aliases, spec, goals] = await Promise.all([
     repos.customLift.list(),
     repos.liftAlias.list(),
     kind === 'program-spec' ? repos.liftingProgramSpec.getProgramSpec(program) : Promise.resolve([]),
+    kind === 'strength-goals' ? repos.strengthGoal.getGoals(program) : Promise.resolve([]),
   ]);
+  const storedSlots = new Map<string, (SpecSlot & { lift: string })[]>();
+  for (const row of spec) {
+    const id = liftIdFor(row.lift);
+    storedSlots.set(id, [...(storedSlots.get(id) ?? []), row]);
+  }
   return {
     slotMap: buildImportSlotMap(customLifts, aliases),
+    written: buildImportSlotMap(customLifts),
     customLifts,
-    ...(kind === 'program-spec' ? { stored: storedLifts(spec) } : {}),
+    stored: new Set([...spec, ...goals].map(liftOf)),
+    ...(kind === 'program-spec' ? { storedSlots } : {}),
   };
 }
-
-/** The lifts a program's spec stores, as `LiftNameContext.stored` takes them. */
-export const storedLifts = (spec: readonly { lift: string }[]): ReadonlySet<string> => new Set(spec.map(liftOf));
 
 /**
  * How a program row or complex component stores a lift that its file named by an alias, or that
@@ -60,8 +76,20 @@ export const storedLifts = (spec: readonly { lift: string }[]): ReadonlySet<stri
  * or a preset's per-entry alias. Both routes go through this, so a second import of a file whose
  * spelling was remembered stores the same lift.
  */
-export function programSpecLift(resolved: string): string {
+function programSpecLift(resolved: string): string {
   return CATALOG_NAMES.get(resolved) ?? resolved;
+}
+
+/**
+ * How a program row stores a lift that its file named by an alias, or that Review mapped: as the
+ * spec already spells that lift, preferring the row in the same slot, so a re-import updates the
+ * stored row rather than adding one beside it, and otherwise through `programSpecLift`.
+ */
+function programRowLift(row: Partial<SpecSlot>, resolved: string, context: LiftNameContext): string {
+  const lift = programSpecLift(resolved);
+  const slots = context.storedSlots?.get(liftIdFor(lift)) ?? [];
+  const same = slots.find((s) => s.week === row.week && s.offset === row.offset && s.order === row.order);
+  return (same ?? slots[0])?.lift ?? lift;
 }
 
 /**
@@ -83,39 +111,41 @@ export function complexComponentLiftFor(
 /**
  * Whether a lift name, as a `kind` file writes it, names a lift on the account. A program row naming
  * a complex counts, since whether the account has it is the complex rows' own check (#1514), and so
- * does a lift the program's spec already stores.
+ * does a lift the program's spec or goals already store.
  */
-export function knowsLift(kind: LiftNameKind, lift: string, context: LiftNameContext): boolean {
+function knowsLift(kind: LiftNameKind, lift: string, context: LiftNameContext): boolean {
   const name = lift.trim();
   switch (kind) {
     case 'complexes':
       return complexComponentLiftFor(name, context.customLifts, context.slotMap) !== undefined;
     case 'program-spec':
-      return complexIdOf(name) !== undefined || has(context.slotMap, name) || (context.stored?.has(name) ?? false);
+      return complexIdOf(name) !== undefined || has(context.slotMap, name) || context.stored.has(name);
     case 'strength-goals':
-      return has(context.slotMap, name);
+      return has(context.slotMap, name) || context.stored.has(name);
   }
 }
 
 /**
  * The program-spec rows with a lift named by one of the lifter's aliases stored as that lift
- * (`programSpecLift`). `written` is the context without aliases: a row naming a lift as written, a
- * complex, or a lift the spec stores is kept as it is, as before #1575, and so is a name nothing
- * knows.
+ * (`programRowLift`). A row naming a lift as written, a complex, or a lift the spec stores is kept
+ * as it is, as before #1575, and so is a name nothing knows.
  */
-export function withAliasedProgramLifts<R extends { lift: string }>(rows: R[], written: LiftNameContext, context: LiftNameContext): R[] {
+export function withAliasedProgramLifts<R extends { lift: string } & SpecSlot>(rows: R[], context: LiftNameContext): R[] {
   return rows.map((r) => {
     const lift = liftOf(r);
-    if (knowsLift('program-spec', lift, written) || !has(context.slotMap, lift)) return r;
-    return { ...r, lift: programSpecLift(context.slotMap[lift] as string) };
+    if (complexIdOf(lift) !== undefined || has(context.written, lift) || context.stored.has(lift) || !has(context.slotMap, lift)) {
+      return r;
+    }
+    return { ...r, lift: programRowLift(r, context.slotMap[lift] as string, context) };
   });
 }
 
 /**
  * Each row whose lift the account doesn't know and `liftNames` maps, as Review's choice for that
- * spelling (#1575): what the import slot map resolves the chosen lift to, stored as a goal stores it
- * or, for a program row or complex component, through `programSpecLift`. A row naming a lift the
- * account knows is left as it is. `mapped` holds the 1-based positions of the rows it changed.
+ * spelling (#1575): what the import slot map resolves the chosen lift to, stored as a goal stores it,
+ * as a program row stores it (`programRowLift`), or for a complex component through
+ * `programSpecLift`. A row naming a lift the account knows is left as it is. `mapped[i]` says whether
+ * it changed `rows[i]`.
  *
  * A choice that names no lift, such as a custom lift deleted since Preview, is an error on each row
  * that uses its spelling, so the wizard refreshes its custom lifts and Review asks again.
@@ -125,11 +155,15 @@ export function withLiftNames<R extends { lift: unknown }>(
   liftNames: Readonly<Record<string, string>>,
   kind: LiftNameKind,
   context: LiftNameContext,
-): { rows: R[]; mapped: ReadonlySet<number>; errors: ImportError[] } {
-  const mapped = new Set<number>();
+): { rows: R[]; mapped: boolean[]; errors: ImportError[] } {
   const errors: ImportError[] = [];
-  if (Object.keys(liftNames).length === 0) return { rows, mapped, errors };
-  const store = kind === 'strength-goals' ? (resolved: string) => resolved : programSpecLift;
+  const mapped = rows.map(() => false);
+  const store = (r: R, resolved: string): string =>
+    kind === 'strength-goals'
+      ? resolved
+      : kind === 'program-spec'
+        ? programRowLift(r as Partial<SpecSlot>, resolved, context)
+        : programSpecLift(resolved);
   const mappedRows = rows.map((r, i) => {
     const spelling = liftOf(r);
     if (spelling === '' || !has(liftNames, spelling) || knowsLift(kind, spelling, context)) return r;
@@ -143,8 +177,8 @@ export function withLiftNames<R extends { lift: unknown }>(
       });
       return r;
     }
-    mapped.add(i + 1);
-    return { ...r, lift: store(context.slotMap[lift] as string) };
+    mapped[i] = true;
+    return { ...r, lift: store(r, context.slotMap[lift] as string) };
   });
   return { rows: mappedRows, mapped, errors };
 }
@@ -165,8 +199,9 @@ export function unknownLiftsOf(
   rows.forEach((r, i) => {
     const spelling = liftOf(r);
     if (spelling === '' || knowsLift(kind, spelling, context)) return;
-    const key = keyAt.get(i + 1);
     const spelled = keys.get(spelling) ?? new Set<string>();
+    // Both previews give every row a delta at its position, so `key` is only undefined to the type.
+    const key = keyAt.get(i + 1);
     if (key !== undefined) spelled.add(key);
     keys.set(spelling, spelled);
   });
@@ -204,15 +239,16 @@ export function unknownLiftErrors(
  * one per lift, first row first, so one of them would be dropped, or two stored under two spellings
  * of one lift. The preview reports a file's own spellings of one lift (#1169), but a mapped row's
  * lift is only known at the commit. Rows written the same way aren't a clash, as #1169 has it.
- * `spellings[i]` is how the file wrote `goals[i]`'s lift; `row` is the position in `goals`.
+ * `spellings[i]` is how the file wrote `goals[i]`'s lift and `mapped[i]` whether Review mapped it;
+ * `row` is the position in `goals`.
  */
 export function mappedGoalClashes(
   goals: readonly { lift: string }[],
   spellings: readonly string[],
-  isMapped: (index: number) => boolean,
+  mapped: readonly boolean[],
 ): ImportError[] {
   return goals.flatMap((goal, i): ImportError[] => {
-    if (!isMapped(i)) return [];
+    if (!mapped[i]) return [];
     const id = liftIdFor(goal.lift);
     const other = goals.findIndex((g, j) => j !== i && spellings[j] !== spellings[i] && liftIdFor(g.lift) === id);
     if (other < 0) return [];
