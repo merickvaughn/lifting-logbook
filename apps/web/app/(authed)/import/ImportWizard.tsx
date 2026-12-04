@@ -225,6 +225,10 @@ const KIND_FIELDS: Record<ImportKind, FieldOption[]> = {
     { key: 'component', label: 'Component' },
     { key: 'lift', label: 'Lift' },
     { key: 'reps', label: 'Reps' },
+    { key: 'workSeconds', label: 'Work Seconds' },
+    { key: 'restSeconds', label: 'Rest Seconds' },
+    { key: 'rounds', label: 'Rounds' },
+    { key: 'trainingMax', label: 'Training Max' },
   ],
   'custom-lifts': [
     { key: 'name', label: 'Custom Lift' },

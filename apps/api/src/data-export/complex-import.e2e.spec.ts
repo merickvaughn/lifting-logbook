@@ -143,6 +143,68 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect((await complexes()).map((c) => c.name).sort()).toEqual(['Bear', 'Pull flow']);
   });
 
+  // A file from before the timing and max columns (#1558): FILE has neither.
+  it('imports a file without the timing and max columns as complexes without them', async () => {
+    const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
+
+    const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
+    expect(zercher).toMatchObject({ interval: null, trainingMax: null });
+    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
+    expect(undo.json<ImportUndoResponse>()).toMatchObject({ restored: 1, skipped: 0 });
+  });
+
+  it("imports a complex's interval timing and own training max, and undo removes it (#1558)", async () => {
+    const timed = (rounds: number) =>
+      [
+        'Complex,Component,Lift,Reps,Work Seconds,Rest Seconds,Rounds,Training Max',
+        `Timed Pair,1,Deadlift,1,60,30,${rounds},95.5`,
+        `Timed Pair,2,Front Squat,1,60,30,${rounds},95.5`,
+        '',
+      ].join('\n');
+    const preview = (await upload('preview', timed(10), 'complexes')).json<ImportPreviewResponse>();
+    expect(preview.errors).toEqual([]);
+    expect(preview.preview?.deltas).toEqual([
+      expect.objectContaining({
+        kind: 'create',
+        after: 'Deadlift × 1, Front Squat × 1; 60 s work, 30 s rest, 10 rounds; training max 95.5 lbs',
+      }),
+    ]);
+
+    const commit = (await upload('commit', timed(10), 'complexes')).json<ImportCommitResponse>();
+    expect(commit).toMatchObject({ created: 1 });
+    expect((await complexes()).find((c) => c.name === 'Timed Pair')).toMatchObject({
+      interval: { workSeconds: 60, restSeconds: 30, rounds: 10 },
+      trainingMax: 95.5,
+    });
+
+    // The same file again is already imported; other timing under the name is the account's to keep.
+    const again = (await upload('preview', timed(10), 'complexes')).json<ImportPreviewResponse>().preview?.deltas;
+    expect(again).toEqual([expect.objectContaining({ kind: 'skip' })]);
+    expect(again?.[0]?.message).toBeUndefined();
+    const other = (await upload('preview', timed(12), 'complexes')).json<ImportPreviewResponse>().preview?.deltas;
+    expect(other).toEqual([
+      expect.objectContaining({ kind: 'skip', message: expect.stringContaining('already have a complex named "Timed Pair"') }),
+    ]);
+
+    // Undo compares the complex with the timing and max the import wrote, so it is unchanged.
+    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
+    expect(undo.json<ImportUndoResponse>()).toMatchObject({ restored: 1, skipped: 0 });
+    expect((await complexes()).map((c) => c.name)).not.toContain('Timed Pair');
+  });
+
+  it('fails a complex whose rows give it half its timing as a row error (#1558)', async () => {
+    const res = await upload(
+      'preview',
+      'Complex,Component,Lift,Reps,Work Seconds,Rest Seconds,Rounds\nHalf,1,Deadlift,1,60,,10\nHalf,2,Squat,1,60,,10\n',
+      'complexes',
+    );
+
+    expect(res.json<ImportPreviewResponse>().errors).toEqual([
+      expect.objectContaining({ row: 1, code: 'COMPLEX_INTERVAL_INVALID' }),
+      expect.objectContaining({ row: 2, code: 'COMPLEX_INTERVAL_INVALID' }),
+    ]);
+  });
+
   it('keeps a complex the lifter changed after the import when the import is undone', async () => {
     const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
     const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');

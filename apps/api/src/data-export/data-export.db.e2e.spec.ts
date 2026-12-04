@@ -207,6 +207,11 @@ async function seedUser(
         { lift: 'Romanian Deadlift', reps: 6 },
         { lift: customLift.id, reps: 3 },
       ],
+      // Interval timing and an own max, which complexes.csv carries to the importing account (#1558).
+      workSeconds: 45,
+      restSeconds: 15,
+      rounds: 8,
+      trainingMax: 152.5,
     },
   });
   await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
@@ -472,9 +477,9 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
 
   it('writes complexes.csv and the row planning a complex by name, not id (#1514)', () => {
     expect(parseCsvText(files['complexes.csv']!)).toEqual([
-      ['Complex', 'Component', 'Lift', 'Reps'],
-      ['owner-marker complex', '1', 'Romanian Deadlift', '6'],
-      ['owner-marker complex', '2', 'owner-marker press', '3'],
+      ['Complex', 'Component', 'Lift', 'Reps', 'Work Seconds', 'Rest Seconds', 'Rounds', 'Training Max'],
+      ['owner-marker complex', '1', 'Romanian Deadlift', '6', '45', '15', '8', '152.5'],
+      ['owner-marker complex', '2', 'owner-marker press', '3', '45', '15', '8', '152.5'],
     ]);
     expect(files[`other-programs/owner-marker-plan-${OWNER_PROGRAM_ID.slice(0, 8)}/program-spec.csv`]).toContain(
       'complex:owner-marker complex',
@@ -630,6 +635,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       { lift: 'Romanian Deadlift', reps: 6 },
       { lift: press.id, reps: 3 },
     ]);
+    expect(restored).toMatchObject({ workSeconds: 45, restSeconds: 15, rounds: 8, trainingMax: 152.5 });
     const row = await prisma.customProgramSpec.findFirstOrThrow({ where: { programId: IMPORT_PROGRAM_ID, order: 2 } });
     expect(row.lift).toBe(`complex:${restored.id}`);
   });

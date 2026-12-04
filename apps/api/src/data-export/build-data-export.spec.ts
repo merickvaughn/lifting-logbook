@@ -107,7 +107,25 @@ describe('buildExportFiles', () => {
     rows.userSettings = { activeProgram: customId };
     rows.customLifts = [customLift('lift-uuid', 'Zercher Hold')];
     rows.barbellComplexes = [
-      { id: 'complex-uuid', name: 'Bear', components: [{ lift: 'Squat', reps: 2 }, { lift: 'lift-uuid', reps: 3 }] },
+      {
+        id: 'complex-uuid',
+        name: 'Bear',
+        components: [{ lift: 'Squat', reps: 2 }, { lift: 'lift-uuid', reps: 3 }],
+        workSeconds: null,
+        restSeconds: null,
+        rounds: null,
+        trainingMax: null,
+      },
+      // Its timing and own max (#1558), stored in their columns as the table holds them.
+      {
+        id: 'timed-uuid',
+        name: 'Timed',
+        components: [{ lift: 'Deadlift', reps: 1 }, { lift: 'Squat', reps: 1 }],
+        workSeconds: 60,
+        restSeconds: 30,
+        rounds: 10,
+        trainingMax: 137.5,
+      },
     ];
     rows.customPrograms = [
       { id: customId, name: 'Plan', specs: [{ ...spec, lift: 'complex:complex-uuid' }, { ...spec, lift: 'complex:gone', order: 2 }] },
@@ -116,9 +134,11 @@ describe('buildExportFiles', () => {
     const files = buildExportFiles(rows, NOW);
 
     expect(parseCsvText(files['complexes.csv']!)).toEqual([
-      ['Complex', 'Component', 'Lift', 'Reps'],
-      ['Bear', '1', 'Squat', '2'],
-      ['Bear', '2', 'Zercher Hold', '3'],
+      ['Complex', 'Component', 'Lift', 'Reps', 'Work Seconds', 'Rest Seconds', 'Rounds', 'Training Max'],
+      ['Bear', '1', 'Squat', '2', '', '', '', ''],
+      ['Bear', '2', 'Zercher Hold', '3', '', '', '', ''],
+      ['Timed', '1', 'Deadlift', '1', '60', '30', '10', '137.5'],
+      ['Timed', '2', 'Squat', '1', '60', '30', '10', '137.5'],
     ]);
     // A deleted complex's row keeps its id: no name is left to write.
     expect(parseCsvText(files['program-spec.csv']!).slice(1).map((row) => row[2])).toEqual([
