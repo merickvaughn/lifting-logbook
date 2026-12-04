@@ -25,6 +25,8 @@ import {
   ImportAssignResponse,
   ImportClassification,
   ImportCommitResponse,
+  ImportDelta,
+  ImportUnknownLift,
   ImportDryRunResponse,
   ImportBatchSummary,
   ImportBreakdown,
@@ -76,6 +78,7 @@ import {
   fileMacrocycleKeys,
   toLiftHistoryRecord,
   isLiftRecordExport,
+  buildImportSlotMap,
 } from '@lifting-logbook/core';
 import type { LiftImportOptions, SpreadsheetCell } from '@lifting-logbook/core';
 import { FastifyRequest } from 'fastify';
@@ -153,6 +156,16 @@ import {
 import { describeFailure } from '../observability/describe-failure';
 import { liftNamesFor, liftNamesOf, effectiveSlotMapFor, progressionSettingsFor } from './effective-slot-map.util';
 import { liftAliasesToSave, parseRememberLifts } from '../lifts/lift-alias.util';
+import {
+  LIFT_NAME_KINDS,
+  complexComponentLiftFor,
+  knowsLift,
+  parseLiftNames,
+  programSpecLift,
+  unknownLiftErrors,
+  unknownLiftsOf,
+  withLiftNames,
+} from './unknown-lifts';
 import { GoogleSheetImportDto } from './google-sheet-import.dto';
 import {
   GoogleSheetFetchError,
@@ -276,6 +289,7 @@ export class ImportController {
       // rejects them rather than storing `Number('')`'s 0 that Review never showed (#1253).
       const rows = await this.resolveCommitRows(override, table, repos, excludeKeys, liftOverrides, splitDest, {
         readBlanks: assignEnabled,
+        liftNames: parseLiftNames(fields.get('liftNames')),
         // The lifter's day bounds a lift record's date, not the server's (#1427).
         ...(override === 'lift-records' ? { importDate: assignImportDate(fields.get('today')) } : {}),
       });
@@ -941,8 +955,14 @@ export class ImportController {
     const handler = IMPORT_HANDLERS[destination]!;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Handler signatures are generic across four types; type narrowing from destination covers safety
     const previewResult = await handler.preview(valid as any, program, repos);
+    // Names Review maps to a lift, by spelling (#1575). `valid` is every parsed row here, since a
+    // preview with errors is null, so a row's position is its delta's `rowIndex`.
+    const unknownLifts = LIFT_NAME_KINDS.has(destination)
+      ? await this.unknownLifts(destination, valid as { lift: string }[], previewResult.deltas, repos)
+      : [];
+    const withUnknown = unknownLifts.length > 0 ? { ...previewResult, unknownLifts } : previewResult;
     if (spellingCollisions.length === 0 && goalSpellingCollisions.length === 0) {
-      return { errors, preview: previewResult };
+      return { errors, preview: withUnknown };
     }
 
     const liftNames = await liftNamesFor(repos);
@@ -951,11 +971,30 @@ export class ImportController {
     return {
       errors,
       preview: {
-        ...previewResult,
+        ...withUnknown,
         ...(spellingCollisions.length > 0 ? { spellingCollisions: labelled(spellingCollisions) } : {}),
         ...(goalSpellingCollisions.length > 0 ? { goalSpellingCollisions: labelled(goalSpellingCollisions) } : {}),
       },
     };
+  }
+
+  /**
+   * The lift names a program-spec, complexes or strength-goal preview's rows use that the account
+   * doesn't know, through its custom lifts and aliases as the commit resolves them (#1575).
+   */
+  private async unknownLifts(
+    destination: ImportKind,
+    rows: { lift: string }[],
+    deltas: ImportDelta[],
+    repos: RepositoryBundle,
+  ): Promise<ImportUnknownLift[]> {
+    const [customLifts, aliases] = await Promise.all([repos.customLift.list(), repos.liftAlias.list()]);
+    const slotMap = buildImportSlotMap(customLifts, aliases);
+    const known =
+      destination === 'complexes'
+        ? (lift: string) => complexComponentLiftFor(lift, customLifts, slotMap) !== undefined
+        : (lift: string) => knowsLift(lift, slotMap);
+    return unknownLiftsOf(rows, deltas, known);
   }
 
   /**
@@ -973,7 +1012,7 @@ export class ImportController {
     excludeKeys: Set<string>,
     liftOverrides: Record<string, string>,
     splitDest: boolean,
-    options: LiftImportOptions & { readBlanks?: boolean } = {},
+    options: LiftImportOptions & { readBlanks?: boolean; liftNames?: Record<string, string> } = {},
   ): Promise<CommitRows> {
     // Parse before any transforms: liftOverrides must remap before strict validation
     // because the strict validator rejects unknown-lift rows outright.
@@ -1006,6 +1045,17 @@ export class ImportController {
       if (overrideErrors.length > 0) {
         throw new BadRequestException({ message: 'Validation failed', errors: overrideErrors });
       }
+    }
+    // Review's lift for each name the account doesn't know, by spelling (#1575). Positional like
+    // the overrides above, so it too runs before exclusions.
+    const liftNames = options.liftNames ?? {};
+    if (LIFT_NAME_KINDS.has(destination) && Object.keys(liftNames).length > 0) {
+      parsed = withLiftNames(
+        parsed as { lift: string }[],
+        liftNames,
+        await effectiveSlotMapFor(repos),
+        destination === 'program-spec' ? programSpecLift : undefined,
+      );
     }
 
     // A tab opened before #1123 sends an ambiguous OR incomplete lift-records
@@ -1074,6 +1124,12 @@ export class ImportController {
     } else {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Handler signatures are generic across four types; type narrowing from destination covers safety
       ({ valid: rawValid, errors } = handler.validate(parsed as any));
+    }
+    // A program row or goal naming no lift isn't stored as written (#1575): Review maps or excludes
+    // it. A complex naming one is skipped with its reason instead, as before (#1514).
+    if (destination === 'program-spec' || destination === 'strength-goals') {
+      const unknown = unknownLiftErrors(parsed as { lift: string }[], await effectiveSlotMapFor(repos));
+      if (unknown.length > 0) errors = [...errors, ...unknown].sort((a, b) => a.row - b.row);
     }
     if (errors.length > 0) {
       const originalIndexes = survivingRowOriginalIndexes;

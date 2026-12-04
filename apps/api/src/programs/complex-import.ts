@@ -1,6 +1,7 @@
 import {
   ComplexImportRow,
   NamedLift,
+  buildImportSlotMap,
   complexImportKey,
   complexLift,
   groupComplexImportRows,
@@ -9,11 +10,12 @@ import {
   validateComplexImport,
 } from '@lifting-logbook/core';
 import { BarbellComplex, ComplexComponent } from '@lifting-logbook/types';
-import { complexComponentLift, isLiftName } from '../lifts/barbell-complex.util';
+import { isLiftName } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import { createOnlyHandler, createdRecordUndoBlocker, idsInUse, PlannedCreate } from './create-only-import';
 import type { ImportHandler } from './import-handlers';
+import { complexComponentLiftFor } from './unknown-lifts';
 
 /** What the import does with one complex of the file; `create` is its name and components as stored. */
 type PlannedComplex = PlannedCreate<{ name: string; components: ComplexComponent[] }>;
@@ -69,15 +71,19 @@ export function complexUndoBlocker(
   );
 }
 
-/** The components as stored on this account, and the lifts the account doesn't have. */
+/**
+ * The components as stored on this account, and the lifts the account doesn't have. A lift resolves
+ * as the complex editor resolves it, else through the lifter's aliases in `slotMap` (#1575).
+ */
 function resolveComponents(
   components: readonly ComplexComponent[],
   customLifts: readonly NamedLift[],
+  slotMap: Readonly<Record<string, string>>,
 ): { stored: ComplexComponent[]; unknown: string[] } {
   const stored: ComplexComponent[] = [];
   const unknown: string[] = [];
   for (const { lift, reps } of components) {
-    const resolved = complexComponentLift(lift, customLifts);
+    const resolved = complexComponentLiftFor(lift, customLifts, slotMap);
     if (resolved === undefined) unknown.push(lift);
     else stored.push({ lift: resolved, reps });
   }
@@ -86,21 +92,27 @@ function resolveComponents(
 
 /**
  * Each complex of the file against the account (#1514). A component's lift resolves to a catalog
- * lift or one of the account's custom lifts by name, as the complex editor resolves it. A complex
- * is skipped, saying why, when its name is a lift's or one of the account's complexes' (ignoring
- * case, #1506), or the file's own earlier complex's, or when a lift it names isn't on the account,
- * so one complex can't fail the import. The account's complex of the same spelling is matched
- * first, so a re-import of an account holding `Bear` and `bear` finds each. A name taken by an
- * identical complex is skipped silently: that file was imported already.
+ * lift or one of the account's custom lifts by name, as the complex editor resolves it, or through
+ * one of the lifter's aliases (#1575). A complex is skipped, saying why, when its name is a lift's
+ * or one of the account's complexes' (ignoring case, #1506), or the file's own earlier complex's,
+ * or when a lift it names isn't on the account, so one complex can't fail the import. Review maps
+ * such a lift (`liftNames`), which the commit applies before this runs. The account's complex of
+ * the same spelling is matched first, so a re-import of an account holding `Bear` and `bear` finds
+ * each. A name taken by an identical complex is skipped silently: that file was imported already.
  */
 async function planComplexes(rows: readonly ComplexImportRow[], repos: RepositoryBundle): Promise<PlannedComplex[]> {
-  const [customLifts, stored] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
+  const [customLifts, aliases, stored] = await Promise.all([
+    repos.customLift.list(),
+    repos.liftAlias.list(),
+    repos.barbellComplex.list(),
+  ]);
+  const slotMap = buildImportSlotMap(customLifts, aliases);
   const byName = new Map<string, BarbellComplex>(stored.map((c) => [c.name, c]));
   const byLowerName = new Map<string, BarbellComplex>(stored.map((c) => [c.name.toLowerCase(), c]));
   const created = new Map<string, string>();
   return groupComplexImportRows(rows).map(({ name, components }): PlannedComplex => {
     const key = complexImportKey(name);
-    const { stored: resolved, unknown } = resolveComponents(components, customLifts);
+    const { stored: resolved, unknown } = resolveComponents(components, customLifts, slotMap);
     const after = describe(components, customLifts);
     const base = { key, label: name, after };
     const existing = byName.get(name) ?? byLowerName.get(name.toLowerCase());
@@ -125,7 +137,7 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
         delta: {
           ...base,
           kind: 'skip',
-          message: `This account has no lift named ${unknown.map((l) => `"${l}"`).join(', ')}. Import custom-lifts.csv or add it as a custom lift, then import again`,
+          message: `This account has no lift named ${unknown.map((l) => `"${l}"`).join(', ')}. Pick the lift it is above, or exclude this complex`,
         },
       };
     }

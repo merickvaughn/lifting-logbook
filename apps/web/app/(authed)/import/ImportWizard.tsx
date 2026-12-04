@@ -310,7 +310,8 @@ export function ImportWizard({
 
   // Phase 3 state
   const [reviewMaxes, setReviewMaxes] = useState<EditableMax[] | null>(null);
-  // Text typed to map a training max the app doesn't recognise to a lift, by the row's lift (#1512).
+  // Text typed to map a training max the app doesn't recognise to a lift, by the row's lift (#1512),
+  // or a name a program-spec, complexes or goal file uses that the app doesn't know (#1575).
   const [maxLiftText, setMaxLiftText] = useState<ReadonlyMap<string, string>>(new Map());
   // File spellings whose "Remember for future imports" the lifter unticked (#1574). Ticked is the
   // default, so this holds the exceptions.
@@ -627,7 +628,7 @@ export function ImportWizard({
 
   // The lift Review pre-filled for each unknown name, so a box still holding it says so (#1573).
   const suggestedNames = useMemo(
-    () => suggestedLiftNames(previewBody?.deltas ?? [], destination, exactKnownLiftKeys),
+    () => suggestedLiftNames(previewBody?.deltas ?? [], destination, exactKnownLiftKeys, previewBody?.unknownLifts),
     [previewBody, destination, exactKnownLiftKeys],
   );
 
@@ -771,12 +772,33 @@ export function ImportWizard({
     return { mappedMaxLifts: mapped, unmatchedMaxCount: unmatched, maxLiftClashes: clashes };
   }, [reviewMaxes, maxLiftText, excludedKeys, resolveLiftValue, previewBody]);
 
+  // The lift each name a program-spec, complexes or goal file uses that the app doesn't know maps
+  // to, which the commit sends as `liftNames`, and how many such names are still unmapped, which
+  // holds Next: the commit refuses a program or goal row naming no lift, and skips a complex (#1575).
+  // A name whose rows are all excluded needs nothing.
+  const pendingUnknownLifts = useMemo(
+    () =>
+      (previewBody?.unknownLifts ?? []).filter(
+        ({ keys }) => keys.length === 0 || keys.some((key) => !excludedKeys.has(key)),
+      ),
+    [previewBody, excludedKeys],
+  );
+  const { mappedUnknownLifts, unmappedUnknownCount } = useMemo(() => {
+    const mapped = new Map<string, string>();
+    for (const { spelling } of pendingUnknownLifts) {
+      const resolved = resolveLiftValue(maxLiftText.get(spelling) ?? '');
+      if (resolved) mapped.set(spelling, resolved);
+    }
+    return { mappedUnknownLifts: mapped, unmappedUnknownCount: pendingUnknownLifts.length - mapped.size };
+  }, [pendingUnknownLifts, maxLiftText, resolveLiftValue]);
+
   // Each file spelling Review mapped to a lift, which the commit can save as an alias so the next
-  // import resolves it by itself (#1574): an ambiguous lift record's, or an unrecognised training
-  // max's. A spelling whose rows map to different lifts is left out, since it can't mean both.
+  // import resolves it by itself (#1574): an ambiguous lift record's, an unrecognised training
+  // max's, or an unknown name of a program-spec, complexes or goal file (#1575). A spelling whose
+  // rows map to different lifts is left out, since it can't mean both.
   // The checkbox sits on a spelling's first lift-record row only, as one choice per spelling.
   const { rememberableLifts, rememberRowKeys } = useMemo(() => {
-    const mapped = new Map<string, string>(destination === 'training-maxes' ? mappedMaxLifts : []);
+    const mapped = new Map<string, string>(destination === 'training-maxes' ? mappedMaxLifts : mappedUnknownLifts);
     const firstRows = new Map<string, string>();
     if (destination === 'lift-records') {
       const split = new Set<string>();
@@ -792,7 +814,16 @@ export function ImportWizard({
       for (const spelling of split) mapped.delete(spelling);
     }
     return { rememberableLifts: mapped, rememberRowKeys: new Set(firstRows.values()) };
-  }, [destination, mappedMaxLifts, previewBody, excludedKeys, exactKnownLiftKeys, resolveLiftValue, rowLiftText]);
+  }, [
+    destination,
+    mappedMaxLifts,
+    mappedUnknownLifts,
+    previewBody,
+    excludedKeys,
+    exactKnownLiftKeys,
+    resolveLiftValue,
+    rowLiftText,
+  ]);
 
   // The create-in-flight guard must be keyed by the NAME actually being
   // submitted to POST /lifts/custom, not by the row's original CSV text: N
@@ -1067,8 +1098,20 @@ export function ImportWizard({
     // the commit, and only a row with no text of its own is filled, so returning to Review keeps
     // what the lifter typed or cleared. A replaced preview has already cleared both maps.
     if (rows) {
-      const suggested = suggestedLiftNames(rows.deltas, destination, exactKnownLiftKeys);
-      if (destination === 'training-maxes') {
+      const suggested = suggestedLiftNames(rows.deltas, destination, exactKnownLiftKeys, rows.unknownLifts);
+      if (rows.unknownLifts) {
+        // A name differing from a known lift only by case gets that lift, as a lift record's row
+        // does at commit; the server's lookup is exact-case (#1575).
+        const unknown = rows.unknownLifts;
+        setMaxLiftText((prev) => {
+          const next = new Map(prev);
+          for (const { spelling } of unknown) {
+            const lift = suggested.get(spelling) ?? resolveLiftValue(spelling);
+            if (lift && !next.has(spelling)) next.set(spelling, lift);
+          }
+          return next;
+        });
+      } else if (destination === 'training-maxes') {
         setMaxLiftText((prev) => {
           const next = new Map(prev);
           for (const [name, lift] of suggested) if (!next.has(name)) next.set(name, lift);
@@ -1624,6 +1667,8 @@ export function ImportWizard({
         overrides: Object.keys(columnOverridesRecord).length > 0 ? columnOverridesRecord : undefined,
         excludeKeys: excludeKeys.length > 0 ? excludeKeys : undefined,
         liftOverrides: Object.keys(liftOverridesRecord).length > 0 ? liftOverridesRecord : undefined,
+        // A name whose rows are all excluded is left out (#1575).
+        liftNames: mappedUnknownLifts.size > 0 ? Object.fromEntries(mappedUnknownLifts) : undefined,
         // Always, so a 1RM row goes to training maxes whether or not it was remapped.
         splitDest: destination === 'lift-records',
       },
@@ -2521,6 +2566,66 @@ export function ImportWizard({
                     </>
                   ) : (
                     <>
+                      {/* A program-spec, complexes or goal file's names the app doesn't know, one
+                          box per name, applied to every row using it (#1575). */}
+                      {pendingUnknownLifts.length > 0 && (
+                        <div className={styles.infoBox}>
+                          <p>
+                            {pendingUnknownLifts.length === 1
+                              ? "This file names a lift the app doesn't know."
+                              : `This file names ${pendingUnknownLifts.length} lifts the app doesn't know.`}{' '}
+                            Where a catalog lift is close, it&apos;s filled in for you to check. Pick the lift
+                            each one is, or exclude the rows that use it.
+                          </p>
+                          <ul className={styles.maxEditList} aria-label="Lift names to map">
+                            {pendingUnknownLifts.map(({ spelling }, index) => {
+                              const mapText = maxLiftText.get(spelling) ?? '';
+                              const mapHint = mappedUnknownLifts.has(spelling)
+                                ? null
+                                : mapText.trim() === ''
+                                  ? 'Pick a lift'
+                                  : 'No lift matches';
+                              const mapHintId = `unknown-lift-hint-${index}`;
+                              const suggested = mapText !== '' && suggestedNames.get(spelling) === mapText;
+                              const suggestedId = `unknown-lift-suggested-${index}`;
+                              const describedBy =
+                                [suggested ? suggestedId : null, mapHint !== null ? mapHintId : null]
+                                  .filter((id) => id !== null)
+                                  .join(' ') || undefined;
+                              return (
+                                <li key={spelling} className={styles.maxEditRow}>
+                                  <span className={styles.maxEditLift}>{spelling}</span>
+                                  <input
+                                    type="text"
+                                    list="lift-catalog"
+                                    className={styles.maxEditMap}
+                                    value={mapText}
+                                    placeholder="Map to a lift…"
+                                    aria-label={`Lift for ${spelling}`}
+                                    aria-invalid={mapHint !== null}
+                                    aria-describedby={describedBy}
+                                    onChange={(e) => {
+                                      const text = e.target.value;
+                                      setMaxLiftText((prev) => new Map(prev).set(spelling, text));
+                                    }}
+                                  />
+                                  {suggested && (
+                                    <span id={suggestedId} className={styles.stepHint}>
+                                      Suggested
+                                    </span>
+                                  )}
+                                  {rememberToggle(spelling)}
+                                  {mapHint !== null && (
+                                    <span id={mapHintId} className={styles.stepHint}>
+                                      {mapHint}
+                                    </span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
                       {previewBody.goalSpellingCollisions?.map((collision) => (
                         <SpellingCollisionNotice
                           key={collision.key}
@@ -3275,7 +3380,9 @@ export function ImportWizard({
                 trainingMaxRowsToSend === 0 ||
                 // Text that names no lift would commit as the file's name, not the lift typed (#1512).
                 unmatchedMaxCount > 0 ||
-                maxLiftClashes.size > 0
+                maxLiftClashes.size > 0 ||
+                // A program or goal row naming no lift fails the commit; a complex is skipped (#1575).
+                unmappedUnknownCount > 0
               }
             >
               Next

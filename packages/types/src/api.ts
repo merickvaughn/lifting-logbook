@@ -1051,6 +1051,20 @@ export interface ImportPreview {
   spellingCollisions?: ImportSpellingCollision[];
   /** Strength-goal rows under different spellings of one lift; absent when there are none. */
   goalSpellingCollisions?: ImportGoalSpellingCollision[];
+  /**
+   * Program-spec, complexes and strength-goal files only: each lift name the account doesn't know,
+   * in file order, which Review maps to a lift and the commit sends as `liftNames` (#1575). Absent
+   * when there are none.
+   */
+  unknownLifts?: ImportUnknownLift[];
+}
+
+/** A lift name a file uses that resolves to no lift on the account (#1575). */
+export interface ImportUnknownLift {
+  /** The name as the file writes it. */
+  spelling: string;
+  /** The preview deltas whose rows use it. Once all of them are excluded, it needs no lift. */
+  keys: string[];
 }
 
 /**

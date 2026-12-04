@@ -252,6 +252,9 @@ function importForm(file: File, opts?: CommitImportOpts): FormData {
   if (opts?.liftOverrides && Object.keys(opts.liftOverrides).length > 0) {
     form.append('liftOverrides', JSON.stringify(opts.liftOverrides));
   }
+  if (opts?.liftNames && Object.keys(opts.liftNames).length > 0) {
+    form.append('liftNames', JSON.stringify(opts.liftNames));
+  }
   if (opts?.breakdown) form.append('breakdown', JSON.stringify(opts.breakdown));
   if (opts?.rememberLifts && Object.keys(opts.rememberLifts).length > 0) {
     form.append('rememberLifts', JSON.stringify(opts.rememberLifts));
@@ -275,6 +278,11 @@ export interface CommitImportOpts {
   excludeKeys?: string[];
   /** Map of 1-based row index → lift id: ambiguous lift-record rows, or strength-goal rows kept apart. */
   liftOverrides?: Record<number, string>;
+  /**
+   * File spelling → lift, for the names a program-spec, complexes or strength-goal file uses that
+   * the account doesn't know (`ImportPreview.unknownLifts`, #1575). Applies to every row using it.
+   */
+  liftNames?: Record<string, string>;
   /** When true, 1RM lift-record rows are split to Training Maxes. */
   splitDest?: boolean;
   /** The lifter's confirmed Assign breakdown (#1254), for a lift-records dry run or commit. */

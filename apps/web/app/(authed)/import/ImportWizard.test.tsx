@@ -6198,3 +6198,130 @@ describe('ImportWizard Map columns: several required fields with no column (#144
     expect(columnPickerFor('Lift').value).toBe('Memo');
   });
 });
+
+// A program-spec, complexes or goal file's names the app doesn't know (#1575): Review lists each
+// once with a box pre-filled with the catalog lift it most likely means, and the dry run and commit
+// send the confirmed lift as `liftNames`, which the server applies to every row using the name.
+describe('ImportWizard: names a program, complex or goal file uses that the app does not know (#1575)', () => {
+  // Not `Incline Bench P.`: that is a catalog alias now (#1570), so the server knows it.
+  const UNKNOWN = 'Incl. Bench P.';
+
+  const programPreview: ImportPreviewResponse = {
+    ...specPreview(SPEC_2024_HEADERS),
+    preview: {
+      creates: 2,
+      updates: 0,
+      skips: 0,
+      unresolved: 0,
+      deltas: [
+        { key: '1:0:Squat:1', label: 'Squat', kind: 'create', after: '3x5', rowIndex: 1 },
+        { key: `1:0:${UNKNOWN}:2`, label: UNKNOWN, kind: 'create', after: '3x8', rowIndex: 2 },
+      ],
+      unknownLifts: [{ spelling: UNKNOWN, keys: [`1:0:${UNKNOWN}:2`] }],
+    },
+  };
+  const goalsPreview: ImportPreviewResponse = {
+    ...TM_PREVIEW,
+    classification: { ...TM_PREVIEW.classification, type: 'strength-goals' },
+    destination: 'strength-goals',
+    preview: {
+      creates: 2,
+      updates: 0,
+      skips: 0,
+      unresolved: 0,
+      deltas: [
+        { key: 'back-squat', label: 'Back Squat', kind: 'create', after: '350 lbs', rowIndex: 1 },
+        { key: UNKNOWN, label: UNKNOWN, kind: 'create', after: '250 lbs', rowIndex: 2 },
+      ],
+      unknownLifts: [{ spelling: UNKNOWN, keys: [UNKNOWN] }],
+    },
+  };
+  const FILE = () => new File(['Lift\nSquat\n'], 'upload.csv', { type: 'text/csv' });
+
+  async function toReview(user: ReturnType<typeof userEvent.setup>) {
+    await user.upload(screen.getByLabelText('CSV file'), FILE());
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' })); // Classify → Map
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+    await screen.findByRole('heading', { name: 'Review' });
+  }
+
+  async function commit(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await user.click(await screen.findByRole('button', { name: 'Commit import' }));
+    await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFetchMissing.mockResolvedValue([]);
+  });
+
+  describe.each([
+    ['program-spec', programPreview],
+    ['strength-goals', goalsPreview],
+  ] as const)('%s', (destination, preview) => {
+    beforeEach(() => {
+      mockPreview.mockResolvedValue(preview);
+      mockDryRun.mockResolvedValue({ ok: true, data: { destination, created: 2, updated: 0, skipped: 0 } });
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination, created: 2, updated: 0, skipped: 0, batchId: 'batch-1575' },
+      });
+    });
+
+    it('pre-fills a lift box with the suggested catalog lift, and commits the confirmed lift', async () => {
+      const user = userEvent.setup();
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await toReview(user);
+
+      const box = screen.getByLabelText(`Lift for ${UNKNOWN}`);
+      expect(box).toHaveValue('Incline Bench Press');
+      expect(box).toHaveAccessibleDescription('Suggested');
+      await commit(user);
+
+      expect(mockDryRun.mock.calls[0]?.[3]?.liftNames).toEqual({ [UNKNOWN]: 'Incline Bench Press' });
+      expect(mockCommit.mock.calls[0]?.[3]).toMatchObject({
+        liftNames: { [UNKNOWN]: 'Incline Bench Press' },
+        rememberLifts: { [UNKNOWN]: 'Incline Bench Press' },
+      });
+    });
+
+    it('commits the lift the lifter picks instead, and no alias once Remember is unticked', async () => {
+      const user = userEvent.setup();
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await toReview(user);
+
+      const box = screen.getByLabelText(`Lift for ${UNKNOWN}`);
+      await user.clear(box);
+      await user.click(box);
+      await user.paste('Bench Press');
+      expect(box).not.toHaveAccessibleDescription(/Suggested/);
+      await user.click(screen.getByRole('checkbox', { name: `Remember "${UNKNOWN}" for future imports` }));
+      await commit(user);
+
+      expect(mockCommit.mock.calls[0]?.[3]?.liftNames).toEqual({ [UNKNOWN]: 'Bench Press' });
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toBeUndefined();
+    });
+
+    it('holds Next while the name maps to no lift, until its rows are excluded', async () => {
+      const user = userEvent.setup();
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await toReview(user);
+
+      const box = screen.getByLabelText(`Lift for ${UNKNOWN}`);
+      await user.clear(box);
+      expect(box).toHaveAccessibleDescription('Pick a lift');
+      expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+      await user.click(box);
+      await user.paste('Incline Bench Prss');
+      expect(box).toHaveAccessibleDescription('No lift matches');
+      expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+
+      await user.click(screen.getByRole('button', { name: `Exclude ${UNKNOWN}` }));
+      expect(screen.queryByLabelText(`Lift for ${UNKNOWN}`)).not.toBeInTheDocument();
+      await commit(user);
+      expect(mockCommit.mock.calls[0]?.[3]?.liftNames).toBeUndefined();
+    });
+  });
+});
