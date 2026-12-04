@@ -871,6 +871,8 @@ export type ImportErrorCode =
   | 'CLASSIFICATION_INVALID'
   | 'MOVEMENT_PROFILE_INVALID'
   | 'BODYWEIGHT_INVALID'
+  /** A goal Review mapped onto a lift another row of the file sets a goal for (#1575). */
+  | 'GOAL_LIFT_DUPLICATE'
   | 'UNEXPECTED_ERROR';
 
 /** A single validation error from a CSV import attempt. */
@@ -1057,6 +1059,23 @@ export interface ImportPreview {
   spellingCollisions?: ImportSpellingCollision[];
   /** Strength-goal rows under different spellings of one lift; absent when there are none. */
   goalSpellingCollisions?: ImportGoalSpellingCollision[];
+  /**
+   * Program-spec, complexes and strength-goal files only: each lift name the account doesn't know,
+   * in file order, which Review maps to a lift and the commit sends as `liftNames` (#1575). Absent
+   * when there are none.
+   */
+  unknownLifts?: ImportUnknownLift[];
+}
+
+/** A lift name a file uses that resolves to no lift on the account (#1575). */
+export interface ImportUnknownLift {
+  /** The name as the file writes it. */
+  spelling: string;
+  /**
+   * The preview deltas whose rows use it, never empty. Once all of them are excluded, it needs no
+   * lift.
+   */
+  keys: string[];
 }
 
 /**

@@ -1,5 +1,5 @@
 import { ImportPreImage, SpreadsheetCell } from '@lifting-logbook/core';
-import { ImportDelta, ImportError, ImportPreview } from '@lifting-logbook/types';
+import { ImportDelta, ImportError, ImportPreview, ImportUnknownLift } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import type { ImportHandler } from './import-handlers';
@@ -8,6 +8,21 @@ import type { ImportHandler } from './import-handlers';
 export interface PlannedCreate<C> {
   delta: ImportDelta;
   create?: C;
+  /** The lifts the row names that the account lacks, when they are all that skips it (#1575). */
+  unknownLifts?: readonly string[];
+}
+
+/**
+ * The lifts a plan's rows name that the account lacks, for Review to map (#1575), each with the
+ * rows it would let import. A row skipped for another reason isn't listed: mapping its lifts
+ * wouldn't import it, and remembering them would save aliases for a row never imported.
+ */
+function unknownLiftsOfPlan(planned: readonly PlannedCreate<unknown>[]): ImportUnknownLift[] {
+  const keys = new Map<string, string[]>();
+  for (const { unknownLifts = [], delta } of planned) {
+    for (const spelling of unknownLifts) keys.set(spelling, [...(keys.get(spelling) ?? []), delta.key]);
+  }
+  return [...keys].map(([spelling, spelled]) => ({ spelling, keys: spelled }));
 }
 
 /**
@@ -26,9 +41,18 @@ export function createOnlyHandler<T, C>(kind: {
     parse: (table) => kind.parse(table),
     validate: (parsed) => kind.validate(parsed),
     async preview(valid, _program, repos): Promise<ImportPreview> {
-      const deltas = (await kind.plan(valid, repos)).map((p) => p.delta);
+      const planned = await kind.plan(valid, repos);
+      const deltas = planned.map((p) => p.delta);
       const count = (k: ImportDelta['kind']) => deltas.filter((d) => d.kind === k).length;
-      return { creates: count('create'), updates: 0, skips: count('skip'), unresolved: 0, deltas };
+      const unknownLifts = unknownLiftsOfPlan(planned);
+      return {
+        creates: count('create'),
+        updates: 0,
+        skips: count('skip'),
+        unresolved: 0,
+        deltas,
+        ...(unknownLifts.length > 0 ? { unknownLifts } : {}),
+      };
     },
     async commit(valid, _program, repos) {
       const planned = await kind.plan(valid, repos);
