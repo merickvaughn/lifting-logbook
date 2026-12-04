@@ -153,7 +153,7 @@ export function buildTimerQueue(
 
       const prep = resolve('prep');
       if (prep > 0) {
-        queue.push({ ...common, kind: 'prep', label: 'Get set', dur: prep });
+        queue.push({ ...common, kind: 'prep', label: 'Prepare', dur: prep });
       }
 
       queue.push({

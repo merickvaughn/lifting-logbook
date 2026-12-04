@@ -20,7 +20,7 @@ import type {
   TimerSettings,
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
-import { beep, buzz, releaseWakeLock, requestWakeLock } from './timerAlerts';
+import { buzz, playSound, releaseWakeLock, requestWakeLock } from './timerAlerts';
 import {
   isProvisionalWorkoutKey,
   loadTimerRun,
@@ -38,11 +38,12 @@ import {
  */
 const TICK_MS = 200;
 
-/** Frequencies and durations tuned so rest and set endings are distinguishable. */
-const ALERT_SET_END = { hz: 940, ms: 400 } as const;
-const ALERT_REST_END = { hz: 520, ms: 260 } as const;
-const ALERT_COUNTDOWN = { hz: 760, ms: 90 } as const;
-const ALERT_START = { hz: 880, ms: 60 } as const;
+/**
+ * How late a phase-end cue may still play. A hidden desktop tab's interval runs
+ * about once a second, so a real transition is noticed within ~1.2 s; anything
+ * older ended while the tab was asleep and is settled without a sound.
+ */
+const STALE_CUE_MS = 2_000;
 
 export interface WorkoutTimerView {
   /**
@@ -448,25 +449,36 @@ export function useWorkoutTimer(
       const left = phaseRemaining(phase, run, Date.now());
 
       if (left > 0) {
-        // 3-2-1 before a set only: rest ending is not time-critical the way
-        // getting under the bar on time is.
-        if (behavior.countdown3 && phase.kind !== 'rest' && left <= 3) {
+        // Each phase kind ticks through its own countdown (#1584), rest included:
+        // a timed complex's round has no "Prepare" before it, so the end of rest
+        // is its only warning.
+        const { countdown, tick } = behavior.sounds[phase.kind];
+        if (countdown > 0 && left <= countdown) {
           const second = Math.ceil(left);
           if (second !== alertedAtRef.current) {
             alertedAtRef.current = second;
-            beep(behavior.alert, ALERT_COUNTDOWN.hz, ALERT_COUNTDOWN.ms);
+            playSound(tick, behavior);
           }
         }
         return;
       }
 
+      const endedAt = run.startedAt + run.pausedMs + phaseDuration(phase, run) * 1000;
+
       // Phase end: fire once, then either advance or let rest count up.
       if (alertedAtRef.current !== 0) {
         alertedAtRef.current = 0;
-        const isRest = phase.kind === 'rest';
-        const tone = isRest ? ALERT_REST_END : ALERT_SET_END;
-        beep(behavior.alert, tone.hz, tone.ms);
-        buzz(behavior.alert, isRest ? [120, 80, 120] : 200);
+        // A phase that ended while the tab was hidden is settled silently. Catching
+        // up walks one phase per tick, so cueing each would stack seconds-long bells
+        // 200 ms apart for transitions that are already over.
+        if (Date.now() - endedAt <= STALE_CUE_MS) {
+          // The session's last phase ends the workout, which has its own sound.
+          // `activeIndex` is the index `phase` was read from; `run.idx` can lag it
+          // by a render after a settings change rebuilds the queue.
+          const last = activeIndex === queue.length - 1;
+          playSound(last ? behavior.done : behavior.sounds[phase.kind].end, behavior);
+          buzz(behavior.alert, phase.kind === 'rest' ? [120, 80, 120] : 200);
+        }
       }
 
       // An interval's rest (#1556) is fixed, so it moves on even when rest counts up.
@@ -477,11 +489,10 @@ export function useWorkoutTimer(
         // full fresh phase on return: lock the phone during a 60s set, unlock
         // five minutes later, and the lifter is told to rest the full 4:00
         // having already stood there for five.
-        const endedAt = run.startedAt + run.pausedMs + phaseDuration(phase, run) * 1000;
-        startAt(run.idx + 1, Math.min(endedAt, Date.now()));
+        startAt(activeIndex + 1, Math.min(endedAt, Date.now()));
       }
     };
-  }, [run, phase, startAt]);
+  }, [run, phase, activeIndex, queue.length, startAt]);
 
   const active = run !== null && run.pausedAt === null;
 
@@ -559,5 +570,5 @@ export function useWorkoutTimer(
 
 /** The gesture beep that unlocks the AudioContext. Call from the Start handler. */
 export function playStartChime(settings: TimerSettings): void {
-  beep(settings.behavior.alert, ALERT_START.hz, ALERT_START.ms);
+  playSound('start', settings.behavior);
 }

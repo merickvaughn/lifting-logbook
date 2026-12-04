@@ -1,10 +1,14 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
+  MAX_TIMER_COUNTDOWN_SECONDS,
   MAX_TIMER_DURATION_SECONDS,
   STANDARD_DURATIONS,
   TIMER_FIELD_COPY,
+  TIMER_PHASE_KINDS,
+  TIMER_SOUNDS,
+  TIMER_SOUND_LABELS,
   formatDuration,
   hasTimedSets,
   parseDuration,
@@ -13,12 +17,20 @@ import {
 } from '@lifting-logbook/core';
 import type {
   TimerAlertMode,
+  TimerAudioSession,
   TimerDurationField,
   TimerDurationSource,
   TimerLiftPlan,
+  TimerPhaseKind,
+  TimerPhaseSound,
   TimerPresetDurations,
   TimerSettings,
+  TimerSound,
 } from '@lifting-logbook/core';
+import { Field } from '@/components/form/Field';
+import { Select } from '@/components/form/Select';
+import { Stepper } from '@/components/form/Stepper';
+import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
 import styles from './timer.module.css';
 
 interface Props {
@@ -59,7 +71,16 @@ function clone(settings: TimerSettings): TimerSettings {
       accessoryOn: settings.context.accessoryOn,
       accessory: { ...settings.context.accessory },
     },
-    behavior: { ...settings.behavior },
+    // `sounds` holds an object per phase kind, cloned for the same reason as `context`.
+    behavior: {
+      ...settings.behavior,
+      sounds: {
+        prep: { ...settings.behavior.sounds.prep },
+        set: { ...settings.behavior.sounds.set },
+        rest: { ...settings.behavior.sounds.rest },
+        activation: { ...settings.behavior.sounds.activation },
+      },
+    },
   };
 }
 
@@ -583,16 +604,6 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
           }}
         />
         <ToggleRow
-          label="Count down last 3 seconds"
-          hint="Ticks at 3, 2, 1 before a set ends"
-          checked={settings.behavior.countdown3}
-          onChange={(value) => {
-            const next = clone(settings);
-            next.behavior.countdown3 = value;
-            onChange(next);
-          }}
-        />
-        <ToggleRow
           label="Count up past zero"
           hint="Rest keeps counting instead of auto-starting the next set"
           checked={settings.behavior.countUp}
@@ -623,6 +634,179 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
           }}
         />
       </div>
+
+      <SoundSettings settings={settings} onChange={onChange} />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sounds (#1584)
+// ---------------------------------------------------------------------------
+
+/** Each phase kind's heading and what it covers, in `TIMER_PHASE_KINDS` order. */
+const PHASE_SOUND_COPY = {
+  prep: { title: 'Prepare', hint: 'The setup countdown before a set' },
+  set: { title: 'Set', hint: 'Warm-up and working sets, and a complex’s work' },
+  rest: { title: 'Rest', hint: 'Between sets, and between a complex’s rounds' },
+  activation: { title: 'Activation', hint: 'Before a lift with an activation movement' },
+} satisfies Record<TimerPhaseKind, { title: string; hint: string }>;
+
+const SOUND_OPTIONS = TIMER_SOUNDS.map((sound) => [sound, TIMER_SOUND_LABELS[sound]] as const);
+
+const AUDIO_SESSION_OPTIONS = [
+  ['mix', 'Mix with music'],
+  ['duck', 'Lower the music'],
+  ['through', 'Play through silent mode (pauses music)'],
+] as const satisfies readonly (readonly [TimerAudioSession, string])[];
+
+function SoundSettings({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>) {
+  const behavior = settings.behavior;
+  // Read after mount: the server render has no `navigator`, and hydration must match it.
+  const [musicSetting, setMusicSetting] = useState(false);
+  useEffect(() => setMusicSetting(supportsAudioSession()), []);
+
+  /**
+   * Previews play whatever the Alert setting says, since the lifter asked for the
+   * sound. A preview is also a user gesture, so it unlocks audio on iOS.
+   */
+  function preview(sound: TimerSound) {
+    playSound(sound, { ...behavior, alert: 'Beep' });
+  }
+
+  function setBehavior(patch: Partial<TimerSettings['behavior']>) {
+    const next = clone(settings);
+    Object.assign(next.behavior, patch);
+    onChange(next);
+  }
+
+  function setPhaseSound(kind: TimerPhaseKind, patch: Partial<TimerPhaseSound>) {
+    const next = clone(settings);
+    next.behavior.sounds[kind] = { ...next.behavior.sounds[kind], ...patch };
+    onChange(next);
+  }
+
+  return (
+    <>
+      <h2 className={styles.sectionTitle}>Sounds</h2>
+      <div className={styles.card}>
+        <Field label="Volume" hint="Every timer sound. The phone’s volume still applies.">
+          <span className={styles.soundControl}>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              aria-label="Volume"
+              className={`${styles.volume} focus-ring`}
+              value={behavior.volume}
+              onChange={(e) => setBehavior({ volume: Number(e.target.value) })}
+            />
+            <span className={styles.volumeValue}>{behavior.volume}%</span>
+            <button
+              type="button"
+              className={`${styles.microBtn} focus-ring`}
+              aria-label="Preview volume"
+              onClick={() => preview(behavior.sounds.rest.end)}
+            >
+              Preview
+            </button>
+          </span>
+        </Field>
+        {musicSetting && (
+          <Field
+            label="With music playing"
+            hint="On iPhone, mixing or lowering the music needs the ringer on"
+          >
+            <Select
+              label="With music playing"
+              value={behavior.audioSession}
+              options={AUDIO_SESSION_OPTIONS}
+              onChange={(audioSession) => setBehavior({ audioSession })}
+            />
+          </Field>
+        )}
+      </div>
+
+      {TIMER_PHASE_KINDS.map((kind) => {
+        const copy = PHASE_SOUND_COPY[kind];
+        const sound = behavior.sounds[kind];
+        return (
+          <section key={kind} className={styles.card} aria-label={`${copy.title} sounds`}>
+            <h3 className={styles.soundTitle}>{copy.title}</h3>
+            <p className={styles.settingHint}>{copy.hint}</p>
+            <Field label="Countdown" hint="Ticks in the last seconds">
+              <Stepper
+                name={`${copy.title} countdown`}
+                value={sound.countdown}
+                max={MAX_TIMER_COUNTDOWN_SECONDS}
+                format={(value) => (value === 0 ? 'Off' : `${value} s`)}
+                onChange={(countdown) => setPhaseSound(kind, { countdown })}
+              />
+            </Field>
+            <Field label="Tick sound">
+              <span className={styles.soundControl}>
+                <Select
+                  label={`${copy.title} tick sound`}
+                  value={sound.tick}
+                  options={SOUND_OPTIONS}
+                  onChange={(tick) => setPhaseSound(kind, { tick })}
+                />
+                <button
+                  type="button"
+                  className={`${styles.microBtn} focus-ring`}
+                  aria-label={`Preview ${copy.title} tick sound`}
+                  onClick={() => preview(sound.tick)}
+                >
+                  Preview
+                </button>
+              </span>
+            </Field>
+            <Field label="When it ends">
+              <span className={styles.soundControl}>
+                <Select
+                  label={`${copy.title} end sound`}
+                  value={sound.end}
+                  options={SOUND_OPTIONS}
+                  onChange={(end) => setPhaseSound(kind, { end })}
+                />
+                <button
+                  type="button"
+                  className={`${styles.microBtn} focus-ring`}
+                  aria-label={`Preview ${copy.title} end sound`}
+                  onClick={() => preview(sound.end)}
+                >
+                  Preview
+                </button>
+              </span>
+            </Field>
+          </section>
+        );
+      })}
+      <div className={styles.card}>
+        <Field label="Workout done" hint="When the last set ends, in place of its own sound">
+          <span className={styles.soundControl}>
+            <Select
+              label="Workout done sound"
+              value={behavior.done}
+              options={SOUND_OPTIONS}
+              onChange={(done) => setBehavior({ done })}
+            />
+            <button
+              type="button"
+              className={`${styles.microBtn} focus-ring`}
+              aria-label="Preview Workout done sound"
+              onClick={() => preview(behavior.done)}
+            >
+              Preview
+            </button>
+          </span>
+        </Field>
+      </div>
+      <p className={styles.footNote}>
+        The Alert setting above still decides whether sounds play at all. Sounds are saved on this
+        device only.
+      </p>
+    </>
   );
 }

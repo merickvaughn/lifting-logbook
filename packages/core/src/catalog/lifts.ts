@@ -94,6 +94,18 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Quads'], secondary: ['Glutes', 'Core'] },
     progression: DOUBLE_8_12,
   },
+  // A single-leg squat pattern (issue #1559): the lead knee and hip flex and extend, so it is
+  // movement-`compound` and, like Goblet Squat, role-`accessory`. Muscles: Hoogenboom et al.
+  // 2024, https://doi.org/10.3390/app142411480 (bodyweight reverse lunge, EMG: rectus femoris
+  // highest in the lead limb, gluteus medius and maximus in the rear limb, biceps femoris
+  // lower). It loaded no bar and measured no adductors, so Adductors aren't listed. The
+  // progression is the accessory heuristic above.
+  {
+    id: 'reverse-lunge', name: 'Reverse Lunge', classification: 'accessory',
+    movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings'] },
+    progression: DOUBLE_8_12,
+  },
 
   // --- Hip hinge pattern ---
   {
@@ -176,6 +188,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Front Delts', 'Triceps'] },
     progression: LINEAR_5,
+    aliases: ['Incline Bench P.'], // LG_Modified sheet, as `Bench P.` is for Bench Press (#1559)
   },
   {
     id: 'incline-db-press', name: 'Incline Dumbbell Press', classification: 'accessory',
@@ -316,6 +329,19 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: [] },
     progression: DOUBLE_8_12,
+  },
+  // Chest-down on an incline bench with the arms hanging (issue #1559), the reverse of the
+  // Incline Dumbbell Curl's arms-behind position, so it is its own lift with its own training
+  // max. The profile follows the curl rule. No primary source tests the spider curl itself;
+  // the muscles follow the curl evidence used for Wide-Grip Cable Curl: Marcolin et al. 2018,
+  // https://doi.org/10.7717/peerj.5165 (biceps and brachioradialis active in barbell and
+  // dumbbell curls). The alias is the LG_Modified sheet's name.
+  {
+    id: 'spider-curl', name: 'Spider Curl', classification: 'accessory',
+    movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
+    muscles: { primary: ['Biceps'], secondary: ['Forearms'] },
+    progression: DOUBLE_8_12,
+    aliases: ['Spider Curls'],
   },
   // Triceps extensions mirror the curl rule: a lone `push` (the elbow extends away from the
   // body), no direction row.

@@ -4,7 +4,8 @@ import type { TimerLiftPlan } from '@lifting-logbook/core';
 import WorkoutTimerProvider, { useTimerRowState } from './WorkoutTimerProvider';
 
 jest.mock('@/lib/timerAlerts', () => ({
-  beep: jest.fn(),
+  playSound: jest.fn(),
+  supportsAudioSession: jest.fn(() => false),
   buzz: jest.fn(),
   requestWakeLock: jest.fn(async () => null),
   releaseWakeLock: jest.fn(async () => undefined),
@@ -78,8 +79,8 @@ describe('WorkoutTimerDock', () => {
     render(<Harness />);
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
-    // Opens on the prep phase ("Get set"); skipping lands on the working set.
-    expect(screen.getByText(/Get set/i)).toBeInTheDocument();
+    // Opens on the prep phase ("Prepare"); skipping lands on the working set.
+    expect(screen.getByText(/Prepare/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     expect(screen.getByText(/Working set/i)).toBeInTheDocument();
   });
