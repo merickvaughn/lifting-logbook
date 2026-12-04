@@ -1010,7 +1010,13 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
           headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
           ...(body !== undefined && { payload: JSON.stringify(body) }),
         });
-      type Lift = { lift: string; planned: boolean; replaces?: string; added?: true; sets: { reps: number }[] };
+      type Lift = {
+        lift: string;
+        planned: boolean;
+        replaces?: string;
+        added?: true;
+        sets: { reps: number; storedLift?: string }[];
+      };
       const workoutLifts = async (workoutNum: number) => {
         const res = await send('GET', `/programs/${PROGRAM}/workouts/${workoutNum}`);
         expect(res.statusCode).toBe(200);
@@ -1074,6 +1080,8 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
         // An added lift is marked as one (#1578).
         expect(lifts.find((l) => l.lift === 'Face Pulls')?.added).toBe(true);
         expect(lifts.find((l) => l.lift === 'Pull-up')?.sets.map((s) => s.reps)).toEqual([8]);
+        // The set logged before the swap is still Chin-up's, and says so (#1608).
+        expect(lifts.find((l) => l.lift === 'Pull-up')?.sets[0]?.storedLift).toBe('Chin-up');
       });
     });
 

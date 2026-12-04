@@ -20,7 +20,8 @@ export interface WarmUpSetData {
  * lift records to recover them; a freshly logged `LiftRecordResponse` is a
  * structural superset and flows into the same slot.
  */
-export type LoggedSet = Pick<LiftRecordResponse, 'id' | 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>;
+export type LoggedSet = Pick<LiftRecordResponse, 'id' | 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'> &
+  Pick<SetResponse, 'storedLift'>;
 
 export interface WorkingSetData {
   setNum: number;

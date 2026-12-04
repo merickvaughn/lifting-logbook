@@ -1,4 +1,5 @@
 import type { ProgressionType } from "@lifting-logbook/types";
+import { roundToDisplay } from "../../utils/weightUnit";
 import { NEEDS_TARGET, setWeightAsMax } from "./updateMaxes";
 
 /**
@@ -17,9 +18,14 @@ export interface FinishedLift {
   trainingMax: number | null;
   /** The day added the lift (#1578). */
   added: boolean;
-  /** Each set the plan has today, by number, at the weight it was planned at. */
+  /**
+   * For a bodyweight lift, the lifter's body weight that day (#1608). Its max and plan are the total
+   * load, body weight plus added, while a set logs the added load alone. Absent for any other lift.
+   */
+  bodyWeight?: number;
+  /** Each set the plan has today, by number, at the weight it was planned at (the total load). */
   planned: readonly { setNum: number; weight: number }[];
-  /** Each set logged today. */
+  /** Each set logged today, at the weight logged (the added load, for a bodyweight lift). */
   logged: readonly { setNum: number; weight: number; reps: number }[];
 }
 
@@ -28,13 +34,23 @@ export interface MaxResetProposal {
   lift: string;
   currentMax: number;
   proposedMax: number;
-  /** The heaviest weight logged today, which the proposal reads. */
+  /** The heaviest weight logged today, which the proposal reads: the total load, for a bodyweight lift. */
   topWeight: number;
   /** Every set at the top weight reached the target. */
   targetHit: boolean;
+  /** For a bodyweight lift, the body weight `topWeight` includes (#1608). */
+  bodyWeight?: number;
 }
 
 const sameWeight = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/**
+ * The weight a planned set logs at: its total load, less the body weight for a bodyweight lift. The
+ * logger offers that added load rounded for display and never below zero, so this reads it the same way.
+ */
+function loggedAs(lift: FinishedLift, plannedWeight: number): number {
+  return lift.bodyWeight === undefined ? plannedWeight : roundToDisplay(Math.max(0, plannedWeight - lift.bodyWeight));
+}
 
 /**
  * Whether the day changed the lift's working sets: it added the lift, logged a set the plan
@@ -44,7 +60,7 @@ function changedToday(lift: FinishedLift): boolean {
   if (lift.added) return true;
   return lift.logged.some((set) => {
     const plan = lift.planned.find((p) => p.setNum === set.setNum);
-    return !plan || !sameWeight(plan.weight, set.weight);
+    return !plan || !sameWeight(loggedAs(lift, plan.weight), set.weight);
   });
 }
 
@@ -53,7 +69,8 @@ function changedToday(lift: FinishedLift): boolean {
  * (#1580), or null for none. The heaviest weight logged decides. If every set at that weight
  * reached the target, the new max is that weight read as a max plus the increment. Otherwise it is
  * that weight read as a max. A weight is read as a max as `updateMaxes` reads a set
- * ({@link setWeightAsMax}).
+ * ({@link setWeightAsMax}). A bodyweight lift is read in total load: its body weight plus the
+ * added load logged (#1608).
  *
  * Nothing is offered for a lift with no training max (#1246's dialog asks for one), one whose type
  * reads no rep target (`manual`, `percent_wave`, `rpe`) or that has none, one with nothing
@@ -62,11 +79,13 @@ function changedToday(lift: FinishedLift): boolean {
  * as logged, from being asked again on a later visit once its max has followed them.
  */
 export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
-  const { trainingMax, target } = lift;
+  const { trainingMax, target, bodyWeight } = lift;
   if (trainingMax === null || target === null || !NEEDS_TARGET.has(lift.type)) return null;
   if (lift.logged.length === 0 || !changedToday(lift)) return null;
-  const topWeight = Math.max(...lift.logged.map((s) => s.weight));
-  const targetHit = lift.logged.filter((s) => sameWeight(s.weight, topWeight)).every((s) => s.reps >= target);
+  const topLogged = Math.max(...lift.logged.map((s) => s.weight));
+  const targetHit = lift.logged.filter((s) => sameWeight(s.weight, topLogged)).every((s) => s.reps >= target);
+  // A body weight entered in kg converts with float noise, which rounding for display drops.
+  const topWeight = bodyWeight === undefined ? topLogged : roundToDisplay(topLogged + bodyWeight);
   const asMax = setWeightAsMax(topWeight, lift.loadShare, lift.increment);
   const proposedMax = targetHit ? asMax + lift.increment : asMax;
   if (proposedMax === trainingMax) return null;
@@ -76,5 +95,6 @@ export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
     proposedMax,
     topWeight,
     targetHit,
+    ...(bodyWeight !== undefined && { bodyWeight }),
   };
 }

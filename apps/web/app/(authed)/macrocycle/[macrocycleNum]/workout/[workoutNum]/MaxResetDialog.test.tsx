@@ -26,6 +26,7 @@ const SQUAT: MaxResetRow = {
   topWeight: 210,
   targetHit: true,
   recordIds: ['sq-1', 'sq-2', 'sq-3'],
+  readIds: ['sq-1', 'sq-2', 'sq-3'],
 };
 const BENCH: MaxResetRow = {
   lift: 'Bench Press',
@@ -34,6 +35,7 @@ const BENCH: MaxResetRow = {
   topWeight: 160,
   targetHit: false,
   recordIds: ['bp-1'],
+  readIds: ['bp-1'],
 };
 
 const held = (id: string) => ({ id, holdsMax: true }) as LiftRecordResponse;
@@ -124,5 +126,35 @@ describe('MaxResetDialog (#1580)', () => {
     await user.click(within(rowFor('Back Squat')).getByRole('button', { name: 'Yes, set 215 lbs' }));
     await waitFor(() => expect(undone()).toBe(6));
     expect(within(rowFor('Back Squat')).getByRole('button', { name: 'Yes, set 215 lbs' })).toHaveFocus();
+  });
+
+  it('reports each saved answer, and not a failed one (#1608)', async () => {
+    mockUpdateLiftRecord.mockRejectedValueOnce(new Error('boom'));
+    const onAnswered = jest.fn();
+    const user = userEvent.setup();
+    render(
+      <MaxResetDialog
+        program="5-3-1"
+        proposals={[SQUAT, BENCH]}
+        unit="lbs"
+        onAnswered={onAnswered}
+        onDone={jest.fn()}
+      />,
+    );
+
+    await user.click(within(rowFor('Bench Press')).getByRole('button', { name: 'No, keep 150 lbs' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(onAnswered).not.toHaveBeenCalled();
+
+    await user.click(within(rowFor('Back Squat')).getByRole('button', { name: 'No, keep 200 lbs' }));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith(SQUAT));
+    expect(onAnswered).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a bodyweight row reads total load, with the body weight and the added load (#1608)', () => {
+    renderDialog([{ ...SQUAT, lift: 'Dips', topWeight: 210.5, bodyWeight: 180.25 }]);
+    expect(rowFor('Dips')).toHaveTextContent(
+      'You hit the target reps at 210.5 lbs total, with 180.25 lbs body weight and 30.25 lbs added.',
+    );
   });
 });

@@ -164,6 +164,11 @@ export interface AddedSet {
 export interface WorkoutDayEdits {
   added: Record<string, AddedSet[]>;
   dropped: string[];
+  /**
+   * The lift-record ids of the sets Finish workout's max reset read for a lift the lifter answered
+   * (#1608), so finishing again doesn't ask about the same sets. Kept on this device only.
+   */
+  answered?: string[];
 }
 
 export function buildDayEditsKey(
@@ -192,7 +197,7 @@ export function readDayEdits(key: string): WorkoutDayEdits {
     if (raw === null) return none;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return none;
-    const { added, dropped } = parsed as Record<string, unknown>;
+    const { added, dropped, answered } = parsed as Record<string, unknown>;
     if (typeof added !== 'object' || added === null || !Array.isArray(dropped)) return none;
     const sets: Record<string, AddedSet[]> = {};
     for (const [lift, list] of Object.entries(added)) {
@@ -200,7 +205,10 @@ export function readDayEdits(key: string): WorkoutDayEdits {
       sets[lift] = list;
     }
     if (!dropped.every((k): k is string => typeof k === 'string')) return none;
-    return { added: sets, dropped };
+    // Saved before #1608, or unreadable: no answers, which at worst asks again.
+    const ids =
+      Array.isArray(answered) && answered.every((id): id is string => typeof id === 'string') ? answered : [];
+    return { added: sets, dropped, ...(ids.length > 0 && { answered: ids }) };
   } catch {
     return none;
   }

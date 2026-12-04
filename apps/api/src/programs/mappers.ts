@@ -555,7 +555,13 @@ export const toWorkoutResponse = (
     }
   }
   for (const row of joining) {
-    addSet(staying.has(row) ? row.stored : row.lift, row.occurrence, row.set);
+    if (staying.has(row)) {
+      addSet(row.stored, row.occurrence, row.set);
+    } else {
+      // A set joining another lift, not just another spelling of its own, says which lift it moves (#1608).
+      const other = liftIdFor(row.stored) !== liftIdFor(row.lift);
+      addSet(row.lift, row.occurrence, other ? { ...row.set, storedLift: row.stored } : row.set);
+    }
   }
   // Rows arrive ordered by stored name, so a group joined from two names needs sorting.
   for (const { sets } of liftMap.values()) sets.sort((a, b) => a.setNum - b.setNum);

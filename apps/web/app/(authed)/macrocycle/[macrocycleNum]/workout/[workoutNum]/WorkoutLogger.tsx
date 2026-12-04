@@ -1456,33 +1456,53 @@ export default function WorkoutLogger({
    * `resetBasis` is read (it leaves out the lifts whose max this can't speak for), and only its
    * sets that move its own max, as `updateMaxes` reads them. A workout that opened fully logged
    * offers nothing, since its plan is rebuilt from today's max, and neither does a lift already
-   * answered for: its planned sets hold the max.
+   * answered for: its planned sets hold the max, or this device saved every set it reads as
+   * answered (an added lift's sets are held as logged, so they can't say so, #1608).
+   *
+   * A bodyweight lift is read in total load, so it needs the day's body weight. A swapped-in lift
+   * reads only the sets stored under it: one logged under the slot's earlier lift moves that
+   * lift's max (#1608).
    */
   function maxResetRows(): MaxResetRow[] {
     if (!openedLoggable) return [];
+    const answered = new Set(dayEdits.answered);
     return lifts.flatMap((lift) => {
       const basis = lift.resetBasis;
       if (lift.focus || !basis) return [];
+      if (lift.isBodyweightComponent && bodyWeight === null) return [];
       const planned = new Set(basis.planned.map((p) => p.setNum));
       const modes = new Map((modificationsByLift.get(lift.lift) ?? []).map((m) => [m.id, m.maxMode]));
       const counted = liveSets(lift).flatMap((ws) => {
         const record = loggedSets.get(setKey(lift, ws.setNum));
         const moves =
-          record && movesLiftMax({ modifications: modificationIds(record), occurrence: lift.occurrence }, modes);
+          record &&
+          record.storedLift === undefined &&
+          movesLiftMax({ modifications: modificationIds(record), occurrence: lift.occurrence }, modes);
         return record && moves ? [{ setNum: ws.setNum, record }] : [];
       });
-      // An added lift's sets are all held as logged, so only a planned lift can tell it was answered.
       if (!lift.added && counted.some(({ setNum, record }) => planned.has(setNum) && record.holdsMax)) return [];
+      if (counted.length > 0 && counted.every(({ record }) => answered.has(record.id))) return [];
       const proposal = proposeMaxReset({
         ...basis,
         lift: lift.lift,
         added: lift.added === true,
+        ...(lift.isBodyweightComponent && bodyWeight !== null && { bodyWeight }),
         logged: counted.map(({ setNum, record }) => ({ setNum, weight: record.weight, reps: record.reps })),
       });
       // Sets already held, added past the plan or on an added lift, need no second write.
       const recordIds = counted.filter(({ setNum }) => !isHeld(lift, setNum)).map(({ record }) => record.id);
-      return proposal ? [{ ...proposal, recordIds }] : [];
+      const readIds = counted.map(({ record }) => record.id);
+      return proposal ? [{ ...proposal, recordIds, readIds }] : [];
     });
+  }
+
+  /**
+   * Saves the sets an answered reset read, so finishing again doesn't ask about them (#1608). It
+   * adds to what Finish workout saved rather than to the state, which still has today's added sets.
+   */
+  function rememberAnswer(row: MaxResetRow) {
+    const saved = readDayEdits(dayEditsKey);
+    writeDayEdits(dayEditsKey, { ...saved, answered: [...new Set([...(saved.answered ?? []), ...row.readIds])] });
   }
 
   // Per-set clearDraft (in WorkingSetRow's handleLog) can't reach a draft written on a
@@ -1491,8 +1511,10 @@ export default function WorkoutLogger({
   function handleFinishWorkout() {
     for (const l of lifts) clearLiftDrafts(l);
     // An added set is logged or left by now. A dropped one is kept, since nothing else records it,
-    // so the workout shows it dropped when the lifter comes back (#1579).
-    if (dayEdits.dropped.length > 0) writeDayEdits(dayEditsKey, { added: {}, dropped: dayEdits.dropped });
+    // so the workout shows it dropped when the lifter comes back (#1579), and so are the sets an
+    // answered reset read (#1608).
+    const { dropped, answered } = dayEdits;
+    if (dropped.length > 0 || answered) writeDayEdits(dayEditsKey, { added: {}, dropped, ...(answered && { answered }) });
     else clearDraft(dayEditsKey);
     // First, for each lift changed today, ask whether its training max follows what was lifted (#1580).
     const resets = maxResetRows();
@@ -1546,6 +1568,7 @@ export default function WorkoutLogger({
       macrocycleId={macrocycleId}
       proposals={maxResets}
       unit={unit}
+      onAnswered={rememberAnswer}
       onDone={() => {
         setMaxResets(null);
         askForMissingMaxes();
