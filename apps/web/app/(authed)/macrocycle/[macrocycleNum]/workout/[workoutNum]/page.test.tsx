@@ -948,6 +948,7 @@ describe('WorkoutLoggingPage — lifts and complexes added for the day (#1579)',
         name: 'Snatch complex',
         components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
         interval: null,
+        trainingMax: null,
         createdAt: '2026-11-27T00:00:00.000Z',
       },
     ]);
