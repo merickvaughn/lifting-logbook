@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type {
   AssignLift,
@@ -270,6 +270,62 @@ function filterDeltas(deltas: ImportDelta[], filter: ReviewFilter): ImportDelta[
   return deltas;
 }
 
+/** The kinds whose names the app doesn't know Review maps once per spelling (#1575). */
+const LIFT_NAME_KINDS: ReadonlySet<ImportKind> = new Set<ImportKind>(['program-spec', 'complexes', 'strength-goals']);
+
+/**
+ * The box that maps a name a file uses to a lift (#1512, #1575): a "Suggested" note when it holds
+ * the catalog suggestion, the Remember toggle, and a hint while it needs fixing, both of which
+ * describe the box.
+ */
+function LiftMapField({
+  name,
+  value,
+  hint,
+  suggested,
+  hintId,
+  suggestedId,
+  remember,
+  onChange,
+}: {
+  name: string;
+  value: string;
+  hint: string | null;
+  suggested: boolean;
+  hintId: string;
+  suggestedId: string;
+  remember: ReactNode;
+  onChange: (text: string) => void;
+}) {
+  const describedBy = [suggested ? suggestedId : null, hint !== null ? hintId : null].filter((id) => id !== null).join(' ') || undefined;
+  return (
+    <>
+      <input
+        type="text"
+        list="lift-catalog"
+        className={styles.maxEditMap}
+        value={value}
+        placeholder="Map to a lift…"
+        aria-label={`Lift for ${name}`}
+        aria-invalid={hint !== null}
+        aria-describedby={describedBy}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {suggested && (
+        <span id={suggestedId} className={styles.stepHint}>
+          Suggested
+        </span>
+      )}
+      {remember}
+      {hint !== null && (
+        <span id={hintId} className={styles.stepHint}>
+          {hint}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function ImportWizard({
   programs,
   programsLoadFailed = false,
@@ -310,9 +366,11 @@ export function ImportWizard({
 
   // Phase 3 state
   const [reviewMaxes, setReviewMaxes] = useState<EditableMax[] | null>(null);
-  // Text typed to map a training max the app doesn't recognise to a lift, by the row's lift (#1512),
-  // or a name a program-spec, complexes or goal file uses that the app doesn't know (#1575).
+  // Text typed to map a training max the app doesn't recognise to a lift, by the row's lift (#1512).
   const [maxLiftText, setMaxLiftText] = useState<ReadonlyMap<string, string>>(new Map());
+  // Text typed to map a name a program-spec, complexes or goal file uses that the app doesn't know,
+  // by the name (#1575).
+  const [unknownLiftText, setUnknownLiftText] = useState<ReadonlyMap<string, string>>(new Map());
   // File spellings whose "Remember for future imports" the lifter unticked (#1574). Ticked is the
   // default, so this holds the exceptions.
   const [forgottenLifts, setForgottenLifts] = useState<ReadonlySet<string>>(new Set());
@@ -786,11 +844,11 @@ export function ImportWizard({
   const { mappedUnknownLifts, unmappedUnknownCount } = useMemo(() => {
     const mapped = new Map<string, string>();
     for (const { spelling } of pendingUnknownLifts) {
-      const resolved = resolveLiftValue(maxLiftText.get(spelling) ?? '');
+      const resolved = resolveLiftValue(unknownLiftText.get(spelling) ?? '');
       if (resolved) mapped.set(spelling, resolved);
     }
     return { mappedUnknownLifts: mapped, unmappedUnknownCount: pendingUnknownLifts.length - mapped.size };
-  }, [pendingUnknownLifts, maxLiftText, resolveLiftValue]);
+  }, [pendingUnknownLifts, unknownLiftText, resolveLiftValue]);
 
   // Each file spelling Review mapped to a lift, which the commit can save as an alias so the next
   // import resolves it by itself (#1574): an ambiguous lift record's, an unrecognised training
@@ -798,7 +856,13 @@ export function ImportWizard({
   // rows map to different lifts is left out, since it can't mean both.
   // The checkbox sits on a spelling's first lift-record row only, as one choice per spelling.
   const { rememberableLifts, rememberRowKeys } = useMemo(() => {
-    const mapped = new Map<string, string>(destination === 'training-maxes' ? mappedMaxLifts : mappedUnknownLifts);
+    const mapped = new Map<string, string>(
+      destination === 'training-maxes'
+        ? mappedMaxLifts
+        : destination !== null && LIFT_NAME_KINDS.has(destination)
+          ? mappedUnknownLifts
+          : [],
+    );
     const firstRows = new Map<string, string>();
     if (destination === 'lift-records') {
       const split = new Set<string>();
@@ -877,6 +941,7 @@ export function ImportWizard({
     lastSelectedKey.current = null;
     setReviewMaxes(null);
     setMaxLiftText(new Map());
+    setUnknownLiftText(new Map());
     setForgottenLifts(new Set());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
@@ -1103,7 +1168,7 @@ export function ImportWizard({
         // A name differing from a known lift only by case gets that lift, as a lift record's row
         // does at commit; the server's lookup is exact-case (#1575).
         const unknown = rows.unknownLifts;
-        setMaxLiftText((prev) => {
+        setUnknownLiftText((prev) => {
           const next = new Map(prev);
           for (const { spelling } of unknown) {
             const lift = suggested.get(spelling) ?? resolveLiftValue(spelling);
@@ -1963,6 +2028,7 @@ export function ImportWizard({
     setError(null);
     setReviewMaxes(null);
     setMaxLiftText(new Map());
+    setUnknownLiftText(new Map());
     setForgottenLifts(new Set());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
@@ -2480,43 +2546,20 @@ export function ImportWizard({
                               : clash !== undefined
                                 ? `${clash} is also in this file, and only one max per lift is kept. Map this row to another lift, or remove one of them.`
                                 : null;
-                            const mapHintId = `max-map-hint-${index}`;
-                            const suggested =
-                              unrecognised && mapText !== '' && suggestedNames.get(row.lift) === mapText;
-                            const suggestedId = `max-suggested-${index}`;
-                            const describedBy =
-                              [suggested ? suggestedId : null, mapHint !== null ? mapHintId : null]
-                                .filter((id) => id !== null)
-                                .join(' ') || undefined;
                             return (
                             <li key={row.lift} className={styles.maxEditRow}>
                               <span className={styles.maxEditLift}>{liftName}</span>
                               {unrecognised && (
-                                <input
-                                  type="text"
-                                  list="lift-catalog"
-                                  className={styles.maxEditMap}
+                                <LiftMapField
+                                  name={liftName}
                                   value={mapText}
-                                  placeholder="Map to a lift…"
-                                  aria-label={`Lift for ${liftName}`}
-                                  aria-invalid={mapHint !== null}
-                                  aria-describedby={describedBy}
-                                  onChange={(e) => {
-                                    const text = e.target.value;
-                                    setMaxLiftText((prev) => new Map(prev).set(row.lift, text));
-                                  }}
+                                  hint={mapHint}
+                                  suggested={mapText !== '' && suggestedNames.get(row.lift) === mapText}
+                                  hintId={`max-map-hint-${index}`}
+                                  suggestedId={`max-suggested-${index}`}
+                                  remember={rememberToggle(row.lift)}
+                                  onChange={(text) => setMaxLiftText((prev) => new Map(prev).set(row.lift, text))}
                                 />
-                              )}
-                              {suggested && (
-                                <span id={suggestedId} className={styles.stepHint}>
-                                  Suggested
-                                </span>
-                              )}
-                              {unrecognised && rememberToggle(row.lift)}
-                              {mapHint !== null && (
-                                <span id={mapHintId} className={styles.stepHint}>
-                                  {mapHint}
-                                </span>
                               )}
                               <input
                                 type="number"
@@ -2579,47 +2622,26 @@ export function ImportWizard({
                           </p>
                           <ul className={styles.maxEditList} aria-label="Lift names to map">
                             {pendingUnknownLifts.map(({ spelling }, index) => {
-                              const mapText = maxLiftText.get(spelling) ?? '';
-                              const mapHint = mappedUnknownLifts.has(spelling)
-                                ? null
-                                : mapText.trim() === ''
-                                  ? 'Pick a lift'
-                                  : 'No lift matches';
-                              const mapHintId = `unknown-lift-hint-${index}`;
-                              const suggested = mapText !== '' && suggestedNames.get(spelling) === mapText;
-                              const suggestedId = `unknown-lift-suggested-${index}`;
-                              const describedBy =
-                                [suggested ? suggestedId : null, mapHint !== null ? mapHintId : null]
-                                  .filter((id) => id !== null)
-                                  .join(' ') || undefined;
+                              const mapText = unknownLiftText.get(spelling) ?? '';
                               return (
                                 <li key={spelling} className={styles.maxEditRow}>
                                   <span className={styles.maxEditLift}>{spelling}</span>
-                                  <input
-                                    type="text"
-                                    list="lift-catalog"
-                                    className={styles.maxEditMap}
+                                  <LiftMapField
+                                    name={spelling}
                                     value={mapText}
-                                    placeholder="Map to a lift…"
-                                    aria-label={`Lift for ${spelling}`}
-                                    aria-invalid={mapHint !== null}
-                                    aria-describedby={describedBy}
-                                    onChange={(e) => {
-                                      const text = e.target.value;
-                                      setMaxLiftText((prev) => new Map(prev).set(spelling, text));
-                                    }}
+                                    hint={
+                                      mappedUnknownLifts.has(spelling)
+                                        ? null
+                                        : mapText.trim() === ''
+                                          ? 'Pick a lift'
+                                          : 'No lift matches'
+                                    }
+                                    suggested={mapText !== '' && suggestedNames.get(spelling) === mapText}
+                                    hintId={`unknown-lift-hint-${index}`}
+                                    suggestedId={`unknown-lift-suggested-${index}`}
+                                    remember={rememberToggle(spelling)}
+                                    onChange={(text) => setUnknownLiftText((prev) => new Map(prev).set(spelling, text))}
                                   />
-                                  {suggested && (
-                                    <span id={suggestedId} className={styles.stepHint}>
-                                      Suggested
-                                    </span>
-                                  )}
-                                  {rememberToggle(spelling)}
-                                  {mapHint !== null && (
-                                    <span id={mapHintId} className={styles.stepHint}>
-                                      {mapHint}
-                                    </span>
-                                  )}
                                 </li>
                               );
                             })}

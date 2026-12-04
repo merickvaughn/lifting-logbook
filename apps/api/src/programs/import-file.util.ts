@@ -97,6 +97,42 @@ export async function readImportForm(
   return { csvText, fields };
 }
 
+/** Parses a JSON form field. The message names the field but not its value, which can run to megabytes. */
+export function parseJsonField(name: string, field: string): unknown {
+  try {
+    return JSON.parse(field);
+  } catch {
+    throw new BadRequestException(`Invalid JSON in form field: ${name}`);
+  }
+}
+
+/**
+ * Parses a form field holding a JSON object of string to string, such as `liftOverrides`,
+ * `liftNames` or `rememberLifts`; absent is empty. `what` describes its entries for the 400, and
+ * `max` caps how many it may hold.
+ */
+export function parseStringRecordField(
+  name: string,
+  field: string | undefined,
+  what: string,
+  max?: number,
+): Record<string, string> {
+  if (field === undefined) return {};
+  const parsed = parseJsonField(name, field);
+  if (
+    parsed === null ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    !Object.values(parsed).every((value) => typeof value === 'string')
+  ) {
+    throw new BadRequestException(`\`${name}\` must be a JSON object of ${what}`);
+  }
+  if (max !== undefined && Object.keys(parsed).length > max) {
+    throw new BadRequestException(`\`${name}\` may hold at most ${max} entries`);
+  }
+  return parsed as Record<string, string>;
+}
+
 /** Parses an uploaded file's text; text that isn't valid CSV is a 400 naming the line (#1497). */
 export function parseUploadedCsv(csvText: string): SpreadsheetCell[][] {
   try {

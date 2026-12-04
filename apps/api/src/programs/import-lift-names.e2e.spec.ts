@@ -172,6 +172,45 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
       expect(again.json()).toMatchObject({ created: 0 });
       expect(await storedSpecLifts()).toEqual(['Incline Bench Press', 'Back Squat']);
     });
+
+    // Before #1575 a program row stored an unknown name as written. Resolving it now would add a
+    // second row beside the stored one, since the spec's natural key includes the lift.
+    it('keeps a spelling the program already stores as written, so a re-import updates its row', async () => {
+      expect((await commit(specCsv('Squat'), 'program-spec')).statusCode).toBe(200);
+      const spec = await (await repos()).liftingProgramSpec.getProgramSpec(PROGRAM);
+      await (await repos()).liftingProgramSpec.saveProgramSpec(PROGRAM, [{ ...spec[0]!, lift: UNKNOWN }]);
+      await (await repos()).liftAlias.save([{ name: UNKNOWN, liftId: 'incline-bench-press' }]);
+      const csv = specCsv(UNKNOWN);
+
+      expect((await preview(csv, 'program-spec')).preview?.unknownLifts).toBeUndefined();
+      const res = await commit(csv, 'program-spec', { liftNames: JSON.stringify({ [UNKNOWN]: 'Bench Press' }) });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 0 });
+      expect(await storedSpecLifts()).toEqual(['Squat', UNKNOWN]);
+    });
+
+    it('refuses a Review choice that names no lift, such as a custom lift deleted since Preview', async () => {
+      for (const lift of ['Gone Custom Lift', 'complex:Bogus']) {
+        const res = await commit(specCsv('Squat', UNKNOWN), 'program-spec', { liftNames: JSON.stringify({ [UNKNOWN]: lift }) });
+
+        expect(res.statusCode).toBe(400);
+        expect(res.json().errors).toEqual([expect.objectContaining({ row: 2, code: 'UNRECOGNIZED_LIFT', field: 'lift' })]);
+      }
+      expect(await storedSpecLifts()).toEqual([]);
+    });
+
+    it('answers a file with no Lift column with a 400, not a 500', async () => {
+      const csv = ['Week,Offset,Increment,Order,Sets,Reps', '1,0,5,1,3,8'].join('\n');
+
+      for (const mode of ['commit', 'dry-run']) {
+        const res = await importCsv(csv, `?mode=${mode}&destination=program-spec`, {
+          liftNames: JSON.stringify({ [UNKNOWN]: 'Squat' }),
+        });
+        expect(res.statusCode).toBe(400);
+        expect(res.json().errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'LIFT_EMPTY' })]));
+      }
+    });
   });
 
   describe('complexes', () => {
@@ -211,6 +250,40 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
       // The same lifts as stored, so the complex is already imported and says nothing.
       expect(body.preview?.deltas).toEqual([expect.objectContaining({ key: 'Pull Pair', kind: 'skip' })]);
       expect(body.preview?.deltas[0]?.message).toBeUndefined();
+      // A catalog lift is stored by its name, as the complexes editor and a file naming it store it,
+      // not as the id import resolves `Deadlift` to.
+      expect((await complexes())[0]?.components.map((c) => c.lift)).toEqual(['Deadlift', 'Incline Bench Press']);
+    });
+
+    it("doesn't list the lifts of a complex skipped for another reason", async () => {
+      expect((await commit(complexCsv(['Pressing Pair', 'Squat'], ['Pressing Pair', 'Bench Press']), 'complexes')).statusCode).toBe(
+        200,
+      );
+
+      // The account already has a complex of this name, so mapping its lift wouldn't import it.
+      const body = await preview(CSV, 'complexes');
+      expect(body.preview?.unknownLifts).toBeUndefined();
+      expect(body.preview?.deltas).toEqual([
+        expect.objectContaining({ key: 'Pressing Pair', kind: 'skip', message: expect.stringContaining('already have') }),
+      ]);
+    });
+
+    it('maps a component written like a complex, as Review lists it', async () => {
+      const csv = complexCsv(['Odd Pair', 'Squat'], ['Odd Pair', 'complex:Bear']);
+      expect((await preview(csv, 'complexes')).preview?.unknownLifts).toEqual([{ spelling: 'complex:Bear', keys: ['Odd Pair'] }]);
+
+      const res = await commit(csv, 'complexes', { liftNames: JSON.stringify({ 'complex:Bear': 'Bench Press' }) });
+
+      expect(res.json()).toMatchObject({ created: 1 });
+      expect((await complexes())[0]?.components.map((c) => c.lift)).toEqual(['Squat', 'Bench Press']);
+    });
+
+    it('refuses a Review choice that names no lift rather than skipping the complex', async () => {
+      const res = await commit(CSV, 'complexes', { liftNames: JSON.stringify({ [UNKNOWN]: 'Gone Custom Lift' }) });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json().errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'UNRECOGNIZED_LIFT' })]));
+      expect(await complexes()).toEqual([]);
     });
   });
 
@@ -237,6 +310,34 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
       expect((await preview(goalsCsv(UNKNOWN), 'strength-goals')).preview?.unknownLifts).toBeUndefined();
       expect((await commit(goalsCsv(UNKNOWN), 'strength-goals')).statusCode).toBe(200);
       expect((await (await repos()).strengthGoal.getGoals(PROGRAM)).map((g) => g.lift)).toEqual(['Incline Bench Press']);
+    });
+
+    // Goals keep one per lift, so the commit would drop one goal, or store two under two spellings.
+    it('refuses a goal mapped onto a lift another row of the file sets a goal for', async () => {
+      for (const lift of ['Squat', 'Back Squat']) {
+        const res = await commit(goalsCsv('Squat', UNKNOWN), 'strength-goals', { liftNames: JSON.stringify({ [UNKNOWN]: lift }) });
+
+        expect(res.statusCode).toBe(400);
+        expect(res.json().errors).toEqual([expect.objectContaining({ row: 2, code: 'GOAL_LIFT_DUPLICATE', field: 'lift' })]);
+      }
+      expect(await (await repos()).strengthGoal.getGoals(PROGRAM)).toEqual([]);
+
+      // Excluding the other row leaves the mapped goal alone on its lift.
+      const res = await commit(goalsCsv('Squat', UNKNOWN), 'strength-goals', {
+        liftNames: JSON.stringify({ [UNKNOWN]: 'Back Squat' }),
+        excludeKeys: JSON.stringify(['__row_1']),
+      });
+      expect(res.statusCode).toBe(200);
+    });
+
+    it('refuses a goal naming a complex, which is no lift a goal can have', async () => {
+      const res = await commit(goalsCsv('complex:Bear'), 'strength-goals');
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+      expect((await commit(goalsCsv(UNKNOWN), 'strength-goals', { liftNames: JSON.stringify({ [UNKNOWN]: 'complex:Bear' }) })).statusCode).toBe(
+        400,
+      );
     });
   });
 

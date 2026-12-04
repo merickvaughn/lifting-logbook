@@ -41,7 +41,7 @@ import {
 } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports/factory';
 import { complexesHandler } from './complex-import';
-import { withAliasedProgramLifts } from './unknown-lifts';
+import { storedLifts, withAliasedProgramLifts } from './unknown-lifts';
 import { customLiftsHandler } from './custom-lift-import';
 import { liftNamesFor } from './effective-slot-map.util';
 import { legacyRowsPreImage, lockForImport, nonCycleRowsPreImage, placeFileRows } from './macrocycle-history.util';
@@ -304,12 +304,22 @@ async function withAccountComplexes(
 
 /**
  * The rows with each lift named by one of the lifter's aliases stored as that lift (#1575), as a
- * row Review mapped is (`withLiftNames`). A row naming a lift as written is kept as it is.
+ * row Review mapped is (`withLiftNames`). A row naming a lift as written, or a lift the program's
+ * spec (`existing`) already stores, is kept as it is.
  */
-async function withAccountLifts(rows: LiftingProgramSpec[], repos: RepositoryBundle): Promise<LiftingProgramSpec[]> {
+async function withAccountLifts(
+  rows: LiftingProgramSpec[],
+  existing: readonly LiftingProgramSpec[],
+  repos: RepositoryBundle,
+): Promise<LiftingProgramSpec[]> {
   const [customLifts, aliases] = await Promise.all([repos.customLift.list(), repos.liftAlias.list()]);
   if (aliases.length === 0) return rows;
-  return withAliasedProgramLifts(rows, buildImportSlotMap(customLifts), buildImportSlotMap(customLifts, aliases));
+  const stored = storedLifts(existing);
+  return withAliasedProgramLifts(
+    rows,
+    { slotMap: buildImportSlotMap(customLifts), customLifts, stored },
+    { slotMap: buildImportSlotMap(customLifts, aliases), customLifts, stored },
+  );
 }
 
 const programSpecHandler: ImportHandler<LiftingProgramSpec> = {
@@ -317,7 +327,7 @@ const programSpecHandler: ImportHandler<LiftingProgramSpec> = {
   validate: validateProgramSpecImport,
   async preview(valid, program, repos) {
     const existing = await repos.liftingProgramSpec.getProgramSpec(program);
-    const { rows, names, unknown } = await withAccountComplexes(await withAccountLifts(valid, repos), repos);
+    const { rows, names, unknown } = await withAccountComplexes(await withAccountLifts(valid, existing, repos), repos);
     // A complex row reads by the complex's name, not its id, and one the account lacks says so.
     const preview = buildProgramSpecPreview(rows, existing, (lift) => {
       const id = complexIdOf(lift);
@@ -334,7 +344,7 @@ const programSpecHandler: ImportHandler<LiftingProgramSpec> = {
   },
   async commit(valid, program, repos) {
     const existing = await repos.liftingProgramSpec.getProgramSpec(program);
-    const { rows } = await withAccountComplexes(await withAccountLifts(valid, repos), repos);
+    const { rows } = await withAccountComplexes(await withAccountLifts(valid, existing, repos), repos);
     const result = await repos.liftingProgramSpec.saveProgramSpec(program, rows);
     return { ...result, preImage: buildProgramSpecPreImage(rows, existing) };
   },

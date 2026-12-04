@@ -865,6 +865,8 @@ export type ImportErrorCode =
   | 'CLASSIFICATION_INVALID'
   | 'MOVEMENT_PROFILE_INVALID'
   | 'BODYWEIGHT_INVALID'
+  /** A goal Review mapped onto a lift another row of the file sets a goal for (#1575). */
+  | 'GOAL_LIFT_DUPLICATE'
   | 'UNEXPECTED_ERROR';
 
 /** A single validation error from a CSV import attempt. */

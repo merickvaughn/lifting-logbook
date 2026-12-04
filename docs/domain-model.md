@@ -241,9 +241,12 @@ neither is part of the natural key or id.
   lift by name. `/import` reads that file back as a fifth kind, `complexes`
   ([#1514](https://github.com/merickvaughn/lifting-logbook/issues/1514)): each component resolves
   to a catalog lift or the importing account's custom lift of that name, as the editor resolves
-  it. A complex whose name is a lift's or one of the account's complexes' (ignoring case), or
-  that names a lift the account lacks, is a skip in the preview, saying why, so the rest still
-  import; one the account already has with the same lifts is skipped silently. Importing
+  it, else through one of the lifter's lift aliases. A complex whose name is a lift's or one of
+  the account's complexes' (ignoring case), or that names a lift the account lacks, is a skip in
+  the preview, saying why, so the rest still import; one the account already has with the same
+  lifts is skipped silently. A lift the account lacks is also listed for Review, which maps it to
+  a lift, and the complex then imports with that lift
+  ([#1575](https://github.com/merickvaughn/lifting-logbook/issues/1575)). Importing
   `custom-lifts.csv` first gives a new account the custom lifts a complex names (#1531). Rows group by the
   name as written, since an account can hold `Bear` and `bear`; the account's complex of the same
   spelling is matched first, and a second complex in the file differing only in case is skipped. A
@@ -351,6 +354,16 @@ import stores for that lift, so a row named by an alias is stored exactly as a r
 lift. A spelling that already resolves (a catalog name, id or per-entry alias, a slot name, one of
 the lifter's custom lifts, or a `complex:` row) is never saved as an alias. Deleting a custom lift removes the aliases meaning it, and a custom lift taking
 an alias's name removes that alias. Removing an alias leaves rows already imported as they are.
+
+Every import that names lifts reads aliases: lift records, training maxes, strength goals, program
+specs and complexes ([#1575](https://github.com/merickvaughn/lifting-logbook/issues/1575)). For a
+program spec, strength goals or complexes, the preview lists each name the account doesn't know,
+and Review maps each spelling to a lift once (the `liftNames` form field). A program row or complex
+component named by an alias or mapped at Review stores a catalog lift under its display name, the
+form a plan and the complexes editor use, so a later import of a remembered spelling stores the
+same string. A program row naming a lift its program's spec already stores is kept as written, so a
+re-import updates that row. A program row or goal naming no lift fails the commit rather than being
+stored as written (ADR-049 Amendment 1).
 
 Import accepts the per-entry aliases too, stored **as written**, because a preset's plan and training
 maxes match on that string and Download My Data has to bring those rows back
