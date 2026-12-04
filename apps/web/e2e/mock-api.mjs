@@ -2031,6 +2031,15 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // PATCH /programs/:p/lift-records/:id: Finish workout's max reset holds a lift's sets (#1580).
+    // The mock keeps no logged set but a complex's, so it echoes the change.
+    if (method === 'PATCH' && rest[0] === 'lift-records' && rest.length === 2) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      json(res, { id: decodeURIComponent(rest[1]), ...body });
+      return;
+    }
+
     // DELETE /programs/:p/lift-records/:id (#1496): only the complex sets the mock keeps.
     if (method === 'DELETE' && rest[0] === 'lift-records' && rest.length === 2) {
       const id = decodeURIComponent(rest[1]);
