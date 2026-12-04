@@ -259,8 +259,8 @@ export function buildSuggestionPayload(
     return { date: ymd(e.date), topSets: [...top.values()] };
   };
 
-  // Over the cap, summarize what's farthest from a flag first. When keeping every set near each
-  // break and flag still doesn't fit, keep only the flagged sessions and unmatched stretches
+  // Over the cap, summarize every session not near a break or flag. When keeping every set near
+  // each break and flag still doesn't fit, keep only the flagged sessions and unmatched stretches
   // (#1348: a multi-year file has a flag every few weeks, so the neighbours alone filled the cap).
   const reduce = (keepNear: boolean) => {
     let sets = 0;

@@ -221,11 +221,12 @@ describe('buildSuggestionPayload (#1174)', () => {
     });
 
     it('fits a multi-year history of 2,000+ sets with a dozen stretches by summarizing (#1348)', () => {
-      // 12 runs of 14 sessions (12 sets each) a month apart, with a lone session inside every break:
-      // every break and flag keeps its neighbours, which alone filled the cap before the fallback.
-      const sessions = Array.from({ length: 12 }, (_, i) => [
-        ...fiveThreeOne(i * 90, 14, { setsPerLift: 6 }),
-        { day: i * 90 + 45, lifts: ['back-squat'], setsPerLift: 3 },
+      // 15 runs of 4 sessions (34 sets each), with a lone session inside every break: every session
+      // is within two of a break or flag, so keeping the neighbours alone is over the cap, and
+      // nothing was summarized before the fallback.
+      const sessions = Array.from({ length: 15 }, (_, i) => [
+        ...fiveThreeOne(i * 40, 4, { setsPerLift: 17 }),
+        { day: i * 40 + 20, lifts: ['back-squat'], setsPerLift: 3 },
       ]).flat();
       const rows = rowsOf(sessions);
       expect(rows.length).toBeGreaterThan(2_000);
@@ -238,7 +239,7 @@ describe('buildSuggestionPayload (#1174)', () => {
     });
 
     it('drops the sessions near a flag, keeping only the flagged ones, when keeping them still doesn’t fit', () => {
-      // Lone sessions every 5 days between short runs: neighbours of each cover nearly everything.
+      // A lone session inside every break between short runs: their neighbours cover every session.
       const sessions = Array.from({ length: 30 }, (_, i) => [
         ...fiveThreeOne(i * 40, 4, { setsPerLift: 10 }),
         { day: i * 40 + 20, lifts: ['back-squat'], setsPerLift: 3 },
