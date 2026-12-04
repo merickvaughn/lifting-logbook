@@ -160,7 +160,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         modifications: r.modifications ?? [],
         ...complexColumns(r),
         holdsMax: r.holdsMax ?? false,
-        plannedWeight: r.plannedWeight ?? null,
+        ...withPlannedWeight(r.plannedWeight),
       })),
       skipDuplicates: true,
     });
