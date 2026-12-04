@@ -495,5 +495,28 @@ describe('Filtered sets download (#1308, e2e, in-memory adapters)', () => {
       expect(await allParts()).toEqual(before.sets);
       expect((await statuses()).sort()).toEqual(before.macrocycles.sort());
     }, 120_000);
+
+    it('reads only the rows of the part asked for (#1341)', async () => {
+      await seed('rpt', 1, 'completed', sessions(0));
+      await seed('rpt', 2, 'abandoned', sessions(140));
+      await seed('rpt', 3, 'overran', sessions(280));
+      // Three macrocycles of 2,100 sets: parts of 4,200 and 2,100. A fourth makes three parts.
+      await seed('rpt', 4, 'completed', sessions(420));
+      await seed('rpt', 5, 'completed', sessions(560));
+      const { parts, split } = await partsOf();
+      expect(parts.map((p) => p.rows)).toEqual([4200, 4200, 2100]);
+
+      const store = (await repos()).userDataExport;
+      const read = jest.spyOn(store, 'readLiftRecords');
+      const second = await download({ part: 2, split });
+      expect(second.statusCode).toBe(200);
+      const numbers = rowsOf(second.body).map((r) => r['Macrocycle #']);
+      expect(new Set(numbers)).toEqual(new Set(['3', '4']));
+      // Every row read was in part 2, and nothing from parts 1 or 3 was.
+      const readRows = (await Promise.all(read.mock.results.map((r) => r.value))).flat();
+      expect(readRows).toHaveLength(4200);
+      expect(new Set(readRows.map((r) => r.macrocycleNum))).toEqual(new Set([3, 4]));
+      read.mockRestore();
+    }, 120_000);
   });
 });
