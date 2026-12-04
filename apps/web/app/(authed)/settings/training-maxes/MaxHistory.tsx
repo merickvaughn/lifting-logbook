@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react';
 import { formatWeight, storedIdListing } from '@lifting-logbook/core';
 import type { TrainingMaxHistoryEntryResponse, WeightUnit } from '@lifting-logbook/types';
+import buttons from '@/components/button.module.css';
 import { toggleHistoryPR, toggleHistoryGoalMet } from './actions';
 
 type View = 'timeline' | 'list';
@@ -92,16 +93,16 @@ export default function MaxHistory({
         <h2 style={{ margin: 0 }}>Training Max History</h2>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <button
+            className={buttons.button}
             onClick={() => setView('list')}
             aria-pressed={view === 'list'}
-            style={{ fontWeight: view === 'list' ? 'bold' : 'normal' }}
           >
             List
           </button>
           <button
+            className={buttons.button}
             onClick={() => setView('timeline')}
             aria-pressed={view === 'timeline'}
-            style={{ fontWeight: view === 'timeline' ? 'bold' : 'normal' }}
           >
             Timeline
           </button>
@@ -110,18 +111,18 @@ export default function MaxHistory({
 
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
         <button
+          className={buttons.button}
           onClick={() => setFilters(new Set())}
           aria-pressed={filters.size === 0}
-          style={{ fontWeight: filters.size === 0 ? 'bold' : 'normal' }}
         >
           All
         </button>
         {(['pr', 'test', 'goalMet'] as Filter[]).map((f) => (
           <button
             key={f}
+            className={buttons.button}
             onClick={() => toggleFilter(f)}
             aria-pressed={filters.has(f)}
-            style={{ fontWeight: filters.has(f) ? 'bold' : 'normal' }}
           >
             {f === 'pr' ? 'PRs' : f === 'test' ? 'Test Week' : 'Goal Met'}
           </button>
@@ -246,6 +247,7 @@ function EntryRow({
       </td>
       <td style={{ textAlign: 'center' }}>
         <button
+          className={buttons.button}
           disabled={busy}
           onClick={() => onTogglePR(entry)}
           aria-label={`${entry.isPR ? 'Remove PR flag from' : 'Mark as PR for'} ${entry.lift} on ${entry.date}`}
@@ -256,6 +258,7 @@ function EntryRow({
       </td>
       <td style={{ textAlign: 'center' }}>
         <button
+          className={buttons.button}
           disabled={busy}
           onClick={() => onToggleGoalMet(entry)}
           aria-label={`${entry.goalMet ? 'Unmark goal met for' : 'Mark goal met for'} ${entry.lift} on ${entry.date}`}

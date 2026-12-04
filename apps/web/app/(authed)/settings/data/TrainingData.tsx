@@ -13,6 +13,7 @@ import {
   restoreSnapshot,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import buttons from '@/components/button.module.css';
 import BusyButton from './BusyButton';
 import PartsList from './PartsList';
 import { failureMessage } from './saveFile';
@@ -255,7 +256,7 @@ export default function TrainingData() {
                 </BusyButton>{' '}
               </>
             )}
-            <button type="button" onClick={() => setConfirming(null)} disabled={busy === 'clear'}>
+            <button type="button" className={buttons.button} onClick={() => setConfirming(null)} disabled={busy === 'clear'}>
               Cancel
             </button>
           </div>

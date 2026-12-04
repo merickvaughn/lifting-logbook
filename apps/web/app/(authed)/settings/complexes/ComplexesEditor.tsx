@@ -13,6 +13,7 @@ import type {
 import { describeInterval } from '@/lib/workoutPlan';
 import { createBarbellComplex, deleteBarbellComplex, updateBarbellComplex } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import buttons from '@/components/button.module.css';
 import styles from './ComplexesEditor.module.css';
 
 /** A custom lift as the editor offers it: stored by id, shown by name. */
@@ -285,7 +286,7 @@ export default function ComplexesEditor({
                 {c.trainingMax != null && <span> · training max {c.trainingMax} lbs</span>}
               </span>
               <span className={styles.actions}>
-                <button type="button" className={styles.button} disabled={busy} onClick={() => open(draftOf(c))}>
+                <button type="button" className={buttons.button} disabled={busy} onClick={() => open(draftOf(c))}>
                   Edit {c.name}
                 </button>
                 {confirmingDelete === c.id ?
@@ -293,7 +294,7 @@ export default function ComplexesEditor({
                     <span>Programs that plan it will show it as deleted.</span>
                     <button
                       type="button"
-                      className={styles.button}
+                      className={buttons.button}
                       data-focus="confirm"
                       disabled={busy}
                       onClick={() => remove(c)}
@@ -302,7 +303,7 @@ export default function ComplexesEditor({
                     </button>
                     <button
                       type="button"
-                      className={styles.button}
+                      className={buttons.button}
                       disabled={busy}
                       onClick={() => {
                         setConfirmingDelete(null);
@@ -314,7 +315,7 @@ export default function ComplexesEditor({
                   </>
                 : <button
                     type="button"
-                    className={styles.button}
+                    className={buttons.button}
                     data-focus={`delete-${c.id}`}
                     disabled={busy}
                     onClick={() => {
@@ -335,7 +336,7 @@ export default function ComplexesEditor({
       {draft === null ?
         <button
           type="button"
-          className={styles.button}
+          className={buttons.button}
           data-focus="new"
           disabled={busy}
           onClick={() => open(EMPTY_DRAFT)}
@@ -396,7 +397,7 @@ export default function ComplexesEditor({
                 />{' '}
                 <button
                   type="button"
-                  className={styles.button}
+                  className={buttons.button}
                   aria-label={`Remove lift ${i + 1}`}
                   disabled={draft.components.length <= COMPLEX_LIMITS.MIN_COMPONENTS}
                   onClick={() => edit({ ...draft, components: draft.components.filter((_, j) => j !== i) })}
@@ -409,7 +410,7 @@ export default function ComplexesEditor({
           <div className={styles.row}>
             <button
               type="button"
-              className={styles.button}
+              className={buttons.button}
               disabled={draft.components.length >= COMPLEX_LIMITS.MAX_COMPONENTS}
               onClick={() =>
                 edit({ ...draft, components: [...draft.components, { lift: '', name: '', reps: '5' }] })
@@ -466,10 +467,10 @@ export default function ComplexesEditor({
               ))}
           </fieldset>
           <div className={styles.row}>
-            <button type="submit" className={styles.primary} disabled={busy}>
+            <button type="submit" className={buttons.primary} disabled={busy}>
               {busy ? 'Saving…' : 'Save complex'}
             </button>
-            <button type="button" className={styles.button} disabled={busy} onClick={close}>
+            <button type="button" className={buttons.button} disabled={busy} onClick={close}>
               Cancel
             </button>
           </div>
