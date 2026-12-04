@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { complexLift } from '@lifting-logbook/core';
 import type { BarbellComplexResponse } from '@lifting-logbook/types';
 import { fetchBarbellComplexes, fetchLiftCatalog, upsertLiftOverride } from '@/lib/client-api';
@@ -18,47 +17,49 @@ interface WorkoutRef {
 }
 
 /**
- * A list read when its picker opens, which mounts it: `undefined` while it loads, `null` if it
- * failed. `read` is a module-level function, so the read runs once per open.
+ * A list read once, when its picker opens and mounts: `undefined` while it loads, `null` if it
+ * failed. A failure is logged as `op`.
  */
-function useOnOpenRead<T>(read: (program: string) => Promise<T>, op: string, program: string): T | null | undefined {
+function useOnOpenRead<T>(read: () => Promise<T>, op: string, program: string): T | null | undefined {
   const [value, setValue] = useState<T | null | undefined>(undefined);
+  // The read the picker opened with: a later render's function is the same read.
+  const opened = useRef({ read, op, program });
   useEffect(() => {
     let cancelled = false;
-    read(program).then(
+    const { read: readOnOpen, op: opOnOpen, program: programOnOpen } = opened.current;
+    readOnOpen().then(
       (v) => {
         if (!cancelled) setValue(v);
       },
       (err: unknown) => {
-        logClientError(op, err, { program });
+        logClientError(opOnOpen, err, { program: programOnOpen });
         if (!cancelled) setValue(null);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [read, op, program]);
+  }, []);
   return value;
 }
 
-/** The lifter's complexes belong to no program, so this read ignores it. */
-const readComplexes = () => fetchBarbellComplexes();
-
 /**
  * Swap a lift, or add one, for this workout only (#1579): Manage Lifts' picker, in the logger.
- * The day's override is written, and the page refreshes with it.
+ * Once the day's override is written, `onChanged` refreshes the page with it.
  */
 export function CatalogPicker({
   workout,
   replacing,
+  onChanged,
   onClose,
 }: {
   workout: WorkoutRef;
   /** The lift being swapped; absent to add one. */
   replacing?: string;
+  onChanged: () => void;
   onClose: () => void;
 }) {
-  const catalog = useOnOpenRead(fetchLiftCatalog, 'fetchLiftCatalog', workout.program);
+  const catalog = useOnOpenRead(() => fetchLiftCatalog(workout.program), 'fetchLiftCatalog', workout.program);
   const title = replacing ? `Swap ${replacing}` : 'Add a lift';
   return (
     <section className={styles.dayPicker} aria-label={title}>
@@ -79,17 +80,28 @@ export function CatalogPicker({
           action={replacing ? 'replace' : 'add'}
           replacing={replacing}
           catalog={catalog}
-          onSaved={onClose}
+          onSaved={onChanged}
         />
       )}
     </section>
   );
 }
 
-/** Add one of the lifter's complexes for this workout only (#1579), logged on its complex card. */
-export function ComplexPicker({ workout, onClose }: { workout: WorkoutRef; onClose: () => void }) {
-  const router = useRouter();
-  const complexes = useOnOpenRead(readComplexes, 'fetchBarbellComplexes', workout.program);
+/**
+ * Add one of the lifter's complexes for this workout only (#1579), logged on its complex card.
+ * Once the day's override is written, `onChanged` refreshes the page with it.
+ */
+export function ComplexPicker({
+  workout,
+  onChanged,
+  onClose,
+}: {
+  workout: WorkoutRef;
+  onChanged: () => void;
+  onClose: () => void;
+}) {
+  // The lifter's complexes belong to no program. The program is passed only to log a failed read.
+  const complexes = useOnOpenRead(() => fetchBarbellComplexes(), 'fetchBarbellComplexes', workout.program);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,8 +117,7 @@ export function ComplexPicker({ workout, onClose }: { workout: WorkoutRef; onClo
         { action: 'add', lift },
         workout.macrocycleId,
       );
-      router.refresh();
-      onClose();
+      onChanged();
     } catch (err) {
       logClientError('upsertLiftOverride', err, {
         action: 'add',

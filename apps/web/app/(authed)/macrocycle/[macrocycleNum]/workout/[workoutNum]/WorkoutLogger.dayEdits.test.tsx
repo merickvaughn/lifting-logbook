@@ -12,7 +12,7 @@ import {
   upsertLiftOverride,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { buildDayEditsKey } from './workoutDraftStorage';
+import { buildDayEditsKey, buildDraftKey, readDayEdits, readDraft, writeDraft } from './workoutDraftStorage';
 
 // Changing a planned workout from the logger (#1579): + Set, Drop set, Swap, Remove, + Lift and
 // + Complex. The rest of the logger is tested in WorkoutLogger.test.tsx.
@@ -147,16 +147,18 @@ describe('WorkoutLogger — + Set (#1579)', () => {
 
   it('keeps an added set after a reload, and needs it logged or dropped to finish', async () => {
     const user = userEvent.setup();
-    const done = makeLift({ workingSets: sets(1).map((s) => ({ ...s, existing: record(s.setNum) })) });
-    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [done] })} />);
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets(1) })] })} />);
+    await logSet(user, 1);
     expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '+ Set' }));
     expect(screen.queryByRole('button', { name: 'Finish workout' })).not.toBeInTheDocument();
     unmount();
 
-    render(<WorkoutLogger {...makeProps({ lifts: [done] })} />);
-    expect(await screen.findByText('Set 2')).toBeInTheDocument();
+    // The page sees every set it knows of logged, so it sends the workout read-only.
+    const done = makeLift({ workingSets: sets(1).map((s) => ({ ...s, existing: record(s.setNum) })) });
+    render(<WorkoutLogger {...makeProps({ isReadOnly: true, lifts: [done] })} />);
+    expect(await within(setRow(2)).findByRole('button', { name: 'Log' })).toBeInTheDocument();
     await user.click(within(setRow(2)).getByRole('button', { name: 'Drop set 2' }));
     expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
   });
@@ -211,18 +213,88 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     expect(mockCreateLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ setNum: 3 }), undefined);
   });
 
-  it('clears the day edits when the workout finishes', async () => {
+  it('keeps only the dropped sets when the workout finishes, so coming back shows them dropped', async () => {
     const user = userEvent.setup();
     const lift = makeLift({ workingSets: sets(2).map((s) => (s.setNum === 1 ? { ...s, existing: record(1) } : s)) });
-    render(<WorkoutLogger {...makeProps({ lifts: [lift] })} />);
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [lift] })} />);
 
     await user.click(within(setRow(2)).getByRole('button', { name: 'Drop set 2' }));
-    const key = buildDayEditsKey('5-3-1', 1, 1);
-    expect(window.localStorage.getItem(key)).not.toBeNull();
-
+    await user.click(screen.getByRole('button', { name: '+ Set' }));
+    await user.click(within(setRow(3)).getByRole('button', { name: 'Drop set 3' }));
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
-    expect(window.localStorage.getItem(key)).toBeNull();
+    expect(readDayEdits(buildDayEditsKey('5-3-1', 1, 1))).toEqual({ added: {}, dropped: ['0:Back Squat-2', '0:Back Squat-3'] });
+    unmount();
+
+    render(<WorkoutLogger {...makeProps({ lifts: [lift] })} />);
+    expect(await within(setRow(2)).findByText('Dropped today')).toBeInTheDocument();
+    expect(screen.queryByText('Set 3')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
+  });
+
+  it('clears the day edits when nothing was dropped', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets(1) })] })} />);
+
+    await logSet(user, 1);
+    await user.click(screen.getByRole('button', { name: '+ Set' }));
+    await logSet(user, 2);
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    expect(window.localStorage.getItem(buildDayEditsKey('5-3-1', 1, 1))).toBeNull();
+  });
+});
+
+describe('WorkoutLogger — after a change refreshes the page (#1579)', () => {
+  it("keeps a swapped-in lift's logged sets logged", async () => {
+    const squat = makeLift({ workingSets: sets(3).map((s) => (s.setNum < 3 ? { ...s, existing: record(s.setNum) } : s)) });
+    const { rerender } = render(<WorkoutLogger {...makeProps({ lifts: [squat] })} />);
+
+    // A replace keeps the slot's logged sets, now under the new lift's name.
+    const front = makeLift({
+      lift: 'Front Squat',
+      workingSets: sets(3).map((s) =>
+        s.setNum < 3 ? { ...s, existing: { ...record(s.setNum), lift: 'Front Squat' } } : s,
+      ),
+    });
+    rerender(<WorkoutLogger {...makeProps({ lifts: [front] })} />);
+
+    expect(await within(setRow(1)).findByText('✓')).toBeInTheDocument();
+    expect(within(setRow(2)).getByText('✓')).toBeInTheDocument();
+    expect(within(setRow(1)).queryByRole('button', { name: 'Log' })).not.toBeInTheDocument();
+  });
+
+  it('stays open to logging when the refresh finds every set it knows of logged', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets(1) })] })} />);
+    await logSet(user, 1);
+    await user.click(screen.getByRole('button', { name: '+ Set' }));
+
+    // + Complex, say: the page comes back with every set it knows of logged.
+    const done = makeLift({ workingSets: sets(1).map((s) => ({ ...s, existing: record(1) })) });
+    rerender(<WorkoutLogger {...makeProps({ isReadOnly: true, lifts: [done] })} />);
+
+    expect(within(setRow(2)).getByRole('button', { name: 'Log' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Lift' })).toBeInTheDocument();
+  });
+
+  it('never holds a planned set, even one an added set once had the number of', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets(1) })] })} />);
+    await user.click(screen.getByRole('button', { name: '+ Set' }));
+    unmount();
+
+    // The plan changes before the added set is logged: set 2 is now planned.
+    expect(readDayEdits(buildDayEditsKey('5-3-1', 1, 1)).added['0:Back Squat']).toEqual([
+      expect.objectContaining({ setNum: 2 }),
+    ]);
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets(2) })] })} />);
+    await logSet(user, 2);
+    expect(mockCreateLiftRecord).toHaveBeenLastCalledWith(
+      '5-3-1',
+      expect.not.objectContaining({ holdsMax: expect.anything() }),
+      undefined,
+    );
   });
 });
 
@@ -264,6 +336,18 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
       { action: 'remove', lift: 'Back Squat' },
       undefined,
     );
+  });
+
+  it("clears a removed lift's set drafts, which Finish workout no longer reaches", async () => {
+    const user = userEvent.setup();
+    const draftKey = buildDraftKey('5-3-1', 1, 1, 'Back Squat', 1);
+    writeDraft(draftKey, { weight: '225', reps: '5', notes: '' });
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    expect(readDraft(draftKey)).toBeNull();
   });
 
   it('says so when a remove fails, and logs it', async () => {
@@ -345,6 +429,36 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
     await user.click(screen.getByRole('button', { name: '+ Complex' }));
 
     expect(await screen.findByText('You have no complexes yet. Add one in Settings → Complexes.')).toBeInTheDocument();
+  });
+
+  it('says so when adding one fails, and logs it', async () => {
+    const user = userEvent.setup();
+    mockFetchBarbellComplexes.mockResolvedValue([BEAR]);
+    mockUpsertLiftOverride.mockRejectedValue(new Error('network'));
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: '+ Complex' }));
+    await user.click(await screen.findByRole('button', { name: 'Bear' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to add Bear. Try again.');
+    expect(screen.getByRole('button', { name: 'Bear' })).toBeEnabled();
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(mockLogClientError).toHaveBeenCalledWith(
+      'upsertLiftOverride',
+      expect.any(Error),
+      expect.objectContaining({ action: 'add', lift: 'complex:cx-1' }),
+    );
+  });
+
+  it('says so when the complexes do not load, and logs it', async () => {
+    const user = userEvent.setup();
+    mockFetchBarbellComplexes.mockRejectedValue(new Error('network'));
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: '+ Complex' }));
+
+    expect(await screen.findByText("Your complexes didn't load. Try again.")).toBeInTheDocument();
+    expect(mockLogClientError).toHaveBeenCalledWith('fetchBarbellComplexes', expect.any(Error), { program: '5-3-1' });
   });
 });
 
