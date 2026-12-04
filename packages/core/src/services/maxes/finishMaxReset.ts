@@ -1,5 +1,6 @@
 import type { ProgressionType } from "@lifting-logbook/types";
 import { roundToDisplay } from "../../utils/weightUnit";
+import { offeredAddedLoad } from "../bodyWeight";
 import { NEEDS_TARGET, setWeightAsMax } from "./updateMaxes";
 
 /**
@@ -38,18 +39,18 @@ export interface MaxResetProposal {
   topWeight: number;
   /** Every set at the top weight reached the target. */
   targetHit: boolean;
-  /** For a bodyweight lift, the body weight `topWeight` includes (#1608). */
-  bodyWeight?: number;
+  /**
+   * For a bodyweight lift (#1608), the body weight `topWeight` includes and the added load logged
+   * with it. Absent for any other lift.
+   */
+  bodyweight?: { bodyWeight: number; addedWeight: number };
 }
 
 const sameWeight = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
-/**
- * The weight a planned set logs at: its total load, less the body weight for a bodyweight lift. The
- * logger offers that added load rounded for display and never below zero, so this reads it the same way.
- */
+/** The weight a planned set logs at: its total load, or the added load the logger offers for a bodyweight lift. */
 function loggedAs(lift: FinishedLift, plannedWeight: number): number {
-  return lift.bodyWeight === undefined ? plannedWeight : roundToDisplay(Math.max(0, plannedWeight - lift.bodyWeight));
+  return lift.bodyWeight === undefined ? plannedWeight : offeredAddedLoad(plannedWeight, lift.bodyWeight);
 }
 
 /**
@@ -95,6 +96,6 @@ export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
     proposedMax,
     topWeight,
     targetHit,
-    ...(bodyWeight !== undefined && { bodyWeight }),
+    ...(bodyWeight !== undefined && { bodyweight: { bodyWeight, addedWeight: topLogged } }),
   };
 }

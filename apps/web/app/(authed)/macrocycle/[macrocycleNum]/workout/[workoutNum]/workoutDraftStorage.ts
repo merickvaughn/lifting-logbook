@@ -165,8 +165,9 @@ export interface WorkoutDayEdits {
   added: Record<string, AddedSet[]>;
   dropped: string[];
   /**
-   * The lift-record ids of the sets Finish workout's max reset read for a lift the lifter answered
-   * (#1608), so finishing again doesn't ask about the same sets. Kept on this device only.
+   * The sets Finish workout's max reset read for a lift the lifter answered when the answer held
+   * none of them, as `id|weight|reps` (#1608), so finishing again doesn't ask about the same sets.
+   * Kept on this device only.
    */
   answered?: string[];
 }

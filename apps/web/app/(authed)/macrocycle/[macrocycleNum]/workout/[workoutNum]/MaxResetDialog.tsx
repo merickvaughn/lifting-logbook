@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
-import { currentMaxLookup, formatWeight, roundToDisplay, type MaxResetProposal } from '@lifting-logbook/core';
+import { currentMaxLookup, formatWeight, type MaxResetProposal } from '@lifting-logbook/core';
 import { fetchTrainingMaxes, updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { useFocusTrap } from '@/lib/useFocusTrap';
@@ -10,10 +10,10 @@ import styles from './FinishDialog.module.css';
 import rowStyles from './MaxResetDialog.module.css';
 
 /**
- * A proposal with the ids of the lift's logged sets in this workout that its answer holds, and of
- * every set it read, held already or not (#1608).
+ * A proposal with the ids of the lift's logged sets in this workout that its answer holds, and,
+ * when it holds none, the sets it read as the logger saves them once answered (#1608).
  */
-export type MaxResetRow = MaxResetProposal & { recordIds: readonly string[]; readIds: readonly string[] };
+export type MaxResetRow = MaxResetProposal & { recordIds: readonly string[]; readSets: readonly string[] };
 
 /**
  * After **Finish workout** (#1580): each lift whose working sets changed today, with the training
@@ -186,10 +186,10 @@ export default function MaxResetDialog({
                   {row.targetHit
                     ? `You hit the target reps at ${weight(row.topWeight)}`
                     : `You missed the target reps at ${weight(row.topWeight)}`}
-                  {row.bodyWeight === undefined
+                  {row.bodyweight === undefined
                     ? '.'
-                    : ` total, with ${weight(row.bodyWeight)} body weight and ${weight(
-                        roundToDisplay(row.topWeight - row.bodyWeight),
+                    : ` total, with ${weight(row.bodyweight.bodyWeight)} body weight and ${weight(
+                        row.bodyweight.addedWeight,
                       )} added.`}
                 </span>
               </p>

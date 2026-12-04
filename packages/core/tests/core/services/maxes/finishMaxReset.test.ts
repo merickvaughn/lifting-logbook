@@ -130,7 +130,7 @@ describe('proposeMaxReset — a bodyweight lift, in total load (#1608)', () => {
       proposedMax: 215,
       topWeight: 210,
       targetHit: true,
-      bodyWeight: 180,
+      bodyweight: { bodyWeight: 180, addedWeight: 30 },
     });
   });
 

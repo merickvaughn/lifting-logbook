@@ -16,8 +16,8 @@ import {
   liftOccurrenceKey,
   MAX_SET_NUM,
   movesLiftMax,
+  offeredAddedLoad,
   proposeMaxReset,
-  roundToDisplay,
   withOccurrence,
 } from '@lifting-logbook/core';
 import {
@@ -115,13 +115,19 @@ function formatWorkingWeight(
   if (!isBodyweightComponent || bodyWeight === null) {
     return { display: formatWeight(totalLoad, 'lbs', unit), value: totalLoad };
   }
-  // Round the added lbs load: a kg-entered body weight is a full-precision
-  // conversion, so `totalLoad - bodyWeight` carries float noise that would
-  // otherwise surface raw in the pre-filled (lbs) weight input. `value` stays in
-  // lbs — never the converted display number, or logging would corrupt the stored
-  // weight.
-  const added = roundToDisplay(Math.max(0, totalLoad - bodyWeight));
+  // Rounded, so a kg-entered body weight's float noise doesn't surface raw in the pre-filled (lbs)
+  // weight input. `value` stays in lbs — never the converted display number, or logging would
+  // corrupt the stored weight. Finish workout reads a planned set the same way (#1608).
+  const added = offeredAddedLoad(totalLoad, bodyWeight);
   return { display: `+${formatWeight(added, 'lbs', unit)}`, value: added };
+}
+
+/**
+ * A logged set as an answered max reset saves it (#1608): its id with the weight and reps it was
+ * read at, so correcting the set after the answer has it read again.
+ */
+function answeredSet(record: LoggedSet): string {
+  return `${record.id}|${record.weight}|${record.reps}`;
 }
 
 function modificationIds(record: LoggedSet | undefined): string[] {
@@ -1105,9 +1111,9 @@ export default function WorkoutLogger({
   }, []);
   // initialBodyWeight is non-null (and in lbs) when the server found a same-day body weight entry.
   const [bodyWeight, setBodyWeight] = useState<number | null>(initialBodyWeight);
-  const [bodyWeightDone, setBodyWeightDone] = useState(
-    !hasBodyweightComponent || isReadOnly || initialBodyWeight !== null,
-  );
+  // Asked whenever the workout has a bodyweight lift and no body weight, including one a swap or
+  // + Lift brings in: without it the logger would offer the total load as the added load (#1608).
+  const needsBodyWeight = hasBodyweightComponent && !isReadOnly && bodyWeight === null;
 
   async function handleBodyWeightSubmit(weight: number) {
     // The gate collects body weight in the preferred unit, and body-weight records
@@ -1119,7 +1125,6 @@ export default function WorkoutLogger({
       unit,
     });
     setBodyWeight(convertWeight(weight, unit, 'lbs'));
-    setBodyWeightDone(true);
   }
 
   // Each lift's modifications by lift name, read client-side so a stale toggle can refresh
@@ -1305,7 +1310,11 @@ export default function WorkoutLogger({
   }
 
   function handleEditSave(key: string, record: LoggedSet) {
-    setLoggedSets((prev) => new Map(prev).set(key, record));
+    // An edit keeps the set under the lift it was stored under, which the saved record doesn't say (#1608).
+    setLoggedSets((prev) => {
+      const storedLift = prev.get(key)?.storedLift;
+      return new Map(prev).set(key, storedLift === undefined ? record : { ...record, storedLift });
+    });
     setEditingSet(null);
   }
 
@@ -1456,8 +1465,9 @@ export default function WorkoutLogger({
    * `resetBasis` is read (it leaves out the lifts whose max this can't speak for), and only its
    * sets that move its own max, as `updateMaxes` reads them. A workout that opened fully logged
    * offers nothing, since its plan is rebuilt from today's max, and neither does a lift already
-   * answered for: its planned sets hold the max, or this device saved every set it reads as
-   * answered (an added lift's sets are held as logged, so they can't say so, #1608).
+   * answered for: its planned sets hold the max, or this device saved every set it reads, at the
+   * weight and reps it reads, as answered (an added lift's sets are held as logged, so they can't
+   * say so, #1608).
    *
    * A bodyweight lift is read in total load, so it needs the day's body weight. A swapped-in lift
    * reads only the sets stored under it: one logged under the slot's earlier lift moves that
@@ -1481,7 +1491,7 @@ export default function WorkoutLogger({
         return record && moves ? [{ setNum: ws.setNum, record }] : [];
       });
       if (!lift.added && counted.some(({ setNum, record }) => planned.has(setNum) && record.holdsMax)) return [];
-      if (counted.length > 0 && counted.every(({ record }) => answered.has(record.id))) return [];
+      if (counted.length > 0 && counted.every(({ record }) => answered.has(answeredSet(record)))) return [];
       const proposal = proposeMaxReset({
         ...basis,
         lift: lift.lift,
@@ -1491,18 +1501,22 @@ export default function WorkoutLogger({
       });
       // Sets already held, added past the plan or on an added lift, need no second write.
       const recordIds = counted.filter(({ setNum }) => !isHeld(lift, setNum)).map(({ record }) => record.id);
-      const readIds = counted.map(({ record }) => record.id);
-      return proposal ? [{ ...proposal, recordIds, readIds }] : [];
+      // An answer that holds no set leaves nothing on the server to say it was given, so this device
+      // saves the sets it read instead (#1608).
+      const readSets = recordIds.length === 0 ? counted.map(({ record }) => answeredSet(record)) : [];
+      return proposal ? [{ ...proposal, recordIds, readSets }] : [];
     });
   }
 
   /**
-   * Saves the sets an answered reset read, so finishing again doesn't ask about them (#1608). It
-   * adds to what Finish workout saved rather than to the state, which still has today's added sets.
+   * Saves the sets an answered reset read, so finishing again doesn't ask about them (#1608). It adds
+   * to what Finish workout saved, which has dropped today's added sets, and not to the state: once
+   * Finish is clicked the logger only leaves, so nothing reads or writes the day edits from it again.
    */
   function rememberAnswer(row: MaxResetRow) {
+    if (row.readSets.length === 0) return;
     const saved = readDayEdits(dayEditsKey);
-    writeDayEdits(dayEditsKey, { ...saved, answered: [...new Set([...(saved.answered ?? []), ...row.readIds])] });
+    writeDayEdits(dayEditsKey, { ...saved, answered: [...new Set([...(saved.answered ?? []), ...row.readSets])] });
   }
 
   // Per-set clearDraft (in WorkingSetRow's handleLog) can't reach a draft written on a
@@ -1579,7 +1593,7 @@ export default function WorkoutLogger({
   ) : null;
 
   // Body weight gate
-  if (!bodyWeightDone) {
+  if (needsBodyWeight) {
     return <BodyWeightGate onSubmit={handleBodyWeightSubmit} unit={unit} />;
   }
 

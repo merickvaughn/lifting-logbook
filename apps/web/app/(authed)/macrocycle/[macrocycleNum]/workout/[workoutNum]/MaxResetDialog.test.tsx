@@ -26,7 +26,7 @@ const SQUAT: MaxResetRow = {
   topWeight: 210,
   targetHit: true,
   recordIds: ['sq-1', 'sq-2', 'sq-3'],
-  readIds: ['sq-1', 'sq-2', 'sq-3'],
+  readSets: [],
 };
 const BENCH: MaxResetRow = {
   lift: 'Bench Press',
@@ -35,7 +35,7 @@ const BENCH: MaxResetRow = {
   topWeight: 160,
   targetHit: false,
   recordIds: ['bp-1'],
-  readIds: ['bp-1'],
+  readSets: [],
 };
 
 const held = (id: string) => ({ id, holdsMax: true }) as LiftRecordResponse;
@@ -152,7 +152,7 @@ describe('MaxResetDialog (#1580)', () => {
   });
 
   it('says a bodyweight row reads total load, with the body weight and the added load (#1608)', () => {
-    renderDialog([{ ...SQUAT, lift: 'Dips', topWeight: 210.5, bodyWeight: 180.25 }]);
+    renderDialog([{ ...SQUAT, lift: 'Dips', topWeight: 210.5, bodyweight: { bodyWeight: 180.25, addedWeight: 30.25 } }]);
     expect(rowFor('Dips')).toHaveTextContent(
       'You hit the target reps at 210.5 lbs total, with 180.25 lbs body weight and 30.25 lbs added.',
     );

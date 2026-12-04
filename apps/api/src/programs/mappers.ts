@@ -11,6 +11,7 @@ import {
   buildLiftRecordId,
   complexIdOf,
   MAX_SET_OCCURRENCE,
+  isSameLift,
   liftIdFor,
   liftOccurrenceKey,
   liftOccurrences,
@@ -559,8 +560,8 @@ export const toWorkoutResponse = (
       addSet(row.stored, row.occurrence, row.set);
     } else {
       // A set joining another lift, not just another spelling of its own, says which lift it moves (#1608).
-      const other = liftIdFor(row.stored) !== liftIdFor(row.lift);
-      addSet(row.lift, row.occurrence, other ? { ...row.set, storedLift: row.stored } : row.set);
+      const same = isSameLift(row.stored, row.lift);
+      addSet(row.lift, row.occurrence, same ? row.set : { ...row.set, storedLift: row.stored });
     }
   }
   // Rows arrive ordered by stored name, so a group joined from two names needs sorting.
