@@ -101,6 +101,23 @@ describe('fuzzyColumnMapper', () => {
         expect(result.find((m) => m.sourceHeader === 'Round')?.destinationField).toBe('complexRound');
       });
 
+      // The parser reads these only under their own header, and the wizard applies only the
+      // lifter's own choices, so a near match shown as mapped would be dropped at the commit.
+      it.each(['Complex name', 'Circuit Round', 'Max', 'Hold', 'Holds  Max?', 'Rounds'])(
+        'leaves %s unmatched rather than suggest an optional field it would not store',
+        (header) => {
+          for (const m of fuzzyColumnMapper([header], 'lift-records')) {
+            expect(OPTIONAL_FIELDS).not.toContain(m.destinationField);
+            for (const alt of m.alternatives ?? []) expect(OPTIONAL_FIELDS).not.toContain(alt.field);
+          }
+        },
+      );
+
+      it('matches a header the parser reads as the column: trimmed, in any case', () => {
+        expect(fuzzyColumnMapper([' complex ', 'ROUND', 'holds max?'], 'lift-records').map((m) => m.destinationField))
+          .toEqual(expect.arrayContaining(['complex', 'complexRound', 'holdsMax']));
+      });
+
       // A file without them maps as it did before they were added: they're the last fields
       // scored and the sort is stable, so they can only change a mapping by appearing in it.
       it.each([

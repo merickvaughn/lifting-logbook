@@ -190,6 +190,17 @@ function getAlternateHeadersForKind(kind: ImportKind): Readonly<Record<string, r
 }
 
 /**
+ * Headers of a kind suggested only for a source header the parser reads as that column: the
+ * same text, trimmed and in any case. The lift-record parser reads its optional columns only
+ * under their own header, and the wizard sends only the lifter's own choices as overrides, so a
+ * near match shown as mapped would be dropped at the commit without a word (#1591). Any other
+ * spelling reads as unmatched until the lifter picks the field, which the override applies.
+ */
+function getExactOnlyHeadersForKind(kind: ImportKind): ReadonlySet<string> {
+  return new Set(kind === 'lift-records' ? Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP) : []);
+}
+
+/**
  * Fuzzy-map a list of source CSV headers to canonical destination fields.
  *
  * For each source header, finds the best-matching destination field with a
@@ -212,6 +223,7 @@ export function fuzzyColumnMapper(
   if (kind === 'strength-goals') return [];
   const headerMap = getHeaderMapForKind(kind);
   const alternateHeaders = getAlternateHeadersForKind(kind);
+  const exactOnlyHeaders = getExactOnlyHeadersForKind(kind);
   const requiredFields = getRequiredFields(kind, options.assign === true);
   const mappings: ColumnMapping[] = [];
 
@@ -229,6 +241,11 @@ export function fuzzyColumnMapper(
 
     // Score against each canonical field
     Object.entries(headerMap).forEach(([displayName, { key }]) => {
+      if (exactOnlyHeaders.has(displayName)) {
+        const exact = sourceHeaderDisplay.toLowerCase() === displayName.toLowerCase();
+        scores.push({ key, field: displayName, score: exact ? 1 : 0 });
+        return;
+      }
       const score = Math.max(
         ...[displayName, ...(alternateHeaders[displayName] ?? [])].map((name) =>
           calculateSimilarity(sourceHeader, normalize(name)),
