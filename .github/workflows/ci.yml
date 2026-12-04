@@ -79,7 +79,7 @@ jobs:
         run: npm ci
 
       # Turbo prints each task's output only when the task finishes, so if this step times out,
-      # the task with no output group is the one still running (#1597).
+      # the task still running is the one whose output group is missing or has no summary (#1597).
       - name: Lint, Typecheck & Test
         timeout-minutes: 10
         run: npx turbo run lint typecheck test --summarize
