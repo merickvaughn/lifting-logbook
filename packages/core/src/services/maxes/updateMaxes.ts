@@ -171,8 +171,8 @@ interface Rule {
   holdsMax: boolean;
 }
 
-/** The types a session's sets move, by reading a rep target. */
-const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'double', 'amrap_gated']);
+/** The types a session's sets move, by reading a rep target. Finish workout's reset reads the same (#1580). */
+export const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'double', 'amrap_gated']);
 
 /**
  * Updates training maxes based on lift records and program spec.

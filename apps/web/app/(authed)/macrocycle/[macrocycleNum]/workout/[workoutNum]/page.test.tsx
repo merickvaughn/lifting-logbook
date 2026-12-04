@@ -906,6 +906,103 @@ describe("WorkoutLoggingPage — a custom lift's own bodyweight flag (#1319)", (
   });
 });
 
+describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)', () => {
+  const THREE_SETS = { sets: 3, reps: 5 };
+  const hammerCurl = { progression: 'linear', progressionIncrement: 2.5, repsLow: null, repsHigh: 10 };
+
+  function seed(lifts: Record<string, unknown>[], specs: Partial<LiftingProgramSpecResponse>[] = []) {
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date: '2026-01-06',
+      skipped: false,
+      lifts: lifts.map((l) => ({ planned: true, sets: [], ...l })),
+    });
+    mockedSpec.mockResolvedValue(specs.map((s) => ({ ...spec(String(s.lift)), ...THREE_SETS, ...s })));
+    mockedMaxes.mockResolvedValue([
+      { lift: 'Squat', weight: 200 },
+      { lift: 'Front Squat', weight: 150 },
+      { lift: 'Hammer Curl', weight: 30 },
+      { lift: 'Dips', weight: 20 },
+    ]);
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('gives a planned lift its rule, target, max and the weight each planned set is at', async () => {
+    seed([{ lift: 'Squat' }], [{ lift: 'Squat' }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[0]?.resetBasis).toEqual({
+      type: lifts[0]?.progressionRule?.type,
+      target: 5,
+      increment: 5,
+      loadShare: 1,
+      trainingMax: 200,
+      planned: [1, 2, 3].map((setNum) => ({ setNum, weight: 200 })),
+    });
+  });
+
+  it('keeps a set logged past the plan out of the planned sets, so it still reads as changed', async () => {
+    const extra = { ...LOGGED_SET, id: 'extra', setNum: 4, weight: 220, reps: 3 };
+    seed([{ lift: 'Squat', planned: false, sets: [LOGGED_SET, extra] }], [{ lift: 'Squat' }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[0]?.workingSets.map((s) => s.setNum)).toEqual([1, 2, 3, 4]);
+    expect(lifts[0]?.resetBasis?.planned.map((p) => p.setNum)).toEqual([1, 2, 3]);
+  });
+
+  it('gives a lift added for the day, which has no row, its repsHigh as the target', async () => {
+    seed([{ lift: 'Squat' }, { lift: 'Hammer Curl', added: true }], [{ lift: 'Squat' }]);
+    mockedLiftMetadata.mockResolvedValueOnce([{ lift: 'Hammer Curl', ...hammerCurl }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[1]?.resetBasis).toMatchObject({ type: 'linear', target: 10, increment: 2.5, trainingMax: 30 });
+  });
+
+  it('gives none to a bodyweight lift, a second occurrence, a swap, or a row that holds the max', async () => {
+    seed(
+      [
+        { lift: 'Squat' },
+        { lift: 'Squat', occurrence: 1 },
+        { lift: 'Dips' },
+        { lift: 'Front Squat', replaces: 'Squat' },
+      ],
+      [{ lift: 'Squat' }, { lift: 'Dips' }],
+    );
+
+    const { lifts } = await renderPage();
+
+    expect(lifts.map((l) => [l.lift, l.occurrence, Boolean(l.resetBasis)])).toEqual([
+      ['Squat', undefined, true],
+      ['Squat', 1, false],
+      ['Dips', undefined, false],
+      ['Front Squat', undefined, false],
+    ]);
+
+    seed([{ lift: 'Squat' }], [{ lift: 'Squat', holdsMax: true }]);
+    expect((await renderPage()).lifts[0]?.resetBasis).toBeUndefined();
+  });
+
+  it('gives none in a deload or test week, even to a lift added for the day', async () => {
+    for (const weekType of ['deload', 'test'] as const) {
+      seed([{ lift: 'Squat' }, { lift: 'Hammer Curl', added: true }], [{ lift: 'Squat', weekType }]);
+      mockedLiftMetadata.mockResolvedValueOnce([{ lift: 'Hammer Curl', ...hammerCurl }]);
+
+      const { lifts } = await renderPage();
+
+      expect(lifts.map((l) => l.resetBasis)).toEqual([undefined, undefined]);
+    }
+  });
+});
+
 describe('WorkoutLoggingPage — lifts and complexes added for the day (#1579)', () => {
   /** A workout with Squat planned and `added` after it, from the program's row for Squat alone. */
   function seedWithAdded(added: string) {

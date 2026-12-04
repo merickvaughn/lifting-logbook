@@ -15,10 +15,10 @@ import {
   liftIdFor,
   liftOccurrenceKey,
   MAX_SET_NUM,
-  proposeMaxResets,
+  movesLiftMax,
+  proposeMaxReset,
   roundToDisplay,
   withOccurrence,
-  type FinishedLift,
 } from '@lifting-logbook/core';
 import {
   createLiftModification,
@@ -1451,53 +1451,37 @@ export default function WorkoutLogger({
     plannedLifts.every((l) => liveSets(l).every((ws) => loggedSets.has(setKey(l, ws.setNum))));
 
   /**
-   * Whether a logged set moves the lift's own max, as the end-of-macrocycle pass decides it
-   * (`movesLiftMax`): every modification on it is known and plans from the lift's max.
-   */
-  function movesLiftMax(lift: LiftData, record: LoggedSet): boolean {
-    const ids = modificationIds(record);
-    if (ids.length === 0) return true;
-    const known = modificationsByLift.get(lift.lift);
-    return ids.every((id) => known?.find((m) => m.id === id)?.maxMode === 'lift');
-  }
-
-  /**
    * The training-max resets Finish workout offers (#1580): one per lift whose working sets changed
-   * today, with the ids of the logged sets its answer holds. Only sets that move the lift's own max
-   * count, and a row that holds the max (#1527) or a focus lift offers nothing. A lift planned twice
-   * in the day gets one row, from its first changed occurrence, and its answer holds both.
+   * today, with the ids of the logged sets its answer holds. Only a lift the page gave a
+   * `resetBasis` is read (it leaves out the lifts whose max this can't speak for), and only its
+   * sets that move its own max, as `updateMaxes` reads them. A workout that opened fully logged
+   * offers nothing, since its plan is rebuilt from today's max, and neither does a lift already
+   * answered for: its planned sets hold the max.
    */
   function maxResetRows(): MaxResetRow[] {
-    const byLift = new Map<string, { finished: FinishedLift; recordIds: string[] }[]>();
-    for (const lift of lifts) {
-      const { plan, progressionRule: rule } = lift;
-      if (lift.focus || !plan || !rule || plan.spec.holdsMax === true) continue;
+    if (!openedLoggable) return [];
+    return lifts.flatMap((lift) => {
+      const basis = lift.resetBasis;
+      if (lift.focus || !basis) return [];
+      const planned = new Set(basis.planned.map((p) => p.setNum));
+      const modes = new Map((modificationsByLift.get(lift.lift) ?? []).map((m) => [m.id, m.maxMode]));
       const counted = liveSets(lift).flatMap((ws) => {
         const record = loggedSets.get(setKey(lift, ws.setNum));
-        return record && movesLiftMax(lift, record) ? [{ setNum: ws.setNum, record }] : [];
+        const moves =
+          record && movesLiftMax({ modifications: modificationIds(record), occurrence: lift.occurrence }, modes);
+        return record && moves ? [{ setNum: ws.setNum, record }] : [];
       });
-      const finished: FinishedLift = {
+      // An added lift's sets are all held as logged, so only a planned lift can tell it was answered.
+      if (!lift.added && counted.some(({ setNum, record }) => planned.has(setNum) && record.holdsMax)) return [];
+      const proposal = proposeMaxReset({
+        ...basis,
         lift: lift.lift,
-        type: rule.type,
-        target: plan.spec.reps,
-        increment: rule.increment,
-        loadShare: plan.spec.loadPct ?? 1,
-        trainingMax: plan.liftMax > 0 ? plan.liftMax : null,
         added: lift.added === true,
-        // Planned in the terms a set is logged in: a bodyweight lift logs the added load.
-        planned: lift.workingSets.map((ws) => ({
-          setNum: ws.setNum,
-          weight: formatWorkingWeight(ws.totalLoad, bodyWeight, lift.isBodyweightComponent, unit).value,
-        })),
         logged: counted.map(({ setNum, record }) => ({ setNum, weight: record.weight, reps: record.reps })),
-      };
+      });
       // Sets already held, added past the plan or on an added lift, need no second write.
       const recordIds = counted.filter(({ setNum }) => !isHeld(lift, setNum)).map(({ record }) => record.id);
-      byLift.set(lift.lift, [...(byLift.get(lift.lift) ?? []), { finished, recordIds }]);
-    }
-    return [...byLift.values()].flatMap((occurrences) => {
-      const [proposal] = proposeMaxResets(occurrences.map((o) => o.finished));
-      return proposal ? [{ ...proposal, recordIds: occurrences.flatMap((o) => o.recordIds) }] : [];
+      return proposal ? [{ ...proposal, recordIds }] : [];
     });
   }
 
@@ -1556,7 +1540,7 @@ export default function WorkoutLogger({
     return lifts.find((l) => liftIdFor(l.lift) === liftId)?.progressionRule?.increment ?? DEFAULT_WEIGHT_INCREMENT;
   }
 
-  const finishDialog = (maxResets && (
+  const finishDialog = maxResets ? (
     <MaxResetDialog
       program={program}
       macrocycleId={macrocycleId}
@@ -1567,10 +1551,9 @@ export default function WorkoutLogger({
         askForMissingMaxes();
       }}
     />
-  )) ||
-    (missingMaxes && (
-      <MissingMaxDialog program={program} missing={missingMaxes} unit={unit} stepFor={stepFor} onDone={leaveWorkout} />
-    ));
+  ) : missingMaxes ? (
+    <MissingMaxDialog program={program} missing={missingMaxes} unit={unit} stepFor={stepFor} onDone={leaveWorkout} />
+  ) : null;
 
   // Body weight gate
   if (!bodyWeightDone) {

@@ -596,6 +596,11 @@ export interface LiftingProgramSpecResponse {
   loadPct?: number;
   /** True for a row whose logged sets don't move the lift's max (#1527). Absent moves it. */
   holdsMax?: boolean;
+  /**
+   * A test or deload week's row, whose sets `updateMaxes` reads its own way (#1580). Absent for a
+   * training week.
+   */
+  weekType?: Exclude<WeekType, 'training'>;
   /** Ids of the modifications this slot starts with on (#1155). Absent means none. */
   modifications?: string[];
   /**

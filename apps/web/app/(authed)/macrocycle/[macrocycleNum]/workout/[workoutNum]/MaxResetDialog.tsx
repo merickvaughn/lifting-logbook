@@ -6,7 +6,7 @@ import { formatWeight, type MaxResetProposal } from '@lifting-logbook/core';
 import { updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { useFocusTrap } from '@/lib/useFocusTrap';
-import styles from './MissingMaxDialog.module.css';
+import styles from './FinishDialog.module.css';
 import rowStyles from './MaxResetDialog.module.css';
 
 /** A proposal with the ids of the lift's logged sets in this workout that its answer holds. */
@@ -18,6 +18,9 @@ export type MaxResetRow = MaxResetProposal & { recordIds: readonly string[] };
  * end-of-macrocycle pass doesn't read them again: **Yes** also writes the proposed max, **No**
  * leaves the max as it is. **Not now** (or Esc) leaves the rest unanswered, and the end of the
  * macrocycle reads their sets as it always has. Every way out calls `onDone` once.
+ *
+ * An answer saves all or nothing: if a hold or the max write fails, the holds it made are undone,
+ * so an unanswered lift's sets still move its max at the macrocycle's end.
  */
 export default function MaxResetDialog({
   program,
@@ -34,46 +37,85 @@ export default function MaxResetDialog({
 }) {
   const id = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [rows, setRows] = useState(proposals);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Read by Esc, which the trap calls with the render it was given: state could be a render behind.
+  const busyRef = useRef(false);
+  const [error, setError] = useState<{ lift: string; message: string } | null>(null);
   const [notice, setNotice] = useState('');
   const left = useRef(false);
 
   const leave = useCallback(() => {
-    if (left.current) return;
+    if (left.current || busyRef.current) return;
     left.current = true;
     onDone();
   }, [onDone]);
 
-  useFocusTrap(dialogRef, { active: true, onEscape: leave, returnFocus: () => null });
+  // Focus starts on the title, not on a row's answer, so Enter can't answer a row unread.
+  useFocusTrap(dialogRef, { active: true, onEscape: leave, initialFocusRef: titleRef, returnFocus: () => null });
 
   useEffect(() => {
     if (rows.length === 0) leave();
   }, [rows.length, leave]);
 
-  // An answered row took focus with it: move it to the next row's first button.
+  // An answered row took focus with it: put it back on the title, above the rows left.
   useEffect(() => {
-    if (rows.length > 0 && rows.length < proposals.length) {
-      dialogRef.current?.querySelector<HTMLButtonElement>('li button')?.focus();
-    }
+    if (rows.length > 0 && rows.length < proposals.length) titleRef.current?.focus();
   }, [rows.length, proposals.length]);
+
+  // A failed answer re-enables its buttons, which lost focus while disabled: focus its Yes again.
+  useEffect(() => {
+    if (!error) return;
+    const row = [...(dialogRef.current?.querySelectorAll<HTMLLIElement>('li') ?? [])].find(
+      (li) => li.getAttribute('aria-label') === error.lift,
+    );
+    row?.querySelector<HTMLButtonElement>('button[data-answer="yes"]')?.focus();
+  }, [error]);
 
   const weight = (lbs: number) => formatWeight(lbs, 'lbs', unit);
 
+  /** Undoes holds this answer made, best effort: a failure here is logged, and the row stays to retry. */
+  async function release(recordIds: readonly string[], lift: string) {
+    const undone = await Promise.allSettled(
+      recordIds.map((recordId) => updateLiftRecord(program, recordId, { holdsMax: false }, macrocycleId)),
+    );
+    for (const result of undone) {
+      if (result.status === 'rejected') {
+        logClientError('updateLiftRecord', result.reason, { program, source: 'finish-max-reset-undo', lift });
+      }
+    }
+  }
+
   async function answer(row: MaxResetRow, accept: boolean) {
+    busyRef.current = true;
     setBusy(row.lift);
     setError(null);
-    let op = 'updateLiftRecord';
+    const fail = (op: string, err: unknown) => {
+      logClientError(op, err, { program, source: 'finish-max-reset', lift: row.lift, accept });
+      setError({ lift: row.lift, message: `Couldn't save your answer for ${row.lift}. Try again, or choose Not now.` });
+    };
     try {
-      // The sets are held before the max is written: a hold that fails leaves the max alone, and a
-      // max written over sets still read at the macrocycle's end could move twice.
-      for (const recordId of row.recordIds) {
-        await updateLiftRecord(program, recordId, { holdsMax: true }, macrocycleId);
+      // The sets are held before the max is written: a max written over sets still read at the
+      // macrocycle's end could move twice.
+      const held = await Promise.allSettled(
+        row.recordIds.map((recordId) => updateLiftRecord(program, recordId, { holdsMax: true }, macrocycleId)),
+      );
+      const holds = row.recordIds.filter((_, i) => held[i].status === 'fulfilled');
+      const failed = held.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (failed) {
+        await release(holds, row.lift);
+        fail('updateLiftRecord', failed.reason);
+        return;
       }
       if (accept) {
-        op = 'updateTrainingMaxes';
-        await updateTrainingMaxes(program, { maxes: [{ lift: row.lift, weight: row.proposedMax, unit: 'lbs' }] });
+        try {
+          await updateTrainingMaxes(program, { maxes: [{ lift: row.lift, weight: row.proposedMax, unit: 'lbs' }] });
+        } catch (err) {
+          await release(holds, row.lift);
+          fail('updateTrainingMaxes', err);
+          return;
+        }
       }
       setRows((prev) => prev.filter((r) => r.lift !== row.lift));
       setNotice(
@@ -81,15 +123,8 @@ export default function MaxResetDialog({
           ? `${row.lift}'s training max is now ${weight(row.proposedMax)}.`
           : `${row.lift}'s training max stays ${weight(row.currentMax)}.`,
       );
-    } catch (err) {
-      logClientError(op, err, {
-        program,
-        source: 'finish-max-reset',
-        lift: row.lift,
-        accept,
-      });
-      setError(`Couldn't save your answer for ${row.lift}. Try again, or choose Not now.`);
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
   }
@@ -104,7 +139,7 @@ export default function MaxResetDialog({
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-intro`}
       >
-        <h2 id={`${id}-title`} className={styles.title}>
+        <h2 id={`${id}-title`} ref={titleRef} tabIndex={-1} className={styles.title}>
           Reset training maxes?
         </h2>
         <p id={`${id}-intro`} className={styles.intro}>
@@ -136,6 +171,7 @@ export default function MaxResetDialog({
                 </button>
                 <button
                   type="button"
+                  data-answer="yes"
                   className={styles.primary}
                   onClick={() => answer(row, true)}
                   disabled={busy !== null}
@@ -148,7 +184,7 @@ export default function MaxResetDialog({
         </ul>
         {error && (
           <p role="alert" className={styles.error}>
-            {error}
+            {error.message}
           </p>
         )}
         <div className={styles.footer}>

@@ -1,9 +1,8 @@
 import type { ProgressionType } from "@lifting-logbook/types";
-import { setWeightAsMax } from "./updateMaxes";
+import { NEEDS_TARGET, setWeightAsMax } from "./updateMaxes";
 
 /**
- * One lift's working sets as Finish workout sees them (#1580). Weights are as logged: in lbs, and
- * for a bodyweight lift the added load.
+ * One lift's working sets as Finish workout sees them (#1580). Weights are in lbs, as logged.
  */
 export interface FinishedLift {
   lift: string;
@@ -35,9 +34,6 @@ export interface MaxResetProposal {
   targetHit: boolean;
 }
 
-/** The types whose sets are read against a rep target, as `updateMaxes` reads them. */
-const READS_A_TARGET: ReadonlySet<ProgressionType> = new Set(["linear", "double", "amrap_gated"]);
-
 const sameWeight = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 /**
@@ -53,31 +49,28 @@ function changedToday(lift: FinishedLift): boolean {
 }
 
 /**
- * The training-max resets Finish workout offers (#1580), one per lift whose working sets changed
- * today, in the order given. The heaviest weight logged decides. If every set at that weight
+ * The training-max reset Finish workout offers for a lift whose working sets changed today
+ * (#1580), or null for none. The heaviest weight logged decides. If every set at that weight
  * reached the target, the new max is that weight read as a max plus the increment. Otherwise it is
  * that weight read as a max. A weight is read as a max as `updateMaxes` reads a set
  * ({@link setWeightAsMax}).
  *
- * A lift is left out when it has no training max (#1246's dialog asks for one), when its type
- * reads no rep target (`manual`, `percent_wave`, `rpe`) or it has none, or when nothing was logged.
+ * Nothing is offered for a lift with no training max (#1246's dialog asks for one), one whose type
+ * reads no rep target (`manual`, `percent_wave`, `rpe`) or that has none, or one with nothing
+ * logged.
  */
-export function proposeMaxResets(lifts: readonly FinishedLift[]): MaxResetProposal[] {
-  return lifts.flatMap((lift) => {
-    const { trainingMax, target } = lift;
-    if (trainingMax === null || target === null || !READS_A_TARGET.has(lift.type)) return [];
-    if (lift.logged.length === 0 || !changedToday(lift)) return [];
-    const topWeight = Math.max(...lift.logged.map((s) => s.weight));
-    const targetHit = lift.logged.filter((s) => sameWeight(s.weight, topWeight)).every((s) => s.reps >= target);
-    const asMax = setWeightAsMax(topWeight, lift.loadShare, lift.increment);
-    return [
-      {
-        lift: lift.lift,
-        currentMax: trainingMax,
-        proposedMax: targetHit ? asMax + lift.increment : asMax,
-        topWeight,
-        targetHit,
-      },
-    ];
-  });
+export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
+  const { trainingMax, target } = lift;
+  if (trainingMax === null || target === null || !NEEDS_TARGET.has(lift.type)) return null;
+  if (lift.logged.length === 0 || !changedToday(lift)) return null;
+  const topWeight = Math.max(...lift.logged.map((s) => s.weight));
+  const targetHit = lift.logged.filter((s) => sameWeight(s.weight, topWeight)).every((s) => s.reps >= target);
+  const asMax = setWeightAsMax(topWeight, lift.loadShare, lift.increment);
+  return {
+    lift: lift.lift,
+    currentMax: trainingMax,
+    proposedMax: targetHit ? asMax + lift.increment : asMax,
+    topWeight,
+    targetHit,
+  };
 }

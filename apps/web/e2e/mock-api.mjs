@@ -424,6 +424,8 @@ function seedFocusBlocks(today) {
 }
 
 let state = createInitialState();
+// A logged set's id. Counted, not timed: sets logged in one millisecond would share a timestamp.
+let nextLiftRecordId = 1;
 
 // ---------------------------------------------------------------------------
 // Focus blocks (#1057) — a small mirror of core's date math (packages/core/src/focus/
@@ -2017,7 +2019,7 @@ const server = createServer(async (req, res) => {
         id,
         name: state.liftModifications.find((m) => m.id === id)?.name ?? id,
       }));
-      const record = { id: `r-${Date.now()}`, ...fields, ...(named.length > 0 && { modifications: named }) };
+      const record = { id: `r-${nextLiftRecordId++}`, ...fields, ...(named.length > 0 && { modifications: named }) };
       // A complex's set is kept, as the workout lists it under the slot with its lift (#1496).
       if (state.complexSlot && body.complex !== undefined) {
         record.id = `r-complex-${body.occurrence}-${body.setNum}`;

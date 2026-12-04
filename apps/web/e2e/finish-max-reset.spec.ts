@@ -53,6 +53,7 @@ test('Yes holds the changed lift’s sets and writes the proposed max', async ({
   // The squat's three sets were held before the max was written.
   const holds = patched.filter((req) => req.url().includes('/lift-records/'));
   expect(holds).toHaveLength(3);
+  expect(new Set(holds.map((req) => req.url())).size).toBe(3);
   for (const req of holds) expect(req.postDataJSON()).toEqual({ holdsMax: true });
   expect(patched.indexOf(holds[2])).toBeLessThan(patched.findIndex((req) => req.url().endsWith('/training-maxes')));
 });
