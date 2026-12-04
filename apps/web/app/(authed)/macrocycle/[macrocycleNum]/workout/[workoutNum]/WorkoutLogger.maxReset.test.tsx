@@ -559,6 +559,21 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
+  it('offers nothing for a complex on a visit to a fully logged workout, though its lifts are read', async () => {
+    // Bear's rounds were logged over plan on an earlier visit. A complex set stores no weight it was
+    // offered at, so on a visit to a fully logged workout its rounds aren't read.
+    const round = { id: 'old', setNum: 1, weight: 115, reps: 1, lift: 'deadlift', complexRound: 1 };
+    const lift = squat();
+    lift.workingSets[2] = { ...lift.workingSets[2], existing: record(3) };
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps(lift)} isReadOnly complexes={[bear({ logged: [round] })]} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    expect(resetDialog()).not.toBeInTheDocument();
+  });
+
   it('offers nothing for a complex already answered for, whose sets are held', async () => {
     const held = { id: 'old', setNum: 1, weight: 120, reps: 1, lift: 'deadlift', complexRound: 1, holdsMax: true as const };
     await finishWithComplex(115, bear({ logged: [held] }));
@@ -785,5 +800,92 @@ describe('WorkoutLogger — Finish workout max reset for bodyweight, swapped and
     rerender(<WorkoutLogger {...props} lifts={[squat(), dips]} hasBodyweightComponent />);
 
     expect(screen.getByRole('heading', { name: 'Body Weight' })).toBeInTheDocument();
+  });
+});
+
+describe('WorkoutLogger — Finish workout reads each set against the weight it was offered at (#1609)', () => {
+  /** Logs set 3 as `created` (at its prefill) and finishes the workout. */
+  async function finishWith(props: WorkoutLoggerProps, created: LiftRecordResponse) {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...props} />);
+    mockCreateLiftRecord.mockResolvedValueOnce(created);
+    const row = screen.getByText('Set 3').closest('li');
+    if (!row) throw new Error('no row for set 3');
+    await user.click(within(row).getByRole('button', { name: 'Log' }));
+    await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
+  }
+
+  it('reads sets logged at their offer as unchanged after the max moved mid-workout', async () => {
+    // Sets 1 and 2 were offered and logged at 200; the max has since moved to 210, so the page now
+    // plans 210 for every set.
+    const at200 = (setNum: number) => record(setNum, 200, 5, { plannedWeight: 200 });
+    const lift: LiftData = {
+      ...squat(),
+      workingSets: [
+        { setNum: 1, totalLoad: 210, reps: 5, amrap: false, existing: at200(1) },
+        { setNum: 2, totalLoad: 210, reps: 5, amrap: false, existing: at200(2) },
+        { setNum: 3, totalLoad: 210, reps: 5, amrap: false },
+      ],
+      plan: { spec: SPEC, liftMax: 210 },
+      resetBasis: { ...BASIS, trainingMax: 210, planned: [1, 2, 3].map((setNum) => ({ setNum, weight: 210 })) },
+    };
+    await finishWith(makeProps(lift), record(3, 210, 5, { plannedWeight: 210 }));
+
+    expect(mockCreateLiftRecord).toHaveBeenCalledWith(
+      '5-3-1',
+      expect.objectContaining({ setNum: 3, weight: 210, plannedWeight: 210 }),
+      'mc-1',
+    );
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    expect(resetDialog()).not.toBeInTheDocument();
+  });
+
+  it('reads a bodyweight lift’s sets at their stored offer after the body weight changed', async () => {
+    // Offered +20 at a 180 body weight on an earlier visit; today's 185 plans +15.
+    const dips = (setNum: number, added: number) =>
+      record(setNum, added, 8, { id: `dips-${setNum}`, lift: 'Dips', plannedWeight: added });
+    const lift: LiftData = {
+      lift: 'Dips',
+      isBodyweightComponent: true,
+      warmUpSets: [],
+      workingSets: [
+        { setNum: 1, totalLoad: 200, reps: 8, amrap: false, existing: dips(1, 20) },
+        { setNum: 2, totalLoad: 200, reps: 8, amrap: false, existing: dips(2, 20) },
+        { setNum: 3, totalLoad: 200, reps: 8, amrap: false },
+      ],
+      progressionRule: { type: 'linear', increment: 5 },
+      resetBasis: { ...BASIS, target: 8 },
+    };
+    await finishWith({ ...makeProps(lift), hasBodyweightComponent: true, initialBodyWeight: 185 }, dips(3, 15));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    expect(resetDialog()).not.toBeInTheDocument();
+  });
+
+  it('offers a reset for a set added past the plan on a visit to a fully logged workout', async () => {
+    // Set 4 was added on an earlier visit and left; every planned set is logged, from before the
+    // planned weight was stored.
+    writeDayEdits(buildDayEditsKey('5-3-1', 1, 1, 'mc-1'), {
+      added: { '0:Back Squat': [{ setNum: 4, totalLoad: 200, reps: 5 }] },
+      dropped: [],
+    });
+    const lift = squat(record(1));
+    lift.workingSets[2] = { ...lift.workingSets[2], existing: record(3) };
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps(lift)} isReadOnly />);
+
+    const row = (await screen.findByText('Set 4')).closest('li');
+    if (!row) throw new Error('no row for set 4');
+    await user.clear(within(row).getByLabelText('Weight in lbs'));
+    await user.type(within(row).getByLabelText('Weight in lbs'), '230');
+    mockCreateLiftRecord.mockResolvedValueOnce(record(4, 230, 5, { holdsMax: true }));
+    await user.click(within(row).getByRole('button', { name: 'Log' }));
+    await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
+
+    const reset = within(await screen.findByRole('dialog', { name: 'Reset training maxes?' })).getByRole('listitem', {
+      name: 'Back Squat',
+    });
+    // The planned sets read as planned; the added 230 at target proposes 230 + 5.
+    expect(reset).toHaveTextContent('200 lbs → 235 lbs');
   });
 });

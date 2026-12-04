@@ -20,6 +20,7 @@ import {
   proposeComplexMaxReset,
   proposeMaxReset,
   withOccurrence,
+  withPlannedWeight,
 } from '@lifting-logbook/core';
 import {
   createLiftModification,
@@ -564,7 +565,9 @@ function WorkingSetRow({
         reps,
         notes: notesInput || undefined,
         ...(sent.length > 0 && { modifications: sent }),
-        ...(held && { holdsMax: true }),
+        // A planned set says what it was offered at, so Finish workout reads it against that
+        // rather than a plan rebuilt later from another max or body weight (#1609).
+        ...(held ? { holdsMax: true } : { plannedWeight: defaultWeight }),
       }, macrocycleId);
       clearDraft(draftStorageKey);
       onLogged(record);
@@ -1470,11 +1473,14 @@ export default function WorkoutLogger({
    * The training-max resets Finish workout offers (#1580): one per lift whose working sets changed
    * today, with the ids of the logged sets its answer holds. Only a lift the page gave a
    * `resetBasis` is read (it leaves out the lifts whose max this can't speak for), and only its
-   * sets that move its own max, as `updateMaxes` reads them. A workout that opened fully logged
-   * offers nothing, since its plan is rebuilt from today's max, and neither does a lift already
-   * answered for: its planned sets hold the max, or this device saved every set it reads, at the
-   * weight and reps it reads, as answered (an added lift's sets are held as logged, so they can't
-   * say so, #1608).
+   * sets that move its own max, as `updateMaxes` reads them. A lift already answered for offers
+   * nothing: its planned sets hold the max, or this device saved every set it reads, at the weight
+   * and reps it reads, as answered (an added lift's sets are held as logged, so they can't say so,
+   * #1608).
+   *
+   * A planned set is compared with the weight it was offered at, stored with it (#1609). One logged
+   * before that was stored is compared with today's plan on a visit that opened loggable, and read
+   * as planned on a visit that opened fully logged, whose plan is rebuilt from today's max.
    *
    * A bodyweight lift is read in total load, so it needs the day's body weight. A swapped-in lift
    * reads only the sets stored under it: one logged under the slot's earlier lift moves that
@@ -1486,7 +1492,9 @@ export default function WorkoutLogger({
    * move no max either way, so that held set only marks the complex answered for.
    */
   function maxResetRows(): MaxResetRow[] {
-    if (!openedLoggable) return [];
+    // A complex set stores no weight it was offered at, so a visit to a fully logged workout, whose
+    // plan is rebuilt from today's max, can't tell a changed round: only its lifts are read (#1609).
+    if (!openedLoggable) return liftResetRows();
     const setsOf = (slot: ComplexSlot) => complexLogged.get(slot.ordinal) ?? slot.logged;
     const asked = new Set(
       complexes.flatMap((slot) => (slot.resetBasis && setsOf(slot).some((s) => s.holdsMax) ? [slot.resetBasis.complexId] : [])),
@@ -1534,7 +1542,11 @@ export default function WorkoutLogger({
         lift: lift.lift,
         added: lift.added === true,
         ...(lift.isBodyweightComponent && bodyWeight !== null && { bodyWeight }),
-        logged: counted.map(({ setNum, record }) => ({ setNum, weight: record.weight, reps: record.reps })),
+        logged: counted.map(({ setNum, record }) => {
+          const plannedWeight =
+            record.plannedWeight ?? (!openedLoggable && planned.has(setNum) ? record.weight : undefined);
+          return { setNum, weight: record.weight, reps: record.reps, ...withPlannedWeight(plannedWeight) };
+        }),
       });
       // Sets already held, added past the plan or on an added lift, need no second write.
       const recordIds = counted.filter(({ setNum }) => !isHeld(lift, setNum)).map(({ record }) => record.id);

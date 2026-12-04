@@ -500,6 +500,7 @@ describe('WorkoutLogger — focus lifts (#1060)', () => {
         weight: 25,
         reps: 12,
         notes: undefined,
+        plannedWeight: 25,
       }, undefined),
     );
   });

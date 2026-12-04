@@ -191,6 +191,51 @@ describe('proposeComplexMaxReset — the Finish workout complex-max offer (#1594
   });
 });
 
+describe('proposeMaxReset — the weight each set was offered at (#1609)', () => {
+  /** Today's plan, rebuilt from a max moved to 210 since the sets were logged against 200. */
+  const moved = [1, 2, 3].map((setNum) => ({ setNum, weight: 210 }));
+  const offered = (weight: number, reps: number, plannedWeight: number, setNum: number) => ({
+    setNum,
+    weight,
+    reps,
+    plannedWeight,
+  });
+
+  it('reads sets logged at the weight they were offered at as unchanged, whatever the plan is now', () => {
+    const lift = squat({ trainingMax: 210, planned: moved, logged: [1, 2, 3].map((n) => offered(200, 5, 200, n)) });
+    expect(proposeMaxReset(lift)).toBeNull();
+  });
+
+  it('reads a set logged at the plan now but not at its offer as changed', () => {
+    const lift = squat({
+      trainingMax: 210,
+      planned: moved,
+      logged: [offered(200, 5, 200, 1), offered(200, 5, 200, 2), offered(210, 5, 200, 3)],
+    });
+    expect(proposeMaxReset(lift)).toMatchObject({ topWeight: 210, targetHit: true, proposedMax: 215 });
+  });
+
+  it('reads a bodyweight set at its stored offer whatever the body weight is now', () => {
+    // Offered +20 at a 180 body weight; today's 185 would make the plan +15.
+    const lift = squat({
+      lift: 'Dips',
+      target: 8,
+      bodyWeight: 185,
+      logged: [1, 2, 3].map((n) => offered(20, 8, 20, n)),
+    });
+    expect(proposeMaxReset(lift)).toBeNull();
+  });
+
+  it('compares a set with no stored offer with today’s plan', () => {
+    const lift = squat({
+      trainingMax: 210,
+      planned: moved,
+      logged: [offered(210, 5, 210, 1), { setNum: 2, weight: 200, reps: 5 }],
+    });
+    expect(proposeMaxReset(lift)).not.toBeNull();
+  });
+});
+
 describe('proposeMaxReset — a bodyweight lift, in total load (#1608)', () => {
   /** Dips planned at 3 × 8 @ 200 total against a 200 max, with a 180 lb body weight: +20 added. */
   function dips(overrides: Partial<FinishedLift> = {}): FinishedLift {

@@ -36,4 +36,11 @@ export interface LiftRecord {
    * estimate. Absent means false.
    */
   holdsMax?: boolean;
+  /**
+   * The weight the plan had for the set when it was logged, in the terms {@link weight} is in: the
+   * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it
+   * rather than with a plan rebuilt from today's max and body weight. Absent for a set with no plan
+   * slot (an extra set, a lift added for the day), an imported set, and one logged before it existed.
+   */
+  plannedWeight?: number;
 }
