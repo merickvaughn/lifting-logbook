@@ -126,3 +126,8 @@
 .number {
   width: 5rem;
 }
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+}

@@ -33,6 +33,7 @@ const emptyRows = (): UserDataRows => ({
   workoutSkipOverrides: [],
   workoutLiftOverrides: [],
   liftMetadata: [],
+  liftAliases: [],
   liftModifications: [],
   liftModificationMaxes: [],
   missingMaxDismissals: [],

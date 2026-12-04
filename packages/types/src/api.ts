@@ -329,6 +329,10 @@ export interface CreateNonCycleWorkoutRequest {
   reps: number;
   notes?: string;
   modifications?: string[];
+  /** The complex the first set was done in (#1571), as {@link CreateLiftRecordRequest.complex}. */
+  complex?: string;
+  /** Which round of {@link complex}, from 1. Only with `complex`. */
+  complexRound?: number;
 }
 
 /** One non-cycle workout and its sets. */
@@ -1878,6 +1882,21 @@ export interface UpdateLiftModificationRequest {
 }
 
 // ---------------------------------------------------------------------------
+// Lift aliases (#1574)
+// ---------------------------------------------------------------------------
+
+/**
+ * A lifter's alias as GET /lifts/aliases returns it: the sheet's spelling, the lift's id, and `lift`,
+ * that lift's current name to show. The import commit saves aliases from its `rememberLifts` field.
+ */
+export interface LiftAliasResponse {
+  id: string;
+  name: string;
+  liftId: string;
+  lift: string;
+}
+
+// ---------------------------------------------------------------------------
 // Barbell complexes (#1495)
 // ---------------------------------------------------------------------------
 
@@ -1888,6 +1907,11 @@ export interface BarbellComplexResponse {
   components: ComplexComponentResponse[];
   /** Its interval timing (#1556), or `null` for none. */
   interval: ComplexInterval | null;
+  /**
+   * Its own training max in lbs (#1571), or `null` for none. When set it is the complex's training
+   * max in place of its weakest component's.
+   */
+  trainingMax: number | null;
   createdAt: string; // ISO 8601 date string
 }
 
@@ -1905,6 +1929,8 @@ export interface CreateBarbellComplexRequest {
   components: ComplexComponent[];
   /** Interval timing (#1556); absent or `null` for none. */
   interval?: ComplexInterval | null;
+  /** Its own training max in lbs (#1571); absent or `null` for none. */
+  trainingMax?: number | null;
 }
 
 /**
@@ -1915,6 +1941,8 @@ export interface UpdateBarbellComplexRequest {
   name?: string;
   components?: ComplexComponent[];
   interval?: ComplexInterval | null;
+  /** Its own training max in lbs (#1571): absent keeps it, `null` clears it. */
+  trainingMax?: number | null;
 }
 
 /**

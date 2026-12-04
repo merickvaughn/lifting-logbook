@@ -20,6 +20,7 @@ const BEAR: BarbellComplexResponse = {
     { lift: 'Front Squat', reps: 5, name: 'Front Squat' },
   ],
   interval: null,
+  trainingMax: null,
   createdAt: '2026-11-27T00:00:00.000Z',
 };
 
@@ -38,6 +39,7 @@ describe('ComplexesEditor (#1495)', () => {
         { lift: 'Front Squat', reps: 4, name: 'Front Squat' },
       ],
       interval: null,
+      trainingMax: null,
       createdAt: '2026-11-27T00:00:00.000Z',
     };
     jest.mocked(createBarbellComplex).mockResolvedValue({ ok: true, data: created });
@@ -275,6 +277,61 @@ describe('ComplexesEditor (#1495)', () => {
       await user.click(screen.getByRole('button', { name: 'Save complex' }));
 
       expect(screen.getByRole('alert')).toHaveTextContent('Rounds, at most must be a whole number from 1 to 12.');
+      expect(updateBarbellComplex).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('own training max (#1571)', () => {
+    const OWN: BarbellComplexResponse = { ...BEAR, trainingMax: 67.5 };
+    const MAX_LABEL = 'Training max (lbs), optional';
+
+    it('sets a complex’s own training max, sends it and lists it', async () => {
+      const user = userEvent.setup();
+      jest.mocked(updateBarbellComplex).mockResolvedValue({ ok: true, data: OWN });
+      render(<ComplexesEditor initialComplexes={[BEAR]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      expect(screen.getByLabelText(MAX_LABEL)).toHaveValue(null);
+      await user.type(screen.getByLabelText(MAX_LABEL), '67.5');
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      await waitFor(() =>
+        expect(updateBarbellComplex).toHaveBeenCalledWith('c-bear', {
+          name: 'Bear',
+          components: BEAR.components.map(({ lift, reps }) => ({ lift, reps })),
+          trainingMax: 67.5,
+        }),
+      );
+      const list = within(await screen.findByRole('list', { name: 'Your complexes' }));
+      expect(list.getByText(/training max 67\.5 lbs/)).toBeInTheDocument();
+    });
+
+    it('opens a complex with its own max, and clears it when emptied', async () => {
+      const user = userEvent.setup();
+      jest.mocked(updateBarbellComplex).mockResolvedValue({ ok: true, data: BEAR });
+      render(<ComplexesEditor initialComplexes={[OWN]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      expect(screen.getByLabelText(MAX_LABEL)).toHaveValue(67.5);
+      await user.clear(screen.getByLabelText(MAX_LABEL));
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      await waitFor(() =>
+        expect(updateBarbellComplex).toHaveBeenCalledWith('c-bear', expect.objectContaining({ trainingMax: null })),
+      );
+    });
+
+    it('refuses a max of 0 before sending it, pointing at the field', async () => {
+      const user = userEvent.setup();
+      render(<ComplexesEditor initialComplexes={[BEAR]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      await user.type(screen.getByLabelText(MAX_LABEL), '0');
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Training max must be a number above 0, up to 10000.');
+      expect(screen.getByLabelText(MAX_LABEL)).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText(MAX_LABEL)).toHaveFocus();
       expect(updateBarbellComplex).not.toHaveBeenCalled();
     });
   });

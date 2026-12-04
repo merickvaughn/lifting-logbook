@@ -189,6 +189,28 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect((await inject({ method: 'DELETE', url: `/lifts/complexes/${zercher?.id}`, headers: auth })).statusCode).toBe(204);
   });
 
+  it('keeps a complex the lifter gave its own training max after the import when the import is undone (#1571)', async () => {
+    const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
+    const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
+    const patch = await inject({
+      method: 'PATCH',
+      url: `/lifts/complexes/${zercher?.id}`,
+      headers: { ...auth, 'content-type': 'application/json' },
+      payload: JSON.stringify({ trainingMax: 67.5 }),
+    });
+    expect(patch.statusCode).toBe(200);
+
+    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
+    expect(undo.json<ImportUndoResponse>()).toMatchObject({
+      restored: 0,
+      skipped: 1,
+      flagged: [{ key: zercher?.id, reason: 'complex modified after import' }],
+    });
+    expect((await complexes()).find((c) => c.name === 'Zercher Pair')?.trainingMax).toBe(67.5);
+    // The account is shared with the tests below, whose imports create `Zercher Pair` afresh.
+    expect((await inject({ method: 'DELETE', url: `/lifts/complexes/${zercher?.id}`, headers: auth })).statusCode).toBe(204);
+  });
+
   // The round trip's commit, into a named custom program, is in data-export.db.e2e.spec.ts.
   it("previews a program-spec row naming a complex by the account's complex, or says it has none", async () => {
     const spec = [
@@ -252,7 +274,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
       .get<IRepositoryFactory>(REPOSITORY_FACTORY)
       .forUser({ id: USER, email: `${USER}@example.com`, provider: 'dev' });
     for (const name of ['Duo', 'duo']) {
-      await repos.barbellComplex.create({ name, components: [{ lift: 'Deadlift', reps: 2 }, { lift: 'Squat', reps: 2 }], interval: null });
+      await repos.barbellComplex.create({ name, components: [{ lift: 'Deadlift', reps: 2 }, { lift: 'Squat', reps: 2 }], interval: null, trainingMax: null });
     }
     const spec = [
       'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Week Type',

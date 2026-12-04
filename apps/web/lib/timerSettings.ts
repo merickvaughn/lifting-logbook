@@ -212,6 +212,24 @@ export function loadTimerRun(workout: TimerWorkoutKey): TimerRunState | null {
   return { ...run, workout, classifications: normalizeClassifications(run.classifications) };
 }
 
+const PROVISIONAL_ID = 'provisional-';
+
+/**
+ * A key for a workout that has no number yet: a new non-cycle workout, which its first set
+ * starts (#1571). Its id is a token of this page's own, so no other new workout's run matches it.
+ * When the page's key changes to the workout's, `useWorkoutTimer` keeps a run started under this
+ * one.
+ */
+export function provisionalWorkoutKey(program: string, macrocycleNum: number): TimerWorkoutKey {
+  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return { program, macrocycleNum, workoutNum: 0, macrocycleId: `${PROVISIONAL_ID}${token}` };
+}
+
+/** Whether `key` came from {@link provisionalWorkoutKey}. */
+export function isProvisionalWorkoutKey(key: TimerWorkoutKey): boolean {
+  return key.macrocycleId?.startsWith(PROVISIONAL_ID) === true;
+}
+
 /** Persists the run, leaving settings untouched. `null` ends the session. */
 export function saveTimerRun(run: TimerRunState | null): void {
   writeBlob({ settings: readBlob().settings, run, runShape: TIMER_RUN_SHAPE });

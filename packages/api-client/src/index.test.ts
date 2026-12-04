@@ -368,6 +368,25 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('lift aliases (#1574)', () => {
+    it('lists the aliases', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+      await expect(makeClient().fetchLiftAliases()).resolves.toEqual([]);
+      expect(lastCall()[0]).toBe('http://api.test/lifts/aliases');
+    });
+
+    it('DELETEs an alias by its encoded id, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteLiftAlias('a 1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/lifts/aliases/a%201');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteLiftAlias('a1')).rejects.toThrow();
+    });
+  });
+
   describe('barbell complexes (#1495)', () => {
     const components = [
       { lift: 'Deadlift', reps: 5 },
@@ -1047,10 +1066,21 @@ describe('createApiClient', () => {
     it('commitImport sends neither field when there is nothing to exclude or remap', async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ created: 0 }), { status: 200 }));
       const client = makeClient();
-      await client.commitImport('5-3-1', file, 'lift-records', { excludeKeys: [], liftOverrides: {} });
+      await client.commitImport('5-3-1', file, 'lift-records', { excludeKeys: [], liftOverrides: {}, rememberLifts: {} });
       const form = lastCall()[1].body as FormData;
       expect(form.has('excludeKeys')).toBe(false);
       expect(form.has('liftOverrides')).toBe(false);
+      expect(form.has('rememberLifts')).toBe(false);
+    });
+
+    it('commitImport sends rememberLifts in the body, never the URL (#1574)', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ created: 0 }), { status: 200 }));
+      await makeClient().commitImport('5-3-1', file, 'training-maxes', { rememberLifts: { 'Incl. Bench': 'Incline Bench Press' } });
+      const [url, init] = lastCall();
+      expect(new URL(url).searchParams.has('rememberLifts')).toBe(false);
+      expect(JSON.parse((init.body as FormData).get('rememberLifts') as string)).toEqual({
+        'Incl. Bench': 'Incline Bench Press',
+      });
     });
 
     it('commitImport returns ok:false with row errors on validation failure', async () => {

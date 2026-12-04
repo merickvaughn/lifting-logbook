@@ -5,6 +5,7 @@ import { FastifyRequest } from 'fastify';
 import { LiftRecord } from '@lifting-logbook/core';
 import { CustomLift, LiftModification, LiftModificationMaxMode, MacrocycleOrigin } from '@lifting-logbook/types';
 import { InMemoryImportBatchRepository } from '../adapters/in-memory/import-batch.adapter';
+import { InMemoryLiftAliasRepository } from '../adapters/in-memory/lift-alias.adapter';
 import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/in-memory/macrocycle.adapter';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { ProgramNotFoundError } from '../ports/errors';
@@ -81,6 +82,7 @@ describe('LiftRecordsController', () => {
         macrocycleDashboard: dashboardRepo,
         customLift: customLiftRepo,
         importBatch: new InMemoryImportBatchRepository(),
+        liftAlias: new InMemoryLiftAliasRepository(MOCK_USER.id),
       }),
     };
     const module: TestingModule = await Test.createTestingModule({

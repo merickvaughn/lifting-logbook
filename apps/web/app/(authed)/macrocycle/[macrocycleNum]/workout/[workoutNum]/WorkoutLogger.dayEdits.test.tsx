@@ -406,6 +406,7 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
     name: 'Bear',
     components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
     interval: null,
+    trainingMax: null,
     createdAt: '2026-12-01T00:00:00.000Z',
   };
 

@@ -20,6 +20,7 @@ import { PrismaTrainingMaxRepository } from '../prisma/training-max.repository';
 import { PrismaTrainingMaxHistoryRepository } from '../prisma/training-max-history.repository';
 import { PrismaMacrocycleDashboardRepository } from '../prisma/macrocycle-dashboard.repository';
 import { PrismaMacrocycleRepository } from '../prisma/macrocycle.repository';
+import { PrismaLiftAliasRepository } from '../prisma/lift-alias.repository';
 import { PrismaLiftMetadataRepository } from '../prisma/lift-metadata.repository';
 import { PrismaWorkoutDateOverrideRepository } from '../prisma/workout-date-override.repository';
 import { PrismaWorkoutLiftOverrideRepository } from '../prisma/workout-lift-override.repository';
@@ -31,6 +32,7 @@ import { InMemoryFocusRepository } from '../in-memory/focus.adapter';
 import { InMemoryMacrocycleDashboardRepository } from '../in-memory/macrocycle-dashboard.adapter';
 import { InMemoryMacrocycleRepository } from '../in-memory/macrocycle.adapter';
 import { InMemoryImportBatchRepository } from '../in-memory/import-batch.adapter';
+import { InMemoryLiftAliasRepository } from '../in-memory/lift-alias.adapter';
 import { InMemoryLiftMetadataRepository } from '../in-memory/lift-metadata.adapter';
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
 import { InMemoryLiftModificationRepository } from '../in-memory/lift-modification.adapter';
@@ -120,6 +122,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         macrocycleDashboard: new PrismaMacrocycleDashboardRepository(prisma, userId),
         macrocycleScheduledWorkout: new PrismaMacrocycleScheduledWorkoutRepository(prisma, userId),
         importBatch: new PrismaImportBatchRepository(prisma, userId),
+        liftAlias: new PrismaLiftAliasRepository(prisma, userId),
         liftMetadata: new PrismaLiftMetadataRepository(prisma, userId),
         liftModification: new PrismaLiftModificationRepository(prisma, userId),
         liftRecord: new PrismaLiftRecordRepository(prisma, userId),
@@ -165,6 +168,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       macrocycleDashboard: new InMemoryMacrocycleDashboardRepository(),
       macrocycleScheduledWorkout: new InMemoryMacrocycleScheduledWorkoutRepository(),
       importBatch: new InMemoryImportBatchRepository(),
+      liftAlias: new InMemoryLiftAliasRepository(userId),
       liftMetadata: new InMemoryLiftMetadataRepository(),
       liftingProgramSpec: this.programSpecRepo,
       liftModification: new InMemoryLiftModificationRepository(userId, sharedRecords),

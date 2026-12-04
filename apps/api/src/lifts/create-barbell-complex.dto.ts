@@ -4,6 +4,8 @@ import {
   IsArray,
   IsInt,
   IsNotEmpty,
+  IsNumber,
+  IsPositive,
   IsString,
   Max,
   IsObject,
@@ -68,4 +70,11 @@ export class CreateBarbellComplexDto implements CreateBarbellComplexRequest {
   @ValidateNested()
   @Type(() => ComplexIntervalDto)
   interval?: ComplexIntervalDto | null;
+
+  /** Absent or `null`: no max of its own (#1571). In lbs, with a lift's max's bounds. */
+  @ValidateIf((o: CreateBarbellComplexDto) => o.trainingMax !== undefined && o.trainingMax !== null)
+  @IsNumber()
+  @IsPositive()
+  @Max(COMPLEX_LIMITS.MAX_TRAINING_MAX)
+  trainingMax?: number | null;
 }

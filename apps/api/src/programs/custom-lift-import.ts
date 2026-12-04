@@ -155,6 +155,8 @@ export const customLiftsHandler: ImportHandler<CustomLiftImportRow> = createOnly
   plan: planCustomLifts,
   async create(input: ImportedCustomLift, repos) {
     const lift = await repos.customLift.create(input);
+    // The new lift outranks an alias of the same name, which would otherwise be hidden (#1574).
+    await repos.liftAlias.deleteFor({ name: lift.name });
     return { id: lift.id, wrote: wroteOf(lift) };
   },
 });

@@ -16,6 +16,7 @@ import { PrismaMacrocycleDashboardRepository } from './macrocycle-dashboard.repo
 import { PrismaMacrocycleRepository } from './macrocycle.repository';
 import { PrismaMacrocycleScheduledWorkoutRepository } from './macrocycle-scheduled-workout.repository';
 import { PrismaImportBatchRepository } from './import-batch.repository';
+import { PrismaLiftAliasRepository } from './lift-alias.repository';
 import { PrismaLiftMetadataRepository } from './lift-metadata.repository';
 import { PrismaLiftModificationRepository } from './lift-modification.repository';
 import { PrismaLiftRecordRepository } from './lift-record.repository';
@@ -72,6 +73,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       macrocycleDashboard: new PrismaMacrocycleDashboardRepository(db, user.id),
       macrocycleScheduledWorkout: new PrismaMacrocycleScheduledWorkoutRepository(db, user.id),
       importBatch: new PrismaImportBatchRepository(db, user.id),
+      liftAlias: new PrismaLiftAliasRepository(db, user.id),
       liftMetadata: new PrismaLiftMetadataRepository(db, user.id),
       liftModification: new PrismaLiftModificationRepository(db, user.id),
       liftRecord: new PrismaLiftRecordRepository(db, user.id),

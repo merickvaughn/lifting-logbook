@@ -158,6 +158,8 @@ export const COMPLEX_LIMITS = {
    * stop at 50. A complex of more lifts has room for fewer (`maxComplexRounds` in core).
    */
   MAX_ROUNDS: 25,
+  /** The highest training max a complex can have of its own, in lbs (#1571): a lift's max's bound. */
+  MAX_TRAINING_MAX: 10000,
 } as const;
 
 /**
@@ -184,6 +186,24 @@ export interface BarbellComplex {
   components: ComplexComponent[];
   /** Its interval timing, or `null` for a complex timed like any lift. */
   interval: ComplexInterval | null;
+  /**
+   * Its own training max in lbs (#1571), or `null` to plan from its weakest component's max. Set
+   * only by the lifter: no logged set changes it.
+   */
+  trainingMax: number | null;
+  createdAt: Date;
+}
+
+/**
+ * A lifter's own spelling of a lift (#1574): import resolves `name` to the lift `liftId` names, so a
+ * sheet mapped once at Review needs no mapping the next time. `liftId` is a catalog id or one of the
+ * lifter's custom lift ids; an alias whose custom lift was deleted since resolves nothing.
+ */
+export interface LiftAlias {
+  id: string;
+  userId: string;
+  name: string;
+  liftId: string;
   createdAt: Date;
 }
 

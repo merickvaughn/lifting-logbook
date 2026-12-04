@@ -34,6 +34,7 @@ function toBarbellComplexResponse(complex: BarbellComplex, customLifts: readonly
       return { lift, reps, name: custom?.name ?? (builtIn ? lift : DELETED_LIFT_NAME) };
     }),
     interval: complex.interval,
+    trainingMax: complex.trainingMax,
     createdAt: complex.createdAt.toISOString(),
   };
 }
@@ -121,7 +122,11 @@ export class BarbellComplexController {
     const name = checkedName(dto.name, customLifts, complexes);
     const components = checkedComponents(customLifts, dto.components);
     const interval = checkedInterval(dto.interval === undefined ? null : dto.interval, components);
-    return toBarbellComplexResponse(await repos.barbellComplex.create({ name, components, interval }), customLifts);
+    const trainingMax = dto.trainingMax === undefined ? null : dto.trainingMax;
+    return toBarbellComplexResponse(
+      await repos.barbellComplex.create({ name, components, interval, trainingMax }),
+      customLifts,
+    );
   }
 
   @Patch(':id')
@@ -155,6 +160,7 @@ export class BarbellComplexController {
       ...(name !== undefined ? { name } : {}),
       ...(components !== undefined ? { components } : {}),
       ...(dto.interval !== undefined ? { interval: dto.interval } : {}),
+      ...(dto.trainingMax !== undefined ? { trainingMax: dto.trainingMax } : {}),
     });
     return toBarbellComplexResponse(updated, customLifts);
   }

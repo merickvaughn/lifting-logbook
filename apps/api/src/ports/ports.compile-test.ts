@@ -22,6 +22,7 @@ import { ILiftRecordRepository } from './ILiftRecordRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
 import { ITrainingMaxRepository } from './ITrainingMaxRepository';
 import { ITrainingMaxHistoryRepository } from './ITrainingMaxHistoryRepository';
+import { ILiftAliasRepository } from './ILiftAliasRepository';
 import { ILiftMetadataRepository } from './ILiftMetadataRepository';
 import { IStrengthGoalRepository } from './IStrengthGoalRepository';
 import { IUserSettingsRepository } from './IUserSettingsRepository';
@@ -167,6 +168,13 @@ const _workoutDateOverrideRepo: IWorkoutDateOverrideRepository = {
   upsertOverride: () => Promise.resolve(),
 };
 
+const _liftAliasRepo: ILiftAliasRepository = {
+  list: () => Promise.resolve([]),
+  save: () => Promise.resolve(),
+  deleteFor: () => Promise.resolve(),
+  delete: () => Promise.resolve(),
+};
+
 const _liftMetadataRepo: ILiftMetadataRepository = {
   getMetadata: () => Promise.resolve(null),
   listMetadata: () => Promise.resolve([]),
@@ -286,6 +294,7 @@ const _barbellComplexRepo: IBarbellComplexRepository = {
       name: input.name,
       components: input.components,
       interval: input.interval,
+      trainingMax: input.trainingMax,
       createdAt: new Date(),
     }),
   update: (id) => Promise.reject(new Error(id)),
@@ -359,6 +368,7 @@ const _repositoryBundle: RepositoryBundle = {
   macrocycle: _macrocycleRepo,
   macrocycleDashboard: _macrocycleDashboardRepo,
   macrocycleScheduledWorkout: _macrocycleScheduledWorkoutRepo,
+  liftAlias: _liftAliasRepo,
   liftMetadata: _liftMetadataRepo,
   liftingProgramSpec: _programSpecRepo,
   liftModification: _liftModificationRepo,
