@@ -12,6 +12,7 @@ import { InMemoryMacrocycleDashboardRepository } from '../in-memory/macrocycle-d
 import { InMemoryMacrocycleRepository } from '../in-memory/macrocycle.adapter';
 import { InMemoryMacrocycleScheduledWorkoutRepository } from '../in-memory/macrocycle-scheduled-workout.adapter';
 import { InMemoryImportBatchRepository } from '../in-memory/import-batch.adapter';
+import { InMemoryLiftAliasRepository } from '../in-memory/lift-alias.adapter';
 import { InMemoryLiftMetadataRepository } from '../in-memory/lift-metadata.adapter';
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
 import { InMemoryLiftModificationRepository } from '../in-memory/lift-modification.adapter';
@@ -69,6 +70,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         macrocycleDashboard: new InMemoryMacrocycleDashboardRepository(preSeed),
         macrocycleScheduledWorkout: new InMemoryMacrocycleScheduledWorkoutRepository(),
         importBatch: new InMemoryImportBatchRepository(),
+        liftAlias: new InMemoryLiftAliasRepository(user.id),
         liftMetadata: new InMemoryLiftMetadataRepository(),
         liftingProgramSpec,
         liftModification: new InMemoryLiftModificationRepository(user.id, sharedRecords),

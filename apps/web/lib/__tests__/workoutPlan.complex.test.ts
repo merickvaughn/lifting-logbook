@@ -11,6 +11,7 @@ const BEAR: BarbellComplexResponse = {
     { lift: 'Push Press', reps: 5, name: 'Push Press' },
   ],
   interval: null,
+  trainingMax: null,
   createdAt: '2026-11-27T00:00:00.000Z',
 };
 
@@ -128,6 +129,42 @@ describe('buildLiftDetails — a row naming a complex plans from its weakest lif
     const [detail] = buildLiftDetails(workout, [row], [max('Power Clean', 135)], [], []);
     expect(detail?.complex).toEqual({ found: false, name: UNKNOWN_COMPLEX, components: [], missing: [] });
     expect(detail?.plannedSets).toEqual([]);
+  });
+
+  describe('a complex with its own training max (#1571)', () => {
+    const OWN = { ...BEAR, trainingMax: 67.5 };
+    const atHalf = { ...row, sets: 3, warmUpPct: '', wtDecrementPct: 0, loadPct: 0.5, increment: 1.25 };
+    const maxes = [max('Power Clean', 135), max('Front Squat', 185), max('Push Press', 155)];
+
+    it('plans the row’s percentage of its own max, in place of the weakest lift’s', () => {
+      const [detail] = buildLiftDetails(workout, [atHalf], maxes, [], [OWN]);
+      expect(detail?.tm).toBe(67.5);
+      expect(detail?.plannedSets.map((s) => [s.type, s.weight])).toEqual([
+        ['work', 33.75],
+        ['work', 33.75],
+        ['work', 33.75],
+      ]);
+      expect(detail?.complex).toEqual({ found: true, name: 'Bear', components: BEAR.components, ownMax: true, missing: [] });
+    });
+
+    it('plans from the weakest lift as before without one', () => {
+      const [detail] = buildLiftDetails(workout, [atHalf], maxes, [], [BEAR]);
+      expect(detail?.tm).toBe(135);
+      expect(detail?.plannedSets.map((s) => s.weight)).toEqual([67.5, 67.5, 67.5]);
+      expect(detail?.complex?.ownMax).toBeUndefined();
+    });
+
+    it('plans even when a component has no max, since the weakest lift no longer decides', () => {
+      const [detail] = buildLiftDetails(workout, [atHalf], [max('Power Clean', 135)], [], [OWN]);
+      expect(detail?.complex?.missing).toEqual([]);
+      expect(detail?.plannedSets.map((s) => s.weight)).toEqual([33.75, 33.75, 33.75]);
+    });
+
+    it('reads a complex from an API before #1571, which sends no training max, as having none', () => {
+      const { trainingMax: _trainingMax, ...older } = BEAR;
+      const [detail] = buildLiftDetails(workout, [atHalf], maxes, [], [older as BarbellComplexResponse]);
+      expect(detail?.tm).toBe(135);
+    });
   });
 
   it('plans a complex the lifter named "Unknown complex" like any other', () => {

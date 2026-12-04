@@ -66,6 +66,7 @@ const KEPT = [
   'LiftMetadata',
   'CustomLift',
   'BarbellComplex',
+  'LiftAlias',
   'LiftModification',
   'MissingMaxDismissal',
   'UserSettings',
@@ -295,6 +296,7 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
   await prisma.barbellComplex.create({
     data: { userId, name: 'Bear', components: [{ lift: 'Squat', reps: 5 }, { lift: 'Bench Press', reps: 5 }] },
   });
+  await prisma.liftAlias.create({ data: { userId, name: 'Sqaut', liftId: 'back-squat' } });
   await prisma.missingMaxDismissal.create({ data: { userId, program, liftId: 'romanian-deadlift' } });
   await prisma.userSettings.create({ data: { userId, activeProgram: program } });
   await prisma.focusBlock.create({

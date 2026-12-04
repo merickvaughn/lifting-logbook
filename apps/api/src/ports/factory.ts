@@ -9,6 +9,7 @@ import { IMacrocycleDashboardRepository } from './IMacrocycleDashboardRepository
 import { IMacrocycleRepository } from './IMacrocycleRepository';
 import { IMacrocycleScheduledWorkoutRepository } from './IMacrocycleScheduledWorkoutRepository';
 import { IImportBatchRepository } from './IImportBatchRepository';
+import { ILiftAliasRepository } from './ILiftAliasRepository';
 import { ILiftMetadataRepository } from './ILiftMetadataRepository';
 import { ILiftingProgramSpecRepository } from './ILiftingProgramSpecRepository';
 import { ILiftModificationRepository } from './ILiftModificationRepository';
@@ -37,6 +38,7 @@ export interface RepositoryBundle {
   macrocycleDashboard: IMacrocycleDashboardRepository;
   macrocycleScheduledWorkout: IMacrocycleScheduledWorkoutRepository;
   importBatch: IImportBatchRepository;
+  liftAlias: ILiftAliasRepository;
   liftMetadata: ILiftMetadataRepository;
   liftingProgramSpec: ILiftingProgramSpecRepository;
   liftModification: ILiftModificationRepository;

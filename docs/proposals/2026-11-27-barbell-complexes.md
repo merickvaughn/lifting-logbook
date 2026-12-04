@@ -51,7 +51,8 @@ the weakest-link rule:
 - **A complex is logged as one card**: the weight once, a tap per completed round, and each
   component's reps prefilled from the definition and editable. It saves tagged component sets.
 
-There is no separate complex max: a complex gets heavier when its weakest lift does.
+There is no separate complex max: a complex gets heavier when its weakest lift does. (Reversed
+in part on 2026-12-03: a complex can now have a training max of its own. See the addendum below.)
 
 ## Acceptance Criteria
 
@@ -78,7 +79,8 @@ There is no separate complex max: a complex gets heavier when its weakest lift d
 
 ## Out of Scope
 
-- A training max of the complex's own. Decided against: weakest-link loading moves with the lifts.
+- A training max of the complex's own. Decided against at first: weakest-link loading moves with
+  the lifts. Since added as an option; see the addendum on the complex's own training max.
 - Tagging complex sets already imported before this ships. They carry the complex's name in their
   notes, so a one-off backfill can tag them later if wanted.
 - Complexes with a different weight per component, or timed complexes (EMOM, AMRAP rounds for time).
@@ -107,6 +109,39 @@ timer's set and rest phases, with their colors, ahead of the lifter's preset and
 overrides.
 
 Not yet carried in `complexes.csv` ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)).
+
+## Addendum: a complex's own training max, and complexes outside a program (2026-12-03, [#1571](https://github.com/merickvaughn/lifting-logbook/issues/1571))
+
+**A complex can have a training max of its own**, set in Settings → Complexes, which reverses the
+"no separate complex max" decision above for the complexes that use it. When it is set it
+**replaces** the weakest-link max as the complex's training max: a program row's percentages apply
+to it as they do to any lift's training max, so a row at 50% of an own max of 67.5 lb plans
+33.75 lb, and a component with no max of its own no longer holds the complex up. Without one,
+planning stays weakest-link, as before.
+
+Why: weakest-link loading assumes the complex is limited by one lift's strength, and it isn't
+always. The owner's `Row, Clean, Press, Front Squat` is done for 10 rounds of a minute each, so
+what limits it is the work capacity of the whole sequence, which no component's max measures. Its
+working weight (65 lb, then 67.5 lb) sits far below every component's max, so planning it as a
+percentage of the weakest lift meant a percentage chosen only to land on that weight, and redone
+whenever any component's max moved. The lifter knows the weight; recording it is simpler and
+exact.
+
+The alternative was to pre-fill the own max whatever the row says, treating it as a working
+weight rather than a training max. The owner chose the training-max reading (option (a) on
+#1571): it keeps a program row meaning the same thing for a complex as for a lift.
+
+The own max is still not a progression: **no set moves it**. Complex sets are kept out of every
+max as before (`movesLiftMax`), and the complex's max changes only when the lifter edits it.
+
+**A complex can be done in a non-cycle workout.** The non-cycle page (`/non-cycle/new`) offers the
+lifter's complexes and logs one on the same card a program's workout uses. It has no row to plan
+from, so the card starts at the complex's own max, or empty without one. A timed complex's rounds
+are timed on that page, through the workout timer's dock, since a non-cycle workout has no details
+page. The first set saved, single or complex, starts the workout, so `POST /non-cycle-workouts`
+takes `complex` and `complexRound` like the lift-record route.
+
+The own max isn't carried in `complexes.csv` yet either ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)).
 
 ## Sequence
 

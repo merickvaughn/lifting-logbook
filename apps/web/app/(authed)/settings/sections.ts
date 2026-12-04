@@ -33,6 +33,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     description: 'Build barbell complexes from your lifts, to plan in a program like any lift.',
   },
   {
+    href: '/settings/lift-aliases',
+    label: 'Lift Aliases',
+    description: 'See and remove the spellings of your lifts that imports remember.',
+  },
+  {
     href: '/settings/schedule',
     label: 'Schedule',
     description:

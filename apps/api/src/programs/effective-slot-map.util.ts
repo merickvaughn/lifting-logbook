@@ -5,7 +5,8 @@ import { RepositoryBundle } from '../ports/factory';
 /**
  * Builds the per-request slot map used everywhere a CSV `lift` value is
  * validated against a user's own custom lifts: DEFAULT_SLOT_MAP, the requesting
- * user's own custom lifts (issue #911) and the built-in catalog (issue #1116).
+ * user's own custom lifts (issue #911), their lift aliases (issue #1574) and the
+ * built-in catalog (issue #1116).
  * Call sites: all three
  * lift-records paths (ImportController's previewLiftRecords and commit
  * paths, and the legacy LiftRecordsController.importLiftRecords endpoint),
@@ -36,9 +37,12 @@ import { RepositoryBundle } from '../ports/factory';
  * (a port-interface change for a marginal gain against realistic per-user
  * custom-lift counts) — revisit if that assumption stops holding.
  */
-export async function effectiveSlotMapFor(repos: RepositoryBundle): Promise<Record<string, string>> {
-  const customLifts = await repos.customLift.list();
-  return buildImportSlotMap(customLifts);
+export async function effectiveSlotMapFor(
+  repos: Pick<RepositoryBundle, 'customLift' | 'liftAlias'>,
+): Promise<Record<string, string>> {
+  // The lifter's aliases too (#1574), so a spelling remembered at Review resolves on every path above.
+  const [customLifts, aliases] = await Promise.all([repos.customLift.list(), repos.liftAlias.list()]);
+  return buildImportSlotMap(customLifts, aliases);
 }
 
 /**

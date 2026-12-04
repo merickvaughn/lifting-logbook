@@ -91,6 +91,8 @@ export class CustomLiftController {
         ? { isBodyweightComponent: dto.isBodyweightComponent }
         : {}),
     });
+    // The lift outranks an alias of its name at import, so that alias no longer applies (#1574).
+    await repos.liftAlias.deleteFor({ name: created.name });
     return toCustomLiftResponse(created);
   }
 
@@ -125,13 +127,16 @@ export class CustomLiftController {
       patch.isBodyweightComponent = dto.isBodyweightComponent;
     }
     const updated = await customLift.update(id, patch);
+    if (dto.name !== undefined) await repos.liftAlias.deleteFor({ name: updated.name });
     return toCustomLiftResponse(updated);
   }
 
   @Delete('custom/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('id') id: string, @CurrentUser() user: AuthUser): Promise<void> {
-    const { customLift } = await this.factory.forUser(user);
+    const { customLift, liftAlias } = await this.factory.forUser(user);
     await customLift.delete(id);
+    // An alias meaning the lift would resolve nothing, and Settings couldn't list it to remove (#1574).
+    await liftAlias.deleteFor({ liftId: id });
   }
 }

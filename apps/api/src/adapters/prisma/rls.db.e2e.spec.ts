@@ -74,6 +74,7 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     await owner.focusDayState.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftModification.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.barbellComplex.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
+    await owner.liftAlias.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftMetadata.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.missingMaxDismissal.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.importSuggestionUsage.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
@@ -167,6 +168,11 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     // Seed both users' barbell complexes (#1495).
     await owner.barbellComplex.createMany({
       data: [USER_ALICE, USER_BOB].map((userId) => ({ userId, name: 'Bear', components: [{ lift: 'Squat', reps: 5 }] })),
+    });
+
+    // Seed both users' lift aliases (#1574).
+    await owner.liftAlias.createMany({
+      data: [USER_ALICE, USER_BOB].map((userId) => ({ userId, name: 'Sqaut', liftId: 'back-squat' })),
     });
 
     // Seed both users' own progression on one lift (#1210).
@@ -371,6 +377,25 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     expect(deleted.count).toBe(1);
     const bobRow = await owner.barbellComplex.findFirstOrThrow({ where: { userId: USER_BOB } });
     expect(bobRow.name).toBe('Bear');
+  });
+
+  it('isolates lift_alias reads by GUC on an unscoped query, and fails closed (#1574)', async () => {
+    const rows = await asUser(appDb, USER_ALICE, (tx) => tx.liftAlias.findMany());
+    expect(rows.map((row) => row.userId)).toEqual([USER_ALICE]);
+    expect(await asUser(appDb, null, (tx) => tx.liftAlias.count())).toBe(0);
+  });
+
+  it("cannot write another user's lift_alias rows (#1574)", async () => {
+    await expect(
+      asUser(appDb, USER_ALICE, (tx) => tx.liftAlias.create({ data: { userId: USER_BOB, name: 'Dedlift', liftId: 'deadlift' } })),
+    ).rejects.toThrow();
+    // An unscoped update or delete reaches only Alice's own row.
+    const updated = await asUser(appDb, USER_ALICE, (tx) => tx.liftAlias.updateMany({ data: { liftId: 'deadlift' } }));
+    expect(updated.count).toBe(1);
+    const deleted = await asUser(appDb, USER_ALICE, (tx) => tx.liftAlias.deleteMany());
+    expect(deleted.count).toBe(1);
+    const bobRow = await owner.liftAlias.findFirstOrThrow({ where: { userId: USER_BOB } });
+    expect(bobRow.liftId).toBe('back-squat');
   });
 
   it("cannot read or write another user's lift_modification_max rows, and fails closed (#1153)", async () => {

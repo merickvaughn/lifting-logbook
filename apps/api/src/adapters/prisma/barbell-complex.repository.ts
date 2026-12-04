@@ -16,6 +16,7 @@ interface BarbellComplexRow {
   workSeconds: number | null;
   restSeconds: number | null;
   rounds: number | null;
+  trainingMax: number | null;
   createdAt: Date;
 }
 
@@ -41,6 +42,7 @@ export class PrismaBarbellComplexRepository implements IBarbellComplexRepository
           name: input.name,
           components: toJson(input.components),
           ...intervalColumns(input.interval),
+          trainingMax: input.trainingMax,
         },
       });
       return toBarbellComplex(row);
@@ -60,6 +62,7 @@ export class PrismaBarbellComplexRepository implements IBarbellComplexRepository
           ...(patch.name !== undefined ? { name: patch.name } : {}),
           ...(patch.components !== undefined ? { components: toJson(patch.components) } : {}),
           ...(patch.interval !== undefined ? intervalColumns(patch.interval) : {}),
+          ...(patch.trainingMax !== undefined ? { trainingMax: patch.trainingMax } : {}),
         },
       });
       return toBarbellComplex(row);
@@ -100,6 +103,7 @@ function toBarbellComplex(row: BarbellComplexRow): BarbellComplex {
       row.workSeconds !== null && row.restSeconds !== null && row.rounds !== null
         ? { workSeconds: row.workSeconds, restSeconds: row.restSeconds, rounds: row.rounds }
         : null,
+    trainingMax: row.trainingMax,
     createdAt: row.createdAt,
   };
 }

@@ -4,6 +4,7 @@ export interface CreateBarbellComplexInput {
   name: string;
   components: ComplexComponent[];
   interval: ComplexInterval | null;
+  trainingMax: number | null;
 }
 
 export interface UpdateBarbellComplexPatch {
@@ -11,6 +12,8 @@ export interface UpdateBarbellComplexPatch {
   components?: ComplexComponent[];
   /** `null` clears the timing; absent keeps it. */
   interval?: ComplexInterval | null;
+  /** `null` clears the complex's own training max; absent keeps it. */
+  trainingMax?: number | null;
 }
 
 /**

@@ -128,6 +128,72 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     });
   });
 
+  describe('own training max (#1571)', () => {
+    it('stores, keeps and clears a complex’s own training max', async () => {
+      const user = as('complex-own-max');
+      expect((await create(user, 'No max')).trainingMax).toBeNull();
+
+      const res = await user('POST', '/lifts/complexes', {
+        name: 'Row complex',
+        components: BEAR_COMPONENTS,
+        trainingMax: 65,
+      });
+      expect(res.statusCode).toBe(201);
+      const created = res.json() as BarbellComplexResponse;
+      expect(created.trainingMax).toBe(65);
+      const listed = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
+      expect(listed.find((c) => c.id === created.id)?.trainingMax).toBe(65);
+
+      // A save that doesn't send the max keeps it, and a fraction of a pound is kept as sent.
+      const renamed = await user('PATCH', `/lifts/complexes/${created.id}`, { name: 'Renamed complex' });
+      expect(renamed.json()).toMatchObject({ name: 'Renamed complex', trainingMax: 65 });
+      const raised = await user('PATCH', `/lifts/complexes/${created.id}`, { trainingMax: 67.5 });
+      expect(raised.statusCode).toBe(200);
+      expect(raised.json()).toMatchObject({ trainingMax: 67.5 });
+
+      const cleared = await user('PATCH', `/lifts/complexes/${created.id}`, { trainingMax: null });
+      expect(cleared.statusCode).toBe(200);
+      expect((cleared.json() as BarbellComplexResponse).trainingMax).toBeNull();
+      const relisted = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
+      expect(relisted.find((c) => c.id === created.id)?.trainingMax).toBeNull();
+    });
+
+    it('keeps its own max when its rounds are logged heavier: only the lifter changes it', async () => {
+      const user = as('complex-own-max-logged');
+      const res = await user('POST', '/lifts/complexes', { name: 'Row complex', components: BEAR_COMPONENTS, trainingMax: 67.5 });
+      const { id } = res.json() as BarbellComplexResponse;
+      const today = new Date().toISOString().slice(0, 10);
+      const started = await user('POST', '/non-cycle-workouts', {
+        date: today,
+        lift: BEAR_COMPONENTS[0]?.lift,
+        occurrence: 20,
+        setNum: 1,
+        weight: 95,
+        reps: 8,
+        complex: 'Row complex',
+        complexRound: 1,
+      });
+      expect(started.statusCode).toBe(201);
+
+      const listed = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
+      expect(listed.find((c) => c.id === id)?.trainingMax).toBe(67.5);
+    });
+
+    it.each([
+      ['zero', 0],
+      ['a negative weight', -5],
+      ['a weight over the limit', 10001],
+      ['a string', '67.5'],
+    ])('refuses a training max of %s', async (label, trainingMax) => {
+      const user = as('complex-own-max-refused');
+      const created = await user('POST', '/lifts/complexes', { name: 'Bad max', components: BEAR_COMPONENTS, trainingMax });
+      expect(created.statusCode).toBe(400);
+      const existing = await create(user, `Max later ${label}`);
+      const patched = await user('PATCH', `/lifts/complexes/${existing.id}`, { trainingMax });
+      expect(patched.statusCode).toBe(400);
+    });
+  });
+
   it('creates, lists, updates and deletes a complex, keeping its components in order', async () => {
     const user = as('complex-crud');
     const created = await create(user, '  Bear  ');
@@ -182,8 +248,8 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     const id = 'complex-case-pair-before-1532';
     const user = as(id);
     const repos = await app.get<IRepositoryFactory>(REPOSITORY_FACTORY).forUser({ id, email: `${id}@example.com`, provider: 'dev' });
-    const upper = await repos.barbellComplex.create({ name: 'Bear', components: BEAR_COMPONENTS, interval: null });
-    const lower = await repos.barbellComplex.create({ name: 'bear', components: BEAR_COMPONENTS, interval: null });
+    const upper = await repos.barbellComplex.create({ name: 'Bear', components: BEAR_COMPONENTS, interval: null, trainingMax: null });
+    const lower = await repos.barbellComplex.create({ name: 'bear', components: BEAR_COMPONENTS, interval: null, trainingMax: null });
 
     const edited = await user('PATCH', `/lifts/complexes/${upper.id}`, {
       name: 'Bear',
@@ -318,7 +384,7 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     const id = 'case-collision-before-1506';
     const user = as(id);
     const repos = await app.get<IRepositoryFactory>(REPOSITORY_FACTORY).forUser({ id, email: `${id}@example.com`, provider: 'dev' });
-    const complex = await repos.barbellComplex.create({ name: 'bear crawl', components: BEAR_COMPONENTS, interval: null });
+    const complex = await repos.barbellComplex.create({ name: 'bear crawl', components: BEAR_COMPONENTS, interval: null, trainingMax: null });
     const lift = await repos.customLift.create({ name: 'Bear Crawl', classification: 'compound' });
 
     const edited = await user('PATCH', `/lifts/complexes/${complex.id}`, {

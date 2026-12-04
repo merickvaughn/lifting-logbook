@@ -29,6 +29,7 @@ export function ComplexSummary({ complex, tm, unit }: { complex: ComplexPlan; tm
           Limited by {complex.limitingLift} ({formatWeight(tm, 'lbs', unit)} training max)
         </p>
       )}
+      {complex.ownMax && <p className={styles.note}>Training max: {formatWeight(tm, 'lbs', unit)}, the complex’s own</p>}
       {complex.interval !== undefined && <p className={styles.note}>Intervals: {describeInterval(complex.interval)}</p>}
     </>
   );

@@ -45,6 +45,8 @@ export interface UserDataRows {
   workoutSkipOverrides: StoredRow[];
   workoutLiftOverrides: StoredRow[];
   liftMetadata: StoredRow[];
+  /** The lifter's own spellings of lifts, for import (#1574). */
+  liftAliases: StoredRow[];
   liftModifications: StoredRow[];
   /** Own maxes of modifications (#1153), across programs. */
   liftModificationMaxes: StoredRow[];

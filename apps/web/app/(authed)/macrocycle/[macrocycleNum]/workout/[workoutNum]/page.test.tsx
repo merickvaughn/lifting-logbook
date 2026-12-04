@@ -188,6 +188,7 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
           { lift: 'Front Squat', reps: 1, name: 'Front Squat' },
         ],
         interval: null,
+        trainingMax: null,
         createdAt: '2026-11-27T00:00:00.000Z',
       },
     ]);

@@ -127,6 +127,46 @@ test('fits a phone screen with no horizontal scroll', async ({ page, request }) 
   await expectNoHorizontalScroll(page);
 });
 
+test('logs a complex at its own max, tags its sets with the complex and round, and times its rounds (#1571)', async ({
+  page,
+  request,
+}) => {
+  await request.get(`${MOCK_API}/__reset?withComplex=true`);
+  // The mock's Bear, given a max of its own and interval timing.
+  await request.patch(`${MOCK_API}/lifts/complexes/complex-bear`, {
+    data: { trainingMax: 67.5, interval: { workSeconds: 60, restSeconds: 30, rounds: 10 } },
+  });
+  await page.goto('/non-cycle/new');
+  // The date fills in once the page has hydrated; a choice made before then is lost.
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+
+  await main(page).getByLabel('Add a complex').selectOption({ label: 'Bear' });
+  await main(page).getByRole('button', { name: 'Add complex' }).click();
+  const card = main(page).getByRole('region', { name: 'Bear' });
+  await expect(card.getByLabel('Weight (lbs) for Bear')).toHaveValue('67.5');
+  await expect(card.getByText('Intervals: 60 s work, 30 s rest, up to 10 rounds')).toBeVisible();
+
+  await card.getByRole('button', { name: 'Add a round of Bear' }).click();
+  await card.getByRole('button', { name: 'Save Bear rounds' }).click();
+  await expect(card.getByText(/Round 1: deadlift × 1, squat × 2 at 67\.5 lbs/)).toBeVisible();
+  // The first set started the workout.
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+  const records = (await (await request.get(`${MOCK_API}/non-cycle-workouts`)).json()) as {
+    lift: string;
+    setNum: number;
+    complex?: string;
+    complexRound?: number;
+  }[];
+  expect(records.map((r) => [r.lift, r.setNum, r.complex, r.complexRound]).sort()).toEqual([
+    ['deadlift', 1, 'Bear', 1],
+    ['squat', 2, 'Bear', 1],
+  ]);
+
+  await card.getByRole('button', { name: '▶ Time the rounds' }).click();
+  await expect(page.getByRole('button', { name: 'Expand timer' })).toBeVisible();
+  await expect(page.getByRole('timer').first()).toBeVisible();
+});
+
 test('deletes a workout and returns to History', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
   await page.goto('/non-cycle/1');
