@@ -372,6 +372,9 @@ export function ImportWizard({
   // Text typed to map a name a program-spec, complexes or goal file uses that the app doesn't know,
   // by the name (#1575).
   const [unknownLiftText, setUnknownLiftText] = useState<ReadonlyMap<string, string>>(new Map());
+  // Whether the lifter changed a box of `unknownLiftText`, which Review pre-fills itself, so a
+  // column remap reports only their own choices as cleared.
+  const unknownLiftsEdited = useRef(false);
   // File spellings whose "Remember for future imports" the lifter unticked (#1574). Ticked is the
   // default, so this holds the exceptions.
   const [forgottenLifts, setForgottenLifts] = useState<ReadonlySet<string>>(new Set());
@@ -939,6 +942,7 @@ export function ImportWizard({
     setReviewMaxes(null);
     setMaxLiftText(new Map());
     setUnknownLiftText(new Map());
+    unknownLiftsEdited.current = false;
     setForgottenLifts(new Set());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
@@ -1128,7 +1132,7 @@ export function ImportWizard({
           excludedKeys.size > 0 ||
           liftOverrides.size > 0 ||
           reviewMaxes !== null ||
-          unknownLiftText.size > 0 ||
+          unknownLiftsEdited.current ||
           forgottenLifts.size > 0;
         clearPreviewRowState();
         previewedColumnOverrides.current = overridesKey;
@@ -2031,6 +2035,7 @@ export function ImportWizard({
     setReviewMaxes(null);
     setMaxLiftText(new Map());
     setUnknownLiftText(new Map());
+    unknownLiftsEdited.current = false;
     setForgottenLifts(new Set());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
@@ -2642,7 +2647,10 @@ export function ImportWizard({
                                     hintId={`unknown-lift-hint-${index}`}
                                     suggestedId={`unknown-lift-suggested-${index}`}
                                     remember={rememberToggle(spelling)}
-                                    onChange={(text) => setUnknownLiftText((prev) => new Map(prev).set(spelling, text))}
+                                    onChange={(text) => {
+                                      unknownLiftsEdited.current = true;
+                                      setUnknownLiftText((prev) => new Map(prev).set(spelling, text));
+                                    }}
                                   />
                                 </li>
                               );
