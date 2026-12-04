@@ -196,15 +196,15 @@ describe("classifyImport — golden outputs", () => {
       reasons: [
         "Matched 4/4 expected columns (complex, component, lift, reps)",
         "Distinctive marker: component",
-        "4 columns (≈4 expected)"
+        "8 columns (≈8 expected)"
       ],
       alternatives: [
-        // #1555 raised these two from 0.3786 and 0.3341: Power Clean joined the catalog, so
-        // more of the Lift column reads as known lifts. The winner and bucket are unchanged.
-        { type: "training-maxes", confidence: 0.4143, closeCall: false },
-        { type: "lift-records", confidence: 0.3698, closeCall: false },
-        { type: "strength-goals", confidence: 0.2156, closeCall: false },
-        { type: "program-spec", confidence: 0.1561, closeCall: false },
+        // #1558 widened the file to eight columns, the timing and max included, which moves the
+        // other profiles' shape scores. The winner and bucket are unchanged.
+        { type: "lift-records", confidence: 0.4365, closeCall: false },
+        { type: "training-maxes", confidence: 0.3143, closeCall: false },
+        { type: "program-spec", confidence: 0.2288, closeCall: false },
+        { type: "strength-goals", confidence: 0.1356, closeCall: false },
         { type: "custom-lifts", confidence: 0, closeCall: false }
       ]
     });
@@ -236,17 +236,13 @@ describe("classifyImport — golden outputs", () => {
       type: null,
       confidence: 0.15,
       bucket: "low",
-      // #1514: the complexes profile (4 columns expected) now edges out training-maxes on
-      // shape alone. Below auto-accept either way, so `type` stays null.
+      // #1514 had the complexes profile (4 columns expected) edge out training-maxes on shape
+      // alone; at 8 expected columns (#1558) it drops back and training-maxes leads again. Below
+      // auto-accept either way, so `type` stays null.
       reasons: [
-        "3 columns (≈4 expected)"
+        "3 columns (≈3 expected)"
       ],
       alternatives: [
-        {
-          type: "training-maxes",
-          confidence: 0.15,
-          closeCall: true
-        },
         {
           type: "strength-goals",
           confidence: 0.12,
@@ -255,6 +251,11 @@ describe("classifyImport — golden outputs", () => {
         {
           type: "custom-lifts",
           confidence: 0.1,
+          closeCall: true
+        },
+        {
+          type: "complexes",
+          confidence: 0.075,
           closeCall: true
         },
         {

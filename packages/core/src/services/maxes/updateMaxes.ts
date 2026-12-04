@@ -171,8 +171,8 @@ interface Rule {
   holdsMax: boolean;
 }
 
-/** The types a session's sets move, by reading a rep target. */
-const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'double', 'amrap_gated']);
+/** The types a session's sets move, by reading a rep target. Finish workout's reset reads the same (#1580). */
+export const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'double', 'amrap_gated']);
 
 /**
  * Updates training maxes based on lift records and program spec.
@@ -455,6 +455,18 @@ export function updateMaxes(
 }
 
 /**
+ * A set's weight read as a training max. A row with a load percentage planned its sets at that
+ * share of the max (#1526), so a set's weight stands for the max divided by it. That is an
+ * estimate, so it floors to the increment (docs/standards/training-max-precision.md); without a
+ * load percentage (`loadShare` 1) it is the weight itself. Rounded to 6 places first, so float
+ * error (21 / 0.7 = 30.000000000000004, or just under) can't floor a whole increment away.
+ * Finish workout's reset offer reads a set the same way (#1580).
+ */
+export function setWeightAsMax(weight: number, loadShare: number, increment: number): number {
+  return loadShare === 1 ? weight : floorToIncrement(Math.round((weight / loadShare) * 1e6) / 1e6, increment);
+}
+
+/**
  * The max `record` would set under its rule, or undefined when it sets none.
  * `current` is the max it moves: undefined for an own max not created yet, which any qualifying set
  * is newer than. `sessionSets` gives that max's sets in the record's workout, best attempt first.
@@ -471,15 +483,7 @@ function proposedMax(
   // A deload moves no max, nor does a row set not to (#1527), whatever its week or type.
   if (rule.weekType === 'deload' || rule.holdsMax) return undefined;
 
-  // A row with a load percentage planned its sets at that share of the max (#1526), so a set's
-  // weight stands for the max divided by it. That is an estimate, so it floors to the increment
-  // (docs/standards/training-max-precision.md); without a load percentage it is the weight itself.
-  // Rounded to 6 places first, so float error (21 / 0.7 = 30.000000000000004, or just under) can't
-  // floor a whole increment away.
-  const asMax = (weight: number) =>
-    rule.loadShare === 1
-      ? weight
-      : floorToIncrement(Math.round((weight / rule.loadShare) * 1e6) / 1e6, rule.increment);
+  const asMax = (weight: number) => setWeightAsMax(weight, rule.loadShare, rule.increment);
 
   if (rule.weekType === 'test') {
     // Only process when we see the final set, then walk backwards to find the best

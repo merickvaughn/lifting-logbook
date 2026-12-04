@@ -9,38 +9,53 @@ import {
   parseComplexes,
   validateComplexImport,
 } from '@lifting-logbook/core';
-import { BarbellComplex, ComplexComponent } from '@lifting-logbook/types';
+import { BarbellComplex, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
 import { isLiftName } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
+import { CreateBarbellComplexInput } from '../ports/IBarbellComplexRepository';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import { createOnlyHandler, createdRecordUndoBlocker, idsInUse, PlannedCreate } from './create-only-import';
 import type { ImportHandler } from './import-handlers';
 import { complexComponentLiftFor } from './unknown-lifts';
 
-/** What the import does with one complex of the file; `create` is its name and components as stored. */
-type PlannedComplex = PlannedCreate<{ name: string; components: ComplexComponent[] }>;
+/** What the import does with one complex of the file; `create` is the complex as stored. */
+type PlannedComplex = PlannedCreate<CreateBarbellComplexInput>;
 
-function describe(components: readonly ComplexComponent[], customLifts: readonly NamedLift[]): string {
-  return components
-    .map(({ lift, reps }) => `${lookupLift(lift, customLifts).custom?.name ?? lift} × ${reps}`)
-    .join(', ');
+/** A complex for the preview: its components, then its timing and own max when it has them. */
+function describe(
+  { components, interval, trainingMax }: Omit<CreateBarbellComplexInput, 'name'>,
+  customLifts: readonly NamedLift[],
+): string {
+  return [
+    components.map(({ lift, reps }) => `${lookupLift(lift, customLifts).custom?.name ?? lift} × ${reps}`).join(', '),
+    ...(interval ? [`${interval.workSeconds} s work, ${interval.restSeconds} s rest, ${interval.rounds} rounds`] : []),
+    ...(trainingMax !== null ? [`training max ${trainingMax} lbs`] : []),
+  ].join('; ');
 }
 
 const sameComponents = (a: readonly ComplexComponent[], b: readonly ComplexComponent[]): boolean =>
   a.length === b.length && a.every((c, i) => c.lift === b[i]?.lift && c.reps === b[i]?.reps);
 
+const sameInterval = (a: ComplexInterval | null, b: ComplexInterval | null): boolean =>
+  a === null || b === null
+    ? a === b
+    : a.workSeconds === b.workSeconds && a.restSeconds === b.restSeconds && a.rounds === b.rounds;
+
 /**
- * Whether a complex is as an import created it: same name and components as its pre-image's
- * `wrote`, and no timing or training max of its own, which an import never writes (#1558, #1571).
- * Undo leaves one the lifter has changed since.
+ * Whether a complex is as an import created it: the name, components, timing and own max its
+ * pre-image's `wrote` records (#1558, #1571). A pre-image from before the import wrote the timing
+ * and max has neither, as the complex it created had neither. Undo leaves one changed since.
  */
 export function complexUnchangedSinceImport(current: BarbellComplex, wrote: Record<string, unknown>): boolean {
   const components = Array.isArray(wrote['components']) ? (wrote['components'] as ComplexComponent[]) : [];
+  const wroteInterval = wrote['interval'];
+  const interval = typeof wroteInterval === 'object' && wroteInterval !== null ? (wroteInterval as ComplexInterval) : null;
+  const trainingMax = typeof wrote['trainingMax'] === 'number' ? wrote['trainingMax'] : null;
   return (
     current.name === wrote['name'] &&
     sameComponents(current.components, components) &&
-    current.interval === null &&
-    current.trainingMax === null
+    sameInterval(current.interval, interval) &&
+    current.trainingMax === trainingMax
   );
 }
 
@@ -98,7 +113,8 @@ function resolveComponents(
  * or when a lift it names isn't on the account, so one complex can't fail the import. Review maps
  * such a lift (`liftNames`), which the commit applies before this runs. The account's complex of
  * the same spelling is matched first, so a re-import of an account holding `Bear` and `bear` finds
- * each. A name taken by an identical complex is skipped silently: that file was imported already.
+ * each. A name taken by an identical complex, timing and own max included (#1558), is skipped
+ * silently: that file was imported already.
  */
 async function planComplexes(rows: readonly ComplexImportRow[], repos: RepositoryBundle): Promise<PlannedComplex[]> {
   const [customLifts, aliases, stored] = await Promise.all([
@@ -110,16 +126,20 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
   const byName = new Map<string, BarbellComplex>(stored.map((c) => [c.name, c]));
   const byLowerName = new Map<string, BarbellComplex>(stored.map((c) => [c.name.toLowerCase(), c]));
   const created = new Map<string, string>();
-  return groupComplexImportRows(rows).map(({ name, components }): PlannedComplex => {
+  return groupComplexImportRows(rows).map(({ name, components, interval, trainingMax }): PlannedComplex => {
     const key = complexImportKey(name);
     const { stored: resolved, unknown } = resolveComponents(components, customLifts, slotMap);
-    const after = describe(components, customLifts);
+    const after = describe({ components, interval, trainingMax }, customLifts);
     const base = { key, label: name, after };
     const existing = byName.get(name) ?? byLowerName.get(name.toLowerCase());
     const earlier = created.get(name.toLowerCase());
     if (existing) {
-      const before = describe(existing.components, customLifts);
-      const identical = unknown.length === 0 && sameComponents(existing.components, resolved);
+      const before = describe(existing, customLifts);
+      const identical =
+        unknown.length === 0 &&
+        sameComponents(existing.components, resolved) &&
+        sameInterval(existing.interval, interval) &&
+        existing.trainingMax === trainingMax;
       return {
         delta: identical
           ? { ...base, kind: 'skip', before }
@@ -143,7 +163,7 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
       };
     }
     created.set(name.toLowerCase(), name);
-    return { delta: { ...base, kind: 'create' }, create: { name, components: resolved } };
+    return { delta: { ...base, kind: 'create' }, create: { name, components: resolved, interval, trainingMax } };
   });
 }
 
@@ -156,9 +176,9 @@ export const complexesHandler: ImportHandler<ComplexImportRow> = createOnlyHandl
   parse: parseComplexes,
   validate: validateComplexImport,
   plan: planComplexes,
-  async create(input: { name: string; components: ComplexComponent[] }, repos) {
-    // complexes.csv has no timing columns yet (#1558).
-    const complex = await repos.barbellComplex.create({ ...input, interval: null, trainingMax: null });
-    return { id: complex.id, wrote: { name: complex.name, components: complex.components } };
+  async create(input: CreateBarbellComplexInput, repos) {
+    const complex = await repos.barbellComplex.create(input);
+    const { name, components, interval, trainingMax } = complex;
+    return { id: complex.id, wrote: { name, components, interval, trainingMax } };
   },
 });

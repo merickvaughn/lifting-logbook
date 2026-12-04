@@ -46,6 +46,10 @@ test('adds a set, logs it held, drops the sets left and finishes', async ({ page
   await sets.getByRole('button', { name: 'Drop set 3' }).click();
   await expect(sets.getByText('Dropped today')).toHaveCount(2);
 
+  // The squat's extra set changed it, so Finish offers a max reset first (#1580). Not now leaves it.
   await page.getByRole('button', { name: 'Finish workout' }).first().click();
+  const reset = page.getByRole('dialog', { name: 'Reset training maxes?' });
+  await expect(reset.getByRole('listitem', { name: 'squat' })).toBeVisible();
+  await reset.getByRole('button', { name: 'Not now' }).click();
   await expect(page).toHaveURL(/\/macrocycle\/1$/);
 });

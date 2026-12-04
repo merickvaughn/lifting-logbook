@@ -238,7 +238,10 @@ neither is part of the natural key or id.
   `Bear` and `bear`, and an edit that keeps a complex's own name isn't checked.
 - Download My Data writes the definitions to `logbook.json` as `barbellComplexes`, and to
   `complexes.csv`, one row per component (`Complex`, `Component`, `Lift`, `Reps`) with a custom
-  lift by name. `/import` reads that file back as a fifth kind, `complexes`
+  lift by name. Each row also repeats the complex's interval timing and own training max
+  (`Work Seconds`, `Rest Seconds`, `Rounds`, `Training Max`), blank when it has none
+  ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)); a file without those
+  columns imports as complexes without them. `/import` reads that file back as a fifth kind, `complexes`
   ([#1514](https://github.com/merickvaughn/lifting-logbook/issues/1514)): each component resolves
   to a catalog lift or the importing account's custom lift of that name, as the editor resolves
   it, else through one of the lifter's lift aliases. A complex whose name is a lift's or one of
@@ -667,11 +670,35 @@ of set are held:
 - a set of a lift added for the day;
 - a lift's sets once the lifter has answered for its max at Finish workout.
 
-Unlike a complex set, it still counts toward `missingTrainingMaxes`' estimate, since it's weight
-the lifter moved. That's why `updateMaxes` drops it, not `movesLiftMax`. The lift-record export
-writes it as a `Holds Max?` column (`TRUE` or blank), and import reads that column from any file.
-A cell other than `TRUE`, `FALSE` or blank is a row error. The rule and the alternatives rejected
-are in [ADR-043](adr/ADR-043-lift-progression-resolution-and-storage.md)'s #1578 amendment.
+Unlike a complex set, a held set still counts toward `missingTrainingMaxes`' estimate, since it's
+weight the lifter moved. That's why `updateMaxes` drops it, not `movesLiftMax`. The lift-record
+export writes it as a `Holds Max?` column (`TRUE` or blank), and import reads that column from any
+file. A cell other than `TRUE`, `FALSE` or blank is a row error. The rule and the alternatives
+rejected are in [ADR-043](adr/ADR-043-lift-progression-resolution-and-storage.md)'s #1578 amendment.
+
+Finish workout asks about each lift whose working sets changed that day: a planned set logged at
+another weight, an extra set, or a lift added for the day
+([#1580](https://github.com/merickvaughn/lifting-logbook/issues/1580)). `proposeMaxReset` reads
+the heaviest weight logged as a max, as `updateMaxes` reads a set, and adds the increment if every
+set at that weight reached the target. Only sets that would move the lift's own max count
+(`movesLiftMax`). Yes writes that max and No keeps the old one. Either answer holds the sets, so the
+end-of-macrocycle pass doesn't read them again; if a hold or the max write fails, the holds already
+made are undone, unless reading the max back shows the write landed. A proposal equal to the current
+max isn't offered, since Yes and No would be the same. Only lifts with a max and a rep target are
+asked about (`linear`, `double`, `amrap_gated`), and not these, whose max the day's sets don't speak
+for the way a training week's do:
+
+- a bodyweight lift, whose logged weight is the added load;
+- a lift swapped in for the day, whose sets may be stored under the lift it replaced;
+- the second time a lift is planned in a day, which moves no max;
+- a row that holds the max, and every lift in a test or deload week;
+- a workout that opened with every set logged, since its plan is rebuilt from today's max, and a
+  lift whose planned sets are already held.
+
+Two gaps follow, both tracked in [#1596](https://github.com/merickvaughn/lifting-logbook/issues/1596):
+a set added on a visit to a fully logged workout is held as logged and moves no max anywhere, and a
+lift added for the day and answered No is asked again if the lifter finishes the workout a second
+time, since its sets are held either way.
 
 Modifications decide which max a set moves, through the same gates:
 

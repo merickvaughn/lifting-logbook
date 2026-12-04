@@ -21,8 +21,9 @@ export const IMPORT_THRESHOLDS: Readonly<
   'training-maxes': { autoAccept: 0.75, high: 0.88, medium: 0.65 },
   'program-spec': { autoAccept: 0.78, high: 0.9, medium: 0.7 },
   'strength-goals': { autoAccept: 0.65, high: 0.82, medium: 0.55 },
-  // The training-maxes cutoffs. complexes.csv scores 1, no other fixture scores above 0, and the
-  // export's file beats its nearest other profile by 0.62 (#1514).
+  // The training-maxes cutoffs. complexes.csv scores 1, no other fixture scores above 0, and
+  // the export's file beats its nearest other profile by 0.56 (#1514, eight columns since #1558).
+  // A file of the first four columns alone scores 0.9.
   'complexes': { autoAccept: 0.75, high: 0.88, medium: 0.65 },
   // The same cutoffs. custom-lifts.csv scores 1 and beats its nearest other profile by 0.78, and
   // no other fixture scores above 0.17 for it (#1531).
