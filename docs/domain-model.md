@@ -684,12 +684,15 @@ its plan doesn't have, or that the day added
 ([#1594](https://github.com/merickvaughn/lifting-logbook/issues/1594)). `proposeComplexMaxReset`
 reads the heaviest round as a max the way the complex is planned: through its row's load share,
 floored to the row's increment, or as the max itself for a complex added for the day, which has no
-row. Reps don't count, since a complex has no rep target. Yes writes the complex's own max and No
-keeps it; neither touches a lift's max. Either answer holds the complex's sets, which move no max
-anyway, so a held set marks a complex already answered for. A proposal equal to its max isn't
-offered, so an added complex logged at its max isn't asked about. Left out: a complex that plans from
-its lifts' maxes (Yes would replace them as what it plans from), its second slot in a day, a row
-that holds the max, a test or deload week, and a workout that opened with every set logged.
+row. Reps don't count, since a complex has no rep target, and lighter rounds before the heaviest,
+such as a build-up, don't make a round at a planned weight a change. Yes writes the complex's own
+max and No keeps it; neither touches a lift's max. Either answer holds one set of the heaviest
+round, since complex sets move no max anyway: that held set marks the complex already answered for,
+in any of its slots that day. A complex planned twice in a day is asked about once, from the first
+slot whose rounds propose a max. A proposal equal to its max isn't offered, so an added complex
+logged at its max isn't asked about. Left out: a complex that plans from its lifts' maxes (Yes would
+replace them as what it plans from), a row that holds the max, a test or deload week, and a workout
+that opened with every set logged.
 
 Two gaps follow, both tracked in [#1596](https://github.com/merickvaughn/lifting-logbook/issues/1596):
 a set added on a visit to a fully logged workout is held as logged and moves no max anywhere, and a

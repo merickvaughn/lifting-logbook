@@ -127,7 +127,6 @@ export default async function WorkoutLoggingPage({
   const offWeek = liftSpecs.some((s) => s?.weekType !== undefined);
 
   const complexes: ComplexSlot[] = [];
-  const seenComplexes = new Set<string>();
   // The details page leaves out the timer on a logged or skipped workout, so a card doesn't link there to time it.
   const timerAvailable = isTimeable(statusOf(workout, await getUserToday()));
   workout.lifts.forEach((wl, liftIndex) => {
@@ -142,13 +141,11 @@ export default async function WorkoutLoggingPage({
         : [],
     );
     // What Finish workout's complex-max reset reads (#1594), for a complex with a max of its own,
-    // on a row that doesn't hold the max, in a training week, the first time the day plans it.
-    // A complex added for the day has no row: it is done at its max.
+    // on a row that doesn't hold the max, in a training week. A complex added for the day has no
+    // row: it is done at its max. A complex the day plans twice is asked about once, by the logger.
     const complexId = complexIdOf(wl.lift);
-    const firstSlot = complexId !== undefined && !seenComplexes.has(complexId);
-    if (complexId !== undefined) seenComplexes.add(complexId);
     const resetBasis =
-      complexId !== undefined && planned.complex.ownMax && firstSlot && spec?.holdsMax !== true && !offWeek
+      complexId !== undefined && planned.complex.ownMax && spec?.holdsMax !== true && !offWeek
         ? {
             complexId,
             trainingMax: planned.tm,

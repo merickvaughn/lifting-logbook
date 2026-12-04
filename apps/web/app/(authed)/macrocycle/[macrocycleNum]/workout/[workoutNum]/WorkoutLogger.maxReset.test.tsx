@@ -359,32 +359,47 @@ function bear(overrides: Partial<ComplexSlot> = {}): ComplexSlot {
   };
 }
 
-/**
- * Logs a round of Bear at `weight` on its card, then logs the squat's set 3 as planned and
- * finishes: the squat, logged as planned, is offered nothing.
- */
-async function finishWithComplex(weight: number, slot: ComplexSlot = bear()) {
-  const user = userEvent.setup();
-  mockCreateLiftRecord.mockImplementation(async (_p, body) =>
-    body.complex === undefined
-      ? record(3)
-      : { ...record(body.setNum, body.weight, body.reps), id: `bear-${body.complexRound}-${body.setNum}`, lift: body.lift },
-  );
-  render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[slot]} />);
-  const card = screen.getByRole('region', { name: 'Bear' });
+/** Saves complex sets as `<slot ordinal>-<round>-<setNum>`, after `gate` when one is given. */
+function saveComplexSets(gate?: Promise<void>) {
+  mockCreateLiftRecord.mockImplementation(async (_p, body) => {
+    if (body.complex === undefined) return record(3);
+    await gate;
+    const id = `bear-${body.complexRound}-${body.setNum}`;
+    return { ...record(body.setNum, body.weight, body.reps), id, lift: body.lift };
+  });
+}
+
+/** Adds a round of Bear at `weight` on the `index`th Bear card and saves it. */
+async function logRound(user: ReturnType<typeof userEvent.setup>, weight: number, index = 0) {
+  const card = screen.getAllByRole('region', { name: 'Bear' })[index];
   const load = within(card).getByLabelText('Weight (lbs) for Bear');
   await user.clear(load);
   await user.type(load, String(weight));
   await user.click(within(card).getByRole('button', { name: 'Add a round of Bear' }));
   await user.click(within(card).getByRole('button', { name: 'Save Bear rounds' }));
-  await within(card).findByRole('list', { name: 'Bear logged rounds' });
+  return card;
+}
 
+/** Logs the squat's set 3 as planned and finishes: the squat, logged as planned, is offered nothing. */
+async function logSquatAndFinish(user: ReturnType<typeof userEvent.setup>) {
   const row = screen.getByText('Set 3').closest('li');
   if (!row) throw new Error('no row for set 3');
   await user.click(within(row).getByRole('button', { name: 'Log' }));
   await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
+}
+
+/** Logs a round of Bear at `weight` on its card, then logs the squat and finishes. */
+async function finishWithComplex(weight: number, slot: ComplexSlot = bear()) {
+  const user = userEvent.setup();
+  saveComplexSets();
+  render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[slot]} />);
+  const card = await logRound(user, weight);
+  await within(card).findByRole('list', { name: 'Bear logged rounds' });
+  await logSquatAndFinish(user);
   return user;
 }
+
+const BEAR_CONTEXT = { program: '5-3-1', lift: 'Bear', complexId: 'c-bear' };
 
 describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
   beforeEach(() => {
@@ -394,7 +409,7 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
     });
   });
 
-  it('lists a complex logged over plan; Yes writes its max and holds its sets, and no lift max', async () => {
+  it('lists a complex logged over plan; Yes writes its max and holds one of its sets, and no lift max', async () => {
     const user = await finishWithComplex(115);
     const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
@@ -407,14 +422,11 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
     expect(mockUpdateBarbellComplex).toHaveBeenCalledWith('c-bear', { trainingMax: 115 });
-    expect(mockUpdateLiftRecord.mock.calls.map((c) => [c[1], c[2]])).toEqual([
-      ['bear-1-1', { holdsMax: true }],
-      ['bear-1-2', { holdsMax: true }],
-    ]);
+    expect(mockUpdateLiftRecord.mock.calls.map((c) => [c[1], c[2]])).toEqual([['bear-1-1', { holdsMax: true }]]);
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
 
-  it('No holds the complex’s sets and leaves its max alone', async () => {
+  it('No holds one of the complex’s sets and leaves its max alone', async () => {
     const user = await finishWithComplex(115);
     const row = within(await screen.findByRole('dialog', { name: 'Reset training maxes?' })).getByRole('listitem', {
       name: 'Bear',
@@ -423,7 +435,7 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
     await user.click(within(row).getByRole('button', { name: 'No, keep 100 lbs' }));
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
-    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1]).sort()).toEqual(['bear-1-1', 'bear-1-2']);
+    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-1-1']);
     expect(mockUpdateBarbellComplex).not.toHaveBeenCalled();
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
@@ -440,14 +452,98 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
       "Couldn't save your answer for Bear. Try again, or choose Not now.",
     );
     expect(mockLogClientError).toHaveBeenCalledWith('updateBarbellComplex', err, {
-      program: '5-3-1',
+      ...BEAR_CONTEXT,
       source: 'finish-max-reset',
-      lift: 'Bear',
       accept: true,
     });
     const undone = mockUpdateLiftRecord.mock.calls.filter((c) => c[2].holdsMax === false).map((c) => c[1]);
-    expect(undone.sort()).toEqual(['bear-1-1', 'bear-1-2']);
+    expect(undone).toEqual(['bear-1-1']);
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('holds a set of the heaviest round, not a lighter one before it', async () => {
+    const user = userEvent.setup();
+    saveComplexSets();
+    render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear()]} />);
+    await logRound(user, 80);
+    const card = await logRound(user, 115);
+    await within(card).findByText('Saved round 2.');
+    await logSquatAndFinish(user);
+    const row = within(await screen.findByRole('dialog', { name: 'Reset training maxes?' })).getByRole('listitem', {
+      name: 'Bear',
+    });
+
+    await user.click(within(row).getByRole('button', { name: 'No, keep 100 lbs' }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    // Set numbers run on across rounds: round 2's sets are 3 and 4.
+    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-2-3']);
+  });
+
+  it('asks once about a complex the day plans twice, from the slot whose rounds changed', async () => {
+    const user = userEvent.setup();
+    saveComplexSets();
+    const second = bear({ ordinal: 1 });
+    render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear(), second]} />);
+    await logRound(user, 100, 0);
+    const card = await logRound(user, 115, 1);
+    await within(card).findByRole('list', { name: 'Bear logged rounds' });
+    await logSquatAndFinish(user);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(dialog).getByRole('listitem', { name: 'Bear' })).toHaveTextContent('100 lbs → 115 lbs');
+  });
+
+  it('asks once about a complex changed in both its slots, from the first', async () => {
+    const user = userEvent.setup();
+    saveComplexSets();
+    render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear(), bear({ ordinal: 1 })]} />);
+    await logRound(user, 110, 0);
+    const card = await logRound(user, 115, 1);
+    await within(card).findByRole('list', { name: 'Bear logged rounds' });
+    await logSquatAndFinish(user);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(dialog).getByRole('listitem', { name: 'Bear' })).toHaveTextContent('100 lbs → 110 lbs');
+  });
+
+  it('offers nothing for a complex already answered for in its other slot today', async () => {
+    const held = { id: 'old', setNum: 1, weight: 120, reps: 1, lift: 'deadlift', complexRound: 1, holdsMax: true as const };
+    const user = userEvent.setup();
+    saveComplexSets();
+    render(
+      <WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear({ logged: [held] }), bear({ ordinal: 1 })]} />,
+    );
+    const card = await logRound(user, 115, 1);
+    await within(card).findByRole('list', { name: 'Bear logged rounds' });
+    await logSquatAndFinish(user);
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    expect(resetDialog()).not.toBeInTheDocument();
+  });
+
+  it('reads a round whose save finished after the overview unmounted its card', async () => {
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const user = userEvent.setup();
+    saveComplexSets(gate);
+    render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear()]} />);
+    await logRound(user, 115);
+    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    expect(screen.queryByRole('region', { name: 'Bear' })).not.toBeInTheDocument();
+    open();
+    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole('button', { name: 'Switch to per-lift view' }));
+    await within(screen.getByRole('region', { name: 'Bear' })).findByRole('list', { name: 'Bear logged rounds' });
+
+    await logSquatAndFinish(user);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    expect(within(dialog).getByRole('listitem', { name: 'Bear' })).toHaveTextContent('100 lbs → 115 lbs');
   });
 
   it('offers nothing for a complex logged at its planned weight', async () => {

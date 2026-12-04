@@ -31,6 +31,40 @@ export type MaxResetRow =
 /** A row's key: a complex may share a lift's name. */
 const keyOf = (row: MaxResetRow) => (row.complexId === undefined ? `lift:${row.lift}` : `complex:${row.complexId}`);
 
+/** A write the API refused outright, so the max is known not to have moved. */
+class WriteRefused extends Error {}
+
+/**
+ * What a row's answer writes and reads, by kind: a lift's training max (#1580), or a complex's own
+ * max (#1594), whose log context also names the complex's id.
+ */
+function maxOpsOf(row: MaxResetRow, program: string) {
+  const { complexId, proposedMax } = row;
+  if (complexId === undefined) {
+    return {
+      writeOp: 'updateTrainingMaxes',
+      readOp: 'fetchTrainingMaxes',
+      context: { lift: row.lift },
+      write: async () => {
+        await updateTrainingMaxes(program, { maxes: [{ lift: row.lift, weight: proposedMax, unit: 'lbs' }] });
+      },
+      read: async () => currentMaxLookup(await fetchTrainingMaxes(program))(row.lift)?.weight,
+    };
+  }
+  return {
+    writeOp: 'updateBarbellComplex',
+    readOp: 'fetchBarbellComplexes',
+    context: { lift: row.lift, complexId },
+    write: async () => {
+      const result = await updateBarbellComplex(complexId, { trainingMax: proposedMax });
+      // A 409 is a name conflict, which a write of the max alone can't meet; were one to come back,
+      // the API refused the whole write.
+      if (!result.ok) throw new WriteRefused(result.conflictMessage);
+    },
+    read: async () => (await fetchBarbellComplexes()).find((c) => c.id === complexId)?.trainingMax,
+  };
+}
+
 /**
  * After **Finish workout** (#1580): each lift whose working sets changed today, with the training
  * max its heaviest weight proposes, then each complex whose rounds today differ from its own max
@@ -95,54 +129,42 @@ export default function MaxResetDialog({
     row?.querySelector<HTMLButtonElement>(`button[data-answer="${error.accept ? 'yes' : 'no'}"]`)?.focus();
   }, [error]);
 
-  /** Whether the row's max reads `proposedMax`: a write that reported failure may still have landed. */
-  async function maxWasWritten(row: MaxResetRow): Promise<boolean> {
-    const op = row.complexId === undefined ? 'fetchTrainingMaxes' : 'fetchBarbellComplexes';
+  /**
+   * Whether the row's max reads `proposedMax` after a write that failed: one that reported failure
+   * may still have landed, unless the API refused it.
+   */
+  async function maxWasWritten(ops: ReturnType<typeof maxOpsOf>, row: MaxResetRow, err: unknown): Promise<boolean> {
+    if (err instanceof WriteRefused) return false;
     try {
-      if (row.complexId !== undefined) {
-        const complex = (await fetchBarbellComplexes()).find((c) => c.id === row.complexId);
-        return complex?.trainingMax === row.proposedMax;
-      }
-      const current = currentMaxLookup(await fetchTrainingMaxes(program))(row.lift);
-      return current?.weight === row.proposedMax;
-    } catch (err) {
-      logClientError(op, err, { program, source: 'finish-max-reset', lift: row.lift });
+      return (await ops.read()) === row.proposedMax;
+    } catch (readErr) {
+      logClientError(ops.readOp, readErr, { program, source: 'finish-max-reset', ...ops.context });
       return false;
     }
-  }
-
-  /** Writes the row's proposed max: a lift's training max, or the complex's own (#1594). */
-  async function writeMax(row: MaxResetRow) {
-    if (row.complexId === undefined) {
-      await updateTrainingMaxes(program, { maxes: [{ lift: row.lift, weight: row.proposedMax, unit: 'lbs' }] });
-      return;
-    }
-    const result = await updateBarbellComplex(row.complexId, { trainingMax: row.proposedMax });
-    if (!result.ok) throw new Error(result.conflictMessage);
   }
 
   const weight = (lbs: number) => formatWeight(lbs, 'lbs', unit);
 
   /** Undoes holds this answer made, best effort: a failure here is logged, and the row stays to retry. */
-  async function release(recordIds: readonly string[], lift: string) {
+  async function release(recordIds: readonly string[], context: ReturnType<typeof maxOpsOf>['context']) {
     const undone = await Promise.allSettled(
       recordIds.map((recordId) => updateLiftRecord(program, recordId, { holdsMax: false }, macrocycleId)),
     );
     for (const result of undone) {
       if (result.status === 'rejected') {
-        logClientError('updateLiftRecord', result.reason, { program, source: 'finish-max-reset-undo', lift });
+        logClientError('updateLiftRecord', result.reason, { program, source: 'finish-max-reset-undo', ...context });
       }
     }
   }
 
   async function answer(row: MaxResetRow, accept: boolean) {
     const key = keyOf(row);
-    const writeOp = row.complexId === undefined ? 'updateTrainingMaxes' : 'updateBarbellComplex';
+    const ops = maxOpsOf(row, program);
     busyRef.current = true;
     setBusy(key);
     setError(null);
     const fail = (op: string, err: unknown) => {
-      logClientError(op, err, { program, source: 'finish-max-reset', lift: row.lift, accept });
+      logClientError(op, err, { program, source: 'finish-max-reset', ...ops.context, accept });
       setError({
         key,
         accept,
@@ -158,22 +180,22 @@ export default function MaxResetDialog({
       const holds = row.recordIds.filter((_, i) => held[i].status === 'fulfilled');
       const failed = held.find((r): r is PromiseRejectedResult => r.status === 'rejected');
       if (failed) {
-        await release(holds, row.lift);
+        await release(holds, ops.context);
         fail('updateLiftRecord', failed.reason);
         return;
       }
       if (accept) {
         try {
-          await writeMax(row);
+          await ops.write();
         } catch (err) {
           // Undoing the holds under a max that did move would let the sets move it again at the
           // macrocycle's end, so read it back first. A write that landed is a saved answer.
-          if (!(await maxWasWritten(row))) {
-            await release(holds, row.lift);
-            fail(writeOp, err);
+          if (!(await maxWasWritten(ops, row, err))) {
+            await release(holds, ops.context);
+            fail(ops.writeOp, err);
             return;
           }
-          logClientError(writeOp, err, { program, source: 'finish-max-reset', lift: row.lift, accept });
+          logClientError(ops.writeOp, err, { program, source: 'finish-max-reset', ...ops.context, accept });
         }
       }
       setRows((prev) => prev.filter((r) => keyOf(r) !== key));

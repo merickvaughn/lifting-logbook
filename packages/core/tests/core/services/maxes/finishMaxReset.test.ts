@@ -154,6 +154,12 @@ describe('proposeComplexMaxReset — the Finish workout complex-max offer (#1594
     expect(proposeComplexMaxReset(planned)).toBeNull();
   });
 
+  it('offers nothing when the heaviest round was at a planned weight, whatever lighter rounds came before', () => {
+    // A build-up round at 45 before two at the planned 65: done to plan, though 65 reads back as 100.
+    expect(proposeComplexMaxReset(bear({ trainingMax: 103, loadShare: 0.65, planned: [65], logged: [45, 65, 65] }))).toBeNull();
+    expect(proposeComplexMaxReset(bear({ trainingMax: 102.5, planned: [105], logged: [45, 105] }))).toBeNull();
+  });
+
   it('offers nothing for a complex with no max of its own', () => {
     expect(proposeComplexMaxReset(bear({ trainingMax: null, logged: [120, 120] }))).toBeNull();
   });

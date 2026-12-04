@@ -155,13 +155,15 @@ async function renderPage(): Promise<{
     params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
   })) as ReactElement;
   const html = renderToStaticMarkup(element);
-  const attr = (name: string) => {
-    const encoded = html.match(new RegExp(`${name}="([^"]*)"`))?.[1];
-    if (encoded === undefined) throw new Error(`${name} attribute not found in rendered output`);
-    return JSON.parse(encoded.replace(/&quot;/g, '"'));
-  };
   const readOnly = html.match(/data-readonly="([^"]*)"/)?.[1] === 'true';
-  return { lifts: attr('data-lifts'), readOnly, ownMaxes: attr('data-own-maxes') };
+  return { lifts: attrOf(html, 'data-lifts'), readOnly, ownMaxes: attrOf(html, 'data-own-maxes') };
+}
+
+/** A JSON attribute the mocked logger rendered; throws when the page rendered none. */
+function attrOf(html: string, name: string) {
+  const encoded = html.match(new RegExp(`${name}="([^"]*)"`))?.[1];
+  if (encoded === undefined) throw new Error(`${name} attribute not found in rendered output`);
+  return JSON.parse(encoded.replace(/&quot;/g, '"'));
 }
 
 describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
@@ -1112,10 +1114,7 @@ describe('WorkoutLoggingPage — what Finish workout’s complex-max reset reads
     const html = renderToStaticMarkup(
       (await WorkoutLoggingPage({ params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }) })) as ReactElement,
     );
-    const complexes = JSON.parse(
-      (html.match(/data-complexes="([^"]*)"/)?.[1] ?? 'null').replace(/&quot;/g, '"'),
-    ) as { resetBasis?: unknown }[];
-    return complexes.map((c) => c.resetBasis);
+    return (attrOf(html, 'data-complexes') as { resetBasis?: unknown }[]).map((c) => c.resetBasis);
   }
 
   it('gives a planned complex with its own max its id, max, row load share and increment, and working weights', async () => {
@@ -1142,11 +1141,14 @@ describe('WorkoutLoggingPage — what Finish workout’s complex-max reset reads
     expect(await bases([{ lift: 'complex:c-bear' }], [ROW], { trainingMax: null })).toEqual([undefined]);
   });
 
-  it('gives none to the second slot of one complex, or a row that holds the max', async () => {
+  it('gives each slot of a complex planned twice the same complex id, for the logger to ask once', async () => {
     expect(await bases([{ lift: 'complex:c-bear' }, { lift: 'complex:c-bear' }], [ROW, ROW])).toEqual([
       expect.objectContaining({ complexId: 'c-bear' }),
-      undefined,
+      expect.objectContaining({ complexId: 'c-bear' }),
     ]);
+  });
+
+  it('gives none to a row that holds the max', async () => {
     expect(await bases([{ lift: 'complex:c-bear' }], [{ ...ROW, holdsMax: true }])).toEqual([undefined]);
   });
 

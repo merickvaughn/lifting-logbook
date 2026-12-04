@@ -151,8 +151,9 @@ plan doesn't have, or that the day added. It proposes the heaviest round read as
 complex is planned: through its row's load share, floored to the row's increment, or as the max
 itself for an added complex, which has no row. Yes writes the complex's own max; No keeps it; no
 lift's max moves either way. So the own max still moves only by the lifter's hand, in Settings or
-by this Yes, never by a set on its own. Either answer holds the complex's sets (`holdsMax`), which
-already move no max, so that a complex answered No isn't asked again on a later Finish.
+by this Yes, never by a set on its own. Either answer holds one set of the heaviest round
+(`holdsMax`). Complex sets already move no max, so the held set only marks the complex answered,
+and a complex answered No isn't asked again on a later Finish, from any of its slots that day.
 
 Alternatives not taken:
 
@@ -164,6 +165,8 @@ Alternatives not taken:
 - **Asking about an added complex logged at its max.** The issue left this open. The proposal at
   the complex's own max equals that max, so it isn't offered, as for any proposal equal to the
   current max.
+- **Holding every set of the complex.** It marks the complex answered no better than one set does,
+  and costs a request per set, each of which can fail and leave the answer to undo.
 
 ## Sequence
 

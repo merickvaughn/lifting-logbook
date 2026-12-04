@@ -144,8 +144,10 @@ describe('MaxResetDialog — a complex row (#1594)', () => {
     currentMax: 100,
     proposedMax: 115,
     topWeight: 115,
-    recordIds: ['bear-1', 'bear-2'],
+    // The logger holds one set of a complex: its sets move no max, so one marks it answered.
+    recordIds: ['bear-1'],
   };
+  const CONTEXT = { program: '5-3-1', lift: 'Bear', complexId: 'c-bear' };
   const complex = (trainingMax: number): BarbellComplexResponse[] => [
     { id: 'c-bear', name: 'Bear', components: [], interval: null, trainingMax, createdAt: '2026-11-01' },
   ];
@@ -164,21 +166,49 @@ describe('MaxResetDialog — a complex row (#1594)', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(mockUpdateBarbellComplex).toHaveBeenCalledWith('c-bear', { trainingMax: 115 });
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
-    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-1', 'bear-2']);
+    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-1']);
   });
 
-  it('reports a write the API refused, and undoes the holds when the complex still reads its old max', async () => {
+  it('reports a write the API refused and undoes the hold, without reading the max back', async () => {
     mockUpdateBarbellComplex.mockResolvedValueOnce({ ok: false, conflictMessage: 'taken' });
     const { user, onDone } = renderDialog([BEAR]);
 
     await user.click(within(rowFor('Bear')).getByRole('button', { name: 'Yes, set 115 lbs' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save your answer for Bear.");
-    expect(logClientError).toHaveBeenCalledWith('updateBarbellComplex', new Error('taken'), expect.objectContaining({ lift: 'Bear' }));
-    expect(mockUpdateLiftRecord.mock.calls.filter((c) => c[2].holdsMax === false).map((c) => c[1])).toEqual([
-      'bear-1',
-      'bear-2',
-    ]);
+    expect(logClientError).toHaveBeenCalledWith('updateBarbellComplex', expect.objectContaining({ message: 'taken' }), {
+      ...CONTEXT,
+      source: 'finish-max-reset',
+      accept: true,
+    });
+    expect(mockFetchBarbellComplexes).not.toHaveBeenCalled();
+    expect(mockUpdateLiftRecord.mock.calls.filter((c) => c[2].holdsMax === false).map((c) => c[1])).toEqual(['bear-1']);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('undoes the hold when a write that failed didn’t land, and logs an undo that fails with the complex’s id', async () => {
+    const timeout = new Error('timeout');
+    const undoFailed = new Error('offline');
+    mockUpdateBarbellComplex.mockRejectedValueOnce(timeout);
+    mockUpdateLiftRecord.mockImplementation(async (_p, id, body) => {
+      if (body.holdsMax === false) throw undoFailed;
+      return held(id);
+    });
+    const { user, onDone } = renderDialog([BEAR]);
+
+    await user.click(within(rowFor('Bear')).getByRole('button', { name: 'Yes, set 115 lbs' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save your answer for Bear.");
+    expect(mockFetchBarbellComplexes).toHaveBeenCalledTimes(1);
+    expect(logClientError).toHaveBeenCalledWith('updateLiftRecord', undoFailed, {
+      ...CONTEXT,
+      source: 'finish-max-reset-undo',
+    });
+    expect(logClientError).toHaveBeenCalledWith('updateBarbellComplex', timeout, {
+      ...CONTEXT,
+      source: 'finish-max-reset',
+      accept: true,
+    });
     expect(onDone).not.toHaveBeenCalled();
   });
 
@@ -201,7 +231,7 @@ describe('MaxResetDialog — a complex row (#1594)', () => {
 
     await waitFor(() => expect(complexRow).not.toBeInTheDocument());
     expect(liftRow).toBeInTheDocument();
-    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-1', 'bear-2']);
+    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-1']);
     expect(screen.getByRole('dialog')).toHaveTextContent('You changed these lifts and complexes today.');
   });
 });
