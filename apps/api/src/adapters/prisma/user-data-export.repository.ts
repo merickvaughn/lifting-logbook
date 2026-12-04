@@ -1,10 +1,11 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import {
   IUserDataExportRepository,
   LiftRecordExportFilter,
   LiftRecordGroup,
   UserDataRows,
 } from '../../ports/IUserDataExportRepository';
+import { PrismaExecutor } from './prisma-tx.util';
 
 function withoutUserId<T extends { userId: string }>(rows: T[]): Omit<T, 'userId'>[] {
   return rows.map(({ userId: _userId, ...row }) => row);
@@ -22,7 +23,7 @@ const LIFT_RECORD_ORDER: Prisma.LiftRecordOrderByWithRelationInput[] = [
 
 export class PrismaUserDataExportRepository implements IUserDataExportRepository {
   constructor(
-    private readonly prisma: PrismaClient,
+    private readonly prisma: PrismaExecutor,
     private readonly userId: string,
   ) {}
 
@@ -110,13 +111,16 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       _count: { _all: true },
       _min: { date: true },
     });
-    return groups.map((g) => ({
-      program: g.program,
-      macrocycleNum: g.macrocycleNum,
-      workoutNum: g.workoutNum,
-      rows: g._count._all,
-      // Every group has a row, so the earliest date exists.
-      first: g._min.date as Date,
-    }));
+    return groups.map((g) => {
+      // Every group has a row, and `date` is required, so the earliest date exists.
+      if (!g._min.date) throw new Error('A group of lift records has no earliest date');
+      return {
+        program: g.program,
+        macrocycleNum: g.macrocycleNum,
+        workoutNum: g.workoutNum,
+        rows: g._count._all,
+        first: g._min.date,
+      };
+    });
   }
 }

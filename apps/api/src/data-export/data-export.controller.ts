@@ -25,11 +25,11 @@ import { buildExportFiles, exportFileName, rowCounts, zipExportFiles } from './b
 import {
   calendarDay,
   describeParts,
-  ExportSegment,
   exportParts,
   liftRecordExportFileName,
   partsFingerprint,
   planParts,
+  readsOf,
   splitFingerprint,
   withStatuses,
 } from './lift-record-export';
@@ -130,9 +130,10 @@ export class DataExportController {
       const repos = await this.factory.forUser(user);
       const filter = await resolveFilter(query, repos);
       // Counts first, so only this part's rows are read (#1341).
-      const plan = planParts(await repos.userDataExport.readLiftRecordGroups(filter));
+      const groups = await repos.userDataExport.readLiftRecordGroups(filter);
+      const plan = planParts(groups);
       partCount = plan.length;
-      if (query.split !== undefined && query.split !== splitFingerprint(plan)) {
+      if (query.split !== undefined && query.split !== splitFingerprint(plan, groups)) {
         this.logger.warn({ filters: filtersSet(query), part, parts: plan.length }, 'Sets export split changed (#1308)');
         throw new ConflictException(
           'Your sets have changed since the parts were listed, so they may now be split differently. List the parts again and download each one.',
@@ -190,32 +191,6 @@ export class DataExportController {
       throw err;
     }
   }
-}
-
-/**
- * The reads that fetch one part: a macrocycle's sets (or a slice of an oversized one) each, and
- * the whole non-cycle workouts of one macrocycle number together, so a part of many workouts
- * isn't one query each.
- */
-function readsOf(part: readonly ExportSegment[]) {
-  const reads: { filter: LiftRecordExportFilter; slice?: { skip: number; take: number } }[] = [];
-  for (const s of part) {
-    const filter: LiftRecordExportFilter = { program: s.program, macrocycleNum: s.macrocycleNum };
-    if (s.workoutNum === undefined || s.cut) {
-      reads.push({
-        filter: s.workoutNum === undefined ? filter : { ...filter, workoutNums: [s.workoutNum] },
-        slice: { skip: s.skip, take: s.take },
-      });
-      continue;
-    }
-    const last = reads[reads.length - 1];
-    if (last?.filter.workoutNums && last.filter.program === s.program && last.filter.macrocycleNum === s.macrocycleNum) {
-      last.filter.workoutNums.push(s.workoutNum);
-    } else {
-      reads.push({ filter: { ...filter, workoutNums: [s.workoutNum] } });
-    }
-  }
-  return reads;
 }
 
 /** Which filters a request set, for the log: their values can name a custom program. */

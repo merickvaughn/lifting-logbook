@@ -63,16 +63,18 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     filter: LiftRecordExportFilter,
     slice?: { skip: number; take: number },
   ): Promise<LiftRecordExportRow[]> {
-    const rows = this.takenBy(filter);
-    if (!slice) return rows;
-    // The order Postgres reads in: the sets of one workout and date follow each other.
-    const key = (r: LiftRecordExportRow) =>
-      [r.date.getTime(), r.workoutNum, r.lift, r.occurrence, r.setNum] as const;
-    const sorted = rows.sort((a, b) => {
-      const [x, y] = [key(a), key(b)];
-      return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]) || x[3] - y[3] || x[4] - y[4];
-    });
-    return sorted.slice(slice.skip, slice.skip + slice.take);
+    // The Prisma adapter's LIFT_RECORD_ORDER, which a slice counts in.
+    const rows = this.takenBy(filter).sort(
+      (a, b) =>
+        a.program.localeCompare(b.program) ||
+        a.macrocycleNum - b.macrocycleNum ||
+        a.date.getTime() - b.date.getTime() ||
+        a.workoutNum - b.workoutNum ||
+        a.lift.localeCompare(b.lift) ||
+        a.occurrence - b.occurrence ||
+        a.setNum - b.setNum,
+    );
+    return slice ? rows.slice(slice.skip, slice.skip + slice.take) : rows;
   }
 
   async readLiftRecordGroups(filter: LiftRecordExportFilter): Promise<LiftRecordGroup[]> {

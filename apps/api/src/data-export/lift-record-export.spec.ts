@@ -6,6 +6,7 @@ import {
   groupsOf,
   liftRecordExportFileName,
   planParts,
+  readsOf,
   splitFingerprint,
   withStatuses,
 } from './lift-record-export';
@@ -69,8 +70,10 @@ describe('exportParts and describeParts (#1308)', () => {
   });
 });
 
-const fingerprintOf = (rows: LiftRecordExportRow[], maxRows = 2) =>
-  splitFingerprint(planParts(groupsOf(rows), maxRows));
+const fingerprintOf = (rows: LiftRecordExportRow[], maxRows = 2) => {
+  const groups = groupsOf(rows);
+  return splitFingerprint(planParts(groups, maxRows), groups);
+};
 
 describe('splitFingerprint (#1308)', () => {
   const rows = [record(), record({ setNum: 2 }), record({ macrocycleNum: 2, date: date('2026-02-01') })];
@@ -87,6 +90,20 @@ describe('splitFingerprint (#1308)', () => {
     expect(fingerprintOf(rows.slice(1))).not.toBe(base);
     // The same rows cut between other macrocycles.
     expect(fingerprintOf(rows, 3)).not.toBe(base);
+  });
+
+  it('changes when a set moves to another workout of its macrocycle, which can shift a cut', () => {
+    const nextDay = record({ workoutNum: 2, date: date('2026-01-06') });
+    const cycle = [record(), record({ setNum: 2 }), nextDay];
+    const moved = [record(), record({ workoutNum: 2, setNum: 2, date: date('2026-01-06') }), nextDay];
+    // The macrocycle's count and first day are the same, so its plan is too.
+    expect(planParts(groupsOf(moved), 2)).toEqual(planParts(groupsOf(cycle), 2));
+    expect(fingerprintOf(moved)).not.toBe(fingerprintOf(cycle));
+  });
+
+  it('is the same whatever order the workouts are counted in', () => {
+    const groups = groupsOf(rows);
+    expect(splitFingerprint(planParts(groups, 2), [...groups].reverse())).toBe(fingerprintOf(rows));
   });
 });
 
@@ -119,6 +136,28 @@ describe('planParts (#1341)', () => {
     expect(plan.map((p) => [...new Set(p.map((s) => s.program + s.macrocycleNum))])).toEqual(
       parts.map((p) => [...new Set(p.map((r) => r.program + r.macrocycleNum))]),
     );
+  });
+});
+
+describe('readsOf (#1341)', () => {
+  const workout = (workoutNum: number, sets: number) =>
+    Array.from({ length: sets }, (_, s) =>
+      record({ program: 'non-cycle', macrocycleNum: 0, workoutNum, setNum: s + 1, date: date(`2026-04-0${workoutNum}`) }),
+    );
+
+  it('reads whole non-cycle workouts of one number together', () => {
+    const [part = []] = planParts(groupsOf([...workout(1, 2), ...workout(2, 2)]), 10);
+    expect(readsOf(part)).toEqual([{ filter: { program: 'non-cycle', macrocycleNum: 0, workoutNums: [1, 2] } }]);
+  });
+
+  it('does not merge a workout into the read of a cut one, whose slice would cut it too', () => {
+    // Workout 1's 5 sets are cut 3 + 2, and workout 2 joins the 2 in part 2.
+    const plan = planParts(groupsOf([...workout(1, 5), ...workout(2, 1)]), 3);
+    expect(plan).toHaveLength(2);
+    expect(readsOf(plan[1] ?? [])).toEqual([
+      { filter: { program: 'non-cycle', macrocycleNum: 0, workoutNums: [1] }, slice: { skip: 3, take: 2 } },
+      { filter: { program: 'non-cycle', macrocycleNum: 0, workoutNums: [2] } },
+    ]);
   });
 });
 
