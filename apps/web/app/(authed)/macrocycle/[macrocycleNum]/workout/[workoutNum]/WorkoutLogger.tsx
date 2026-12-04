@@ -15,8 +15,10 @@ import {
   liftIdFor,
   liftOccurrenceKey,
   MAX_SET_NUM,
+  proposeMaxResets,
   roundToDisplay,
   withOccurrence,
+  type FinishedLift,
 } from '@lifting-logbook/core';
 import {
   createLiftModification,
@@ -35,6 +37,7 @@ import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl'
 import { liftSets, planLift } from '@/lib/workoutPlan';
 import ComplexCard from './ComplexCard';
 import { CatalogPicker, ComplexPicker } from './DayEditPickers';
+import MaxResetDialog, { type MaxResetRow } from './MaxResetDialog';
 import MissingMaxDialog from './MissingMaxDialog';
 import styles from './WorkoutLogger.module.css';
 import type { LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
@@ -1090,6 +1093,8 @@ export default function WorkoutLogger({
   // Finish workout's missing-max read is in flight, then its answer (#1246).
   const [finishing, setFinishing] = useState(false);
   const [missingMaxes, setMissingMaxes] = useState<MissingTrainingMaxResponse[] | null>(null);
+  // Finish workout's training-max reset offer, before the missing-max one (#1580).
+  const [maxResets, setMaxResets] = useState<MaxResetRow[] | null>(null);
   // A late answer to that read, after the lifter has gone elsewhere, must not navigate them.
   const unmounted = useRef(false);
   useEffect(() => {
@@ -1445,6 +1450,57 @@ export default function WorkoutLogger({
     plannedLifts.some((l) => liveSets(l).length > 0) &&
     plannedLifts.every((l) => liveSets(l).every((ws) => loggedSets.has(setKey(l, ws.setNum))));
 
+  /**
+   * Whether a logged set moves the lift's own max, as the end-of-macrocycle pass decides it
+   * (`movesLiftMax`): every modification on it is known and plans from the lift's max.
+   */
+  function movesLiftMax(lift: LiftData, record: LoggedSet): boolean {
+    const ids = modificationIds(record);
+    if (ids.length === 0) return true;
+    const known = modificationsByLift.get(lift.lift);
+    return ids.every((id) => known?.find((m) => m.id === id)?.maxMode === 'lift');
+  }
+
+  /**
+   * The training-max resets Finish workout offers (#1580): one per lift whose working sets changed
+   * today, with the ids of the logged sets its answer holds. Only sets that move the lift's own max
+   * count, and a row that holds the max (#1527) or a focus lift offers nothing. A lift planned twice
+   * in the day gets one row, from its first changed occurrence, and its answer holds both.
+   */
+  function maxResetRows(): MaxResetRow[] {
+    const byLift = new Map<string, { finished: FinishedLift; recordIds: string[] }[]>();
+    for (const lift of lifts) {
+      const { plan, progressionRule: rule } = lift;
+      if (lift.focus || !plan || !rule || plan.spec.holdsMax === true) continue;
+      const counted = liveSets(lift).flatMap((ws) => {
+        const record = loggedSets.get(setKey(lift, ws.setNum));
+        return record && movesLiftMax(lift, record) ? [{ setNum: ws.setNum, record }] : [];
+      });
+      const finished: FinishedLift = {
+        lift: lift.lift,
+        type: rule.type,
+        target: plan.spec.reps,
+        increment: rule.increment,
+        loadShare: plan.spec.loadPct ?? 1,
+        trainingMax: plan.liftMax > 0 ? plan.liftMax : null,
+        added: lift.added === true,
+        // Planned in the terms a set is logged in: a bodyweight lift logs the added load.
+        planned: lift.workingSets.map((ws) => ({
+          setNum: ws.setNum,
+          weight: formatWorkingWeight(ws.totalLoad, bodyWeight, lift.isBodyweightComponent, unit).value,
+        })),
+        logged: counted.map(({ setNum, record }) => ({ setNum, weight: record.weight, reps: record.reps })),
+      };
+      // Sets already held, added past the plan or on an added lift, need no second write.
+      const recordIds = counted.filter(({ setNum }) => !isHeld(lift, setNum)).map(({ record }) => record.id);
+      byLift.set(lift.lift, [...(byLift.get(lift.lift) ?? []), { finished, recordIds }]);
+    }
+    return [...byLift.values()].flatMap((occurrences) => {
+      const [proposal] = proposeMaxResets(occurrences.map((o) => o.finished));
+      return proposal ? [{ ...proposal, recordIds: occurrences.flatMap((o) => o.recordIds) }] : [];
+    });
+  }
+
   // Per-set clearDraft (in WorkingSetRow's handleLog) can't reach a draft written on a
   // different tab/device than the one that logged the set — sweep the whole workout's
   // drafts here as a backstop before leaving the page.
@@ -1454,6 +1510,13 @@ export default function WorkoutLogger({
     // so the workout shows it dropped when the lifter comes back (#1579).
     if (dayEdits.dropped.length > 0) writeDayEdits(dayEditsKey, { added: {}, dropped: dayEdits.dropped });
     else clearDraft(dayEditsKey);
+    // First, for each lift changed today, ask whether its training max follows what was lifted (#1580).
+    const resets = maxResetRows();
+    if (resets.length > 0) setMaxResets(resets);
+    else askForMissingMaxes();
+  }
+
+  function askForMissingMaxes() {
     // Before leaving, offer to set up a training max for a lift this workout logged that plans
     // from one and has none (#1246). Finishing is never held up: no such lift, or a failed or
     // slow read, navigates at once.
@@ -1493,9 +1556,21 @@ export default function WorkoutLogger({
     return lifts.find((l) => liftIdFor(l.lift) === liftId)?.progressionRule?.increment ?? DEFAULT_WEIGHT_INCREMENT;
   }
 
-  const missingMaxDialog = missingMaxes && (
-    <MissingMaxDialog program={program} missing={missingMaxes} unit={unit} stepFor={stepFor} onDone={leaveWorkout} />
-  );
+  const finishDialog = (maxResets && (
+    <MaxResetDialog
+      program={program}
+      macrocycleId={macrocycleId}
+      proposals={maxResets}
+      unit={unit}
+      onDone={() => {
+        setMaxResets(null);
+        askForMissingMaxes();
+      }}
+    />
+  )) ||
+    (missingMaxes && (
+      <MissingMaxDialog program={program} missing={missingMaxes} unit={unit} stepFor={stepFor} onDone={leaveWorkout} />
+    ));
 
   // Body weight gate
   if (!bodyWeightDone) {
@@ -1548,7 +1623,7 @@ export default function WorkoutLogger({
             {finishing ? 'Finishing…' : 'Finish workout'}
           </button>
         )}
-        {missingMaxDialog}
+        {finishDialog}
       </div>
     );
   }
@@ -1755,7 +1830,7 @@ export default function WorkoutLogger({
           </button>
         )}
       </footer>
-      {missingMaxDialog}
+      {finishDialog}
     </div>
   );
 }
