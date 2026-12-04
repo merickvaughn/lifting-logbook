@@ -53,6 +53,7 @@ export default function ComplexCard({
   unit,
   saveSet,
   onRemoved,
+  onLoggedChange,
   timerLiftIndex,
 }: {
   slot: ComplexSlot;
@@ -66,6 +67,11 @@ export default function ComplexCard({
   saveSet?: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
   /** Told of each set a removed round deletes, for a page that keeps the workout's sets. */
   onRemoved?: (id: string) => void;
+  /**
+   * Told the card's logged sets, by its slot's `ordinal`, when it mounts and after each change, so
+   * Finish workout reads the rounds saved on this visit (#1594).
+   */
+  onLoggedChange?: (ordinal: number, logged: readonly LoggedComplexSet[]) => void;
   timerLiftIndex?: number;
 }) {
   const timer = useTimerRowState();
@@ -92,6 +98,10 @@ export default function ComplexCard({
   const canAddRound = complexSetKey(ordinal, nextRound, components.length - 1, components.length) !== undefined;
   // A round saved part way is at one weight, so the weight holds until the round is done.
   const weightLocked = pending.some((p) => p.saved.some((id) => id !== undefined));
+
+  useEffect(() => {
+    onLoggedChange?.(ordinal, logged);
+  }, [onLoggedChange, ordinal, logged]);
 
   useEffect(() => {
     if (refocus === 0) return;

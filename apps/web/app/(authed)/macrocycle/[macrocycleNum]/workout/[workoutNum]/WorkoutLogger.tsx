@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import {
   DEFAULT_WEIGHT_INCREMENT,
@@ -16,6 +16,7 @@ import {
   liftOccurrenceKey,
   MAX_SET_NUM,
   movesLiftMax,
+  proposeComplexMaxReset,
   proposeMaxReset,
   roundToDisplay,
   withOccurrence,
@@ -40,7 +41,7 @@ import { CatalogPicker, ComplexPicker } from './DayEditPickers';
 import MaxResetDialog, { type MaxResetRow } from './MaxResetDialog';
 import MissingMaxDialog from './MissingMaxDialog';
 import styles from './WorkoutLogger.module.css';
-import type { LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
+import type { LiftData, LoggedComplexSet, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
 import {
   buildDayEditsKey,
   buildDraftKey,
@@ -1095,6 +1096,12 @@ export default function WorkoutLogger({
   const [missingMaxes, setMissingMaxes] = useState<MissingTrainingMaxResponse[] | null>(null);
   // Finish workout's training-max reset offer, before the missing-max one (#1580).
   const [maxResets, setMaxResets] = useState<MaxResetRow[] | null>(null);
+  // Each complex card's logged sets, by its slot's ordinal, as the card last reported them, so the
+  // reset reads the rounds saved on this visit (#1594).
+  const [complexLogged, setComplexLogged] = useState<ReadonlyMap<number, readonly LoggedComplexSet[]>>(new Map());
+  const handleComplexLogged = useCallback((ordinal: number, sets: readonly LoggedComplexSet[]) => {
+    setComplexLogged((prev) => new Map(prev).set(ordinal, sets));
+  }, []);
   // A late answer to that read, after the lifter has gone elsewhere, must not navigate them.
   const unmounted = useRef(false);
   useEffect(() => {
@@ -1457,9 +1464,27 @@ export default function WorkoutLogger({
    * sets that move its own max, as `updateMaxes` reads them. A workout that opened fully logged
    * offers nothing, since its plan is rebuilt from today's max, and neither does a lift already
    * answered for: its planned sets hold the max.
+   *
+   * After the lifts, one per complex whose own max its rounds today speak for (#1594), from the
+   * slots the page gave a `resetBasis`. Its answer holds the complex's sets too: they move no max
+   * either way, so a held set marks a complex already answered for.
    */
   function maxResetRows(): MaxResetRow[] {
     if (!openedLoggable) return [];
+    const complexRows = complexes.flatMap((slot): MaxResetRow[] => {
+      const basis = slot.resetBasis;
+      if (!basis) return [];
+      const sets = complexLogged.get(slot.ordinal) ?? slot.logged;
+      if (sets.some((s) => s.holdsMax)) return [];
+      const proposal = proposeComplexMaxReset({ ...basis, logged: sets.map((s) => s.weight) });
+      return proposal
+        ? [{ ...proposal, lift: slot.complex.name, complexId: basis.complexId, recordIds: sets.map((s) => s.id) }]
+        : [];
+    });
+    return [...liftResetRows(), ...complexRows];
+  }
+
+  function liftResetRows(): MaxResetRow[] {
     return lifts.flatMap((lift) => {
       const basis = lift.resetBasis;
       if (lift.focus || !basis) return [];
@@ -1762,13 +1787,15 @@ export default function WorkoutLogger({
           {complexes.map((slot) => (
             <ComplexCard
               key={slot.ordinal}
-              slot={slot}
+              // The overview unmounts the cards: one shown again starts from the rounds it reported.
+              slot={{ ...slot, logged: [...(complexLogged.get(slot.ordinal) ?? slot.logged)] }}
               program={program}
               macrocycleNum={macrocycleNum}
               macrocycleId={macrocycleId}
               workoutNum={workoutNum}
               date={effectiveDate}
               unit={unit}
+              onLoggedChange={handleComplexLogged}
             />
           ))}
         </section>

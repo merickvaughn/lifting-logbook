@@ -1,5 +1,5 @@
 import type { LiftingProgramSpecResponse, LiftRecordResponse, SetResponse, WeightUnit } from '@lifting-logbook/types';
-import type { FinishedLift } from '@lifting-logbook/core';
+import type { FinishedComplex, FinishedLift } from '@lifting-logbook/core';
 import type { ComplexPlan, ProgressionPlan } from '@/lib/workoutPlan';
 
 export interface WarmUpSetData {
@@ -126,8 +126,11 @@ export interface WorkoutLoggerProps {
   complexes?: ComplexSlot[];
 }
 
-/** A set logged in a complex, as the workout lists it under the complex's slot (#1496). */
-export type LoggedComplexSet = Pick<SetResponse, 'id' | 'setNum' | 'weight' | 'reps'> & {
+/**
+ * A set logged in a complex, as the workout lists it under the complex's slot (#1496). `holdsMax`
+ * marks a complex whose max Finish workout has already asked about (#1594).
+ */
+export type LoggedComplexSet = Pick<SetResponse, 'id' | 'setNum' | 'weight' | 'reps' | 'holdsMax'> & {
   /** The component lift, as stored. */
   lift: string;
   complexRound: number;
@@ -143,4 +146,9 @@ export interface ComplexSlot {
   logged: LoggedComplexSet[];
   /** Whether the details page times the workout (`isTimeable`), so the card links a timed complex there. */
   timerAvailable: boolean;
+  /**
+   * What Finish workout's complex-max reset reads (#1594): the complex's id and own max, its row's
+   * load share and increment, and its planned working weights. Absent where no reset is offered.
+   */
+  resetBasis?: Omit<FinishedComplex, 'logged'> & { complexId: string; trainingMax: number };
 }

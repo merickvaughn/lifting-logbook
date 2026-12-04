@@ -1,20 +1,30 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { LiftRecordResponse } from '@lifting-logbook/types';
+import type { BarbellComplexResponse, LiftRecordResponse } from '@lifting-logbook/types';
 import MaxResetDialog, { type MaxResetRow } from './MaxResetDialog';
-import { fetchTrainingMaxes, updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
+import {
+  fetchBarbellComplexes,
+  fetchTrainingMaxes,
+  updateBarbellComplex,
+  updateLiftRecord,
+  updateTrainingMaxes,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 
 // The dialog on its own (#1580). WorkoutLogger.maxReset.test.tsx covers how Finish workout builds
 // its rows and what follows it.
 
 jest.mock('@/lib/client-api', () => ({
+  fetchBarbellComplexes: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
+  updateBarbellComplex: jest.fn(),
   updateLiftRecord: jest.fn(),
   updateTrainingMaxes: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
+const mockFetchBarbellComplexes = jest.mocked(fetchBarbellComplexes);
+const mockUpdateBarbellComplex = jest.mocked(updateBarbellComplex);
 const mockFetchTrainingMaxes = jest.mocked(fetchTrainingMaxes);
 const mockUpdateLiftRecord = jest.mocked(updateLiftRecord);
 const mockUpdateTrainingMaxes = jest.mocked(updateTrainingMaxes);
@@ -124,5 +134,74 @@ describe('MaxResetDialog (#1580)', () => {
     await user.click(within(rowFor('Back Squat')).getByRole('button', { name: 'Yes, set 215 lbs' }));
     await waitFor(() => expect(undone()).toBe(6));
     expect(within(rowFor('Back Squat')).getByRole('button', { name: 'Yes, set 215 lbs' })).toHaveFocus();
+  });
+});
+
+describe('MaxResetDialog — a complex row (#1594)', () => {
+  const BEAR: MaxResetRow = {
+    lift: 'Bear',
+    complexId: 'c-bear',
+    currentMax: 100,
+    proposedMax: 115,
+    topWeight: 115,
+    recordIds: ['bear-1', 'bear-2'],
+  };
+  const complex = (trainingMax: number): BarbellComplexResponse[] => [
+    { id: 'c-bear', name: 'Bear', components: [], interval: null, trainingMax, createdAt: '2026-11-01' },
+  ];
+
+  beforeEach(() => {
+    mockUpdateBarbellComplex.mockResolvedValue({ ok: true, data: complex(115)[0] });
+    mockFetchBarbellComplexes.mockResolvedValue(complex(100));
+  });
+
+  it('Yes writes the complex’s own max, not a lift’s, after holding its sets', async () => {
+    const { user, onDone } = renderDialog([BEAR]);
+    expect(rowFor('Bear')).toHaveTextContent('Your heaviest round was at 115 lbs.');
+
+    await user.click(within(rowFor('Bear')).getByRole('button', { name: 'Yes, set 115 lbs' }));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(mockUpdateBarbellComplex).toHaveBeenCalledWith('c-bear', { trainingMax: 115 });
+    expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
+    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-1', 'bear-2']);
+  });
+
+  it('reports a write the API refused, and undoes the holds when the complex still reads its old max', async () => {
+    mockUpdateBarbellComplex.mockResolvedValueOnce({ ok: false, conflictMessage: 'taken' });
+    const { user, onDone } = renderDialog([BEAR]);
+
+    await user.click(within(rowFor('Bear')).getByRole('button', { name: 'Yes, set 115 lbs' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save your answer for Bear.");
+    expect(logClientError).toHaveBeenCalledWith('updateBarbellComplex', new Error('taken'), expect.objectContaining({ lift: 'Bear' }));
+    expect(mockUpdateLiftRecord.mock.calls.filter((c) => c[2].holdsMax === false).map((c) => c[1])).toEqual([
+      'bear-1',
+      'bear-2',
+    ]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('keeps the holds when a complex-max write that reported failure landed anyway', async () => {
+    mockUpdateBarbellComplex.mockRejectedValueOnce(new Error('timeout'));
+    mockFetchBarbellComplexes.mockResolvedValueOnce(complex(115));
+    const { user, onDone } = renderDialog([BEAR]);
+
+    await user.click(within(rowFor('Bear')).getByRole('button', { name: 'Yes, set 115 lbs' }));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(mockUpdateLiftRecord.mock.calls.filter((c) => c[2].holdsMax === false)).toEqual([]);
+  });
+
+  it('keeps a complex and a lift of the same name apart', async () => {
+    const { user } = renderDialog([{ ...SQUAT, lift: 'Bear' }, BEAR]);
+    const [liftRow, complexRow] = within(screen.getByRole('dialog')).getAllByRole('listitem');
+
+    await user.click(within(complexRow).getByRole('button', { name: 'No, keep 100 lbs' }));
+
+    await waitFor(() => expect(complexRow).not.toBeInTheDocument());
+    expect(liftRow).toBeInTheDocument();
+    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-1', 'bear-2']);
+    expect(screen.getByRole('dialog')).toHaveTextContent('You changed these lifts and complexes today.');
   });
 });

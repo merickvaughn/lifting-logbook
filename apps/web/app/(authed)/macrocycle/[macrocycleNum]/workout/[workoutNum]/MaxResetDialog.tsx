@@ -2,22 +2,43 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
-import { currentMaxLookup, formatWeight, type MaxResetProposal } from '@lifting-logbook/core';
-import { fetchTrainingMaxes, updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
+import {
+  currentMaxLookup,
+  formatWeight,
+  type ComplexMaxResetProposal,
+  type MaxResetProposal,
+} from '@lifting-logbook/core';
+import {
+  fetchBarbellComplexes,
+  fetchTrainingMaxes,
+  updateBarbellComplex,
+  updateLiftRecord,
+  updateTrainingMaxes,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import styles from './FinishDialog.module.css';
 import rowStyles from './MaxResetDialog.module.css';
 
-/** A proposal with the ids of the lift's logged sets in this workout that its answer holds. */
-export type MaxResetRow = MaxResetProposal & { recordIds: readonly string[] };
+/**
+ * A proposal with the ids of the logged sets in this workout that its answer holds: a lift's
+ * (#1580), or a complex's (#1594), whose `lift` is the complex's name.
+ */
+export type MaxResetRow =
+  | (MaxResetProposal & { complexId?: undefined; recordIds: readonly string[] })
+  | (ComplexMaxResetProposal & { lift: string; complexId: string; recordIds: readonly string[] });
+
+/** A row's key: a complex may share a lift's name. */
+const keyOf = (row: MaxResetRow) => (row.complexId === undefined ? `lift:${row.lift}` : `complex:${row.complexId}`);
 
 /**
  * After **Finish workout** (#1580): each lift whose working sets changed today, with the training
- * max its heaviest weight proposes. Either answer holds the lift's sets (`holdsMax`), so the
- * end-of-macrocycle pass doesn't read them again: **Yes** also writes the proposed max, **No**
- * leaves the max as it is. **Not now** (or Esc) leaves the rest unanswered, and the end of the
- * macrocycle reads their sets as it always has. Every way out calls `onDone` once.
+ * max its heaviest weight proposes, then each complex whose rounds today differ from its own max
+ * (#1594). Either answer holds the row's sets (`holdsMax`), so the end-of-macrocycle pass doesn't
+ * read them again and a complex isn't asked about twice: **Yes** also writes the proposed max (a
+ * complex's through `PATCH /lifts/complexes/:id`), **No** leaves the max as it is. **Not now** (or
+ * Esc) leaves the rest unanswered, and the end of the macrocycle reads their sets as it always has.
+ * Every way out calls `onDone` once.
  *
  * An answer saves all or nothing: if a hold or the max write fails, the holds it made are undone,
  * so an unanswered lift's sets still move its max at the macrocycle's end.
@@ -42,7 +63,7 @@ export default function MaxResetDialog({
   const [busy, setBusy] = useState<string | null>(null);
   // Read by `leave`, which Esc calls: kept stable, it can't see `busy` state of a later render.
   const busyRef = useRef(false);
-  const [error, setError] = useState<{ lift: string; accept: boolean; message: string } | null>(null);
+  const [error, setError] = useState<{ key: string; accept: boolean; message: string } | null>(null);
   const [notice, setNotice] = useState('');
   const left = useRef(false);
 
@@ -69,20 +90,35 @@ export default function MaxResetDialog({
   useEffect(() => {
     if (!error) return;
     const row = [...(dialogRef.current?.querySelectorAll<HTMLLIElement>('li') ?? [])].find(
-      (li) => li.getAttribute('aria-label') === error.lift,
+      (li) => li.dataset.row === error.key,
     );
     row?.querySelector<HTMLButtonElement>(`button[data-answer="${error.accept ? 'yes' : 'no'}"]`)?.focus();
   }, [error]);
 
-  /** Whether the lift's max reads `proposedMax`: a write that reported failure may still have landed. */
+  /** Whether the row's max reads `proposedMax`: a write that reported failure may still have landed. */
   async function maxWasWritten(row: MaxResetRow): Promise<boolean> {
+    const op = row.complexId === undefined ? 'fetchTrainingMaxes' : 'fetchBarbellComplexes';
     try {
+      if (row.complexId !== undefined) {
+        const complex = (await fetchBarbellComplexes()).find((c) => c.id === row.complexId);
+        return complex?.trainingMax === row.proposedMax;
+      }
       const current = currentMaxLookup(await fetchTrainingMaxes(program))(row.lift);
       return current?.weight === row.proposedMax;
     } catch (err) {
-      logClientError('fetchTrainingMaxes', err, { program, source: 'finish-max-reset', lift: row.lift });
+      logClientError(op, err, { program, source: 'finish-max-reset', lift: row.lift });
       return false;
     }
+  }
+
+  /** Writes the row's proposed max: a lift's training max, or the complex's own (#1594). */
+  async function writeMax(row: MaxResetRow) {
+    if (row.complexId === undefined) {
+      await updateTrainingMaxes(program, { maxes: [{ lift: row.lift, weight: row.proposedMax, unit: 'lbs' }] });
+      return;
+    }
+    const result = await updateBarbellComplex(row.complexId, { trainingMax: row.proposedMax });
+    if (!result.ok) throw new Error(result.conflictMessage);
   }
 
   const weight = (lbs: number) => formatWeight(lbs, 'lbs', unit);
@@ -100,13 +136,15 @@ export default function MaxResetDialog({
   }
 
   async function answer(row: MaxResetRow, accept: boolean) {
+    const key = keyOf(row);
+    const writeOp = row.complexId === undefined ? 'updateTrainingMaxes' : 'updateBarbellComplex';
     busyRef.current = true;
-    setBusy(row.lift);
+    setBusy(key);
     setError(null);
     const fail = (op: string, err: unknown) => {
       logClientError(op, err, { program, source: 'finish-max-reset', lift: row.lift, accept });
       setError({
-        lift: row.lift,
+        key,
         accept,
         message: `Couldn't save your answer for ${row.lift}. Try again, or choose Not now.`,
       });
@@ -126,19 +164,19 @@ export default function MaxResetDialog({
       }
       if (accept) {
         try {
-          await updateTrainingMaxes(program, { maxes: [{ lift: row.lift, weight: row.proposedMax, unit: 'lbs' }] });
+          await writeMax(row);
         } catch (err) {
           // Undoing the holds under a max that did move would let the sets move it again at the
           // macrocycle's end, so read it back first. A write that landed is a saved answer.
           if (!(await maxWasWritten(row))) {
             await release(holds, row.lift);
-            fail('updateTrainingMaxes', err);
+            fail(writeOp, err);
             return;
           }
-          logClientError('updateTrainingMaxes', err, { program, source: 'finish-max-reset', lift: row.lift, accept });
+          logClientError(writeOp, err, { program, source: 'finish-max-reset', lift: row.lift, accept });
         }
       }
-      setRows((prev) => prev.filter((r) => r.lift !== row.lift));
+      setRows((prev) => prev.filter((r) => keyOf(r) !== key));
       setNotice(
         accept
           ? `${row.lift}'s training max is now ${weight(row.proposedMax)}.`
@@ -164,21 +202,26 @@ export default function MaxResetDialog({
           Reset training maxes?
         </h2>
         <p id={`${id}-intro`} className={styles.intro}>
-          You changed these lifts today. Choose whether each one&apos;s training max follows what you lifted. Either
-          way, today&apos;s sets won&apos;t move the max again at the end of the macrocycle.
+          {proposals.some((p) => p.complexId !== undefined)
+            ? 'You changed these lifts and complexes today.'
+            : 'You changed these lifts today.'}{' '}
+          Choose whether each one&apos;s training max follows what you lifted. Either way, today&apos;s sets
+          won&apos;t move the max again at the end of the macrocycle.
         </p>
         <p role="status" className={styles.notice}>
           {notice}
         </p>
         <ul className={rowStyles.list}>
           {rows.map((row) => (
-            <li key={row.lift} className={rowStyles.row} aria-label={row.lift}>
+            <li key={keyOf(row)} data-row={keyOf(row)} className={rowStyles.row} aria-label={row.lift}>
               <p className={rowStyles.text}>
                 <strong>{row.lift}</strong>: {weight(row.currentMax)} → {weight(row.proposedMax)}.{' '}
                 <span className={rowStyles.reason}>
-                  {row.targetHit
-                    ? `You hit the target reps at ${weight(row.topWeight)}.`
-                    : `You missed the target reps at ${weight(row.topWeight)}.`}
+                  {row.complexId !== undefined
+                    ? `Your heaviest round was at ${weight(row.topWeight)}.`
+                    : row.targetHit
+                      ? `You hit the target reps at ${weight(row.topWeight)}.`
+                      : `You missed the target reps at ${weight(row.topWeight)}.`}
                 </span>
               </p>
               <div className={rowStyles.actions}>
@@ -198,7 +241,7 @@ export default function MaxResetDialog({
                   onClick={() => answer(row, true)}
                   disabled={busy !== null}
                 >
-                  {busy === row.lift ? 'Saving…' : `Yes, set ${weight(row.proposedMax)}`}
+                  {busy === keyOf(row) ? 'Saving…' : `Yes, set ${weight(row.proposedMax)}`}
                 </button>
               </div>
             </li>

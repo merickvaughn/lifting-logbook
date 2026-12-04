@@ -6,7 +6,7 @@ import {
   lookupLift,
   withOccurrence,
 } from '@lifting-logbook/core';
-import type { CustomLiftResponse, SetResponse } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT, type CustomLiftResponse, type SetResponse } from '@lifting-logbook/types';
 import {
   fetchCustomLifts,
   fetchLatestBodyWeight,
@@ -123,17 +123,41 @@ export default async function WorkoutLoggingPage({
     loadProgressionPlans(workout, liftSpecs, maxes, 'WorkoutLoggingPage', () => customLiftsRead),
     loadComplexes(workout.lifts, 'WorkoutLoggingPage'),
   ]);
+  // A test or deload week, read from any row: a lift added for the day has none of its own (#1580).
+  const offWeek = liftSpecs.some((s) => s?.weekType !== undefined);
+
   const complexes: ComplexSlot[] = [];
+  const seenComplexes = new Set<string>();
   // The details page leaves out the timer on a logged or skipped workout, so a card doesn't link there to time it.
   const timerAvailable = isTimeable(statusOf(workout, await getUserToday()));
   workout.lifts.forEach((wl, liftIndex) => {
-    const planned = planComplex(wl.lift, liftSpecs[liftIndex], (l) => maxFor(l)?.weight, complexList);
+    const spec = liftSpecs[liftIndex];
+    const planned = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexList);
     if (planned === undefined) return;
     const workWeights = planned.plannedSets.filter((s) => s.type === 'work').map((s) => s.weight);
     // The API lists a complex's sets under its slot, each with its lift and round (#1496).
-    const logged = wl.sets.flatMap(({ id, setNum, weight, reps, lift, complexRound }) =>
-      lift !== undefined && complexRound !== undefined ? [{ id, setNum, weight, reps, lift, complexRound }] : [],
+    const logged = wl.sets.flatMap(({ id, setNum, weight, reps, lift, complexRound, holdsMax }) =>
+      lift !== undefined && complexRound !== undefined
+        ? [{ id, setNum, weight, reps, lift, complexRound, ...(holdsMax && { holdsMax }) }]
+        : [],
     );
+    // What Finish workout's complex-max reset reads (#1594), for a complex with a max of its own,
+    // on a row that doesn't hold the max, in a training week, the first time the day plans it.
+    // A complex added for the day has no row: it is done at its max.
+    const complexId = complexIdOf(wl.lift);
+    const firstSlot = complexId !== undefined && !seenComplexes.has(complexId);
+    if (complexId !== undefined) seenComplexes.add(complexId);
+    const resetBasis =
+      complexId !== undefined && planned.complex.ownMax && firstSlot && spec?.holdsMax !== true && !offWeek
+        ? {
+            complexId,
+            trainingMax: planned.tm,
+            loadShare: spec?.loadPct ?? 1,
+            increment: spec?.increment ?? DEFAULT_WEIGHT_INCREMENT,
+            added: wl.added === true,
+            planned: workWeights,
+          }
+        : undefined;
     complexes.push({
       complex: planned.complex,
       tm: planned.tm,
@@ -141,11 +165,9 @@ export default async function WorkoutLoggingPage({
       ordinal: complexes.length,
       logged,
       timerAvailable,
+      ...(resetBasis && { resetBasis }),
     });
   });
-
-  // A test or deload week, read from any row: a lift added for the day has none of its own (#1580).
-  const offWeek = liftSpecs.some((s) => s?.weekType !== undefined);
 
   const workoutLifts: LiftData[] = workout.lifts.flatMap((wl, liftIndex) => {
     if (complexIdOf(wl.lift) !== undefined) return [];

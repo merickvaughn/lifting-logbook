@@ -267,9 +267,10 @@ neither is part of the natural key or id.
   its lifts has no max it plans nothing and asks for the missing ones. A complex has no
   progression of its own.
 - **Its own training max** ([#1571](https://github.com/merickvaughn/lifting-logbook/issues/1571)).
-  A complex may have one, `barbell_complex.trainingMax` in lbs, set only in Settings → Complexes.
+  A complex may have one, `barbell_complex.trainingMax` in lbs, set in Settings → Complexes or by
+  answering Yes at Finish workout (see [Progression](#progression)).
   When set it replaces the weakest-link max: the row's percentages apply to it, and its lifts'
-  maxes don't matter. No logged set changes it.
+  maxes don't matter. No logged set changes it on its own.
 - **Outside a program** (#1571). A non-cycle workout logs a complex on the same card, starting at
   its own max, and times a timed complex's rounds on that page.
 - **Delete.** Deleting a complex leaves the rows that name it. They plan nothing and read as a
@@ -677,6 +678,18 @@ for the way a training week's do:
 - a row that holds the max, and every lift in a test or deload week;
 - a workout that opened with every set logged, since its plan is rebuilt from today's max, and a
   lift whose planned sets are already held.
+
+The same dialog asks about a complex with a max of its own whose rounds that day were at a weight
+its plan doesn't have, or that the day added
+([#1594](https://github.com/merickvaughn/lifting-logbook/issues/1594)). `proposeComplexMaxReset`
+reads the heaviest round as a max the way the complex is planned: through its row's load share,
+floored to the row's increment, or as the max itself for a complex added for the day, which has no
+row. Reps don't count, since a complex has no rep target. Yes writes the complex's own max and No
+keeps it; neither touches a lift's max. Either answer holds the complex's sets, which move no max
+anyway, so a held set marks a complex already answered for. A proposal equal to its max isn't
+offered, so an added complex logged at its max isn't asked about. Left out: a complex that plans from
+its lifts' maxes (Yes would replace them as what it plans from), its second slot in a day, a row
+that holds the max, a test or deload week, and a workout that opened with every set logged.
 
 Two gaps follow, both tracked in [#1596](https://github.com/merickvaughn/lifting-logbook/issues/1596):
 a set added on a visit to a fully logged workout is held as logged and moves no max anywhere, and a
