@@ -906,3 +906,63 @@ describe("WorkoutLoggingPage — a custom lift's own bodyweight flag (#1319)", (
     errSpy.mockRestore();
   });
 });
+
+describe('WorkoutLoggingPage — lifts and complexes added for the day (#1579)', () => {
+  /** A workout with Squat planned and `added` after it, from the program's row for Squat alone. */
+  function seedWithAdded(added: string) {
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date: '2026-01-06',
+      skipped: false,
+      lifts: [
+        { lift: 'Squat', planned: true, sets: [] },
+        { lift: added, planned: true, added: true, sets: [] },
+      ],
+    });
+    mockedSpec.mockResolvedValue([spec('Squat')]);
+    mockedMaxes.mockResolvedValue([
+      { lift: 'Squat', weight: 200 },
+      { lift: 'Deadlift', weight: 300 },
+    ]);
+  }
+
+  it('marks a lift added for the day, so the logger logs its sets held', async () => {
+    seedWithAdded('Face Pulls');
+
+    const { lifts } = await renderPage();
+
+    expect(lifts.map((l) => [l.lift, l.added])).toEqual([
+      ['Squat', undefined],
+      ['Face Pulls', true],
+    ]);
+  });
+
+  it('hands a complex added for the day to the logger, which shows it on its card', async () => {
+    seedWithAdded('complex:c-snatch');
+    jest.mocked(fetchBarbellComplexes).mockResolvedValue([
+      {
+        id: 'c-snatch',
+        name: 'Snatch complex',
+        components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
+        interval: null,
+        trainingMax: null,
+        createdAt: '2026-11-27T00:00:00.000Z',
+      },
+    ]);
+
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    const html = renderToStaticMarkup(element);
+    const attr = (name: string): unknown =>
+      JSON.parse((html.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? 'null').replace(/&quot;/g, '"'));
+
+    expect((attr('data-lifts') as LiftData[]).map((l) => l.lift)).toEqual(['Squat']);
+    expect(attr('data-complexes')).toEqual([
+      expect.objectContaining({ complex: expect.objectContaining({ found: true, name: 'Snatch complex' }), tm: 300 }),
+    ]);
+  });
+});

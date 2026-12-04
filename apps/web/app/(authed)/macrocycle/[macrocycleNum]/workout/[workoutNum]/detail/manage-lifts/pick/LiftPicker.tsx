@@ -7,7 +7,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import styles from './LiftPicker.module.css';
 
-interface Props {
+interface PickerProps {
   program: string;
   macrocycleNum: number;
   /** The macrocycle's stable id, sent with the write (#1198). */
@@ -16,19 +16,16 @@ interface Props {
   action: 'add' | 'replace';
   replacing?: string;
   catalog: string[];
-  backHref: string;
 }
 
-export default function LiftPicker({
-  program,
-  macrocycleNum,
-  macrocycleId,
-  workoutNum,
-  action,
-  replacing,
-  catalog,
-  backHref,
-}: Props) {
+/**
+ * Where a saved pick goes: Manage Lifts goes back to `backHref`, and the logger stays put and
+ * refreshes itself in `onSaved` (#1579).
+ */
+type Props = PickerProps & ({ backHref: string } | { onSaved: () => void });
+
+export default function LiftPicker(props: Props) {
+  const { program, macrocycleNum, macrocycleId, workoutNum, action, replacing, catalog } = props;
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -51,8 +48,12 @@ export default function LiftPicker({
       } else {
         await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'add', lift }, macrocycleId);
       }
-      router.push(backHref);
-      router.refresh();
+      if ('backHref' in props) {
+        router.push(props.backHref);
+        router.refresh();
+      } else {
+        props.onSaved();
+      }
     } catch (err) {
       // Log it so a production write failure (CORS, 5xx, auth expiry) is diagnosable rather
       // than a silently swallowed unhandled rejection (#783). The user stays on the picker to

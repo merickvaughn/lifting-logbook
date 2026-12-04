@@ -71,6 +71,11 @@ export interface LiftData {
    * but `manual` (#1211, #1246). The increment steps that offer's weight input.
    */
   progressionRule?: Pick<ProgressionPlan['rule'], 'type' | 'increment'>;
+  /**
+   * Set on a lift added for the day (`WorkoutLiftResponse.added`, #1578). Its sets log with
+   * `holdsMax`, so they move no max on their own (#1579).
+   */
+  added?: true;
 }
 
 export interface WorkoutLoggerProps {

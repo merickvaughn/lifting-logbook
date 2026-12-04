@@ -153,6 +153,10 @@ export const {
   updateLiftModification,
   fetchModificationMaxes,
   putModificationMax,
+  // The logger's Swap, + Lift and + Complex read these when one opens (#1579), so a workout
+  // that changes nothing never reads them.
+  fetchLiftCatalog,
+  fetchBarbellComplexes,
   // The complexes settings page edits the lifter's complexes (#1495).
   createBarbellComplex,
   updateBarbellComplex,
