@@ -104,3 +104,56 @@ export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
     ...(bodyWeight !== undefined && { bodyweight: { bodyWeight, addedWeight: topLogged } }),
   };
 }
+
+/**
+ * A complex's rounds as Finish workout sees them (#1594). Weights are in lbs, as logged.
+ */
+export interface FinishedComplex {
+  /**
+   * The complex's own training max (#1571), or null when it has none and plans from its lifts'
+   * maxes by the weakest-link rule.
+   */
+  trainingMax: number | null;
+  /** The row's load percentage as a share of the max (#1526); 1 for none, as on a complex added for the day. */
+  loadShare: number;
+  /** The row's increment, which a weight read through a load share floors to. */
+  increment: number;
+  /** The day added the complex (#1579). */
+  added: boolean;
+  /** The working weights the plan has today, one per working set or round. */
+  planned: readonly number[];
+  /** The weight of each set logged in the complex today. */
+  logged: readonly number[];
+}
+
+/** A complex-max reset Finish workout offers (#1594). */
+export interface ComplexMaxResetProposal {
+  currentMax: number;
+  proposedMax: number;
+  /** The heaviest round logged today, which the proposal reads. */
+  topWeight: number;
+}
+
+/**
+ * The complex max Finish workout offers for a complex whose heaviest round today was at a weight its
+ * plan doesn't have, or one the day added (#1594); null for none. The heaviest round decides, read as a max the
+ * way the complex is planned: a row's working weights are its load share of the max
+ * ({@link setWeightAsMax}), and a complex with no row is done at its max. Reps don't count: a
+ * complex has no rep target or progression of its own.
+ *
+ * Nothing is offered for a complex with no max of its own, since Yes would replace its lifts'
+ * maxes as what it plans from, nor for one with nothing logged, or whose proposal is the max it
+ * has. So a complex added for the day and logged at its own max isn't asked about.
+ */
+export function proposeComplexMaxReset(complex: FinishedComplex): ComplexMaxResetProposal | null {
+  const { trainingMax, logged } = complex;
+  if (trainingMax === null || logged.length === 0) return null;
+  const topWeight = Math.max(...logged);
+  // Only the heaviest round is read, so only it decides whether the plan changed: lighter rounds
+  // before it, such as a build-up, leave a heaviest round at a planned weight unchanged.
+  if (!complex.added && complex.planned.some((p) => sameWeight(p, topWeight))) return null;
+  const proposedMax = setWeightAsMax(topWeight, complex.loadShare, complex.increment);
+  // The API stores only a positive max: rounds with an empty bar logged as 0 say nothing about one.
+  if (!(proposedMax > 0) || sameWeight(proposedMax, trainingMax)) return null;
+  return { currentMax: trainingMax, proposedMax, topWeight };
+}

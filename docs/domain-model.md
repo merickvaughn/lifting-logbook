@@ -275,9 +275,10 @@ neither is part of the natural key or id.
   its lifts has no max it plans nothing and asks for the missing ones. A complex has no
   progression of its own.
 - **Its own training max** ([#1571](https://github.com/merickvaughn/lifting-logbook/issues/1571)).
-  A complex may have one, `barbell_complex.trainingMax` in lbs, set only in Settings → Complexes.
+  A complex may have one, `barbell_complex.trainingMax` in lbs, set in Settings → Complexes or by
+  answering Yes at Finish workout (see [Progression](#progression)).
   When set it replaces the weakest-link max: the row's percentages apply to it, and its lifts'
-  maxes don't matter. No logged set changes it.
+  maxes don't matter. No logged set changes it on its own.
 - **Outside a program** (#1571). A non-cycle workout logs a complex on the same card, starting at
   its own max, and times a timed complex's rounds on that page.
 - **Delete.** Deleting a complex leaves the rows that name it. They plan nothing and read as a
@@ -722,6 +723,21 @@ nothing on the server to say it was given. The logger saves those sets in its da
 device instead, each with the weight and reps it was read at, so finishing the same workout again
 doesn't ask about the same sets, and a set corrected afterwards is asked about again. On another
 device it can be asked again; either answer still holds its sets.
+
+The same dialog asks about a complex with a max of its own whose rounds that day were at a weight
+its plan doesn't have, or that the day added
+([#1594](https://github.com/merickvaughn/lifting-logbook/issues/1594)). `proposeComplexMaxReset`
+reads the heaviest round as a max the way the complex is planned: through its row's load share,
+floored to the row's increment, or as the max itself for a complex added for the day, which has no
+row. Reps don't count, since a complex has no rep target, and lighter rounds before the heaviest,
+such as a build-up, don't make a round at a planned weight a change. Yes writes the complex's own
+max and No keeps it; neither touches a lift's max. Either answer holds one set of the heaviest
+round, since complex sets move no max anyway: that held set marks the complex already answered for,
+in any of its slots that day. A complex planned twice in a day is asked about once, from the first
+slot whose rounds propose a max. A proposal equal to its max isn't offered, so an added complex
+logged at its max isn't asked about. Left out: a complex that plans from its lifts' maxes (Yes would
+replace them as what it plans from), a row that holds the max, a test or deload week, and a workout
+that opened with every set logged.
 
 Modifications decide which max a set moves, through the same gates:
 

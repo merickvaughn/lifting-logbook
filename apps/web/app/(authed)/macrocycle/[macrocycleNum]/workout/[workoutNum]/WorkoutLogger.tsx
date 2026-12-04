@@ -17,6 +17,7 @@ import {
   MAX_SET_NUM,
   movesLiftMax,
   offeredAddedLoad,
+  proposeComplexMaxReset,
   proposeMaxReset,
   withOccurrence,
   withPlannedWeight,
@@ -41,7 +42,7 @@ import { CatalogPicker, ComplexPicker } from './DayEditPickers';
 import MaxResetDialog, { type MaxResetRow } from './MaxResetDialog';
 import MissingMaxDialog from './MissingMaxDialog';
 import styles from './WorkoutLogger.module.css';
-import type { LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
+import type { ComplexSlot, LiftData, LoggedComplexSet, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
 import {
   buildDayEditsKey,
   buildDraftKey,
@@ -1104,6 +1105,12 @@ export default function WorkoutLogger({
   const [missingMaxes, setMissingMaxes] = useState<MissingTrainingMaxResponse[] | null>(null);
   // Finish workout's training-max reset offer, before the missing-max one (#1580).
   const [maxResets, setMaxResets] = useState<MaxResetRow[] | null>(null);
+  // Each complex slot's logged sets, by its ordinal, once a set is saved or removed on its card, so
+  // the reset reads the rounds saved on this visit and a card the overview remounted shows them (#1594).
+  const [complexLogged, setComplexLogged] = useState<ReadonlyMap<number, LoggedComplexSet[]>>(new Map());
+  function updateComplexLogged(slot: ComplexSlot, update: (sets: LoggedComplexSet[]) => LoggedComplexSet[]) {
+    setComplexLogged((prev) => new Map(prev).set(slot.ordinal, update(prev.get(slot.ordinal) ?? slot.logged)));
+  }
   // A late answer to that read, after the lifter has gone elsewhere, must not navigate them.
   const unmounted = useRef(false);
   useEffect(() => {
@@ -1478,8 +1485,41 @@ export default function WorkoutLogger({
    * A bodyweight lift is read in total load, so it needs the day's body weight. A swapped-in lift
    * reads only the sets stored under it: one logged under the slot's earlier lift moves that
    * lift's max (#1608).
+   *
+   * After the lifts, one per complex whose own max its rounds today speak for (#1594), from the
+   * slots the page gave a `resetBasis`: a complex planned twice is asked about once, from the first
+   * slot whose rounds propose a max. Its answer holds one set of the heaviest round. Complex sets
+   * move no max either way, so that held set only marks the complex answered for.
    */
   function maxResetRows(): MaxResetRow[] {
+    // A complex set stores no weight it was offered at, so a visit to a fully logged workout, whose
+    // plan is rebuilt from today's max, can't tell a changed round: only its lifts are read (#1609).
+    if (!openedLoggable) return liftResetRows();
+    const setsOf = (slot: ComplexSlot) => complexLogged.get(slot.ordinal) ?? slot.logged;
+    const asked = new Set(
+      complexes.flatMap((slot) => (slot.resetBasis && setsOf(slot).some((s) => s.holdsMax) ? [slot.resetBasis.complexId] : [])),
+    );
+    const complexRows: MaxResetRow[] = [];
+    for (const slot of complexes) {
+      const basis = slot.resetBasis;
+      if (!basis || asked.has(basis.complexId)) continue;
+      const sets = setsOf(slot);
+      const proposal = proposeComplexMaxReset({ ...basis, logged: sets.map((s) => s.weight) });
+      const marker = proposal && sets.find((s) => s.weight === proposal.topWeight);
+      if (!proposal || !marker) continue;
+      asked.add(basis.complexId);
+      complexRows.push({
+        ...proposal,
+        lift: slot.complex.name,
+        complexId: basis.complexId,
+        recordIds: [marker.id],
+        readSets: [],
+      });
+    }
+    return [...liftResetRows(), ...complexRows];
+  }
+
+  function liftResetRows(): MaxResetRow[] {
     const answered = new Set(dayEdits.answered);
     return lifts.flatMap((lift) => {
       const basis = lift.resetBasis;
@@ -1808,13 +1848,16 @@ export default function WorkoutLogger({
           {complexes.map((slot) => (
             <ComplexCard
               key={slot.ordinal}
-              slot={slot}
+              // The overview unmounts the cards: one shown again starts from the rounds saved since.
+              slot={{ ...slot, logged: complexLogged.get(slot.ordinal) ?? slot.logged }}
               program={program}
               macrocycleNum={macrocycleNum}
               macrocycleId={macrocycleId}
               workoutNum={workoutNum}
               date={effectiveDate}
               unit={unit}
+              onSaved={(set) => updateComplexLogged(slot, (sets) => [...sets.filter((s) => s.id !== set.id), set])}
+              onRemoved={(id) => updateComplexLogged(slot, (sets) => sets.filter((s) => s.id !== id))}
             />
           ))}
         </section>

@@ -1,4 +1,10 @@
-import { proposeMaxReset, setWeightAsMax, type FinishedLift } from '@src/core';
+import {
+  proposeComplexMaxReset,
+  proposeMaxReset,
+  setWeightAsMax,
+  type FinishedComplex,
+  type FinishedLift,
+} from '@src/core';
 
 /** A linear squat planned at 3 × 5 @ 200 against a 200 max, logged as planned unless overridden. */
 function squat(overrides: Partial<FinishedLift> = {}): FinishedLift {
@@ -108,6 +114,80 @@ describe('proposeMaxReset — the Finish workout reset offer (#1580)', () => {
     // The lighter back-off set missed; the heavier sets hit.
     const lift = squat({ logged: logged([210, 5], [210, 5], [180, 3]) });
     expect(proposeMaxReset(lift)).toMatchObject({ topWeight: 210, targetHit: true, proposedMax: 215 });
+  });
+});
+
+/** A complex with a max of its own of 100, planned at 2 working sets of 100 and logged as planned unless overridden. */
+function bear(overrides: Partial<FinishedComplex> = {}): FinishedComplex {
+  return {
+    trainingMax: 100,
+    loadShare: 1,
+    increment: 5,
+    added: false,
+    planned: [100, 100],
+    logged: [100, 100, 100, 100],
+    ...overrides,
+  };
+}
+
+describe('proposeComplexMaxReset — the Finish workout complex-max offer (#1594)', () => {
+  it('offers the heaviest round as the max when a round was heavier than planned', () => {
+    expect(proposeComplexMaxReset(bear({ logged: [100, 100, 115, 115] }))).toEqual({
+      currentMax: 100,
+      proposedMax: 115,
+      topWeight: 115,
+    });
+  });
+
+  it('offers a lower max for rounds lighter than planned', () => {
+    expect(proposeComplexMaxReset(bear({ logged: [90, 90] }))).toEqual({ currentMax: 100, proposedMax: 90, topWeight: 90 });
+  });
+
+  it('offers nothing for rounds at the planned weight', () => {
+    expect(proposeComplexMaxReset(bear())).toBeNull();
+  });
+
+  it('offers nothing for rounds at a planned weight that would read back as another max', () => {
+    // 65% of 103 plans 65 lbs, which reads back as 100: logged as planned, so nothing to offer.
+    const planned = bear({ trainingMax: 103, loadShare: 0.65, planned: [65], logged: [65, 65] });
+    expect(setWeightAsMax(65, 0.65, 5)).toBe(100);
+    expect(proposeComplexMaxReset(planned)).toBeNull();
+  });
+
+  it('offers nothing when the heaviest round was at a planned weight, whatever lighter rounds came before', () => {
+    // A build-up round at 45 before two at the planned 65: done to plan, though 65 reads back as 100.
+    expect(proposeComplexMaxReset(bear({ trainingMax: 103, loadShare: 0.65, planned: [65], logged: [45, 65, 65] }))).toBeNull();
+    expect(proposeComplexMaxReset(bear({ trainingMax: 102.5, planned: [105], logged: [45, 105] }))).toBeNull();
+  });
+
+  it('offers nothing for a complex with no max of its own', () => {
+    expect(proposeComplexMaxReset(bear({ trainingMax: null, logged: [120, 120] }))).toBeNull();
+  });
+
+  it('offers nothing with no rounds logged', () => {
+    expect(proposeComplexMaxReset(bear({ logged: [] }))).toBeNull();
+  });
+
+  it('reads the heaviest round through the row’s load share, floored to the increment', () => {
+    // A row at 70% of the max: 84 lbs reads as 120.
+    const complex = bear({ loadShare: 0.7, planned: [70], logged: [70, 84] });
+    expect(proposeComplexMaxReset(complex)).toEqual({ currentMax: 100, proposedMax: 120, topWeight: 84 });
+    // 80 lbs reads as 114.28…, floored to 110.
+    expect(proposeComplexMaxReset({ ...complex, logged: [80] })).toMatchObject({ proposedMax: 110 });
+  });
+
+  it('offers a complex added for the day when its rounds differ from its max, and not otherwise', () => {
+    const added = bear({ added: true, planned: [] });
+    expect(proposeComplexMaxReset({ ...added, logged: [110, 110] })).toEqual({
+      currentMax: 100,
+      proposedMax: 110,
+      topWeight: 110,
+    });
+    expect(proposeComplexMaxReset({ ...added, logged: [100, 100] })).toBeNull();
+  });
+
+  it('offers nothing for rounds logged with an empty bar as 0', () => {
+    expect(proposeComplexMaxReset(bear({ added: true, planned: [], logged: [0, 0] }))).toBeNull();
   });
 });
 
