@@ -10,6 +10,7 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import { logClientError } from '@/lib/log-client-error';
+import buttons from '@/components/button.module.css';
 import { saveStrengthGoal, removeStrengthGoal, saveBodyWeight } from './actions';
 
 interface Props {
@@ -281,10 +282,10 @@ export default function StrengthGoalsForm({
               autoFocus
             />
             <span>{preferredUnit}</span>
-            <button type="button" onClick={handleSaveBw} disabled={savingBw}>
+            <button type="button" className={buttons.primary} onClick={handleSaveBw} disabled={savingBw}>
               {savingBw ? '…' : '✓'}
             </button>
-            <button type="button" onClick={() => { setEditingBw(false); setBwError(null); }}>
+            <button type="button" className={buttons.button} onClick={() => { setEditingBw(false); setBwError(null); }}>
               ✕
             </button>
             {bwError && <span style={{ color: 'red', fontSize: '0.8rem' }}>{bwError}</span>}
@@ -375,16 +376,9 @@ export default function StrengthGoalsForm({
                   <button
                     key={type}
                     type="button"
+                    className={buttons.button}
+                    aria-pressed={row.goalType === type}
                     onClick={() => updateRow(m.lift, { goalType: type })}
-                    style={{
-                      padding: '2px 10px',
-                      fontSize: '0.75rem',
-                      borderRadius: 4,
-                      border: '1px solid #ccc',
-                      background: row.goalType === type ? '#3b82f6' : '#f5f5f5',
-                      color: row.goalType === type ? '#fff' : '#333',
-                      cursor: 'pointer',
-                    }}
                   >
                     {type === 'relative' ? 'Relative (× BW)' : 'Absolute (lbs/kg)'}
                   </button>
@@ -482,11 +476,11 @@ export default function StrengthGoalsForm({
 
               {/* Save / delete */}
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
-                <button type="button" onClick={() => handleSave(m.lift)} disabled={row.saving}>
+                <button type="button" className={buttons.primary} onClick={() => handleSave(m.lift)} disabled={row.saving}>
                   {row.saving ? '…' : '✓ Save'}
                 </button>
                 {hasGoal && (
-                  <button type="button" onClick={() => handleDelete(m.lift)} disabled={row.saving}>
+                  <button type="button" className={buttons.button} onClick={() => handleDelete(m.lift)} disabled={row.saving}>
                     ✕ Remove
                   </button>
                 )}
@@ -523,6 +517,7 @@ export default function StrengthGoalsForm({
                     <span style={{ fontSize: '0.85rem', color: '#666' }}>Goal: {targetText(g, preferredUnit)}</span>
                     <button
                       type="button"
+                      className={buttons.button}
                       onClick={() => handleRemoveListed(g.lift)}
                       disabled={state?.removing}
                       aria-label={`Remove goal for ${name}`}

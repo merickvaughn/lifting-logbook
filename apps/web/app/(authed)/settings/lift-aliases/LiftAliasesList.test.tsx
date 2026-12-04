@@ -36,6 +36,13 @@ describe('LiftAliasesList (#1574)', () => {
     expect(screen.getByText('No aliases yet.')).toBeTruthy();
   });
 
+  // globals.css strips a bare button's border and background (#1557). The e2e mock has no
+  // aliases, so settings-buttons.spec.ts can't reach these.
+  it('gives each Remove button the shared button style', () => {
+    render(<LiftAliasesList initialAliases={[INCLINE, SQAUT]} />);
+    for (const button of screen.getAllByRole('button')) expect(button.className).toBe('button');
+  });
+
   it('removes an alias, says so and moves focus to the heading', async () => {
     const user = userEvent.setup();
     mockedDelete.mockResolvedValue(undefined);

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { WEIGHT_INCREMENT_OPTIONS, DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types';
+import buttons from '@/components/button.module.css';
 import { saveWeightIncrement } from './actions';
 
 export default function WeightIncrementForm({
@@ -57,7 +58,7 @@ export default function WeightIncrementForm({
       </select>
 
       <div>
-        <button type="button" onClick={handleSave} disabled={saving}>
+        <button type="button" className={buttons.primary} onClick={handleSave} disabled={saving}>
           {saving ? 'Saving…' : 'Save'}
         </button>
         {error && <p role="alert">{error}</p>}
