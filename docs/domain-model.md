@@ -218,7 +218,8 @@ neither is part of the natural key or id.
   (`getLastSessions`) nor a `double` focus block's (`recordLastSessions`) counts it, and the
   import's set-order guess leaves it out.
 - Lift-record import reads optional `Complex` and `Round` columns from any file, and the export
-  writes them. Import compares a complex set only with stored sets of the same complex, and gives
+  writes them. The import's Map columns step recognizes both, and a lifter can point a column
+  with another name at either ([#1591](https://github.com/merickvaughn/lifting-logbook/issues/1591)). Import compares a complex set only with stored sets of the same complex, and gives
   the lift's own sets their occurrence first, so a complex set sharing a set number takes the next
   one. `LiftRecordResponse` and `SetResponse` carry `complex` and `complexRound` when set.
 
@@ -650,7 +651,8 @@ of set are held:
 
 Unlike a complex set, it still counts toward `missingTrainingMaxes`' estimate, since it's weight
 the lifter moved. That's why `updateMaxes` drops it, not `movesLiftMax`. The lift-record export
-writes it as a `Holds Max?` column (`TRUE` or blank), and import reads that column from any file.
+writes it as a `Holds Max?` column (`TRUE` or blank), and import reads that column from any file,
+which its Map columns step recognizes as it does `Complex` and `Round` (#1591).
 A cell other than `TRUE`, `FALSE` or blank is a row error. The rule and the alternatives rejected
 are in [ADR-043](adr/ADR-043-lift-progression-resolution-and-storage.md)'s #1578 amendment.
 

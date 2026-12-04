@@ -196,6 +196,11 @@ const KIND_FIELDS: Record<ImportKind, FieldOption[]> = {
     { key: 'reps', label: 'Reps' },
     { key: 'amrap', label: 'AMRAP' },
     { key: 'notes', label: 'Notes' },
+    // Optional columns the lift-record parser reads (#1494, #1578), so a lifter can point a
+    // differently named column at one (#1591).
+    { key: 'complex', label: 'Complex' },
+    { key: 'complexRound', label: 'Round' },
+    { key: 'holdsMax', label: 'Holds Max?' },
   ],
   'training-maxes': [
     { key: 'lift', label: 'Lift' },

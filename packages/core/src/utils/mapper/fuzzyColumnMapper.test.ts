@@ -76,6 +76,47 @@ describe('fuzzyColumnMapper', () => {
       expect(result.find((m) => m.sourceHeader === 'Cycle#')?.destinationField).toBe('macrocycleNum');
       expect(result.find((m) => m.sourceHeader === 'Workout-Num')?.destinationField).toBe('workoutNum');
     });
+
+    // parseLiftRecords reads these in any file (#1494, #1578), so the mapping must not call them
+    // ignored (#1591). None is required: a file without them is still complete.
+    describe('optional Complex, Round and Holds Max? columns (#1591)', () => {
+      const OPTIONAL_FIELDS = ['complex', 'complexRound', 'holdsMax'];
+
+      it.each([
+        ['Complex', 'complex'],
+        ['Round', 'complexRound'],
+        ['Holds Max?', 'holdsMax'],
+      ])('maps %s to %s at full confidence, not required', (header, field) => {
+        expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(expect.objectContaining({
+          sourceHeader: header, destinationField: field, confidence: 1, required: false,
+        }));
+      });
+
+      it.each([false, true])('leaves nothing unmatched in the 2026-11-26 complex file (assign: %s)', (assign) => {
+        const headers = ['Program', 'Cycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps', 'Notes', 'Complex', 'Round'];
+        const result = fuzzyColumnMapper(headers, 'lift-records', { assign });
+
+        expect(result.filter((m) => m.transformationNote === 'No matching field found')).toEqual([]);
+        expect(result.find((m) => m.sourceHeader === 'Complex')?.destinationField).toBe('complex');
+        expect(result.find((m) => m.sourceHeader === 'Round')?.destinationField).toBe('complexRound');
+      });
+
+      // A file without them maps as it did before they were added: they're the last fields
+      // scored and the sort is stable, so they can only change a mapping by appearing in it.
+      it.each([
+        [['Program', 'Cycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps', 'Notes']],
+        [['Program', 'Macrocycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps', 'Notes', 'Occurrence', 'Modifications', 'Status']],
+        [['Prog', 'Cycle', 'Workout', 'Date', 'Lift', 'Set', 'Wt', 'Reps']],
+        [['program', 'cycle#', 'workout-num', 'DATE', 'Exercise', 'set#', 'weight', 'reps', 'Comments', 'RPE', 'Rest']],
+      ])('names no optional field for %j', (headers) => {
+        for (const assign of [false, true]) {
+          for (const m of fuzzyColumnMapper(headers, 'lift-records', { assign })) {
+            expect(OPTIONAL_FIELDS).not.toContain(m.destinationField);
+            for (const alt of m.alternatives ?? []) expect(OPTIONAL_FIELDS).not.toContain(alt.field);
+          }
+        }
+      });
+    });
   });
 
   describe('training-maxes', () => {

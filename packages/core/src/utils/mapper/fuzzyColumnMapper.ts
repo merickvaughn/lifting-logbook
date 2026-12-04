@@ -4,6 +4,7 @@ import {
   CUSTOM_LIFT_HEADER_MAP,
   LEGACY_LIFT_RECORD_HEADERS,
   LIFT_RECORD_HEADER_MAP,
+  LIFT_RECORD_OPTIONAL_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
 } from '../../constants';
@@ -165,7 +166,7 @@ function getRequiredFields(kind: ImportKind, assign: boolean): Set<string> {
 function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; type: string }> {
   switch (kind) {
     case 'lift-records':
-      return LIFT_RECORD_HEADER_MAP;
+      return { ...LIFT_RECORD_HEADER_MAP, ...LIFT_RECORD_OPTIONAL_HEADER_MAP };
     case 'training-maxes':
       return TRAINING_MAX_HEADER_MAP;
     case 'program-spec':

@@ -1,4 +1,14 @@
-import { applyColumnOverrides, parseLiftingProgramSpec, validateProgramSpecImport } from "@src/core";
+import {
+  applyColumnOverrides,
+  LIFT_RECORD_COMPLEX_HEADER,
+  LIFT_RECORD_EXPORT_HEADERS,
+  LIFT_RECORD_HOLDS_MAX_HEADER,
+  LIFT_RECORD_OPTIONAL_HEADER_MAP,
+  LIFT_RECORD_ROUND_HEADER,
+  parseLiftingProgramSpec,
+  parseLiftRecords,
+  validateProgramSpecImport,
+} from "@src/core";
 import type { SpreadsheetCell } from "@src/core/models";
 
 // A required field's Map columns row names which of the file's columns holds it, and that
@@ -39,5 +49,45 @@ describe("applyColumnOverrides: a chosen column reaches the parser", () => {
     expect(rows[0]).not.toHaveProperty("weightPct");
     expect(rows[0]!.wtDecrementPct).toBeNaN();
     expect(validateProgramSpecImport(rows).errors).not.toEqual([]);
+  });
+});
+
+// The lift-record parser reads Complex, Round and Holds Max? by header in any file (#1494, #1578),
+// so a column the lifter points at one of them has to be renamed to that header (#1591).
+describe("applyColumnOverrides: optional lift-record columns", () => {
+  const header = ["Program", "Cycle #", "Workout #", "Date", "Lift", "Set #", "Weight", "Reps", "Notes"];
+  const table = (extra: Record<string, SpreadsheetCell>): SpreadsheetCell[][] => [
+    [...header, ...Object.keys(extra)],
+    ["5-3-1", 1, 1, "2026-11-26", "Barbell Row", 1, 95, 5, "", ...Object.values(extra)],
+  ];
+
+  it("stores columns chosen as complex, round and holds max as the set's", () => {
+    const renamed = applyColumnOverrides(
+      table({ Circuit: "Bear", Rnd: "3", "Keep Max": "TRUE" }),
+      { Circuit: "complex", Rnd: "complexRound", "Keep Max": "holdsMax" },
+      "lift-records",
+    );
+
+    expect(renamed[0]).toEqual([...header, "Complex", "Round", "Holds Max?"]);
+    expect(parseLiftRecords(renamed)).toEqual([
+      expect.objectContaining({ complex: "Bear", complexRound: 3, holdsMax: true }),
+    ]);
+  });
+
+  it("reads no complex from those columns when they are not renamed", () => {
+    const [record] = parseLiftRecords(table({ Circuit: "Bear", Rnd: "3" }));
+
+    expect(record).not.toHaveProperty("complex");
+    expect(record).not.toHaveProperty("complexRound");
+  });
+
+  // The mapper and the parser name these columns from two places, so they have to agree.
+  it("names each optional column as the parser and the export do", () => {
+    expect(Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP)).toEqual([
+      LIFT_RECORD_COMPLEX_HEADER,
+      LIFT_RECORD_ROUND_HEADER,
+      LIFT_RECORD_HOLDS_MAX_HEADER,
+    ]);
+    expect(LIFT_RECORD_EXPORT_HEADERS).toEqual(expect.arrayContaining(Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP)));
   });
 });

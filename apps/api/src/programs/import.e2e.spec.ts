@@ -308,6 +308,64 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // The commit stores Complex and Round from any file (#1494), so the preview's column mapping
+  // has to know them rather than report them ignored, and an override has to be able to point
+  // another column at them (#1591).
+  describe('complex columns in the column mapping (#1591)', () => {
+    const HEADER = 'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes';
+    const rows = (lift: string) => [
+      `5-3-1,1,1,2026-11-26,${lift},1,95,5,,Bear,1`,
+      `5-3-1,1,1,2026-11-26,${lift},2,95,5,,Bear,2`,
+    ];
+    const storedRecords = async (program: string) => {
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      return repos.liftRecord.getLiftRecords(program, 1);
+    };
+
+    it('maps Complex and Round in the preview, not as "No matching field found"', async () => {
+      const csv = [`${HEADER},Complex,Round`, ...rows('Barbell Row')].join('\n');
+      const res = await importCsv('p1591-preview', csv, '?mode=preview&destination=lift-records');
+      expect(res.statusCode).toBe(200);
+      const { columnMappings } = res.json() as ImportPreviewResponse;
+      expect(columnMappings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ sourceHeader: 'Complex', destinationField: 'complex', confidence: 1, required: false }),
+          expect.objectContaining({ sourceHeader: 'Round', destinationField: 'complexRound', confidence: 1, required: false }),
+        ]),
+      );
+      expect(columnMappings?.filter((m) => m.transformationNote === 'No matching field found')).toEqual([]);
+    });
+
+    it("stores a column remapped onto complex and round as the sets' complex", async () => {
+      const csv = [`${HEADER},Circuit,Rnd`, ...rows('Barbell Row')].join('\n');
+      const overrides = encodeURIComponent(JSON.stringify({ Circuit: 'complex', Rnd: 'complexRound' }));
+
+      const res = await importCsv('p1591-override', csv, `?mode=commit&destination=lift-records&overrides=${overrides}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+
+      const stored = await storedRecords('p1591-override');
+      expect(stored.map((r) => [r.setNum, r.complex, r.complexRound]).sort()).toEqual([
+        [1, 'Bear', 1],
+        [2, 'Bear', 2],
+      ]);
+    });
+
+    it('stores no complex from that column without the override', async () => {
+      const csv = [`${HEADER},Circuit,Rnd`, ...rows('Barbell Row')].join('\n');
+
+      const res = await importCsv('p1591-no-override', csv, '?mode=commit&destination=lift-records');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+
+      const stored = await storedRecords('p1591-no-override');
+      expect(stored).toHaveLength(2);
+      for (const r of stored) expect(r.complex ?? null).toBeNull();
+    });
+  });
+
   // A lifter ahead of UTC is already on the server's tomorrow. Their `today` bounds a row's date,
   // in Review and at the commit, not the server's day (#1427).
   describe("the date bound uses the lifter's today (#1427)", () => {
