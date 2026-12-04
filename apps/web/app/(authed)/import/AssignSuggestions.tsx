@@ -188,7 +188,8 @@ export default function AssignSuggestions({
       <Panel labelledBy={EYEBROW_ID}>
         <p role="status">
           This file is too long to send for suggestions, even with summaries: {result.sets} sets, over the{' '}
-          {result.limit} a request can carry. Nothing was sent.
+          {result.limit} a request can carry. Nothing was sent. Import a shorter range, such as the latest
+          year, to get suggestions, or assign the macrocycles yourself below.
         </p>
       </Panel>
     );

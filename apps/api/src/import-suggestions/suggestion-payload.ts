@@ -107,8 +107,10 @@ const CATALOG_NAMES = new Map(LIFT_CATALOG.map((lift) => [lift.id, lift.name]));
 interface Entry {
   date: Date;
   rows: SuggestionRow[];
-  /** Every set is sent: an unmatched stretch, or near a break or flag. */
+  /** Every set is sent: an unmatched stretch, or a flagged session. */
   keep: boolean;
+  /** Every set is sent unless that is too many: within two sessions of a break or flag. */
+  near: boolean;
 }
 
 export function buildSuggestionPayload(
@@ -184,23 +186,23 @@ export function buildSuggestionPayload(
   for (const s of segmented.stretches) {
     s.sessions.forEach((session, i) => {
       if (i === 0) stretchFirst.add(entries.length);
-      entries.push({ date: session.date, rows: session.rows, keep: !s.matched });
+      entries.push({ date: session.date, rows: session.rows, keep: !s.matched, near: false });
     });
   }
   for (const lone of segmented.lone) {
     flagged.add(entries.length);
-    entries.push({ date: lone.session.date, rows: lone.session.rows, keep: true });
+    entries.push({ date: lone.session.date, rows: lone.session.rows, keep: true, near: false });
   }
   for (const [time, rows] of unnumberedByDate) {
     flagged.add(entries.length);
-    entries.push({ date: new Date(time), rows, keep: true });
+    entries.push({ date: new Date(time), rows, keep: true, near: false });
   }
   const order = entries.map((_, i) => i).sort((a, b) => (entries[a]?.date.getTime() ?? 0) - (entries[b]?.date.getTime() ?? 0));
   const position = new Map(order.map((entry, pos) => [entry, pos]));
   const keepAround = (pos: number) => {
     for (let p = pos - SESSIONS_AROUND_FLAGS; p <= pos + SESSIONS_AROUND_FLAGS; p++) {
       const entry = entries[order[p] ?? -1];
-      if (entry) entry.keep = true;
+      if (entry) entry.near = true;
     }
   };
   // A break sits between one stretch's last session and the next one's first: two sessions
@@ -210,7 +212,7 @@ export function buildSuggestionPayload(
     if (pos === 0) return;
     for (let p = pos - SESSIONS_AROUND_FLAGS; p < pos + SESSIONS_AROUND_FLAGS; p++) {
       const entry = entries[order[p] ?? -1];
-      if (entry) entry.keep = true;
+      if (entry) entry.near = true;
     }
   });
   flagged.forEach((i) => keepAround(position.get(i) ?? 0));
@@ -257,19 +259,28 @@ export function buildSuggestionPayload(
     return { date: ymd(e.date), topSets: [...top.values()] };
   };
 
-  let sets = 0;
-  let summarizedSessions = 0;
-  const sessions = order.map((i) => {
-    const e = entries[i] as Entry;
-    if (!overCap || e.keep) {
-      sets += e.rows.length;
-      return fullSession(e);
-    }
-    const s = summary(e);
-    summarizedSessions++;
-    sets += 'topSets' in s ? s.topSets.length : 0;
-    return s;
-  });
+  // Over the cap, summarize every session not near a break or flag. When keeping every set near
+  // each break and flag still doesn't fit, keep only the flagged sessions and unmatched stretches
+  // (#1348: a multi-year file has a flag every few weeks, so the neighbours alone filled the cap).
+  const reduce = (keepNear: boolean) => {
+    let sets = 0;
+    let summarizedSessions = 0;
+    const sessions = order.map((i) => {
+      const e = entries[i] as Entry;
+      if (!overCap || e.keep || (keepNear && e.near)) {
+        sets += e.rows.length;
+        return fullSession(e);
+      }
+      const s = summary(e);
+      summarizedSessions++;
+      sets += 'topSets' in s ? s.topSets.length : 0;
+      return s;
+    });
+    return { sets, summarizedSessions, sessions };
+  };
+  let reduced = reduce(true);
+  if (reduced.sets > IMPORT_SUGGESTION_MAX_SETS) reduced = reduce(false);
+  const { sets, summarizedSessions, sessions } = reduced;
 
   const payload: SuggestionPayload = {
     importDate: ymd(input.importDate),

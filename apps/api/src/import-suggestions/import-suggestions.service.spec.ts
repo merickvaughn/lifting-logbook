@@ -4,7 +4,7 @@ import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { SpanStatusCode } from '@opentelemetry/api';
 import type { LiftRecord } from '@lifting-logbook/core';
-import { IMPORT_SUGGESTION_DEADLINE_MS, IMPORT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_DEADLINE_MS, IMPORT_SUGGESTION_HOURLY_LIMIT, IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import type { PrismaService } from '../adapters/prisma/prisma.service';
 import type {
@@ -394,7 +394,7 @@ describe('ImportSuggestionsService (#1174)', () => {
 
       const result = await serviceWith(provider, prisma).suggest({ userId: 'user-1', notes: false, load: async () => source(rows) });
 
-      expect(result).toEqual({ status: 'too-large', sets: 1_800, limit: 1_500 });
+      expect(result).toEqual({ status: 'too-large', sets: 1_800, limit: IMPORT_SUGGESTION_MAX_SETS });
       expect(provider.calls).toHaveLength(0);
       expect(prisma.usage).toHaveLength(0);
     });
