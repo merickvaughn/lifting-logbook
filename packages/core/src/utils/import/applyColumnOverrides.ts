@@ -4,6 +4,7 @@ import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
+  LIFT_RECORD_OPTIONAL_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
 } from '../../constants/schema';
@@ -16,7 +17,7 @@ import {
  * excluded — passing `strength-goals` as destination is a no-op.
  */
 const DESTINATION_KEY_TO_HEADER: Partial<Record<ImportKind, Map<string, string>>> = {
-  'lift-records': invertHeaderMap(LIFT_RECORD_HEADER_MAP),
+  'lift-records': invertHeaderMap({ ...LIFT_RECORD_HEADER_MAP, ...LIFT_RECORD_OPTIONAL_HEADER_MAP }),
   'training-maxes': invertHeaderMap(TRAINING_MAX_HEADER_MAP),
   'program-spec': invertHeaderMap(LIFTING_PROGRAM_SPEC_HEADER_MAP),
   'complexes': invertHeaderMap(COMPLEX_HEADER_MAP),

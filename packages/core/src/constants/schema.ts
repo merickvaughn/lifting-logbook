@@ -21,6 +21,20 @@ export const LIFT_RECORD_HEADER_MAP: Record<
 export const LEGACY_LIFT_RECORD_HEADERS: Readonly<Record<string, readonly string[]>> = {
   "Macrocycle #": ["Cycle #"],
 };
+// Optional lift-record columns parseLiftRecords reads by header in any file: `Complex` and
+// `Round` (#1494) and `Holds Max?` (#1578). Kept out of LIFT_RECORD_HEADER_MAP because the
+// parser reads them apart from its plain fields and the export writes them after `Status`.
+// Listed here so the column mapper recognizes them and an override can map another header
+// onto one (#1591). The headers match LIFT_RECORD_COMPLEX_HEADER, LIFT_RECORD_ROUND_HEADER
+// and LIFT_RECORD_HOLDS_MAX_HEADER, which the parser and export use.
+export const LIFT_RECORD_OPTIONAL_HEADER_MAP: Record<
+  string,
+  { key: string; type: string }
+> = {
+  Complex: { key: "complex", type: "string" },
+  Round: { key: "complexRound", type: "number" },
+  "Holds Max?": { key: "holdsMax", type: "string" },
+};
 // TrainingMax header mapping for parsing
 export const TRAINING_MAX_HEADER_MAP: Record<
   string,

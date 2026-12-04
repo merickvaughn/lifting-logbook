@@ -2779,6 +2779,35 @@ describe('ImportWizard', () => {
       expect(screen.getByLabelText('Map column Weight').closest('tr')?.className).toMatch(/unmappedRequired/);
     });
 
+    // The parser reads Complex, Round and Holds Max? in any file, so a column the mapper didn't
+    // recognize can be pointed at one of them (#1591).
+    it('offers the optional complex columns, and sends a column pointed at one as an override (#1591)', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue({
+        ...AMBIGUOUS_LIFT_PREVIEW,
+        columnMappings: [
+          ...AMBIGUOUS_LIFT_COLUMN_MAPPINGS,
+          { sourceHeader: 'Circuit', destinationField: '', confidence: 0, required: false, transformationNote: 'No matching field found' },
+        ],
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await user.upload(screen.getByLabelText('CSV file'), AMBIGUOUS_LIFT_CSV);
+      await user.click(screen.getByRole('button', { name: 'Analyze' }));
+      await waitFor(() => expect(screen.getByText('Lift History')).toBeInTheDocument());
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
+
+      const circuit = screen.getByLabelText('Map column Circuit');
+      const options = within(circuit).getAllByRole('option').map((o) => o.textContent);
+      expect(options).toEqual(expect.arrayContaining(['Complex', 'Round', 'Holds Max?']));
+
+      await user.selectOptions(circuit, 'complex');
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+
+      await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+      expect(mockPreview.mock.calls[1]?.[3]).toEqual({ overrides: { Circuit: 'complex' }, today: localToday() });
+    });
+
     it('says so when a column change clears Review edits, and keeps them when the mapping is unchanged', async () => {
       const user = userEvent.setup();
       mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
