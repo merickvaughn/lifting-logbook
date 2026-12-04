@@ -791,12 +791,12 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
 
     it("counts a custom lift's records stored under its id", async () => {
-      const custom = await user.inject('POST', '/lifts/custom', { name: 'Spider Curl', classification: 'accessory' });
+      const custom = await user.inject('POST', '/lifts/custom', { name: 'Drag Curl', classification: 'accessory' });
       expect(custom.statusCode).toBe(201);
       const { id } = custom.json() as { id: string };
       expect((await log('2026-10-20', id, 25, 10)).statusCode).toBe(201);
       const block = (
-        await user.create(blockBody({ area: 'Biceps', period: 'monthly', series: 'spider', pool: [entry('Spider Curl')] }))
+        await user.create(blockBody({ area: 'Biceps', period: 'monthly', series: 'drag', pool: [entry('Drag Curl')] }))
       ).json() as FocusBlockResponse;
       const summary = (await user.inject('GET', `/focus/blocks/${block.id}/summary`)).json() as FocusBlockSummaryResponse;
       expect(summary).toMatchObject({ sessions: 1, sets: 1, volume: 250 });

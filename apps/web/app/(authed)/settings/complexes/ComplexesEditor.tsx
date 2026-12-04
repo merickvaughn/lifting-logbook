@@ -2,11 +2,18 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { LIFT_CATALOG, lookupLift } from '@lifting-logbook/core';
+import { LIFT_CATALOG, lookupLift, maxComplexRounds } from '@lifting-logbook/core';
 import { COMPLEX_LIMITS } from '@lifting-logbook/types';
-import type { BarbellComplexResponse, ComplexComponent, ComplexComponentResponse } from '@lifting-logbook/types';
+import type {
+  BarbellComplexResponse,
+  ComplexComponent,
+  ComplexComponentResponse,
+  ComplexInterval,
+} from '@lifting-logbook/types';
+import { describeInterval } from '@/lib/workoutPlan';
 import { createBarbellComplex, deleteBarbellComplex, updateBarbellComplex } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import styles from './ComplexesEditor.module.css';
 
 /** A custom lift as the editor offers it: stored by id, shown by name. */
 export interface ComplexLiftOption {
@@ -20,7 +27,15 @@ interface Draft {
   name: string;
   /** `lift` as stored: a catalog lift's name or a custom lift's id. `name` is what the API showed. */
   components: { lift: string; name: string; reps: string }[];
+  /** Whether it is timed as intervals (#1556), and the timing as typed. */
+  timed: boolean;
+  timing: Record<keyof ComplexInterval, string>;
+  /** Whether the saved complex has timing: a save that leaves an untimed one untimed sends none. */
+  wasTimed: boolean;
 }
+
+/** What a complex without timing offers when timing is turned on. */
+const DEFAULT_TIMING: Draft['timing'] = { workSeconds: '60', restSeconds: '30', rounds: '5' };
 
 const EMPTY_DRAFT: Draft = {
   id: null,
@@ -29,17 +44,56 @@ const EMPTY_DRAFT: Draft = {
     { lift: '', name: '', reps: '5' },
     { lift: '', name: '', reps: '5' },
   ],
+  timed: false,
+  timing: DEFAULT_TIMING,
+  wasTimed: false,
 };
 
+/** The draft of a saved complex. */
+function draftOf(c: BarbellComplexResponse): Draft {
+  return {
+    id: c.id,
+    name: c.name,
+    components: c.components.map((x) => ({ lift: x.lift, name: x.name, reps: String(x.reps) })),
+    // `!= null`: an API from before #1556 sends no `interval`.
+    timed: c.interval != null,
+    timing:
+      c.interval != null ?
+        {
+          workSeconds: String(c.interval.workSeconds),
+          restSeconds: String(c.interval.restSeconds),
+          rounds: String(c.interval.rounds),
+        }
+      : DEFAULT_TIMING,
+    wasTimed: c.interval != null,
+  };
+}
+
 /** The field a refusal is about, so it can be marked invalid and point at the message. */
-type Field = 'name' | `lift-${number}` | `reps-${number}`;
+type Field = 'name' | `lift-${number}` | `reps-${number}` | keyof ComplexInterval;
+
+/**
+ * Each timing field's label and upper bound for a complex of `lifts` lifts. Each round takes a set
+ * number per lift, so more lifts leave room for fewer rounds (`maxComplexRounds`).
+ */
+const TIMING_FIELDS: { field: keyof ComplexInterval; label: string; max: (lifts: number) => number }[] = [
+  { field: 'workSeconds', label: 'Work (seconds)', max: () => COMPLEX_LIMITS.MAX_INTERVAL_SECONDS },
+  { field: 'restSeconds', label: 'Rest (seconds)', max: () => COMPLEX_LIMITS.MAX_INTERVAL_SECONDS },
+  {
+    field: 'rounds',
+    label: 'Rounds, at most',
+    max: (lifts) => Math.min(COMPLEX_LIMITS.MAX_ROUNDS, maxComplexRounds(lifts)),
+  },
+];
 
 function describe(components: readonly ComplexComponentResponse[]): string {
   return components.map((c) => `${c.name} × ${c.reps}`).join(' → ');
 }
 
 /** The draft as a request, or what to fix and where. */
-function toRequest(draft: Draft): { name: string; components: ComplexComponent[] } | { message: string; field: Field } {
+function toRequest(
+  draft: Draft,
+): { name: string; components: ComplexComponent[]; interval?: ComplexInterval | null } | { message: string; field: Field } {
   const name = draft.name.trim();
   if (name === '') return { message: 'Give the complex a name.', field: 'name' };
   const components: ComplexComponent[] = [];
@@ -54,7 +108,18 @@ function toRequest(draft: Draft): { name: string; components: ComplexComponent[]
     }
     components.push({ lift: c.lift, reps });
   }
-  return { name, components };
+  // Only clearing timing sends `null`, so an untimed complex saves as it did before #1556.
+  if (!draft.timed) return draft.wasTimed ? { name, components, interval: null } : { name, components };
+  const interval: ComplexInterval = { workSeconds: 0, restSeconds: 0, rounds: 0 };
+  for (const { field, label, max: maxFor } of TIMING_FIELDS) {
+    const max = maxFor(components.length);
+    const value = Number(draft.timing[field]);
+    if (draft.timing[field].trim() === '' || !Number.isInteger(value) || value < 1 || value > max) {
+      return { message: `${label} must be a whole number from 1 to ${max}.`, field };
+    }
+    interval[field] = value;
+  }
+  return { name, components, interval };
 }
 
 /**
@@ -186,63 +251,73 @@ export default function ComplexesEditor({
 
       {complexes.length === 0 ?
         <p>No complexes yet.</p>
-      : <ul aria-label="Your complexes">
+      : <ul aria-label="Your complexes" className={styles.list}>
           {complexes.map((c) => (
-            <li key={c.id}>
-              <strong>{c.name}</strong> <span>{describe(c.components)}</span>{' '}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  open({
-                    id: c.id,
-                    name: c.name,
-                    components: c.components.map((x) => ({ lift: x.lift, name: x.name, reps: String(x.reps) })),
-                  })
-                }
-              >
-                Edit {c.name}
-              </button>{' '}
-              {confirmingDelete === c.id ?
-                <>
-                  <span>Programs that plan it will show it as deleted.</span>{' '}
-                  <button type="button" data-focus="confirm" disabled={busy} onClick={() => remove(c)}>
-                    Yes, delete {c.name}
-                  </button>{' '}
-                  <button
+            <li key={c.id} className={styles.item}>
+              <span className={styles.summary}>
+                <strong>{c.name}</strong> <span>{describe(c.components)}</span>
+                {c.interval != null && <span> · {describeInterval(c.interval)}</span>}
+              </span>
+              <span className={styles.actions}>
+                <button type="button" className={styles.button} disabled={busy} onClick={() => open(draftOf(c))}>
+                  Edit {c.name}
+                </button>
+                {confirmingDelete === c.id ?
+                  <>
+                    <span>Programs that plan it will show it as deleted.</span>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      data-focus="confirm"
+                      disabled={busy}
+                      onClick={() => remove(c)}
+                    >
+                      Yes, delete {c.name}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      disabled={busy}
+                      onClick={() => {
+                        setConfirmingDelete(null);
+                        setFocusTarget(`delete-${c.id}`);
+                      }}
+                    >
+                      Keep it
+                    </button>
+                  </>
+                : <button
                     type="button"
+                    className={styles.button}
+                    data-focus={`delete-${c.id}`}
                     disabled={busy}
                     onClick={() => {
-                      setConfirmingDelete(null);
-                      setFocusTarget(`delete-${c.id}`);
+                      setConfirmingDelete(c.id);
+                      setError(null);
+                      setFocusTarget('confirm');
                     }}
                   >
-                    Keep it
+                    Delete {c.name}
                   </button>
-                </>
-              : <button
-                  type="button"
-                  data-focus={`delete-${c.id}`}
-                  disabled={busy}
-                  onClick={() => {
-                    setConfirmingDelete(c.id);
-                    setError(null);
-                    setFocusTarget('confirm');
-                  }}
-                >
-                  Delete {c.name}
-                </button>
-              }
+                }
+              </span>
             </li>
           ))}
         </ul>
       }
 
       {draft === null ?
-        <button type="button" data-focus="new" disabled={busy} onClick={() => open(EMPTY_DRAFT)}>
+        <button
+          type="button"
+          className={styles.button}
+          data-focus="new"
+          disabled={busy}
+          onClick={() => open(EMPTY_DRAFT)}
+        >
           New complex
         </button>
       : <form
+          className={styles.form}
           aria-label={draft.id === null ? 'New complex' : 'Edit complex'}
           onSubmit={(e) => {
             e.preventDefault();
@@ -258,9 +333,9 @@ export default function ComplexesEditor({
             onChange={(e) => edit({ ...draft, name: e.target.value })}
             {...invalidProps('name')}
           />
-          <ol>
+          <ol className={styles.components}>
             {draft.components.map((c, i) => (
-              <li key={i}>
+              <li key={i} className={styles.row}>
                 <select
                   aria-label={`Lift ${i + 1}`}
                   data-focus={`lift-${i}`}
@@ -283,6 +358,7 @@ export default function ComplexesEditor({
                 </select>{' '}
                 <input
                   type="number"
+                  className={styles.number}
                   min={1}
                   max={COMPLEX_LIMITS.MAX_REPS}
                   step={1}
@@ -294,6 +370,7 @@ export default function ComplexesEditor({
                 />{' '}
                 <button
                   type="button"
+                  className={styles.button}
                   aria-label={`Remove lift ${i + 1}`}
                   disabled={draft.components.length <= COMPLEX_LIMITS.MIN_COMPONENTS}
                   onClick={() => edit({ ...draft, components: draft.components.filter((_, j) => j !== i) })}
@@ -303,21 +380,54 @@ export default function ComplexesEditor({
               </li>
             ))}
           </ol>
-          <button
-            type="button"
-            disabled={draft.components.length >= COMPLEX_LIMITS.MAX_COMPONENTS}
-            onClick={() =>
-              edit({ ...draft, components: [...draft.components, { lift: '', name: '', reps: '5' }] })
-            }
-          >
-            Add lift
-          </button>{' '}
-          <button type="submit" disabled={busy}>
-            {busy ? 'Saving…' : 'Save complex'}
-          </button>{' '}
-          <button type="button" disabled={busy} onClick={close}>
-            Cancel
-          </button>
+          <div className={styles.row}>
+            <button
+              type="button"
+              className={styles.button}
+              disabled={draft.components.length >= COMPLEX_LIMITS.MAX_COMPONENTS}
+              onClick={() =>
+                edit({ ...draft, components: [...draft.components, { lift: '', name: '', reps: '5' }] })
+              }
+            >
+              Add lift
+            </button>
+          </div>
+          <fieldset className={styles.timing}>
+            <legend>Interval timing</legend>
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.timed}
+                onChange={(e) => edit({ ...draft, timed: e.target.checked })}
+              />{' '}
+              Time each round, with rest between
+            </label>
+            {draft.timed &&
+              TIMING_FIELDS.map(({ field, label, max }) => (
+                <label key={field}>
+                  {label}{' '}
+                  <input
+                    type="number"
+                    className={styles.number}
+                    min={1}
+                    max={max(draft.components.length)}
+                    step={1}
+                    data-focus={field}
+                    value={draft.timing[field]}
+                    onChange={(e) => edit({ ...draft, timing: { ...draft.timing, [field]: e.target.value } })}
+                    {...invalidProps(field)}
+                  />
+                </label>
+              ))}
+          </fieldset>
+          <div className={styles.row}>
+            <button type="submit" className={styles.primary} disabled={busy}>
+              {busy ? 'Saving…' : 'Save complex'}
+            </button>
+            <button type="button" className={styles.button} disabled={busy} onClick={close}>
+              Cancel
+            </button>
+          </div>
         </form>
       }
 

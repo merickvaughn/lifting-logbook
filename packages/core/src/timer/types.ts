@@ -99,17 +99,75 @@ export interface TimerLiftPlan {
    * `resolveDuration` as before.
    */
   durations?: Partial<TimerPresetDurations> | undefined;
+  /**
+   * Whether the lift is done as intervals (#1556), as a timed barbell complex is: the rest
+   * after each working set is fixed, so it hands over to the next set when it runs out rather
+   * than counting up past zero (`behavior.countUp`).
+   */
+  intervals?: boolean | undefined;
   sets: TimerSetPlan[];
 }
 
 /** Alert style fired at the end of a phase. */
 export type TimerAlertMode = 'Both' | 'Beep' | 'Vibrate' | 'Silent';
 
+/**
+ * The synthesized sounds a lifter can pick for a phase (#1584). Generated in the
+ * browser, so there are no audio files; `none` plays nothing.
+ */
+export const TIMER_SOUNDS = [
+  'beep',
+  'double-beep',
+  'bell',
+  'bell-2',
+  'bell-3',
+  'chime',
+  'buzzer',
+  'whistle',
+  'tick',
+  'none',
+] as const;
+
+/** One of {@link TIMER_SOUNDS}. */
+export type TimerSound = (typeof TIMER_SOUNDS)[number];
+
+/**
+ * How timer sounds share the phone's audio with music (#1584), set through
+ * `navigator.audioSession.type` where the browser has it (Safari):
+ *
+ * - `mix` (`ambient`): plays over music; muted by the iPhone silent switch.
+ * - `duck` (`transient`): lowers music while a cue plays; muted on silent.
+ * - `through` (`playback`): plays with the silent switch on, but pauses music.
+ */
+export const TIMER_AUDIO_SESSIONS = ['mix', 'duck', 'through'] as const;
+
+/** One of {@link TIMER_AUDIO_SESSIONS}. */
+export type TimerAudioSession = (typeof TIMER_AUDIO_SESSIONS)[number];
+
+/** What one phase kind sounds like (#1584). */
+export interface TimerPhaseSound {
+  /** Played when a phase of this kind reaches zero. */
+  end: TimerSound;
+  /** Played once per second during the countdown. */
+  tick: TimerSound;
+  /** Seconds of countdown ticks before the phase ends; 0 is off. */
+  countdown: number;
+}
+
 /** Non-duration behavior flags. */
 export interface TimerBehavior {
   alert: TimerAlertMode;
-  /** Tick at 3, 2, 1 before a *set* ends. Never before rest. */
-  countdown3: boolean;
+  /**
+   * Per phase kind: its countdown and the sounds it makes. Keyed by the phase that
+   * *ends*, so "rest is over" sounds at 0:00 even while rest counts up past zero.
+   */
+  sounds: Record<TimerPhaseKind, TimerPhaseSound>;
+  /** Played when the last phase of the session ends, in place of that phase's end sound. */
+  done: TimerSound;
+  /** Master volume for every sound, 0–100. */
+  volume: number;
+  /** How sounds share the phone's audio with music; see {@link TimerAudioSession}. */
+  audioSession: TimerAudioSession;
   /** Rest keeps counting past zero instead of auto-starting the next set. */
   countUp: boolean;
   /** Hold a screen wake lock while a run is active. */
@@ -149,7 +207,7 @@ export interface TimerSettings {
 /** One entry in the built session queue. */
 export interface TimerPhase {
   kind: TimerPhaseKind;
-  /** Phase label shown on the dial, e.g. `Get set`, `Working set`, `Rest`. */
+  /** Phase label shown on the dial, e.g. `Prepare`, `Working set`, `Rest`. */
   label: string;
   /** Duration in seconds, already resolved through the override chain. */
   dur: number;
@@ -176,6 +234,11 @@ export interface TimerPhase {
   setOrdinal: number;
   /** The next *set* phase after this one, for "Up next: …" copy. `null` at the end. */
   next: { lift: string; setLabel: string; spec: string } | null;
+  /**
+   * Set on an interval rest (see {@link TimerLiftPlan.intervals}): the timer moves on when it
+   * runs out, whatever `behavior.countUp` says.
+   */
+  autoAdvance?: true;
 }
 
 /**

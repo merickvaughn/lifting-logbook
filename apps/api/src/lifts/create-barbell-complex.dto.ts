@@ -6,12 +6,14 @@ import {
   IsNotEmpty,
   IsString,
   Max,
+  IsObject,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { COMPLEX_LIMITS, ComplexComponent, CreateBarbellComplexRequest } from '@lifting-logbook/types';
+import { COMPLEX_LIMITS, ComplexComponent, ComplexInterval, CreateBarbellComplexRequest } from '@lifting-logbook/types';
 import { trimString } from './create-lift-modification.dto';
 
 /** One component. Whether `lift` names a lift is checked in the controller, against the custom lifts. */
@@ -28,6 +30,24 @@ export class ComplexComponentDto implements ComplexComponent {
   reps!: number;
 }
 
+/** A complex's interval timing (#1556), in whole seconds and rounds. */
+export class ComplexIntervalDto implements ComplexInterval {
+  @IsInt()
+  @Min(1)
+  @Max(COMPLEX_LIMITS.MAX_INTERVAL_SECONDS)
+  workSeconds!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(COMPLEX_LIMITS.MAX_INTERVAL_SECONDS)
+  restSeconds!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(COMPLEX_LIMITS.MAX_ROUNDS)
+  rounds!: number;
+}
+
 export class CreateBarbellComplexDto implements CreateBarbellComplexRequest {
   @Transform(trimString, { toClassOnly: true })
   @IsString()
@@ -41,4 +61,11 @@ export class CreateBarbellComplexDto implements CreateBarbellComplexRequest {
   @ValidateNested({ each: true })
   @Type(() => ComplexComponentDto)
   components!: ComplexComponentDto[];
+
+  /** Absent or `null`: a complex without timing. */
+  @ValidateIf((o: CreateBarbellComplexDto) => o.interval !== undefined && o.interval !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ComplexIntervalDto)
+  interval?: ComplexIntervalDto | null;
 }

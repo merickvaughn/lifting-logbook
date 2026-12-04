@@ -1091,6 +1091,47 @@ describeOrSkip('Programs HTTP (e2e, PrismaRepositoryFactory)', () => {
       ]);
     });
 
+    // #1578: a held set never moves a training max. A file's Holds Max? column stores it, and a
+    // logged set's flag can be changed later, as Finish workout does.
+    it('stores holdsMax from a file and from a logged set, and changes it on PATCH', async () => {
+      const csvContent = [
+        'Program,Macrocycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes,Holds Max?',
+        `${SEED_PROGRAM},1,1,10/7/2020,Squat,1,185,5,,`,
+        `${SEED_PROGRAM},1,1,10/7/2020,Squat,2,185,5,,TRUE`,
+      ].join('\n');
+      expect((await postCsv(IMPORT_URL, csvContent)).statusCode).toBe(201);
+      const imported = await prisma.liftRecord.findMany({
+        where: { userId: TEST_USER, program: SEED_PROGRAM },
+        orderBy: { setNum: 'asc' },
+      });
+      expect(imported.map((r) => [r.setNum, r.holdsMax])).toEqual([
+        [1, false],
+        [2, true],
+      ]);
+
+      const { macrocycleNum } = (await get(`/programs/${SEED_PROGRAM}/macrocycles/current`)).json() as {
+        macrocycleNum: number;
+      };
+      const logged = await postJson(`/programs/${SEED_PROGRAM}/lift-records`, {
+        macrocycleNum,
+        workoutNum: 1,
+        date: '2026-05-01',
+        lift: 'Bench Press',
+        setNum: 4,
+        weight: 180,
+        reps: 5,
+        holdsMax: true,
+      });
+      expect(logged.statusCode).toBe(201);
+      expect(logged.json().holdsMax).toBe(true);
+      const cleared = await patchJson(`/programs/${SEED_PROGRAM}/lift-records/${logged.json().id}`, { holdsMax: false });
+      expect(cleared.statusCode).toBe(200);
+      const rows = await prisma.liftRecord.findMany({
+        where: { userId: TEST_USER, program: SEED_PROGRAM, setNum: 4, weight: 180 },
+      });
+      expect(rows.map((r) => r.holdsMax)).toEqual([false]);
+    });
+
     it('re-import returns written=0 and skipped=all rows from first import', async () => {
       const csvContent = readFixture();
 

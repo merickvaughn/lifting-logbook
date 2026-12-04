@@ -187,6 +187,7 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
           { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
           { lift: 'Front Squat', reps: 1, name: 'Front Squat' },
         ],
+        interval: null,
         createdAt: '2026-11-27T00:00:00.000Z',
       },
     ]);
@@ -215,6 +216,7 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
         workWeights: [150],
         ordinal: 0,
         logged: [{ id: 'bear-1', setNum: 2, weight: 150, reps: 1, lift: 'Front Squat', complexRound: 1 }],
+        timerAvailable: true,
       },
     ]);
   });
@@ -350,6 +352,20 @@ describe('WorkoutLoggingPage — working sets come from the plan (issue #1080)',
       { setNum: 3, totalLoad: 200, reps: 5, amrap: true },
     ]);
     expect(readOnly).toBe(false);
+  });
+
+  it('marks the top set of a descending lift as its AMRAP set, not the last (issue #1086)', async () => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }], {
+      specOverrides: { ...THREE_SETS, wtDecrementPct: 0.1 },
+    });
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[0]?.workingSets.map((s) => [s.setNum, s.totalLoad, s.amrap])).toEqual([
+      [1, 200, true],
+      [2, 180, false],
+      [3, 160, false],
+    ]);
   });
 
   it('keeps the planned sets still to do on a partly logged lift', async () => {

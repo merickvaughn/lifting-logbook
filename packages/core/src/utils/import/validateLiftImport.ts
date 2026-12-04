@@ -110,7 +110,8 @@ export function assignBlank(r: ParsedLiftRecord, field: AssignBlankField, option
  * Row errors for an exported file's `Occurrence` and `Status` cells (#1254, decision 22), as the
  * assign parse reads them: an occurrence must be a whole number from 0, and a status one of the
  * macrocycle statuses. Also a `Round` beside a `Complex` (#1494), which any file may carry: a whole
- * number from 1 that fits the database column. Absent cells are fine. The commit and the Review
+ * number from 1 that fits the database column. And a `Holds Max?` cell (#1578), which any file may
+ * carry: TRUE, FALSE, or blank. Absent cells are fine. The commit and the Review
  * preview both call this, so a row the commit would reject is flagged at Review (#1402).
  */
 export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportError[] {
@@ -126,6 +127,9 @@ export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportErro
     });
   if (r.complexRound !== undefined && !(Number.isInteger(r.complexRound) && r.complexRound >= 1 && r.complexRound <= INT_COLUMN_MAX))
     errors.push({ row, field: 'complexRound', code: 'COMPLEX_ROUND_INVALID', message: 'Round must be a whole number from 1' });
+  // The parser keeps a `Holds Max?` cell it can't read as text (#1578), worded as the spec's column.
+  if (r.holdsMax !== undefined && typeof r.holdsMax !== 'boolean')
+    errors.push({ row, field: 'holdsMax', code: 'HOLDS_MAX_INVALID', message: 'Holds Max? must be TRUE, FALSE, or blank' });
   return errors;
 }
 

@@ -111,11 +111,13 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   ImportBatch: ['createdAt', 'destination', 'groupId', 'id', 'macrocycles', 'preImage', 'program', 'userId'],
   LiftModificationMax: ['dateUpdated', 'id', 'modificationId', 'program', 'userId', 'weight'],
   // `complex` and `complexRound` are nullable (#1494), so a snapshot taken before them restores
-  // its sets as ordinary ones.
+  // its sets as ordinary ones. `holdsMax` defaults to false (#1578), so one taken before it
+  // restores its sets as moving the max, as they did.
   LiftRecord: [
     'complex',
     'complexRound',
     'date',
+    'holdsMax',
     'id',
     'lift',
     'macrocycleNum',

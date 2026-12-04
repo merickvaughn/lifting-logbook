@@ -288,7 +288,14 @@ const _liftModificationRepo: ILiftModificationRepository = {
 const _barbellComplexRepo: IBarbellComplexRepository = {
   list: () => Promise.resolve([]),
   create: (input) =>
-    Promise.resolve({ id: '', userId: '', name: input.name, components: input.components, createdAt: new Date() }),
+    Promise.resolve({
+      id: '',
+      userId: '',
+      name: input.name,
+      components: input.components,
+      interval: input.interval,
+      createdAt: new Date(),
+    }),
   update: (id) => Promise.reject(new Error(id)),
   delete: () => Promise.resolve(),
 };

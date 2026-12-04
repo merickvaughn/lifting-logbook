@@ -12,6 +12,11 @@ export interface PlannedLift {
    * `add`.
    */
   replaces?: string;
+  /**
+   * Present, and true, on a lift an `add` put in the day (#1578), and on one swapped into such a
+   * lift's slot: the day's plan has no slot of its own for it.
+   */
+  added?: true;
 }
 
 /** A workout's overrides, resolved once for both its plan and its logged sets. */
@@ -77,11 +82,13 @@ export function applyLiftOverrides(
       planned = planned.map((l) => {
         if (l.lift !== o.lift) return l;
         const slot = l.replaces ?? l.lift;
-        return slot === replacedBy ? { lift: replacedBy } : { lift: replacedBy, replaces: slot };
+        // A swap keeps the slot, so an added slot stays added.
+        const added = l.added && { added: l.added };
+        return slot === replacedBy ? { lift: replacedBy, ...added } : { lift: replacedBy, replaces: slot, ...added };
       });
       reassign(o.lift, replacedBy);
     } else if (o.action === 'add') {
-      if (!planned.some((l) => l.lift === o.lift)) planned.push({ lift: o.lift });
+      if (!planned.some((l) => l.lift === o.lift)) planned.push({ lift: o.lift, added: true });
     }
   }
 

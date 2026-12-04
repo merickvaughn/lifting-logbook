@@ -231,6 +231,29 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(body.preview.creates).toBe(1);
     });
 
+    it('counts skipped rows whose weight differs from the stored set, and none for an unchanged file (#1223)', async () => {
+      await importCsv('import-lr-changed', LIFT_CSV, '?mode=commit&destination=lift-records');
+      const corrected = LIFT_CSV.replace(',180,', ',185,');
+      expect(corrected).not.toBe(LIFT_CSV);
+      const changed = (await importCsv('import-lr-changed', corrected, '?mode=preview')).json();
+      expect(changed.preview).toMatchObject({ creates: 0, skips: 1, changed: 1 });
+      // The web Preview reads the dry run, which follows excludes: leaving out the changed row
+      // leaves nothing that differs.
+      const withNewRow = `${corrected}\n5-3-1,1,1,2026-01-02,Bench P.,1,180,5,`;
+      const dryRun = (await importCsv('import-lr-changed', withNewRow, '?mode=dry-run&destination=lift-records')).json();
+      expect(dryRun).toMatchObject({ created: 1, skipped: 1, changed: 1 });
+      const excluded = (
+        await importCsv('import-lr-changed', withNewRow, '?mode=dry-run&destination=lift-records', {
+          excludeKeys: JSON.stringify(['__row_1']),
+        })
+      ).json();
+      expect(excluded).toMatchObject({ created: 1, skipped: 0, changed: 0 });
+      const commit = (await importCsv('import-lr-changed', corrected, '?mode=commit&destination=lift-records')).json();
+      expect(commit).toMatchObject({ created: 0, skipped: 1, changed: 1 });
+      const same = (await importCsv('import-lr-changed', LIFT_CSV, '?mode=preview')).json();
+      expect(same.preview).toMatchObject({ skips: 1, changed: 0 });
+    });
+
     // Regression guard (#911 review, fourth pass): a CSV whose exercise
     // column is named something other than "Lift" (the case the MAP_COLUMNS
     // step exists to let a user fix) leaves r.lift undefined on every row —
@@ -555,12 +578,12 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const preview = (
         await importCsv(
           program,
-          ['Date Updated,Lift,Weight', '1/5/2026,Incline Bench P.,132.5'].join('\n'),
+          ['Date Updated,Lift,Weight', '1/5/2026,Incl. Bench P.,132.5'].join('\n'),
           '?mode=preview&destination=training-maxes',
         )
       ).json() as ImportPreviewResponse;
       // The file's own spelling is no lift the import knows, so it passes through as written.
-      expect(preview.preview?.deltas.map((d) => d.key)).toEqual(['Incline Bench P.']);
+      expect(preview.preview?.deltas.map((d) => d.key)).toEqual(['Incl. Bench P.']);
 
       const commit = (
         await importCsv(
@@ -581,7 +604,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(
         maxes.filter((m) => liftIdFor(m.lift) === 'incline-bench-press').map((m) => [m.lift, m.weight]),
       ).toEqual([['Incline Bench Press', 132.5]]);
-      expect(maxes.map((m) => m.lift)).not.toContain('Incline Bench P.');
+      expect(maxes.map((m) => m.lift)).not.toContain('Incl. Bench P.');
     });
 
     // #1117: the real Lifting_Logbook_2026 sheet lists `OH Press-HV` (2024) above
@@ -832,14 +855,14 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     // raw text already matches an existing custom lift's name resolves immediately.
     it('recognizes an existing custom lift by name at preview time — no longer ambiguous', async () => {
       const created = await createCustomLift({
-        name: 'Wide-Grip CBL Curls',
+        name: 'Drag Curls',
         classification: 'accessory',
       });
       expect(created.statusCode).toBe(201);
 
       const CUSTOM_LIFT_CSV = [
         'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes',
-        '5-3-1,1,1,2026-01-01,Wide-Grip CBL Curls,1,90,10,',
+        '5-3-1,1,1,2026-01-01,Drag Curls,1,90,10,',
       ].join('\n');
       // destination is passed explicitly (as the Wizard itself does once a
       // destination is confirmed) rather than relying on auto-classification —
@@ -2013,12 +2036,13 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(dryRun.statusCode).toBe(200);
       const commit = await importCsv(program, file, `?mode=commit&${query}`, fields);
       expect(commit.statusCode).toBe(200);
-      const { destination, created, updated, skipped, split } = commit.json();
+      const { destination, created, updated, skipped, changed, split } = commit.json();
       expect(dryRun.json()).toEqual({
         destination,
         created,
         updated,
         skipped,
+        ...(changed !== undefined ? { changed } : {}),
         ...(split ? { split } : {}),
       });
       return commit.json();

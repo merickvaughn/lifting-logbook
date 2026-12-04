@@ -65,14 +65,10 @@ export default function WorkoutTimerView({ lifts, program, macrocycleNum, macroc
     phase == null ? (queue.length > 0 ? 'Tap start to begin' : 'Nothing scheduled')
     : phaseSubLabel(phase);
 
-  // Last 3 seconds before a set ends: the number grows and takes the accent color,
-  // matching the audible countdown.
-  const counting =
-    settings.behavior.countdown3 &&
-    running &&
-    phase?.kind !== 'rest' &&
-    remaining > 0 &&
-    remaining <= 3;
+  // The phase's countdown (#1584): the number grows and takes the accent color,
+  // matching the audible ticks.
+  const countdown = phase ? settings.behavior.sounds[phase.kind].countdown : 0;
+  const counting = running && remaining > 0 && remaining <= countdown;
 
   // The 200ms tick re-renders this whole component, so building 40-60 list items
   // inline would reconstruct and diff them five times a second for a list whose

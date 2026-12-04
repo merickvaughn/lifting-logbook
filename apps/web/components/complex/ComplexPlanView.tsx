@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { MissingMaxRow } from '@/components/missing-max/MissingMaxRow';
-import type { ComplexPlan } from '@/lib/workoutPlan';
+import { describeInterval, type ComplexPlan } from '@/lib/workoutPlan';
 import styles from './ComplexPlanView.module.css';
 
 /**
@@ -29,6 +29,7 @@ export function ComplexSummary({ complex, tm, unit }: { complex: ComplexPlan; tm
           Limited by {complex.limitingLift} ({formatWeight(tm, 'lbs', unit)} training max)
         </p>
       )}
+      {complex.interval !== undefined && <p className={styles.note}>Intervals: {describeInterval(complex.interval)}</p>}
     </>
   );
 }

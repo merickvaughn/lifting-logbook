@@ -239,6 +239,53 @@ describe('buildTimerQueue — durations a lift carries (#1060)', () => {
   });
 });
 
+describe('buildTimerQueue — intervals (#1556)', () => {
+  /** A timed complex with a warm-up and three rounds, then a planned lift. */
+  function intervalPlan(): TimerLiftPlan[] {
+    return [
+      {
+        lift: 'Bear',
+        intervals: true,
+        durations: { prep: 0, workSet: 60, restWork: 30 },
+        sets: [
+          { type: 'warmup', setLabel: 'Warm-up 1', spec: '5 × 45 lbs' },
+          { type: 'work', setLabel: 'Round 1', spec: '1 × 65 lbs' },
+          { type: 'work', setLabel: 'Round 2', spec: '1 × 65 lbs' },
+          { type: 'work', setLabel: 'Round 3', spec: '1 × 65 lbs' },
+        ],
+      },
+      {
+        lift: 'Bench Press',
+        sets: [
+          { type: 'work', setLabel: 'Set 1', spec: '5 × 200 lbs' },
+          { type: 'work', setLabel: 'Set 2', spec: '3 × 230 lbs' },
+        ],
+      },
+    ];
+  }
+
+  function restsOf(queue: readonly TimerPhase[]): [string, string, boolean][] {
+    return queue
+      .filter((phase) => phase.kind === 'rest')
+      .map((phase) => [phase.lift, phase.set.setLabel, phase.autoAdvance === true]);
+  }
+
+  it('marks only the rests between rounds to move on by themselves', () => {
+    expect(restsOf(buildTimerQueue(intervalPlan(), settings()))).toEqual([
+      ['Bear', 'Warm-up 1', false],
+      ['Bear', 'Round 1', true],
+      ['Bear', 'Round 2', true],
+      // Leads into the bench press, so it counts up like any other rest.
+      ['Bear', 'Round 3', false],
+      ['Bench Press', 'Set 1', false],
+    ]);
+  });
+
+  it('marks no rest of a lift that is not done as intervals', () => {
+    expect(buildTimerQueue(plan(), settings()).some((phase) => phase.autoAdvance)).toBe(false);
+  });
+});
+
 describe('buildTimerQueue', () => {
   it('expands each set to prep -> set -> rest in performance order', () => {
     const queue = buildTimerQueue(plan(), settings());

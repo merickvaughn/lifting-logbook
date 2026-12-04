@@ -25,6 +25,8 @@ export interface TimerQueueSet {
   activation?: string | undefined;
   /** Carried down from {@link TimerLiftPlan.durations}, for the same reason as `classification`. */
   durations?: Partial<TimerPresetDurations> | undefined;
+  /** Carried down from {@link TimerLiftPlan.intervals}, so a working set's rest can be marked. */
+  intervals?: boolean | undefined;
   /**
    * Index of the {@link TimerLiftPlan} this set came from — the lift
    * occurrence's identity, carried onto every phase as `TimerPhase.liftIndex`.
@@ -73,6 +75,7 @@ export function flattenSets(
         tm: lift.tm,
         activation: lift.activation,
         durations: lift.durations,
+        intervals: lift.intervals,
         liftIndex,
         setOrdinal,
         firstOfLift: !opened,
@@ -122,7 +125,7 @@ export function buildTimerQueue(
   const queue: TimerPhase[] = [];
 
   sets.forEach(
-    ({ lift, classification, tm, activation, durations, liftIndex, setOrdinal, firstOfLift, set }, setIndex) => {
+    ({ lift, classification, tm, activation, durations, intervals, liftIndex, setOrdinal, firstOfLift, set }, setIndex) => {
       const common = { lift, tm, set, setIndex, liftIndex, setOrdinal, next: null };
       // The lift's own durations, when it brings any, win over the settings chain.
       const resolve = (field: TimerDurationField): number =>
@@ -150,7 +153,7 @@ export function buildTimerQueue(
 
       const prep = resolve('prep');
       if (prep > 0) {
-        queue.push({ ...common, kind: 'prep', label: 'Get set', dur: prep });
+        queue.push({ ...common, kind: 'prep', label: 'Prepare', dur: prep });
       }
 
       queue.push({
@@ -165,6 +168,11 @@ export function buildTimerQueue(
         kind: 'rest',
         label: 'Rest',
         dur: resolve(set.type === 'warmup' ? 'restWarmup' : 'restWork'),
+        // An interval's rest between rounds is fixed: it hands over to the next round. The rest
+        // after its last round leads into the next lift, so it counts up as any other rest does.
+        ...(intervals === true &&
+          set.type === 'work' &&
+          sets[setIndex + 1]?.liftIndex === liftIndex && { autoAdvance: true as const }),
       });
     },
   );

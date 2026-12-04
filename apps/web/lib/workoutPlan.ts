@@ -8,6 +8,8 @@ import {
   complexIdOf,
   complexMax,
   currentMaxLookup,
+  formatWeight,
+  roundToDisplay,
   mesocycleWeekForProgramWeek,
   noScheduleWorkoutDateUTC,
   plannedLiftRows,
@@ -16,8 +18,10 @@ import {
 } from '@lifting-logbook/core';
 import type { ResolvedProgression } from '@lifting-logbook/core';
 import type {
+  WeightUnit,
   BarbellComplexResponse,
   ComplexComponentResponse,
+  ComplexInterval,
   MacrocycleDashboardResponse,
   LiftingProgramSpecResponse,
   TrainingMaxResponse,
@@ -269,6 +273,8 @@ export interface ComplexPlan {
   components: ComplexComponentResponse[];
   /** The name of the component whose max the weight comes from; absent while unplanned. */
   limitingLift?: string;
+  /** Its interval timing (#1556); absent for a complex timed like any lift. */
+  interval?: ComplexInterval;
   /**
    * Components with no training max, each as stored (where a max is saved) and by name. The complex
    * plans nothing until each has one.
@@ -318,17 +324,44 @@ export function planComplex(
     return { complex: { found: false, name: UNKNOWN_COMPLEX, components: [], missing: [] }, tm: 0, plannedSets: [] };
   }
   const nameOf = (key: string) => found.components.find((c) => c.lift === key)?.name ?? key;
-  const complex = { found: true, name: found.name, components: found.components };
+  const complex = {
+    found: true,
+    name: found.name,
+    components: found.components,
+    // `!= null`: an API from before #1556 sends no `interval` at all.
+    ...(found.interval != null && { interval: found.interval }),
+  };
   const max = complexMax(found.components, (key) => maxFor(key) ?? maxFor(nameOf(key)));
   if ('missing' in max) {
     const missing = max.missing.map((key) => ({ lift: key, name: nameOf(key) }));
     return { complex: { ...complex, missing }, tm: 0, plannedSets: [] };
   }
+  const rowSets = spec ? computePlannedSets(spec, max.weight) : [];
   return {
     complex: { ...complex, limitingLift: nameOf(max.limitingLift), missing: [] },
     tm: max.weight,
-    plannedSets: spec ? computePlannedSets(spec, max.weight) : [],
+    // A timed complex is done in rounds (#1556), on every page that plans it.
+    plannedSets: complex.interval === undefined ? rowSets : intervalRounds(rowSets, complex.interval),
   };
+}
+
+/** A complex's interval timing in words (#1556), e.g. `60 s work, 30 s rest, up to 10 rounds`. */
+export function describeInterval({ workSeconds, restSeconds, rounds }: ComplexInterval): string {
+  return `${workSeconds} s work, ${restSeconds} s rest, up to ${rounds} ${rounds === 1 ? 'round' : 'rounds'}`;
+}
+
+/**
+ * A timed complex's sets as the workout times them (#1556): its warm-ups, then a work set per
+ * round, labelled `Round k`, each at the first working weight the row plans. Sets with no working
+ * set are returned as they are.
+ */
+export function intervalRounds(plannedSets: readonly PlannedSet[], interval: ComplexInterval): PlannedSet[] {
+  const firstWork = plannedSets.find((s) => s.type === 'work');
+  if (firstWork === undefined) return [...plannedSets];
+  return [
+    ...plannedSets.filter((s) => s.type === 'warmup'),
+    ...Array.from({ length: interval.rounds }, (_, k) => ({ ...firstWork, setLabel: `Round ${k + 1}` })),
+  ];
 }
 
 export interface MacrocycleProgress {
@@ -391,6 +424,32 @@ export interface WorkoutLiftDetail {
   plannedSets: PlannedSet[];
   /** Set when the slot names a complex (#1495); `tm` is then its limiting component's max. */
   complex?: ComplexPlan;
+  /**
+   * Set when the lift is a bodyweight-component lift (#1326): its max and planned loads are total
+   * load. `bodyWeight` is the same-day body weight in lbs, or `null` when none is known.
+   */
+  bodyweight?: { bodyWeight: number | null };
+}
+
+/** Shown in place of a bodyweight lift's weight when the day has no body weight to subtract. */
+export const BODY_WEIGHT_UNKNOWN = 'body weight not logged';
+
+/**
+ * A planned set's weight as the logger shows it (#1326): "+added" (or "BW" for a warm-up at or
+ * under body weight) for a bodyweight-component lift with a known body weight, the plain load for
+ * any other lift, and {@link BODY_WEIGHT_UNKNOWN} for a bodyweight lift with none, rather than a
+ * total load that reads as the added weight.
+ */
+export function formatPlannedWeight(
+  set: Pick<PlannedSet, 'type' | 'weight'>,
+  detail: Pick<WorkoutLiftDetail, 'bodyweight'>,
+  unit: WeightUnit,
+): string {
+  if (!detail.bodyweight) return formatWeight(set.weight, 'lbs', unit);
+  const { bodyWeight } = detail.bodyweight;
+  if (bodyWeight === null) return BODY_WEIGHT_UNKNOWN;
+  if (set.type === 'warmup' && set.weight <= bodyWeight) return 'BW';
+  return `+${formatWeight(roundToDisplay(Math.max(0, set.weight - bodyWeight)), 'lbs', unit)}`;
 }
 
 /**

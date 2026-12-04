@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { plannedRowIds } from '@/lib/focusWorkout';
-import { slotName, type PlannedSet, type WorkoutLiftDetail } from '@/lib/workoutPlan';
+import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@/lib/workoutPlan';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import type { TimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { ComplexMissingMaxes, ComplexSummary } from '@/components/complex/ComplexPlanView';
@@ -152,7 +152,7 @@ function PlannedPanel({
       lift={lift}
       timerIndex={timerIndex}
       setLabel={s.setLabel}
-      spec={`${s.reps} × ${formatWeight(s.weight, 'lbs', unit)}`}
+      spec={`${s.reps} × ${formatPlannedWeight(s, detail, unit)}`}
       timer={timer}
     />
   );

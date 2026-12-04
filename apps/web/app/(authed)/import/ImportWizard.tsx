@@ -721,6 +721,9 @@ export function ImportWizard({
   }, [previewBody, excludedKeys, rowLiftText, resolveLiftValue]);
   const needsLiftCount = reviewCounts.needsLiftKeys.size;
   const unresolvedCount = needsLiftCount + reviewCounts.incomplete;
+  // Skipped rows that differ from their stored set, from the dry run like Preview's other counts,
+  // so it follows Review's excludes and edits (#1223).
+  const changedCount = plannedCommit?.counts.changed ?? plannedCommit?.counts.assigned?.changed ?? 0;
   // How many rows a training-max commit would send. Review lists only creates and updates, so an
   // empty list can still send unchanged rows, for the server to report as skipped (#1128).
   const trainingMaxRowsToSend =
@@ -3029,6 +3032,15 @@ export function ImportWizard({
                 <p className={styles.errorNote}>
                   This file can&apos;t be imported until {unresolvedCount === 1 ? 'that row is' : 'those rows are'}{' '}
                   fixed or excluded. Go back to Review to resolve {unresolvedCount === 1 ? 'it' : 'them'}.
+                </p>
+              )}
+
+              {changedCount > 0 && (
+                <p className={styles.stepHint} data-testid="import-changed-note">
+                  {changedCount} skipped {changedCount === 1 ? 'row differs' : 'rows differ'} from the set
+                  already stored, in weight or reps. The stored {changedCount === 1 ? 'set stays' : 'sets stay'} as{' '}
+                  {changedCount === 1 ? 'it is' : 'they are'}, so this upload won&apos;t apply{' '}
+                  {changedCount === 1 ? 'that change' : 'those changes'}.
                 </p>
               )}
 

@@ -67,6 +67,7 @@ const BEAR_COMPLEX = {
     { lift: 'deadlift', reps: 1 },
     { lift: 'squat', reps: 2 },
   ],
+  interval: null,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 const COMPLEX_SLOT = `complex:${BEAR_COMPLEX.id}`;
@@ -1120,6 +1121,8 @@ const server = createServer(async (req, res) => {
       id: `complex-${state.complexSeq}`,
       name: body.name,
       components: body.components,
+      // Interval timing (#1556): `null` when the request sends none. PATCH sets or clears it below.
+      interval: body.interval === undefined ? null : body.interval,
       createdAt: '2026-01-01T00:00:00.000Z',
     };
     state.barbellComplexes.push(created);
