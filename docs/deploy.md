@@ -667,6 +667,8 @@ order:
   FORCE is on, and narrows what the report holds to the two tables it reads. It reads no rows.
 - `20261112000006_renumbering_forced_table_list` keeps the nine tables in one list, which the
   FORCE switch and that check both read. It reads no rows.
+- `20261203120000_renumbering_guard_wording` rewords that check's error and its function's
+  comment. It reads no rows.
 
 **The migrator sees no rows with FORCE on.** It owns the tables but isn't a superuser or
 `BYPASSRLS` (`rolsuper` and `rolbypassrls` are false), and FORCE ROW LEVEL SECURITY binds the
@@ -674,8 +676,8 @@ owner, so with `app.current_user_id` unset every policy matches nothing. So each
 reads or changes users' rows calls a `macrocycle_runbook_*` function, which turns FORCE off, does
 the step, and turns FORCE back on, all in the one statement: the tables are held exclusively only
 while it runs, and an error rolls everything back, FORCE included. Calling
-`macrocycle_renumber_reverse()` or `macrocycle_renumber_by_date()` directly fails with *FORCE ROW
-LEVEL SECURITY is on*, since it would see no rows. The app role, `lifting_app`, isn't the owner,
+`macrocycle_renumber_reverse()` or `macrocycle_renumber_by_date()` directly fails with *Row-level
+security hides <table> from <role>, so it would see no rows*. The app role, `lifting_app`, isn't the owner,
 so RLS filters it either way.
 
 Run each step as the `psql` command shown, in place of the `psql` line in
