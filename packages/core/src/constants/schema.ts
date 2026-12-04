@@ -33,9 +33,10 @@ export const TRAINING_MAX_HEADER_MAP: Record<
 // Barbell complex header mapping (#1514): one row per component, `Component` its 1-based position.
 // The last four are the complex's own, repeated on each of its rows, and optional: a blank cell or
 // a file without the column is a complex without interval timing (#1556) or its own max (#1571).
+// `type` is narrowed to what `parseComplexes` reads, so a misspelled marker doesn't compile.
 export const COMPLEX_HEADER_MAP: Record<
   string,
-  { key: string; type: string }
+  { key: string; type: "string" | "number" | "number?" }
 > = {
   Complex: { key: "complex", type: "string" },
   Component: { key: "component", type: "number" },

@@ -5,7 +5,7 @@ import {
   ImportError,
   IMPORT_ERROR_FIELD_LIFT,
 } from '@lifting-logbook/types';
-import { maxComplexRounds } from '../../services/maxes/complexMax';
+import { complexIntervalOf, maxComplexRounds } from '../../services/maxes/complexMax';
 import { ComplexImportRow } from '../parser/parseComplexes';
 
 /**
@@ -205,10 +205,7 @@ export function groupComplexImportRows(rows: readonly ComplexImportRow[]): Impor
     return {
       name,
       components: [...members].sort((a, b) => a.component - b.component).map(({ lift, reps }) => ({ lift, reps })),
-      interval:
-        head && head.workSeconds !== null && head.restSeconds !== null && head.rounds !== null
-          ? { workSeconds: head.workSeconds, restSeconds: head.restSeconds, rounds: head.rounds }
-          : null,
+      interval: head ? complexIntervalOf(head) : null,
       trainingMax: head ? head.trainingMax : null,
     };
   });

@@ -1,4 +1,13 @@
-import { MAX_SET_NUM, MAX_SET_OCCURRENCE, complexIdOf, complexLift, complexMax, complexSetKey, maxComplexRounds } from '@src/core';
+import {
+  MAX_SET_NUM,
+  MAX_SET_OCCURRENCE,
+  complexIdOf,
+  complexIntervalOf,
+  complexLift,
+  complexMax,
+  complexSetKey,
+  maxComplexRounds,
+} from '@src/core';
 
 const maxes = (byLift: Record<string, number>) => (lift: string) => byLift[lift];
 
@@ -58,6 +67,19 @@ describe('maxComplexRounds — the rounds a complex can log (#1556)', () => {
 
   it('leaves a four-lift complex twelve rounds', () => {
     expect(maxComplexRounds(4)).toBe(12);
+  });
+});
+
+describe('complexIntervalOf — timing from its three columns (#1558)', () => {
+  it('needs all three values, and is none when any one is missing', () => {
+    expect(complexIntervalOf({ workSeconds: 60, restSeconds: 30, rounds: 10 })).toEqual({
+      workSeconds: 60,
+      restSeconds: 30,
+      rounds: 10,
+    });
+    expect(complexIntervalOf({ workSeconds: null, restSeconds: null, rounds: null })).toBeNull();
+    expect(complexIntervalOf({ workSeconds: 60, restSeconds: 30, rounds: null })).toBeNull();
+    expect(complexIntervalOf({ workSeconds: null, restSeconds: 30, rounds: 10 })).toBeNull();
   });
 });
 

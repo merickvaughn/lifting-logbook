@@ -1,6 +1,7 @@
 import { AsyncZipDeflate, strToU8, Zip } from 'fflate';
 import {
   complexIdOf,
+  complexIntervalOf,
   complexLift,
   serializeComplexes,
   serializeCustomLifts,
@@ -121,19 +122,19 @@ function storedComplexes(stored: UserDataRows['barbellComplexes']): {
   trainingMax: number | null;
 }[] {
   const numberOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
-  return stored.map((row) => {
+  return stored.map((row) => ({
+    id: String(row['id']),
+    name: String(row['name']),
+    // Written only through the repository's `toJson`, under the DTO's checks.
+    components: row['components'] as ComplexComponent[],
     // The timing's three columns are all set or all null, which a check constraint holds (#1556).
-    const [workSeconds, restSeconds, rounds] = ['workSeconds', 'restSeconds', 'rounds'].map((c) => numberOrNull(row[c]));
-    return {
-      id: String(row['id']),
-      name: String(row['name']),
-      // Written only through the repository's `toJson`, under the DTO's checks.
-      components: row['components'] as ComplexComponent[],
-      interval:
-        workSeconds != null && restSeconds != null && rounds != null ? { workSeconds, restSeconds, rounds } : null,
-      trainingMax: numberOrNull(row['trainingMax']),
-    };
-  });
+    interval: complexIntervalOf({
+      workSeconds: numberOrNull(row['workSeconds']),
+      restSeconds: numberOrNull(row['restSeconds']),
+      rounds: numberOrNull(row['rounds']),
+    }),
+    trainingMax: numberOrNull(row['trainingMax']),
+  }));
 }
 
 /**
