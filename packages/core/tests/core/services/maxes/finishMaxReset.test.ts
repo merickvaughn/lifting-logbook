@@ -44,14 +44,14 @@ describe('proposeMaxReset — the Finish workout reset offer (#1580)', () => {
   it('reads the weight through the load share, floored to the increment', () => {
     const lift = squat({
       loadShare: 0.8,
-      trainingMax: 250,
+      trainingMax: 240,
       planned: [{ setNum: 1, weight: 200 }],
       logged: logged([200, 3]),
       added: true,
     });
     expect(proposeMaxReset(lift)).toEqual({
       lift: 'Back Squat',
-      currentMax: 250,
+      currentMax: 240,
       proposedMax: 250,
       topWeight: 200,
       targetHit: false,
@@ -63,6 +63,13 @@ describe('proposeMaxReset — the Finish workout reset offer (#1580)', () => {
 
   it('offers nothing for a lift logged as planned', () => {
     expect(proposeMaxReset(squat())).toBeNull();
+  });
+
+  it('offers nothing when the proposal is the max the lift already has', () => {
+    // 205 missed reads as 205; with a 205 max, Yes and No would be the same answer.
+    expect(proposeMaxReset(squat({ trainingMax: 205, logged: logged([205, 4], [205, 4], [205, 4]) }))).toBeNull();
+    // An added lift answered Yes on an earlier visit: its max already followed the sets.
+    expect(proposeMaxReset(squat({ added: true, trainingMax: 205, logged: logged([200, 5]) }))).toBeNull();
   });
 
   it('offers nothing for a type that reads no rep target, or a lift with no max or target', () => {

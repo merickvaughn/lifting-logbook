@@ -221,7 +221,8 @@ export default async function WorkoutLoggingPage({
             target: spec ? spec.reps : progression.rule.repsHigh,
             increment: progression.rule.increment,
             loadShare: spec?.loadPct ?? 1,
-            trainingMax: maxFor(wl.lift)?.weight ?? null,
+            // A stored max of 0 is no max: #1246's dialog asks for one instead.
+            trainingMax: tm > 0 ? tm : null,
             planned: workSets.map((p) => ({ setNum: p.setNum, weight: p.totalLoad })),
           }
         : undefined;

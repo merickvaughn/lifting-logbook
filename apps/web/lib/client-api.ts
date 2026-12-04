@@ -182,6 +182,9 @@ export const {
   // "Don't ask again" from the settings page, the workout logger and the import result.
   fetchMissingTrainingMaxes,
   updateTrainingMaxes,
+  // Finish workout's max reset reads the maxes back after a failed write, to tell whether it
+  // landed before undoing its holds (#1580).
+  fetchTrainingMaxes,
   dismissMissingTrainingMax,
   undismissMissingTrainingMax,
   // /macrocycle starts the next macrocycle from the stored maxes when none is current (#1550).

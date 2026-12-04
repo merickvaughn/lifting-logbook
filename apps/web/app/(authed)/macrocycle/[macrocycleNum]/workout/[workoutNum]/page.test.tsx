@@ -948,6 +948,15 @@ describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)
     });
   });
 
+  it('reads a stored max of 0 as no max, which the missing-max offer asks about instead', async () => {
+    seed([{ lift: 'Squat' }], [{ lift: 'Squat' }]);
+    mockedMaxes.mockResolvedValue([{ lift: 'Squat', weight: 0 }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[0]?.resetBasis?.trainingMax).toBeNull();
+  });
+
   it('keeps a set logged past the plan out of the planned sets, so it still reads as changed', async () => {
     const extra = { ...LOGGED_SET, id: 'extra', setNum: 4, weight: 220, reps: 3 };
     seed([{ lift: 'Squat', planned: false, sets: [LOGGED_SET, extra] }], [{ lift: 'Squat' }]);

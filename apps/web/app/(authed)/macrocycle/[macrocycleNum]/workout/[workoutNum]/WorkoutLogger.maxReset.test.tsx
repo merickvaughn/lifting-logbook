@@ -31,6 +31,7 @@ jest.mock('@/lib/client-api', () => ({
   fetchLiftModificationsByLift: jest.fn(),
   createLiftModification: jest.fn(),
   fetchMissingTrainingMaxes: jest.fn(),
+  fetchTrainingMaxes: jest.fn().mockResolvedValue([]),
   upsertLiftOverride: jest.fn(),
 }));
 

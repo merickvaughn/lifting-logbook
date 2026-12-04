@@ -56,8 +56,10 @@ function changedToday(lift: FinishedLift): boolean {
  * ({@link setWeightAsMax}).
  *
  * Nothing is offered for a lift with no training max (#1246's dialog asks for one), one whose type
- * reads no rep target (`manual`, `percent_wave`, `rpe`) or that has none, or one with nothing
- * logged.
+ * reads no rep target (`manual`, `percent_wave`, `rpe`) or that has none, one with nothing
+ * logged, or one whose proposal is the max it has, where Yes and No would be the same answer and
+ * the macrocycle's end reads its sets as usual. That also keeps an added lift, whose sets are held
+ * as logged, from being asked again on a later visit once its max has followed them.
  */
 export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
   const { trainingMax, target } = lift;
@@ -66,10 +68,12 @@ export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
   const topWeight = Math.max(...lift.logged.map((s) => s.weight));
   const targetHit = lift.logged.filter((s) => sameWeight(s.weight, topWeight)).every((s) => s.reps >= target);
   const asMax = setWeightAsMax(topWeight, lift.loadShare, lift.increment);
+  const proposedMax = targetHit ? asMax + lift.increment : asMax;
+  if (proposedMax === trainingMax) return null;
   return {
     lift: lift.lift,
     currentMax: trainingMax,
-    proposedMax: targetHit ? asMax + lift.increment : asMax,
+    proposedMax,
     topWeight,
     targetHit,
   };

@@ -648,8 +648,10 @@ the heaviest weight logged as a max, as `updateMaxes` reads a set, and adds the 
 set at that weight reached the target. Only sets that would move the lift's own max count
 (`movesLiftMax`). Yes writes that max and No keeps the old one. Either answer holds the sets, so the
 end-of-macrocycle pass doesn't read them again; if a hold or the max write fails, the holds already
-made are undone. Only lifts with a max and a rep target are asked about (`linear`, `double`,
-`amrap_gated`), and not these, whose max the day's sets don't speak for the way a training week's do:
+made are undone, unless reading the max back shows the write landed. A proposal equal to the current
+max isn't offered, since Yes and No would be the same. Only lifts with a max and a rep target are
+asked about (`linear`, `double`, `amrap_gated`), and not these, whose max the day's sets don't speak
+for the way a training week's do:
 
 - a bodyweight lift, whose logged weight is the added load;
 - a lift swapped in for the day, whose sets may be stored under the lift it replaced;
@@ -657,6 +659,11 @@ made are undone. Only lifts with a max and a rep target are asked about (`linear
 - a row that holds the max, and every lift in a test or deload week;
 - a workout that opened with every set logged, since its plan is rebuilt from today's max, and a
   lift whose planned sets are already held.
+
+Two gaps follow, both tracked in [#1596](https://github.com/merickvaughn/lifting-logbook/issues/1596):
+a set added on a visit to a fully logged workout is held as logged and moves no max anywhere, and a
+lift added for the day and answered No is asked again if the lifter finishes the workout a second
+time, since its sets are held either way.
 
 Modifications decide which max a set moves, through the same gates:
 
