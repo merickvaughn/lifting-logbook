@@ -182,6 +182,7 @@ export const toLiftingProgramSpecResponse = (
   ...(s.repsLow !== undefined && { repsLow: s.repsLow }),
   ...(s.loadPct != null && { loadPct: s.loadPct }),
   ...(s.holdsMax === true && { holdsMax: true }),
+  ...(s.weekType !== undefined && s.weekType !== 'training' && { weekType: s.weekType }),
   ...(s.modifications !== undefined && s.modifications.length > 0 && { modifications: s.modifications }),
   ...(s.lengthWeeks !== undefined && { lengthWeeks: s.lengthWeeks }),
 });

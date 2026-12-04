@@ -153,6 +153,10 @@ export const {
   updateLiftModification,
   fetchModificationMaxes,
   putModificationMax,
+  // The logger's Swap, + Lift and + Complex read these when one opens (#1579), so a workout
+  // that changes nothing never reads them.
+  fetchLiftCatalog,
+  fetchBarbellComplexes,
   // The complexes settings page edits the lifter's complexes (#1495).
   createBarbellComplex,
   updateBarbellComplex,
@@ -180,6 +184,9 @@ export const {
   // "Don't ask again" from the settings page, the workout logger and the import result.
   fetchMissingTrainingMaxes,
   updateTrainingMaxes,
+  // Finish workout's max reset reads the maxes back after a failed write, to tell whether it
+  // landed before undoing its holds (#1580).
+  fetchTrainingMaxes,
   dismissMissingTrainingMax,
   undismissMissingTrainingMax,
   // /macrocycle starts the next macrocycle from the stored maxes when none is current (#1550).

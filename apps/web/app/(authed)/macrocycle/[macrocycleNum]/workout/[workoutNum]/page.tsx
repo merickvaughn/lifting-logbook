@@ -144,6 +144,9 @@ export default async function WorkoutLoggingPage({
     });
   });
 
+  // A test or deload week, read from any row: a lift added for the day has none of its own (#1580).
+  const offWeek = liftSpecs.some((s) => s?.weekType !== undefined);
+
   const workoutLifts: LiftData[] = workout.lifts.flatMap((wl, liftIndex) => {
     if (complexIdOf(wl.lift) !== undefined) return [];
     const tm = maxFor(wl.lift)?.weight ?? 0;
@@ -173,6 +176,7 @@ export default async function WorkoutLoggingPage({
       reps: s.reps,
       notes: s.notes,
       ...(s.modifications && { modifications: s.modifications }),
+      ...(s.holdsMax && { holdsMax: true }),
     });
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
@@ -200,6 +204,29 @@ export default async function WorkoutLoggingPage({
 
     const bodyweight = bodyweightLift(wl.lift, customLifts);
 
+    // What Finish workout's training-max reset reads (#1580), for a lift whose sets the
+    // end-of-macrocycle pass would read as it does: a lift's first occurrence (#1027), on a row that
+    // moves its max (#1527), in a training week (`offWeek`). Left out: a bodyweight lift, whose sets log the
+    // added load while its max plans the total, and a swap, whose sets may be stored under the
+    // lift it replaced. `planned` is the plan's sets alone, before any logged past it.
+    const basis =
+      progression &&
+      bodyweight === undefined &&
+      !wl.replaces &&
+      !wl.occurrence &&
+      spec?.holdsMax !== true &&
+      !offWeek
+        ? {
+            type: progression.rule.type,
+            target: spec ? spec.reps : progression.rule.repsHigh,
+            increment: progression.rule.increment,
+            loadShare: spec?.loadPct ?? 1,
+            // A stored max of 0 is no max: #1246's dialog asks for one instead.
+            trainingMax: tm > 0 ? tm : null,
+            planned: workSets.map((p) => ({ setNum: p.setNum, weight: p.totalLoad })),
+          }
+        : undefined;
+
     return {
       lift: wl.lift,
       // Each occurrence of a lift the day plans twice logs its own sets (#1027).
@@ -211,6 +238,8 @@ export default async function WorkoutLoggingPage({
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
       ...(spec && { plan: { spec, liftMax: tm, ...(progression && { progression }) } }),
       ...(progression && { progressionRule: { type: progression.rule.type, increment: progression.rule.increment } }),
+      ...(wl.added && { added: true }),
+      ...(basis && { resetBasis: basis }),
     };
   });
 

@@ -2,6 +2,7 @@ import { MacrocycleDashboard, LiftRecord, LiftingProgramSpec, Weekday } from '@l
 import {
   buildMacrocycleDashboardResponse,
   scheduleCoverage,
+  toLiftingProgramSpecResponse,
   toLiftRecordResponse,
   toWorkoutResponse,
   workoutKeyForWorkoutNum,
@@ -24,6 +25,18 @@ const spec = (offset: number, lift: string, week?: number): LiftingProgramSpec =
   offset,
   lift: lift as LiftingProgramSpec['lift'],
   ...(week !== undefined ? { week } : {}),
+});
+
+describe('toLiftingProgramSpecResponse — the week type (#1580)', () => {
+  it('names a test or deload week, which Finish workout offers no max reset in', () => {
+    expect(toLiftingProgramSpecResponse({ ...spec(0, 'Squat', 1), weekType: 'deload' }).weekType).toBe('deload');
+    expect(toLiftingProgramSpecResponse({ ...spec(0, 'Squat', 1), weekType: 'test' }).weekType).toBe('test');
+  });
+
+  it('leaves a training week out, as a row with no week type reads', () => {
+    expect(toLiftingProgramSpecResponse({ ...spec(0, 'Squat', 1), weekType: 'training' })).not.toHaveProperty('weekType');
+    expect(toLiftingProgramSpecResponse(spec(0, 'Squat', 1))).not.toHaveProperty('weekType');
+  });
 });
 
 describe('toLiftRecordResponse', () => {

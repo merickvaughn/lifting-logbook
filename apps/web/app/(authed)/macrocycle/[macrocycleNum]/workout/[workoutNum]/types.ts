@@ -1,4 +1,5 @@
 import type { LiftingProgramSpecResponse, LiftRecordResponse, SetResponse, WeightUnit } from '@lifting-logbook/types';
+import type { FinishedLift } from '@lifting-logbook/core';
 import type { ComplexPlan, ProgressionPlan } from '@/lib/workoutPlan';
 
 export interface WarmUpSetData {
@@ -19,7 +20,7 @@ export interface WarmUpSetData {
  * lift records to recover them; a freshly logged `LiftRecordResponse` is a
  * structural superset and flows into the same slot.
  */
-export type LoggedSet = Pick<LiftRecordResponse, 'id' | 'weight' | 'reps' | 'notes' | 'modifications'>;
+export type LoggedSet = Pick<LiftRecordResponse, 'id' | 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>;
 
 export interface WorkingSetData {
   setNum: number;
@@ -71,6 +72,16 @@ export interface LiftData {
    * but `manual` (#1211, #1246). The increment steps that offer's weight input.
    */
   progressionRule?: Pick<ProgressionPlan['rule'], 'type' | 'increment'>;
+  /**
+   * Set on a lift added for the day (`WorkoutLiftResponse.added`, #1578). Its sets log with
+   * `holdsMax`, so they move no max on their own (#1579).
+   */
+  added?: true;
+  /**
+   * What Finish workout's training-max reset reads for the lift (#1580): its rule, target, load
+   * share and max, and the weight each set is planned at. Absent where no reset is offered.
+   */
+  resetBasis?: Omit<FinishedLift, 'lift' | 'added' | 'logged'>;
 }
 
 export interface WorkoutLoggerProps {

@@ -429,6 +429,8 @@ function seedFocusBlocks(today) {
 }
 
 let state = createInitialState();
+// A logged set's id. Counted, not timed: sets logged in one millisecond would share a timestamp.
+let nextLiftRecordId = 1;
 
 // ---------------------------------------------------------------------------
 // Focus blocks (#1057) — a small mirror of core's date math (packages/core/src/focus/
@@ -2033,7 +2035,7 @@ const server = createServer(async (req, res) => {
         id,
         name: state.liftModifications.find((m) => m.id === id)?.name ?? id,
       }));
-      const record = { id: `r-${Date.now()}`, ...fields, ...(named.length > 0 && { modifications: named }) };
+      const record = { id: `r-${nextLiftRecordId++}`, ...fields, ...(named.length > 0 && { modifications: named }) };
       // A complex's set is kept, as the workout lists it under the slot with its lift (#1496).
       if (state.complexSlot && body.complex !== undefined) {
         record.id = `r-complex-${body.occurrence}-${body.setNum}`;
@@ -2044,6 +2046,15 @@ const server = createServer(async (req, res) => {
         ];
       }
       json(res, record, 201);
+      return;
+    }
+
+    // PATCH /programs/:p/lift-records/:id: Finish workout's max reset holds a lift's sets (#1580).
+    // The mock keeps no logged set but a complex's, so it echoes the change.
+    if (method === 'PATCH' && rest[0] === 'lift-records' && rest.length === 2) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      json(res, { id: decodeURIComponent(rest[1]), ...body });
       return;
     }
 

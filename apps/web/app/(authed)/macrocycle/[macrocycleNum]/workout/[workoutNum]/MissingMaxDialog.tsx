@@ -7,7 +7,7 @@ import rowStyles from '@/components/missing-max/MissingMaxRow.module.css';
 import { updateTrainingMaxes } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { useFocusTrap } from '@/lib/useFocusTrap';
-import styles from './MissingMaxDialog.module.css';
+import styles from './FinishDialog.module.css';
 
 /**
  * After **Finish workout** (#1246, #1272): the lifts this workout logged that plan from a
