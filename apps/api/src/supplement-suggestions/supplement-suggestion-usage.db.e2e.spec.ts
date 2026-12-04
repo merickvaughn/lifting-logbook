@@ -29,7 +29,9 @@ const describeOrSkip = APP_ROLE_URL && OWNER_DATABASE_URL ? describe : describe.
 const APP_URL = APP_ROLE_URL ?? '';
 const OWNER_URL = OWNER_DATABASE_URL ?? '';
 
-// See rls.db.e2e.spec.ts: a contended Windows run can pass Jest's 5s hook default (#567).
+// See rls.db.e2e.spec.ts: a contended Windows run can pass Jest's 5s hook default (#567). The
+// tests that make dozens of count writes take it too: apps/api's Jest config doesn't get the base
+// config's win32 testTimeout, and one timed out at 5 s in a loaded full run (#1566).
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
 
 const USER = 'supplement-suggestion-usage-e2e-lifter';
@@ -57,7 +59,7 @@ describeOrSkip('Supplement suggestion hourly count (#1381, e2e, lifting_app role
 
   beforeEach(async () => {
     await cleanUsers(owner);
-  });
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await (owner ? cleanUsers(owner) : Promise.resolve()).catch(() => undefined);
@@ -80,7 +82,7 @@ describeOrSkip('Supplement suggestion hourly count (#1381, e2e, lifting_app role
 
     expect(results.filter((r) => r?.allowed)).toHaveLength(SUPPLEMENT_SUGGESTION_HOURLY_LIMIT);
     expect(await owner.supplementSuggestionUsage.count({ where: { userId: USER } })).toBe(SUPPLEMENT_SUGGESTION_HOURLY_LIMIT);
-  });
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 
   it('counts each lifter apart, and frees a request an hour after it was made', async () => {
     const usage = new PrismaImportSuggestionUsage(first, SUPPLEMENT_COUNT);
@@ -104,7 +106,7 @@ describeOrSkip('Supplement suggestion hourly count (#1381, e2e, lifting_app role
     // The expired request was cleared, and only this lifter's rows were touched.
     expect(await owner.supplementSuggestionUsage.count({ where: { userId: USER } })).toBe(SUPPLEMENT_SUGGESTION_HOURLY_LIMIT);
     expect(await owner.supplementSuggestionUsage.count({ where: { userId: OTHER } })).toBe(1);
-  });
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 
   it('counts apart from the import suggestions, in its own table', async () => {
     const start = new Date('2026-11-14T10:00:00Z');
@@ -124,7 +126,7 @@ describeOrSkip('Supplement suggestion hourly count (#1381, e2e, lifting_app role
 
     expect(await owner.importSuggestionUsage.count({ where: { userId: USER } })).toBe(IMPORT_SUGGESTION_HOURLY_LIMIT + 1);
     expect(await owner.supplementSuggestionUsage.count({ where: { userId: USER } })).toBe(SUPPLEMENT_SUGGESTION_HOURLY_LIMIT);
-  });
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 
   describe('through the routes', () => {
     let app: NestFastifyApplication;
