@@ -635,6 +635,14 @@ of set are held:
 - a set of a lift added for the day;
 - a lift's sets once the lifter has answered for its max at Finish workout.
 
+Finish workout asks about each lift whose working sets changed that day: a planned set logged at
+another weight, an extra set, or a lift added for the day
+([#1580](https://github.com/merickvaughn/lifting-logbook/issues/1580)). `proposeMaxResets` reads
+the heaviest weight logged as a max, as `updateMaxes` reads a set, and adds the increment if every
+set at that weight reached the target. Yes writes that max and No keeps the old one. Either answer
+holds the sets, so the end-of-macrocycle pass doesn't read them again. Only lifts with a max and a
+rep target are asked about (`linear`, `double`, `amrap_gated`).
+
 Unlike a complex set, it still counts toward `missingTrainingMaxes`' estimate, since it's weight
 the lifter moved. That's why `updateMaxes` drops it, not `movesLiftMax`. The lift-record export
 writes it as a `Holds Max?` column (`TRUE` or blank), and import reads that column from any file.
