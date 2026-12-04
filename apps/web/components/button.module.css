@@ -20,7 +20,7 @@
   color: var(--color-text);
 }
 
-.button:hover:not(:disabled) {
+.button:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--color-surface-alt);
 }
 
@@ -31,8 +31,8 @@
   color: var(--color-on-accent);
 }
 
-.primary:hover:not(:disabled),
-.button[aria-pressed='true']:hover:not(:disabled) {
+.primary:hover:not(:disabled, [aria-disabled='true']),
+.button[aria-pressed='true']:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--color-accent-hover);
 }
 
