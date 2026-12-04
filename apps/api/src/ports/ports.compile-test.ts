@@ -415,6 +415,7 @@ const _repositoryBundle: RepositoryBundle = {
   userDataExport: {
     readAll: () => Promise.reject(new Error('not implemented')),
     readLiftRecords: () => Promise.reject(new Error('not implemented')),
+    readLiftRecordGroups: () => Promise.reject(new Error('not implemented')),
   },
   userSettings: _userSettingsRepo,
   workout: _workoutRepo,

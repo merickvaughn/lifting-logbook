@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { LiftAliasResponse } from '@lifting-logbook/types';
 import { deleteLiftAlias } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import buttons from '@/components/button.module.css';
 
 /**
  * The lifter's lift aliases (#1574): spellings an import remembered, each with the lift it means.
@@ -57,7 +58,7 @@ export default function LiftAliasesList({ initialAliases }: { initialAliases: Li
           {aliases.map((a) => (
             <li key={a.id}>
               <strong>{a.name}</strong> <span>means {a.lift}</span>{' '}
-              <button type="button" disabled={busy} onClick={() => void remove(a)}>
+              <button type="button" className={buttons.button} disabled={busy} onClick={() => void remove(a)}>
                 Remove {a.name}
               </button>
             </li>

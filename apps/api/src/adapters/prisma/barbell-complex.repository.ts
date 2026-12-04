@@ -1,6 +1,7 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { BarbellComplex, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
+import { complexIntervalOf } from '@lifting-logbook/core';
 import {
   CreateBarbellComplexInput,
   IBarbellComplexRepository,
@@ -99,10 +100,7 @@ function toBarbellComplex(row: BarbellComplexRow): BarbellComplex {
     // Written only through `toJson`, under the DTO's checks.
     components: row.components as unknown as ComplexComponent[],
     // The check constraint keeps the three columns set or null together.
-    interval:
-      row.workSeconds !== null && row.restSeconds !== null && row.rounds !== null
-        ? { workSeconds: row.workSeconds, restSeconds: row.restSeconds, rounds: row.rounds }
-        : null,
+    interval: complexIntervalOf(row),
     trainingMax: row.trainingMax,
     createdAt: row.createdAt,
   };

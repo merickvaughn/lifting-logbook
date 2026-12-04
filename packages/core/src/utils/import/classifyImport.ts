@@ -119,7 +119,9 @@ const PROFILES: readonly KindProfile[] = [
     signatureTokens: ['complex', 'component', 'lift', 'reps'],
     distinctiveTokens: ['component'],
     antiTokens: ['date', 'weight', 'set', 'workout', 'cycle', 'program'],
-    expectedCols: 4,
+    // The export's eight: four per component, then the complex's timing and max (#1558). A file
+    // of the first four alone, from before them or by hand, still scores 0.9.
+    expectedCols: 8,
     usesLiftColumn: false,
     transposed: false,
     scanAllCells: false,

@@ -8,15 +8,106 @@ const table = (csv: string) => parseCsvText(csv);
 
 describe('complexes.csv (#1514)', () => {
   const complexes = [
-    { name: 'Bear', components: [{ lift: 'Power Clean', reps: 1 }, { lift: 'Front Squat', reps: 1 }] },
-    { name: '=Odd, name', components: [{ lift: 'Zercher Hold', reps: 6 }, { lift: 'Deadlift', reps: 2 }, { lift: 'Deadlift', reps: 3 }] },
+    {
+      name: 'Bear',
+      components: [{ lift: 'Power Clean', reps: 1 }, { lift: 'Front Squat', reps: 1 }],
+      interval: { workSeconds: 60, restSeconds: 30, rounds: 10 },
+      trainingMax: 137.5,
+    },
+    {
+      name: '=Odd, name',
+      components: [{ lift: 'Zercher Hold', reps: 6 }, { lift: 'Deadlift', reps: 2 }, { lift: 'Deadlift', reps: 3 }],
+      interval: null,
+      trainingMax: null,
+    },
   ];
 
-  it('reads back what the export writes, components in order', () => {
+  it('reads back what the export writes, components in order, with timing and max (#1558)', () => {
     const { valid, errors } = validateComplexImport(parseComplexes(table(serializeComplexes(complexes))));
 
     expect(errors).toEqual([]);
     expect(groupComplexImportRows(valid)).toEqual(complexes);
+  });
+
+  it('writes the timing and max on each row of a complex, and leaves them blank for one without (#1558)', () => {
+    expect(table(serializeComplexes(complexes))).toEqual([
+      ['Complex', 'Component', 'Lift', 'Reps', 'Work Seconds', 'Rest Seconds', 'Rounds', 'Training Max'],
+      ['Bear', '1', 'Power Clean', '1', '60', '30', '10', '137.5'],
+      ['Bear', '2', 'Front Squat', '1', '60', '30', '10', '137.5'],
+      ["'=Odd, name", '1', 'Zercher Hold', '6', '', '', '', ''],
+      ["'=Odd, name", '2', 'Deadlift', '2', '', '', '', ''],
+      ["'=Odd, name", '3', 'Deadlift', '3', '', '', '', ''],
+    ]);
+  });
+
+  it('reads a file from before the timing and max columns as complexes without them (#1558)', () => {
+    const before = table('Complex,Component,Lift,Reps\nBear,1,Squat,2\nBear,2,Deadlift,1\n');
+    expect(classifyImport(before)).toMatchObject({ type: 'complexes', confidence: 0.9, bucket: 'high' });
+    const rows = parseComplexes(before);
+
+    expect(groupComplexImportRows(validateComplexImport(rows).valid)).toEqual([
+      { name: 'Bear', components: [{ lift: 'Squat', reps: 2 }, { lift: 'Deadlift', reps: 1 }], interval: null, trainingMax: null },
+    ]);
+  });
+
+  it('fails a complex whose timing or max is out of bounds, partial, or differs between its rows (#1558)', () => {
+    const header = 'Complex,Component,Lift,Reps,Work Seconds,Rest Seconds,Rounds,Training Max';
+    const rows = parseComplexes(
+      table(
+        [
+          header,
+          'Long,1,Squat,1,601,30,5,',
+          'Long,2,Deadlift,1,601,30,5,',
+          'Half,1,Squat,1,60,,5,',
+          'Half,2,Deadlift,1,60,,5,',
+          'Odd,1,Squat,1,60,30,5,',
+          'Odd,2,Deadlift,1,60,30,6,',
+          'Heavy,1,Squat,1,,,,0',
+          'Heavy,2,Deadlift,1,,,,0',
+          'Split,1,Squat,1,,,,100',
+          'Split,2,Deadlift,1,,,,95',
+          'Fine,1,Squat,1,45,15,25,100',
+          'Fine,2,Deadlift,1,45,15,25,100',
+          '',
+        ].join('\n'),
+      ),
+    );
+    const { valid, errors } = validateComplexImport(rows);
+
+    expect(valid.map((r) => r.complex)).toEqual(['Fine', 'Fine']);
+    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
+      [1, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
+      [2, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
+      [3, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
+      [4, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
+      [6, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
+      [7, 'trainingMax', 'WEIGHT_INVALID'],
+      [8, 'trainingMax', 'WEIGHT_INVALID'],
+      [10, 'trainingMax', 'WEIGHT_INVALID'],
+    ]);
+  });
+
+  it('fails a complex timed for more rounds than its lifts can log (#1558)', () => {
+    // Three lifts take three set numbers a round, and set numbers stop at 50, so 16 rounds fit and
+    // 17 don't (`maxComplexRounds`), though 17 is within `COMPLEX_LIMITS.MAX_ROUNDS`.
+    const rows = parseComplexes(
+      table(
+        [
+          'Complex,Component,Lift,Reps,Work Seconds,Rest Seconds,Rounds,Training Max',
+          'Trio,1,Squat,1,60,30,17,',
+          'Trio,2,Deadlift,1,60,30,17,',
+          'Trio,3,Bench Press,1,60,30,17,',
+          '',
+        ].join('\n'),
+      ),
+    );
+
+    expect(validateComplexImport(rows)).toEqual({
+      valid: [],
+      errors: [
+        expect.objectContaining({ row: 1, field: 'rounds', code: 'COMPLEX_INTERVAL_INVALID', message: expect.stringContaining('at most 16 rounds') }),
+      ],
+    });
   });
 
   it('classifies as complexes, and a lift-record export with a Complex column does not', () => {
@@ -37,8 +128,8 @@ describe('complexes.csv (#1514)', () => {
     );
 
     expect(groupComplexImportRows(validateComplexImport(rows).valid)).toEqual([
-      { name: 'Bear', components: [{ lift: 'Deadlift', reps: 1 }, { lift: 'Squat', reps: 2 }] },
-      { name: 'bear', components: [{ lift: 'Squat', reps: 3 }, { lift: 'Deadlift', reps: 3 }] },
+      { name: 'Bear', components: [{ lift: 'Deadlift', reps: 1 }, { lift: 'Squat', reps: 2 }], interval: null, trainingMax: null },
+      { name: 'bear', components: [{ lift: 'Squat', reps: 3 }, { lift: 'Deadlift', reps: 3 }], interval: null, trainingMax: null },
     ]);
   });
 

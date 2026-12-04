@@ -1,11 +1,13 @@
 import { LiftRecord, LiftRecordExportRow } from '@lifting-logbook/core';
 import { IBarbellComplexRepository } from '../../ports/IBarbellComplexRepository';
 import { ICustomLiftRepository } from '../../ports/ICustomLiftRepository';
+import { groupsOf } from '../../data-export/lift-record-export';
 import { InMemoryGoogleSheetLinkRepository } from './google-sheet-link.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
 import {
   IUserDataExportRepository,
   LiftRecordExportFilter,
+  LiftRecordGroup,
   UserDataRows,
 } from '../../ports/IUserDataExportRepository';
 import { IUserSettingsRepository } from '../../ports/IUserSettingsRepository';
@@ -46,14 +48,37 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     );
   }
 
-  async readLiftRecords(filter: LiftRecordExportFilter): Promise<LiftRecordExportRow[]> {
+  private takenBy(filter: LiftRecordExportFilter): LiftRecordExportRow[] {
     return this.allLiftRecords().filter(
       (r) =>
         (filter.program === undefined || r.program === filter.program) &&
         (filter.macrocycleNum === undefined || r.macrocycleNum === filter.macrocycleNum) &&
+        (filter.workoutNums === undefined || filter.workoutNums.includes(r.workoutNum)) &&
         (filter.from === undefined || r.date.getTime() >= filter.from.getTime()) &&
         (filter.to === undefined || r.date.getTime() <= filter.to.getTime()),
     );
+  }
+
+  async readLiftRecords(
+    filter: LiftRecordExportFilter,
+    slice?: { skip: number; take: number },
+  ): Promise<LiftRecordExportRow[]> {
+    // The Prisma adapter's LIFT_RECORD_ORDER, which a slice counts in.
+    const rows = this.takenBy(filter).sort(
+      (a, b) =>
+        a.program.localeCompare(b.program) ||
+        a.macrocycleNum - b.macrocycleNum ||
+        a.date.getTime() - b.date.getTime() ||
+        a.workoutNum - b.workoutNum ||
+        a.lift.localeCompare(b.lift) ||
+        a.occurrence - b.occurrence ||
+        a.setNum - b.setNum,
+    );
+    return slice ? rows.slice(slice.skip, slice.skip + slice.take) : rows;
+  }
+
+  async readLiftRecordGroups(filter: LiftRecordExportFilter): Promise<LiftRecordGroup[]> {
+    return groupsOf(this.takenBy(filter));
   }
 
   async readAll(): Promise<UserDataRows> {

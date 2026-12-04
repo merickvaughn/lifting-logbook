@@ -1,9 +1,11 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import {
   IUserDataExportRepository,
   LiftRecordExportFilter,
+  LiftRecordGroup,
   UserDataRows,
 } from '../../ports/IUserDataExportRepository';
+import { PrismaExecutor } from './prisma-tx.util';
 
 function withoutUserId<T extends { userId: string }>(rows: T[]): Omit<T, 'userId'>[] {
   return rows.map(({ userId: _userId, ...row }) => row);
@@ -21,7 +23,7 @@ const LIFT_RECORD_ORDER: Prisma.LiftRecordOrderByWithRelationInput[] = [
 
 export class PrismaUserDataExportRepository implements IUserDataExportRepository {
   constructor(
-    private readonly prisma: PrismaClient,
+    private readonly prisma: PrismaExecutor,
     private readonly userId: string,
   ) {}
 
@@ -81,18 +83,44 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
     };
   }
 
-  async readLiftRecords(filter: LiftRecordExportFilter) {
+  private liftRecordWhere(filter: LiftRecordExportFilter): Prisma.LiftRecordWhereInput {
     const where: Prisma.LiftRecordWhereInput = { userId: this.userId };
     if (filter.program !== undefined) where.program = filter.program;
     if (filter.macrocycleNum !== undefined) where.macrocycleNum = filter.macrocycleNum;
+    if (filter.workoutNums !== undefined) where.workoutNum = { in: filter.workoutNums };
     if (filter.from || filter.to) {
       where.date = { ...(filter.from && { gte: filter.from }), ...(filter.to && { lte: filter.to }) };
     }
+    return where;
+  }
+
+  async readLiftRecords(filter: LiftRecordExportFilter, slice?: { skip: number; take: number }) {
     return withoutUserId(
       await this.prisma.liftRecord.findMany({
-        where,
+        where: this.liftRecordWhere(filter),
         orderBy: LIFT_RECORD_ORDER,
+        ...slice,
       }),
     );
+  }
+
+  async readLiftRecordGroups(filter: LiftRecordExportFilter): Promise<LiftRecordGroup[]> {
+    const groups = await this.prisma.liftRecord.groupBy({
+      by: ['program', 'macrocycleNum', 'workoutNum'],
+      where: this.liftRecordWhere(filter),
+      _count: { _all: true },
+      _min: { date: true },
+    });
+    return groups.map((g) => {
+      // Every group has a row, and `date` is required, so the earliest date exists.
+      if (!g._min.date) throw new Error('A group of lift records has no earliest date');
+      return {
+        program: g.program,
+        macrocycleNum: g.macrocycleNum,
+        workoutNum: g.workoutNum,
+        rows: g._count._all,
+        first: g._min.date,
+      };
+    });
   }
 }

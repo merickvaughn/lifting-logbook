@@ -21,6 +21,20 @@ export const LIFT_RECORD_HEADER_MAP: Record<
 export const LEGACY_LIFT_RECORD_HEADERS: Readonly<Record<string, readonly string[]>> = {
   "Macrocycle #": ["Cycle #"],
 };
+// Optional lift-record columns parseLiftRecords reads by header in any file: `Complex` and
+// `Round` (#1494) and `Holds Max?` (#1578). Kept out of LIFT_RECORD_HEADER_MAP because the
+// parser reads them apart from its plain fields and the export writes them after `Status`.
+// Listed here so the column mapper recognizes them and an override can map another header
+// onto one (#1591). The headers match LIFT_RECORD_COMPLEX_HEADER, LIFT_RECORD_ROUND_HEADER
+// and LIFT_RECORD_HOLDS_MAX_HEADER, which the parser and export use.
+export const LIFT_RECORD_OPTIONAL_HEADER_MAP: Record<
+  string,
+  { key: string; type: string }
+> = {
+  Complex: { key: "complex", type: "string" },
+  Round: { key: "complexRound", type: "number" },
+  "Holds Max?": { key: "holdsMax", type: "string" },
+};
 // TrainingMax header mapping for parsing
 export const TRAINING_MAX_HEADER_MAP: Record<
   string,
@@ -31,14 +45,21 @@ export const TRAINING_MAX_HEADER_MAP: Record<
   Weight: { key: "weight", type: "number" },
 };
 // Barbell complex header mapping (#1514): one row per component, `Component` its 1-based position.
+// The last four are the complex's own, repeated on each of its rows, and optional: a blank cell or
+// a file without the column is a complex without interval timing (#1556) or its own max (#1571).
+// `type` is narrowed to what `parseComplexes` reads, so a misspelled marker doesn't compile.
 export const COMPLEX_HEADER_MAP: Record<
   string,
-  { key: string; type: string }
+  { key: string; type: "string" | "number" | "number?" }
 > = {
   Complex: { key: "complex", type: "string" },
   Component: { key: "component", type: "number" },
   Lift: { key: "lift", type: "string" },
   Reps: { key: "reps", type: "number" },
+  "Work Seconds": { key: "workSeconds", type: "number?" },
+  "Rest Seconds": { key: "restSeconds", type: "number?" },
+  Rounds: { key: "rounds", type: "number?" },
+  "Training Max": { key: "trainingMax", type: "number?" },
 };
 // Custom lift header mapping (#1531): one row per lift. `Patterns` and `Joint Actions` list their
 // values separated by `;`, and `Bodyweight` is TRUE or FALSE.

@@ -81,8 +81,10 @@ This ADR records how that list is stored and where it sits in name resolution.
 ## Consequences
 
 - Every import path that resolves lift names (lift records, training maxes, strength goals, the
-  Assign step's breakdown commit) reads aliases through `effectiveSlotMapFor`, one more query per
-  request inside the RLS transaction.
+  Assign step's breakdown commit, and since Amendment 1 program specs and complexes) reads
+  aliases, inside the RLS transaction. A program-spec or strength-goal import reads them once per
+  request, with the custom lifts and what the program stores, as the context its rows resolve
+  against; a complexes preview reads them once as it plans.
 - Download My Data writes the aliases to `logbook.json`. Clear data keeps them, as setup.
 - The Smart Import form takes six fields, up from five (`MAX_IMPORT_FIELDS`).
 - Logs carry the number of aliases saved and skipped, never a spelling: lift names can be personal.
@@ -92,6 +94,55 @@ This ADR records how that list is stored and where it sits in name resolution.
 - Settings labels an alias by what it means when saved. If the lifter later creates a custom lift
   named like a catalog lift, an alias saved for the catalog lift still lists under that name and
   still stores the catalog lift, while a row typed with the name now stores the custom lift.
+- The Smart Import form takes seven fields since Amendment 1 added `liftNames`.
+
+## Amendment 1 (2026-12-03): program specs, complexes and strength goals
+
+[#1575](https://github.com/merickvaughn/lifting-logbook/issues/1575) extends aliases, and Review's
+mapping, to the three imports that didn't resolve names through them: a program spec stored every
+`lift` as written, a strength goal stored an unknown name as written, and a complex was skipped
+when a component named a lift the account lacked.
+
+1. **A program row** naming a lift as written (a slot-map name, a catalog name, id or alias, or a
+   custom lift's name or id) is stored as written, as before. So is a row naming a lift the
+   program's spec already stores, such as an unknown name a program stored before this amendment:
+   the spec's natural key includes the lift, so resolving it would add a second row beside the
+   stored one rather than update it. A row named by an alias, or mapped at Review, is stored as the
+   spec already spells that lift, preferring the stored row in the same slot, so mapping a typo onto
+   a stored `Squat` updates that row rather than adding a Back Squat beside it. A lift the spec
+   doesn't plan is stored as the alias's lift resolves, with a catalog id turned into the catalog
+   lift's display name (`programSpecLift`). A plan shows a row's `lift` as it is, so `back-squat`
+   would read as an id. Both routes use the same function, so a second import of a remembered
+   spelling stores the same string, and the natural key matches.
+2. **A complex component** resolves as the complex editor resolves it, else through an alias, and
+   is stored through `programSpecLift` too, so a catalog lift is stored by its name as the editor
+   stores it.
+3. **A strength goal** already resolved aliases through `effectiveSlotMapFor`; only the unknown
+   name changes. A goal naming a lift the program already has a goal for, such as an unknown name a
+   goal stored before this amendment, is kept as written, as a program row is, so re-importing an
+   exported goals file updates that goal rather than asking for a lift and adding a second goal. A
+   goal naming a complex is no longer accepted.
+4. **Review maps by spelling.** The preview lists each name the account doesn't know as
+   `unknownLifts` (spelling and the delta keys using it). For complexes, only a complex whose
+   unknown lifts are all that skips it is listed: mapping a lift of a complex skipped for its name
+   wouldn't import it, and Remember would save an alias for nothing. Review shows one lift box per
+   name, pre-filled with the catalog suggestion (#1573) and with the Remember tick (#1574), and holds
+   Next until each name whose rows aren't all excluded is mapped. The dry run and commit send the
+   choices as `liftNames` (spelling → lift), applied to every row using the spelling before
+   validation. Spelling, not row position, because a complex's rows share one preview delta.
+5. **The commit refuses** a program row or goal naming no lift it knows (`UNRECOGNIZED_LIFT`), where before
+   it stored the name as written. A complex with such a component is still skipped with its reason,
+   so one complex can't fail the import. A `liftNames` choice that names no lift, such as a custom
+   lift deleted since Preview, is refused for every kind, on each row using its spelling, and so is a
+   goal mapped onto a lift another row of the file sets a goal for (`GOAL_LIFT_DUPLICATE`): goals
+   keep one per lift, so one would be dropped, and the #1169 preview check can't see a lift chosen
+   at Review.
+
+**Alternatives considered.** Mapping row by row through `liftOverrides`, as lift records do:
+rejected, because a complex's preview delta covers all its rows and has no position, and a name
+used on twenty program rows would need twenty boxes. Storing a resolved program row as the slot
+map's value: rejected, because that is an id for a `DEFAULT_SLOT_MAP` lift, which a plan would show
+as `back-squat`.
 
 ## References
 
