@@ -210,6 +210,37 @@ Rejected:
 - Counting everything, as before. Then an extra set that missed its reps would stop a linear lift
   moving, and a light added lift would propose a reduction for a lift the program trains heavier.
 
+## Amendment: the weight a set was offered at (#1609, 2026-12-04)
+
+The held-set amendment's Finish workout question compared each planned set with the plan. But the
+workout page rebuilds that plan on every visit from the training max and body weight of the moment.
+So a max that moved mid-workout, or a body weight entered differently on a later visit, made sets
+logged exactly as offered read as changed. For the same reason a visit to a fully logged workout
+asked nothing, so a set added on that visit moved no max anywhere.
+
+`lift_record.plannedWeight` (nullable double) now stores the weight the logger offered a planned set
+at, in the terms `weight` is in: the added load for a bodyweight lift. The reset compares a set with
+it, and a set past the plan or on a lift added for the day stores none. The column has no default,
+so adding it doesn't rewrite the table [2], and the table's row-level security policies cover it [1].
+It isn't part of the natural key.
+
+A row logged before the column existed has no offer:
+- On a visit that opened with sets still to log, it is compared with today's plan, as before.
+- On a visit to a fully logged workout, one the plan has a slot for is read as planned, so only sets
+  added on that visit, or past the plan, are asked about.
+
+The sets export and import don't carry the column. The offer matters only to the day's Finish, and
+an imported set falls back as an older row does.
+
+Rejected:
+
+- Recomputing the offer from the max and body weight in force when the set was logged. Neither has
+  a history the page could read per set, and the plan also depends on the day's modifications and
+  swaps.
+- A boolean "logged at the plan" flag. It answers the same question, but a set edited afterwards
+  would need the client to recompute it, while the stored weight lets the comparison happen at
+  Finish.
+
 ## References
 
 1. PostgreSQL 16 documentation, [§5.8 Row Security Policies](https://www.postgresql.org/docs/16/ddl-rowsecurity.html) — policies apply per row, so new columns on `lift_metadata`, `user_settings` and `custom_program_spec` inherit them.

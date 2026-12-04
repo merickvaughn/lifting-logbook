@@ -130,6 +130,30 @@ describe('WorkoutLogger — + Set (#1579)', () => {
     );
   });
 
+  it('sends the weight a planned set was offered at, and none with a set past the plan (#1609)', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+
+    // Set 1 offered at 200, logged at 205.
+    const first = within(setRow(1));
+    await user.clear(first.getByLabelText('Weight in lbs'));
+    await user.type(first.getByLabelText('Weight in lbs'), '205');
+    await logSet(user, 1);
+    expect(mockCreateLiftRecord).toHaveBeenLastCalledWith(
+      '5-3-1',
+      expect.objectContaining({ setNum: 1, weight: 205, plannedWeight: 200 }),
+      undefined,
+    );
+
+    await user.click(screen.getByRole('button', { name: '+ Set' }));
+    await logSet(user, 4);
+    expect(mockCreateLiftRecord).toHaveBeenLastCalledWith(
+      '5-3-1',
+      expect.not.objectContaining({ plannedWeight: expect.anything() }),
+      undefined,
+    );
+  });
+
   it('prefills an added set from what the last set logged, not what it planned', async () => {
     const user = userEvent.setup();
     render(

@@ -1132,6 +1132,34 @@ describeOrSkip('Programs HTTP (e2e, PrismaRepositoryFactory)', () => {
       expect(rows.map((r) => r.holdsMax)).toEqual([false]);
     });
 
+    // #1609: a planned set stores the weight it was offered at; the workout returns it.
+    it('stores plannedWeight from a logged set and returns it on the workout', async () => {
+      const { macrocycleNum } = (await get(`/programs/${SEED_PROGRAM}/macrocycles/current`)).json() as {
+        macrocycleNum: number;
+      };
+      const logged = await postJson(`/programs/${SEED_PROGRAM}/lift-records`, {
+        macrocycleNum,
+        workoutNum: 1,
+        date: '2026-05-01',
+        lift: 'Bench Press',
+        setNum: 4,
+        weight: 185,
+        reps: 5,
+        plannedWeight: 182.5,
+      });
+      expect(logged.statusCode).toBe(201);
+      const rows = await prisma.liftRecord.findMany({
+        where: { userId: TEST_USER, program: SEED_PROGRAM, setNum: 4, weight: 185 },
+      });
+      expect(rows.map((r) => r.plannedWeight)).toEqual([182.5]);
+
+      const workout = (await get(`/programs/${SEED_PROGRAM}/workouts/1`)).json() as {
+        lifts: { sets: { id: string; plannedWeight?: number }[] }[];
+      };
+      const set = workout.lifts.flatMap((l) => l.sets).find((s) => s.id === logged.json().id);
+      expect(set?.plannedWeight).toBe(182.5);
+    });
+
     it('re-import returns written=0 and skipped=all rows from first import', async () => {
       const csvContent = readFixture();
 

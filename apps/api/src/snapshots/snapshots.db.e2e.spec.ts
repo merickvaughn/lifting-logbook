@@ -112,7 +112,8 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   LiftModificationMax: ['dateUpdated', 'id', 'modificationId', 'program', 'userId', 'weight'],
   // `complex` and `complexRound` are nullable (#1494), so a snapshot taken before them restores
   // its sets as ordinary ones. `holdsMax` defaults to false (#1578), so one taken before it
-  // restores its sets as moving the max, as they did.
+  // restores its sets as moving the max, as they did. `plannedWeight` is nullable (#1609), so one
+  // taken before it restores its sets with no stored offer, as sets logged before it have.
   LiftRecord: [
     'complex',
     'complexRound',
@@ -124,6 +125,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'modifications',
     'notes',
     'occurrence',
+    'plannedWeight',
     'program',
     'reps',
     'setNum',

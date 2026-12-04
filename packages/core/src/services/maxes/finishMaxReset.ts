@@ -26,8 +26,11 @@ export interface FinishedLift {
   bodyWeight?: number;
   /** Each set the plan has today, by number, at the weight it was planned at (the total load). */
   planned: readonly { setNum: number; weight: number }[];
-  /** Each set logged today, at the weight logged (the added load, for a bodyweight lift). */
-  logged: readonly { setNum: number; weight: number; reps: number }[];
+  /**
+   * Each set logged today, at the weight logged (the added load, for a bodyweight lift), with the
+   * weight the plan offered it at when it was logged, in the same terms, if that is known (#1609).
+   */
+  logged: readonly { setNum: number; weight: number; reps: number; plannedWeight?: number }[];
 }
 
 /** A training-max reset Finish workout offers for one changed lift (#1580). */
@@ -55,11 +58,13 @@ function loggedAs(lift: FinishedLift, plannedWeight: number): number {
 
 /**
  * Whether the day changed the lift's working sets: it added the lift, logged a set the plan
- * doesn't have, or logged a planned set at another weight.
+ * doesn't have, or logged a planned set at another weight than it was offered at. A set with no
+ * stored offer is compared with today's plan (#1609).
  */
 function changedToday(lift: FinishedLift): boolean {
   if (lift.added) return true;
   return lift.logged.some((set) => {
+    if (set.plannedWeight !== undefined) return !sameWeight(set.plannedWeight, set.weight);
     const plan = lift.planned.find((p) => p.setNum === set.setNum);
     return !plan || !sameWeight(loggedAs(lift, plan.weight), set.weight);
   });
