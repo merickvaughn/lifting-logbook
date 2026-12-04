@@ -848,7 +848,17 @@ on the five `page.test.tsx` files that `import { renderToStaticMarkup } from 're
 
 Motivating incident: discovered while building the regression tests for [#894](https://github.com/merickvaughn/lifting-logbook/issues/894) (merged in [PR #900](https://github.com/merickvaughn/lifting-logbook/pull/900)) and extended for [#899](https://github.com/merickvaughn/lifting-logbook/issues/899) (merged in [PR #903](https://github.com/merickvaughn/lifting-logbook/pull/903)); documented in [#901](https://github.com/merickvaughn/lifting-logbook/issues/901).
 
-### CI not firing — merge conflict silences GitHub Actions
+### `Lint & Test` hit its 20-minute limit: find the stuck step before reading the log
+
+**Pattern:** a job cancelled with "The job has exceeded the maximum execution time" may have a cut-off log. If the runner stops streaming, the log ends wherever the feed stopped and every line reads `UNKNOWN STEP`. Turbo prints a task's output only when the task finishes, so a log that ends inside `@lifting-logbook/api:test` output can belong to a task that had already passed. On 2026-12-04 a log like that looked like an api test hang, but the test step had passed. Every later step passed too, and the runner then never started `Post Run actions/checkout@v5` ([#1597](https://github.com/merickvaughn/lifting-logbook/issues/1597)).
+
+**Diagnosis:** read the step statuses, not the log:
+```bash
+gh api repos/merickvaughn/lifting-logbook/actions/runs/<run-id>/attempts/<n>/jobs \
+  --jq '.jobs[]|select(.name=="Lint & Test")|.steps[]|[.number,.name,.status,.conclusion,.started_at,.completed_at]|@tsv'
+```
+The step still `in_progress` or `pending` is the stuck one. The lockfile check, `npm ci` and `Lint, Typecheck & Test` have their own `timeout-minutes` (3, 5 and 10, set from 370 runs whose maximums were 17 s, 1.6 min and 3.9 min). A stall there fails at that limit, and the annotation names the step. A stall in a post-job step, or in a runner that stops reporting, is bounded only by the job limit. That's a runner fault, so re-run the failed job.
+
 
 **Pattern:** A PR in `CONFLICTING` (merge conflict) state causes GitHub Actions `pull_request` events to never fire. GitHub cannot create the virtual merge commit at `refs/pull/N/merge`, so the event is silently dropped — no checks are queued, no runs appear.
 
