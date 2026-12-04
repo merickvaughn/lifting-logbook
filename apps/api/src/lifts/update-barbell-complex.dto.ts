@@ -3,6 +3,9 @@ import {
   ArrayMinSize,
   IsArray,
   IsNotEmpty,
+  IsNumber,
+  IsPositive,
+  Max,
   IsObject,
   IsString,
   MaxLength,
@@ -38,4 +41,11 @@ export class UpdateBarbellComplexDto implements UpdateBarbellComplexRequest {
   @ValidateNested()
   @Type(() => ComplexIntervalDto)
   interval?: ComplexIntervalDto | null;
+
+  /** Absent keeps the complex's own training max; `null` clears it (#1571). */
+  @ValidateIf((o: UpdateBarbellComplexDto) => o.trainingMax !== undefined && o.trainingMax !== null)
+  @IsNumber()
+  @IsPositive()
+  @Max(COMPLEX_LIMITS.MAX_TRAINING_MAX)
+  trainingMax?: number | null;
 }

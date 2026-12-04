@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { fetchLiftCatalog, fetchNonCycleWorkout } from '@/lib/api';
+import { fetchBarbellComplexes, fetchLiftCatalog, fetchNonCycleWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';
 import NonCycleWorkout from '../NonCycleWorkout';
@@ -9,13 +9,19 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
   const workoutNum = Number((await params).workoutNum);
   if (!Number.isInteger(workoutNum) || workoutNum < 1) notFound();
   const program = await getActiveProgram();
-  const [workout, catalog, unit] = await Promise.all([
+  const [workout, catalog, unit, complexes] = await Promise.all([
     fetchNonCycleWorkout(workoutNum),
     // Suggestions only: any lift name can be typed, so the page works without them.
     // fallback-covered-by: apps/web/app/(authed)/non-cycle/page.test.tsx
     fetchLiftCatalog(program).catch((): string[] => []),
     getPreferredUnit(),
+    // Without them the page logs single lifts only (#1571).
+    // fallback-covered-by: apps/web/app/(authed)/non-cycle/page.test.tsx
+    fetchBarbellComplexes().catch((err: unknown) => {
+      console.error('[NonCycleWorkoutPage] complexes fetch failed, the page offers lifts only', err);
+      return [];
+    }),
   ]);
   if (!workout) notFound();
-  return <NonCycleWorkout program={program} catalog={catalog} unit={unit} workout={workout} />;
+  return <NonCycleWorkout program={program} catalog={catalog} complexes={complexes} unit={unit} workout={workout} />;
 }

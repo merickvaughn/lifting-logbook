@@ -25,6 +25,7 @@ const BEAR: BarbellComplexResponse = {
     { lift: 'Push Press', reps: 4, name: 'Push Press' },
   ],
   interval: null,
+  trainingMax: null,
   createdAt: '2026-11-27T00:00:00.000Z',
 };
 

@@ -68,6 +68,7 @@ const BEAR_COMPLEX = {
     { lift: 'squat', reps: 2 },
   ],
   interval: null,
+  trainingMax: null,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 const COMPLEX_SLOT = `complex:${BEAR_COMPLEX.id}`;
@@ -349,18 +350,22 @@ function nonCycleWorkout(workoutNum) {
 }
 
 function nonCycleRecord(fields) {
-  const { lift, date, workoutNum, setNum } = fields;
+  const { lift, date, workoutNum, setNum, occurrence } = fields;
   return {
-    id: `non-cycle-1-${workoutNum}-${date}-${lift}-${setNum}`,
+    id: `non-cycle-1-${workoutNum}-${date}-${lift}-${occurrence ?? 0}-${setNum}`,
     program: 'non-cycle',
     macrocycleNum: 1,
     workoutNum,
     date,
     lift,
+    ...(occurrence ? { occurrence } : {}),
     setNum,
     weight: fields.weight,
     reps: fields.reps,
     notes: fields.notes ?? '',
+    // A complex's sets carry its name and round (#1571).
+    ...(fields.complex !== undefined ? { complex: fields.complex } : {}),
+    ...(fields.complexRound !== undefined ? { complexRound: fields.complexRound } : {}),
   };
 }
 
@@ -1114,6 +1119,8 @@ const server = createServer(async (req, res) => {
       components: body.components,
       // Interval timing (#1556): `null` when the request sends none. PATCH sets or clears it below.
       interval: body.interval === undefined ? null : body.interval,
+      // Its own training max (#1571), the same way.
+      trainingMax: body.trainingMax === undefined ? null : body.trainingMax,
       createdAt: '2026-01-01T00:00:00.000Z',
     };
     state.barbellComplexes.push(created);

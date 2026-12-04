@@ -312,6 +312,8 @@ model BarbellComplex {
   workSeconds Int?
   restSeconds Int?
   rounds      Int?
+  // Its own training max in lbs (#1571), or null to plan from its weakest component's max.
+  trainingMax Float?
   createdAt   DateTime @default(now())
 
   @@unique([userId, name])

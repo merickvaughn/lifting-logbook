@@ -29,12 +29,17 @@ const sameComponents = (a: readonly ComplexComponent[], b: readonly ComplexCompo
 
 /**
  * Whether a complex is as an import created it: same name and components as its pre-image's
- * `wrote`, and no timing, which an import never writes (#1558). Undo leaves one the lifter has
- * changed since.
+ * `wrote`, and no timing or training max of its own, which an import never writes (#1558, #1571).
+ * Undo leaves one the lifter has changed since.
  */
 export function complexUnchangedSinceImport(current: BarbellComplex, wrote: Record<string, unknown>): boolean {
   const components = Array.isArray(wrote['components']) ? (wrote['components'] as ComplexComponent[]) : [];
-  return current.name === wrote['name'] && sameComponents(current.components, components) && current.interval === null;
+  return (
+    current.name === wrote['name'] &&
+    sameComponents(current.components, components) &&
+    current.interval === null &&
+    current.trainingMax === null
+  );
 }
 
 /**
@@ -140,7 +145,7 @@ export const complexesHandler: ImportHandler<ComplexImportRow> = createOnlyHandl
   plan: planComplexes,
   async create(input: { name: string; components: ComplexComponent[] }, repos) {
     // complexes.csv has no timing columns yet (#1558).
-    const complex = await repos.barbellComplex.create({ ...input, interval: null });
+    const complex = await repos.barbellComplex.create({ ...input, interval: null, trainingMax: null });
     return { id: complex.id, wrote: { name: complex.name, components: complex.components } };
   },
 });

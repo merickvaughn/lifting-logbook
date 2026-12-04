@@ -15,6 +15,7 @@ const ROW_CLEAN_PRESS: BarbellComplexResponse = {
     { lift: 'Front Squat', reps: 12, name: 'Front Squat' },
   ],
   interval: TIMING,
+  trainingMax: null,
   createdAt: '2026-12-03T00:00:00.000Z',
 };
 

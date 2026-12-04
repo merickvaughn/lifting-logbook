@@ -158,6 +158,8 @@ export const COMPLEX_LIMITS = {
    * stop at 50. A complex of more lifts has room for fewer (`maxComplexRounds` in core).
    */
   MAX_ROUNDS: 25,
+  /** The highest training max a complex can have of its own, in lbs (#1571): a lift's max's bound. */
+  MAX_TRAINING_MAX: 10000,
 } as const;
 
 /**
@@ -184,6 +186,11 @@ export interface BarbellComplex {
   components: ComplexComponent[];
   /** Its interval timing, or `null` for a complex timed like any lift. */
   interval: ComplexInterval | null;
+  /**
+   * Its own training max in lbs (#1571), or `null` to plan from its weakest component's max. Set
+   * only by the lifter: no logged set changes it.
+   */
+  trainingMax: number | null;
   createdAt: Date;
 }
 
