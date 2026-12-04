@@ -477,6 +477,11 @@ workout response names the slot on the replacement's `replaces`, so clients reso
 prescription without the override table (#1014). It marks a lift an `add` put in the day as
 `added`, and the replacement of an added lift too, since the slot stays added (#1578). The day's
 plan has no slot for such a lift, so its sets are logged held (see [Progression](#progression)).
+The logger writes the same overrides from inside the workout: `Swap`, `Remove`, `+ Lift`, and
+`+ Complex`, which adds a `complex:<id>` slot (#1579). Its `+ Set` and `Drop` change only the
+day's list, kept on the device: neither writes until a set is logged, and a dropped set is never
+stored, so the device keeps the dropped list after Finish workout. A set added past the plan is
+logged held.
 The step from a swap to a prescription
 is `packages/core`'s `services/workout/dayPrescriptions.ts`. `plannedLiftRows` is the
 page rule: a lift takes its own row in the day, or for a replacement the row of the slot

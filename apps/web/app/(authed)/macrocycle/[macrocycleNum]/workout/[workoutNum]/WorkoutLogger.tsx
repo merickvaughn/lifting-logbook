@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import {
   DEFAULT_WEIGHT_INCREMENT,
@@ -9,7 +9,15 @@ import {
   type MissingTrainingMaxResponse,
   type WeightUnit,
 } from '@lifting-logbook/types';
-import { convertWeight, formatWeight, liftIdFor, liftOccurrenceKey, roundToDisplay, withOccurrence } from '@lifting-logbook/core';
+import {
+  convertWeight,
+  formatWeight,
+  liftIdFor,
+  liftOccurrenceKey,
+  MAX_SET_NUM,
+  roundToDisplay,
+  withOccurrence,
+} from '@lifting-logbook/core';
 import {
   createLiftModification,
   createLiftRecord,
@@ -19,23 +27,30 @@ import {
   recordBodyWeight,
   rescheduleWorkout,
   updateLiftRecord,
+  upsertLiftOverride,
 } from '@/lib/client-api';
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import { liftSets, planLift } from '@/lib/workoutPlan';
 import ComplexCard from './ComplexCard';
+import { CatalogPicker, ComplexPicker } from './DayEditPickers';
 import MissingMaxDialog from './MissingMaxDialog';
 import styles from './WorkoutLogger.module.css';
 import type { LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
 import {
+  buildDayEditsKey,
   buildDraftKey,
   buildModificationsDraftKey,
   clearDraft,
+  readDayEdits,
   readDraft,
   readModificationsDraft,
+  writeDayEdits,
   writeDraft,
   writeModificationsDraft,
+  type AddedSet,
+  type WorkoutDayEdits,
 } from './workoutDraftStorage';
 
 // ---------------------------------------------------------------------------
@@ -394,11 +409,17 @@ function WorkingSetRow({
   onLogged,
   onEditStart,
   onEditSave,
+  held,
+  onDrop,
 }: {
   lift: string;
   /** Which occurrence of `lift` in the workout (`LiftData.occurrence`); absent means 0. */
   occurrence: number | undefined;
   set: WorkingSetData;
+  /** A set added past the plan, or one of a lift added for the day: it logs with `holdsMax` (#1579). */
+  held: boolean;
+  /** Drops the set from today's list (#1579). Offered on a set not yet logged. */
+  onDrop: () => void;
   /** The lift's modifications, or `null`/absent when the fetch failed or hasn't returned (#1152). */
   modifications: readonly LiftModificationResponse[] | null | undefined;
   /** The ids toggled on, sent with a new set. */
@@ -533,6 +554,7 @@ function WorkingSetRow({
         reps,
         notes: notesInput || undefined,
         ...(sent.length > 0 && { modifications: sent }),
+        ...(held && { holdsMax: true }),
       }, macrocycleId);
       clearDraft(draftStorageKey);
       onLogged(record);
@@ -714,6 +736,17 @@ function WorkingSetRow({
             Cancel
           </button>
         )}
+        {!isEdit && (
+          <button
+            className={styles.cancelBtn}
+            type="button"
+            onClick={onDrop}
+            disabled={submitting}
+            aria-label={`Drop set ${set.setNum}`}
+          >
+            Drop
+          </button>
+        )}
         {/* Entry stays in lbs; show the preferred-unit equivalent as a read-only hint. */}
         {unit !== 'lbs' && weightInput !== '' && !isNaN(Number(weightInput)) && (
           <span className={styles.conversionHint}>
@@ -746,8 +779,28 @@ function LiftView({
   onLogged,
   onEditStart,
   onEditSave,
+  edits,
 }: {
   lift: LiftData;
+  /**
+   * The day's changes to this lift (#1579): which of its sets are held, which are dropped, and the
+   * controls that change them. Absent on a read-only workout.
+   */
+  edits?: {
+    isHeld: (setNum: number) => boolean;
+    isDropped: (setNum: number) => boolean;
+    onDrop: (setNum: number) => void;
+    onUndoDrop: (setNum: number) => void;
+    /** Absent once the lift has as many sets as a set number allows. */
+    onAddSet?: () => void;
+    /** Absent on focus work, which no override reaches. */
+    onSwap?: () => void;
+    onRemove?: () => void;
+    removing: boolean;
+    /** A change to the day's lifts is still being written or loaded: Swap and Remove wait for it. */
+    busy: boolean;
+    error: string | null;
+  };
   /** Which max an `own` toggle planned the lift from, when one is on (#1153). */
   ownMaxNote: string | null;
   bodyWeight: number | null;
@@ -773,6 +826,25 @@ function LiftView({
   return (
     <div className={styles.liftView}>
       <h2 className={styles.liftName}>{lift.lift}</h2>
+      {edits && (edits.onSwap || edits.onRemove) && (
+        <div className={styles.liftActions} role="group" aria-label={`Change ${lift.lift} today`}>
+          {edits.onSwap && (
+            <button className={styles.editBtn} type="button" onClick={edits.onSwap} disabled={edits.busy}>
+              Swap
+            </button>
+          )}
+          {edits.onRemove && (
+            <button className={styles.editBtn} type="button" onClick={edits.onRemove} disabled={edits.busy}>
+              {edits.removing ? '…' : 'Remove'}
+            </button>
+          )}
+        </div>
+      )}
+      {edits?.error && (
+        <p className={styles.setError} role="alert">
+          {edits.error}
+        </p>
+      )}
       {lift.focus && (
         <p className={styles.focusTag}>
           Focus work · {lift.focus.area} · {lift.focus.summary}
@@ -830,12 +902,30 @@ function LiftView({
         <ul className={styles.setList}>
           {lift.workingSets.map((ws) => {
             const key = setKey(lift, ws.setNum);
+            if (edits?.isDropped(ws.setNum)) {
+              return (
+                <li key={key} className={`${styles.setRow} ${styles.setRowDropped}`}>
+                  <span className={styles.setNum}>Set {ws.setNum}</span>
+                  <span className={styles.setSummary}>Dropped today</span>
+                  <button
+                    className={styles.editBtn}
+                    type="button"
+                    onClick={() => edits.onUndoDrop(ws.setNum)}
+                    aria-label={`Undo dropping set ${ws.setNum}`}
+                  >
+                    Undo
+                  </button>
+                </li>
+              );
+            }
             return (
               <WorkingSetRow
                 key={key}
                 lift={lift.lift}
                 occurrence={lift.occurrence}
                 set={ws}
+                held={edits?.isHeld(ws.setNum) ?? false}
+                onDrop={() => edits?.onDrop(ws.setNum)}
                 bodyWeight={bodyWeight}
                 isBodyweightComponent={lift.isBodyweightComponent}
                 isReadOnly={isReadOnly}
@@ -857,6 +947,11 @@ function LiftView({
             );
           })}
         </ul>
+        {edits?.onAddSet && (
+          <button className={styles.modAdd} type="button" onClick={edits.onAddSet}>
+            + Set
+          </button>
+        )}
       </section>
     </div>
   );
@@ -921,7 +1016,7 @@ export default function WorkoutLogger({
   date,
   lifts,
   hasBodyweightComponent,
-  isReadOnly,
+  isReadOnly: everySetLogged,
   initialBodyWeight,
   unit,
   ownMaxes,
@@ -949,6 +1044,46 @@ export default function WorkoutLogger({
       return m;
     },
   );
+  // A day override refreshes the page in place (#1579), and a lift swapped in brings its slot's
+  // logged sets under its own name. A set logged here since the page loaded is the newer copy.
+  useEffect(() => {
+    setLoggedSets((prev) => {
+      let next: Map<string, LoggedSet> | null = null;
+      for (const lift of lifts) {
+        for (const ws of lift.workingSets) {
+          const key = setKey(lift, ws.setNum);
+          if (ws.existing && !prev.has(key)) (next ??= new Map(prev)).set(key, ws.existing);
+        }
+      }
+      return next ?? prev;
+    });
+  }, [lifts]);
+
+  // The day's changes to the set list (#1579): sets added past the plan and sets dropped from it.
+  // Read after mount, since the server render can't see this device's storage, and written on
+  // each change.
+  const dayEditsKey = buildDayEditsKey(program, macrocycleNum, workoutNum, macrocycleId);
+  const [dayEdits, setDayEdits] = useState<WorkoutDayEdits>({ added: {}, dropped: [] });
+  useEffect(() => {
+    setDayEdits(readDayEdits(dayEditsKey));
+  }, [dayEditsKey]);
+
+  /** The sets added today after `lift`'s own, leaving out any whose number it now plans or logged. */
+  function addedSets(lift: LiftData): AddedSet[] {
+    return (dayEdits.added[liftKey(lift)] ?? []).filter(
+      (a) => !lift.workingSets.some((ws) => ws.setNum === a.setNum),
+    );
+  }
+
+  // The page calls a workout read-only once every set it knows of is logged, and it can't see the
+  // day's changes (#1579). A workout loggable when it opened stays loggable for the visit, since a
+  // change's refresh can leave every known set logged midway. So does one with an added set still
+  // to log.
+  const [openedLoggable] = useState(!everySetLogged);
+  const isReadOnly =
+    everySetLogged &&
+    !openedLoggable &&
+    !lifts.some((l) => addedSets(l).some((a) => !loggedSets.has(setKey(l, a.setNum))));
   const [editingSet, setEditingSet] = useState<string | null>(null);
   const [currentLiftIdx, setCurrentLiftIdx] = useState(0);
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
@@ -1169,24 +1304,156 @@ export default function WorkoutLogger({
     setEditingSet(null);
   }
 
-  // Every planned set logged. Focus sets (#1060) don't hold up finishing: focus work is
-  // extra, and a lifter who skips it today still finishes the workout.
+  function changeDayEdits(change: (prev: WorkoutDayEdits) => WorkoutDayEdits) {
+    setDayEdits((prev) => {
+      const next = change(prev);
+      writeDayEdits(dayEditsKey, next);
+      return next;
+    });
+  }
+
+  /** The lift with the sets added today after its own, once each: a logged one is already there. */
+  function withAddedSets(lift: LiftData): LiftData {
+    const added = addedSets(lift);
+    if (added.length === 0) return lift;
+    return {
+      ...lift,
+      workingSets: [...lift.workingSets, ...added.map((a) => ({ ...a, amrap: false }))],
+    };
+  }
+
+  /** The lift as the logger shows it: today's added sets, planned as it plans now. */
+  function shown(lift: LiftData): LiftData {
+    return planned(withAddedSets(lift));
+  }
+
+  /** A set dropped from today's list. One logged since, here or elsewhere, counts as logged. */
+  function isDropped(lift: LiftData, setNum: number): boolean {
+    const key = setKey(lift, setNum);
+    return !loggedSets.has(key) && dayEdits.dropped.includes(key);
+  }
+
+  /**
+   * The lift's sets still to log or logged today: the dropped ones left out. Unplanned, since
+   * planning keeps set numbers and these are read for them.
+   */
+  function liveSets(lift: LiftData): WorkingSetData[] {
+    return withoutDropped(lift, withAddedSets(lift)).workingSets;
+  }
+
+  /** `shown`, a version of `lift`, without the sets dropped from `lift` today. */
+  function withoutDropped(lift: LiftData, shown: LiftData): LiftData {
+    return { ...shown, workingSets: shown.workingSets.filter((ws) => !isDropped(lift, ws.setNum)) };
+  }
+
+  /**
+   * A set that moves no max on its own (#1579): any set of a lift added for the day, and a set
+   * added past the plan. A planned set is never held, even if an added one once had its number.
+   * Finish workout is where either can (#1580).
+   */
+  function isHeld(lift: LiftData, setNum: number): boolean {
+    return lift.added === true || addedSets(lift).some((a) => a.setNum === setNum);
+  }
+
+  /** The next set number for `lift`, or `undefined` once it would pass what a set can be numbered. */
+  function nextSetNum(lift: LiftData): number | undefined {
+    const next = Math.max(0, ...shown(lift).workingSets.map((ws) => ws.setNum)) + 1;
+    return next <= MAX_SET_NUM ? next : undefined;
+  }
+
+  /** Adds a set after the lift's last, prefilled from it: what was logged, or else what was planned. */
+  function handleAddSet(lift: LiftData) {
+    const setNum = nextSetNum(lift);
+    if (setNum === undefined) return;
+    const last = shown(lift).workingSets.at(-1);
+    const logged = last && loggedSets.get(setKey(lift, last.setNum));
+    // A bodyweight lift logs the added load and plans the total.
+    const bodyLoad = lift.isBodyweightComponent && bodyWeight !== null ? bodyWeight : 0;
+    const prefill = logged
+      ? { totalLoad: logged.weight + bodyLoad, reps: logged.reps }
+      : { totalLoad: last?.totalLoad ?? 0, reps: last?.reps ?? 0 };
+    const key = liftKey(lift);
+    changeDayEdits((prev) => ({
+      ...prev,
+      added: { ...prev.added, [key]: [...(prev.added[key] ?? []), { setNum, ...prefill }] },
+    }));
+  }
+
+  function handleDrop(lift: LiftData, setNum: number) {
+    const key = setKey(lift, setNum);
+    changeDayEdits((prev) => (prev.dropped.includes(key) ? prev : { ...prev, dropped: [...prev.dropped, key] }));
+  }
+
+  function handleUndoDrop(lift: LiftData, setNum: number) {
+    const key = setKey(lift, setNum);
+    changeDayEdits((prev) => ({ ...prev, dropped: prev.dropped.filter((k) => k !== key) }));
+  }
+
+  // Swap, + Lift and + Complex open one picker at a time; Remove writes at once (#1579).
+  const [picker, setPicker] = useState<{ kind: 'swap'; lift: LiftData } | { kind: 'lift' } | { kind: 'complex' } | null>(
+    null,
+  );
+  const swapping = picker?.kind === 'swap' ? picker.lift : null;
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [liftActionError, setLiftActionError] = useState<{ key: string; message: string } | null>(null);
+  // The page reloading with a change just written: the lifts on screen are the old ones until it ends.
+  const [refreshing, startRefresh] = useTransition();
+  const workoutRef = { program, macrocycleNum, macrocycleId, workoutNum };
+
+  /** A change to the day's lifts was written: close its picker and reload the page with it. */
+  function handleDayChanged() {
+    setPicker(null);
+    startRefresh(() => router.refresh());
+  }
+
+  /** The set and toggle drafts of a lift leaving the workout, which Finish workout no longer reaches. */
+  function clearLiftDrafts(lift: LiftData) {
+    clearDraft(modificationsDraftKey(lift));
+    for (const ws of withAddedSets(lift).workingSets) {
+      clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, lift.lift, ws.setNum, lift.occurrence, macrocycleId));
+      clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, lift.lift, ws.setNum, lift.occurrence));
+    }
+  }
+
+  function handleSwapped(lift: LiftData) {
+    clearLiftDrafts(lift);
+    handleDayChanged();
+  }
+
+  async function handleRemoveLift(lift: LiftData) {
+    const key = liftKey(lift);
+    setRemoving(key);
+    setLiftActionError(null);
+    try {
+      await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'remove', lift: lift.lift }, macrocycleId);
+      clearLiftDrafts(lift);
+      handleDayChanged();
+    } catch (err) {
+      logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift: lift.lift });
+      if (followMovedMacrocycle(err)) return;
+      setLiftActionError({ key, message: writeFailureMessage(err, `Failed to remove ${lift.lift}. Try again.`) });
+    } finally {
+      setRemoving(null);
+    }
+  }
+
+  // Every planned set logged, leaving out the ones dropped today and taking in the ones added.
+  // Focus sets (#1060) don't hold up finishing: focus work is extra, and a lifter who skips it
+  // today still finishes the workout.
   const plannedLifts = lifts.filter((l) => !l.focus);
   const allLogged =
-    plannedLifts.some((l) => l.workingSets.length > 0) &&
-    plannedLifts.every((l) => l.workingSets.every((ws) => loggedSets.has(setKey(l, ws.setNum))));
+    plannedLifts.some((l) => liveSets(l).length > 0) &&
+    plannedLifts.every((l) => liveSets(l).every((ws) => loggedSets.has(setKey(l, ws.setNum))));
 
   // Per-set clearDraft (in WorkingSetRow's handleLog) can't reach a draft written on a
   // different tab/device than the one that logged the set — sweep the whole workout's
   // drafts here as a backstop before leaving the page.
   function handleFinishWorkout() {
-    for (const l of lifts) {
-      clearDraft(modificationsDraftKey(l));
-      for (const ws of l.workingSets) {
-        clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, l.lift, ws.setNum, l.occurrence, macrocycleId));
-        clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, l.lift, ws.setNum, l.occurrence));
-      }
-    }
+    for (const l of lifts) clearLiftDrafts(l);
+    // An added set is logged or left by now. A dropped one is kept, since nothing else records it,
+    // so the workout shows it dropped when the lifter comes back (#1579).
+    if (dayEdits.dropped.length > 0) writeDayEdits(dayEditsKey, { added: {}, dropped: dayEdits.dropped });
+    else clearDraft(dayEditsKey);
     // Before leaving, offer to set up a training max for a lift this workout logged that plans
     // from one and has none (#1246). Finishing is never held up: no such lift, or a failed or
     // slow read, navigates at once.
@@ -1235,8 +1502,10 @@ export default function WorkoutLogger({
     return <BodyWeightGate onSubmit={handleBodyWeightSubmit} unit={unit} />;
   }
 
-  const currentLift = lifts[currentLiftIdx];
-  const next = lifts[currentLiftIdx + 1];
+  // A lift removed for the day can leave the index past the end once the page refreshes.
+  const liftIdx = Math.min(currentLiftIdx, Math.max(lifts.length - 1, 0));
+  const currentLift = lifts[liftIdx];
+  const next = lifts[liftIdx + 1];
   const nextLift = next && planned(next);
 
   // Overview mode
@@ -1258,7 +1527,7 @@ export default function WorkoutLogger({
           {lifts.map((lift, i) => (
             <OverviewRow
               key={liftKey(lift)}
-              lift={planned(lift)}
+              lift={withoutDropped(lift, shown(lift))}
               bodyWeight={bodyWeight}
               loggedSets={loggedSets}
               unit={unit}
@@ -1329,16 +1598,16 @@ export default function WorkoutLogger({
       {/* Navigation dots */}
       <nav className={styles.navDots} aria-label="Lift navigation">
         {lifts.map((lift, i) => {
-          const liftLogged = lift.workingSets.every((ws) =>
+          const liftLogged = liveSets(lift).every((ws) =>
             loggedSets.has(setKey(lift, ws.setNum)),
           );
           return (
             <button
               key={liftKey(lift)}
-              className={`${styles.dot} ${i === currentLiftIdx ? styles.dotActive : ''} ${liftLogged ? styles.dotDone : ''}`}
+              className={`${styles.dot} ${i === liftIdx ? styles.dotActive : ''} ${liftLogged ? styles.dotDone : ''}`}
               type="button"
               aria-label={`Go to ${lift.lift}`}
-              aria-current={i === currentLiftIdx ? 'true' : undefined}
+              aria-current={i === liftIdx ? 'true' : undefined}
               onClick={() => setCurrentLiftIdx(i)}
             />
           );
@@ -1348,7 +1617,25 @@ export default function WorkoutLogger({
       {/* Current lift */}
       {currentLift && (
         <LiftView
-          lift={planned(currentLift)}
+          lift={shown(currentLift)}
+          edits={
+            isReadOnly
+              ? undefined
+              : {
+                  isHeld: (setNum) => isHeld(currentLift, setNum),
+                  isDropped: (setNum) => isDropped(currentLift, setNum),
+                  onDrop: (setNum) => handleDrop(currentLift, setNum),
+                  onUndoDrop: (setNum) => handleUndoDrop(currentLift, setNum),
+                  ...(nextSetNum(currentLift) !== undefined && { onAddSet: () => handleAddSet(currentLift) }),
+                  ...(!currentLift.focus && {
+                    onSwap: () => setPicker({ kind: 'swap', lift: currentLift }),
+                    onRemove: () => void handleRemoveLift(currentLift),
+                  }),
+                  removing: removing === liftKey(currentLift),
+                  busy: removing !== null || refreshing,
+                  error: liftActionError?.key === liftKey(currentLift) ? liftActionError.message : null,
+                }
+          }
           bodyWeight={bodyWeight}
           isReadOnly={isReadOnly}
           loggedSets={loggedSets}
@@ -1369,6 +1656,43 @@ export default function WorkoutLogger({
           onEditStart={handleEditStart}
           onEditSave={handleEditSave}
         />
+      )}
+
+      {!isReadOnly && (
+        <div className={styles.dayActions} role="group" aria-label="Change today's workout">
+          <button
+            className={styles.modAdd}
+            type="button"
+            disabled={refreshing}
+            onClick={() => setPicker({ kind: 'lift' })}
+          >
+            + Lift
+          </button>
+          <button
+            className={styles.modAdd}
+            type="button"
+            disabled={refreshing}
+            onClick={() => setPicker({ kind: 'complex' })}
+          >
+            + Complex
+          </button>
+        </div>
+      )}
+      {refreshing && <p role="status">Updating today&apos;s workout…</p>}
+      {swapping && (
+        <CatalogPicker
+          key={liftKey(swapping)}
+          workout={workoutRef}
+          replacing={swapping.lift}
+          onChanged={() => handleSwapped(swapping)}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker?.kind === 'lift' && (
+        <CatalogPicker workout={workoutRef} onChanged={handleDayChanged} onClose={() => setPicker(null)} />
+      )}
+      {picker?.kind === 'complex' && (
+        <ComplexPicker workout={workoutRef} onChanged={handleDayChanged} onClose={() => setPicker(null)} />
       )}
 
       {complexes.length > 0 && (
@@ -1412,7 +1736,7 @@ export default function WorkoutLogger({
             <button
               className={styles.nextBtn}
               type="button"
-              onClick={() => setCurrentLiftIdx((i) => i + 1)}
+              onClick={() => setCurrentLiftIdx(liftIdx + 1)}
             >
               →
             </button>

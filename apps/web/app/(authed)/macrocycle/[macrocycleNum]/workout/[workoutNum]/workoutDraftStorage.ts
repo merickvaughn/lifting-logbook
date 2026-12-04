@@ -148,6 +148,73 @@ export function writeModificationsDraft(key: string, ids: readonly string[]): vo
   }
 }
 
+/** A set added past the plan in the logger (#1579), prefilled from the set before it. */
+export interface AddedSet {
+  setNum: number;
+  /** Total load in lbs, as a planned set's `totalLoad`. */
+  totalLoad: number;
+  reps: number;
+}
+
+/**
+ * The day's changes to a workout's set list in the logger (#1579): sets added past the plan, by
+ * lift occurrence key, and the set keys dropped from today's list. They write nothing to the API
+ * until a set is logged, so they live here; a lost draft brings back the plan as it was.
+ */
+export interface WorkoutDayEdits {
+  added: Record<string, AddedSet[]>;
+  dropped: string[];
+}
+
+export function buildDayEditsKey(
+  program: string,
+  macrocycleNum: number,
+  workoutNum: number,
+  macrocycleId?: string,
+): string {
+  return macrocycleId
+    ? `${KEY_PREFIX}:id:${macrocycleId}:${workoutNum}:day-edits`
+    : `${KEY_PREFIX}:${program}:${macrocycleNum}:${workoutNum}:day-edits`;
+}
+
+function isAddedSet(value: unknown): value is AddedSet {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.setNum === 'number' && typeof v.totalLoad === 'number' && typeof v.reps === 'number';
+}
+
+/** The day's edits saved at `key`, or none when there are none or they can't be read. */
+export function readDayEdits(key: string): WorkoutDayEdits {
+  const none: WorkoutDayEdits = { added: {}, dropped: [] };
+  if (!isBrowser()) return none;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return none;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return none;
+    const { added, dropped } = parsed as Record<string, unknown>;
+    if (typeof added !== 'object' || added === null || !Array.isArray(dropped)) return none;
+    const sets: Record<string, AddedSet[]> = {};
+    for (const [lift, list] of Object.entries(added)) {
+      if (!Array.isArray(list) || !list.every(isAddedSet)) return none;
+      sets[lift] = list;
+    }
+    if (!dropped.every((k): k is string => typeof k === 'string')) return none;
+    return { added: sets, dropped };
+  } catch {
+    return none;
+  }
+}
+
+export function writeDayEdits(key: string, edits: WorkoutDayEdits): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(edits));
+  } catch {
+    // Same rationale as writeDraft.
+  }
+}
+
 export function clearDraft(key: string): void {
   if (!isBrowser()) return;
   try {
