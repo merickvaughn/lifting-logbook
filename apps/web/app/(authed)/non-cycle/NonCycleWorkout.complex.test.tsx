@@ -22,7 +22,8 @@ jest.mock('@/lib/client-api', () => ({
 }));
 // The timer's sounds and wake lock reach for browser APIs jsdom lacks.
 jest.mock('@/lib/timerAlerts', () => ({
-  beep: jest.fn(),
+  playSound: jest.fn(),
+  supportsAudioSession: jest.fn(() => false),
   buzz: jest.fn(),
   requestWakeLock: jest.fn(async () => null),
   releaseWakeLock: jest.fn(async () => undefined),
