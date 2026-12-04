@@ -238,7 +238,10 @@ neither is part of the natural key or id.
   `Bear` and `bear`, and an edit that keeps a complex's own name isn't checked.
 - Download My Data writes the definitions to `logbook.json` as `barbellComplexes`, and to
   `complexes.csv`, one row per component (`Complex`, `Component`, `Lift`, `Reps`) with a custom
-  lift by name. `/import` reads that file back as a fifth kind, `complexes`
+  lift by name. Each row also repeats the complex's interval timing and own training max
+  (`Work Seconds`, `Rest Seconds`, `Rounds`, `Training Max`), blank when it has none
+  ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)); a file without those
+  columns imports as complexes without them. `/import` reads that file back as a fifth kind, `complexes`
   ([#1514](https://github.com/merickvaughn/lifting-logbook/issues/1514)): each component resolves
   to a catalog lift or the importing account's custom lift of that name, as the editor resolves
   it. A complex whose name is a lift's or one of the account's complexes' (ignoring case), or

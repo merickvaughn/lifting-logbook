@@ -1,8 +1,8 @@
-Complex,Component,Lift,Reps
-Bear Complex,1,Power Clean,1
-Bear Complex,2,Front Squat,1
-Bear Complex,3,Push Press,1
-Bear Complex,4,Back Squat,1
-Bear Complex,5,Push Press,1
-Pull Flow,1,Romanian Deadlift,6
-Pull Flow,2,Zercher Hold,3
+Complex,Component,Lift,Reps,Work Seconds,Rest Seconds,Rounds,Training Max
+Bear Complex,1,Power Clean,1,60,30,5,135
+Bear Complex,2,Front Squat,1,60,30,5,135
+Bear Complex,3,Push Press,1,60,30,5,135
+Bear Complex,4,Back Squat,1,60,30,5,135
+Bear Complex,5,Push Press,1,60,30,5,135
+Pull Flow,1,Romanian Deadlift,6,,,,
+Pull Flow,2,Zercher Hold,3,,,,

@@ -31,6 +31,8 @@ export const TRAINING_MAX_HEADER_MAP: Record<
   Weight: { key: "weight", type: "number" },
 };
 // Barbell complex header mapping (#1514): one row per component, `Component` its 1-based position.
+// The last four are the complex's own, repeated on each of its rows, and optional: a blank cell or
+// a file without the column is a complex without interval timing (#1556) or its own max (#1571).
 export const COMPLEX_HEADER_MAP: Record<
   string,
   { key: string; type: string }
@@ -39,6 +41,10 @@ export const COMPLEX_HEADER_MAP: Record<
   Component: { key: "component", type: "number" },
   Lift: { key: "lift", type: "string" },
   Reps: { key: "reps", type: "number" },
+  "Work Seconds": { key: "workSeconds", type: "number?" },
+  "Rest Seconds": { key: "restSeconds", type: "number?" },
+  Rounds: { key: "rounds", type: "number?" },
+  "Training Max": { key: "trainingMax", type: "number?" },
 };
 // Custom lift header mapping (#1531): one row per lift. `Patterns` and `Joint Actions` list their
 // values separated by `;`, and `Bodyweight` is TRUE or FALSE.
