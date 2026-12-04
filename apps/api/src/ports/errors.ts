@@ -83,6 +83,13 @@ export class BarbellComplexConflictError extends Error {
   }
 }
 
+export class LiftAliasNotFoundError extends Error {
+  constructor(public readonly id: string) {
+    super(`Lift alias '${id}' not found`);
+    this.name = 'LiftAliasNotFoundError';
+  }
+}
+
 export class FocusBlockNotFoundError extends Error {
   constructor(public readonly id: string) {
     super(`Focus block '${id}' not found`);

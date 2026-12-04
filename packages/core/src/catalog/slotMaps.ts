@@ -142,23 +142,53 @@ const CATALOG_IMPORT_NAMES: Readonly<Record<string, string>> = Object.fromEntrie
 );
 
 /**
+ * What each lift key a lift alias may store resolves to at import (#1574): every built-in name
+ * import knows (a catalog id, display name or per-entry alias, or a DEFAULT_SLOT_MAP name), mapped
+ * to what import stores for it with no custom lifts, plus each custom lift's id, mapped to itself.
+ * So a row named by an alias is stored as a row named by its key.
+ *
+ * Custom lift names are left out, so a custom lift named like a catalog id or name can't take over
+ * an alias that means the catalog lift (#1590 review). An alias usually stores an id; it stores a
+ * name only where import stores that name rather than the id's value: a preset's per-entry alias,
+ * kept as written (#947), or a catalog name such as `Back Squat` whose id is in DEFAULT_SLOT_MAP.
+ */
+export function liftAliasTargets(customLifts: readonly CustomLift[]): Record<string, string> {
+  const targets: Record<string, string> = Object.assign(Object.create(null), CATALOG_IMPORT_NAMES, DEFAULT_SLOT_MAP);
+  for (const lift of customLifts) targets[lift.id] = lift.id;
+  return targets;
+}
+
+/**
  * The slot map import validates against: buildEffectiveSlotMap's output plus every
  * built-in catalog lift (issue #1116).
  *
- * Precedence, highest first: DEFAULT_SLOT_MAP, then custom lifts, then the catalog.
- * A custom lift beats the catalog for the same reason it does in lookupLift: a
- * catalog name outside DEFAULT_SLOT_MAP is not reserved, so a user may already have a
- * custom lift with that name, and their rows must keep resolving to it.
+ * Precedence, highest first: DEFAULT_SLOT_MAP, then custom lifts, then the lifter's
+ * aliases (#1574), then the catalog. A custom lift beats the catalog for the same reason
+ * it does in lookupLift: a catalog name outside DEFAULT_SLOT_MAP is not reserved, so a
+ * user may already have a custom lift with that name, and their rows must keep resolving
+ * to it. An alias sits between them for the same reason: saving one refuses a name that
+ * already resolves, but a later catalog entry may take its name.
+ *
+ * An alias resolves through liftAliasTargets, so a row named by an alias is stored as a row
+ * named by its lift would be. An alias whose lift is gone (a deleted custom lift) resolves
+ * nothing.
  *
  * A value here is what import stores, which is not always a catalog id, so unlike
  * DEFAULT_SLOT_MAP this map must not be passed to resolveLift.
  */
-export function buildImportSlotMap(customLifts: readonly CustomLift[]): Record<string, string> {
-  return Object.assign(
-    Object.create(null),
-    CATALOG_IMPORT_NAMES,
-    buildEffectiveSlotMap(customLifts),
-  ) as Record<string, string>;
+export function buildImportSlotMap(
+  customLifts: readonly CustomLift[],
+  aliases: readonly { name: string; liftId: string }[] = [],
+): Record<string, string> {
+  const effective = buildEffectiveSlotMap(customLifts);
+  const targets = liftAliasTargets(customLifts);
+  const aliased: Record<string, string> = Object.create(null);
+  for (const { name, liftId } of aliases) {
+    // `targets` has no prototype, so a name like `toString` reads as undefined, not a function.
+    const lift = targets[liftId];
+    if (lift !== undefined) aliased[name] = lift;
+  }
+  return Object.assign(Object.create(null), CATALOG_IMPORT_NAMES, aliased, effective) as Record<string, string>;
 }
 
 /**

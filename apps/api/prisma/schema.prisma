@@ -273,6 +273,23 @@ model CustomLift {
   @@map("custom_lift")
 }
 
+// A lifter's own spelling of a lift (#1574): import resolves `name` to `liftId`, so a sheet mapped
+// once at Review maps itself next time.
+model LiftAlias {
+  id        String   @id @default(uuid())
+  userId    String
+  // The sheet's spelling, exact case, as import matches it.
+  name      String
+  // A catalog id, a custom lift's uuid, or a built-in name import stores as written (a preset's
+  // per-entry alias, or a name like `Back Squat`); see ADR-049. No foreign key, because catalog
+  // lifts are not rows; deleting a custom lift deletes its aliases.
+  liftId    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
+  @@map("lift_alias")
+}
+
 // A change to how a lift is performed, linked to that lift (#1151, ADR-041).
 model LiftModification {
   id               String    @id @default(uuid())

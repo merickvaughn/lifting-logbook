@@ -195,6 +195,19 @@ export interface BarbellComplex {
 }
 
 /**
+ * A lifter's own spelling of a lift (#1574): import resolves `name` to the lift `liftId` names, so a
+ * sheet mapped once at Review needs no mapping the next time. `liftId` is a catalog id or one of the
+ * lifter's custom lift ids; an alias whose custom lift was deleted since resolves nothing.
+ */
+export interface LiftAlias {
+  id: string;
+  userId: string;
+  name: string;
+  liftId: string;
+  createdAt: Date;
+}
+
+/**
  * A named lift. Typed as a branded string so new lifts can be added without
  * a code change, while still enabling autocomplete from LIFT_NAMES.
  */

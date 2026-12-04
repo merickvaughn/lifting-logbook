@@ -1090,6 +1090,15 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // GET /lifts/aliases (#1574) — the lifter's lift aliases. The mock's import commit ignores
+  // `rememberLifts`, so there are never any.
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/lifts/aliases') {
+    json(res, []);
+    return;
+  }
+
+  // -------------------------------------------------------------------------
   // /lifts/complexes (#1495) — list, create, edit and delete barbell complexes; 409 on a taken
   // name. The mock doesn't check that each component names a lift.
   // -------------------------------------------------------------------------

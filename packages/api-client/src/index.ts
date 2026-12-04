@@ -40,6 +40,7 @@ import type {
   ImportBatchSummary,
   ImportUndoResponse,
   TrainingMaxImportBatchSummary,
+  LiftAliasResponse,
   LiftMetadataResponse,
   LiftModificationResponse,
   LiftModificationsByLiftResponse,
@@ -252,6 +253,9 @@ function importForm(file: File, opts?: CommitImportOpts): FormData {
     form.append('liftOverrides', JSON.stringify(opts.liftOverrides));
   }
   if (opts?.breakdown) form.append('breakdown', JSON.stringify(opts.breakdown));
+  if (opts?.rememberLifts && Object.keys(opts.rememberLifts).length > 0) {
+    form.append('rememberLifts', JSON.stringify(opts.rememberLifts));
+  }
   if (opts?.today) form.append('today', opts.today);
   form.append('file', file);
   return form;
@@ -277,6 +281,8 @@ export interface CommitImportOpts {
   breakdown?: ImportBreakdown;
   /** The lifter's local day, `YYYY-MM-DD`, that suggested statuses are judged against (#1253). */
   today?: string;
+  /** File spelling → lift, saved as the lifter's aliases when the commit succeeds (#1574). */
+  rememberLifts?: Record<string, string>;
 }
 
 // Carries the upstream HTTP status alongside the message so a caller that needs
@@ -1186,6 +1192,16 @@ export function createApiClient(config: ApiClientConfig) {
         body: JSON.stringify(body),
         cache: 'no-store',
       });
+    },
+
+    // -- Lift aliases (#1574) ------------------------------------------------
+    // The import commit saves them (`rememberLifts`); Settings lists and removes them.
+    fetchLiftAliases(): Promise<LiftAliasResponse[]> {
+      return request('/lifts/aliases', { cache: 'no-store' });
+    },
+    // Idempotent: an alias already gone is the end state asked for.
+    deleteLiftAlias(id: string): Promise<void> {
+      return requestVoidIdempotent(`/lifts/aliases/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
     },
 
     // -- Barbell complexes (#1495) -------------------------------------------

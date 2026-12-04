@@ -1877,6 +1877,21 @@ export interface UpdateLiftModificationRequest {
 }
 
 // ---------------------------------------------------------------------------
+// Lift aliases (#1574)
+// ---------------------------------------------------------------------------
+
+/**
+ * A lifter's alias as GET /lifts/aliases returns it: the sheet's spelling, the lift's id, and `lift`,
+ * that lift's current name to show. The import commit saves aliases from its `rememberLifts` field.
+ */
+export interface LiftAliasResponse {
+  id: string;
+  name: string;
+  liftId: string;
+  lift: string;
+}
+
+// ---------------------------------------------------------------------------
 // Barbell complexes (#1495)
 // ---------------------------------------------------------------------------
 

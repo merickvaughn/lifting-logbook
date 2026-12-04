@@ -152,6 +152,7 @@ import {
 } from './import-overwrite';
 import { describeFailure } from '../observability/describe-failure';
 import { liftNamesFor, liftNamesOf, effectiveSlotMapFor, progressionSettingsFor } from './effective-slot-map.util';
+import { liftAliasesToSave, parseRememberLifts } from '../lifts/lift-alias.util';
 import { GoogleSheetImportDto } from './google-sheet-import.dto';
 import {
   GoogleSheetFetchError,
@@ -252,13 +253,15 @@ export class ImportController {
       const exported = assignEnabled && override === 'lift-records' && isLiftRecordExport(table[0] ?? []);
       const splitDest = splitDestParam === '1' && !exported;
       const repos = await this.factory.forUser(user);
+      // Parsed before anything is written, and saved once the commit succeeds (#1574).
+      const remember = mode === 'commit' ? parseRememberLifts(fields.get('rememberLifts')) : {};
       const breakdown = parseBreakdown(fields.get('breakdown'));
       if (breakdown) {
         if (!assignEnabled) throw new BadRequestException('A breakdown needs the Assign step, which is off');
         if (override !== 'lift-records') {
           throw new BadRequestException('A breakdown groups lift records: send destination=lift-records');
         }
-        return this.importBreakdown(mode, program, table, repos, user.id, {
+        const result = await this.importBreakdown(mode, program, table, repos, user.id, {
           breakdown,
           excludeKeys,
           liftOverrides,
@@ -266,6 +269,8 @@ export class ImportController {
           exported,
           importDate: assignImportDate(fields.get('today')),
         });
+        await this.rememberLifts(repos, remember);
+        return result;
       }
       // With the flag on, read blank numbers as the preview does, so the strict validator
       // rejects them rather than storing `Number('')`'s 0 that Review never showed (#1253).
@@ -274,9 +279,10 @@ export class ImportController {
         // The lifter's day bounds a lift record's date, not the server's (#1427).
         ...(override === 'lift-records' ? { importDate: assignImportDate(fields.get('today')) } : {}),
       });
-      return mode === 'commit'
-        ? this.commit(program, override, rows, repos, user.id)
-        : this.dryRun(program, override, rows, repos);
+      if (mode !== 'commit') return this.dryRun(program, override, rows, repos);
+      const result = await this.commit(program, override, rows, repos, user.id);
+      await this.rememberLifts(repos, remember);
+      return result;
     }
 
     // Preview path
@@ -802,7 +808,13 @@ export class ImportController {
             skipped++;
             flagged.push({ key, reason });
           } else {
-            await (batch.destination === 'complexes' ? repos.barbellComplex.delete(key) : repos.customLift.delete(key));
+            if (batch.destination === 'complexes') {
+              await repos.barbellComplex.delete(key);
+            } else {
+              await repos.customLift.delete(key);
+              // As deleting it in Settings does: no alias is left meaning a lift that's gone (#1574).
+              await repos.liftAlias.deleteFor({ liftId: key });
+            }
             restored++;
           }
         }
@@ -1500,6 +1512,16 @@ export class ImportController {
       ...(preview.changed !== undefined ? { changed: preview.changed } : {}),
       ...(split ? { split } : {}),
     };
+  }
+
+  /** Saves the aliases a commit's Remember ticks asked for (#1574). Logs a count, never a name. */
+  private async rememberLifts(repos: RepositoryBundle, requested: Record<string, string>): Promise<void> {
+    if (Object.keys(requested).length === 0) return;
+    const aliases = liftAliasesToSave(requested, await repos.customLift.list());
+    await repos.liftAlias.save(aliases);
+    // Counts only, never a spelling. `skipped` makes a tick that saved nothing visible.
+    const skipped = Object.keys(requested).length - aliases.length;
+    this.logger.log({ aliases: aliases.length, skipped }, 'Import remembered lift aliases (#1574)');
   }
 
   /** Writes the rows {@link resolveCommitRows} produced. */

@@ -334,11 +334,23 @@ custom lift under one of them (ADR-036 Amendment 3,
 
 Import also accepts every catalog display name and id, through `buildImportSlotMap`, without adding
 them to `DEFAULT_SLOT_MAP` ([#1116](https://github.com/merickvaughn/lifting-logbook/issues/1116)).
-Precedence is `DEFAULT_SLOT_MAP`, then the user's custom lifts, then the catalog. A catalog lift
+Precedence is `DEFAULT_SLOT_MAP`, then the user's custom lifts, then the user's lift aliases, then
+the catalog. A catalog lift
 outside `DEFAULT_SLOT_MAP` is stored under its **display name**, the string a program's `lift` holds
 and the one training maxes and history are matched against. A `DEFAULT_SLOT_MAP` key still stores
 its catalog id. That id does not match a program's display name, so those rows don't join by exact
 string ([#1118](https://github.com/merickvaughn/lifting-logbook/issues/1118)).
+
+A **lift alias** (`lift_alias`, [#1574](https://github.com/merickvaughn/lifting-logbook/issues/1574))
+is a lifter's own spelling of a lift, kept per lifter rather than added to the catalog. Ticking
+**Remember for future imports** at Review saves one when the import commits (the `rememberLifts`
+form field), and Settings → Lift Aliases lists and removes them. An alias stores the lift's **id**
+(a catalog id or a custom lift's uuid), or a built-in name where import keeps that name as written
+(a per-entry alias, or a name like `Back Squat`), and resolves through `liftAliasTargets` to what
+import stores for that lift, so a row named by an alias is stored exactly as a row named by its
+lift. A spelling that already resolves (a catalog name, id or per-entry alias, a slot name, one of
+the lifter's custom lifts, or a `complex:` row) is never saved as an alias. Deleting a custom lift removes the aliases meaning it, and a custom lift taking
+an alias's name removes that alias. Removing an alias leaves rows already imported as they are.
 
 Import accepts the per-entry aliases too, stored **as written**, because a preset's plan and training
 maxes match on that string and Download My Data has to bring those rows back

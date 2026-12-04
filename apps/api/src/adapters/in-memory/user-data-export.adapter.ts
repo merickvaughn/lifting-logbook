@@ -91,6 +91,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       workoutSkipOverrides: [],
       workoutLiftOverrides: [],
       liftMetadata: [],
+      liftAliases: [],
       liftModifications: [],
       liftModificationMaxes: [],
       missingMaxDismissals: [],

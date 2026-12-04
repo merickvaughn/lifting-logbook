@@ -107,6 +107,7 @@ export const {
   fetchAllLiftMetadata,
   fetchCustomLifts,
   fetchBarbellComplexes,
+  fetchLiftAliases,
   fetchUserSettings,
   updateUserSettings,
   switchProgram,

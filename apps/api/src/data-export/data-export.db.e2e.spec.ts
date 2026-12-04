@@ -53,6 +53,7 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   LiftMetadata: 'liftMetadata',
   CustomLift: 'customLifts',
   BarbellComplex: 'barbellComplexes',
+  LiftAlias: 'liftAliases',
   LiftModification: 'liftModifications',
   LiftModificationMax: 'liftModificationMaxes',
   MissingMaxDismissal: 'missingMaxDismissals',
@@ -104,6 +105,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.liftMetadata.deleteMany({ where });
   await prisma.customLift.deleteMany({ where });
   await prisma.barbellComplex.deleteMany({ where });
+  await prisma.liftAlias.deleteMany({ where });
   await prisma.liftModification.deleteMany({ where });
   await prisma.missingMaxDismissal.deleteMany({ where });
   await prisma.userSettings.deleteMany({ where });
@@ -207,6 +209,7 @@ async function seedUser(
       ],
     },
   });
+  await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
   const modification = await prisma.liftModification.create({ data: { userId, lift: 'bench-press', name: mark } });
   await prisma.liftModificationMax.create({
     data: { userId, program: mark, modificationId: modification.id, weight: 185, dateUpdated: DAY },

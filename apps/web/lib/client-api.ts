@@ -157,6 +157,8 @@ export const {
   createBarbellComplex,
   updateBarbellComplex,
   deleteBarbellComplex,
+  // The lift aliases settings page removes an alias imports remember (#1574).
+  deleteLiftAlias,
   // Reads too: focus block status depends on the user's calendar day (`?today=`), which
   // only the browser knows (ADR-039 §5), so the focus setup page (#1057) and the calendar
   // page (#1059) load them client-side.
