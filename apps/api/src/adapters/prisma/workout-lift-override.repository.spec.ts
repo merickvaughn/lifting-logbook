@@ -78,6 +78,29 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
     return { prisma, deleteMany, create, $transaction };
   }
 
+  it('saves a later add as its own occurrence, deleting only that occurrence’s add (#1109)', async () => {
+    const { prisma, deleteMany, create } = makeWritablePrisma();
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).upsertOverride('5-3-1', 2, 7, {
+      lift: 'Squat',
+      action: 'add',
+      occurrence: 1,
+    });
+
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        userId: USER,
+        program: '5-3-1',
+        macrocycleNum: 2,
+        workoutNum: 7,
+        lift: 'Squat',
+        action: { in: ['add', 'remove'] },
+        occurrence: 1,
+      },
+    });
+    expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'add', occurrence: 1 }) });
+  });
+
   it('re-creates the lift’s row in one transaction, so a re-saved override sorts last (issue #1014)', async () => {
     // An in-place update would keep the row's original createdAt: redoing a swap
     // after undoing it would then sort before the undo and change nothing.
@@ -102,6 +125,7 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
         lift: 'Squat',
         action: 'replace',
         replacedBy: 'Front Squat',
+        occurrence: 0,
       },
     });
     // Both writes go through one batch transaction, delete first.

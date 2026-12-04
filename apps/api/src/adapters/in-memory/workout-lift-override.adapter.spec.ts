@@ -3,6 +3,27 @@ import { InMemoryWorkoutLiftOverrideRepository } from './workout-lift-override.a
 const W = ['5-3-1', 2, 7] as const;
 
 describe('InMemoryWorkoutLiftOverrideRepository', () => {
+  it('keeps the first add when the lift is added again, as a later occurrence (#1109)', async () => {
+    const repo = new InMemoryWorkoutLiftOverrideRepository();
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'add' });
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'replace', replacedBy: 'Pull-up' });
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'add', occurrence: 1 });
+
+    expect(await repo.getOverrides(...W)).toEqual([
+      { lift: 'Chin-up', action: 'add' },
+      { lift: 'Chin-up', action: 'replace', replacedBy: 'Pull-up' },
+      { lift: 'Chin-up', action: 'add', occurrence: 1 },
+    ]);
+  });
+
+  it('keeps one answer to a duplicate: the later of combine and keep (#1109)', async () => {
+    const repo = new InMemoryWorkoutLiftOverrideRepository();
+    await repo.upsertOverride(...W, { lift: 'Squat', action: 'combine' });
+    await repo.upsertOverride(...W, { lift: 'Squat', action: 'keep' });
+
+    expect(await repo.getOverrides(...W)).toEqual([{ lift: 'Squat', action: 'keep' }]);
+  });
+
   it('keeps a lift’s add when the lift is replaced (#1026)', async () => {
     // Replacing an added lift used to overwrite its add, leaving the replace
     // with no lift to swap: neither lift was planned.

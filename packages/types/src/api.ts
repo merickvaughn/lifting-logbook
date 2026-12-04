@@ -231,6 +231,11 @@ export interface WorkoutResponse {
   overrideDate?: string; // ISO 8601 date string; present when the user has rescheduled
   skipped: boolean;
   lifts: WorkoutLiftResponse[];
+  /**
+   * Lifts the workout lists more than once although the program doesn't plan them so, which the
+   * lifter hasn't answered Combine or Leave as-is for (#1109). Absent when there are none.
+   */
+  duplicateLifts?: string[];
   bodyWeightEntry?: Pick<BodyWeightEntry, 'weight' | 'unit'>;
 }
 
@@ -514,7 +519,7 @@ export interface MacrocyclePlanResponse {
 // Lift Overrides (Manage Lifts)
 // ---------------------------------------------------------------------------
 
-export type LiftOverrideAction = 'add' | 'remove' | 'replace';
+export type LiftOverrideAction = 'add' | 'remove' | 'replace' | 'combine' | 'keep';
 
 /** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides. */
 export interface CreateLiftOverrideRequest {

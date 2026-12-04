@@ -6,6 +6,7 @@ import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { isTimeable } from '@/lib/workoutStatus';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList from './CollapsibleLiftList';
+import DuplicateLiftAdvisory from './DuplicateLiftAdvisory';
 import FocusWorkout from './FocusWorkout';
 import StartTimedWorkout from './StartTimedWorkout';
 import RescheduleForm from './RescheduleForm';
@@ -95,6 +96,16 @@ export default async function WorkoutDetailPage({
           {statusLabel}
         </span>
       </header>
+
+      {timerAvailable && workout.duplicateLifts && (
+        <DuplicateLiftAdvisory
+          program={program}
+          macrocycleNum={macrocycleNum}
+          macrocycleId={macrocycleId}
+          workoutNum={workoutNum}
+          lifts={workout.duplicateLifts}
+        />
+      )}
 
       {focusPlan ?
         <FocusWorkout

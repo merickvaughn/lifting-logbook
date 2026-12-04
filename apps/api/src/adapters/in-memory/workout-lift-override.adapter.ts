@@ -1,7 +1,7 @@
 import {
   LiftOverride,
   IWorkoutLiftOverrideRepository,
-  sameKindActions,
+  supersedes,
 } from '../../ports/IWorkoutLiftOverrideRepository';
 import { TrainingRow } from '../../ports/ITrainingDataRepository';
 import { NumberedStore, dropFromMap, nulKey, numbersInMap, rekeyMap } from './renumber';
@@ -91,10 +91,7 @@ export class InMemoryWorkoutLiftOverrideRepository
     // matching the Prisma adapter, which re-creates the row (issue #1014). It
     // replaces only the lift's override of the same kind: a replace keeps the
     // lift's add (#1026).
-    const superseded = sameKindActions(override.action);
-    const others = (this.store.get(k) ?? []).filter(
-      (o) => o.lift !== override.lift || !superseded.includes(o.action),
-    );
+    const others = (this.store.get(k) ?? []).filter((o) => o.lift !== override.lift || !supersedes(override, o));
     this.store.set(k, [...others, override]);
   }
 

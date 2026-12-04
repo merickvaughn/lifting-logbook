@@ -74,10 +74,19 @@ export class ManageLiftsController {
     const idRow = await checkMacrocycleId(repos, program, macrocycleNum, macrocycleId, 'POST lift-overrides');
     assertMacrocycleWritable(program, idRow);
 
+    // An add of a lift the workout already added stands for another occurrence of it, so it
+    // doesn't overwrite the first add (#1109).
+    const adds =
+      dto.action === 'add'
+        ? (await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum)).filter(
+            (o) => o.lift === dto.lift && o.action === 'add',
+          ).length
+        : 0;
     const override = {
       lift: dto.lift,
       action: dto.action,
       ...(dto.replacedBy !== undefined && { replacedBy: dto.replacedBy }),
+      ...(adds > 0 && { occurrence: adds }),
     };
     await workoutLiftOverride.upsertOverride(program, macrocycleNum, workoutNum, override);
     return toLiftOverrideResponse(override);

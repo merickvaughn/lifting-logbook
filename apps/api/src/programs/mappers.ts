@@ -411,6 +411,14 @@ export interface WorkoutResponseOptions {
    * addresses that row for `PATCH /lift-records/:id` (issue #978).
    */
   renamedLifts?: ReadonlyMap<string, string> | undefined;
+  /**
+   * Lifts the lifter chose to Combine (#1109): every occurrence's sets are listed under the
+   * first, the later occurrences' after the first's with their set numbers moved up past it, so
+   * each number still names one set. A set's `id` is still built from the row as stored.
+   */
+  combinedLifts?: ReadonlySet<string> | undefined;
+  /** The lifts the workout lists twice that the program doesn't plan twice, still unanswered (#1109). */
+  duplicateLifts?: readonly string[] | undefined;
   /** The names of the modifications on the records' sets, from `modificationNamesFor`. */
   modificationNames?: ReadonlyMap<string, string> | undefined;
   /**
@@ -458,6 +466,8 @@ export const toWorkoutResponse = (
     macrocycleStartDate,
     offset,
     renamedLifts,
+    combinedLifts,
+    duplicateLifts,
     modificationNames = new Map<string, string>(),
     complexNames,
   } = options;
@@ -496,7 +506,11 @@ export const toWorkoutResponse = (
   // Logged sets by the lift occurrence they belong to: a lift, and which occurrence
   // of it in this workout (#1027).
   const liftMap = new Map<string, { lift: string; occurrence: number; sets: SetResponse[] }>();
-  const addSet = (lift: string, occurrence: number, set: SetResponse): void => {
+  // A combined lift's set → the occurrence it was stored under, for ordering the merged group.
+  const storedOccurrence = new Map<SetResponse, number>();
+  const addSet = (lift: string, storedAs: number, set: SetResponse): void => {
+    const occurrence = combinedLifts?.has(lift) ? 0 : storedAs;
+    if (combinedLifts?.has(lift)) storedOccurrence.set(set, storedAs);
     const group = liftMap.get(liftOccurrenceKey(lift, occurrence));
     if (group) group.sets.push(set);
     else liftMap.set(liftOccurrenceKey(lift, occurrence), { lift, occurrence, sets: [set] });
@@ -559,6 +573,28 @@ export const toWorkoutResponse = (
   }
   // Rows arrive ordered by stored name, so a group joined from two names needs sorting.
   for (const { sets } of liftMap.values()) sets.sort((a, b) => a.setNum - b.setNum);
+  if (combinedLifts?.size) {
+    for (const { sets } of liftMap.values()) {
+      if (!sets.some((s) => storedOccurrence.has(s))) continue;
+      sets.sort(
+        (a, b) => (storedOccurrence.get(a) ?? 0) - (storedOccurrence.get(b) ?? 0) || a.setNum - b.setNum,
+      );
+      // Each stored occurrence's set numbers restart at 1, so a later one moves up past the
+      // numbers the earlier ones hold, wherever the earlier ones end.
+      let base = 0;
+      let blockOccurrence = 0;
+      let blockMax = 0;
+      for (const set of sets) {
+        const occurrence = storedOccurrence.get(set) ?? 0;
+        if (occurrence !== blockOccurrence) {
+          base = blockMax;
+          blockOccurrence = occurrence;
+        }
+        if (occurrence > 0) set.setNum += base;
+        blockMax = Math.max(blockMax, set.setNum);
+      }
+    }
+  }
 
   let lifts: WorkoutLiftResponse[];
   if (plannedLifts) {
@@ -609,5 +645,6 @@ export const toWorkoutResponse = (
     ...(overrideDate !== undefined && { overrideDate: isoDate(overrideDate) }),
     skipped,
     lifts,
+    ...(duplicateLifts && duplicateLifts.length > 0 && { duplicateLifts: [...duplicateLifts] }),
   };
 };

@@ -67,9 +67,54 @@ describe("applyLiftOverrides — the planned list", () => {
     expect(planned.slice(0, 3).some((l) => "added" in l)).toBe(false);
   });
 
-  it("add — no-op when the lift is already planned", () => {
+  it("add — lists a lift that is already planned twice, and says so (#1109)", () => {
     const o: LiftOverride[] = [{ lift: "Squat", action: "add" }];
-    expect(names(applyLiftOverrides(lifts, o).planned)).toEqual(lifts);
+    const { planned, duplicates } = applyLiftOverrides(lifts, o);
+    expect(names(planned)).toEqual([...lifts, "Squat"]);
+    expect(duplicates).toEqual(["Squat"]);
+  });
+
+  it("no duplicate is reported for a lift the spec itself plans twice (#1109)", () => {
+    expect(applyLiftOverrides(["Squat", "Bench Press", "Squat"], []).duplicates).toEqual([]);
+  });
+
+  it("a replace that duplicates a planned lift is reported (#1109)", () => {
+    const o: LiftOverride[] = [{ lift: "Bench Press", action: "replace", replacedBy: "Squat" }];
+    expect(applyLiftOverrides(lifts, o).duplicates).toEqual(["Squat"]);
+  });
+
+  it("combine — keeps the lift's own slot only and silences the advisory (#1109)", () => {
+    const o: LiftOverride[] = [
+      { lift: "Bench Press", action: "replace", replacedBy: "Squat" },
+      { lift: "Squat", action: "combine" },
+    ];
+    const { planned, duplicates, combined } = applyLiftOverrides(lifts, o);
+    expect(planned).toEqual([{ lift: "Squat" }, { lift: "Deadlift" }]);
+    expect(duplicates).toEqual([]);
+    expect([...combined]).toEqual(["Squat"]);
+  });
+
+  it("keep — leaves both occurrences and silences the advisory (#1109)", () => {
+    const o: LiftOverride[] = [
+      { lift: "Bench Press", action: "replace", replacedBy: "Squat" },
+      { lift: "Squat", action: "keep" },
+    ];
+    const { planned, duplicates, combined } = applyLiftOverrides(lifts, o);
+    expect(names(planned)).toEqual(["Squat", "Squat", "Deadlift"]);
+    expect(duplicates).toEqual([]);
+    expect(combined.size).toBe(0);
+  });
+
+  it("add X, replace X→Y, add X lists both Y and X (#1109)", () => {
+    const o: LiftOverride[] = [
+      { lift: "Chin-up", action: "add" },
+      { lift: "Chin-up", action: "replace", replacedBy: "Pull-up" },
+      { lift: "Chin-up", action: "add", occurrence: 1 },
+    ];
+    expect(applyLiftOverrides(lifts, o).planned.slice(3)).toEqual([
+      { lift: "Pull-up", replaces: "Chin-up", added: true },
+      { lift: "Chin-up", added: true },
+    ]);
   });
 
   it("combined — remove, replace, add applied in order", () => {
