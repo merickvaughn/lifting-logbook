@@ -673,9 +673,19 @@ for the way a training week's do:
 
 - the second time a lift is planned in a day, which moves no max;
 - a row that holds the max, and every lift in a test or deload week;
-- a workout that opened with every set logged, since its plan is rebuilt from today's max, and a
-  lift already answered for: its planned sets are held, or this device saved every set the reset
+- a lift already answered for: its planned sets are held, or this device saved every set the reset
   reads as answered.
+
+A planned set stores the weight the plan offered it at when it was logged
+(`lift_record.plannedWeight`, in logged terms: the added load for a bodyweight lift), and the reset
+compares the set with that, not with today's plan, which is rebuilt from today's max and body weight
+([#1609](https://github.com/merickvaughn/lifting-logbook/issues/1609)). So a max moved mid-workout,
+or a body weight entered differently on a later visit, doesn't make planned sets read as changed. A
+set past the plan, or one held when logged, stores none. A set logged before the column existed has
+none either: on a visit that opened with sets still to log, it is compared with today's plan; on a
+visit to a fully logged workout, one the plan has a slot for is read as planned, and only sets
+added on that visit, or past the plan, are asked about. The lift-record export and import don't
+carry `plannedWeight`, so an imported set has none.
 
 A bodyweight lift is read in total load, like its max and plan: the day's body weight plus the added
 load each set logs. A planned set counts as changed when its added load isn't the plan's total less
@@ -692,12 +702,6 @@ nothing on the server to say it was given. The logger saves those sets in its da
 device instead, each with the weight and reps it was read at, so finishing the same workout again
 doesn't ask about the same sets, and a set corrected afterwards is asked about again. On another
 device it can be asked again; either answer still holds its sets.
-
-Gaps follow, tracked in [#1609](https://github.com/merickvaughn/lifting-logbook/issues/1609): the plan
-is rebuilt from today's max, so a max changed mid-workout can make planned sets read as changed, and
-so can a body weight entered differently on a later visit, since a bodyweight lift's planned sets are
-compared at the body weight the reset reads. A set added on a visit to a fully logged workout is held
-as logged and moves no max anywhere.
 
 Modifications decide which max a set moves, through the same gates:
 

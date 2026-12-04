@@ -34,6 +34,7 @@ import {
   withComplex,
   withHoldsMax,
   withImportProgram,
+  withPlannedWeight,
   withModifications,
   withOccurrence,
 } from '@lifting-logbook/core';
@@ -172,6 +173,7 @@ export class LiftRecordsController {
       ...withModifications(body.modifications),
       ...withComplex(body.complex, body.complexRound),
       ...withHoldsMax(body.holdsMax),
+      ...withPlannedWeight(body.plannedWeight),
     };
     const written = await liftRecord.appendLiftRecords(program, [record]);
     if (written === 0) {
@@ -201,7 +203,8 @@ export class LiftRecordsController {
         sameModifications(existing, record) &&
         existing.complex === record.complex &&
         existing.complexRound === record.complexRound &&
-        Boolean(existing.holdsMax) === Boolean(record.holdsMax)
+        Boolean(existing.holdsMax) === Boolean(record.holdsMax) &&
+        existing.plannedWeight === record.plannedWeight
       ) {
         return toLiftRecordResponse(existing, modificationNames);
       }

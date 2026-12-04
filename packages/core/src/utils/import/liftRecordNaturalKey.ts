@@ -290,6 +290,11 @@ export function withHoldsMax(holdsMax: boolean | null | undefined): { holdsMax?:
   return holdsMax ? { holdsMax: true } : {};
 }
 
+/** A set's `plannedWeight` (#1609), left absent when it has none. */
+export function withPlannedWeight(plannedWeight: number | null | undefined): { plannedWeight?: number } {
+  return plannedWeight === null || plannedWeight === undefined ? {} : { plannedWeight };
+}
+
 /** Inverse of {@link liftRecordSetSegment}; null when malformed. Occurrence 0 is left absent. */
 function parseSetSegment(segment: string): { setNum: number; occurrence?: number } | null {
   const [set = '', occ, ...extra] = segment.split('~');

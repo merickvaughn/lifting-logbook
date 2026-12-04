@@ -2287,6 +2287,32 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
       const created = await postValidation(validBody({ setNum: 9 }));
       expect((await patchValidation(created.json().id, { holdsMax: value })).statusCode).toBe(400);
     });
+
+    // #1609: a planned set stores the weight it was offered at, and the workout returns it.
+    it('stores plannedWeight on POST, returns it on the workout, and keeps it through an edit', async () => {
+      const created = await postValidation(validBody({ setNum: 10, weight: 185, plannedWeight: 180 }));
+      expect(created.statusCode).toBe(201);
+      expect(created.json().plannedWeight).toBe(180);
+      expect((await patchValidation(created.json().id, { weight: 190 })).json().plannedWeight).toBe(180);
+
+      const workoutRes = await injectPage(app, {
+        method: 'GET',
+        url: `/programs/${SEED_PROGRAM}/workouts/1`,
+        headers: AS_VALIDATION,
+      });
+      const workout = workoutRes.json() as {
+        lifts: { lift: string; sets: { id: string; plannedWeight?: number }[] }[];
+      };
+      const sets = workout.lifts.flatMap((l) => l.sets);
+      expect(sets.find((s) => s.id === created.json().id)?.plannedWeight).toBe(180);
+
+      const plain = await postValidation(validBody({ setNum: 11 }));
+      expect(plain.json()).not.toHaveProperty('plannedWeight');
+    });
+
+    it.each([['a string', 'heavy'], ['negative', -5]])('POST rejects plannedWeight as %s with 400', async (_label, value) => {
+      expect((await postValidation(validBody({ setNum: 12, plannedWeight: value }))).statusCode).toBe(400);
+    });
   });
 
   // ---------------------------------------------------------------------------

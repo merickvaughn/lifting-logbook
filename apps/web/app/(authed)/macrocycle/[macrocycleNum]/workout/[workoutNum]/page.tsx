@@ -178,6 +178,7 @@ export default async function WorkoutLoggingPage({
       ...(s.modifications && { modifications: s.modifications }),
       ...(s.holdsMax && { holdsMax: true }),
       ...(s.storedLift !== undefined && { storedLift: s.storedLift }),
+      ...(s.plannedWeight !== undefined && { plannedWeight: s.plannedWeight }),
     });
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
