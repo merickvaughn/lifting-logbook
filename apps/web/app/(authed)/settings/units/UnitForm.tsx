@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { WEIGHT_UNIT_OPTIONS, DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types';
 import type { WeightUnit } from '@lifting-logbook/types';
+import buttons from '@/components/button.module.css';
 import { saveUnit } from './actions';
 
 export default function UnitForm({
@@ -56,7 +57,7 @@ export default function UnitForm({
       </select>
 
       <div>
-        <button type="button" onClick={handleSave} disabled={saving}>
+        <button type="button" className={buttons.primary} onClick={handleSave} disabled={saving}>
           {saving ? 'Saving…' : 'Save'}
         </button>
         {error && <p role="alert">{error}</p>}

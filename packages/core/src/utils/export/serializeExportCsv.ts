@@ -1,4 +1,4 @@
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
@@ -281,15 +281,21 @@ export function serializeProgramSpec(rows: readonly ProgramSpecExportRow[]): str
   ]);
 }
 
-/** A barbell complex as `complexes.csv` writes it: its name and its components, lifts by name. */
+/**
+ * A barbell complex as `complexes.csv` writes it: its name, its components with lifts by name, and
+ * its interval timing (#1556) and own training max (#1571), `null` for none.
+ */
 export interface ComplexExportRow {
   name: string;
   components: readonly { lift: string; reps: number }[];
+  interval: ComplexInterval | null;
+  trainingMax: number | null;
 }
 
 /**
  * `complexes.csv` (#1514): one row per component, in order, which the `complexes` import reads
- * back (`parseComplexes`). A custom lift is written by name, as every other file writes one.
+ * back (`parseComplexes`). A custom lift is written by name, as every other file writes one. The
+ * timing and max are the complex's, so each of its rows repeats them, blank when it has none.
  */
 export function serializeComplexes(complexes: readonly ComplexExportRow[]): string {
   return serializeCsvText([
@@ -300,6 +306,10 @@ export function serializeComplexes(complexes: readonly ComplexExportRow[]): stri
         i + 1,
         escapeCsvFormula(component.lift),
         component.reps,
+        c.interval?.workSeconds ?? '',
+        c.interval?.restSeconds ?? '',
+        c.interval?.rounds ?? '',
+        c.trainingMax ?? '',
       ]),
     ),
   ]);

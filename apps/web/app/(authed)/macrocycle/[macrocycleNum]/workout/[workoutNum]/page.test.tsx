@@ -983,7 +983,7 @@ describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)
     expect(lifts[1]?.resetBasis).toMatchObject({ type: 'linear', target: 10, increment: 2.5, trainingMax: 30 });
   });
 
-  it('gives none to a bodyweight lift, a second occurrence, a swap, or a row that holds the max', async () => {
+  it('gives one to a bodyweight lift and a swap, but none to a second occurrence or a row that holds the max', async () => {
     seed(
       [
         { lift: 'Squat' },
@@ -999,12 +999,38 @@ describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)
     expect(lifts.map((l) => [l.lift, l.occurrence, Boolean(l.resetBasis)])).toEqual([
       ['Squat', undefined, true],
       ['Squat', 1, false],
-      ['Dips', undefined, false],
-      ['Front Squat', undefined, false],
+      ['Dips', undefined, true],
+      ['Front Squat', undefined, true],
     ]);
 
     seed([{ lift: 'Squat' }], [{ lift: 'Squat', holdsMax: true }]);
     expect((await renderPage()).lifts[0]?.resetBasis).toBeUndefined();
+  });
+
+  it('gives a bodyweight lift its plan in total load (#1608)', async () => {
+    seed([{ lift: 'Dips' }], [{ lift: 'Dips' }]);
+
+    const { lifts } = await renderPage();
+
+    // The max is the total load, and so is each planned set; the logger subtracts the body weight.
+    expect(lifts[0]?.resetBasis).toMatchObject({
+      trainingMax: 20,
+      planned: [1, 2, 3].map((setNum) => ({ setNum, weight: 20 })),
+    });
+  });
+
+  it('gives a swap the slot’s row priced from its own max, and marks a set stored under the slot’s lift (#1608)', async () => {
+    const before = { ...LOGGED_SET, id: 'squat-1', weight: 210, storedLift: 'Squat' };
+    seed([{ lift: 'Front Squat', replaces: 'Squat', planned: false, sets: [before] }], [{ lift: 'Squat' }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[0]?.resetBasis).toMatchObject({
+      target: 5,
+      trainingMax: 150,
+      planned: [1, 2, 3].map((setNum) => ({ setNum, weight: 150 })),
+    });
+    expect(lifts[0]?.workingSets[0]?.existing?.storedLift).toBe('Squat');
   });
 
   it('gives none in a deload or test week, even to a lift added for the day', async () => {

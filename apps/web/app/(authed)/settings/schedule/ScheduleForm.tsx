@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
 import { logClientError } from '@/lib/log-client-error';
+import buttons from '@/components/button.module.css';
 import { redateMacrocycle, saveSchedule } from './actions';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -241,6 +242,7 @@ export default function ScheduleForm({
               {rotatingWeeks.length > 1 && (
                 <button
                   type="button"
+                  className={buttons.button}
                   onClick={() =>
                     setRotatingWeeks((weeks) => weeks.filter((_, i) => i !== weekIdx))
                   }
@@ -251,7 +253,7 @@ export default function ScheduleForm({
             </fieldset>
           ))}
           {rotatingWeeks.length < 8 && (
-            <button type="button" onClick={() => setRotatingWeeks((w) => [...w, []])}>
+            <button type="button" className={buttons.button} onClick={() => setRotatingWeeks((w) => [...w, []])}>
               Add week
             </button>
           )}
@@ -267,7 +269,7 @@ export default function ScheduleForm({
       )}
 
       <div>
-        <button type="button" onClick={handleSave} disabled={saving}>
+        <button type="button" className={buttons.primary} onClick={handleSave} disabled={saving}>
           {saving ? 'Saving…' : 'Save schedule'}
         </button>
         {error && <p role="alert">{error}</p>}

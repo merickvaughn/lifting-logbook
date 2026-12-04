@@ -28,7 +28,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { Failure, describeFailure } from '../observability/describe-failure';
 import { SkipRlsTransaction } from '../adapters/prisma/rls-context';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
-import { describeParts, exportParts, liftRecordExportFileName, splitFingerprint } from '../data-export/lift-record-export';
+import { describeParts, exportParts, liftRecordExportFileName, partsFingerprint } from '../data-export/lift-record-export';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { StoredSnapshotSummary } from '../ports/IDataSnapshotRepository';
@@ -137,7 +137,7 @@ export class SnapshotsController {
   @SkipRlsTransaction()
   async liftRecordParts(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<LiftRecordExportPartsResponse> {
     const parts = await this.readParts(user, id);
-    return { rows: parts.reduce((n, p) => n + p.length, 0), parts: describeParts(parts), split: splitFingerprint(parts) };
+    return { rows: parts.reduce((n, p) => n + p.length, 0), parts: describeParts(parts), split: partsFingerprint(parts) };
   }
 
   /** One part of a snapshot's sets as decision 22's CSV, which `/import` reads back. */
@@ -152,7 +152,7 @@ export class SnapshotsController {
     const parts = await this.readParts(user, id);
     // A snapshot doesn't change, but the parts listed for one before a release that splits
     // differently would.
-    if (query.split !== undefined && query.split !== splitFingerprint(parts)) {
+    if (query.split !== undefined && query.split !== partsFingerprint(parts)) {
       throw new ConflictException('This backup is now split differently. List its parts again and download each one.');
     }
     if (part > Math.max(parts.length, 1)) {

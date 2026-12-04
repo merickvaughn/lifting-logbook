@@ -72,14 +72,32 @@ export interface UserDataRows {
 export interface LiftRecordExportFilter {
   program?: string;
   macrocycleNum?: number;
+  /** Only these workouts of `macrocycleNum`, which a part of non-cycle workouts reads together. */
+  workoutNums?: number[];
   from?: Date;
   to?: Date;
+}
+
+/** One workout's sets that a filter takes: all a split (#1341) needs to place them in a part. */
+export interface LiftRecordGroup {
+  program: string;
+  macrocycleNum: number;
+  workoutNum: number;
+  rows: number;
+  /** The workout's earliest date. */
+  first: Date;
 }
 
 export interface IUserDataExportRepository {
   /** Reads every table for this user, across all programs. */
   readAll(): Promise<UserDataRows>;
 
-  /** This user's sets that `filter` takes, in `readAll`'s order. */
-  readLiftRecords(filter: LiftRecordExportFilter): Promise<LiftRecordExportRow[]>;
+  /**
+   * This user's sets that `filter` takes, in `readAll`'s order. `slice` keeps `take` of them after
+   * `skip`, so a part reads only its own rows (#1341).
+   */
+  readLiftRecords(filter: LiftRecordExportFilter, slice?: { skip: number; take: number }): Promise<LiftRecordExportRow[]>;
+
+  /** Counts, not rows: how many sets `filter` takes in each workout, and when each starts. */
+  readLiftRecordGroups(filter: LiftRecordExportFilter): Promise<LiftRecordGroup[]>;
 }

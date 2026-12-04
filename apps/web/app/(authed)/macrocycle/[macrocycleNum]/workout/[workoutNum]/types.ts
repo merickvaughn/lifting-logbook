@@ -20,7 +20,8 @@ export interface WarmUpSetData {
  * lift records to recover them; a freshly logged `LiftRecordResponse` is a
  * structural superset and flows into the same slot.
  */
-export type LoggedSet = Pick<LiftRecordResponse, 'id' | 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>;
+export type LoggedSet = Pick<LiftRecordResponse, 'id' | 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'> &
+  Pick<SetResponse, 'storedLift'>;
 
 export interface WorkingSetData {
   setNum: number;
@@ -103,7 +104,8 @@ export interface WorkoutLoggerProps {
    * page.tsx normalizes from the stored per-record unit so this is always lbs —
    * every added-load calculation subtracts it from an lbs plan load.
    * When set, the bodyweight gate is skipped and this value is used directly.
-   * When null, the gate fires on first render (unless isReadOnly or !hasBodyweightComponent).
+   * When null, the gate fires whenever `hasBodyweightComponent` is true and none has been entered,
+   * including after a swap or + Lift brings a bodyweight lift in (unless isReadOnly).
    */
   initialBodyWeight: number | null;
   /**

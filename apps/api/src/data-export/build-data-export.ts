@@ -1,6 +1,7 @@
 import { AsyncZipDeflate, strToU8, Zip } from 'fflate';
 import {
   complexIdOf,
+  complexIntervalOf,
   complexLift,
   serializeComplexes,
   serializeCustomLifts,
@@ -9,7 +10,7 @@ import {
   serializeStrengthGoals,
   serializeTrainingMaxes,
 } from '@lifting-logbook/core';
-import type { ComplexComponent } from '@lifting-logbook/types';
+import type { ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import { exportParts } from './lift-record-export';
 
@@ -102,9 +103,7 @@ export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, 
   }
 
   files['custom-lifts.csv'] = serializeCustomLifts(rows.customLifts);
-  files['complexes.csv'] = serializeComplexes(
-    complexes.map((c) => ({ name: c.name, components: c.components.map(named) })),
-  );
+  files['complexes.csv'] = serializeComplexes(complexes.map((c) => ({ ...c, components: c.components.map(named) })));
 
   files['logbook.json'] = JSON.stringify({
     schemaVersion: LOGBOOK_SCHEMA_VERSION,
@@ -115,14 +114,26 @@ export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, 
 }
 
 /** The stored complexes, read from their rows as `PrismaBarbellComplexRepository` reads them. */
-function storedComplexes(
-  stored: UserDataRows['barbellComplexes'],
-): { id: string; name: string; components: readonly ComplexComponent[] }[] {
+function storedComplexes(stored: UserDataRows['barbellComplexes']): {
+  id: string;
+  name: string;
+  components: readonly ComplexComponent[];
+  interval: ComplexInterval | null;
+  trainingMax: number | null;
+}[] {
+  const numberOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
   return stored.map((row) => ({
     id: String(row['id']),
     name: String(row['name']),
     // Written only through the repository's `toJson`, under the DTO's checks.
     components: row['components'] as ComplexComponent[],
+    // The timing's three columns are all set or all null, which a check constraint holds (#1556).
+    interval: complexIntervalOf({
+      workSeconds: numberOrNull(row['workSeconds']),
+      restSeconds: numberOrNull(row['restSeconds']),
+      rounds: numberOrNull(row['rounds']),
+    }),
+    trainingMax: numberOrNull(row['trainingMax']),
   }));
 }
 

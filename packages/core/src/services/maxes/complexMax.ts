@@ -1,3 +1,5 @@
+import type { ComplexInterval } from "@lifting-logbook/types";
+
 /** How a program row names a barbell complex instead of a lift (#1495): `complex:<id>`. */
 export const COMPLEX_LIFT_PREFIX = "complex:";
 
@@ -44,6 +46,20 @@ export function complexSetKey(
  */
 export function maxComplexRounds(components: number): number {
   return Math.floor(MAX_SET_NUM / components);
+}
+
+/**
+ * A complex's interval timing from the three values it is stored or written as (#1556): the
+ * database's columns, or a `complexes.csv` row's cells (#1558). Timing needs all three, so any one
+ * missing is a complex without timing.
+ */
+export function complexIntervalOf(columns: {
+  workSeconds: number | null;
+  restSeconds: number | null;
+  rounds: number | null;
+}): ComplexInterval | null {
+  const { workSeconds, restSeconds, rounds } = columns;
+  return workSeconds !== null && restSeconds !== null && rounds !== null ? { workSeconds, restSeconds, rounds } : null;
 }
 
 /**

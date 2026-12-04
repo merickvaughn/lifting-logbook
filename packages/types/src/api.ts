@@ -156,6 +156,12 @@ export interface SetResponse {
    * are of several lifts. Absent on a lift's own sets.
    */
   lift?: LiftName;
+  /**
+   * The lift the set is stored under, present only when that is another lift than the one listing
+   * it: a set logged under a slot's earlier lift before a Manage Lifts swap (#1014). The set moves
+   * that lift's training max, not the listing lift's (#1608).
+   */
+  storedLift?: LiftName;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
 }
@@ -866,10 +872,13 @@ export type ImportErrorCode =
   | 'COMPLEX_ROUND_INVALID'
   | 'COMPLEX_NAME_INVALID'
   | 'COMPONENT_INVALID'
+  | 'COMPLEX_INTERVAL_INVALID'
   | 'LIFT_NAME_INVALID'
   | 'CLASSIFICATION_INVALID'
   | 'MOVEMENT_PROFILE_INVALID'
   | 'BODYWEIGHT_INVALID'
+  /** A goal Review mapped onto a lift another row of the file sets a goal for (#1575). */
+  | 'GOAL_LIFT_DUPLICATE'
   | 'UNEXPECTED_ERROR';
 
 /** A single validation error from a CSV import attempt. */
@@ -1056,6 +1065,23 @@ export interface ImportPreview {
   spellingCollisions?: ImportSpellingCollision[];
   /** Strength-goal rows under different spellings of one lift; absent when there are none. */
   goalSpellingCollisions?: ImportGoalSpellingCollision[];
+  /**
+   * Program-spec, complexes and strength-goal files only: each lift name the account doesn't know,
+   * in file order, which Review maps to a lift and the commit sends as `liftNames` (#1575). Absent
+   * when there are none.
+   */
+  unknownLifts?: ImportUnknownLift[];
+}
+
+/** A lift name a file uses that resolves to no lift on the account (#1575). */
+export interface ImportUnknownLift {
+  /** The name as the file writes it. */
+  spelling: string;
+  /**
+   * The preview deltas whose rows use it, never empty. Once all of them are excluded, it needs no
+   * lift.
+   */
+  keys: string[];
 }
 
 /**
@@ -1659,8 +1685,17 @@ export interface AssignContinueMax {
   computed: number | null;
 }
 
-/** Most sets one suggestion request carries (proposal decision 11). */
-export const IMPORT_SUGGESTION_MAX_SETS = 1500;
+/**
+ * Most sets one suggestion request carries (proposal decision 11). Sized so a request fits a
+ * 32,768-token context with the output cap free: the #1175 comparison measured about 22.5 tokens a
+ * set (1,390 sets, 31,200 tokens), so 1,300 sets at {@link IMPORT_SUGGESTION_TOKENS_PER_SET} leaves
+ * room for the answer. 1,500 did not (#1348).
+ */
+export const IMPORT_SUGGESTION_MAX_SETS = 1300;
+/** Context window the suggestion models are sized for. */
+export const IMPORT_SUGGESTION_CONTEXT_TOKENS = 32_768;
+/** Estimated prompt tokens per set sent, rounded up from the measured 22.5 (#1348). */
+export const IMPORT_SUGGESTION_TOKENS_PER_SET = 23;
 /** Suggestion requests each user may make per hour (proposal decision 12). */
 export const IMPORT_SUGGESTION_HOURLY_LIMIT = 10;
 /** Supplement AI suggestions a lifter may request per hour (#1381). */

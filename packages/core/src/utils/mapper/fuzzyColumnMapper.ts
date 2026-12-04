@@ -4,6 +4,7 @@ import {
   CUSTOM_LIFT_HEADER_MAP,
   LEGACY_LIFT_RECORD_HEADERS,
   LIFT_RECORD_HEADER_MAP,
+  LIFT_RECORD_OPTIONAL_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
 } from '../../constants';
@@ -165,7 +166,7 @@ function getRequiredFields(kind: ImportKind, assign: boolean): Set<string> {
 function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; type: string }> {
   switch (kind) {
     case 'lift-records':
-      return LIFT_RECORD_HEADER_MAP;
+      return { ...LIFT_RECORD_HEADER_MAP, ...LIFT_RECORD_OPTIONAL_HEADER_MAP };
     case 'training-maxes':
       return TRAINING_MAX_HEADER_MAP;
     case 'program-spec':
@@ -186,6 +187,17 @@ function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; ty
  */
 function getAlternateHeadersForKind(kind: ImportKind): Readonly<Record<string, readonly string[]>> {
   return kind === 'lift-records' ? LEGACY_LIFT_RECORD_HEADERS : {};
+}
+
+/**
+ * Headers of a kind suggested only for a source header the parser reads as that column: the
+ * same text, trimmed and in any case. The lift-record parser reads its optional columns only
+ * under their own header, and the wizard sends only the lifter's own choices as overrides, so a
+ * near match shown as mapped would be dropped at the commit without a word (#1591). Any other
+ * spelling reads as unmatched until the lifter picks the field, which the override applies.
+ */
+function getExactOnlyHeadersForKind(kind: ImportKind): ReadonlySet<string> {
+  return new Set(kind === 'lift-records' ? Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP) : []);
 }
 
 /**
@@ -211,6 +223,7 @@ export function fuzzyColumnMapper(
   if (kind === 'strength-goals') return [];
   const headerMap = getHeaderMapForKind(kind);
   const alternateHeaders = getAlternateHeadersForKind(kind);
+  const exactOnlyHeaders = getExactOnlyHeadersForKind(kind);
   const requiredFields = getRequiredFields(kind, options.assign === true);
   const mappings: ColumnMapping[] = [];
 
@@ -228,6 +241,11 @@ export function fuzzyColumnMapper(
 
     // Score against each canonical field
     Object.entries(headerMap).forEach(([displayName, { key }]) => {
+      if (exactOnlyHeaders.has(displayName)) {
+        const exact = sourceHeaderDisplay.toLowerCase() === displayName.toLowerCase();
+        scores.push({ key, field: displayName, score: exact ? 1 : 0 });
+        return;
+      }
       const score = Math.max(
         ...[displayName, ...(alternateHeaders[displayName] ?? [])].map((name) =>
           calculateSimilarity(sourceHeader, normalize(name)),

@@ -218,8 +218,10 @@ neither is part of the natural key or id.
   (`getLastSessions`) nor a `double` focus block's (`recordLastSessions`) counts it, and the
   import's set-order guess leaves it out.
 - Lift-record import reads optional `Complex` and `Round` columns from any file, and the export
-  writes them. Import compares a complex set only with stored sets of the same complex, and gives
-  the lift's own sets their occurrence first, so a complex set sharing a set number takes the next
+  writes them. The import's Map columns step recognizes both, and a lifter can point a column
+  with another name at either ([#1591](https://github.com/merickvaughn/lifting-logbook/issues/1591)).
+  Import compares a complex set only with stored sets of the same complex, and gives the lift's own
+  sets their occurrence first, so a complex set sharing a set number takes the next
   one. `LiftRecordResponse` and `SetResponse` carry `complex` and `complexRound` when set.
 
 **Definitions and planning** ([#1495](https://github.com/merickvaughn/lifting-logbook/issues/1495)):
@@ -238,12 +240,18 @@ neither is part of the natural key or id.
   `Bear` and `bear`, and an edit that keeps a complex's own name isn't checked.
 - Download My Data writes the definitions to `logbook.json` as `barbellComplexes`, and to
   `complexes.csv`, one row per component (`Complex`, `Component`, `Lift`, `Reps`) with a custom
-  lift by name. `/import` reads that file back as a fifth kind, `complexes`
+  lift by name. Each row also repeats the complex's interval timing and own training max
+  (`Work Seconds`, `Rest Seconds`, `Rounds`, `Training Max`), blank when it has none
+  ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)); a file without those
+  columns imports as complexes without them. `/import` reads that file back as a fifth kind, `complexes`
   ([#1514](https://github.com/merickvaughn/lifting-logbook/issues/1514)): each component resolves
   to a catalog lift or the importing account's custom lift of that name, as the editor resolves
-  it. A complex whose name is a lift's or one of the account's complexes' (ignoring case), or
-  that names a lift the account lacks, is a skip in the preview, saying why, so the rest still
-  import; one the account already has with the same lifts is skipped silently. Importing
+  it, else through one of the lifter's lift aliases. A complex whose name is a lift's or one of
+  the account's complexes' (ignoring case), or that names a lift the account lacks, is a skip in
+  the preview, saying why, so the rest still import; one the account already has with the same
+  lifts is skipped silently. A lift the account lacks is also listed for Review, which maps it to
+  a lift, and the complex then imports with that lift
+  ([#1575](https://github.com/merickvaughn/lifting-logbook/issues/1575)). Importing
   `custom-lifts.csv` first gives a new account the custom lifts a complex names (#1531). Rows group by the
   name as written, since an account can hold `Bear` and `bear`; the account's complex of the same
   spelling is matched first, and a second complex in the file differing only in case is skipped. A
@@ -352,6 +360,17 @@ import stores for that lift, so a row named by an alias is stored exactly as a r
 lift. A spelling that already resolves (a catalog name, id or per-entry alias, a slot name, one of
 the lifter's custom lifts, or a `complex:` row) is never saved as an alias. Deleting a custom lift removes the aliases meaning it, and a custom lift taking
 an alias's name removes that alias. Removing an alias leaves rows already imported as they are.
+
+Every import that names lifts reads aliases: lift records, training maxes, strength goals, program
+specs and complexes ([#1575](https://github.com/merickvaughn/lifting-logbook/issues/1575)). For a
+program spec, strength goals or complexes, the preview lists each name the account doesn't know,
+and Review maps each spelling to a lift once (the `liftNames` form field). A program row or complex
+component named by an alias or mapped at Review stores a catalog lift under its display name, the
+form a plan and the complexes editor use, so a later import of a remembered spelling stores the
+same string. A program row naming a lift its program's spec already stores, or a goal naming a lift
+its program already has a goal for, is kept as written, so a re-import updates that row; a row
+mapped or aliased onto a lift the spec already plans takes the spec's spelling of it. A program row
+or goal naming no lift fails the commit rather than being stored as written (ADR-049 Amendment 1).
 
 Import accepts the per-entry aliases too, stored **as written**, because a preset's plan and training
 maxes match on that string and Download My Data has to bring those rows back
@@ -657,8 +676,9 @@ of set are held:
 Unlike a complex set, a held set still counts toward `missingTrainingMaxes`' estimate, since it's
 weight the lifter moved. That's why `updateMaxes` drops it, not `movesLiftMax`. The lift-record
 export writes it as a `Holds Max?` column (`TRUE` or blank), and import reads that column from any
-file. A cell other than `TRUE`, `FALSE` or blank is a row error. The rule and the alternatives
-rejected are in [ADR-043](adr/ADR-043-lift-progression-resolution-and-storage.md)'s #1578 amendment.
+file, which its Map columns step recognizes as it does `Complex` and `Round` (#1591). A cell other
+than `TRUE`, `FALSE` or blank is a row error. The rule and the alternatives rejected are in
+[ADR-043](adr/ADR-043-lift-progression-resolution-and-storage.md)'s #1578 amendment.
 
 Finish workout asks about each lift whose working sets changed that day: a planned set logged at
 another weight, an extra set, or a lift added for the day
@@ -672,12 +692,27 @@ max isn't offered, since Yes and No would be the same. Only lifts with a max and
 asked about (`linear`, `double`, `amrap_gated`), and not these, whose max the day's sets don't speak
 for the way a training week's do:
 
-- a bodyweight lift, whose logged weight is the added load;
-- a lift swapped in for the day, whose sets may be stored under the lift it replaced;
 - the second time a lift is planned in a day, which moves no max;
 - a row that holds the max, and every lift in a test or deload week;
 - a workout that opened with every set logged, since its plan is rebuilt from today's max, and a
-  lift whose planned sets are already held.
+  lift already answered for: its planned sets are held, or this device saved every set the reset
+  reads as answered.
+
+A bodyweight lift is read in total load, like its max and plan: the day's body weight plus the added
+load each set logs. A planned set counts as changed when its added load isn't the plan's total less
+the body weight, as the logger offers it (`offeredAddedLoad`). The logger asks for the body weight
+whenever the workout has a bodyweight lift and none was entered, including one a swap or + Lift
+brings in, so it never logs a total load as the added load. A lift swapped in for the day is read
+against its own max, on the slot's row, and only its own sets count: a set logged under the slot's
+earlier lift before the swap moves that lift's max, so the workout marks it
+(`SetResponse.storedLift`), the logger keeps the mark when the set is edited, and the reset leaves
+it alone ([#1608](https://github.com/merickvaughn/lifting-logbook/issues/1608)).
+
+An answer that holds no set, as for a lift added for the day, whose sets are held as logged, leaves
+nothing on the server to say it was given. The logger saves those sets in its day edits on that
+device instead, each with the weight and reps it was read at, so finishing the same workout again
+doesn't ask about the same sets, and a set corrected afterwards is asked about again. On another
+device it can be asked again; either answer still holds its sets.
 
 The same dialog asks about a complex with a max of its own whose rounds that day were at a weight
 its plan doesn't have, or that the day added
@@ -694,10 +729,11 @@ logged at its max isn't asked about. Left out: a complex that plans from its lif
 replace them as what it plans from), a row that holds the max, a test or deload week, and a workout
 that opened with every set logged.
 
-Two gaps follow, both tracked in [#1596](https://github.com/merickvaughn/lifting-logbook/issues/1596):
-a set added on a visit to a fully logged workout is held as logged and moves no max anywhere, and a
-lift added for the day and answered No is asked again if the lifter finishes the workout a second
-time, since its sets are held either way.
+Gaps follow, tracked in [#1609](https://github.com/merickvaughn/lifting-logbook/issues/1609): the plan
+is rebuilt from today's max, so a max changed mid-workout can make planned sets read as changed, and
+so can a body weight entered differently on a later visit, since a bodyweight lift's planned sets are
+compared at the body weight the reset reads. A set added on a visit to a fully logged workout is held
+as logged and moves no max anywhere.
 
 Modifications decide which max a set moves, through the same gates:
 

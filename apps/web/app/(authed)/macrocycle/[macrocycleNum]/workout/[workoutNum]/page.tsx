@@ -196,6 +196,7 @@ export default async function WorkoutLoggingPage({
       notes: s.notes,
       ...(s.modifications && { modifications: s.modifications }),
       ...(s.holdsMax && { holdsMax: true }),
+      ...(s.storedLift !== undefined && { storedLift: s.storedLift }),
     });
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
@@ -225,13 +226,11 @@ export default async function WorkoutLoggingPage({
 
     // What Finish workout's training-max reset reads (#1580), for a lift whose sets the
     // end-of-macrocycle pass would read as it does: a lift's first occurrence (#1027), on a row that
-    // moves its max (#1527), in a training week (`offWeek`). Left out: a bodyweight lift, whose sets log the
-    // added load while its max plans the total, and a swap, whose sets may be stored under the
-    // lift it replaced. `planned` is the plan's sets alone, before any logged past it.
+    // moves its max (#1527), in a training week (`offWeek`). A swap's plan is the slot's row priced
+    // from its own max, as here, and the logger reads only the sets stored under it; a bodyweight
+    // lift is read in total load (#1608). `planned` is the plan's sets alone, before any logged past it.
     const basis =
       progression &&
-      bodyweight === undefined &&
-      !wl.replaces &&
       !wl.occurrence &&
       spec?.holdsMax !== true &&
       !offWeek

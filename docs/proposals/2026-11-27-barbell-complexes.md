@@ -108,7 +108,8 @@ of zero, the way a focus lift brings its block's times
 timer's set and rest phases, with their colors, ahead of the lifter's preset and per-lift
 overrides.
 
-Not yet carried in `complexes.csv` ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)).
+`complexes.csv` carries the timing in its `Work Seconds`, `Rest Seconds` and `Rounds` columns, all
+three or none, and the import restores it ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)).
 
 ## Addendum: a complex's own training max, and complexes outside a program (2026-12-03, [#1571](https://github.com/merickvaughn/lifting-logbook/issues/1571))
 
@@ -141,7 +142,8 @@ are timed on that page, through the workout timer's dock, since a non-cycle work
 page. The first set saved, single or complex, starts the workout, so `POST /non-cycle-workouts`
 takes `complex` and `complexRound` like the lift-record route.
 
-The own max isn't carried in `complexes.csv` yet either ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)).
+`complexes.csv` carries the own max in its `Training Max` column, blank for none
+([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)).
 
 ## Addendum: offering a complex's own max at Finish workout (2026-12-03, [#1594](https://github.com/merickvaughn/lifting-logbook/issues/1594))
 

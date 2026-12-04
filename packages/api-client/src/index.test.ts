@@ -1066,11 +1066,27 @@ describe('createApiClient', () => {
     it('commitImport sends neither field when there is nothing to exclude or remap', async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ created: 0 }), { status: 200 }));
       const client = makeClient();
-      await client.commitImport('5-3-1', file, 'lift-records', { excludeKeys: [], liftOverrides: {}, rememberLifts: {} });
+      await client.commitImport('5-3-1', file, 'lift-records', {
+        excludeKeys: [],
+        liftOverrides: {},
+        liftNames: {},
+        rememberLifts: {},
+      });
       const form = lastCall()[1].body as FormData;
       expect(form.has('excludeKeys')).toBe(false);
       expect(form.has('liftOverrides')).toBe(false);
+      expect(form.has('liftNames')).toBe(false);
       expect(form.has('rememberLifts')).toBe(false);
+    });
+
+    it('dryRunImport sends liftNames in the body, never the URL (#1575)', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ created: 0 }), { status: 200 }));
+      await makeClient().dryRunImport('5-3-1', file, 'program-spec', { liftNames: { 'Incl. Bench P.': 'Incline Bench Press' } });
+      const [url, init] = lastCall();
+      expect(new URL(url).searchParams.has('liftNames')).toBe(false);
+      expect(JSON.parse((init.body as FormData).get('liftNames') as string)).toEqual({
+        'Incl. Bench P.': 'Incline Bench Press',
+      });
     });
 
     it('commitImport sends rememberLifts in the body, never the URL (#1574)', async () => {

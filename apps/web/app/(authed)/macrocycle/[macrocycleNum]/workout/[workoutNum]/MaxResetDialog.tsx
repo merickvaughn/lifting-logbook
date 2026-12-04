@@ -22,11 +22,14 @@ import rowStyles from './MaxResetDialog.module.css';
 
 /**
  * A proposal with the ids of the logged sets in this workout that its answer holds: a lift's
- * (#1580), or a complex's (#1594), whose `lift` is the complex's name.
+ * (#1580), or a complex's (#1594), whose `lift` is the complex's name. A lift row that holds no set
+ * also carries the sets it read, which the logger saves once answered (#1608); a complex row always
+ * holds one.
  */
+type Answered = { recordIds: readonly string[]; readSets: readonly string[] };
 export type MaxResetRow =
-  | (MaxResetProposal & { complexId?: undefined; recordIds: readonly string[] })
-  | (ComplexMaxResetProposal & { lift: string; complexId: string; recordIds: readonly string[] });
+  | (MaxResetProposal & Answered & { complexId?: undefined })
+  | (ComplexMaxResetProposal & Answered & { lift: string; complexId: string });
 
 /** A row's key: a complex may share a lift's name. */
 const keyOf = (row: MaxResetRow) => (row.complexId === undefined ? `lift:${row.lift}` : `complex:${row.complexId}`);
@@ -72,7 +75,7 @@ function maxOpsOf(row: MaxResetRow, program: string) {
  * read them again and a complex isn't asked about twice: **Yes** also writes the proposed max (a
  * complex's through `PATCH /lifts/complexes/:id`), **No** leaves the max as it is. **Not now** (or
  * Esc) leaves the rest unanswered, and the end of the macrocycle reads their sets as it always has.
- * Every way out calls `onDone` once.
+ * Every way out calls `onDone` once. A saved answer calls `onAnswered` with its row.
  *
  * An answer saves all or nothing: if a hold or the max write fails, the holds it made are undone,
  * so an unanswered lift's sets still move its max at the macrocycle's end.
@@ -82,12 +85,14 @@ export default function MaxResetDialog({
   macrocycleId,
   proposals,
   unit,
+  onAnswered,
   onDone,
 }: {
   program: string;
   macrocycleId?: string;
   proposals: readonly MaxResetRow[];
   unit: WeightUnit;
+  onAnswered?: (row: MaxResetRow) => void;
   onDone: () => void;
 }) {
   const id = useId();
@@ -199,6 +204,7 @@ export default function MaxResetDialog({
         }
       }
       setRows((prev) => prev.filter((r) => keyOf(r) !== key));
+      onAnswered?.(row);
       setNotice(
         accept
           ? `${row.lift}'s training max is now ${weight(row.proposedMax)}.`
@@ -239,11 +245,20 @@ export default function MaxResetDialog({
               <p className={rowStyles.text}>
                 <strong>{row.lift}</strong>: {weight(row.currentMax)} → {weight(row.proposedMax)}.{' '}
                 <span className={rowStyles.reason}>
-                  {row.complexId !== undefined
-                    ? `Your heaviest round was at ${weight(row.topWeight)}.`
-                    : row.targetHit
-                      ? `You hit the target reps at ${weight(row.topWeight)}.`
-                      : `You missed the target reps at ${weight(row.topWeight)}.`}
+                  {row.complexId !== undefined ? (
+                    `Your heaviest round was at ${weight(row.topWeight)}.`
+                  ) : (
+                    <>
+                      {row.targetHit
+                        ? `You hit the target reps at ${weight(row.topWeight)}`
+                        : `You missed the target reps at ${weight(row.topWeight)}`}
+                      {row.bodyweight === undefined
+                        ? '.'
+                        : ` total, with ${weight(row.bodyweight.bodyWeight)} body weight and ${weight(
+                            row.bodyweight.addedWeight,
+                          )} added.`}
+                    </>
+                  )}
                 </span>
               </p>
               <div className={rowStyles.actions}>

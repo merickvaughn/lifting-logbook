@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import {
   CUSTOM_LIFT_MAX_NAME_LENGTH,
   buildImportSlotMap,
@@ -7,6 +6,7 @@ import {
   lookupLift,
 } from '@lifting-logbook/core';
 import { CustomLift } from '@lifting-logbook/types';
+import { parseStringRecordField } from '../programs/import-file.util';
 
 /** Most aliases one import may remember: one per distinct lift name, far more than a sheet has. */
 const MAX_REMEMBERED_LIFTS = 500;
@@ -52,23 +52,5 @@ export function liftAliasesToSave(
 
 /** Parses the commit's `rememberLifts` field: a JSON object of sheet spelling to lift. */
 export function parseRememberLifts(field: string | undefined): Record<string, string> {
-  if (field === undefined) return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(field);
-  } catch {
-    throw new BadRequestException('Invalid JSON in form field: rememberLifts');
-  }
-  if (
-    parsed === null ||
-    typeof parsed !== 'object' ||
-    Array.isArray(parsed) ||
-    !Object.values(parsed).every((lift) => typeof lift === 'string')
-  ) {
-    throw new BadRequestException('`rememberLifts` must be a JSON object of lift name to lift');
-  }
-  if (Object.keys(parsed).length > MAX_REMEMBERED_LIFTS) {
-    throw new BadRequestException(`\`rememberLifts\` may name at most ${MAX_REMEMBERED_LIFTS} lifts`);
-  }
-  return parsed as Record<string, string>;
+  return parseStringRecordField('rememberLifts', field, 'lift name to lift', MAX_REMEMBERED_LIFTS);
 }
