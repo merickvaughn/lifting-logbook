@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import GlossaryLink from '@/components/GlossaryLink';
-import { computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@/lib/workoutPlan';
+import { computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
 import styles from './MacrocycleDashboardGrid.module.css';
 
 /**

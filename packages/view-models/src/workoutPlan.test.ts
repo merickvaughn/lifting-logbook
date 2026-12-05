@@ -7,8 +7,8 @@ import {
   computePlannedSets,
   planLift,
   workoutDateResolver,
-} from '../workoutPlan';
-import type { WeekRow, WorkoutCell, WorkoutLiftDetail } from '../workoutPlan';
+} from './workoutPlan';
+import type { WeekRow, WorkoutCell, WorkoutLiftDetail } from './workoutPlan';
 
 const makeSpec = (
   overrides: Partial<LiftingProgramSpecResponse>,

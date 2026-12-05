@@ -25,7 +25,7 @@ export interface ProgramLengthMeta {
 /**
  * Canonical program-length registry — the single source of truth for how long a
  * built-in program runs and how it is periodized. Both API schedule generation
- * (`macrocycle-generation.service.ts`) and web onboarding copy (`apps/web/lib/programs.ts`)
+ * (`macrocycle-generation.service.ts`) and web onboarding copy (`packages/view-models/src/programs.ts`)
  * derive from this, replacing three previously-disagreeing sources: the onboarding
  * `weeks` literal, the 1-week preset block, and the `Math.max(...spec.week)`-derived
  * duration (which collapsed Leangains to "1 total week"). See issue #680.

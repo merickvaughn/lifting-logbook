@@ -46,7 +46,7 @@ export const OVERLAP_LABELS: Readonly<Record<FocusOverlap, string>> = {
   anyway: 'Do it anyway',
 };
 
-export const PROGRESSION_LABELS: Readonly<Record<FocusProgression, string>> = {
+export const FOCUS_PROGRESSION_LABELS: Readonly<Record<FocusProgression, string>> = {
   double: 'Double progression',
   manual: 'Fixed',
   percent_wave: '% of TM',

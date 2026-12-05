@@ -18,8 +18,7 @@ import { getUserToday } from '@/lib/userToday';
 import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { buildLiftDetails, liftSpecsForWorkout } from '@/lib/workoutPlan';
-import type { WorkoutLiftDetail } from '@/lib/workoutPlan';
+import { buildLiftDetails, liftSpecsForWorkout, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { effectiveDateOf, statusOf } from '@/lib/workoutStatus';
 import type { WorkoutStatus } from '@/lib/workoutStatus';
 

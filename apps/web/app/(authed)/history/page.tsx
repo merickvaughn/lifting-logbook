@@ -19,7 +19,7 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import { liftListing } from '@/lib/liftNames';
-import { buildTmAtTimeIndex } from '@/lib/tmAtTime';
+import { buildTmAtTimeIndex } from '@lifting-logbook/view-models';
 import HistoryTabs from './HistoryTabs';
 import styles from './history.module.css';
 

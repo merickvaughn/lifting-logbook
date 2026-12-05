@@ -4,7 +4,7 @@ import { getActiveProgram } from '@/lib/active-program';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { isTimeable } from '@/lib/workoutStatus';
-import { liftDisplayName } from '@/lib/workoutPlan';
+import { liftDisplayName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import DuplicateLiftAdvisory from './DuplicateLiftAdvisory';

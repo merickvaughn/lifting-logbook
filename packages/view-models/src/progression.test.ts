@@ -1,4 +1,4 @@
-import { parseProgressionDraft, progressionDraft } from '../progression';
+import { parseProgressionDraft, progressionDraft } from './progression';
 
 describe('parseProgressionDraft (#1210)', () => {
   it('clears every field when no type is chosen, whatever the inputs hold', () => {

@@ -26,7 +26,7 @@ import type {
   LiftModificationResponse,
 } from '@lifting-logbook/types';
 import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
-import { templateSeedSpecs } from '@/lib/programs';
+import { templateSeedSpecs } from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
 import { fetchLiftModificationsByLift } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';

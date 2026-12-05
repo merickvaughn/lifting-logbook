@@ -10,7 +10,7 @@ import {
   type LiftRow,
 } from './lib';
 import { estimateOneRepMax, floorToIncrement, trainingMaxFromOneRepMax } from '@lifting-logbook/core';
-import type { Experience } from '@/lib/programs';
+import type { Experience } from '@lifting-logbook/view-models';
 import { StepMethod } from './steps/StepMethod';
 import { StepLifts } from './steps/StepLifts';
 import { StepImport } from './steps/StepImport';

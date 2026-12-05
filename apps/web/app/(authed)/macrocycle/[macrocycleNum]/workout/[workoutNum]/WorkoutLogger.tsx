@@ -36,7 +36,7 @@ import {
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
-import { liftSets, planLift } from '@/lib/workoutPlan';
+import { liftSets, planLift } from '@lifting-logbook/view-models';
 import ComplexCard from './ComplexCard';
 import { CatalogPicker, ComplexPicker } from './DayEditPickers';
 import MaxResetDialog, { type MaxResetRow } from './MaxResetDialog';

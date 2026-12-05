@@ -48,7 +48,7 @@ import {
 } from '@/lib/client-api';
 import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
 import { localToday } from '@/lib/calendarDay';
-import { PROGRAMS as CATALOG } from '@/lib/programs';
+import { PROGRAMS as CATALOG } from '@lifting-logbook/view-models';
 
 // File.text() is not implemented in jsdom; use FileReader instead.
 function readFileText(file: File): Promise<string> {

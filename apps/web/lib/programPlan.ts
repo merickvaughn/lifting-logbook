@@ -9,7 +9,7 @@ import {
   programLengthWeeks,
   type ProgramLengthMeta,
 } from '@lifting-logbook/core';
-import { liftDisplayName, workoutDateResolver, type WorkoutDay } from './workoutPlan';
+import { liftDisplayName, workoutDateResolver, type WorkoutDay } from '@lifting-logbook/view-models';
 
 // Phase rendering type. Built-in programs are autoregulated (Leangains, RPT) or a
 // no-deload mesocycle (5/3/1), so their presets tag no deload/test weeks and

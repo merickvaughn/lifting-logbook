@@ -19,7 +19,7 @@ import {
   upNext,
   withPriorities,
   type FocusWeekWorkout,
-} from '../focusSetup';
+} from './focusSetup';
 
 const TODAY = '2026-10-26';
 

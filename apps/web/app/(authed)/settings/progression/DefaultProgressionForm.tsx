@@ -5,7 +5,7 @@ import type { DefaultProgressionSetting } from '@lifting-logbook/types';
 import ProgressionFields from '@/components/ProgressionFields';
 import buttons from '@/components/button.module.css';
 import { logClientError } from '@/lib/log-client-error';
-import { parseProgressionDraft, progressionDraft } from '@/lib/progression';
+import { parseProgressionDraft, progressionDraft } from '@lifting-logbook/view-models';
 import { saveDefaultProgression } from './actions';
 
 const toDraft = (setting: DefaultProgressionSetting | null) =>

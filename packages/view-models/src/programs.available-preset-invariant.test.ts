@@ -1,5 +1,5 @@
 import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
-import { PROGRAMS } from '../programs';
+import { PROGRAMS } from './programs';
 
 /**
  * Forward-looking guard for the issue #739 class of bug. Every program the
