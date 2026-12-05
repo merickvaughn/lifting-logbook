@@ -167,6 +167,22 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 
 ---
 
+## Offline Sync and Idempotency
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [IETF HTTPAPI — The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The header the API honours on writes: UUID keys, `422` for a reused key with a different payload, `409` while the first request runs, a published expiry (#1632). |
+| [Stripe — Idempotent requests](https://docs.stripe.com/api/idempotent_requests), [Low-level error handling: idempotency](https://docs.stripe.com/error-low-level#idempotency) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | A provider's published idempotency contract: pruning after 24 hours, saved results, parameter comparison, and the `Idempotent-Replayed` header (#1632). |
+| [RFC 9562 — UUIDs](https://www.rfc-editor.org/rfc/rfc9562), [Expo — Crypto](https://docs.expo.dev/versions/latest/sdk/crypto/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The client-generated `recordId` and idempotency keys, and `randomUUID()` on the device (#1632). |
+| [RFC 9110 — Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | Why `POST` needs a key while `PUT` and `DELETE` are idempotent by definition (#1632). |
+| [RFC 8288 — Web Linking](https://www.rfc-editor.org/rfc/rfc8288) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The `Link` header with `rel="next"` that pages `lift-records` without changing its body (#1632). |
+| [Prisma — Schema reference: `@updatedAt`](https://www.prisma.io/docs/orm/reference/prisma-schema-reference#updatedat), [Customizing migrations](https://www.prisma.io/docs/orm/prisma-migrate/workflows/customizing-migrations) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `@updatedAt` is set by Prisma Client, so raw SQL skips it; the triggers go in hand-edited migration SQL (#1632). |
+| [PostgreSQL — Current date/time functions](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT), [CREATE TRIGGER](https://www.postgresql.org/docs/current/sql-createtrigger.html) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `now()` is the transaction's start, the reason for the delta's look-back; the update and delete triggers (#1632). |
+| [PowerSync — Source database setup](https://docs.powersync.com/configuration/source-db/setup.md) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The logical-replication sync service rejected (#1632). |
+| [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The device store for the outbox and the local copy of the lifter's sets, written in one transaction (#1632). |
+
+---
+
 ## Analytics and A/B Testing
 
 | Source | Cited In | Relevance |

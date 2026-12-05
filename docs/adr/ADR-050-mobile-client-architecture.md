@@ -114,7 +114,8 @@ Offline logging is deferred to its own ADR, [#1632](https://github.com/merickvau
 It needs API primitives that don't exist: client-generated record IDs, `updatedAt` and `deletedAt`
 (tombstones), idempotency keys on writes, a delta endpoint, and pagination for `lift-records`. Where
 the client queue is stored ([`expo-sqlite`](https://docs.expo.dev/versions/latest/sdk/sqlite/) is the
-likely choice) is part of that ADR, not this one.
+likely choice) is part of that ADR, not this one. [ADR-051](ADR-051-offline-logging-and-sync.md)
+now decides all of these, `expo-sqlite` for the queue included.
 
 **Rejected: a client outbox now, against the current API.** Without idempotency keys, replaying a
 `POST /lift-records` after a timeout whose request did reach the server logs the set twice, and
