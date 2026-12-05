@@ -5,7 +5,6 @@
  * The checks are compile-time; the runtime assertion only keeps Jest from reporting an empty file.
  */
 import type {
-  CustomProgramSpecRow,
   LiftModificationRef,
   LiftName,
   LiftRecordResponse,
@@ -14,7 +13,6 @@ import type {
   StrengthGoalResponse,
   TrainingMaxHistoryEntryResponse,
   TrainingMaxResponse,
-  WeekType,
   WeightUnit,
 } from '@lifting-logbook/types';
 
@@ -78,8 +76,6 @@ const checks = {
   trainingMaxHistoryEntry: true satisfies Equal<TrainingMaxHistoryEntryResponse, WireTrainingMaxHistoryEntry>,
   liftRecord: true satisfies Equal<LiftRecordResponse, WireLiftRecord>,
   strengthGoal: true satisfies Equal<StrengthGoalResponse, WireStrengthGoal>,
-  // A misspelt week type (`'tset'`) no longer typechecks on a custom program row.
-  customRowWeekType: true satisfies Equal<{ w: CustomProgramSpecRow['weekType'] }, { w: WeekType | undefined }>,
 };
 
 describe('wire types derived from domain types (#987)', () => {

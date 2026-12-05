@@ -33,7 +33,7 @@ export type WeekParams = {
   warmUpPct: string;
   wtDecrementPct: number;
   activation: string;
-  weekType?: CustomProgramSpecRow['weekType'];
+  weekType?: string;
   /**
    * The row's progression override (#1210). Not edited here, but carried through so an edit
    * keeps a cloned preset's or backfilled row's `amrap_gated`.

@@ -731,7 +731,12 @@ export interface CustomProgramSpecRow {
   warmUpPct: string;
   wtDecrementPct: number;
   activation: string;
-  weekType?: WeekType;
+  /**
+   * One of `WEEK_TYPES` in a request: the create and update DTOs refuse any other value (#1187).
+   * It stays `string` because this type is also the response row, and a row stored before #1187
+   * reads back with whatever value it was saved with (#1685).
+   */
+  weekType?: string;
   /**
    * The row's progression override (#1210). Unset means the lift's own value applies. A
    * response leaves it out when unset. In a request, null sets it unset; an update that leaves
