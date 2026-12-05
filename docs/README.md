@@ -17,7 +17,10 @@ a multi-user, platform-agnostic version intended for deployment on modern cloud 
 The original application was built as a GAS project deployed against a single Google Sheets
 workbook. It evolved through a `legacy/` phase (monolithic script files) into a structured
 TypeScript codebase with a clean `core/` (pure domain logic) and `api/` (GAS adapter) separation.
-That separation is the key asset being carried forward.
+That separation is the key asset being carried forward. This repository kept a copy of that code
+(`legacy/` and a root `src/`) until [#1670](https://github.com/merickvaughn/lifting-logbook/issues/1670)
+deleted it; it remains in git history and in
+[brownm09/gas-lifting-logbook](https://github.com/brownm09/gas-lifting-logbook).
 
 ---
 

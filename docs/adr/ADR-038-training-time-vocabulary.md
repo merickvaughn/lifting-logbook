@@ -55,7 +55,8 @@ Supporting decisions:
      the program.
 5. **Out of scope:** stored values that embed the old word (`sheetName` `"<program>_Cycle_1_…"`),
    frozen code (`legacy/`, `archive/`, root `src/`), historical migrations, and accepted ADRs and
-   proposals, which record what was true when they were written.
+   proposals, which record what was true when they were written. (`legacy/` and root `src/` have
+   since been deleted, [#1670](https://github.com/merickvaughn/lifting-logbook/issues/1670).)
 
 ## Alternatives Considered
 
