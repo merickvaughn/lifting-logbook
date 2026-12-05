@@ -38,5 +38,7 @@ consumers' type checks and tests, so run `npm run typecheck` at the repo root af
 
 - **No dependencies.** Don't import any other package, workspace or not.
 - **No Node built-ins or DOM globals in `src`**, so it runs on React Native's Hermes engine. The
-  TypeScript config doesn't enforce this; review does.
+  DOM half is enforced: `tsconfig.base.json` sets `"lib": ["ES2020"]`, so a DOM global is a type
+  error. The Node half isn't, because the root's `@types/node` loads automatically, so review
+  checks it.
 - Keep it to types and plain constants: logic belongs in `@lifting-logbook/core`.

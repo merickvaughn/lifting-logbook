@@ -42,8 +42,10 @@ see the root [`CLAUDE.md`](../../CLAUDE.md) → Testing.
 
 - **No Node built-ins or DOM globals in non-test `src` code.** No `fs`, `path`, `crypto`,
   `process`, `Buffer`, `window` or `document`, so the root barrel runs on Hermes. Test files
-  (`*.test.ts`) may use Node. The TypeScript config doesn't enforce this; the
-  `rootBarrelWithoutBuffer` test catches only `Buffer`, so the rest is checked in review.
+  (`*.test.ts`) may use Node. The DOM half is enforced: `tsconfig.base.json` sets
+  `"lib": ["ES2020"]`, so a DOM global is a type error. The Node half isn't, because the root's
+  `@types/node` loads automatically; the `rootBarrelWithoutBuffer` test catches `Buffer`, and the
+  rest is checked in review.
 - **Dependencies:** `@lifting-logbook/types`, plus `csv-parse` behind the `/csv` subpath only.
 - **Never import an app workspace** (`@lifting-logbook/api`, `web`, `mobile`), a database or ORM
   package, an HTTP server or client, an auth library or a cloud SDK. The `no-restricted-imports`
