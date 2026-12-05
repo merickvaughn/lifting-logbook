@@ -1752,6 +1752,23 @@ const server = createServer(async (req, res) => {
       json(res, { statusCode: 404, message: 'Not found' }, 404);
       return;
     }
+    // Weigh-ins found in notes (#1630): one new date, and a date with two weights.
+    if (method === 'GET' && parts[1] === 'note-candidates') {
+      const source = (note) => [{ lift: 'Chin-up', note }];
+      json(res, [
+        { date: '2025-12-18', weight: 178.6, unit: 'lbs', sources: source('178.6'), conflict: false },
+        { date: '2025-12-20', weight: 179, unit: 'lbs', sources: source('179'), conflict: true },
+        { date: '2025-12-20', weight: 180, unit: 'lbs', sources: source('180, felt heavy'), conflict: true },
+      ]);
+      return;
+    }
+    if (method === 'POST' && parts[1] === 'batch') {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      for (const e of body.entries) state.bodyWeights.set(e.date, { date: e.date, weight: e.weight, unit: e.unit });
+      noContent(res);
+      return;
+    }
     if (method === 'PUT' && parts.length === 2) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;

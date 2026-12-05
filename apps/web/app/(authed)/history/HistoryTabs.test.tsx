@@ -2,12 +2,19 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type {
+  BodyWeightNoteCandidate,
   BodyWeightResponse,
   ImportBatchSummary,
   MacrocycleSummaryResponse,
   TrainingMaxHistoryEntryResponse,
 } from '@lifting-logbook/types';
-import { deleteBodyWeight, recordBodyWeight, undoImport } from '@/lib/client-api';
+import {
+  deleteBodyWeight,
+  fetchBodyWeightNoteCandidates,
+  recordBodyWeight,
+  recordBodyWeights,
+  undoImport,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
@@ -18,6 +25,8 @@ jest.mock('@/lib/client-api', () => ({
   undoImport: jest.fn(),
   recordBodyWeight: jest.fn(),
   deleteBodyWeight: jest.fn(),
+  fetchBodyWeightNoteCandidates: jest.fn(),
+  recordBodyWeights: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 const mockUndo = undoImport as jest.MockedFunction<typeof undoImport>;
@@ -568,5 +577,126 @@ describe('HistoryTabs — Body weight', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(mockRecord).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Weight on 2026-11-30 (kg)')).not.toBeInTheDocument();
+  });
+});
+
+describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
+  const mockScan = fetchBodyWeightNoteCandidates as jest.MockedFunction<typeof fetchBodyWeightNoteCandidates>;
+  const mockSaveMany = recordBodyWeights as jest.MockedFunction<typeof recordBodyWeights>;
+  const candidate = (
+    date: string,
+    weight: number,
+    extra: Partial<BodyWeightNoteCandidate> = {},
+  ): BodyWeightNoteCandidate => ({
+    date,
+    weight,
+    unit: 'lbs',
+    sources: [{ lift: 'Chin-up', note: String(weight) }],
+    conflict: false,
+    ...extra,
+  });
+  const CANDIDATES = [
+    candidate('2025-12-09', 182.1),
+    candidate('2025-12-18', 178.6, {
+      sources: [
+        { lift: 'Chin-up', note: '178.6' },
+        { lift: 'Dip', note: '178.6' },
+      ],
+    }),
+    candidate('2025-12-20', 179, { conflict: true }),
+    candidate('2025-12-20', 180, { conflict: true }),
+    candidate('2026-11-30', 180.5, { recorded: { date: '2026-11-30', weight: 81, unit: 'kg' } }),
+  ];
+
+  beforeEach(() => {
+    mockScan.mockReset().mockResolvedValue(CANDIDATES);
+    mockSaveMany.mockReset().mockResolvedValue(undefined);
+    mockLog.mockReset();
+  });
+
+  async function scan() {
+    const user = userEvent.setup();
+    render(
+      <HistoryTabs
+        records={[]}
+        tmEntries={[]}
+        macrocycles={[]}
+        bodyWeights={[{ date: '2026-11-30', weight: 81, unit: 'kg' }]}
+        unit="lbs"
+      />,
+    );
+    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
+    await screen.findByRole('table', { name: 'Weigh-ins found in your notes' });
+    return user;
+  }
+  const box = (name: string) => screen.getByRole('checkbox', { name });
+
+  it('ticks new dates, not a conflict or a date already recorded, and saves nothing yet', async () => {
+    await scan();
+
+    expect(box('Save 182.1 lbs for 2025-12-09')).toBeChecked();
+    expect(box('Save 178.6 lbs for 2025-12-18')).toBeChecked();
+    expect(box('Save 179 lbs for 2025-12-20')).not.toBeChecked();
+    expect(box('Save 180 lbs for 2025-12-20')).not.toBeChecked();
+    expect(box('Save 180.5 lbs for 2026-11-30')).not.toBeChecked();
+    const found = screen.getByRole('table', { name: 'Weigh-ins found in your notes' });
+    expect(within(found).getAllByText('Conflict: another weight on this date')).toHaveLength(2);
+    expect(within(found).getByText('Already recorded: 178.57 lbs')).toBeInTheDocument();
+    expect(within(found).getByText('Chin-up: 178.6; Dip: 178.6')).toBeInTheDocument();
+    expect(mockSaveMany).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save 2 weigh-ins' })).toBeEnabled();
+  });
+
+  it('saves the ticked ones in one request and lists them', async () => {
+    const user = await scan();
+    // One weight per date: ticking one of a conflict unticks the other.
+    await user.click(box('Save 179 lbs for 2025-12-20'));
+    await user.click(box('Save 180 lbs for 2025-12-20'));
+    expect(box('Save 179 lbs for 2025-12-20')).not.toBeChecked();
+    await user.click(box('Save 182.1 lbs for 2025-12-09'));
+    await user.click(screen.getByRole('button', { name: 'Save 2 weigh-ins' }));
+
+    expect(mockSaveMany).toHaveBeenCalledTimes(1);
+    expect(mockSaveMany).toHaveBeenCalledWith([
+      { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
+      { date: '2025-12-20', weight: 180, unit: 'lbs' },
+    ]);
+    expect(await screen.findByText('Saved 2 weigh-ins.')).toHaveFocus();
+    const list = screen.getByRole('table', { name: 'Weigh-ins, newest first' });
+    expect(within(list).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual([
+      '2026-11-30',
+      '2025-12-20',
+      '2025-12-18',
+    ]);
+  });
+
+  it('says so when the notes hold none', async () => {
+    mockScan.mockResolvedValueOnce([]);
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[]} unit="lbs" />);
+    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
+
+    expect(await screen.findByText(/No weigh-ins found in your notes/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+  });
+
+  it('reports a failed read or save and keeps the list to try again', async () => {
+    mockScan.mockRejectedValueOnce(new Error('network'));
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[]} unit="lbs" />);
+    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reading your notes failed. Try again in a moment.');
+    expect(mockLog).toHaveBeenCalledWith('fetchBodyWeightNoteCandidates', expect.any(Error));
+
+    await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
+    mockSaveMany.mockRejectedValueOnce(new Error('network'));
+    await user.click(await screen.findByRole('button', { name: 'Save 2 weigh-ins' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Saving the weigh-ins failed. Try again in a moment.');
+    expect(mockLog).toHaveBeenCalledWith('recordBodyWeights', expect.any(Error), { count: 2 });
+    expect(screen.getByRole('table', { name: 'Weigh-ins found in your notes' })).toBeInTheDocument();
+    expect(screen.queryByText('No weigh-ins yet.')).toBeInTheDocument();
   });
 });

@@ -38,3 +38,29 @@ test('adds, edits and deletes a weigh-in on the Body weight tab', async ({ page 
   await page.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-12-01' }).click();
   await expect(page.getByText('No weigh-ins yet.')).toBeVisible();
 });
+
+test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)', async ({ page }) => {
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Body weight' }).click();
+  await page.getByRole('button', { name: 'Find weigh-ins in my notes' }).click();
+
+  const found = page.getByRole('table', { name: 'Weigh-ins found in your notes' });
+  await expect(found.getByRole('checkbox', { name: 'Save 178.6 lbs for 2025-12-18' })).toBeChecked();
+  await expect(found.getByRole('checkbox', { name: 'Save 179 lbs for 2025-12-20' })).not.toBeChecked();
+  await expect(found.getByText('Conflict: another weight on this date')).toHaveCount(2);
+
+  await found.getByRole('checkbox', { name: 'Save 180 lbs for 2025-12-20' }).check();
+  const batch = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/body-weight/batch'));
+  await page.getByRole('button', { name: 'Save 2 weigh-ins' }).click();
+  expect((await batch).postDataJSON()).toEqual({
+    entries: [
+      { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
+      { date: '2025-12-20', weight: 180, unit: 'lbs' },
+    ],
+  });
+
+  await expect(page.getByText('Saved 2 weigh-ins.')).toBeVisible();
+  const list = page.getByRole('table', { name: 'Weigh-ins, newest first' });
+  await expect(list.getByRole('row', { name: /2025-12-20 180 lbs/ })).toBeVisible();
+  await expect(list.getByRole('row', { name: /2025-12-18 178\.6 lbs/ })).toBeVisible();
+});
