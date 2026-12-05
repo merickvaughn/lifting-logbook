@@ -6,7 +6,7 @@ import {
   type SupplementAiSuggestionResponse,
   type SupplementLabelLookupResponse,
 } from '@lifting-logbook/types';
-import { LlmCallError, type IImportSuggestionUsage, type ILlmClient, type ISupplementLabelLookup } from '../ports';
+import { LlmCallError, llmErrorName, type IImportSuggestionUsage, type ILlmClient, type ISupplementLabelLookup } from '../ports';
 import { SUGGESTION_LLM_CLIENT, SUPPLEMENT_LABEL_LOOKUP, SUPPLEMENT_SUGGESTION_USAGE } from '../ports/tokens';
 import { InMemoryImportSuggestionUsage } from '../import-suggestions/import-suggestion-usage';
 import { buildSupplementPayload, sentName } from './supplement-suggestion-payload';
@@ -102,8 +102,7 @@ export class SupplementSuggestionsService {
       );
     } catch (err) {
       const reason = err instanceof LlmCallError ? err.reason : 'error';
-      const cause = err instanceof LlmCallError ? err.cause : err;
-      this.logger.warn({ tier: 'ai', provider: provider.kind, outcome: reason, error: errorName(cause), durationMs: Date.now() - started }, 'Supplement suggestions failed (#1381)');
+      this.logger.warn({ tier: 'ai', provider: provider.kind, outcome: reason, error: llmErrorName(err), durationMs: Date.now() - started }, 'Supplement suggestions failed (#1381)');
       return { status: 'unavailable', reason };
     }
 

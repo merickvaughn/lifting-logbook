@@ -7,7 +7,7 @@ import { AGENT_TOOLS, SYSTEM_PROMPT } from './agent-tools';
 import { AnthropicLlmClient } from './anthropic-llm-client';
 import { OpenAICompatibleLlmClient } from './openai-compatible-llm-client';
 import { LlmMacrocyclePlanningAgent } from './llm-macrocycle-planning.agent';
-import { buildMacrocyclePlanningAgent } from './macrocycle-planning-provider.factory';
+import { buildMacrocyclePlanningClient } from './macrocycle-planning-provider.factory';
 
 const REQUEST = { program: 'p', goal: 'get stronger', macrocycleNum: 2 };
 const PROPOSAL = { proposedChanges: [], overallReasoning: 'hold' };
@@ -88,13 +88,13 @@ describe('LlmMacrocyclePlanningAgent on an OpenAI-compatible server (#1669)', ()
   });
 });
 
-describe('buildMacrocyclePlanningAgent', () => {
+describe('buildMacrocyclePlanningClient', () => {
   it.each([
     ['anthropic', { MACROCYCLE_AGENT_PROVIDER: 'Anthropic', ANTHROPIC_API_KEY: 'k' }, AnthropicLlmClient, 'Anthropic (claude-sonnet-4-6)'],
     ['openai-compatible by default', {}, OpenAICompatibleLlmClient, 'llama3.1 at localhost:11434'],
   ])('builds the %s client with the default model', (_label, env, type, label) => {
-    const agent = buildMacrocyclePlanningAgent(env as NodeJS.ProcessEnv) as LlmMacrocyclePlanningAgent;
-    expect(agent.client).toBeInstanceOf(type);
-    expect(agent.client.label).toBe(label);
+    const client = buildMacrocyclePlanningClient(env as NodeJS.ProcessEnv);
+    expect(client).toBeInstanceOf(type);
+    expect(client.label).toBe(label);
   });
 });

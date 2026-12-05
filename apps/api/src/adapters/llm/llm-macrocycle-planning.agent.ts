@@ -14,7 +14,7 @@ const MAX_OUTPUT_TOKENS = 4096;
 export class LlmMacrocyclePlanningAgent implements IMacrocyclePlanningAgent {
   private readonly logger = new Logger('MacrocyclePlanningAgent');
 
-  constructor(readonly client: ILlmClient) {}
+  constructor(private readonly client: ILlmClient) {}
 
   async plan(request: MacrocyclePlanRequest, withContext: WithRlsContext): Promise<MacrocyclePlanResult> {
     return runPlan(() => this.makeCallbacks(request), withContext, request, {
@@ -38,9 +38,7 @@ export class LlmMacrocyclePlanningAgent implements IMacrocyclePlanningAgent {
         if (turn.type === 'tool_calls' && turn.calls.some((c) => c.argsMalformed && isProposeTool(c.name))) {
           return { type: 'no_calls', text: 'Failed to parse propose_macrocycle_plan arguments.' };
         }
-        return turn.type === 'tool_calls'
-          ? { type: 'tool_calls', calls: turn.calls.map(({ id, name, args }) => ({ id, name, args })) }
-          : turn;
+        return turn;
       },
       appendResults: (results) =>
         conversation.appendToolResults(
