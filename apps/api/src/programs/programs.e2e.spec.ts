@@ -1,40 +1,22 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
 import {
-  FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
 import { MACROCYCLE_ID_HEADER, type UserWorkoutSchedule } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { InMemoryRepositoryFactory } from '../adapters/factory/in-memory-repository-factory';
 import { InMemoryUserSettingsRepository } from '../adapters/in-memory/user-settings.adapter';
 import { SEED_PROGRAM } from '../adapters/in-memory/fixtures';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import type { InjectOptions } from 'fastify';
 import { currentMacrocycleId, injectPage } from '../testing/macrocycle-id';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 describe('Programs HTTP (e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(
-      AppModule,
-      new FastifyAdapter(),
-      { logger: false },
-    );
-    app.useGlobalFilters(new DomainNotFoundFilter());
-    // Was `{ whitelist: true }` only — didn't match main.ts's production pipe (which
-    // also sets forbidNonWhitelisted), so this harness could never actually prove an
-    // unrecognized body field is rejected over HTTP the way it really is in
-    // production. Now sourced from the same shared constant main.ts uses, so the two
-    // cannot silently diverge again (found during #893's review).
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {
@@ -2220,8 +2202,8 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
     // Regression for #893's review round 2: this harness's ValidationPipe previously
     // omitted forbidNonWhitelisted, so it could not prove this behavior over HTTP —
     // only the DTO-level unit specs (calling class-validator's validate() directly)
-    // exercised it. Now that the harness is sourced from the same shared
-    // VALIDATION_PIPE_OPTIONS constant as main.ts, this closes that wiring gap.
+    // exercised it. The harness now gets its pipe from configureApp, the same
+    // setup main.ts uses (#1657), which closes that wiring gap.
     it('rejects an unrecognized extra field with 400 (forbidNonWhitelisted, matches production)', async () => {
       const res = await postValidation(validBody({ hacked: true }));
       expect(res.statusCode).toBe(400);

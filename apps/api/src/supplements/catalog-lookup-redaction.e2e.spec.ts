@@ -23,12 +23,11 @@ httpDefinition.patch(http);
 
 import 'reflect-metadata';
 import { Writable } from 'stream';
-import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PARAMS_PROVIDER_TOKEN } from 'nestjs-pino';
 import { AppModule, pinoHttpOptions } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * #1458: the supplement catalog lookup runs on every typing pause, so the names it carries are ones
@@ -54,8 +53,7 @@ describe('Supplement catalog lookup redaction (#1458, e2e, in-memory adapters)',
       .overrideProvider(PARAMS_PROVIDER_TOKEN)
       .useValue({ pinoHttp: [pinoHttpOptions, capture] })
       .compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
+    app = await createTestApp(moduleRef);
     await app.listen(0, '127.0.0.1');
   });
 

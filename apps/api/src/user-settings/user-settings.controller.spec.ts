@@ -219,7 +219,7 @@ describe('UpdateSettingsDto validation', () => {
     expect(errs.length).toBeGreaterThan(0);
   });
 
-  // Locks in the production pipe config from apps/api/src/main.ts. If main.ts ever weakens
+  // Locks in the production pipe config from apps/api/src/configure-app.ts. If it ever weakens
   // these flags (e.g., drops `forbidNonWhitelisted`), this test fails — without it, the DTO's
   // implicit reliance on whitelist behavior to strip/reject unknown nested keys would silently
   // degrade. Previously kept in sync by convention (a literal manually kept "byte-identical to

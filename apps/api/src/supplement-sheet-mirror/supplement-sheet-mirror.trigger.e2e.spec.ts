@@ -2,17 +2,17 @@ import 'reflect-metadata';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '../app.module';
 import { GOOGLE_SHEET_CLIENT, GOOGLE_TOKEN_CIPHER } from '../google-sheet/google-sheet.service';
 import { TokenCipher } from '../google-sheet/token-cipher';
 import { FAKE_REFRESH_TOKEN, FakeGoogleSheetClient, FakeKeyWrapper } from '../google-sheet/fakes';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { CloudTasksError, ISheetMirrorQueue, MirrorTaskKind, SHEET_MIRROR_QUEUE } from './sheet-mirror-queue';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * The triggers of the supplement sheet mirror (#1444, ADR-047 decisions 16, 17, 22, 24): a
@@ -64,10 +64,7 @@ describe('Supplement sheet mirror triggers (e2e, in-memory)', () => {
       .overrideProvider(SHEET_MIRROR_QUEUE)
       .useValue(queue)
       .compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp(moduleRef);
   }
 
   beforeEach(() => spans.reset());

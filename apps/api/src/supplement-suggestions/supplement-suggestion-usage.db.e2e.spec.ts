@@ -9,9 +9,8 @@
 // RlsInterceptor: the outgoing call must not sit inside a request transaction, and the count must
 // still be written as the lifter.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ClsService } from 'nestjs-cls';
 import { PrismaClient } from '@prisma/client';
 import { IMPORT_SUGGESTION_HOURLY_LIMIT, SUPPLEMENT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types';
@@ -21,7 +20,7 @@ import { PrismaImportSuggestionUsage, SUPPLEMENT_COUNT } from '../import-suggest
 import type { ISupplementLabelLookup } from '../ports';
 import { SUGGESTION_LLM_CLIENT, SUPPLEMENT_LABEL_LOOKUP } from '../ports/tokens';
 import { FakeLlmClient } from '../testing/fake-llm-client';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
 const OWNER_DATABASE_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
@@ -162,10 +161,7 @@ describeOrSkip('Supplement suggestion hourly count (#1381, e2e, lifting_app role
         .overrideProvider(SUPPLEMENT_LABEL_LOOKUP)
         .useValue(labels)
         .compile();
-      app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-      app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-      await app.init();
-      await app.getHttpAdapter().getInstance().ready();
+      app = await createTestApp(moduleRef);
     }, DB_E2E_HOOK_TIMEOUT_MS);
 
     afterAll(async () => {

@@ -1,13 +1,12 @@
 import 'reflect-metadata';
 import { createHash } from 'node:crypto';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '../app.module';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { IRepositoryFactory } from '../ports/factory';
 import { IGoogleSheetLinkRepository } from '../ports/IGoogleSheetLinkRepository';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { DRIVE_FILE_SCOPE, GoogleApiError, IGoogleSheetClient } from './google-sheet.client';
 import { GOOGLE_PERMISSIONS_URL, GOOGLE_SHEET_CLIENT, GOOGLE_TOKEN_CIPHER } from './google-sheet.service';
 import { IKeyWrapper, TokenCipher } from './token-cipher';
@@ -19,6 +18,7 @@ import {
   failingGoogleClient,
   failingKeyWrapper,
 } from './fakes';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * In-memory E2E for linking a Google Sheet (#1432, ADR-047). Google is a fake client and KMS a
@@ -40,10 +40,7 @@ async function boot(google: IGoogleSheetClient, keys: IKeyWrapper = new FakeKeyW
     .overrideProvider(GOOGLE_TOKEN_CIPHER)
     .useValue(new TokenCipher(keys))
     .compile();
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-  app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-  await app.init();
-  await app.getHttpAdapter().getInstance().ready();
+  const app = await createTestApp(moduleRef);
   return app;
 }
 

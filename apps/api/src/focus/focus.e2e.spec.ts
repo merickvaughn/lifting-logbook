@@ -1,7 +1,5 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { MROUND, defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
 import {
   DEFAULT_FOCUS_BUDGET,
@@ -13,11 +11,8 @@ import {
   FocusPoolEntry,
   emptyFocusDayState,
 } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { injectPage } from '../testing/macrocycle-id';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 const PROGRAM = '5-3-1';
 const TODAY = '2026-10-25';
@@ -48,11 +43,7 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {

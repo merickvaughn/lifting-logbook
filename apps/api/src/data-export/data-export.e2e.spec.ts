@@ -2,16 +2,12 @@
 // and CSV files going back through /import. Table coverage and tenant isolation are proven against
 // Postgres in data-export.db.e2e.spec.ts.
 import 'reflect-metadata';
-import { Logger, ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { Logger } from '@nestjs/common';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { InjectOptions } from 'fastify';
 import { strFromU8, unzipSync } from 'fflate';
 import type { ImportCommitResponse, ImportPreviewResponse } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 const PROGRAM = 'data-export-e2e';
 const SECRET_NOTE = 'private-note-from-the-lifter';
@@ -51,13 +47,7 @@ describe('Download My Data HTTP (e2e, in-memory adapters)', () => {
   };
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {

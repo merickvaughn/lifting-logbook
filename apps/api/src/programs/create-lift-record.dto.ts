@@ -125,7 +125,7 @@ export class CreateLiftRecordDto
   // it's a declared part of the validated contract). Optional because existing
   // callers are inconsistent about sending it at all; still declared (and
   // type-checked when present) so clients that do send it — matching the documented
-  // interface — aren't rejected by `forbidNonWhitelisted` (main.ts's global
+  // interface — aren't rejected by `forbidNonWhitelisted` (configureApp's global
   // ValidationPipe).
   @IsOptional()
   @IsString()

@@ -20,28 +20,21 @@
 import 'reflect-metadata';
 import * as fs from 'fs';
 import * as path from 'path';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
 import {
-  FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
 import { PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
-import { AppModule } from '../app.module';
 import {
   SEED_PROGRAM,
   seedMacrocycleDashboard,
   seedLiftRecords,
   seedTrainingMaxes,
 } from '../adapters/in-memory/fixtures';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { currentMacrocycleId, injectPage } from '../testing/macrocycle-id';
 import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
 import type { InjectOptions } from 'fastify';
-import { DomainNotFoundFilter } from './not-found.filter';
-import { DomainConflictFilter } from './conflict.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 // The main beforeAll below connects Prisma, seeds many tables, AND bootstraps a
 // full Nest app. In isolation that finishes well under Jest's 5s default hook
@@ -224,22 +217,7 @@ describeOrSkip('Programs HTTP (e2e, PrismaRepositoryFactory)', () => {
     });
 
     // DATABASE_URL is set in the environment, so RepositoryFactoryModule selects PrismaRepositoryFactory.
-    app = await NestFactory.create<NestFastifyApplication>(
-      AppModule,
-      new FastifyAdapter(),
-      { logger: false },
-    );
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    // Was `{ whitelist: true }` only — didn't match main.ts's production pipe. This is
-    // the real-Postgres suite — the one harness where that gap mattered most, since
-    // it's the only one that can reproduce a database-level failure (e.g. the
-    // reps/weight int32-overflow and null-value bugs found during #893's review).
-    // Sourced from the shared constant so it can't silently diverge again.
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
