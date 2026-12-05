@@ -290,4 +290,3 @@ export async function releaseWakeLock(sentinel: TimerWakeLock | null): Promise<v
     // Already released by the browser (tab hidden, screen off). Nothing to do.
   }
 }
-

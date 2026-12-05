@@ -4,7 +4,7 @@
 // plumbing, and calls these for every decision (ADR-050 decision 6).
 
 import { phaseKey, reanchorIndex } from './anchor';
-import { phaseDuration, phaseRemaining } from './clock';
+import { phaseEndedAt, phaseRemaining } from './clock';
 import { snapshotClassifications } from './queue';
 import type { TimerCue } from './alerts';
 import type {
@@ -85,7 +85,9 @@ function startAt(
   return {
     idx: index,
     // The shape-stable identity of the phase — what every later queue rebuild
-    // re-derives `idx` from (see `reanchor`).
+    // re-derives `idx` from (see `reanchor`). Always a fresh object: every other
+    // event spreads `run` and keeps this reference, so `startedNewPhase` reads a new
+    // `on` as a new phase.
     on: phaseKey(target),
     startedAt: from,
     pausedMs: 0,
@@ -176,6 +178,8 @@ export function reduceTimerRun(
 
     case 'tick': {
       if (!run || run.pausedAt !== null) return run;
+      // Resolves the phase again rather than taking the caller's: the queue is a
+      // few dozen phases, and the reducer stays callable with nothing but the run.
       const active = activeTimerPhase(ctx.queue, run);
       if (!active) return run;
       const { index, phase } = active;
@@ -187,7 +191,7 @@ export function reduceTimerRun(
       // a locked phone, so `now` here would hand back a full fresh phase on
       // return: lock the phone during a 60s set, unlock five minutes later, and
       // the lifter is told to rest the full 4:00 having already stood there for five.
-      const endedAt = run.startedAt + run.pausedMs + phaseDuration(phase, run) * 1000;
+      const endedAt = phaseEndedAt(phase, run);
       return startAt(run, ctx, index + 1, Math.min(endedAt, ctx.now));
     }
   }
@@ -252,7 +256,7 @@ export function timerTickCue(input: {
   }
 
   if (alertedAt === 0) return quiet;
-  const endedAt = run.startedAt + run.pausedMs + phaseDuration(phase, run) * 1000;
+  const endedAt = phaseEndedAt(phase, run);
   if (now - endedAt > STALE_CUE_MS) return { alertedAt: 0, sound: null, vibrate: null };
   return {
     alertedAt: 0,

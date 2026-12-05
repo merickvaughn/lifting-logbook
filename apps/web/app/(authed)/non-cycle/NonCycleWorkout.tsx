@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { formatNonCycleReference, formatWeight } from '@lifting-logbook/core';
+import { formatNonCycleReference, formatWeight, provisionalWorkoutKey } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
   BarbellComplexResponse,
@@ -23,7 +23,6 @@ import {
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
-import { provisionalWorkoutKey } from '@/lib/timerSettings';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
 import {
   complexesOnPage,

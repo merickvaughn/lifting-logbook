@@ -33,7 +33,8 @@ Two decisions had no obvious default and would be expensive to reverse silently:
 ## Decision
 
 **Timer state is client-side, in one versioned `localStorage` key (`ll.timer.v1`), behind a single
-accessor module** — `apps/web/lib/timerSettings.ts`. That key holds both the settings and the
+accessor module** — `apps/web/lib/timerSettings.ts` (since Amendment 7, the blob's logic is in
+`packages/core/src/timer/storage.ts` and that file is web's storage adapter). That key holds both the settings and the
 in-flight run, which is what lets the timer page and the workout-detail dock share a live session
 with no server round-trip: navigate between them and the countdown continues.
 
@@ -301,7 +302,7 @@ root by giving the accumulator no prototype to collide with. `applyClassificatio
 additionally guarded with a borrowed `hasOwnProperty` rather than the `in` operator, so its own safety
 does not depend on every future caller remembering to hand it a null-prototype map.
 
-`isRunShape` (`apps/web/lib/timerSettings.ts`) deliberately does not validate `classifications` — a
+`isRunShape` (`apps/web/lib/timerSettings.ts`; `packages/core/src/timer/storage.ts` since Amendment 7) deliberately does not validate `classifications` — a
 run persisted before this field existed, or one with a malformed value, still passes the guard and
 restores the rest of the run. `loadTimerRun` closes the gap immediately afterward, overwriting
 whatever the guard let through with `normalizeClassifications`'s output — the same always-succeeds

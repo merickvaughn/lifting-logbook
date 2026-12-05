@@ -1,17 +1,11 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
 import { createLiftRecord, createNonCycleWorkout, deleteLiftRecord, fetchNonCycleReference } from '@/lib/client-api';
-import { loadTimerRun } from '@/lib/timerSettings';
+import { timerStorage } from '@/lib/timerSettings';
+import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { localToday } from '@/lib/calendarDay';
-
-/** Settles the timer's async read of storage after mount, inside `act`. */
-async function settleTimer() {
-  await act(async () => {
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-  });
-}
 
 const mockRefresh = jest.fn();
 const mockPathname = jest.fn(() => '/non-cycle/new');
@@ -198,7 +192,7 @@ describe('NonCycleWorkout — barbell complexes (#1571)', () => {
         stored({ lift: 'Squat', setNum: 1, weight: 135, reps: 5 }),
       ],
     });
-    await settleTimer();
+    await settleTimerStorage();
 
     const card = within(screen.getByRole('region', { name: COMPLEX.name }));
     expect(card.getByText(/Round 1: Barbell Row × 8, Power Clean × 8 at 67\.5 lbs/)).toBeInTheDocument();
@@ -208,7 +202,7 @@ describe('NonCycleWorkout — barbell complexes (#1571)', () => {
 
   it('shows no complexes section when the lifter has none', async () => {
     renderWorkout(null, []);
-    await settleTimer();
+    await settleTimerStorage();
     expect(screen.queryByRole('heading', { name: 'Barbell complexes' })).not.toBeInTheDocument();
   });
 });
@@ -379,7 +373,7 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
       macrocycleId: 'mc-non-cycle',
       records: [stored({ complex: 'Old name', complexRound: 2, occurrence: 20, lift: 'Barbell Row', setNum: 5 })],
     });
-    await settleTimer();
+    await settleTimerStorage();
     expect(screen.getByText(/Barbell Row set 5: 67\.5 lbs × 8 \(Old name, round 2\)/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit Barbell Row set 5 (Old name, round 2)' })).toBeInTheDocument();
   });
@@ -444,7 +438,7 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
 
     await saveRound(user, COMPLEX.name);
 
-    expect(await loadTimerRun({ program: 'non-cycle', macrocycleNum: 1, workoutNum: 7, macrocycleId: 'mc-non-cycle' })).not.toBeNull();
+    expect(await timerStorage.loadRun({ program: 'non-cycle', macrocycleNum: 1, workoutNum: 7, macrocycleId: 'mc-non-cycle' })).not.toBeNull();
     expect(screen.getAllByText(/Round 1/).length).toBeGreaterThan(0);
   });
 });

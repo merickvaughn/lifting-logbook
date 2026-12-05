@@ -28,8 +28,6 @@ import type {
 import { timerStorage } from './timerSettings';
 import { webTimerAlerts } from './webTimerAlerts';
 
-const alerts = webTimerAlerts;
-
 /**
  * How often the display re-renders.
  *
@@ -130,8 +128,13 @@ export function useWorkoutTimer(
   // Set once the lifter changes settings, so a load that resolves afterwards
   // doesn't put the old ones back.
   const settingsTouchedRef = useRef(false);
+  // Counts commits, so the async read below can tell whether the lifter started,
+  // moved or ended the run while it was in flight. Comparing the run itself can't:
+  // a run started and then ended reads `null` again, the same as before the read.
+  const runCommitsRef = useRef(0);
 
   const commitRun = useCallback((next: TimerRunState | null) => {
+    runCommitsRef.current += 1;
     runRef.current = next;
     setRun(next);
     void timerStorage.saveRun(next);
@@ -148,23 +151,28 @@ export function useWorkoutTimer(
   //
   // A run started under a provisional key, before its workout had a number, carries on under
   // the workout's key when it gets one (#1571). It moves from memory, not from storage, which a
-  // tick in between could have written under the old key. A run the lifter started while the
-  // read was in flight is theirs, and is kept over whatever the read found.
+  // tick in between could have written under the old key, and it moves at once, before the read:
+  // a save between the key change and the read resolving would otherwise land under the
+  // provisional key, where no reload finds it. The run in memory was saved on every commit, so
+  // storage holds it rather than a run for the new key. A run the lifter started, moved or ended
+  // while the read was in flight is theirs, and is kept over whatever the read found.
   useEffect(() => {
     let cancelled = false;
-    const before = runRef.current;
+    // Taken before the move, so a moved run counts as the lifter's and the read keeps it.
+    const commits = runCommitsRef.current;
+    const current = runRef.current;
+    if (
+      current !== null &&
+      isProvisionalWorkoutKey(current.workout) &&
+      !isProvisionalWorkoutKey(workout)
+    ) {
+      commitRun({ ...current, workout });
+    }
     void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(
       ([loaded, stored]) => {
         if (cancelled) return;
         if (!settingsTouchedRef.current) setSettings(loaded);
-        const current = runRef.current;
-        const movable =
-          current !== null &&
-          isProvisionalWorkoutKey(current.workout) &&
-          !isProvisionalWorkoutKey(workout);
-        if (movable && (!stored || current !== before)) {
-          commitRun({ ...current, workout });
-        } else if (current === before) {
+        if (runCommitsRef.current === commits) {
           runRef.current = stored;
           setRun(stored);
         }
@@ -246,7 +254,7 @@ export function useWorkoutTimer(
   const releaseLock = useCallback(() => {
     const sentinel = wakeLockRef.current;
     wakeLockRef.current = null;
-    void alerts.releaseWakeLock(sentinel);
+    void webTimerAlerts.releaseWakeLock(sentinel);
   }, []);
 
   // Guard on *liveness*, not presence. Per Screen Wake Lock §3.3 the browser
@@ -265,11 +273,11 @@ export function useWorkoutTimer(
     if (held && !held.released) return;
     if (acquiringRef.current) return acquiringRef.current;
 
-    const pending = alerts.requestWakeLock().then((sentinel) => {
+    const pending = webTimerAlerts.requestWakeLock().then((sentinel) => {
       const current = wakeLockRef.current;
       if (current && !current.released) {
         // Another call won the race while this one awaited.
-        void alerts.releaseWakeLock(sentinel);
+        void webTimerAlerts.releaseWakeLock(sentinel);
         return;
       }
       wakeLockRef.current = sentinel;
@@ -389,8 +397,8 @@ export function useWorkoutTimer(
         behavior,
       });
       alertedAtRef.current = cue.alertedAt;
-      if (cue.sound) alerts.play(cue.sound, behavior);
-      if (cue.vibrate !== null) alerts.vibrate(behavior.alert, cue.vibrate);
+      if (cue.sound) webTimerAlerts.play(cue.sound, behavior);
+      if (cue.vibrate !== null) webTimerAlerts.vibrate(behavior.alert, cue.vibrate);
       // The same `now`, so the phase the cue just ended is the one the tick settles.
       dispatch({ type: 'tick' }, now);
     };
@@ -471,5 +479,5 @@ export function useWorkoutTimer(
 
 /** The gesture beep that unlocks the AudioContext. Call from the Start handler. */
 export function playStartChime(settings: TimerSettings): void {
-  alerts.play('start', settings.behavior);
+  webTimerAlerts.play('start', settings.behavior);
 }

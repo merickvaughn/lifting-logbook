@@ -15,7 +15,7 @@ source change (`npm run dev` at the repo root does this for you; see the root
 
 | # | Import | Source | What it holds |
 |---|---|---|---|
-| 1 | `@lifting-logbook/core` | [`src/index.ts`](src/index.ts) | Everything except CSV parsing: `catalog/` (built-in lifts, aliases, muscles, slot maps), `constants/`, `models/`, `presets/` (program templates), `services/` (body weight, dashboard, maxes, strength goals, volume, workouts), `timer/`, `utils/` (mappers, import helpers, weight units), `focus/`, `supplements/` |
+| 1 | `@lifting-logbook/core` | [`src/index.ts`](src/index.ts) | Everything except CSV parsing: `catalog/` (built-in lifts, aliases, muscles, slot maps), `constants/`, `models/`, `presets/` (program templates), `services/` (body weight, dashboard, maxes, strength goals, volume, workouts), `timer/` (clock, phase queue, run reducer, storage, alerts interface), `ports/` (the async `KeyValueStore` a client implements), `utils/` (mappers, import helpers, weight units), `focus/`, `supplements/` |
 | 2 | `@lifting-logbook/core/csv` | [`src/csv.ts`](src/csv.ts) | `parseCsvText`, `serializeCsvText`, `stringifyCsv` and the export helpers. These load [`csv-parse`](https://csv.js.org/parse/), whose CommonJS build calls the global `Buffer` |
 
 The `/csv` subpath exists because React Native's Hermes engine has no `Buffer`

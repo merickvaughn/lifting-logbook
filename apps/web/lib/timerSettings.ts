@@ -13,20 +13,7 @@
 // would spam telemetry for something that is not a production incident.
 
 import { createTimerStorage } from '@lifting-logbook/core';
-import type {
-  KeyValueStore,
-  TimerRunState,
-  TimerSettings,
-  TimerWorkoutKey,
-} from '@lifting-logbook/core';
-
-export {
-  TIMER_RUN_SHAPE,
-  TIMER_STORAGE_KEY,
-  isProvisionalWorkoutKey,
-  provisionalWorkoutKey,
-  sameWorkout,
-} from '@lifting-logbook/core';
+import type { KeyValueStore } from '@lifting-logbook/core';
 
 /**
  * The port over `window.localStorage`, resolving at once. Rejects where storage
@@ -47,23 +34,3 @@ export const localStorageKeyValueStore: KeyValueStore = {
 
 /** The one timer storage for this page, so its saves run in order. */
 export const timerStorage = createTimerStorage(localStorageKeyValueStore);
-
-/** Settings as persisted, normalized to a complete, usable blob. Never rejects. */
-export function loadTimerSettings(): Promise<TimerSettings> {
-  return timerStorage.loadSettings();
-}
-
-/** Persists settings, leaving any in-flight run untouched. */
-export function saveTimerSettings(settings: TimerSettings): Promise<void> {
-  return timerStorage.saveSettings(settings);
-}
-
-/** The persisted run, but only if it belongs to `workout`. */
-export function loadTimerRun(workout: TimerWorkoutKey): Promise<TimerRunState | null> {
-  return timerStorage.loadRun(workout);
-}
-
-/** Persists the run, leaving settings untouched. `null` ends the session. */
-export function saveTimerRun(run: TimerRunState | null): Promise<void> {
-  return timerStorage.saveRun(run);
-}

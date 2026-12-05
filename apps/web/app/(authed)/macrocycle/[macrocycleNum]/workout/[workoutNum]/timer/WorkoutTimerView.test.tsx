@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
-import { TIMER_STORAGE_KEY, timerStorage } from '@/lib/timerSettings';
+import { TIMER_STORAGE_KEY } from '@lifting-logbook/core';
+import { timerStorage } from '@/lib/timerSettings';
+import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import WorkoutTimerView from './WorkoutTimerView';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -29,9 +31,7 @@ async function renderView(lifts: TimerLiftPlan[] = LIFTS) {
   const rendered = render(
     <WorkoutTimerView lifts={lifts} program="531" macrocycleNum={1} workoutNum={2} week={3} />,
   );
-  await act(async () => {
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-  });
+  await settleTimerStorage();
   return rendered;
 }
 

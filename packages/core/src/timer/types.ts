@@ -318,7 +318,7 @@ export interface TimerRunState {
    * whatever the reapplying route resolves itself — see `applyClassifications`.
    *
    * `null`, not `undefined`, is how a pinned "no opinion" is stored: this field
-   * round-trips through `JSON.stringify` on every persist (see `saveTimerRun`),
+   * round-trips through `JSON.stringify` on every persist (see `saveRun` in `./storage`),
    * which drops an `undefined`-valued key outright but keeps a `null`-valued one.
    * A map entry that used `undefined` for "pinned, but this lift isn't
    * classified" would vanish across that round trip — indistinguishable from "no

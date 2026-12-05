@@ -7,13 +7,9 @@ import type {
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
 import { useWorkoutTimer } from '../useWorkoutTimer';
-import {
-  TIMER_RUN_SHAPE,
-  TIMER_STORAGE_KEY,
-  loadTimerRun,
-  loadTimerSettings,
-  saveTimerSettings,
-} from '../timerSettings';
+import { TIMER_RUN_SHAPE, TIMER_STORAGE_KEY, provisionalWorkoutKey } from '@lifting-logbook/core';
+import { timerStorage } from '../timerSettings';
+import { settleTimerStorage } from './support/settleTimerStorage';
 
 // The alert wrappers reach for AudioContext / navigator.vibrate / wakeLock, none of
 // which jsdom implements. Mocked at the module boundary so the tests assert on the
@@ -74,23 +70,13 @@ function advance(ms: number) {
   });
 }
 
-/**
- * Settles the hook's async read of persisted state (the storage port resolves
- * across several promise hops). Promises aren't faked by Jest's fake timers.
- */
-async function flush() {
-  await act(async () => {
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-  });
-}
-
 /** `renderHook`, then the mount's async read of storage. */
 async function mount<Result, Props>(
   callback: (props: Props) => Result,
   options?: RenderHookOptions<Props>,
 ) {
   const rendered = renderHook(callback, options);
-  await flush();
+  await settleTimerStorage();
   return rendered;
 }
 
@@ -240,9 +226,9 @@ describe('wall-clock timekeeping', () => {
   });
 
   it('reports overrun as negative remaining rather than clamping', async () => {
-    const settings = await loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.countUp = true;
-    await saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
     const { result, rerender } = await render();
     // Index 2 is the rest phase, which counts up past zero.
@@ -294,7 +280,7 @@ describe('advancing', () => {
         ],
       },
     ];
-    expect((await loadTimerSettings()).behavior.countUp).toBe(true);
+    expect((await timerStorage.loadSettings()).behavior.countUp).toBe(true);
 
     const { result } = await mount(() => useWorkoutTimer(lifts, WORKOUT));
     act(() => result.current.startAt(1));
@@ -307,9 +293,9 @@ describe('advancing', () => {
   });
 
   it('auto-advances past rest when countUp is off', async () => {
-    const settings = await loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.countUp = false;
-    await saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
     const { result } = await render();
     act(() => result.current.startAt(2));
@@ -431,7 +417,7 @@ describe('queue rebuilt under a live run', () => {
     // wiping the persisted run.
     expect(result.current.running).toBe(true);
     expect(result.current.phase).toMatchObject({ kind: 'prep', set: { setLabel: 'Set 1' } });
-    expect(await loadTimerRun(WORKOUT)).not.toBeNull();
+    expect(await timerStorage.loadRun(WORKOUT)).not.toBeNull();
   });
 
   it('skips a prep phase whose duration is set to 0:00 while it is live (#972)', async () => {
@@ -494,7 +480,7 @@ describe('queue rebuilt under a live run', () => {
     // the end with a live interval and no surface able to stop it.
     expect(result.current.running).toBe(false);
     expect(result.current.phase).toBeNull();
-    expect(await loadTimerRun(WORKOUT)).toBeNull();
+    expect(await timerStorage.loadRun(WORKOUT)).toBeNull();
   });
 
   it('re-anchors onto the second occurrence of a repeated lift, not the first (#971)', async () => {
@@ -523,7 +509,7 @@ describe('queue rebuilt under a live run', () => {
     // settings, where index 1 is the warm-up's set — the old previous-queue
     // comparison read the persisted index against that queue and ended the
     // session on every reload with this setting on.
-    const settings = await loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.skipWarmups = true;
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
@@ -547,7 +533,7 @@ describe('queue rebuilt under a live run', () => {
     expect(result.current.running).toBe(true);
     expect(result.current.phase).toMatchObject({ kind: 'set', set: { setLabel: 'Set 1' } });
     expect(result.current.run?.idx).toBe(1);
-    expect((await loadTimerRun(WORKOUT))?.idx).toBe(1);
+    expect((await timerStorage.loadRun(WORKOUT))?.idx).toBe(1);
   });
 });
 
@@ -568,9 +554,9 @@ describe('alerts', () => {
   });
 
   it('ticks through rest’s own countdown with its own sounds (#1584)', async () => {
-    const settings = await loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.sounds.rest = { end: 'chime', tick: 'whistle', countdown: 5 };
-    await saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
     const { result } = await render();
     act(() => result.current.startAt(2)); // a rest phase
@@ -597,9 +583,9 @@ describe('alerts', () => {
   });
 
   it('settles a phase that ended while the tab was hidden without a cue, then cues the next', async () => {
-    const settings = await loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.countUp = false;
-    await saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
     const { result, rerender } = await render();
     act(() => result.current.startAt(1)); // a 30 s set, then rest
@@ -623,9 +609,9 @@ describe('alerts', () => {
   });
 
   it('plays no ticks for a phase whose countdown is off', async () => {
-    const settings = await loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.sounds.set = { end: 'buzzer', tick: 'double-beep', countdown: 0 };
-    await saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
     const { result } = await render();
     act(() => result.current.startAt(1)); // a set phase, followed by a long rest
@@ -637,10 +623,10 @@ describe('alerts', () => {
   });
 
   it('passes the volume and music setting through to every sound', async () => {
-    const settings = await loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.volume = 40;
     settings.behavior.audioSession = 'through';
-    await saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
     const { result } = await render();
     act(() => result.current.startAt(2));
@@ -653,9 +639,9 @@ describe('alerts', () => {
   });
 
   it('honours a Silent alert setting', async () => {
-    const settings = await loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.alert = 'Silent';
-    await saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
     const { result } = await render();
     act(() => result.current.startAt(2));
@@ -678,9 +664,9 @@ describe('wake lock', () => {
   });
 
   it('does not request a lock when the setting is off', async () => {
-    const settings = await loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.awake = false;
-    await saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
     const { result } = await render();
     act(() => result.current.startAt(0));
@@ -748,7 +734,7 @@ describe('persistence', () => {
     const { result } = await render();
     act(() => result.current.startAt(1));
 
-    expect((await loadTimerRun(WORKOUT))?.idx).toBe(1);
+    expect((await timerStorage.loadRun(WORKOUT))?.idx).toBe(1);
   });
 
   it('clears the persisted run when the session ends', async () => {
@@ -756,7 +742,7 @@ describe('persistence', () => {
     act(() => result.current.startAt(1));
     act(() => result.current.end());
 
-    expect(await loadTimerRun(WORKOUT)).toBeNull();
+    expect(await timerStorage.loadRun(WORKOUT)).toBeNull();
   });
 
   it('restores a run belonging to this workout on mount', async () => {
@@ -838,9 +824,9 @@ describe('persistence', () => {
     // tripping a React hydration mismatch (caught by the timer e2e spec, where
     // the server said "40:00 estimated" and the client said "46:00"). Persisted
     // settings must arrive via the mount effect instead.
-    const stored = await loadTimerSettings();
+    const stored = await timerStorage.loadSettings();
     stored.preset = 'Heavy day';
-    await saveTimerSettings(stored);
+    await timerStorage.saveSettings(stored);
 
     let firstRenderPreset: string | null = null;
     renderHook(() => {
@@ -848,15 +834,15 @@ describe('persistence', () => {
       firstRenderPreset ??= timer.settings.preset;
       return timer;
     });
-    await flush();
+    await settleTimerStorage();
 
     expect(firstRenderPreset).toBe('Standard');
   });
 
   it('applies persisted settings once hydrated', async () => {
-    const stored = await loadTimerSettings();
+    const stored = await timerStorage.loadSettings();
     stored.preset = 'Heavy day';
-    await saveTimerSettings(stored);
+    await timerStorage.saveSettings(stored);
 
     const { result } = await render();
 
@@ -864,11 +850,48 @@ describe('persistence', () => {
     expect(result.current.settings.preset).toBe('Heavy day');
   });
 
+  it('keeps a run ended before the read resolves ended, even with one stored', async () => {
+    // Started and ended while the read was in flight, the run is `null` again — the
+    // same as before the read — but the lifter ended it, so what the read found must
+    // not come back.
+    const { result: first, unmount } = await render();
+    act(() => first.current.startAt(1));
+    await settleTimerStorage();
+    unmount();
+    expect(await timerStorage.loadRun(WORKOUT)).not.toBeNull();
+
+    const { result } = renderHook(() => useWorkoutTimer(LIFTS, WORKOUT));
+    act(() => result.current.startAt(0));
+    act(() => result.current.end());
+    await settleTimerStorage();
+
+    expect(result.current.running).toBe(false);
+    expect(await timerStorage.loadRun(WORKOUT)).toBeNull();
+  });
+
+  it('moves a provisional run to the real key before the read resolves (#1571)', async () => {
+    const provisional = provisionalWorkoutKey(WORKOUT.program, WORKOUT.workoutNum);
+    const { result, rerender } = await mount(
+      ({ workout }: { workout: TimerWorkoutKey }) => useWorkoutTimer(LIFTS, workout),
+      { initialProps: { workout: provisional } },
+    );
+    act(() => result.current.startAt(1));
+
+    rerender({ workout: WORKOUT });
+    // Moved at once, so a save made before the read resolves lands under the real key.
+    expect(result.current.run?.workout).toEqual(WORKOUT);
+    act(() => result.current.togglePause());
+    await settleTimerStorage();
+
+    expect(result.current.run?.workout).toEqual(WORKOUT);
+    expect((await timerStorage.loadRun(WORKOUT))?.pausedAt).not.toBeNull();
+  });
+
   it('rebuilds the queue when settings change', async () => {
     const { result } = await render();
     expect(result.current.queue.some((p) => p.set.type === 'warmup')).toBe(true);
 
-    const next = await loadTimerSettings();
+    const next = await timerStorage.loadSettings();
     next.behavior.skipWarmups = true;
     act(() => result.current.updateSettings(next));
 

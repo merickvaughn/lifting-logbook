@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
+import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import WorkoutTimerProvider, { useTimerRowState } from './WorkoutTimerProvider';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -44,9 +45,7 @@ function StartButton() {
 /** Renders, then settles the timer's async read of storage after mount. */
 async function renderHarness() {
   render(<Harness />);
-  await act(async () => {
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-  });
+  await settleTimerStorage();
 }
 
 beforeEach(() => {
