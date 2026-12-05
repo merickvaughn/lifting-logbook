@@ -1,30 +1,69 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
-import { convertWeight, formatWeight, roundToDisplay } from '@lifting-logbook/core';
+import { memo, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ApiClientError } from '@lifting-logbook/api-client';
+import { displayWeight, formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import { deleteBodyWeight, recordBodyWeight } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './history.module.css';
 
+/** Where focus goes after an action removes the button that had it. */
+type FocusTarget = { kind: 'edit' | 'delete' | 'confirm' | 'weight'; date: string } | 'add';
+
+/** A 4xx carries the API's own reason (a weight out of range, a bad date); anything else gets `fallback`. */
+function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof ApiClientError && e.status >= 400 && e.status < 500 ? e.message : fallback;
+}
+
 /**
  * The lifter's weigh-ins (#1629): weight over time as a line, and a list, newest first, to add,
  * correct or delete one. Weights show in the preferred unit, and a weigh-in saved here is stored in
  * it. A lifter has one weigh-in per date, so saving a date that has one replaces it (#1627).
+ *
+ * `HistoryTabs` holds the list, so a change survives switching to another tab and back.
  */
-export default function BodyWeightTab({ entries: initial, unit }: { entries: BodyWeightResponse[]; unit: WeightUnit }) {
-  // Held here so a change shows at once; the page's copy is read again on the next visit.
-  const [entries, setEntries] = useState(initial);
+export default function BodyWeightTab({
+  entries,
+  setEntries,
+  unit,
+  loadFailed = false,
+}: {
+  entries: BodyWeightResponse[];
+  setEntries: (update: (list: BodyWeightResponse[]) => BodyWeightResponse[]) => void;
+  unit: WeightUnit;
+  /** The page couldn't read the weigh-ins, so an empty list doesn't mean there are none. */
+  loadFailed?: boolean;
+}) {
   const [date, setDate] = useState(localToday);
   const [weight, setWeight] = useState('');
-  const [editing, setEditing] = useState<string | null>(null);
+  // The weigh-in being edited, and the value its field was filled with.
+  const [editing, setEditing] = useState<{ date: string; filled: string } | null>(null);
   const [editWeight, setEditWeight] = useState('');
+  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  const focusable = useRef(new Map<string, HTMLElement>());
+  const addWeightInput = useRef<HTMLInputElement>(null);
+  const hintId = useId();
+  const errorId = useId();
 
   const oldestFirst = useMemo(() => entries.slice().sort((a, b) => a.date.localeCompare(b.date)), [entries]);
   const newestFirst = useMemo(() => oldestFirst.slice().reverse(), [oldestFirst]);
+
+  useEffect(() => {
+    if (focusTarget === null) return;
+    if (focusTarget === 'add') addWeightInput.current?.focus();
+    else focusable.current.get(`${focusTarget.kind}:${focusTarget.date}`)?.focus();
+    setFocusTarget(null);
+  }, [focusTarget]);
+
+  const keep = (kind: Exclude<FocusTarget, 'add'>['kind'], day: string) => (el: HTMLElement | null) => {
+    if (el) focusable.current.set(`${kind}:${day}`, el);
+    else focusable.current.delete(`${kind}:${day}`);
+  };
 
   /** Records `raw` for `day` in the preferred unit; false when it wasn't saved. */
   async function save(day: string, raw: string): Promise<boolean> {
@@ -41,7 +80,7 @@ export default function BodyWeightTab({ entries: initial, unit }: { entries: Bod
       return true;
     } catch (e) {
       logClientError('recordBodyWeight', e, { date: day });
-      setError(e instanceof Error ? e.message : 'Saving the weigh-in failed');
+      setError(errorMessage(e, 'Saving the weigh-in failed. Try again in a moment.'));
       return false;
     } finally {
       setBusy(false);
@@ -53,20 +92,55 @@ export default function BodyWeightTab({ entries: initial, unit }: { entries: Bod
     if (await save(date, weight)) setWeight('');
   }
 
+  function startEdit(e: BodyWeightResponse) {
+    const filled = String(displayWeight(e.weight, e.unit, unit));
+    setEditing({ date: e.date, filled });
+    setEditWeight(filled);
+    setConfirmingDelete(null);
+    setError(null);
+    setFocusTarget({ kind: 'weight', date: e.date });
+  }
+
+  function closeEdit(day: string) {
+    setEditing(null);
+    setFocusTarget({ kind: 'edit', date: day });
+  }
+
   async function handleSaveEdit(day: string) {
-    if (await save(day, editWeight)) setEditing(null);
+    // Unchanged: saving the rounded value it was filled with would replace a weigh-in stored in the
+    // other unit with a rounded one.
+    if (editing?.filled === editWeight.trim()) {
+      closeEdit(day);
+      return;
+    }
+    if (await save(day, editWeight)) closeEdit(day);
+  }
+
+  function handleEditKey(event: KeyboardEvent<HTMLInputElement>, day: string) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void handleSaveEdit(day);
+    } else if (event.key === 'Escape') {
+      closeEdit(day);
+    }
   }
 
   async function handleDelete(day: string) {
     setBusy(true);
     setError(null);
+    // The row after it in the list, else the one before, takes focus; with none left, the add form.
+    const at = newestFirst.findIndex((e) => e.date === day);
+    const next = newestFirst[at + 1] ?? newestFirst[at - 1];
     try {
       await deleteBodyWeight(day);
       setEntries((list) => list.filter((e) => e.date !== day));
-      if (editing === day) setEditing(null);
+      setConfirmingDelete(null);
+      if (editing?.date === day) setEditing(null);
+      setFocusTarget(next ? { kind: 'edit', date: next.date } : 'add');
     } catch (e) {
       logClientError('deleteBodyWeight', e, { date: day });
-      setError(e instanceof Error ? e.message : 'Deleting the weigh-in failed');
+      setError(errorMessage(e, 'Deleting the weigh-in failed. Try again in a moment.'));
+      setFocusTarget({ kind: 'confirm', date: day });
     } finally {
       setBusy(false);
     }
@@ -74,7 +148,7 @@ export default function BodyWeightTab({ entries: initial, unit }: { entries: Bod
 
   return (
     <div>
-      <form className={styles.filters} onSubmit={handleAdd} aria-label="Add a weigh-in">
+      <form className={styles.bodyWeightForm} onSubmit={handleAdd} aria-label="Add a weigh-in">
         <label className={styles.bodyWeightField}>
           Date
           <input
@@ -82,35 +156,45 @@ export default function BodyWeightTab({ entries: initial, unit }: { entries: Bod
             value={date}
             max={localToday()}
             onChange={(e) => setDate(e.target.value)}
-            className={styles.searchInput}
+            className={styles.bodyWeightInput}
+            aria-describedby={hintId}
             required
           />
         </label>
         <label className={styles.bodyWeightField}>
           Weight ({unit})
           <input
+            ref={addWeightInput}
             type="number"
             inputMode="decimal"
-            step="0.1"
+            step="any"
             min="0"
             value={weight}
             onChange={(e) => setWeight(e.target.value)}
-            className={styles.searchInput}
+            className={styles.bodyWeightInput}
+            aria-describedby={error ? errorId : undefined}
           />
         </label>
         <button type="submit" className={styles.bodyWeightButton} disabled={busy}>
           Add weigh-in
         </button>
       </form>
-      <p className={styles.bodyWeightHint}>A date that already has a weigh-in gets the new weight.</p>
+      <p id={hintId} className={styles.bodyWeightHint}>
+        A date that already has a weigh-in gets the new weight.
+      </p>
       {error && (
-        <p role="alert" className={styles.undoError}>
+        <p id={errorId} role="alert" className={styles.bodyWeightError}>
           {error}
+        </p>
+      )}
+      {loadFailed && (
+        <p role="status" className={styles.loadError}>
+          We couldn’t load your weigh-ins just now. Refresh the page in a moment to try again.
         </p>
       )}
 
       {newestFirst.length === 0 ? (
-        <p className={styles.empty}>No weigh-ins yet.</p>
+        !loadFailed && <p className={styles.empty}>No weigh-ins yet.</p>
       ) : (
         <>
           <BodyWeightChart entries={oldestFirst} unit={unit} />
@@ -130,23 +214,26 @@ export default function BodyWeightTab({ entries: initial, unit }: { entries: Bod
                   <tr key={e.date}>
                     <td>{e.date}</td>
                     <td>
-                      {editing === e.date ? (
+                      {editing?.date === e.date ? (
                         <input
+                          ref={keep('weight', e.date)}
                           type="number"
                           inputMode="decimal"
-                          step="0.1"
+                          step="any"
                           min="0"
                           value={editWeight}
                           onChange={(ev) => setEditWeight(ev.target.value)}
+                          onKeyDown={(ev) => handleEditKey(ev, e.date)}
                           aria-label={`Weight on ${e.date} (${unit})`}
-                          className={styles.searchInput}
+                          aria-describedby={error ? errorId : undefined}
+                          className={styles.bodyWeightInput}
                         />
                       ) : (
                         formatWeight(e.weight, e.unit, unit)
                       )}
                     </td>
                     <td>
-                      {editing === e.date ? (
+                      {editing?.date === e.date ? (
                         <>
                           <button
                             type="button"
@@ -159,32 +246,60 @@ export default function BodyWeightTab({ entries: initial, unit }: { entries: Bod
                           <button
                             type="button"
                             className={styles.bodyWeightButton}
-                            onClick={() => setEditing(null)}
+                            onClick={() => closeEdit(e.date)}
                             disabled={busy}
                           >
                             Cancel
                           </button>
                         </>
-                      ) : (
+                      ) : confirmingDelete === e.date ? (
                         <>
+                          <button
+                            ref={keep('confirm', e.date)}
+                            type="button"
+                            className={styles.bodyWeightButton}
+                            aria-label={`Confirm deleting the weigh-in of ${e.date}`}
+                            onClick={() => handleDelete(e.date)}
+                            disabled={busy}
+                          >
+                            Delete it
+                          </button>
                           <button
                             type="button"
                             className={styles.bodyWeightButton}
-                            aria-label={`Edit weigh-in of ${e.date}`}
+                            aria-label={`Keep the weigh-in of ${e.date}`}
                             onClick={() => {
-                              setEditing(e.date);
-                              setEditWeight(String(inUnit(e, unit)));
-                              setError(null);
+                              setConfirmingDelete(null);
+                              setFocusTarget({ kind: 'delete', date: e.date });
                             }}
+                            disabled={busy}
+                          >
+                            Keep
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            ref={keep('edit', e.date)}
+                            type="button"
+                            className={styles.bodyWeightButton}
+                            aria-label={`Edit weigh-in of ${e.date}`}
+                            onClick={() => startEdit(e)}
                             disabled={busy}
                           >
                             Edit
                           </button>
                           <button
+                            ref={keep('delete', e.date)}
                             type="button"
                             className={styles.bodyWeightButton}
                             aria-label={`Delete weigh-in of ${e.date}`}
-                            onClick={() => handleDelete(e.date)}
+                            onClick={() => {
+                              setConfirmingDelete(e.date);
+                              setEditing(null);
+                              setError(null);
+                              setFocusTarget({ kind: 'confirm', date: e.date });
+                            }}
                             disabled={busy}
                           >
                             Delete
@@ -203,30 +318,27 @@ export default function BodyWeightTab({ entries: initial, unit }: { entries: Bod
   );
 }
 
-/**
- * A weigh-in in `unit`: as entered when it's already in that unit, else converted and rounded for
- * display (docs/standards/training-max-precision.md), as `formatWeight` does.
- */
-function inUnit(e: BodyWeightResponse, unit: WeightUnit): number {
-  return e.unit === unit ? e.weight : roundToDisplay(convertWeight(e.weight, e.unit, unit));
-}
-
 const CHART = { width: 600, height: 200, padX: 48, padY: 20 };
 const DAY_MS = 86_400_000;
 
 /**
  * Weight over time, x by date and y by weight in the preferred unit. Drawn as SVG, as the rest of
- * the app draws its one chart (the timer dial), rather than by adding a charting library.
+ * the app draws its one chart (the timer dial), rather than by adding a charting library. Memoized,
+ * since its weigh-ins don't change while the lifter types in a weight field.
  */
-function BodyWeightChart({ entries, unit }: { entries: BodyWeightResponse[]; unit: WeightUnit }) {
+const BodyWeightChart = memo(function BodyWeightChart({
+  entries,
+  unit,
+}: {
+  /** Oldest first, at least one. */
+  entries: BodyWeightResponse[];
+  unit: WeightUnit;
+}) {
   const points = entries.map((e) => ({
+    date: e.date,
     day: Date.parse(`${e.date}T00:00:00Z`) / DAY_MS,
-    weight: inUnit(e, unit),
+    weight: displayWeight(e.weight, e.unit, unit),
   }));
-  const first = entries[0];
-  const last = entries[entries.length - 1];
-  if (!first || !last) return null;
-
   const days = points.map((p) => p.day);
   const weights = points.map((p) => p.weight);
   const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
@@ -239,7 +351,9 @@ function BodyWeightChart({ entries, unit }: { entries: BodyWeightResponse[]; uni
     maxWeight === minWeight ? height / 2 : padY + ((maxWeight - w) / (maxWeight - minWeight)) * (height - 2 * padY);
   const line = points.map((p) => `${x(p.day)},${y(p.weight)}`).join(' ');
 
-  const label = `Body weight from ${first.date} to ${last.date}, between ${minWeight} and ${maxWeight} ${unit}`;
+  const first = points[0]?.date;
+  const last = points[points.length - 1]?.date;
+  const label = `Body weight from ${first} to ${last}, between ${minWeight} and ${maxWeight} ${unit}`;
   return (
     <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       <text x={4} y={padY} className={styles.chartLabel}>
@@ -249,9 +363,9 @@ function BodyWeightChart({ entries, unit }: { entries: BodyWeightResponse[]; uni
         {minWeight}
       </text>
       <polyline points={line} className={styles.chartLine} />
-      {points.map((p, i) => (
-        <circle key={entries[i]?.date} cx={x(p.day)} cy={y(p.weight)} r={3} className={styles.chartPoint} />
+      {points.map((p) => (
+        <circle key={p.date} cx={x(p.day)} cy={y(p.weight)} r={3} className={styles.chartPoint} />
       ))}
     </svg>
   );
-}
+});

@@ -36,6 +36,7 @@ export default function HistoryTabs({
   imports = [],
   customLifts = NO_CUSTOM_LIFTS,
   bodyWeights = NO_BODY_WEIGHTS,
+  bodyWeightsFailed = false,
   unit,
 }: {
   records: EnrichedRecord[];
@@ -47,9 +48,14 @@ export default function HistoryTabs({
   customLifts?: CustomLiftName[];
   /** The lifter's weigh-ins, whichever program is shown (#1629). */
   bodyWeights?: BodyWeightResponse[];
+  /** The page couldn't read the weigh-ins, which the Body weight tab says. */
+  bodyWeightsFailed?: boolean;
   unit: WeightUnit;
 }) {
   const [tab, setTab] = useState<Tab>('history');
+  // Held here, not in the tab, which unmounts on a tab switch: a weigh-in added, edited or deleted
+  // stays that way when the lifter comes back to it.
+  const [weighIns, setWeighIns] = useState(bodyWeights);
 
   return (
     <div>
@@ -96,7 +102,9 @@ export default function HistoryTabs({
         {tab === 'history' && <LiftHistoryTab records={records} customLifts={customLifts} unit={unit} />}
         {tab === 'timeline' && <TmTimelineTab entries={tmEntries} customLifts={customLifts} unit={unit} />}
         {tab === 'macrocycles' && <MacrocyclesTab macrocycles={macrocycles} imports={imports} />}
-        {tab === 'bodyWeight' && <BodyWeightTab entries={bodyWeights} unit={unit} />}
+        {tab === 'bodyWeight' && (
+          <BodyWeightTab entries={weighIns} setEntries={setWeighIns} unit={unit} loadFailed={bodyWeightsFailed} />
+        )}
       </div>
     </div>
   );

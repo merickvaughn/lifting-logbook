@@ -19,20 +19,22 @@ test('adds, edits and deletes a weigh-in on the Body weight tab', async ({ page 
   const putRequest = page.waitForRequest(
     (req) => req.method() === 'PUT' && req.url().endsWith('/body-weight/2026-12-01'),
   );
-  await page.getByLabel('Date').fill('2026-12-01');
-  await page.getByLabel('Weight (lbs)').fill('181.4');
+  await page.getByLabel('Date', { exact: true }).fill('2026-12-01');
+  // Two decimals: the browser refused these on submit while the field had step="0.1".
+  await page.getByLabel('Weight (lbs)', { exact: true }).fill('181.45');
   await page.getByRole('button', { name: 'Add weigh-in' }).click();
-  expect((await putRequest).postDataJSON()).toEqual({ weight: 181.4, unit: 'lbs' });
+  expect((await putRequest).postDataJSON()).toEqual({ weight: 181.45, unit: 'lbs' });
 
   const list = page.getByRole('table', { name: 'Weigh-ins, newest first' });
-  await expect(list.getByRole('row', { name: /2026-12-01 181\.4 lbs/ })).toBeVisible();
+  await expect(list.getByRole('row', { name: /2026-12-01 181\.45 lbs/ })).toBeVisible();
   await expect(page.getByRole('img', { name: /^Body weight from 2026-12-01 to 2026-12-01/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit weigh-in of 2026-12-01' }).click();
-  await page.getByLabel('Weight on 2026-12-01 (lbs)').fill('180.6');
+  await page.getByLabel('Weight on 2026-12-01 (lbs)', { exact: true }).fill('180.6');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(list.getByRole('row', { name: /2026-12-01 180\.6 lbs/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Delete weigh-in of 2026-12-01' }).click();
+  await page.getByRole('button', { name: 'Confirm deleting the weigh-in of 2026-12-01' }).click();
   await expect(page.getByText('No weigh-ins yet.')).toBeVisible();
 });

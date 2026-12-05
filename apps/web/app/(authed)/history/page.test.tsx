@@ -25,17 +25,20 @@ jest.mock('./HistoryTabs', () => ({
     macrocycles,
     imports,
     bodyWeights,
+    bodyWeightsFailed,
   }: {
     records: unknown;
     macrocycles: unknown;
     imports: unknown;
     bodyWeights: unknown;
+    bodyWeightsFailed: boolean;
   }) => (
     <div
       data-records={JSON.stringify(records)}
       data-macrocycles={JSON.stringify(macrocycles)}
       data-imports={JSON.stringify(imports)}
       data-body-weights={JSON.stringify(bodyWeights)}
+      data-body-weights-failed={String(bodyWeightsFailed)}
     />
   ),
 }));
@@ -212,8 +215,7 @@ describe('HistoryPage imports', () => {
   });
 });
 
-// #1300: an import can go into any of the lifter's programs, and History can show each of them.
-// #1629: the lifter's weigh-ins for the Body weight tab, and the notice when they can't be loaded.
+// #1629: the lifter's weigh-ins for the Body weight tab, and whether they could be loaded.
 describe('HistoryPage weigh-ins', () => {
   const WEIGH_IN = { date: '2026-11-30', weight: 181.4, unit: 'lbs' };
 
@@ -226,22 +228,24 @@ describe('HistoryPage weigh-ins', () => {
   });
 
   it('passes them to the tabs, with no notice', async () => {
-    (fetchBodyWeights as jest.Mock).mockResolvedValue([WEIGH_IN]);
+    (fetchBodyWeights as jest.Mock).mockResolvedValueOnce([WEIGH_IN]);
     const html = renderToStaticMarkup((await historyPage()) as ReactElement);
     const encoded = html.match(/data-body-weights="([^"]*)"/)?.[1] ?? '';
     expect(JSON.parse(encoded.replace(/&quot;/g, '"'))).toEqual([WEIGH_IN]);
+    expect(html).toContain('data-body-weights-failed="false"');
     expect(html).not.toContain('role="status"');
   });
 
-  it('shows the load notice, and no weigh-ins, when they can’t be fetched', async () => {
-    (fetchBodyWeights as jest.Mock).mockRejectedValue(new Error('API unavailable'));
+  it('tells the tab they couldn’t be loaded, and leaves the rest of the history without a notice', async () => {
+    (fetchBodyWeights as jest.Mock).mockRejectedValueOnce(new Error('API unavailable'));
     const html = renderToStaticMarkup((await historyPage()) as ReactElement);
-    expect(html).toContain('role="status"');
     expect(html).toContain('data-body-weights="[]"');
-    (fetchBodyWeights as jest.Mock).mockResolvedValue([]);
+    expect(html).toContain('data-body-weights-failed="true"');
+    expect(html).not.toContain('latest history');
   });
 });
 
+// #1300: an import can go into any of the lifter's programs, and History can show each of them.
 describe('HistoryPage program', () => {
   const CUSTOM = {
     id: '0b5c1f3e-8a2d-4c6b-9e7f-1a2b3c4d5e6f',

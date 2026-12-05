@@ -40,6 +40,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   // `loadFailed` distinguishes a real fetch failure from a genuinely empty history.
   let loadFailed = false;
   let importsFailed = false;
+  let bodyWeightsFailed = false;
 
   // Any of the lifter's programs, not only the active one, since an import can go into any of
   // them (#1300), including a template holding only macrocycles (#1304).
@@ -92,10 +93,11 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       loadFailed = true;
       return [];
     }),
-    // The lifter's weigh-ins, which belong to no program (#1627, #1629).
+    // The lifter's weigh-ins, which belong to no program (#1627, #1629). Without them the rest of
+    // the history is whole, so only the Body weight tab says so.
     // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
     fetchBodyWeights().catch((): BodyWeightResponse[] => {
-      loadFailed = true;
+      bodyWeightsFailed = true;
       return [];
     }),
     getPreferredUnit(),
@@ -183,6 +185,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         imports={imports}
         customLifts={liftNames}
         bodyWeights={bodyWeights}
+        bodyWeightsFailed={bodyWeightsFailed}
         unit={unit}
       />
     </main>

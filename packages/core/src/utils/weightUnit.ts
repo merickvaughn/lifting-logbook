@@ -37,6 +37,18 @@ export function formatWeight(
   from: WeightUnit,
   to: WeightUnit,
 ): string {
-  if (from === to) return `${weight} ${to}`;
-  return `${roundToDisplay(convertWeight(weight, from, to))} ${to}`;
+  return `${displayWeight(weight, from, to)} ${to}`;
+}
+
+/**
+ * The number `formatWeight` shows: a weight already in `to` at full precision, else converted and
+ * rounded to 2 dp. For a value shown as a number rather than text, such as a prefilled input or a
+ * chart point, so it agrees with the formatted one.
+ */
+export function displayWeight(
+  weight: number,
+  from: WeightUnit,
+  to: WeightUnit,
+): number {
+  return from === to ? weight : roundToDisplay(convertWeight(weight, from, to));
 }

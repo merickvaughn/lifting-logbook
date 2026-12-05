@@ -218,6 +218,14 @@
 .supplementsLink { margin-left: 0.5rem; font-size: 0.85rem; }
 
 /* Body weight tab (#1629). */
+.bodyWeightForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
 .bodyWeightField {
   display: flex;
   flex-direction: column;
@@ -225,16 +233,46 @@
   font-size: 0.875rem;
 }
 
+.bodyWeightInput {
+  width: 9rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--color-border, #d1d5db);
+  border-radius: 4px;
+  font-size: 0.875rem;
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #111827);
+}
+
 .bodyWeightButton {
-  composes: undoButton;
-  align-self: flex-end;
   margin-right: 0.25rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--color-border-strong, #d1d5db);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text, #111827);
+  font-size: 0.875rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bodyWeightButton:hover:not(:disabled) {
+  background: var(--color-surface-alt, #f3f4f6);
+}
+
+.bodyWeightButton:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .bodyWeightHint {
-  margin: -0.5rem 0 1rem;
+  margin: 0 0 1rem;
   color: var(--color-text-muted, #6b7280);
   font-size: 0.8125rem;
+}
+
+.bodyWeightError {
+  margin: 0 0 1rem;
+  color: var(--color-error-text, #c0392b);
 }
 
 .bodyWeightChart {

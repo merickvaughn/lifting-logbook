@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import type {
   BodyWeightResponse,
   ImportBatchSummary,
@@ -400,30 +401,99 @@ describe('HistoryTabs — Body weight', () => {
     expect(screen.queryByLabelText('Weight on 2026-11-25 (lbs)')).not.toBeInTheDocument();
   });
 
-  it('deletes a weigh-in', async () => {
+  it('saves an edit with Enter and puts focus back on its Edit button', async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
+    const input = screen.getByLabelText('Weight on 2026-11-25 (lbs)');
+    expect(input).toHaveFocus();
+    await user.clear(input);
+    await user.type(input, '182{Enter}');
+
+    expect(mockRecord).toHaveBeenCalledWith({ date: '2026-11-25', weight: 182, unit: 'lbs' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' })).toHaveFocus());
+  });
+
+  it('cancels an edit with Escape, saving nothing', async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
+    await user.type(screen.getByLabelText('Weight on 2026-11-25 (lbs)'), '9{Escape}');
+
+    expect(mockRecord).not.toHaveBeenCalled();
+    expect(rows()[1]).toEqual(['2026-11-25', '181 lbs']);
+    expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' })).toHaveFocus();
+  });
+
+  it('accepts a weight with any number of decimals', async () => {
+    await openTab();
+    // step="0.1" made the browser refuse 81.65 on submit (jsdom doesn't check steps).
+    expect(screen.getByLabelText('Weight (lbs)')).toHaveAttribute('step', 'any');
+  });
+
+  it('deletes a weigh-in once the lifter confirms, moving focus to the next row', async () => {
     const user = await openTab();
     await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+    expect(mockDelete).not.toHaveBeenCalled();
+    const confirm = screen.getByRole('button', { name: 'Confirm deleting the weigh-in of 2026-11-25' });
+    expect(confirm).toHaveFocus();
+    await user.click(confirm);
 
     expect(mockDelete).toHaveBeenCalledWith('2026-11-25');
     await waitFor(() => expect(rows().map(([date]) => date)).toEqual(['2026-11-30', '2026-11-20']));
+    expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' })).toHaveFocus();
+  });
+
+  it('keeps a weigh-in the lifter decides not to delete', async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+    await user.click(screen.getByRole('button', { name: 'Keep the weigh-in of 2026-11-25' }));
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' })).toHaveFocus();
+  });
+
+  it('keeps a change when the lifter switches tabs and comes back', async () => {
+    const user = await openTab();
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
+    await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
+    await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+
+    await user.click(screen.getByRole('tab', { name: 'Lift History' }));
+    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    expect(rows()[0]).toEqual(['2026-12-01', '179.8 lbs']);
   });
 
   it('keeps the list and says why when a save or a delete fails', async () => {
     const user = await openTab();
-    const failure = new Error('Body weight service unavailable');
-    mockDelete.mockRejectedValueOnce(failure);
-    await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Body weight service unavailable');
-    expect(mockLog).toHaveBeenCalledWith('deleteBodyWeight', failure, { date: '2026-11-25' });
-    expect(rows()).toHaveLength(3);
-
-    mockRecord.mockRejectedValueOnce(failure);
+    const rejected = new ApiClientError('weight must not be greater than 10000', 400);
+    mockRecord.mockRejectedValueOnce(rejected);
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
-    await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
+    await user.type(screen.getByLabelText('Weight (lbs)'), '20000');
     await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
-    await waitFor(() => expect(mockLog).toHaveBeenCalledWith('recordBodyWeight', failure, { date: '2026-12-01' }));
+
+    // A 4xx carries the API's reason.
+    expect(await screen.findByRole('alert')).toHaveTextContent('weight must not be greater than 10000');
+    expect(mockLog).toHaveBeenCalledWith('recordBodyWeight', rejected, { date: '2026-12-01' });
     expect(rows()).toHaveLength(3);
+
+    // Anything else doesn't show its transport text.
+    const outage = new Error('Failed to fetch');
+    mockDelete.mockRejectedValueOnce(outage);
+    await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm deleting the weigh-in of 2026-11-25' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Deleting the weigh-in failed. Try again in a moment.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Failed to fetch');
+    expect(mockLog).toHaveBeenCalledWith('deleteBodyWeight', outage, { date: '2026-11-25' });
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('says the weigh-ins couldn’t be loaded instead of that there are none', async () => {
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeightsFailed unit="lbs" />);
+    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    expect(screen.getByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.');
+    expect(screen.queryByText('No weigh-ins yet.')).not.toBeInTheDocument();
   });
 
   it('shows weights in kg when that is the preferred unit, and saves in kg', async () => {
@@ -441,5 +511,16 @@ describe('HistoryTabs — Body weight', () => {
 
     expect(mockRecord).toHaveBeenCalledWith({ date: '2026-11-30', weight: 81.2, unit: 'kg' });
     await waitFor(() => expect(rows()).toEqual([['2026-11-30', '81.2 kg']]));
+  });
+
+  it('leaves a weigh-in stored in the other unit alone when an edit saves it unchanged', async () => {
+    const user = await openTab([{ date: '2026-11-30', weight: 180, unit: 'lbs' }], 'kg');
+    await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-30' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Saving the 81.65 it was filled with would store 180.007 lbs in place of 180 lbs.
+    expect(mockRecord).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Weight on 2026-11-30 (kg)')).not.toBeInTheDocument();
+    expect(rows()).toEqual([['2026-11-30', '81.65 kg']]);
   });
 });
