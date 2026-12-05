@@ -168,7 +168,7 @@ export interface ApiClientConfig {
 }
 
 // RequestInit augmented with Next.js's ISR `next` extension. The package does not
-// depend on `next`, so the DOM `RequestInit` type does not model `next`; we model
+// depend on `next`, so the `RequestInit` type does not model `next`; we model
 // it locally and forward it (the browser ignores the unknown field, Next.js reads
 // it on the server). Mirrors the `as RequestInit` cast the pre-consolidation code used.
 type FetchInit = RequestInit & { next?: { revalidate?: number; tags?: string[] } };
@@ -242,9 +242,43 @@ function suggestionsPath(program: string, opts?: Pick<CommitImportOpts, 'overrid
   return `/programs/${enc(program)}/import/suggestions${query ? `?${query}` : ''}`;
 }
 
+/**
+ * A file to upload: a `Blob` (a browser `File` is one), or React Native's `{ uri, name, type }`,
+ * which its `FormData` reads from disk. The client runs on both (#1619).
+ */
+export type UploadFile = Blob | { uri: string; name: string; type: string };
+
+// The DOM's `FormData.append` takes only a string or a `Blob`. React Native's takes the
+// `{ uri, name, type }` form as well, and each platform is only ever handed its own kind.
+function appendFile(form: FormData, file: UploadFile): void {
+  form.append('file', file as Blob);
+}
+
+/**
+ * The error a request's own timeout aborts it with. It's named `TimeoutError`, as
+ * `AbortSignal.timeout`'s is, so callers recognise both by `name`. It's a plain `Error`
+ * because Hermes, React Native's engine, has no `DOMException` (#1619).
+ */
+function timeoutError(): Error {
+  const err = new Error('The operation was aborted due to timeout');
+  err.name = 'TimeoutError';
+  return err;
+}
+
+/**
+ * A signal that aborts after `ms`. `AbortSignal.timeout` where the platform has it, otherwise an
+ * `AbortController` and a timer, so a request is still bounded where it's missing (#1619).
+ */
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(timeoutError()), ms);
+  return controller.signal;
+}
+
 // Import form. The per-row options go in the body, not the URL: with one entry per
 // row they outgrow Node's 16 KB header limit at about 300 rows (#1121).
-function importForm(file: File, opts?: CommitImportOpts): FormData {
+function importForm(file: UploadFile, opts?: CommitImportOpts): FormData {
   const form = new FormData();
   if (opts?.excludeKeys && opts.excludeKeys.length > 0) {
     form.append('excludeKeys', JSON.stringify(opts.excludeKeys));
@@ -260,7 +294,7 @@ function importForm(file: File, opts?: CommitImportOpts): FormData {
     form.append('rememberLifts', JSON.stringify(opts.rememberLifts));
   }
   if (opts?.today) form.append('today', opts.today);
-  form.append('file', file);
+  appendFile(form, file);
   return form;
 }
 
@@ -369,7 +403,7 @@ export function createApiClient(config: ApiClientConfig) {
       // Bound every request that doesn't already carry its own signal (#922). A call
       // site's own signal takes precedence rather than being silently clobbered: the
       // downloads, clear and restore pass a longer timeout of their own.
-      signal: init.signal ?? AbortSignal.timeout(requestTimeoutMs),
+      signal: init.signal ?? timeoutSignal(requestTimeoutMs),
     };
     return fetch(`${resolveBaseUrl()}${path}`, finalInit as RequestInit);
   }
@@ -432,7 +466,7 @@ export function createApiClient(config: ApiClientConfig) {
 
   // A file the browser saves: throws the API's error on !ok, otherwise returns the body.
   async function requestBlob(path: string, timeoutMs: number): Promise<Blob> {
-    const res = await rawFetch(path, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
+    const res = await rawFetch(path, { cache: 'no-store', signal: timeoutSignal(timeoutMs) });
     if (!res.ok) throw await readError(res, path);
     return res.blob();
   }
@@ -704,12 +738,12 @@ export function createApiClient(config: ApiClientConfig) {
      */
     async importLiftRecords(
       program: string,
-      file: File,
+      file: UploadFile,
     ): Promise<
       { ok: true; data: ImportLiftRecordsResponse } | { ok: false; errors: ImportError[] }
     > {
       const form = new FormData();
-      form.append('file', file);
+      appendFile(form, file);
       const res = await rawFetch(`/programs/${enc(program)}/lift-records/import`, {
         method: 'POST',
         body: form,
@@ -731,7 +765,7 @@ export function createApiClient(config: ApiClientConfig) {
      */
     async previewImport(
       program: string,
-      file: File,
+      file: UploadFile,
       destination?: ImportKind,
       opts?: Pick<CommitImportOpts, 'overrides' | 'liftOverrides' | 'today'>,
     ): Promise<ImportPreviewResponse> {
@@ -756,7 +790,7 @@ export function createApiClient(config: ApiClientConfig) {
      */
     async commitImport(
       program: string,
-      file: File,
+      file: UploadFile,
       destination: ImportKind,
       opts?: CommitImportOpts,
     ): Promise<ImportCommitResult<ImportCommitResponse>> {
@@ -783,7 +817,7 @@ export function createApiClient(config: ApiClientConfig) {
      */
     async assignImport(
       program: string,
-      file: File,
+      file: UploadFile,
       opts?: Pick<CommitImportOpts, 'overrides' | 'excludeKeys' | 'liftOverrides' | 'splitDest' | 'today'>,
     ): Promise<ImportAssignResponse> {
       const path = importPath(program, 'assign', 'lift-records', opts);
@@ -798,7 +832,7 @@ export function createApiClient(config: ApiClientConfig) {
      */
     async suggestImport(
       program: string,
-      file: File,
+      file: UploadFile,
       opts: Pick<CommitImportOpts, 'overrides' | 'excludeKeys' | 'liftOverrides' | 'splitDest' | 'today'> & {
         notes: boolean;
       },
@@ -810,7 +844,7 @@ export function createApiClient(config: ApiClientConfig) {
       // The caller's signal and this request's own timeout, combined by hand: `AbortSignal.any`
       // is missing from Safari before 17.4.
       const bounded = new AbortController();
-      const timer = setTimeout(() => bounded.abort(new DOMException('Timed out', 'TimeoutError')), SUGGEST_TIMEOUT_MS);
+      const timer = setTimeout(() => bounded.abort(timeoutError()), SUGGEST_TIMEOUT_MS);
       const onAbort = () => bounded.abort(signal?.reason);
       if (signal?.aborted) onAbort();
       else signal?.addEventListener('abort', onAbort, { once: true });
@@ -830,7 +864,7 @@ export function createApiClient(config: ApiClientConfig) {
      */
     async dryRunImport(
       program: string,
-      file: File,
+      file: UploadFile,
       destination: ImportKind,
       opts?: CommitImportOpts,
     ): Promise<ImportCommitResult<ImportDryRunResponse>> {
@@ -1343,7 +1377,7 @@ export function createApiClient(config: ApiClientConfig) {
     fetchLiftRecordExportParts(filter: LiftRecordExportQuery): Promise<LiftRecordExportPartsResponse> {
       return request(`/users/me/export/lift-records/parts${exportQuery(filter)}`, {
         cache: 'no-store',
-        signal: AbortSignal.timeout(DATA_EXPORT_TIMEOUT_MS),
+        signal: timeoutSignal(DATA_EXPORT_TIMEOUT_MS),
       });
     },
     /** One part of a filtered sets download as CSV. A `split` that has changed since is a 409. */
@@ -1365,7 +1399,7 @@ export function createApiClient(config: ApiClientConfig) {
         headers: JSON_HEADERS,
         body: JSON.stringify({ counts }),
         cache: 'no-store',
-        signal: AbortSignal.timeout(TRAINING_DATA_TIMEOUT_MS),
+        signal: timeoutSignal(TRAINING_DATA_TIMEOUT_MS),
       });
     },
     /** The snapshots that haven't expired, newest first. */
@@ -1377,7 +1411,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/users/me/snapshots/${enc(id)}/restore`, {
         method: 'POST',
         cache: 'no-store',
-        signal: AbortSignal.timeout(TRAINING_DATA_TIMEOUT_MS),
+        signal: timeoutSignal(TRAINING_DATA_TIMEOUT_MS),
       });
     },
     /** Deletes a snapshot now. One that's already gone counts as deleted. */
@@ -1388,7 +1422,7 @@ export function createApiClient(config: ApiClientConfig) {
     fetchSnapshotLiftRecordParts(id: string): Promise<LiftRecordExportPartsResponse> {
       return request(`/users/me/snapshots/${enc(id)}/lift-records/parts`, {
         cache: 'no-store',
-        signal: AbortSignal.timeout(TRAINING_DATA_TIMEOUT_MS),
+        signal: timeoutSignal(TRAINING_DATA_TIMEOUT_MS),
       });
     },
     /** One part of a snapshot's sets as CSV. */

@@ -3339,14 +3339,14 @@ describe('ImportWizard', () => {
             preview: await classify(source as File),
           }));
           mockDryRun.mockImplementation(async (_program, file) => {
-            const { creates, updates, skips } = await classify(file);
+            const { creates, updates, skips } = await classify(file as File);
             return { ok: true, data: { destination: 'training-maxes', created: creates, updated: updates, skipped: skips } };
           });
           mockCommit.mockImplementation(async (_program, file) => {
             const weightOf = new Map(stored.map((m) => [m.lift, m.weight]));
             const byLift = new Map(stored.map((m) => [m.lift, m]));
             const counts = await classifyAndCount(
-              latestTrainingMaxFirst(await rowsOf(file)),
+              latestTrainingMaxFirst(await rowsOf(file as File)),
               (m) => m.lift,
               (m) => trainingMaxRowKind(m, weightOf),
               (m) => {
@@ -3566,7 +3566,7 @@ describe('ImportWizard', () => {
 
       await commitFromReview(user);
       await waitFor(() => expect(mockFetchCustomLifts).toHaveBeenCalledTimes(1));
-      const csv = await readFileText(mockCommit.mock.calls[0]![1]);
+      const csv = await readFileText(mockCommit.mock.calls[0]![1] as File);
       expect(csv).toContain(`"${CUSTOM_LIFT.id}",90`);
 
       await user.click(screen.getByRole('button', { name: 'Back' }));
