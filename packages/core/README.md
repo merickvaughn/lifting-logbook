@@ -1,0 +1,54 @@
+# @lifting-logbook/core
+
+Pure domain logic for Lifting Logbook: the lift catalog, training-max and workout calculations,
+program presets, the rest timer, focus blocks, supplements, and the mappers and parsers that move
+data between CSV rows and domain models. It has no infrastructure dependencies (no database, HTTP
+server, HTTP client, auth or cloud SDK), so the same code runs in the API, in the web app and on
+React Native. See [ADR-002](../../docs/adr/ADR-002-ports-and-adapters.md) for the
+ports-and-adapters boundary it sits inside.
+
+## Entry points
+
+The package is consumed through its compiled `dist`, so build it before a consumer can see a
+source change (`npm run dev` at the repo root does this for you; see the root
+[`CLAUDE.md`](../../CLAUDE.md) → Worktree Setup).
+
+| # | Import | Source | What it holds |
+|---|---|---|---|
+| 1 | `@lifting-logbook/core` | [`src/index.ts`](src/index.ts) | Everything except CSV parsing: `catalog/` (built-in lifts, aliases, muscles, slot maps), `constants/`, `models/`, `presets/` (program templates), `services/` (body weight, dashboard, maxes, strength goals, volume, workouts), `timer/`, `utils/` (mappers, import helpers, weight units), `focus/`, `supplements/` |
+| 2 | `@lifting-logbook/core/csv` | [`src/csv.ts`](src/csv.ts) | `parseCsvText`, `serializeCsvText`, `stringifyCsv` and the export helpers. These load [`csv-parse`](https://csv.js.org/parse/), whose CommonJS build calls the global `Buffer` |
+
+The `/csv` subpath exists because React Native's Hermes engine has no `Buffer`
+([#1618](https://github.com/merickvaughn/lifting-logbook/issues/1618)). The root barrel must not
+reach `src/csv.ts` or anything it imports;
+[`tests/core/rootBarrelWithoutBuffer.test.ts`](tests/core/rootBarrelWithoutBuffer.test.ts) loads
+the barrel in a child process with `Buffer` removed and fails if it throws or loads `csv-parse`.
+Today only `apps/api` and `apps/web` import `/csv`.
+
+## Testing
+
+```bash
+npm test -w @lifting-logbook/core
+npm run typecheck -w @lifting-logbook/core
+npm run lint -w @lifting-logbook/core
+```
+
+Tests live in [`tests/`](tests/) and next to their source as `*.test.ts`. Jest maps
+`@lifting-logbook/types` to its TypeScript source ([`jest.config.js`](jest.config.js)), so the
+tests need no prior build. A test that needs a different host time zone spawns a child process;
+see the root [`CLAUDE.md`](../../CLAUDE.md) → Testing.
+
+## Import rules
+
+- **No Node built-ins or DOM globals in non-test `src` code.** No `fs`, `path`, `crypto`,
+  `process`, `Buffer`, `window` or `document`, so the root barrel runs on Hermes. Test files
+  (`*.test.ts`) may use Node. The TypeScript config doesn't enforce this; the
+  `rootBarrelWithoutBuffer` test catches only `Buffer`, so the rest is checked in review.
+- **Dependencies:** `@lifting-logbook/types`, plus `csv-parse` behind the `/csv` subpath only.
+- **Never import an app workspace** (`@lifting-logbook/api`, `web`, `mobile`), a database or ORM
+  package, an HTTP server or client, an auth library or a cloud SDK. The `no-restricted-imports`
+  rule in [`eslint.config.js`](eslint.config.js) fails lint on each (ADR-002).
+- **Inside `src`, import by sub-path** (`@src/core/models`, `@src/core/utils/jsUtil`), never the
+  root barrel `@src/core`. A circular barrel import once ran Jest workers out of memory
+  ([#89](https://github.com/merickvaughn/lifting-logbook/issues/89)); lint enforces this too.
+- **No `console` calls.** Core has no logger; callers log. Lint enforces `no-console`.

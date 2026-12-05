@@ -53,7 +53,9 @@ Turborepo monorepo with npm workspaces:
 packages/core        — pure domain logic (no infrastructure dependencies)
 packages/types       — shared TypeScript interfaces and API contracts
 packages/api-client  — typed REST client with pluggable auth (shared by web server + browser)
-apps/api             — NestJS + Fastify (primary): REST + GraphQL
+apps/api             — NestJS + Fastify: REST API (no GraphQL; see ADR-006)
+apps/api/src/ports/  — the ports: repository and provider interfaces, the repository
+                       factory and the injection tokens; adapters are in apps/api/src/adapters/
 apps/web             — Next.js App Router frontend
 apps/mobile          — React Native (Expo) mobile client
 infra/kubernetes/    — GKE Autopilot manifests and Helm charts
@@ -72,7 +74,7 @@ scripts/             — Repository automation scripts
 archive/             — Frozen, unbuilt code kept for reference; nothing imports it (see archive/*/README.md)
 ```
 
-Architecture follows hexagonal / Ports & Adapters. `packages/core` has zero infrastructure dependencies. See [`docs/README.md`](docs/README.md) for full context.
+Architecture follows hexagonal / Ports & Adapters. `packages/core` has zero infrastructure dependencies. See [`docs/README.md`](docs/README.md) for full context. Each workspace's `README.md` says what it is for, its entry points, its test command and what it may import.
 
 ---
 
