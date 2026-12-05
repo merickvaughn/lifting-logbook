@@ -1,8 +1,9 @@
 import {
   LiftOverride,
   IWorkoutLiftOverrideRepository,
-  supersedes,
+  supersededActions,
 } from '../../ports/IWorkoutLiftOverrideRepository';
+import { LiftOverrideConflictError } from '../../ports/errors';
 import { TrainingRow } from '../../ports/ITrainingDataRepository';
 import { NumberedStore, dropFromMap, nulKey, numbersInMap, rekeyMap } from './renumber';
 import { TrainingStore, numberOf } from './training-data.adapter';
@@ -29,10 +30,20 @@ export class InMemoryWorkoutLiftOverrideRepository
     let added = 0;
     for (const row of rows) {
       const { program, macrocycleNum: _macrocycleNum, workoutNum: _workoutNum, ...rest } = row;
-      const override = rest as unknown as LiftOverride;
+      // A snapshot taken before #1109 has no `occurrence`: every row was occurrence 0, as the
+      // Prisma column's default restores it. Stored like `upsertOverride`'s, present only above 0.
+      const { occurrence, ...fields } = rest as unknown as LiftOverride;
+      const override: LiftOverride = { ...fields, ...(occurrence ? { occurrence } : {}) };
       const key = this.key(program, numberOf(row, 'macrocycleNum'), numberOf(row, 'workoutNum'));
       const stored = this.store.get(key) ?? [];
-      if (stored.some((o) => o.lift === override.lift && o.action === override.action)) continue;
+      // One row per lift, action and occurrence, as the Prisma unique key has it.
+      if (
+        stored.some(
+          (o) => o.lift === override.lift && o.action === override.action && (o.occurrence ?? 0) === (occurrence ?? 0),
+        )
+      ) {
+        continue;
+      }
       this.store.set(key, [...stored, override]);
       added++;
     }
@@ -91,7 +102,17 @@ export class InMemoryWorkoutLiftOverrideRepository
     // matching the Prisma adapter, which re-creates the row (issue #1014). It
     // replaces only the lift's override of the same kind: a replace keeps the
     // lift's add (#1026).
-    const others = (this.store.get(k) ?? []).filter((o) => o.lift !== override.lift || !supersedes(override, o));
+    const stored = this.store.get(k) ?? [];
+    const occurrence = override.occurrence ?? 0;
+    if (
+      override.action === 'add' &&
+      occurrence > 0 &&
+      stored.some((o) => o.lift === override.lift && o.action === 'add' && (o.occurrence ?? 0) === occurrence)
+    ) {
+      throw new LiftOverrideConflictError(override.lift);
+    }
+    const superseded = supersededActions(override);
+    const others = stored.filter((o) => o.lift !== override.lift || !superseded.includes(o.action));
     this.store.set(k, [...others, override]);
   }
 

@@ -56,15 +56,20 @@ export interface AppliedLiftOverrides {
  *   slot too, since a lift's add and its replace are stored apart (#1026).
  *   Replacing an unplanned (ad hoc) lift regroups its logged sets under the
  *   replacement.
- * - `add`: appends the lift, even one already planned: the day then lists it twice, and
- *   `duplicates` says so (#1109). An add carries the `occurrence` it stands for, so an add made
- *   again after a replace of the first is kept apart from it.
+ * - `add`: stands for occurrence `occurrence` (default 0) of the lift, and appends it unless the
+ *   list already holds that many: so an add stored before #1109, at occurrence 0, still does
+ *   nothing for a lift already planned, and one saved through {@link nextAddOccurrence} always
+ *   appends, even a planned lift, which the day then lists twice and `duplicates` reports (#1109).
  * - `combine` / `keep`: the lifter's answer to a duplicate of that lift. Combine drops its later
- *   occurrences from the plan (`combined`); Keep leaves them and silences the advisory.
+ *   occurrences from the plan (`combined`); Keep leaves them and silences the advisory. A later
+ *   add or swap that lists the lift again re-opens the question, so the new duplicate isn't
+ *   silently folded away or left unreported.
  *
  * A lift the plan shows always owns the sets stored under its own name, even a
  * name an earlier override hid or regrouped: a set just logged against it must
- * not vanish.
+ * not vanish. (A swap or remove still addresses a lift by name, not by occurrence, so on a
+ * duplicated lift it acts on every occurrence, and sets are keyed by displayed occurrence:
+ * #1637.)
  *
  * Overrides must arrive in the order each was last written — the repositories
  * guarantee it — because a chain depends on it: Squat → Front Squat → Box Squat
@@ -87,6 +92,10 @@ export function applyLiftOverrides(
     }
     owner.set(from, to);
   };
+  const reopen = (lift: string) => {
+    answered.delete(lift);
+    combined.delete(lift);
+  };
 
   for (const o of overrides) {
     if (o.action === 'remove') {
@@ -94,16 +103,23 @@ export function applyLiftOverrides(
       reassign(o.lift, null);
     } else if (o.action === 'replace' && o.replacedBy) {
       const replacedBy = o.replacedBy;
+      let swappedIn = false;
       planned = planned.map((l) => {
         if (l.lift !== o.lift) return l;
         const slot = l.replaces ?? l.lift;
         // A swap keeps the slot, so an added slot stays added.
         const added = l.added && { added: l.added };
-        return slot === replacedBy ? { lift: replacedBy, ...added } : { lift: replacedBy, replaces: slot, ...added };
+        if (slot === replacedBy) return { lift: replacedBy, ...added };
+        swappedIn = true;
+        return { lift: replacedBy, replaces: slot, ...added };
       });
       reassign(o.lift, replacedBy);
+      if (swappedIn) reopen(replacedBy);
     } else if (o.action === 'add') {
-      planned.push({ lift: o.lift, added: true });
+      if (planned.filter((l) => l.lift === o.lift).length <= (o.occurrence ?? 0)) {
+        planned.push({ lift: o.lift, added: true });
+        reopen(o.lift);
+      }
     } else if (o.action === 'combine' || o.action === 'keep') {
       answered.add(o.lift);
       if (o.action === 'combine') combined.add(o.lift);
@@ -137,4 +153,23 @@ export function applyLiftOverrides(
     else if (current !== name) renamed.set(name, current);
   }
   return { planned, renamed, removed, combined, duplicates };
+}
+
+/**
+ * The `occurrence` a new `add` of `lift` is saved with (#1109), so that, applied after the
+ * workout's existing overrides, it appends the lift: at least as many as the plan lists now, and
+ * past every add of the lift already stored, so it never overwrites one. A lift the plan doesn't
+ * list and nothing added gets 0, which also replaces the lift's `remove`: adding a removed spec
+ * lift back restores its slot rather than appending a second copy.
+ */
+export function nextAddOccurrence(
+  specLifts: readonly string[],
+  overrides: readonly LiftOverride[],
+  lift: string,
+): number {
+  // Counted before a Combine folds the list, as `applyLiftOverrides` counts when it reaches the add.
+  const unfolded = overrides.filter((o) => o.action !== 'combine' && o.action !== 'keep');
+  const listed = applyLiftOverrides(specLifts, unfolded).planned.filter((l) => l.lift === lift).length;
+  const added = overrides.filter((o) => o.lift === lift && o.action === 'add').map((o) => (o.occurrence ?? 0) + 1);
+  return Math.max(listed, ...added);
 }

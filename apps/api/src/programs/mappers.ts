@@ -549,8 +549,10 @@ export const toWorkoutResponse = (
   // there: they would be the same row.
   const slot = (lift: string, occurrence: number, setNum: number) =>
     `${liftOccurrenceKey(lift, occurrence)}|${setNum}`;
+  // A combined lift's sets are grouped under occurrence 0 but keep the numbers of the occurrence
+  // they're stored at until renumbered below, so that is the slot they hold (#1109).
   const directSlots = [...liftMap.values()].flatMap(({ lift, occurrence, sets }) =>
-    sets.map((s) => slot(lift, occurrence, s.setNum)),
+    sets.map((s) => slot(lift, storedOccurrence.get(s) ?? occurrence, s.setNum)),
   );
   const staying = new Set<(typeof joining)[number]>();
   for (let settled = false; !settled; ) {

@@ -19,16 +19,14 @@ export function sameKindActions(action: LiftOverride['action']): LiftOverride['a
 }
 
 /**
- * Whether saving `incoming` replaces `existing`, a row of the same lift: same kind
- * ({@link sameKindActions}), except that an add of a later occurrence replaces only the add
- * of that occurrence, so the lift's first add stays (#1109).
+ * The actions of the lift's stored overrides that saving `override` replaces: its
+ * {@link sameKindActions}, except that an add of a later occurrence (#1109) replaces nothing. It
+ * is a new row, numbered past every add already stored (`nextAddOccurrence`), so the lift's
+ * earlier adds stay. Both adapters derive their delete from this, so they can't disagree.
  */
-export function supersedes(incoming: LiftOverride, existing: LiftOverride): boolean {
-  if (!sameKindActions(incoming.action).includes(existing.action)) return false;
-  if (incoming.action === 'add' && (incoming.occurrence ?? 0) > 0) {
-    return existing.action === 'add' && (existing.occurrence ?? 0) === incoming.occurrence;
-  }
-  return true;
+export function supersededActions(override: LiftOverride): LiftOverride['action'][] {
+  if (override.action === 'add' && (override.occurrence ?? 0) > 0) return [];
+  return sameKindActions(override.action);
 }
 
 export interface IWorkoutLiftOverrideRepository {
@@ -54,7 +52,11 @@ export interface IWorkoutLiftOverrideRepository {
     macrocycleNum: number,
   ): Promise<Map<number, LiftOverride[]>>;
 
-  /** Saves `override`, replacing the lift's override of the same kind if it has one. */
+  /**
+   * Saves `override`, replacing the lift's overrides of {@link supersededActions}. Throws
+   * `LiftOverrideConflictError` (ports/errors) when an add of a later occurrence finds that occurrence
+   * already stored: two adds raced for the same number, and the second must not overwrite the first.
+   */
   upsertOverride(
     program: string,
     macrocycleNum: number,

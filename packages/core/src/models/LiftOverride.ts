@@ -5,15 +5,20 @@ import type { LiftOverrideAction } from '@lifting-logbook/types';
  * `replace` one with `replacedBy`; `combine` or `keep` answers the advisory for a lift the
  * workout lists twice without the program planning it (#1109). Overrides stand in for the workout row the
  * schema does not store (docs/domain-model.md §3). What they mean — for the plan
- * and for the logged sets alike — is defined once, by `applyLiftOverrides`.
+ * and for the logged sets alike — is defined once, by `applyLiftOverrides`. One exception:
+ * `combine` changes how the workout lists the logged sets (`toWorkoutResponse` folds every
+ * occurrence's sets into the first), not which sets progress a max; progression still reads
+ * only a lift's first stored occurrence (#1027), since a later occurrence's set 1 would read as a
+ * second set 1 of the first.
  */
 export interface LiftOverride {
   lift: string;
   action: LiftOverrideAction;
   replacedBy?: string;
   /**
-   * Which add of `lift` this is, from 0, present only above 0 (#1109): a lift added again, after
-   * a replace of the first add, is a second occurrence and must not overwrite the first.
+   * Which occurrence of `lift` an `add` stands for, from 0, present only above 0 (#1109): the add
+   * appends the lift unless the workout already lists that many (`applyLiftOverrides`), and a
+   * lift added again is a new row rather than an overwrite of the first add.
    */
   occurrence?: number;
 }

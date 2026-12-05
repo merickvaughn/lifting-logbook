@@ -229,6 +229,20 @@ describe('toWorkoutResponse with plannedLifts', () => {
       expect(result.lifts[0]?.sets.map((s) => s.setNum)).toEqual([1, 2, 3, 4]);
     });
 
+    it('keeps a renamed set apart when it would take a combined lift’s set number, so no number repeats', () => {
+      // Squat's second occurrence holds set 1 under its own name; a set stored under Back Squat
+      // at the same occurrence and number, renamed to Squat, would otherwise join and clash.
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1), at('Back Squat', 1, 1)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }],
+        renamedLifts: new Map([['Back Squat', 'Squat']]),
+        combinedLifts: new Set(['Squat']),
+      });
+      const squat = result.lifts.find((l) => l.lift === 'Squat');
+      expect(squat?.sets.map((s) => s.setNum)).toEqual([1, 2]);
+      expect(result.lifts.find((l) => l.lift === 'Back Squat')?.sets.map((s) => s.setNum)).toEqual([1]);
+    });
+
     it('keeps the occurrences apart when the lift is not combined, and reports the duplicate', () => {
       const records = [at('Squat', 1, 0), at('Squat', 1, 1)];
       const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {

@@ -11,6 +11,7 @@ import {
   FocusBlockConflictError,
   FocusBlockStaleError,
   LiftModificationConflictError,
+  LiftOverrideConflictError,
   MacrocycleNumberConflictError,
   ReservedLiftNameConflictError,
   SupplementNotRemovedError,
@@ -24,6 +25,7 @@ type DomainConflict =
   | FocusBlockConflictError
   | FocusBlockStaleError
   | LiftModificationConflictError
+  | LiftOverrideConflictError
   | MacrocycleNumberConflictError
   | SupplementNotRemovedError
   | SupplementWriteConflictError;
@@ -40,6 +42,7 @@ type DomainConflict =
   FocusBlockConflictError,
   FocusBlockStaleError,
   LiftModificationConflictError,
+  LiftOverrideConflictError,
   MacrocycleNumberConflictError,
   SupplementNotRemovedError,
   SupplementWriteConflictError,

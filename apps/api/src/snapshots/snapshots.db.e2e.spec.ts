@@ -176,7 +176,21 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'weight',
   ],
   WorkoutDateOverride: ['createdAt', 'id', 'macrocycleNum', 'newDate', 'program', 'userId', 'workoutNum'],
-  WorkoutLiftOverride: ['action', 'createdAt', 'id', 'lift', 'macrocycleNum', 'program', 'replacedBy', 'userId', 'workoutNum'],
+  // `occurrence` defaults to 0 (#1109), so a snapshot taken before it restores every override as
+  // occurrence 0, which is what each row was; an add of a lift the day already plans then still
+  // changes nothing, as when it was saved (applyLiftOverrides).
+  WorkoutLiftOverride: [
+    'action',
+    'createdAt',
+    'id',
+    'lift',
+    'macrocycleNum',
+    'occurrence',
+    'program',
+    'replacedBy',
+    'userId',
+    'workoutNum',
+  ],
   WorkoutSkipOverride: ['id', 'macrocycleNum', 'program', 'reason', 'skippedAt', 'userId', 'workoutNum'],
 };
 

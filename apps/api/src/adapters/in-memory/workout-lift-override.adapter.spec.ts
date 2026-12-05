@@ -1,3 +1,4 @@
+import { LiftOverrideConflictError } from '../../ports/errors';
 import { InMemoryWorkoutLiftOverrideRepository } from './workout-lift-override.adapter';
 
 const W = ['5-3-1', 2, 7] as const;
@@ -12,6 +13,33 @@ describe('InMemoryWorkoutLiftOverrideRepository', () => {
     expect(await repo.getOverrides(...W)).toEqual([
       { lift: 'Chin-up', action: 'add' },
       { lift: 'Chin-up', action: 'replace', replacedBy: 'Pull-up' },
+      { lift: 'Chin-up', action: 'add', occurrence: 1 },
+    ]);
+  });
+
+  it('rejects an add of an occurrence already stored, rather than overwriting it (#1109)', async () => {
+    const repo = new InMemoryWorkoutLiftOverrideRepository();
+    await repo.upsertOverride(...W, { lift: 'Squat', action: 'add', occurrence: 1 });
+
+    await expect(repo.upsertOverride(...W, { lift: 'Squat', action: 'add', occurrence: 1 })).rejects.toBeInstanceOf(
+      LiftOverrideConflictError,
+    );
+    expect(await repo.getOverrides(...W)).toEqual([{ lift: 'Squat', action: 'add', occurrence: 1 }]);
+  });
+
+  it('restores each add occurrence, and a row from before #1109 as occurrence 0 (#1109)', async () => {
+    const repo = new InMemoryWorkoutLiftOverrideRepository();
+    const row = (fields: Record<string, unknown>) => ({ program: '5-3-1', macrocycleNum: 2, workoutNum: 7, ...fields });
+
+    const added = repo.restoreTraining([
+      row({ lift: 'Chin-up', action: 'add' }),
+      row({ lift: 'Chin-up', action: 'add', occurrence: 0 }),
+      row({ lift: 'Chin-up', action: 'add', occurrence: 1 }),
+    ]);
+
+    expect(added).toBe(2);
+    expect(await repo.getOverrides(...W)).toEqual([
+      { lift: 'Chin-up', action: 'add' },
       { lift: 'Chin-up', action: 'add', occurrence: 1 },
     ]);
   });

@@ -1,6 +1,7 @@
 import type { LiftOverride } from "@src/core/models/LiftOverride";
 import {
   applyLiftOverrides,
+  nextAddOccurrence,
   type PlannedLift,
 } from "@src/core/services/workout/applyLiftOverrides";
 
@@ -68,10 +69,51 @@ describe("applyLiftOverrides — the planned list", () => {
   });
 
   it("add — lists a lift that is already planned twice, and says so (#1109)", () => {
-    const o: LiftOverride[] = [{ lift: "Squat", action: "add" }];
+    const o: LiftOverride[] = [{ lift: "Squat", action: "add", occurrence: nextAddOccurrence(lifts, [], "Squat") }];
     const { planned, duplicates } = applyLiftOverrides(lifts, o);
     expect(names(planned)).toEqual([...lifts, "Squat"]);
     expect(duplicates).toEqual(["Squat"]);
+  });
+
+  it("add — one stored before #1109 (occurrence 0) still changes nothing for a planned lift", () => {
+    // Rows written before the occurrence column, and snapshots taken before it, restore as
+    // occurrence 0: they keep the meaning they were saved with.
+    const o: LiftOverride[] = [{ lift: "Squat", action: "add" }];
+    const { planned, duplicates } = applyLiftOverrides(lifts, o);
+    expect(names(planned)).toEqual(lifts);
+    expect(duplicates).toEqual([]);
+  });
+
+  it("add — of a removed spec lift restores its slot rather than appending a copy (#1109)", () => {
+    const removed: LiftOverride[] = [{ lift: "Squat", action: "remove" }];
+    const occurrence = nextAddOccurrence(lifts, removed, "Squat");
+    expect(occurrence).toBe(0);
+    // Saving the add replaces the remove (same kind), leaving the add alone.
+    expect(names(applyLiftOverrides(lifts, [{ lift: "Squat", action: "add" }]).planned)).toEqual(lifts);
+  });
+
+  it("nextAddOccurrence — numbers an add past the plan and past every add already stored (#1109)", () => {
+    expect(nextAddOccurrence(lifts, [], "Chin-up")).toBe(0);
+    expect(nextAddOccurrence(lifts, [], "Squat")).toBe(1);
+    const xyx: LiftOverride[] = [
+      { lift: "Chin-up", action: "add" },
+      { lift: "Chin-up", action: "replace", replacedBy: "Pull-up" },
+    ];
+    expect(nextAddOccurrence(lifts, xyx, "Chin-up")).toBe(1);
+  });
+
+  it("a later add of a combined lift re-opens the question instead of being folded away (#1109)", () => {
+    const answered: LiftOverride[] = [
+      { lift: "Bench Press", action: "replace", replacedBy: "Squat" },
+      { lift: "Squat", action: "combine" },
+    ];
+    const occurrence = nextAddOccurrence(lifts, answered, "Squat");
+    expect(occurrence).toBe(2);
+    const o: LiftOverride[] = [...answered, { lift: "Squat", action: "add", occurrence }];
+    const { planned, duplicates, combined } = applyLiftOverrides(lifts, o);
+    expect(names(planned)).toEqual(["Squat", "Squat", "Deadlift", "Squat"]);
+    expect(duplicates).toEqual(["Squat"]);
+    expect(combined.size).toBe(0);
   });
 
   it("no duplicate is reported for a lift the spec itself plans twice (#1109)", () => {

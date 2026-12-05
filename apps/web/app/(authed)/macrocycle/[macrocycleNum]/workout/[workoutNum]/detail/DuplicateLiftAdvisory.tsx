@@ -13,8 +13,11 @@ interface Props {
   /** The macrocycle's stable id, sent with the write (#1198). */
   macrocycleId?: string | undefined;
   workoutNum: number;
-  /** The lifts the workout lists twice without the program planning them so (#1109). */
-  lifts: readonly string[];
+  /**
+   * The lifts the workout lists twice without the program planning them so (#1109): the stored
+   * `lift`, which the answer is saved under, and the `name` to show (a complex's, for `complex:<id>`).
+   */
+  lifts: readonly { lift: string; name: string }[];
 }
 
 /**
@@ -27,7 +30,7 @@ export default function DuplicateLiftAdvisory({ program, macrocycleNum, macrocyc
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function answer(lift: string, action: 'combine' | 'keep') {
+  async function answer(lift: string, name: string, action: 'combine' | 'keep') {
     setPending(lift);
     setError(null);
     try {
@@ -36,7 +39,7 @@ export default function DuplicateLiftAdvisory({ program, macrocycleNum, macrocyc
     } catch (err) {
       logClientError('upsertLiftOverride', err, { action, program, macrocycleNum, workoutNum, lift });
       if (followMovedMacrocycle(err)) return;
-      setError(writeFailureMessage(err, `Failed to save your answer for ${lift}. Please try again.`));
+      setError(writeFailureMessage(err, `Failed to save your answer for ${name}. Please try again.`));
     } finally {
       setPending(null);
     }
@@ -45,17 +48,17 @@ export default function DuplicateLiftAdvisory({ program, macrocycleNum, macrocyc
   if (lifts.length === 0) return null;
   return (
     <section className={styles.duplicateAdvisory} aria-label="Duplicate lifts">
-      {lifts.map((lift) => (
+      {lifts.map(({ lift, name }) => (
         <div key={lift} role="status">
           <p>
-            {lift} is listed more than once, and the program doesn’t plan it that way. Combine them into one, or
+            {name} is listed more than once, and the program doesn’t plan it that way. Combine them into one, or
             leave them as they are?
           </p>
-          <button type="button" disabled={pending !== null} onClick={() => void answer(lift, 'combine')}>
-            Combine {lift}
+          <button type="button" disabled={pending !== null} onClick={() => void answer(lift, name, 'combine')}>
+            Combine {name}
           </button>{' '}
-          <button type="button" disabled={pending !== null} onClick={() => void answer(lift, 'keep')}>
-            Leave {lift} as-is
+          <button type="button" disabled={pending !== null} onClick={() => void answer(lift, name, 'keep')}>
+            Leave {name} as-is
           </button>
         </div>
       ))}
