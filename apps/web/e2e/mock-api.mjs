@@ -338,6 +338,9 @@ function createInitialState() {
     focusDayStates: new Map(),
     // Non-cycle workouts (#1184): their sets, as the API's lift records under 'non-cycle'.
     nonCycleRecords: [],
+    // The lifter's weigh-ins by date (#1629). Kept, so a refresh of the page reads back what a
+    // spec saved, as the API would.
+    bodyWeights: new Map(),
   };
 }
 
@@ -1726,18 +1729,35 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
-  // /body-weight — the lifter's weigh-ins, none recorded (#1627)
+  // /body-weight — the lifter's weigh-ins (#1627). The list keeps what a spec saves, since a
+  // refresh of the History page (a dev-server recompile can trigger one) replaces the Body weight
+  // tab's list with it (#1629). `latest` stays a 404, which the workout specs rely on.
   // -------------------------------------------------------------------------
   if (parts[0] === 'body-weight') {
     if (method === 'GET' && parts.length === 1) {
-      json(res, []);
+      const from = url.searchParams.get('from') ?? '';
+      const to = url.searchParams.get('to') ?? '9999-12-31';
+      json(
+        res,
+        [...state.bodyWeights.values()]
+          .filter((e) => e.date >= from && e.date <= to)
+          .sort((a, b) => a.date.localeCompare(b.date)),
+      );
       return;
     }
     if (method === 'GET' && parts[1] === 'latest') {
       json(res, { statusCode: 404, message: 'Not found' }, 404);
       return;
     }
-    if ((method === 'PUT' || method === 'DELETE') && parts.length === 2) {
+    if (method === 'PUT' && parts.length === 2) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      state.bodyWeights.set(parts[1], { date: parts[1], weight: body.weight, unit: body.unit });
+      noContent(res);
+      return;
+    }
+    if (method === 'DELETE' && parts.length === 2) {
+      state.bodyWeights.delete(parts[1]);
       noContent(res);
       return;
     }
