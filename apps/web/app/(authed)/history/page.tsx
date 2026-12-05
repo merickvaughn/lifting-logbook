@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import {
+  fetchBodyWeights,
   fetchCustomLifts,
   fetchImportBatches,
   fetchLiftRecords,
@@ -11,6 +12,7 @@ import { getPreferredUnit } from '@/lib/preferences';
 import { readUserPrograms } from '@/lib/read-user-programs';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
+  BodyWeightResponse,
   CustomLiftResponse,
   ImportBatchSummary,
   LiftRecordResponse,
@@ -55,7 +57,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const fromProgram = <T,>(load: (program: string) => Promise<T>, none: T): Promise<T> =>
     program === undefined ? Promise.resolve(none) : load(program);
 
-  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, unit] = await Promise.all([
+  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, bodyWeights, unit] = await Promise.all([
     // fallback-covered-by: apps/web/e2e/staging.spec.ts
     fromProgram(fetchLiftRecords, []).catch((): LiftRecordResponse[] => {
       loadFailed = true;
@@ -87,6 +89,12 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     // Import stores a custom lift's sets under its id (#1290), so without these they show the id (#1503).
     // fallback-covered-by: apps/web/app/(authed)/history/page.imported.test.tsx
     fetchCustomLifts().catch((): CustomLiftResponse[] => {
+      loadFailed = true;
+      return [];
+    }),
+    // The lifter's weigh-ins, which belong to no program (#1627, #1629).
+    // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
+    fetchBodyWeights().catch((): BodyWeightResponse[] => {
       loadFailed = true;
       return [];
     }),
@@ -174,6 +182,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         macrocycles={macrocycles}
         imports={imports}
         customLifts={liftNames}
+        bodyWeights={bodyWeights}
         unit={unit}
       />
     </main>

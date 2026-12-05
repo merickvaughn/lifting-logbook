@@ -11,6 +11,7 @@ jest.mock('@/lib/api', () => ({
   fetchCustomPrograms: jest.fn().mockResolvedValue([]),
   fetchRecordedPrograms: jest.fn().mockResolvedValue([]),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
+  fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // Read through the real lib/active-program, so these tests hold whichever of its reads the page uses.
   fetchUserSettings: jest.fn().mockResolvedValue({ activeProgram: '5-3-1' }),
 }));
@@ -19,16 +20,28 @@ jest.mock('@/lib/preferences', () => ({
 }));
 jest.mock('./HistoryTabs', () => ({
   __esModule: true,
-  default: ({ records, macrocycles, imports }: { records: unknown; macrocycles: unknown; imports: unknown }) => (
+  default: ({
+    records,
+    macrocycles,
+    imports,
+    bodyWeights,
+  }: {
+    records: unknown;
+    macrocycles: unknown;
+    imports: unknown;
+    bodyWeights: unknown;
+  }) => (
     <div
       data-records={JSON.stringify(records)}
       data-macrocycles={JSON.stringify(macrocycles)}
       data-imports={JSON.stringify(imports)}
+      data-body-weights={JSON.stringify(bodyWeights)}
     />
   ),
 }));
 
 import {
+  fetchBodyWeights,
   fetchCustomPrograms,
   fetchImportBatches,
   fetchLiftRecords,
@@ -200,6 +213,35 @@ describe('HistoryPage imports', () => {
 });
 
 // #1300: an import can go into any of the lifter's programs, and History can show each of them.
+// #1629: the lifter's weigh-ins for the Body weight tab, and the notice when they can't be loaded.
+describe('HistoryPage weigh-ins', () => {
+  const WEIGH_IN = { date: '2026-11-30', weight: 181.4, unit: 'lbs' };
+
+  beforeEach(() => {
+    (fetchLiftRecords as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleRecords as jest.Mock).mockResolvedValue([]);
+    (fetchTrainingMaxHistory as jest.Mock).mockResolvedValue({ entries: [] });
+    (fetchMacrocycles as jest.Mock).mockResolvedValue([]);
+    (fetchImportBatches as jest.Mock).mockResolvedValue([]);
+  });
+
+  it('passes them to the tabs, with no notice', async () => {
+    (fetchBodyWeights as jest.Mock).mockResolvedValue([WEIGH_IN]);
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+    const encoded = html.match(/data-body-weights="([^"]*)"/)?.[1] ?? '';
+    expect(JSON.parse(encoded.replace(/&quot;/g, '"'))).toEqual([WEIGH_IN]);
+    expect(html).not.toContain('role="status"');
+  });
+
+  it('shows the load notice, and no weigh-ins, when they can’t be fetched', async () => {
+    (fetchBodyWeights as jest.Mock).mockRejectedValue(new Error('API unavailable'));
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('data-body-weights="[]"');
+    (fetchBodyWeights as jest.Mock).mockResolvedValue([]);
+  });
+});
+
 describe('HistoryPage program', () => {
   const CUSTOM = {
     id: '0b5c1f3e-8a2d-4c6b-9e7f-1a2b3c4d5e6f',

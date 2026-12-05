@@ -216,3 +216,45 @@
 }
 
 .supplementsLink { margin-left: 0.5rem; font-size: 0.85rem; }
+
+/* Body weight tab (#1629). */
+.bodyWeightField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.bodyWeightButton {
+  composes: undoButton;
+  align-self: flex-end;
+  margin-right: 0.25rem;
+}
+
+.bodyWeightHint {
+  margin: -0.5rem 0 1rem;
+  color: var(--color-text-muted, #6b7280);
+  font-size: 0.8125rem;
+}
+
+.bodyWeightChart {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  margin-bottom: 1rem;
+}
+
+.chartLine {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+
+.chartPoint {
+  fill: var(--color-accent);
+}
+
+.chartLabel {
+  fill: var(--color-text-muted, #6b7280);
+  font-size: 12px;
+}

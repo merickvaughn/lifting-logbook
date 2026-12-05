@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
+  BodyWeightResponse,
   ImportBatchSummary,
   MacrocycleOrigin,
   MacrocycleSummaryResponse,
@@ -20,11 +21,13 @@ import { logClientError } from '@/lib/log-client-error';
 import { formatDay, supplementsOnHref } from '@/lib/supplementHistory';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import type { EnrichedRecord } from './page';
+import BodyWeightTab from './BodyWeightTab';
 import styles from './history.module.css';
 
-type Tab = 'history' | 'timeline' | 'macrocycles';
+type Tab = 'history' | 'timeline' | 'macrocycles' | 'bodyWeight';
 
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
+const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
 
 export default function HistoryTabs({
   records,
@@ -32,6 +35,7 @@ export default function HistoryTabs({
   macrocycles,
   imports = [],
   customLifts = NO_CUSTOM_LIFTS,
+  bodyWeights = NO_BODY_WEIGHTS,
   unit,
 }: {
   records: EnrichedRecord[];
@@ -41,6 +45,8 @@ export default function HistoryTabs({
   imports?: ImportBatchSummary[];
   /** The lifter's custom lifts, to name sets stored under a custom lift's id (#1503). */
   customLifts?: CustomLiftName[];
+  /** The lifter's weigh-ins, whichever program is shown (#1629). */
+  bodyWeights?: BodyWeightResponse[];
   unit: WeightUnit;
 }) {
   const [tab, setTab] = useState<Tab>('history');
@@ -75,12 +81,22 @@ export default function HistoryTabs({
         >
           Macrocycles
         </button>
+        <button
+          type="button"
+          role="tab"
+          className={`${styles.tab} ${tab === 'bodyWeight' ? styles.tabActive : ''}`}
+          onClick={() => setTab('bodyWeight')}
+          aria-selected={tab === 'bodyWeight'}
+        >
+          Body weight
+        </button>
       </div>
 
       <div role="tabpanel">
         {tab === 'history' && <LiftHistoryTab records={records} customLifts={customLifts} unit={unit} />}
         {tab === 'timeline' && <TmTimelineTab entries={tmEntries} customLifts={customLifts} unit={unit} />}
         {tab === 'macrocycles' && <MacrocyclesTab macrocycles={macrocycles} imports={imports} />}
+        {tab === 'bodyWeight' && <BodyWeightTab entries={bodyWeights} unit={unit} />}
       </div>
     </div>
   );

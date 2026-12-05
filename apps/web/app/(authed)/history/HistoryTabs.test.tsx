@@ -1,18 +1,23 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
+  BodyWeightResponse,
   ImportBatchSummary,
   MacrocycleSummaryResponse,
   TrainingMaxHistoryEntryResponse,
 } from '@lifting-logbook/types';
-import { undoImport } from '@/lib/client-api';
+import { deleteBodyWeight, recordBodyWeight, undoImport } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
 
 const refresh = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-jest.mock('@/lib/client-api', () => ({ undoImport: jest.fn() }));
+jest.mock('@/lib/client-api', () => ({
+  undoImport: jest.fn(),
+  recordBodyWeight: jest.fn(),
+  deleteBodyWeight: jest.fn(),
+}));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 const mockUndo = undoImport as jest.MockedFunction<typeof undoImport>;
 const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;
@@ -300,5 +305,141 @@ describe('HistoryTabs — Macrocycles', () => {
       expect(mockUndo).toHaveBeenCalledWith('rpt', 'b-replace', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
       expect(refresh).toHaveBeenCalled();
     });
+  });
+});
+
+// #1629: the lifter's weigh-ins as a chart and a list, newest first, to add, correct or delete one.
+describe('HistoryTabs — Body weight', () => {
+  const mockRecord = recordBodyWeight as jest.MockedFunction<typeof recordBodyWeight>;
+  const mockDelete = deleteBodyWeight as jest.MockedFunction<typeof deleteBodyWeight>;
+  const WEIGH_INS: BodyWeightResponse[] = [
+    { date: '2026-11-20', weight: 182, unit: 'lbs' },
+    { date: '2026-11-30', weight: 180.5, unit: 'lbs' },
+    { date: '2026-11-25', weight: 181, unit: 'lbs' },
+  ];
+
+  beforeEach(() => {
+    mockRecord.mockReset().mockResolvedValue(undefined);
+    mockDelete.mockReset().mockResolvedValue(undefined);
+    mockLog.mockReset();
+  });
+
+  async function openTab(entries: BodyWeightResponse[] = WEIGH_INS, unit: 'lbs' | 'kg' = 'lbs') {
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={entries} unit={unit} />);
+    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    return user;
+  }
+
+  /** The list's rows, each as its date and weight cells. */
+  function rows(): string[][] {
+    const table = screen.getByRole('table', { name: 'Weigh-ins, newest first' });
+    return within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent ?? ''));
+  }
+
+  it('shows a chart and the weigh-ins newest first', async () => {
+    await openTab();
+    expect(
+      screen.getByRole('img', { name: 'Body weight from 2026-11-20 to 2026-11-30, between 180.5 and 182 lbs' }),
+    ).toBeInTheDocument();
+    expect(rows()).toEqual([
+      ['2026-11-30', '180.5 lbs'],
+      ['2026-11-25', '181 lbs'],
+      ['2026-11-20', '182 lbs'],
+    ]);
+  });
+
+  it('says so when there are none, with no chart', async () => {
+    await openTab([]);
+    expect(screen.getByText('No weigh-ins yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it('adds one in the preferred unit and lists it', async () => {
+    const user = await openTab();
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
+    await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
+    await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+
+    expect(mockRecord).toHaveBeenCalledWith({ date: '2026-12-01', weight: 179.8, unit: 'lbs' });
+    await waitFor(() => expect(rows()[0]).toEqual(['2026-12-01', '179.8 lbs']));
+    expect(screen.getByLabelText('Weight (lbs)')).toHaveValue(null);
+  });
+
+  it('replaces the weigh-in of a date that already has one', async () => {
+    const user = await openTab();
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-25' } });
+    await user.type(screen.getByLabelText('Weight (lbs)'), '183');
+    await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(rows()[1]).toEqual(['2026-11-25', '183 lbs']);
+  });
+
+  it('refuses a weight that is not above 0, without saving', async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a weight above 0.');
+    expect(mockRecord).not.toHaveBeenCalled();
+  });
+
+  it('edits a weigh-in’s weight', async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
+    const input = screen.getByLabelText('Weight on 2026-11-25 (lbs)');
+    expect(input).toHaveValue(181);
+    await user.clear(input);
+    await user.type(input, '181.6');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(mockRecord).toHaveBeenCalledWith({ date: '2026-11-25', weight: 181.6, unit: 'lbs' });
+    await waitFor(() => expect(rows()[1]).toEqual(['2026-11-25', '181.6 lbs']));
+    expect(screen.queryByLabelText('Weight on 2026-11-25 (lbs)')).not.toBeInTheDocument();
+  });
+
+  it('deletes a weigh-in', async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+
+    expect(mockDelete).toHaveBeenCalledWith('2026-11-25');
+    await waitFor(() => expect(rows().map(([date]) => date)).toEqual(['2026-11-30', '2026-11-20']));
+  });
+
+  it('keeps the list and says why when a save or a delete fails', async () => {
+    const user = await openTab();
+    const failure = new Error('Body weight service unavailable');
+    mockDelete.mockRejectedValueOnce(failure);
+    await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Body weight service unavailable');
+    expect(mockLog).toHaveBeenCalledWith('deleteBodyWeight', failure, { date: '2026-11-25' });
+    expect(rows()).toHaveLength(3);
+
+    mockRecord.mockRejectedValueOnce(failure);
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
+    await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
+    await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+    await waitFor(() => expect(mockLog).toHaveBeenCalledWith('recordBodyWeight', failure, { date: '2026-12-01' }));
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('shows weights in kg when that is the preferred unit, and saves in kg', async () => {
+    const user = await openTab([{ date: '2026-11-30', weight: 180, unit: 'lbs' }], 'kg');
+    // 180 lbs -> 81.65 kg.
+    expect(rows()).toEqual([['2026-11-30', '81.65 kg']]);
+    expect(screen.getByRole('img', { name: /between 81\.65 and 81\.65 kg/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-30' }));
+    const input = screen.getByLabelText('Weight on 2026-11-30 (kg)');
+    expect(input).toHaveValue(81.65);
+    await user.clear(input);
+    await user.type(input, '81.2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(mockRecord).toHaveBeenCalledWith({ date: '2026-11-30', weight: 81.2, unit: 'kg' });
+    await waitFor(() => expect(rows()).toEqual([['2026-11-30', '81.2 kg']]));
   });
 });
