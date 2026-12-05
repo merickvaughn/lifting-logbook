@@ -162,7 +162,8 @@
   gap: 0.5rem;
 }
 
-.undoButton {
+/* A small outlined button in a row or beside a field: the Macrocycles tab's Undo, the Body weight tab's buttons. */
+.inlineButton {
   padding: 0.25rem 0.625rem;
   border: 1px solid var(--color-border-strong, #d1d5db);
   border-radius: 4px;
@@ -173,13 +174,17 @@
   white-space: nowrap;
 }
 
-.undoButton:hover:not(:disabled) {
+.inlineButton:hover:not(:disabled) {
   background: var(--color-surface-alt, #f3f4f6);
 }
 
-.undoButton:disabled {
+.inlineButton:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+.undoButton {
+  composes: inlineButton;
 }
 
 .undoError {
@@ -216,3 +221,62 @@
 }
 
 .supplementsLink { margin-left: 0.5rem; font-size: 0.85rem; }
+
+/* Body weight tab (#1629). */
+.bodyWeightForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.bodyWeightField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.bodyWeightInput {
+  composes: select;
+  width: 9rem;
+}
+
+.bodyWeightButton {
+  composes: inlineButton;
+  margin-right: 0.25rem;
+}
+
+.bodyWeightHint {
+  margin: 0 0 1rem;
+  color: var(--color-text-muted, #6b7280);
+  font-size: 0.8125rem;
+}
+
+.bodyWeightError {
+  margin: 0 0 1rem;
+  color: var(--color-error-text, #c0392b);
+}
+
+.bodyWeightChart {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  margin-bottom: 1rem;
+}
+
+.chartLine {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+
+.chartPoint {
+  fill: var(--color-accent);
+}
+
+.chartLabel {
+  fill: var(--color-text-muted, #6b7280);
+  font-size: 12px;
+}
