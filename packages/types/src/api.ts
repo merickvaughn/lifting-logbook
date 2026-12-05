@@ -166,6 +166,8 @@ export interface SetResponse {
   holdsMax?: true;
   /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
   plannedWeight?: number;
+  /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
+  loggedBodyWeight?: number;
 }
 
 /** A single lift's sets within a workout. */
@@ -286,6 +288,8 @@ export interface LiftRecordResponse {
   holdsMax?: true;
   /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
   plannedWeight?: number;
+  /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
+  loggedBodyWeight?: number;
 }
 
 /** Request body for logging a new lift record. */
@@ -325,6 +329,12 @@ export interface CreateLiftRecordRequest {
    * Omit for a set with no plan slot.
    */
   plannedWeight?: number;
+  /**
+   * The body weight, in lbs, subtracted to log `weight` as the added load alone (#1613): the
+   * workout logger sends it for a bodyweight lift's program set, whose total load the plan offered.
+   * Omit when `weight` is the whole load: every other lift, and a complex, non-cycle or focus set.
+   */
+  loggedBodyWeight?: number;
 }
 
 // ---------------------------------------------------------------------------

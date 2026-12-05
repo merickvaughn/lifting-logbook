@@ -2306,6 +2306,30 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
       expect(plain.json()).not.toHaveProperty('plannedWeight');
     });
 
+    // #1613: a bodyweight lift's set logged as added load keeps the body weight it subtracted,
+    // through an edit too.
+    it('stores loggedBodyWeight on POST, returns it on the workout, and keeps it through an edit', async () => {
+      const created = await postValidation(validBody({ setNum: 13, weight: 30, loggedBodyWeight: 180 }));
+      expect(created.statusCode).toBe(201);
+      expect(created.json().loggedBodyWeight).toBe(180);
+      expect((await patchValidation(created.json().id, { weight: 35 })).json().loggedBodyWeight).toBe(180);
+
+      const workoutRes = await injectPage(app, {
+        method: 'GET',
+        url: `/programs/${SEED_PROGRAM}/workouts/1`,
+        headers: AS_VALIDATION,
+      });
+      const workout = workoutRes.json() as { lifts: { sets: { id: string; loggedBodyWeight?: number }[] }[] };
+      expect(workout.lifts.flatMap((l) => l.sets).find((s) => s.id === created.json().id)?.loggedBodyWeight).toBe(180);
+
+      const plain = await postValidation(validBody({ setNum: 14 }));
+      expect(plain.json()).not.toHaveProperty('loggedBodyWeight');
+    });
+
+    it.each([['a string', 'heavy'], ['negative', -5]])('POST rejects loggedBodyWeight as %s with 400', async (_label, value) => {
+      expect((await postValidation(validBody({ setNum: 15, loggedBodyWeight: value }))).statusCode).toBe(400);
+    });
+
     it.each([['a string', 'heavy'], ['negative', -5]])('POST rejects plannedWeight as %s with 400', async (_label, value) => {
       expect((await postValidation(validBody({ setNum: 12, plannedWeight: value }))).statusCode).toBe(400);
     });

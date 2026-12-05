@@ -568,6 +568,9 @@ function WorkingSetRow({
         // A planned set says what it was offered at, so Finish workout reads it against that
         // rather than a plan rebuilt later from another max or body weight (#1609).
         ...(held ? { holdsMax: true } : { plannedWeight: defaultWeight }),
+        // A bodyweight lift's set logs the added load, as `formatWorkingWeight` offers it, with the
+        // body weight subtracted, so the end-of-macrocycle pass adds that back (#1613).
+        ...(isBodyweightComponent && bodyWeight !== null && { loggedBodyWeight: bodyWeight }),
       }, macrocycleId);
       clearDraft(draftStorageKey);
       onLogged(record);
