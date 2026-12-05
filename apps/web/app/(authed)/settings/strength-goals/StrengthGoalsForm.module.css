@@ -1,0 +1,171 @@
+/* Settings → Strength Goals. Every color is a theme token from globals.css, so the page
+   follows the active theme (#1600). Buttons use components/button.module.css (#1557). */
+.container {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: var(--space-4);
+}
+
+.section {
+  margin-bottom: var(--space-6);
+}
+
+.otherSection {
+  margin-top: var(--space-6);
+}
+
+.sectionHeading {
+  font-size: var(--font-size-base);
+  margin-bottom: var(--space-2);
+}
+
+.liftGoalsHeading {
+  font-size: var(--font-size-base);
+  margin-bottom: var(--space-3);
+}
+
+.row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.wrapRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.bodyWeightInput {
+  width: 80px;
+}
+
+.ratioInput {
+  width: 140px;
+}
+
+.targetInput {
+  width: 110px;
+}
+
+/* The recorded body weight, which opens the editor when clicked. */
+.bodyWeightCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  width: fit-content;
+}
+
+.bodyWeightValue {
+  font-weight: var(--font-weight-semibold);
+}
+
+.hint {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.muted {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.caption {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.intro {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-2);
+}
+
+.goalCard {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.goalCardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: var(--space-2);
+}
+
+.typeToggle {
+  display: flex;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.progress {
+  margin: var(--space-2) 0;
+}
+
+.progressTrack {
+  height: 8px;
+  background: var(--color-surface-alt);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+/* The fill's width is set inline from the goal's progress. */
+.progressFill {
+  height: 100%;
+  background: var(--color-info-text);
+  transition: width var(--transition-base);
+}
+
+/* A reached goal. Not the accent, which under iron is the same green as success. */
+.progressFill.reached {
+  background: var(--color-success);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.error {
+  color: var(--color-error-text);
+  font-size: 0.8rem;
+  margin: var(--space-1) 0 0;
+}
+
+.inlineError {
+  color: var(--color-error-text);
+  font-size: 0.8rem;
+}
+
+.otherList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.otherGoal {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.otherGoalRow {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.pushRight {
+  margin-left: auto;
+}
