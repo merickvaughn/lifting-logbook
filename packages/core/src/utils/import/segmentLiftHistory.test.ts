@@ -90,10 +90,10 @@ function segment(rows: Row[], options: Partial<SegmentLiftHistoryOptions> = {}) 
  * Measured with the ratio below (a warm-up, then the median of 5 paired ratios), over the
  * three growth tests:
  * - Linear, on Windows with the full core suite running alongside: 6.0 to 18.3 over 48 runs.
- * - Linear, on the CI runner (Ubuntu, Node 20): see GROWTH_LIMIT's source in #1655.
- * - Quadratic, with an O(n²) step added to `segment` on the same loaded host: 42 to 126.
+ * - Linear, on the CI runner (Ubuntu, Node 20): 6.5 to 12.3 over 15 runs.
+ * - Quadratic, with an O(n²) step added to `segment` on the same loaded host: 29 to 126.
  * The geometric midpoint of 8 and 64 is 22.6, and 24 sits between the worst linear ratio
- * (margin 1.3) and the best quadratic one (margin 1.75). The old check, a step of 4 against
+ * (margin 1.3) and the best quadratic one (margin 1.2). The old check, a step of 4 against
  * 10 times plus 50 ms, failed a linear run on CI with a ratio of 12.
  *
  * The step also makes the check no less sensitive than the old one: with a quadratic term
