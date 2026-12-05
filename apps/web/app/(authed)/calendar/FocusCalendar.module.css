@@ -131,6 +131,35 @@
   outline-offset: 3px;
 }
 
+/* The Body weight row's line (#1631), inset so the top and bottom points aren't clipped. */
+.weightPlot {
+  position: absolute;
+  inset: 8px 0;
+}
+
+.weightLine {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.weightLine polyline {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+
+.weightPoint {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  transform: translate(-50%, -50%);
+}
+
 .trackNote {
   position: absolute;
   inset: 0;

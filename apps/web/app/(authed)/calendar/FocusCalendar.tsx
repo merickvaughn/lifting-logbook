@@ -1,10 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { daysLeft, defaultFocusPool, nextStart, rangeLabel } from '@lifting-logbook/core';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  convertWeight,
+  daysLeft,
+  defaultFocusPool,
+  formatWeight,
+  nextStart,
+  rangeLabel,
+} from '@lifting-logbook/core';
 import {
   FOCUS_AREAS,
+  type BodyWeightResponse,
   type FocusArea,
   type FocusBlockResponse,
   type FocusBlockStatus,
@@ -48,7 +56,13 @@ type Selection = { kind: 'phase'; index: number } | { kind: 'block'; id: string 
 interface Props {
   phases: DatedPhase[];
   unit: WeightUnit;
+  /** The lifter's weigh-ins, all of them: the window is only known here (#1631). */
+  bodyWeights?: BodyWeightResponse[];
+  /** The page couldn't read the weigh-ins, which the Body weight row says. */
+  bodyWeightsFailed?: boolean;
 }
+
+const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
 
 function placementStyle(start: string, end: string, view: CalendarWindow): CSSProperties | null {
   const placement = barPlacement(start, end, view);
@@ -59,7 +73,12 @@ function Dot({ area }: { area: FocusArea }) {
   return <span className={styles.dot} style={{ background: focusAreaColor(area) }} aria-hidden="true" />;
 }
 
-export default function FocusCalendar({ phases, unit }: Props) {
+export default function FocusCalendar({
+  phases,
+  unit,
+  bodyWeights = NO_BODY_WEIGHTS,
+  bodyWeightsFailed = false,
+}: Props) {
   // Set after mount: the server doesn't know the user's calendar day (ADR-039 §5), and
   // rendering it on the server would mismatch on hydration.
   const [today, setToday] = useState<string | null>(null);
@@ -191,6 +210,8 @@ export default function FocusCalendar({ phases, unit }: Props) {
           </div>
         </div>
 
+        <BodyWeightRow entries={bodyWeights} failed={bodyWeightsFailed} view={view} unit={unit} grid={grid} />
+
         <div className={styles.divider}>Focus</div>
         {lanes.map((lane) => (
           <div className={styles.row} key={lane.series}>
@@ -278,6 +299,84 @@ export default function FocusCalendar({ phases, unit }: Props) {
         />
       )}
     </main>
+  );
+}
+
+/**
+ * The Body weight row (#1631): a line through the weigh-ins in view, on the calendar's date axis,
+ * so a program phase sits above the weight that went with it. Each weight shows in the preferred
+ * unit. It sits under the program row; #1560's Diet phase row, when it ships, goes above it.
+ */
+function BodyWeightRow({
+  entries,
+  failed,
+  view,
+  unit,
+  grid,
+}: {
+  entries: BodyWeightResponse[];
+  failed: boolean;
+  view: CalendarWindow;
+  unit: WeightUnit;
+  grid: ReactNode;
+}) {
+  const inView = entries
+    .filter((e) => e.date >= view.start && e.date <= view.end)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((e) => ({
+      ...e,
+      shown: convertWeight(e.weight, e.unit, unit),
+      label: formatWeight(e.weight, e.unit, unit),
+    }));
+  const lightest = inView.reduce((a, e) => (e.shown < a.shown ? e : a), inView[0]);
+  const heaviest = inView.reduce((a, e) => (e.shown > a.shown ? e : a), inView[0]);
+  const low = lightest?.shown;
+  const high = heaviest?.shown;
+  const points = inView.map((e) => ({
+    // The same placement as the Today line: the middle of the day.
+    x: todayOffset(e.date, view),
+    // Highest at the top; a single weight, or all equal, sits in the middle.
+    y: high === low ? 50 : ((high - e.shown) / (high - low)) * 100,
+    title: `${e.date}: ${e.label}`,
+  }));
+  const first = inView[0];
+  const last = inView[inView.length - 1];
+
+  return (
+    <div className={styles.row}>
+      <span className={styles.label}>
+        <b>Body weight</b>
+      </span>
+      <div className={styles.track}>
+        {grid}
+        {points.length === 0 ? (
+          <span className={styles.trackNote}>
+            {failed ? 'Couldn’t load your weigh-ins.' : 'No weigh-ins in this window.'}
+          </span>
+        ) : (
+          <div className={styles.weightPlot}>
+            <svg
+              className={styles.weightLine}
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label={`Body weight, ${points.length} ${points.length === 1 ? 'weigh-in' : 'weigh-ins'} from ${first.date} to ${last.date}, between ${lightest.label} and ${heaviest.label}`}
+            >
+              <polyline points={points.map((p) => `${p.x},${p.y}`).join(' ')} vectorEffect="non-scaling-stroke" />
+            </svg>
+            {points.map((p) => (
+              <span
+                key={p.title}
+                className={styles.weightPoint}
+                style={{ left: `${p.x}%`, top: `${p.y}%` }}
+                title={p.title}
+                aria-hidden="true"
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

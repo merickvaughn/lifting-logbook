@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import type { BodyWeightResponse } from '@lifting-logbook/types';
+import { fetchBodyWeights, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { datedProgramPhases, type DatedPhase } from '@/lib/focusCalendar';
 import { getPreferredUnit } from '@/lib/preferences';
@@ -19,10 +20,19 @@ export const metadata: Metadata = {
  */
 export default async function CalendarPage() {
   const program = await getActiveProgram();
-  const [dashboard, specs, unit] = await Promise.all([
+  let bodyWeightsFailed = false;
+  const [dashboard, specs, unit, bodyWeights] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     getPreferredUnit(),
+    // The weigh-ins line (#1631). The server doesn't know the lifter's day, so the window isn't
+    // known here; the calendar keeps the ones in view. A failed read says so on that row.
+    // fallback-covered-by: apps/web/app/(authed)/calendar/page.test.tsx
+    fetchBodyWeights().catch((err: unknown): BodyWeightResponse[] => {
+      console.error('[CalendarPage] body weight read failed, the calendar shows no line', err);
+      bodyWeightsFailed = true;
+      return [];
+    }),
   ]);
 
   let phases: DatedPhase[] = [];
@@ -32,5 +42,7 @@ export default async function CalendarPage() {
     phases = datedProgramPhases(template, days, workoutDateResolver(dashboard));
   }
 
-  return <FocusCalendar phases={phases} unit={unit} />;
+  return (
+    <FocusCalendar phases={phases} unit={unit} bodyWeights={bodyWeights} bodyWeightsFailed={bodyWeightsFailed} />
+  );
 }
