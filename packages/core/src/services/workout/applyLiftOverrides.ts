@@ -158,9 +158,11 @@ export function applyLiftOverrides(
 /**
  * The `occurrence` a new `add` of `lift` is saved with (#1109), so that, applied after the
  * workout's existing overrides, it appends the lift: at least as many as the plan lists now, and
- * past every add of the lift already stored, so it never overwrites one. A lift the plan doesn't
- * list and nothing added gets 0, which also replaces the lift's `remove`: adding a removed spec
- * lift back restores its slot rather than appending a second copy.
+ * past every add of the lift already stored, so it never overwrites one. It is also at least the
+ * count the spec plans, unless the lift has a stored `remove`: otherwise an add of a spec lift the
+ * day swapped away would be 0, and a later re-save of that swap, which moves it after the add,
+ * would put the spec slot back and make the add do nothing. Adding a removed lift back gets 0,
+ * which replaces the `remove`: the slot is restored rather than a second copy appended.
  */
 export function nextAddOccurrence(
   specLifts: readonly string[],
@@ -171,5 +173,7 @@ export function nextAddOccurrence(
   const unfolded = overrides.filter((o) => o.action !== 'combine' && o.action !== 'keep');
   const listed = applyLiftOverrides(specLifts, unfolded).planned.filter((l) => l.lift === lift).length;
   const added = overrides.filter((o) => o.lift === lift && o.action === 'add').map((o) => (o.occurrence ?? 0) + 1);
-  return Math.max(listed, ...added);
+  const removed = overrides.some((o) => o.lift === lift && o.action === 'remove');
+  const planned = removed ? 0 : specLifts.filter((l) => l === lift).length;
+  return Math.max(listed, planned, ...added);
 }

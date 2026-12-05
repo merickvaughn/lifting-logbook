@@ -102,6 +102,19 @@ describe("applyLiftOverrides — the planned list", () => {
     expect(nextAddOccurrence(lifts, xyx, "Chin-up")).toBe(1);
   });
 
+  it("add — of a spec lift swapped away survives a later re-save of the swap (#1109)", () => {
+    const spec = ["Squat", "Bench Press"];
+    const swapped: LiftOverride[] = [{ lift: "Squat", action: "replace", replacedBy: "Front Squat" }];
+    const occurrence = nextAddOccurrence(spec, swapped, "Squat");
+    expect(occurrence).toBe(1);
+    // Re-saving a Squat replace re-creates it after the add.
+    const o: LiftOverride[] = [
+      { lift: "Squat", action: "add", occurrence },
+      { lift: "Squat", action: "replace", replacedBy: "Box Squat" },
+    ];
+    expect(names(applyLiftOverrides(spec, o).planned)).toEqual(["Box Squat", "Bench Press", "Box Squat"]);
+  });
+
   it("a later add of a combined lift re-opens the question instead of being folded away (#1109)", () => {
     const answered: LiftOverride[] = [
       { lift: "Bench Press", action: "replace", replacedBy: "Squat" },
