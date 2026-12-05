@@ -10,9 +10,13 @@
 // #419 pair directly here for every win32 Node: cap parallelism at 50% of CPUs
 // and recycle any worker whose RSS passes 512 MB before it picks up the next
 // file. Linux CI is unaffected (not win32).
-const apiWin32Memory =
+//
+// testTimeout: 15000 matches jest.config.base.js's win32 value (#567). Under a
+// loaded full-suite Windows run, an api DB e2e test timed out at Jest's 5 s
+// default and passed alone (#1517). Linux CI keeps the 5 s default.
+const apiWin32 =
   process.platform === 'win32'
-    ? { workerIdleMemoryLimit: '512MB', maxWorkers: '50%' }
+    ? { workerIdleMemoryLimit: '512MB', maxWorkers: '50%', testTimeout: 15000 }
     : {};
 
 /** @type {import('ts-jest').JestConfigWithTsJest} */
@@ -38,6 +42,7 @@ module.exports = {
     '^@src/core$': '<rootDir>/../../packages/core/src/index.ts',
     '^@src/core/(.*)$': '<rootDir>/../../packages/core/src/$1',
   },
-  // win32-only worker-memory mitigation (#904); no-op off win32.
-  ...apiWin32Memory,
+  // win32-only worker-memory (#904) and test-timeout (#567, #1517) mitigations;
+  // no-op off win32.
+  ...apiWin32,
 };
