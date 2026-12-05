@@ -5,7 +5,7 @@ import { createTestApp } from './testing/create-test-app';
 
 // Deterministic, network-free proof that `app.enableCors()` on the Fastify adapter
 // actually answers a CORS preflight with the allowlist from cors.config.ts. This
-// exercises the real wiring main.ts uses (enableCors → @fastify/cors) via Fastify's
+// exercises the real wiring configureApp applies (enableCors → @fastify/cors) via Fastify's
 // `inject()` (light-my-request), so it needs no DB, no deployment, and — unlike the
 // staging E2E — no shared, concurrently-overwritten Cloud Run service. The
 // cors.config.spec.ts sibling covers origin *resolution*; this covers that the

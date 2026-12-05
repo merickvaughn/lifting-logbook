@@ -88,4 +88,25 @@ module.exports = [
     plugins: { 'lifting-logbook': localRules },
     rules: { 'lifting-logbook/no-direct-prisma-transaction': 'error' },
   },
+  // API specs build their Nest app with createTestApp (apps/api/src/testing/create-test-app.ts),
+  // which applies configureApp, the same setup main.ts uses. Before #1657, 52 specs built their
+  // own apps with filters and pipes that had drifted from production. A spec that genuinely
+  // needs a different setup disables this rule on the line, with a comment saying why.
+  {
+    files: ['apps/api/src/**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression > MemberExpression.callee[property.name=/^(createNestApplication|useGlobalFilters|useGlobalPipes|useGlobalInterceptors)$/]",
+          message: 'Build the app with createTestApp() from src/testing/create-test-app.ts, which applies configureApp (#1657).',
+        },
+        {
+          selector: "CallExpression > MemberExpression.callee[object.name='NestFactory'][property.name='create']",
+          message: 'Build the app with createTestApp() from src/testing/create-test-app.ts, which applies configureApp (#1657).',
+        },
+      ],
+    },
+  },
 ];

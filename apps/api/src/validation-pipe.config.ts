@@ -5,7 +5,7 @@ import { ValidationPipeOptions } from '@nestjs/common';
  * production and its test harnesses: `whitelist` and `forbidNonWhitelisted`. Import
  * this everywhere a harness constructs its own `new ValidationPipe(...)`, and
  * everywhere a `*.dto.spec.ts` calls class-validator's `validate()` directly, so
- * those two flags specifically can never silently diverge from main.ts again. Before
+ * those two flags specifically can never silently diverge from configureApp again. Before
  * this existed, programs.e2e.spec.ts's harness omitted `forbidNonWhitelisted`, so its
  * HTTP-level tests could not actually prove an unrecognized request-body field is
  * rejected the way production does (found during #893's review).

@@ -2,7 +2,6 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { TestingModule } from '@nestjs/testing';
 import { Logger } from 'nestjs-pino';
-import { AppModule } from '../app.module';
 import { configureApp, ConfigureAppOptions } from '../configure-app';
 
 export interface CreateTestAppOptions extends ConfigureAppOptions {
@@ -20,14 +19,17 @@ export interface CreateTestAppOptions extends ConfigureAppOptions {
  * app and registering filters or pipes themselves (#1657).
  */
 export async function createTestApp(
-  module: Parameters<typeof NestFactory.create>[0] | TestingModule = AppModule,
+  module?: Parameters<typeof NestFactory.create>[0] | TestingModule,
   { pinoLogger = false, ...configureOptions }: CreateTestAppOptions = {},
 ): Promise<NestFastifyApplication> {
   const nestOptions = pinoLogger ? { bufferLogs: true } : { logger: false as const };
+  // AppModule is loaded only when no module is given, so a spec with its own small probe
+  // module doesn't pull in every feature module (worker heap on Windows, #807).
+  const entry = module ?? (await import('../app.module')).AppModule;
   const app =
-    module instanceof TestingModule
-      ? module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), nestOptions)
-      : await NestFactory.create<NestFastifyApplication>(module, new FastifyAdapter(), nestOptions);
+    entry instanceof TestingModule
+      ? entry.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), nestOptions)
+      : await NestFactory.create<NestFastifyApplication>(entry, new FastifyAdapter(), nestOptions);
   if (pinoLogger) app.useLogger(app.get(Logger));
   await configureApp(app, configureOptions);
   await app.init();

@@ -11,7 +11,11 @@ import { PrismaTransactionTimeoutFilter } from './programs/transaction-timeout.f
 import { VALIDATION_PIPE_OPTIONS } from './validation-pipe.config';
 
 export interface ConfigureAppOptions {
-  /** CORS options for `app.enableCors`. Defaults to `corsOptions()`, the allowlist for this environment. */
+  /**
+   * CORS options for `app.enableCors`. Defaults to `corsOptions()`, the allowlist for this
+   * environment. `main.ts` never passes it: it's for `cors.preflight.spec.ts`, which tests
+   * against the deployed allowlist.
+   */
   cors?: CorsOptions;
 }
 

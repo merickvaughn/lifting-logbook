@@ -7,7 +7,7 @@
  * client-side write. Cloud Run adds no CORS headers of its own, and making the service publicly
  * invokable (ADR-032) only removes the IAM 403 on the preflight — the application still has to
  * answer that preflight with the right CORS headers. This module produces the allowlist that
- * `main.ts` feeds to `app.enableCors()`.
+ * `configureApp` (`configure-app.ts`) feeds to `app.enableCors()`.
  *
  * This is an allowlist, not an origin reflector. The real authorization gate is the Clerk JWT
  * the browser sends in the `Authorization` header (see `auth.guard.ts` / ADR-032); CORS only
@@ -95,7 +95,7 @@ export function resolveCorsOrigins(
 }
 
 /**
- * The options `main.ts` passes to `app.enableCors()`, shared with `cors.preflight.spec.ts` so
+ * The options `configureApp` passes to `app.enableCors()`, shared with `cors.preflight.spec.ts` so
  * the spec tests the real config. A request header the browser sends that isn't in
  * `allowedHeaders` fails its preflight, and the browser blocks the request outright (#766).
  */
