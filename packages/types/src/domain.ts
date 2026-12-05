@@ -237,9 +237,10 @@ export const LIFT_NAMES = [
 export type WeightUnit = 'lbs' | 'kg';
 
 /**
- * `T` as it crosses the wire: each `Date` field becomes its ISO 8601 string. The API's response
- * types are built from the domain types with it, so a field added to one can't be missed in the
- * other (#987).
+ * `T` as it crosses the wire: each top-level `Date` field becomes its ISO 8601 string. A `Date`
+ * nested in an object or array stays `Date`; none of the types it's used on has one. The API's
+ * response types are built from the domain types with it, so a field added to one can't be missed
+ * in the other (#987).
  */
 export type Serialized<T> = { [K in keyof T]: SerializedValue<T[K]> };
 
