@@ -1,44 +1,33 @@
-import {
-  Injectable,
-  ServiceUnavailableException,
-  UnauthorizedException,
-} from '@nestjs/common';
-import { createClerkClient, verifyToken } from '@clerk/backend';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { verifyToken } from '@clerk/backend';
 import { AuthUser, IAuthProvider } from '../../ports/auth';
 
 @Injectable()
 export class ClerkAuthProvider implements IAuthProvider {
-  private readonly client = createClerkClient({
-    secretKey: process.env.CLERK_SECRET_KEY!,
-  });
-
   async verifyToken(token: string): Promise<AuthUser> {
     // Step 1: verify the JWT — throws UnauthorizedException on invalid/expired token
-    let sub: string;
+    let payload: Awaited<ReturnType<typeof verifyToken>>;
     try {
-      const payload = await verifyToken(token, {
+      payload = await verifyToken(token, {
         secretKey: process.env.CLERK_SECRET_KEY!,
         ...(process.env.CLERK_AUTHORIZED_PARTY
           ? { authorizedParties: [process.env.CLERK_AUTHORIZED_PARTY] }
           : {}),
       });
-      sub = payload.sub;
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
 
-    // Step 2: fetch user profile — throws ServiceUnavailableException on Clerk API error
-    try {
-      const user = await this.client.users.getUser(sub);
-      const result: AuthUser = {
-        id: user.id,
-        email: user.primaryEmailAddress?.emailAddress ?? '',
-        provider: 'clerk',
-      };
-      if (user.fullName) result.displayName = user.fullName;
-      return result;
-    } catch {
-      throw new ServiceUnavailableException('Auth service unavailable');
-    }
+    // Step 2: read the profile from the verified token's claims. `email` and `name` are custom
+    // session-token claims set in each Clerk instance's dashboard (#1694); a token without them
+    // gets an empty email and no display name. No Clerk Backend API call is made per request,
+    // so a Clerk outage can't fail a request whose token verified.
+    const result: AuthUser = {
+      id: payload.sub,
+      email: typeof payload.email === 'string' ? payload.email : '',
+      provider: 'clerk',
+    };
+    if (typeof payload.name === 'string' && payload.name) result.displayName = payload.name;
+    return result;
   }
 }
