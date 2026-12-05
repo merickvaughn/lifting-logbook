@@ -15,9 +15,9 @@
 // Node.js 20 — it throws ERR_INVALID_OBJECT_DEFINE_PROPERTY. The Proxy approach
 // is the only reliable mechanism.
 //
-// With CLERK_SECRET_KEY = '' (falsy):
-//   - auth.module.ts: '' ? ClerkAuthProvider : DevAuthProvider → DevAuthProvider ✓
-//   - auth.module.ts guard: '' === '' AND NODE_ENV !== 'test' → false → no throw ✓
+// With CLERK_SECRET_KEY = '' (falsy) and AUTH_PROVIDER = 'dev' (set below):
+//   - select-auth-provider.ts: '' is allowed under NODE_ENV=test, and the dev opt-in
+//     (#1620) is present → DevAuthProvider ✓
 // With DATABASE_URL = '' (falsy):
 //   - describeOrSkip helper: !!'' → false → DB-only describe blocks skip ✓
 // With DEV_USER_ID / DEV_USER_EMAIL = '':
@@ -44,6 +44,9 @@ const BLOCK = [
 for (const key of BLOCK) {
   process.env[key] = '';
 }
+
+// The explicit opt-in DevAuthProvider needs when CLERK_SECRET_KEY is unset (#1620).
+process.env.AUTH_PROVIDER = 'dev';
 
 // Never start the OpenTelemetry SDK during tests. otel.ts autostarts on import
 // unless OTEL_SDK_AUTOSTART === 'false'; importing it from a spec (e.g.
