@@ -171,7 +171,7 @@ describe('Google Sheets import (#1111)', () => {
     await waitFor(() => expect(within(rowFor('LIFT_RECORDS')).getByText('3 new · 0 updated · 1 skipped')).toBeInTheDocument());
     expect(within(rowFor('LIFT_RECORDS')).getByText('Cycle # → macrocycleNum (90%)')).toBeInTheDocument();
     const liftFile = mockPreview.mock.calls.find(([, , kind]) => kind === 'lift-records')?.[1];
-    expect(liftFile?.name).toBe('LIFT_RECORDS.csv');
+    expect((liftFile as File | undefined)?.name).toBe('LIFT_RECORDS.csv');
 
     expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeEnabled();
   });
@@ -206,7 +206,7 @@ describe('Google Sheets import (#1111)', () => {
     await user.selectOptions(screen.getByLabelText('Import Strength_Goals as'), 'program-spec');
 
     await waitFor(() =>
-      expect(mockPreview.mock.calls.some(([, file, kind]) => file.name === 'Strength_Goals.csv' && kind === 'program-spec')).toBe(true),
+      expect(mockPreview.mock.calls.some(([, file, kind]) => (file as File).name === 'Strength_Goals.csv' && kind === 'program-spec')).toBe(true),
     );
     expect(screen.getByRole('button', { name: 'Import 3 tabs' })).toBeEnabled();
   });
@@ -247,7 +247,7 @@ describe('Google Sheets import (#1111)', () => {
     await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
     await screen.findByText('Import complete');
-    expect(mockCommit.mock.calls[0]?.[1].name).toBe('LIFT_RECORDS.csv');
+    expect((mockCommit.mock.calls[0]?.[1] as File | undefined)?.name).toBe('LIFT_RECORDS.csv');
     expect(mockCommit.mock.calls[0]?.[2]).toBe('lift-records');
 
     // Tab 2: TRAINING_MAXES.
@@ -278,7 +278,7 @@ describe('Google Sheets import (#1111)', () => {
     await user.click(screen.getByRole('button', { name: 'Import 2 tabs' }));
     await screen.findByRole('heading', { name: 'Map columns' });
 
-    expect(mockPreview.mock.calls.filter(([, file]) => file.name === 'LIFT_RECORDS.csv')).toHaveLength(1);
+    expect(mockPreview.mock.calls.filter(([, file]) => (file as File).name === 'LIFT_RECORDS.csv')).toHaveLength(1);
   });
 
   it('resumes after a failed tab without re-importing the committed one or losing its undo', async () => {
@@ -291,7 +291,7 @@ describe('Google Sheets import (#1111)', () => {
     // TRAINING_MAXES fails twice: its overview preview, then again when its tab starts.
     let tmFailures = 2;
     mockPreview.mockImplementation(async (_program, file, destination) => {
-      if (file.name === 'TRAINING_MAXES.csv' && tmFailures-- > 0) throw new Error('Import preview failed (HTTP 500)');
+      if ((file as File).name === 'TRAINING_MAXES.csv' && tmFailures-- > 0) throw new Error('Import preview failed (HTTP 500)');
       return PREVIEWS[destination ?? 'lift-records'];
     });
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -324,7 +324,7 @@ describe('Google Sheets import (#1111)', () => {
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
     await screen.findByText('Import complete');
 
-    expect(mockCommit.mock.calls.map(([, file]) => file.name)).toEqual(['LIFT_RECORDS.csv', 'TRAINING_MAXES.csv']);
+    expect(mockCommit.mock.calls.map(([, file]) => (file as File).name)).toEqual(['LIFT_RECORDS.csv', 'TRAINING_MAXES.csv']);
     expect(screen.getByRole('button', { name: 'Undo LIFT_RECORDS' })).toBeInTheDocument();
   });
 
@@ -359,7 +359,7 @@ describe('Google Sheets import (#1111)', () => {
     await user.click(within(rowFor('OLD_LOG')).getByRole('checkbox'));
     expect(screen.getByLabelText('Import OLD_LOG as')).toHaveDisplayValue('Lift History (best guess, 75%)');
     await waitFor(() =>
-      expect(mockPreview.mock.calls.some(([, file, kind]) => file.name === 'OLD_LOG.csv' && kind === 'lift-records')).toBe(true),
+      expect(mockPreview.mock.calls.some(([, file, kind]) => (file as File).name === 'OLD_LOG.csv' && kind === 'lift-records')).toBe(true),
     );
 
     await user.click(screen.getByText('2 tabs not importable'));
@@ -376,7 +376,7 @@ describe('Google Sheets import (#1111)', () => {
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
     await fetchWorkbook(user);
     await waitFor(() => expect(within(rowFor('TRAINING_MAXES')).getByText('1 new · 0 updated · 0 skipped')).toBeInTheDocument());
-    const tmPreviews = () => mockPreview.mock.calls.filter(([, file]) => file.name === 'TRAINING_MAXES.csv').length;
+    const tmPreviews = () => mockPreview.mock.calls.filter(([, file]) => (file as File).name === 'TRAINING_MAXES.csv').length;
     expect(tmPreviews()).toBe(1);
 
     await user.click(screen.getByRole('button', { name: 'Import 2 tabs' }));
@@ -397,7 +397,7 @@ describe('Google Sheets import (#1111)', () => {
     // The second tab's start fails, leaving LIFT_RECORDS committed in this run.
     let tmStarts = 0;
     mockPreview.mockImplementation(async (_program, file, destination) => {
-      if (file.name === 'TRAINING_MAXES.csv' && ++tmStarts === 2) throw new Error('Import preview failed (HTTP 500)');
+      if ((file as File).name === 'TRAINING_MAXES.csv' && ++tmStarts === 2) throw new Error('Import preview failed (HTTP 500)');
       return PREVIEWS[destination ?? 'lift-records'];
     });
     mockCommit.mockResolvedValue({
