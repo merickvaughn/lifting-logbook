@@ -19,13 +19,22 @@ export function sameKindActions(action: LiftOverride['action']): LiftOverride['a
 }
 
 /**
+ * Whether `override` is an add of a later occurrence (#1109): a new row, numbered past every add
+ * already stored (`nextAddOccurrence`), that replaces nothing, and that conflicts with a stored add
+ * of the same occurrence instead of overwriting it. Both adapters decide both from this.
+ */
+export function isLaterOccurrenceAdd(override: LiftOverride): boolean {
+  return override.action === 'add' && (override.occurrence ?? 0) > 0;
+}
+
+/**
  * The actions of the lift's stored overrides that saving `override` replaces: its
- * {@link sameKindActions}, except that an add of a later occurrence (#1109) replaces nothing. It
- * is a new row, numbered past every add already stored (`nextAddOccurrence`), so the lift's
- * earlier adds stay. Both adapters derive their delete from this, so they can't disagree.
+ * {@link sameKindActions}, except that an add of a later occurrence ({@link isLaterOccurrenceAdd})
+ * replaces nothing, so the lift's earlier adds stay. Both adapters derive their delete from this,
+ * so they can't disagree.
  */
 export function supersededActions(override: LiftOverride): LiftOverride['action'][] {
-  if (override.action === 'add' && (override.occurrence ?? 0) > 0) return [];
+  if (isLaterOccurrenceAdd(override)) return [];
   return sameKindActions(override.action);
 }
 

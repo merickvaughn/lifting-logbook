@@ -415,9 +415,9 @@ export interface WorkoutResponseOptions {
    */
   renamedLifts?: ReadonlyMap<string, string> | undefined;
   /**
-   * Lifts the lifter chose to Combine (#1109): every occurrence's sets are listed under the
-   * first, the later occurrences' after the first's with their set numbers moved up past it, so
-   * each number still names one set. A set's `id` is still built from the row as stored.
+   * Lifts the lifter chose to Combine (#1109): the sets of the occurrences past the last one
+   * `plannedLifts` lists are listed under that one, after its own with their set numbers moved up
+   * past it, so each number still names one set. A set's `id` is still built from the row as stored.
    */
   combinedLifts?: ReadonlySet<string> | undefined;
   /** The lifts the workout lists twice that the program doesn't plan twice, still unanswered (#1109). */
@@ -509,11 +509,19 @@ export const toWorkoutResponse = (
   // Logged sets by the lift occurrence they belong to: a lift, and which occurrence
   // of it in this workout (#1027).
   const liftMap = new Map<string, { lift: string; occurrence: number; sets: SetResponse[] }>();
-  // A combined lift's set → the occurrence it was stored under, for ordering the merged group.
+  // A combined lift's sets from the last occurrence the plan lists onward fold into that one: the
+  // plan keeps the occurrences the spec plans, so only the extra ones fold.
+  const foldAt = new Map<string, number>();
+  for (const lift of combinedLifts ?? []) {
+    foldAt.set(lift, Math.max(0, (plannedLifts?.filter((l) => l.lift === lift).length ?? 1) - 1));
+  }
+  // A folded set → the occurrence it was stored under, for ordering the merged group.
   const storedOccurrence = new Map<SetResponse, number>();
   const addSet = (lift: string, storedAs: number, set: SetResponse): void => {
-    const occurrence = combinedLifts?.has(lift) ? 0 : storedAs;
-    if (combinedLifts?.has(lift)) storedOccurrence.set(set, storedAs);
+    const at = foldAt.get(lift);
+    const folded = at !== undefined && storedAs >= at;
+    const occurrence = folded ? at : storedAs;
+    if (folded) storedOccurrence.set(set, storedAs);
     const group = liftMap.get(liftOccurrenceKey(lift, occurrence));
     if (group) group.sets.push(set);
     else liftMap.set(liftOccurrenceKey(lift, occurrence), { lift, occurrence, sets: [set] });
@@ -553,7 +561,7 @@ export const toWorkoutResponse = (
   // there: they would be the same row.
   const slot = (lift: string, occurrence: number, setNum: number) =>
     `${liftOccurrenceKey(lift, occurrence)}|${setNum}`;
-  // A combined lift's sets are grouped under occurrence 0 but keep the numbers of the occurrence
+  // A combined lift's folded sets are grouped under one occurrence but keep the numbers of the occurrence
   // they're stored at until renumbered below, so that is the slot they hold (#1109).
   const directSlots = [...liftMap.values()].flatMap(({ lift, occurrence, sets }) =>
     sets.map((s) => slot(lift, storedOccurrence.get(s) ?? occurrence, s.setNum)),

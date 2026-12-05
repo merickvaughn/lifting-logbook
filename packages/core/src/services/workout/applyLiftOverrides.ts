@@ -33,8 +33,8 @@ export interface AppliedLiftOverrides {
   /** Stored lift names whose logged sets are hidden: a removed lift, and every earlier name of a removed slot. */
   removed: Set<string>;
   /**
-   * Lifts the lifter chose to Combine (#1109): the plan lists one occurrence of each, and the
-   * logged sets of every occurrence belong to it.
+   * Lifts the lifter chose to Combine (#1109): the plan lists each as often as the spec does (at
+   * least once), and the logged sets of the occurrences past those belong to the last it lists.
    */
   combined: Set<string>;
   /**
@@ -60,8 +60,8 @@ export interface AppliedLiftOverrides {
  *   list already holds that many: so an add stored before #1109, at occurrence 0, still does
  *   nothing for a lift already planned, and one saved through {@link nextAddOccurrence} always
  *   appends, even a planned lift, which the day then lists twice and `duplicates` reports (#1109).
- * - `combine` / `keep`: the lifter's answer to a duplicate of that lift. Combine drops its later
- *   occurrences from the plan (`combined`); Keep leaves them and silences the advisory. A later
+ * - `combine` / `keep`: the lifter's answer to a duplicate of that lift. Combine drops the
+ *   occurrences past those the spec plans (at least one stays) from the plan (`combined`); Keep leaves them and silences the advisory. A later
  *   add or swap that lists the lift again re-opens the question, so the new duplicate isn't
  *   silently folded away or left unreported.
  *
@@ -135,13 +135,17 @@ export function applyLiftOverrides(
     .filter(([lift, n]) => n > (specCounts.get(lift) ?? 0) && n > 1 && !answered.has(lift))
     .map(([lift]) => lift);
 
-  // Combine keeps one occurrence: the one in the lift's own slot if it has one, which carries
-  // the day's prescription, else the first.
+  // Combine keeps as many occurrences as the spec plans, at least one: the lift's own slots first,
+  // which carry the day's prescriptions, then the earliest others. A lift the spec plans twice
+  // keeps both; only the extra one folds away.
   for (const lift of combined) {
     const entries = planned.filter((l) => l.lift === lift);
-    if (entries.length < 2) continue;
-    const kept = entries.find((l) => l.replaces === undefined) ?? entries[0];
-    planned = planned.filter((l) => l.lift !== lift || l === kept);
+    const keep = Math.max(1, specCounts.get(lift) ?? 0);
+    if (entries.length <= keep) continue;
+    const kept = new Set(
+      [...entries.filter((l) => l.replaces === undefined), ...entries.filter((l) => l.replaces !== undefined)].slice(0, keep),
+    );
+    planned = planned.filter((l) => l.lift !== lift || kept.has(l));
   }
 
   for (const { lift } of planned) owner.delete(lift);

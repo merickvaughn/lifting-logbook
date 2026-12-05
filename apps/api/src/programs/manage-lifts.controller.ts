@@ -17,8 +17,9 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { nextAddOccurrence, specRowsForWorkoutDay } from '@lifting-logbook/core';
-import { toLiftOverrideResponse, isValidWorkoutNum, workoutKeyForWorkoutNum } from './mappers';
+import { nextAddOccurrence } from '@lifting-logbook/core';
+import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
+import { workoutDayRows } from './workout-day.util';
 import { LiftOverrideDto } from './lift-override.dto';
 import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
 
@@ -79,8 +80,7 @@ export class ManageLiftsController {
     // the next occurrence, so it doesn't overwrite an earlier add (#1109).
     let occurrence = 0;
     if (dto.action === 'add') {
-      const workoutKey = workoutKeyForWorkoutNum(spec, workoutNum, program);
-      const dayLifts = workoutKey ? specRowsForWorkoutDay(spec, workoutKey.week, workoutKey.offset).map((r) => r.lift) : [];
+      const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
       const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);
       occurrence = nextAddOccurrence(dayLifts, overrides, dto.lift);
     }

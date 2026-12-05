@@ -1,6 +1,7 @@
 import {
   LiftOverride,
   IWorkoutLiftOverrideRepository,
+  isLaterOccurrenceAdd,
   supersededActions,
 } from '../../ports/IWorkoutLiftOverrideRepository';
 import { LiftOverrideConflictError } from '../../ports/errors';
@@ -105,8 +106,7 @@ export class InMemoryWorkoutLiftOverrideRepository
     const stored = this.store.get(k) ?? [];
     const occurrence = override.occurrence ?? 0;
     if (
-      override.action === 'add' &&
-      occurrence > 0 &&
+      isLaterOccurrenceAdd(override) &&
       stored.some((o) => o.lift === override.lift && o.action === 'add' && (o.occurrence ?? 0) === occurrence)
     ) {
       throw new LiftOverrideConflictError(override.lift);

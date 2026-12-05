@@ -526,7 +526,8 @@ a row stored before the column (occurrence 0) keeps its old meaning. When the da
 lift more often than the spec plans it, the workout response reports it in `duplicateLifts` and the
 detail page asks whether to Combine the occurrences or Leave them as-is; the answer is a `combine`
 or `keep` override, and a later add or swap that lists the lift again asks again. Combine plans
-one occurrence and lists every occurrence's logged sets under it; progression still reads only the
+the occurrences the spec plans (at least one) and lists the extra occurrences' logged sets under
+the last of them; progression still reads only the
 first stored occurrence. A swap or remove still addresses a lift by name (#1109, #1637).
 The step from a swap to a prescription
 is `packages/core`'s `services/workout/dayPrescriptions.ts`. `plannedLiftRows` is the

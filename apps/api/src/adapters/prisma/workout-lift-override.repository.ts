@@ -3,6 +3,7 @@ import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import {
   LiftOverride,
   IWorkoutLiftOverrideRepository,
+  isLaterOccurrenceAdd,
   supersededActions,
 } from '../../ports/IWorkoutLiftOverrideRepository';
 import { LiftOverrideConflictError } from '../../ports/errors';
@@ -104,7 +105,7 @@ export class PrismaWorkoutLiftOverrideRepository
         }),
       ]);
     } catch (e) {
-      if (superseded.length === 0 && e instanceof PrismaClientKnownRequestError && e.code === 'P2002') {
+      if (isLaterOccurrenceAdd(override) && e instanceof PrismaClientKnownRequestError && e.code === 'P2002') {
         throw new LiftOverrideConflictError(override.lift);
       }
       throw e;

@@ -149,6 +149,18 @@ describe("applyLiftOverrides — the planned list", () => {
     expect([...combined]).toEqual(["Squat"]);
   });
 
+  it("combine — a lift the spec plans twice keeps both its planned occurrences and folds only the extra (#1109)", () => {
+    const twice = ["Squat", "Bench Press", "Squat"];
+    const o: LiftOverride[] = [
+      { lift: "Squat", action: "add", occurrence: 2 },
+      { lift: "Squat", action: "combine" },
+    ];
+    const { planned, duplicates, combined } = applyLiftOverrides(twice, o);
+    expect(planned).toEqual([{ lift: "Squat" }, { lift: "Bench Press" }, { lift: "Squat" }]);
+    expect(duplicates).toEqual([]);
+    expect([...combined]).toEqual(["Squat"]);
+  });
+
   it("keep — leaves both occurrences and silences the advisory (#1109)", () => {
     const o: LiftOverride[] = [
       { lift: "Bench Press", action: "replace", replacedBy: "Squat" },

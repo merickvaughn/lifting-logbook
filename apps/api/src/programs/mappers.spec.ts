@@ -243,6 +243,16 @@ describe('toWorkoutResponse with plannedLifts', () => {
       expect(result.lifts.find((l) => l.lift === 'Back Squat')?.sets.map((s) => s.setNum)).toEqual([1]);
     });
 
+    it('folds only the occurrences past the ones the plan keeps, for a lift the spec plans twice', () => {
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1), at('Squat', 2, 1), at('Squat', 1, 2)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }, { lift: 'Bench Press' }, { lift: 'Squat' }],
+        combinedLifts: new Set(['Squat']),
+      });
+      const squats = result.lifts.filter((l) => l.lift === 'Squat');
+      expect(squats.map((l) => l.sets.map((s) => s.setNum))).toEqual([[1], [1, 2, 3]]);
+    });
+
     it('keeps the occurrences apart when the lift is not combined, and reports the duplicate', () => {
       const records = [at('Squat', 1, 0), at('Squat', 1, 1)];
       const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
