@@ -468,7 +468,7 @@ clean **`npm ci`** once the lockfile is back in sync — *not* another `npm inst
 leave the same partial-extract state. Motivating incident: the #570/#571 session (Windows, Node 20).
 
 **Workspace libraries build automatically for `dev` — but not for every path.** `packages/core`,
-`packages/types` and `packages/api-client` are consumed through `"main": "dist/index.js"`, so
+`packages/types`, `packages/api-client` and `packages/design-tokens` are consumed through `"main": "dist/index.js"`, so
 anything importing them loads the **compiled `dist`**, never the TypeScript source. `turbo.json`'s
 `dev` task depends on `^build` ([#944](https://github.com/merickvaughn/lifting-logbook/issues/944)),
 so `npm run dev` builds those libs before starting any dev target and can no longer serve a stale
@@ -476,7 +476,7 @@ so `npm run dev` builds those libs before starting any dev target and can no lon
 validation message [#912](https://github.com/merickvaughn/lifting-logbook/pull/912) had already
 deleted. `npm run dev` is unfiltered `turbo run dev`, so this covers **all three** dev targets:
 `apps/api` (`nest start --watch`), `apps/web` (`next dev`) and `apps/mobile` (`expo start`, which
-depends on `packages/types`). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
+depends on `packages/types` and `packages/design-tokens`). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
 
 > Because `dev` now depends on `^build`, a workspace library that fails to build blocks **every**
 > dev target rather than silently serving a stale `dist` — which is the point, but it also means a
@@ -491,7 +491,7 @@ Playwright in a fresh worktree (tracked in [#849](https://github.com/merickvaugh
 npx turbo run build --filter=@lifting-logbook/core --filter=@lifting-logbook/types --filter=@lifting-logbook/api-client
 ```
 
-**Purging build artifacts by hand needs `*.tsbuildinfo` too.** Those three packages set
+**Purging build artifacts by hand needs `*.tsbuildinfo` too.** Those four packages set
 `composite: true`, so deleting `dist/` alone leaves `tsconfig.tsbuildinfo` behind and `tsc` skips
 emit entirely on the next build — `packages/types/dist` comes back with `api.d.ts` and `index.js`
 but no `index.d.ts`, which then fails `api-client`'s build with a misleading `TS7016`. Remove both:
@@ -675,7 +675,7 @@ It compares the project node ID, the Epic/Status field IDs, all 10 Epic option I
 ### Turbo dev workspace-library build (`turbo.json`)
 
 `turbo.json`'s `dev` task depends on `^build`, so `turbo run dev` builds `packages/core`,
-`packages/types` and `packages/api-client` before starting any dev target. Each resolves through
+`packages/types`, `packages/api-client` and `packages/design-tokens` before starting any dev target. Each resolves through
 `"main": "dist/index.js"`, so without that dependency the dev servers load whatever compiled output
 is already on disk — arbitrarily stale, with nothing surfaced to say so. A checkout once ran a
 seven-week-old `packages/core` that still emitted a lift-import validation message
