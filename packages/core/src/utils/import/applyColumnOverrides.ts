@@ -3,6 +3,7 @@ import { SpreadsheetCell } from '../../models';
 import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
+  LEGACY_LIFT_RECORD_HEADERS,
   LIFT_RECORD_HEADER_MAP,
   LIFT_RECORD_OPTIONAL_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
@@ -32,6 +33,36 @@ function invertHeaderMap(map: Record<string, { key: string }>): Map<string, stri
   return inv;
 }
 
+/** A field a column can be mapped to, and the header its parser reads it under. */
+export interface ImportField {
+  key: string;
+  header: string;
+}
+
+/**
+ * The fields `destination`'s columns can be mapped to: exactly the keys `applyColumnOverrides`
+ * can rename a column to, so a field offered on Map columns is never one the commit drops
+ * (#1603). Empty for strength goals, which have no header row.
+ */
+export function importFieldsForKind(destination: ImportKind): ImportField[] {
+  return [...(DESTINATION_KEY_TO_HEADER[destination] ?? new Map<string, string>())].map(([key, header]) => ({
+    key,
+    header,
+  }));
+}
+
+/**
+ * Whether `destination`'s parser reads a column headed `header` as `fieldKey` as it is, so a
+ * mapping to that field needs no rename. That's the canonical header or, for a lift record, one
+ * of its accepted alternates (`Cycle #`).
+ */
+export function readsHeaderAs(destination: ImportKind, header: string, fieldKey: string): boolean {
+  const canonical = DESTINATION_KEY_TO_HEADER[destination]?.get(fieldKey);
+  if (canonical === undefined) return false;
+  if (header === canonical) return true;
+  return destination === 'lift-records' && (LEGACY_LIFT_RECORD_HEADERS[canonical] ?? []).includes(header);
+}
+
 /**
  * Apply user-supplied column overrides to a CSV table (in-place clone of row 0).
  *
@@ -40,6 +71,10 @@ function invertHeaderMap(map: Record<string, { key: string }>): Map<string, stri
  * renames matching cells in row 0 to the canonical CSV header that the
  * destination's parser expects, so the parser sees a standard header row even
  * when the uploaded file uses non-standard column names.
+ *
+ * A source header mapped to `''` is a column the lifter unmapped: it's renamed to a blank
+ * header, which no parser reads, so the column isn't read as whatever its header says (#1603).
+ * An unknown field key is skipped.
  *
  * Returns a new table reference only when row 0 is modified; returns the
  * original table unchanged otherwise.
@@ -58,8 +93,8 @@ export function applyColumnOverrides(
   // Build: sourceHeader → canonicalHeader, skipping unknown field keys.
   const renames = new Map<string, string>();
   for (const [sourceHeader, fieldKey] of Object.entries(overrides)) {
-    const canonical = keyToHeader.get(fieldKey);
-    if (canonical && canonical !== sourceHeader) {
+    const canonical = fieldKey === '' ? '' : keyToHeader.get(fieldKey);
+    if (canonical !== undefined && canonical !== sourceHeader) {
       renames.set(sourceHeader, canonical);
     }
   }

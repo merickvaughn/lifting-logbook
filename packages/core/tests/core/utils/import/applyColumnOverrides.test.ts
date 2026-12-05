@@ -1,8 +1,10 @@
 import {
   applyColumnOverrides,
+  importFieldsForKind,
   LIFT_RECORD_OPTIONAL_HEADER_MAP,
   parseLiftingProgramSpec,
   parseLiftRecords,
+  readsHeaderAs,
   validateProgramSpecImport,
 } from "@src/core";
 import {
@@ -83,6 +85,22 @@ describe("applyColumnOverrides: optional lift-record columns", () => {
     expect(record).not.toHaveProperty("complexRound");
   });
 
+  // Choosing `— unmapped —` for a column sends it mapped to '' (#1603). The optional columns
+  // are read by header in any case, so leaving the header alone would still read them.
+  it("reads nothing from a column mapped to ''", () => {
+    const renamed = applyColumnOverrides(
+      table({ Complex: "Bear", Round: "3" }),
+      { Complex: "", Round: "", Notes: "" },
+      "lift-records",
+    );
+
+    expect(renamed[0]).toEqual([...header.slice(0, -1), "", "", ""]);
+    const [record] = parseLiftRecords(renamed);
+    expect(record).toEqual(expect.objectContaining({ lift: "Barbell Row", notes: undefined }));
+    expect(record).not.toHaveProperty("complex");
+    expect(record).not.toHaveProperty("complexRound");
+  });
+
   // The mapper and the parser name these columns from two places, so they have to agree.
   it("names each optional column as the parser and the export do", () => {
     expect(Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP)).toEqual([
@@ -91,5 +109,41 @@ describe("applyColumnOverrides: optional lift-record columns", () => {
       LIFT_RECORD_HOLDS_MAX_HEADER,
     ]);
     expect(LIFT_RECORD_EXPORT_HEADERS).toEqual(expect.arrayContaining(Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP)));
+  });
+});
+
+// The wizard offers these fields on Map columns and skips the rename for a header the parser
+// already reads (#1603).
+describe("importFieldsForKind and readsHeaderAs", () => {
+  it("offers each kind's fields under the headers its parser reads", () => {
+    expect(importFieldsForKind("training-maxes")).toEqual([
+      { key: "dateUpdated", header: "Date Updated" },
+      { key: "lift", header: "Lift" },
+      { key: "weight", header: "Weight" },
+    ]);
+    expect(importFieldsForKind("strength-goals")).toEqual([]);
+  });
+
+  // `amrap` was offered for lift records, but no lift-record header map has it, so picking it
+  // renamed nothing.
+  it("offers only fields an override can rename a column to", () => {
+    expect(importFieldsForKind("lift-records").map((f) => f.key)).not.toContain("amrap");
+    for (const kind of ["lift-records", "training-maxes", "program-spec", "complexes", "custom-lifts"] as const) {
+      for (const { key, header } of importFieldsForKind(kind)) {
+        const [renamed] = applyColumnOverrides([["Source"], ["x"]], { Source: key }, kind);
+        expect(renamed).toEqual([header]);
+      }
+    }
+  });
+
+  it.each([
+    ["Weight", "weight", true],
+    ["Cycle #", "macrocycleNum", true],
+    ["Macrocycle #", "macrocycleNum", true],
+    ["weight", "weight", false],
+    ["Wt", "weight", false],
+    ["Weight", "reps", false],
+  ])("reads %s as %s as it is: %s", (header, key, expected) => {
+    expect(readsHeaderAs("lift-records", header, key)).toBe(expected);
   });
 });

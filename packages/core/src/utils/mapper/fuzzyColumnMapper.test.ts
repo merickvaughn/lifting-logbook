@@ -69,6 +69,39 @@ describe('fuzzyColumnMapper', () => {
       expect(unmapped[0]?.transformationNote).toMatch(/not found/i);
     });
 
+    // The wizard renames every mapped column to its field's header, and the parser reads the
+    // last of two same-named columns, so two columns mapped to one field would let the second
+    // replace the first (#1603).
+    describe('one column per field', () => {
+      it('gives the field to the column headed as it, not one that matches it by token', () => {
+        const result = fuzzyColumnMapper(['Bodyweight', 'Weight', 'Reps'], 'lift-records');
+
+        expect(result).toContainEqual(expect.objectContaining({ sourceHeader: 'Weight', destinationField: 'weight' }));
+        expect(result).toContainEqual(expect.objectContaining({
+          sourceHeader: 'Bodyweight', destinationField: '', confidence: 0, required: false,
+          transformationNote: 'Weight is read from Weight',
+        }));
+      });
+
+      it('gives the field to the closer match, then to the earlier column', () => {
+        const closer = fuzzyColumnMapper(['Wt', 'Weight lbs'], 'training-maxes');
+        expect(closer.find((m) => m.sourceHeader === 'Weight lbs')?.destinationField).toBe('weight');
+        expect(closer.find((m) => m.sourceHeader === 'Wt')?.destinationField).toBe('');
+
+        const earlier = fuzzyColumnMapper(['Lift name', 'Lift used'], 'training-maxes');
+        expect(earlier.find((m) => m.sourceHeader === 'Lift name')?.destinationField).toBe('lift');
+        expect(earlier.find((m) => m.sourceHeader === 'Lift used')).toEqual(
+          expect.objectContaining({ destinationField: '', transformationNote: 'Lift is read from Lift name' }),
+        );
+      });
+
+      it('maps no field from two columns in a real header row', () => {
+        const headers = ['Program', 'Cycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps', 'Notes', 'Complex', 'Round'];
+        const fields = fuzzyColumnMapper(headers, 'lift-records').map((m) => m.destinationField).filter((f) => f !== '');
+        expect(new Set(fields).size).toBe(fields.length);
+      });
+    });
+
     it('handles special chars in headers (Cycle# Workout-Num)', () => {
       const headers = ['Program', 'Cycle#', 'Workout-Num', 'Date', 'Lift', 'Set#', 'Weight', 'Reps'];
       const result = fuzzyColumnMapper(headers, 'lift-records');
@@ -101,17 +134,17 @@ describe('fuzzyColumnMapper', () => {
         expect(result.find((m) => m.sourceHeader === 'Round')?.destinationField).toBe('complexRound');
       });
 
-      // The parser reads these only under their own header, and the wizard applies only the
-      // lifter's own choices, so a near match shown as mapped would be dropped at the commit.
-      it.each(['Complex name', 'Circuit Round', 'Max', 'Hold', 'Holds  Max?', 'Rounds'])(
-        'leaves %s unmatched rather than suggest an optional field it would not store',
-        (header) => {
-          for (const m of fuzzyColumnMapper([header], 'lift-records')) {
-            expect(OPTIONAL_FIELDS).not.toContain(m.destinationField);
-            for (const alt of m.alternatives ?? []) expect(OPTIONAL_FIELDS).not.toContain(alt.field);
-          }
-        },
-      );
+      // The wizard now applies every mapping it shows (#1603), so a near match is suggested here
+      // as it is for any other field, rather than only the parser's own header (#1591).
+      it.each([
+        ['Complex name', 'complex'],
+        ['Rounds', 'complexRound'],
+        ['Holds  Max?', 'holdsMax'],
+      ])('suggests %s as %s', (header, field) => {
+        expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(
+          expect.objectContaining({ sourceHeader: header, destinationField: field, required: false }),
+        );
+      });
 
       it('matches a header the parser reads as the column: trimmed, in any case', () => {
         expect(fuzzyColumnMapper([' complex ', 'ROUND', 'holds max?'], 'lift-records').map((m) => m.destinationField))

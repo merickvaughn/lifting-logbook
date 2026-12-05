@@ -48,6 +48,7 @@ import {
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
+import { columnRenames, effectiveColumnMappings, fieldsForKind } from './columnMapping';
 import { LIFT_CLASSIFICATIONS } from './liftClassifications';
 import { suggestedLiftNames } from './liftSuggestions';
 import { KIND_LABEL, kindsForTarget, previousStep, Step, STEP_LABELS, visibleSteps } from './steps';
@@ -182,76 +183,9 @@ function excludeKeyFor(delta: ImportDelta): string {
   return delta.rowIndex !== undefined ? `__row_${delta.rowIndex}` : naturalKeyOf(delta);
 }
 
-type FieldOption = { key: string; label: string };
-
-const KIND_FIELDS: Record<ImportKind, FieldOption[]> = {
-  'lift-records': [
-    { key: 'program', label: 'Program' },
-    { key: 'macrocycleNum', label: 'Macrocycle #' },
-    { key: 'workoutNum', label: 'Workout #' },
-    { key: 'date', label: 'Date' },
-    { key: 'lift', label: 'Lift' },
-    { key: 'setNum', label: 'Set #' },
-    { key: 'weight', label: 'Weight' },
-    { key: 'reps', label: 'Reps' },
-    { key: 'amrap', label: 'AMRAP' },
-    { key: 'notes', label: 'Notes' },
-    // Optional columns the lift-record parser reads (#1494, #1578), so a lifter can point a
-    // differently named column at one (#1591).
-    { key: 'complex', label: 'Complex' },
-    { key: 'complexRound', label: 'Round' },
-    { key: 'holdsMax', label: 'Holds Max?' },
-  ],
-  'training-maxes': [
-    { key: 'lift', label: 'Lift' },
-    { key: 'weight', label: 'Weight' },
-    { key: 'dateUpdated', label: 'Date Updated' },
-  ],
-  'strength-goals': [],
-  'program-spec': [
-    { key: 'week', label: 'Week' },
-    { key: 'offset', label: 'Offset' },
-    { key: 'lift', label: 'Lift' },
-    { key: 'increment', label: 'Increment' },
-    { key: 'order', label: 'Order' },
-    { key: 'sets', label: 'Sets' },
-    { key: 'reps', label: 'Reps' },
-    { key: 'amrap', label: 'AMRAP?' },
-    { key: 'warmUpPct', label: 'Warm-Up %' },
-    { key: 'wtDecrementPct', label: 'WT Decrement %' },
-    { key: 'weightPct', label: 'Weight %' },
-    { key: 'activation', label: 'Activation' },
-    { key: 'weekType', label: 'Week Type' },
-    { key: 'loadPct', label: 'Load %' },
-    { key: 'holdsMax', label: 'Holds Max?' },
-  ],
-  complexes: [
-    { key: 'complex', label: 'Complex' },
-    { key: 'component', label: 'Component' },
-    { key: 'lift', label: 'Lift' },
-    { key: 'reps', label: 'Reps' },
-    { key: 'workSeconds', label: 'Work Seconds' },
-    { key: 'restSeconds', label: 'Rest Seconds' },
-    { key: 'rounds', label: 'Rounds' },
-    { key: 'trainingMax', label: 'Training Max' },
-  ],
-  'custom-lifts': [
-    { key: 'name', label: 'Custom Lift' },
-    { key: 'classification', label: 'Classification' },
-    { key: 'patterns', label: 'Patterns' },
-    { key: 'jointActions', label: 'Joint Actions' },
-    { key: 'complexity', label: 'Complexity' },
-    { key: 'isBodyweightComponent', label: 'Bodyweight' },
-  ],
-};
-
-function getAllFieldsForKind(kind: ImportKind): FieldOption[] {
-  return KIND_FIELDS[kind] ?? [];
-}
-
 /** A destination field as Map columns names it, for a row that has no source header to show. */
 function fieldLabel(kind: ImportKind, key: string): string {
-  return getAllFieldsForKind(kind).find((f) => f.key === key)?.label ?? key;
+  return fieldsForKind(kind).find((f) => f.key === key)?.label ?? key;
 }
 
 function bucketClass(bucket: 'high' | 'medium' | 'low'): string {
@@ -583,14 +517,12 @@ export function ImportWizard({
     [previewBody],
   );
 
-  // Every override is keyed by the source column header it re-points, which is what the
-  // commit sends and what `applyColumnOverrides` renames. A required field the file has no
+  // Every override is keyed by the source column header it re-points, which is what
+  // `applyColumnOverrides` renames. A required field the file has no
   // column for is never a key: its row picks a source column instead (#1442).
-  const effectiveMappings: ColumnMapping[] = (preview?.columnMappings ?? []).map((m) =>
-    m.sourceHeader && columnOverrides.has(m.sourceHeader)
-      ? { ...m, destinationField: columnOverrides.get(m.sourceHeader) ?? m.destinationField, confidence: 1 }
-      : m,
-  );
+  const effectiveMappings: ColumnMapping[] = destination
+    ? effectiveColumnMappings(destination, preview?.columnMappings ?? [], columnOverrides)
+    : [];
 
   // The destination fields a real column in the file now feeds.
   const suppliedFields = new Set(
@@ -645,9 +577,14 @@ export function ImportWizard({
     return hit ? { header: hit.sourceHeader, field: hit.destinationField } : undefined;
   }
 
-  // Derived: column overrides as a plain Record for the commit call. Every key is a header
-  // of the file, so all of them are sent — there is no longer a kind to filter out (#1442).
-  const columnOverridesRecord: Record<string, string> = Object.fromEntries(columnOverrides);
+  // What the previews after this step and the commit send as `overrides`: every mapping Map
+  // columns shows, suggested or chosen, that the column's header doesn't already give the
+  // parser, and '' for a suggested column now unmapped. Lifter choices alone left a suggestion
+  // like `Wt` → Weight shown as mapped and never read (#1603). A standard file sends none, so
+  // the first preview, which had no overrides, stands and Review doesn't preview again.
+  const columnOverridesRecord: Record<string, string> = destination
+    ? columnRenames(destination, preview?.columnMappings ?? [], effectiveMappings)
+    : {};
 
   // REVIEW filter chips — only show incomplete/ambiguous when rows exist.
   // Memoized (not two independent .some() scans on every render): the remap
@@ -2327,7 +2264,7 @@ export function ImportWizard({
                     </thead>
                     <tbody>
                       {effectiveMappings.map((m, i) => {
-                        const allFields = getAllFieldsForKind(destination);
+                        const allFields = fieldsForKind(destination);
                         const confPct = Math.round(m.confidence * 100);
                         const confClass =
                           m.confidence >= 0.7
@@ -2375,12 +2312,14 @@ export function ImportWizard({
                                   onChange={(e) => {
                                     const val = e.target.value;
                                     setColumnOverrides((prev) => {
+                                      // Deleted first so a choice kept lands last, as the latest
+                                      // claim on its field (effectiveColumnMappings).
                                       const next = new Map(prev);
-                                      if (val === original.destinationField) {
-                                        next.delete(m.sourceHeader);
-                                      } else {
-                                        next.set(m.sourceHeader, val);
-                                      }
+                                      next.delete(m.sourceHeader);
+                                      // Picking the server's mapping again clears the override,
+                                      // unless another column has since taken that field.
+                                      const taken = val !== '' && [...next.values()].includes(val);
+                                      if (val !== original.destinationField || taken) next.set(m.sourceHeader, val);
                                       return next;
                                     });
                                   }}
@@ -2407,7 +2346,10 @@ export function ImportWizard({
                                       for (const [src, dest] of next.entries()) {
                                         if (dest === m.destinationField) next.delete(src);
                                       }
-                                      if (header) next.set(header, m.destinationField);
+                                      if (header) {
+                                        next.delete(header);
+                                        next.set(header, m.destinationField);
+                                      }
                                       return next;
                                     });
                                   }}

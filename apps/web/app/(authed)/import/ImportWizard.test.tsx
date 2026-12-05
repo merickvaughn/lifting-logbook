@@ -4,6 +4,7 @@ import type {
   AssignLift,
   AssignSession,
   AssignStretch,
+  ColumnMapping,
   CustomLiftResponse,
   CustomProgramSummaryResponse,
   ImportAssignResponse,
@@ -18,6 +19,7 @@ import {
   buildTrainingMaxPreview,
   classifyAndCount,
   fuzzyColumnMapper,
+  importFieldsForKind,
   latestTrainingMaxFirst,
   liftIdFor,
   parseTrainingMaxes,
@@ -2806,6 +2808,110 @@ describe('ImportWizard', () => {
 
       await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
       expect(mockPreview.mock.calls[1]?.[3]).toEqual({ overrides: { Circuit: 'complex' }, today: localToday() });
+    });
+
+    // Map columns showed a near match like `Wt` → Weight as mapped, but only the lifter's own
+    // choices were sent, and the API renames a column only by an override, so the weights were
+    // never read (#1603).
+    describe('the mapping shown is the mapping sent (#1603)', () => {
+      const RESOLVED_PREVIEW: ImportPreviewResponse = {
+        ...AMBIGUOUS_LIFT_PREVIEW,
+        preview: {
+          creates: 1,
+          updates: 0,
+          skips: 0,
+          unresolved: 0,
+          deltas: [{ key: '1:1:20260101:back-squat:1', label: 'back-squat set 1', kind: 'create', after: '90 × 10' }],
+        },
+      };
+      const withColumns = (columnMappings: ColumnMapping[]): ImportPreviewResponse => ({
+        ...RESOLVED_PREVIEW,
+        columnMappings,
+      });
+      const WT_MAPPINGS: ColumnMapping[] = [
+        ...AMBIGUOUS_LIFT_COLUMN_MAPPINGS.filter((m) => m.sourceHeader !== 'Weight'),
+        { sourceHeader: 'Wt', destinationField: 'weight', confidence: 0.43, required: true },
+        { sourceHeader: 'Notes', destinationField: 'notes', confidence: 1, required: false },
+      ];
+
+      async function toMapColumns(user: ReturnType<typeof userEvent.setup>) {
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await user.upload(screen.getByLabelText('CSV file'), AMBIGUOUS_LIFT_CSV);
+        await user.click(screen.getByRole('button', { name: 'Analyze' }));
+        await waitFor(() => expect(screen.getByText('Lift History')).toBeInTheDocument());
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
+      }
+
+      async function commit(user: ReturnType<typeof userEvent.setup>) {
+        mockCommit.mockResolvedValue({
+          ok: true,
+          data: { destination: 'lift-records', created: 1, updated: 0, skipped: 0, batchId: 'batch-1603' },
+        });
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+        await screen.findByRole('heading', { name: 'Review' });
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+        await user.click(screen.getByRole('button', { name: 'Commit import' }));
+        await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+        return mockCommit.mock.calls[0]?.[3]?.overrides;
+      }
+
+      it('sends a near-match suggestion left as it was, and previews the file with it before Review', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(WT_MAPPINGS));
+        await toMapColumns(user);
+        expect(screen.getByLabelText('Map column Wt')).toHaveValue('weight');
+
+        expect(await commit(user)).toEqual({ Wt: 'weight' });
+        expect(mockPreview).toHaveBeenCalledTimes(2);
+        expect(mockPreview.mock.calls[1]?.[3]).toEqual({ overrides: { Wt: 'weight' }, today: localToday() });
+      });
+
+      it('sends no overrides, and previews only once, for a file whose headers are the fields', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(AMBIGUOUS_LIFT_COLUMN_MAPPINGS));
+        await toMapColumns(user);
+
+        expect(await commit(user)).toBeUndefined();
+        expect(mockPreview).toHaveBeenCalledTimes(1);
+      });
+
+      it('stops reading a suggested column the lifter unmapped', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(WT_MAPPINGS));
+        await toMapColumns(user);
+        await user.selectOptions(screen.getByLabelText('Map column Notes'), '');
+
+        expect(await commit(user)).toEqual({ Wt: 'weight', Notes: '' });
+      });
+
+      it('unmaps the suggested column when the lifter gives its field to another, and lets it take the field back', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(WT_MAPPINGS));
+        await toMapColumns(user);
+
+        await user.selectOptions(screen.getByLabelText('Map column Notes'), 'weight');
+        expect(screen.getByLabelText('Map column Wt')).toHaveValue('');
+        expect(screen.getByText('Weight is read from Notes')).toBeInTheDocument();
+
+        await user.selectOptions(screen.getByLabelText('Map column Wt'), 'weight');
+        expect(screen.getByLabelText('Map column Wt')).toHaveValue('weight');
+        expect(screen.getByLabelText('Map column Notes')).toHaveValue('');
+
+        expect(await commit(user)).toEqual({ Wt: 'weight', Notes: '' });
+      });
+
+      it('offers no lift-record field the commit cannot apply', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(WT_MAPPINGS));
+        await toMapColumns(user);
+
+        const offered = within(screen.getByLabelText('Map column Wt'))
+          .getAllByRole('option')
+          .map((o) => (o as HTMLOptionElement).value)
+          .filter((v) => v !== '');
+        expect(offered).toEqual(importFieldsForKind('lift-records').map((f) => f.key));
+        expect(offered).not.toContain('amrap');
+      });
     });
 
     it('says so when a column change clears Review edits, and keeps them when the mapping is unchanged', async () => {
@@ -6029,7 +6135,7 @@ describe('ImportWizard program-spec Map columns (#1401)', () => {
     expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
   });
 
-  // The dropdown lists KIND_FIELDS, which had no Weight % entry, so the only drop a lifter
+  // The dropdown's field list once had no Weight % entry, so the only drop a lifter
   // could pick was WT Decrement % — and taking it renames the column, making the parser read
   // `1,.95,.9` as a single number and error every row. Weight % has to be offered as itself.
   it('offers Weight % as a destination for the drop column', async () => {
