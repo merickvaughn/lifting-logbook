@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { trace } from '@opentelemetry/api';
 import { PrismaService } from '../adapters/prisma/prisma.service';
 import { setRlsUserContext } from '../adapters/prisma/rls-context';
-import type { IImportSuggestionUsage } from '../ports/IImportSuggestionProvider';
+import type { IImportSuggestionUsage } from '../ports/IImportSuggestionUsage';
 import { IMPORT_SUGGESTION_USAGE, SUPPLEMENT_SUGGESTION_USAGE } from '../ports/tokens';
 
 const HOUR_MS = 3_600_000;

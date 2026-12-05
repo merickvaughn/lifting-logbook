@@ -14,9 +14,9 @@ import { IMPORT_SUGGESTION_HOURLY_LIMIT, IMPORT_SUGGESTION_MAX_SETS } from '@lif
 import { AppModule } from '../app.module';
 import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { AnthropicImportSuggestionsAdapter } from '../adapters/llm/anthropic-import-suggestions.adapter';
-import { OpenAICompatibleImportSuggestionsAdapter } from '../adapters/llm/openai-compatible-import-suggestions.adapter';
-import type { ImportSuggestionCall } from '../ports/IImportSuggestionProvider';
+import { AnthropicLlmClient } from '../adapters/llm/anthropic-llm-client';
+import { OpenAICompatibleLlmClient } from '../adapters/llm/openai-compatible-llm-client';
+import type { LlmStructuredCall } from '../ports/ILlmClient';
 import type { SuggestionPayload } from './suggestion-payload';
 
 /**
@@ -129,8 +129,8 @@ describe('Import suggestions (#1174, e2e, in-memory adapters)', () => {
     afterAll(() => app.close());
 
     it('previews, assigns and commits with no provider called, and the suggestions route is off', async () => {
-      const anthropic = jest.spyOn(AnthropicImportSuggestionsAdapter.prototype, 'suggest');
-      const openai = jest.spyOn(OpenAICompatibleImportSuggestionsAdapter.prototype, 'suggest');
+      const anthropic = jest.spyOn(AnthropicLlmClient.prototype, 'send');
+      const openai = jest.spyOn(OpenAICompatibleLlmClient.prototype, 'send');
       // Both SDKs send through fetch: nothing at all leaves the process.
       const outbound = jest.spyOn(globalThis, 'fetch');
       try {
@@ -172,7 +172,7 @@ describe('Import suggestions (#1174, e2e, in-memory adapters)', () => {
 
   describe('with a provider set', () => {
     let app: NestFastifyApplication;
-    let calls: ImportSuggestionCall[];
+    let calls: LlmStructuredCall[];
     let answer: unknown;
     beforeAll(async () => {
       app = await startApp({
@@ -189,14 +189,14 @@ describe('Import suggestions (#1174, e2e, in-memory adapters)', () => {
     beforeEach(() => {
       calls = [];
       answer = { suggestions: [] };
-      spy = jest.spyOn(OpenAICompatibleImportSuggestionsAdapter.prototype, 'suggest').mockImplementation(async (call) => {
+      spy = jest.spyOn(OpenAICompatibleLlmClient.prototype, 'send').mockImplementation(async (call) => {
         calls.push(call);
         return { output: answer, inputTokens: 10, outputTokens: 2, truncated: false };
       });
     });
     afterEach(() => spy.mockRestore());
 
-    const payloadOf = (i = 0) => calls[i]?.payload as SuggestionPayload;
+    const payloadOf = (i = 0) => JSON.parse(calls[i]?.user ?? 'null') as SuggestionPayload;
 
     // inject() never closes a socket, so this one listens on a real port and hangs up mid-call.
     it('aborts the provider call when the client disconnects', async () => {

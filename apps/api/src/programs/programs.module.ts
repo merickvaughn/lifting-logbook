@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { macrocyclePlanningAgentProvider } from '../adapters/llm/macrocycle-planning-provider.factory';
-import { ImportSuggestionProviderModule } from '../adapters/llm/import-suggestion-provider.module';
+import { SuggestionLlmClientModule } from '../adapters/llm/suggestion-llm-client.module';
 import { importSuggestionUsageProvider } from '../import-suggestions/import-suggestion-usage';
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
 import { MacrocycleDashboardController } from './macrocycle-dashboard.controller';
@@ -24,7 +24,7 @@ import { WorkoutSkipController } from './workout-skip.controller';
 import { WorkoutsController } from './workouts.controller';
 
 @Module({
-  imports: [ImportSuggestionProviderModule],
+  imports: [SuggestionLlmClientModule],
   controllers: [
     MacrocycleDashboardController,
     MacrocycleGenerationController,

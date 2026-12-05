@@ -5,6 +5,7 @@ import {
   MacrocyclePlanResult,
   WithRlsContext,
 } from '../../ports/IMacrocyclePlanningAgent';
+import type { LlmToolDefinition } from '../../ports/ILlmClient';
 
 // ---------------------------------------------------------------------------
 // Prompts
@@ -153,22 +154,10 @@ export function parseProposal(args: Record<string, unknown>): MacrocyclePlanResu
 
 // ---------------------------------------------------------------------------
 // Canonical tool definitions (provider-neutral JSON Schema)
-// Adapters call toOpenAITools() / toAnthropicTools() to get SDK-shaped arrays.
+// Each provider's LlmClient converts them to its SDK's shape (#1669).
 // ---------------------------------------------------------------------------
 
-interface ToolParameters {
-  type: 'object';
-  properties: Record<string, Record<string, unknown>>;
-  required?: string[];
-}
-
-interface CanonicalTool {
-  name: string;
-  description: string;
-  parameters: ToolParameters;
-}
-
-const TOOL_DEFS: CanonicalTool[] = [
+export const AGENT_TOOLS: readonly LlmToolDefinition[] = [
   {
     name: 'get_lift_history',
     description:
@@ -232,32 +221,6 @@ const TOOL_DEFS: CanonicalTool[] = [
     },
   },
 ];
-
-export function toOpenAITools(): Array<{
-  type: 'function';
-  function: { name: string; description: string; parameters: Record<string, unknown> };
-}> {
-  return TOOL_DEFS.map((t) => ({
-    type: 'function' as const,
-    function: {
-      name: t.name,
-      description: t.description,
-      parameters: t.parameters as unknown as Record<string, unknown>,
-    },
-  }));
-}
-
-export function toAnthropicTools(): Array<{
-  name: string;
-  description: string;
-  input_schema: Record<string, unknown>;
-}> {
-  return TOOL_DEFS.map((t) => ({
-    name: t.name,
-    description: t.description,
-    input_schema: t.parameters as unknown as Record<string, unknown>,
-  }));
-}
 
 // ---------------------------------------------------------------------------
 // Shared agentic loop

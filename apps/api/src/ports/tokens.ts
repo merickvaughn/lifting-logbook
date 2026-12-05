@@ -9,7 +9,8 @@ export const PROGRAM_PHILOSOPHY_REPOSITORY = Symbol(
   'IProgramPhilosophyRepository',
 );
 export const MACROCYCLE_PLANNING_AGENT = Symbol('IMacrocyclePlanningAgent');
-export const IMPORT_SUGGESTION_PROVIDER = Symbol('IImportSuggestionProvider');
+/** The LLM client the import and supplement suggestions share (#1669). */
+export const SUGGESTION_LLM_CLIENT = Symbol('SuggestionLlmClient');
 export const IMPORT_SUGGESTION_USAGE = Symbol('IImportSuggestionUsage');
 export const SUPPLEMENT_SUGGESTION_USAGE = Symbol('ISupplementSuggestionUsage');
 export const SUPPLEMENT_LABEL_LOOKUP = Symbol('ISupplementLabelLookup');
