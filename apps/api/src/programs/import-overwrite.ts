@@ -2,10 +2,10 @@ import { BadRequestException, ConflictException, ServiceUnavailableException } f
 import {
   ImportPreImage,
   KnownProgram,
-  LiftRecordExportRow,
   liftRecordNaturalKey,
   toUTCMidnight,
 } from '@lifting-logbook/core';
+import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import {
   ImportOverwriteCounts,
   ImportOverwriteCountsResponse,

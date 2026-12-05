@@ -28,6 +28,7 @@
     "baseUrl": ".",
     "paths": {
       "@lifting-logbook/core": ["../../packages/core/src/index.ts"],
+      "@lifting-logbook/core/csv": ["../../packages/core/src/csv.ts"],
       "@lifting-logbook/types": ["../../packages/types/src/index.ts"],
       // packages/core's own source uses these internal aliases (see its
       // tsconfig.json). Once @lifting-logbook/core above pulls packages/core/src/**

@@ -12,7 +12,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
-import { serializeLiftRecords } from '@lifting-logbook/core';
+import { serializeLiftRecords } from '@lifting-logbook/core/csv';
 import { LiftRecordExportPartsResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { SkipRlsTransaction } from '../adapters/prisma/rls-context';

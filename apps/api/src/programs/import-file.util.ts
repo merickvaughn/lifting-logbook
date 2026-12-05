@@ -1,5 +1,6 @@
 import { BadRequestException, HttpException, PayloadTooLargeException } from '@nestjs/common';
-import { CsvParseError, parseCsvText, SpreadsheetCell } from '@lifting-logbook/core';
+import { SpreadsheetCell } from '@lifting-logbook/core';
+import { CsvParseError, parseCsvText } from '@lifting-logbook/core/csv';
 import { FastifyRequest } from 'fastify';
 
 /**

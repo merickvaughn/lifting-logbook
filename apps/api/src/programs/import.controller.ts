@@ -52,7 +52,6 @@ import {
   classifyImport,
   fuzzyColumnMapper,
   parseGoogleSheetUrl,
-  stringifyCsv,
   applyColumnOverrides,
   splitLiftRecordsByDestination,
   validateLiftImportSoft,
@@ -77,6 +76,7 @@ import {
   toLiftHistoryRecord,
   isLiftRecordExport,
 } from '@lifting-logbook/core';
+import { stringifyCsv } from '@lifting-logbook/core/csv';
 import type { LiftImportOptions, SpreadsheetCell } from '@lifting-logbook/core';
 import { FastifyRequest } from 'fastify';
 import { randomUUID } from 'crypto';

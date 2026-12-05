@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { liftRecordExportFileName } from '@lifting-logbook/core';
+import { liftRecordExportFileName } from '@lifting-logbook/core/csv';
 import type { LiftRecordExportPartsResponse } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
