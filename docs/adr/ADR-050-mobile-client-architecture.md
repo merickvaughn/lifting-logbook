@@ -40,9 +40,8 @@ signed-in screens, so the same feature has the same path on web and mobile. Ever
 deep-linkable without a hand-written linking table, and typed routes catch a broken link at
 `tsc` time. The Expo Router entry (`expo-router/entry`) replaces `index.ts` and `App.tsx`.
 
-**Rejected: React Navigation configured in code**, as ADR-008 originally listed. It works, and Expo
-Router uses React Navigation's navigators underneath, but it needs a navigator tree and a linking
-config kept by hand, and the two drift: a screen added to the tree but not to the linking config is
+**Rejected: React Navigation configured in code**, as ADR-008 originally listed. It works, but it
+needs a navigator tree and a linking config kept by hand, and the two drift: a screen added to the tree but not to the linking config is
 reachable in the app and not from a link. A file-based router also matches how `apps/web` is laid
 out, so a contributor finds a screen in the same place on both. This ADR amends ADR-008's "Uses
 React Navigation for routing" bullet.
@@ -60,7 +59,9 @@ The app creates one api-client with `createApiClient({ baseUrl, getAuthHeaders }
 uses (the API is publicly invocable, [ADR-032](ADR-032-cloud-run-api-public-invoker.md), so mobile
 needs no Cloud Run identity token). Because `getToken` comes from a hook, a provider component at
 the root of the app hands it to the client; screens never read tokens themselves. `getToken`
-refreshes an expired token itself, so the client never caches one.
+serves a cached token and makes a network request only once that token has expired (Clerk's
+[Session object](https://clerk.com/docs/expo/reference/objects/session.md)), so the client never
+caches one itself.
 
 The API side is unchanged: the `IAuthProvider` adapter ([ADR-005](ADR-005-authentication-strategy.md))
 verifies the token, and the mobile client is one more authorized party in the list #1620 adds.
@@ -74,7 +75,8 @@ a native app no token it can send, and Clerk's native SDK is the supported path.
 ### 3. Local storage: AsyncStorage, behind an async key-value port
 
 Non-secret local state (timer settings, the in-flight timer run, an unsubmitted workout draft) goes
-through one port in `packages/core`:
+through one port, exported from `packages/core`'s root barrel (core has no `ports/` directory
+today; #1634 picks the module):
 
 ```typescript
 interface KeyValueStore {
@@ -193,6 +195,7 @@ screens, so they would make core change for every UI tweak.
 - [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) — the navigation library configured in code, the option rejected (decision 1).
 - [Clerk — Expo Quickstart](https://clerk.com/docs/quickstarts/expo) — installing `@clerk/expo`, `ClerkProvider` and the `tokenCache` from `@clerk/expo/token-cache` (decision 2).
 - [Clerk — Expo SDK reference](https://clerk.com/docs/references/expo/overview) — the SDK's hooks and components (decision 2).
+- [Clerk — Session object (Expo)](https://clerk.com/docs/expo/reference/objects/session.md) — `getToken()` serves a cached token and fetches a new one only once it has expired (decision 2).
 - [Expo — SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) — encrypted key-value storage in the keychain or keystore, where the session token is kept (decisions 2 and 3).
 - [Expo — AsyncStorage](https://docs.expo.dev/versions/latest/sdk/async-storage/) — unencrypted, persistent, async key-value storage, included in Expo Go (decision 3).
 - [react-native-mmkv](https://github.com/margelo/react-native-mmkv) — the synchronous native store rejected (decision 3).
