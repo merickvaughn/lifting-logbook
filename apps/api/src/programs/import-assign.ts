@@ -24,7 +24,6 @@ import {
   type SegmentedLiftHistory,
   type TrainingMax,
   isIsoDate,
-  parseIsoDate,
   toIsoDate,
 } from '@lifting-logbook/core';
 import type { RepositoryBundle } from '../ports/factory';
@@ -56,7 +55,7 @@ export function assignImportDate(today: string | undefined, now: Date = new Date
   if (!isIsoDate(today)) {
     throw new BadRequestException('today must be a calendar date, YYYY-MM-DD');
   }
-  const day = parseIsoDate(today);
+  const day = new Date(`${today}T00:00:00Z`);
   if (Math.abs(day.getTime() - serverDay.getTime()) > DAY_MS) {
     throw new BadRequestException(`today ${today} is more than a day from the server's date. Check your device's clock.`);
   }
@@ -180,8 +179,6 @@ export async function planSplitMaxes(
   }
   return { byProgram, changes, olderThanCurrent };
 }
-
-// `YYYY-MM-DD`: lift-record dates are UTC midnight.
 
 function assignSession(
   session: { date: Date; rows: readonly LiftHistoryRecord[] },

@@ -6,4 +6,4 @@
 export const TIME_ZONE_COOKIE = 'tz';
 
 // The calendar-day helpers live in core's date module, shared with mobile (#1663).
-export { calendarDayIn, localToday } from '@lifting-logbook/core';
+export { localToday } from '@lifting-logbook/core';

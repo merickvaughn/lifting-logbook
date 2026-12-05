@@ -7,7 +7,7 @@ import {
   toUTCMidnight,
 } from "@src/core";
 
-describe("jsUtil", () => {
+describe("dates", () => {
   describe("formatDateYYYYMMDD", () => {
     it("formats Date object to YYYY-MM-DD (UTC)", () => {
       const date = new Date(2026, 0, 1); // Jan 1, 2026 UTC

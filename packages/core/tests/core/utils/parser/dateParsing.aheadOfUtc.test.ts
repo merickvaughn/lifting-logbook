@@ -8,7 +8,7 @@ import * as path from "node:path";
  * `new Date(string)` on a non-ISO cell), same fix (parseDateStringUTC +
  * toUTCMidnight) at every call site.
  *
- * jsUtil.test.ts's `parseDateStringUTC` unit tests already prove the parsing
+ * dates.test.ts's `parseDateStringUTC` unit tests already prove the parsing
  * logic itself is host-timezone-independent by construction (it only ever
  * builds dates via `Date.UTC`), which is sufficient to catch a regression to
  * that HELPER on any non-UTC-offset host -- including this repo's dev/CI

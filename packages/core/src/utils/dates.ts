@@ -10,12 +10,17 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The UTC calendar day of `date` as `'YYYY-MM-DD'` — the day a UTC-midnight `LiftRecord.date` is for. */
 export function toIsoDate(date: Date): string {
-  // Throws on an invalid date, as `toISOString` does.
+  // Throws on an invalid date, as `toISOString` does. Slices at the `T` rather than at 10
+  // characters so a year past 9999 (`+010000-01-01T…`) keeps its digits; this is also the one
+  // place the app formats a day from `toISOString`, which #1663's grep for `slice(0, 10)` keeps so.
   const iso = date.toISOString();
   return iso.slice(0, iso.indexOf('T'));
 }
 
-/** True for a `'YYYY-MM-DD'` string naming a day that exists (not `'2026-02-30'`). */
+/**
+ * True for a `'YYYY-MM-DD'` string naming a day that exists (not `'2026-02-30'`). Unlike
+ * `parseIsoDate`, it accepts a year below 100, as the validators it replaced did.
+ */
 export function isIsoDate(value: string): boolean {
   if (!ISO_DATE.test(value)) return false;
   const day = new Date(`${value}T00:00:00Z`);
@@ -24,8 +29,13 @@ export function isIsoDate(value: string): boolean {
 
 /** `'2026-10-01'` → UTC midnight on that day. Throws on anything else, including '2026-02-30'. */
 export function parseIsoDate(iso: string): Date {
-  if (!isIsoDate(iso)) throw new RangeError(`Not an ISO date: ${iso}`);
-  return new Date(`${iso}T00:00:00Z`);
+  const date = ISO_DATE.test(iso)
+    ? new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))))
+    : undefined;
+  // Round-tripping rejects a day the month doesn't have, which Date would roll forward, and a
+  // year below 100, which `Date.UTC` reads as 19xx. The API's date params rely on the second.
+  if (!date || toIsoDate(date) !== iso) throw new RangeError(`Not an ISO date: ${iso}`);
+  return date;
 }
 
 /**

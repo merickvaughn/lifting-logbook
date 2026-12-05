@@ -1,4 +1,4 @@
-import { isIsoDate, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
+import { isIsoDate, toIsoDate } from '@lifting-logbook/core';
 import { createHash } from 'node:crypto';
 import {
   LiftRecordExportRow,
@@ -49,7 +49,6 @@ export function exportParts<R extends LiftRecordExportRow>(
 ): R[][] {
   return splitLiftRecordsForImport(withStatuses(records, macrocycles), maxRows);
 }
-
 
 /** The per-workout counts of `records`, as `readLiftRecordGroups` reads them. */
 export function groupsOf(records: readonly LiftRecordExportRow[]): LiftRecordGroup[] {
@@ -216,5 +215,5 @@ export function liftRecordExportFileName(now: Date, part: number, parts: number)
 
 /** A `YYYY-MM-DD` query value as UTC midnight, or null when it isn't a real calendar day. */
 export function calendarDay(text: string): Date | null {
-  return isIsoDate(text) ? parseIsoDate(text) : null;
+  return isIsoDate(text) ? new Date(`${text}T00:00:00.000Z`) : null;
 }

@@ -37,7 +37,6 @@ function toggleDay(days: number[], day: number): number[] {
     : [...days, day].sort((a, b) => a - b);
 }
 
-
 function formatDay(isoDate: string): string {
   return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(undefined, {
     weekday: 'short',
@@ -146,6 +145,8 @@ export default function ScheduleForm({
       // A schedule otherwise dates a macrocycle only when it starts (#1032).
       if (activeProgram && redate) {
         try {
+          // The lifter's own day, which the re-dated workouts start on or after: the server's
+          // UTC day is a day ahead in a US evening.
           setRedateNote(redateMessage(await redateMacrocycle(activeProgram, localToday())));
         } catch (err) {
           logClientError('redateMacrocycle', err, { program: activeProgram });

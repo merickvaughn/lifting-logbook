@@ -40,8 +40,6 @@ import { parseOverwrite } from './import-overwrite';
  * confirmed breakdown of a lift-records file into macrocycles, checked against the file and stored.
  */
 
-// Lift-record dates are UTC midnights.
-
 function isCalendarDate(value: unknown): value is string {
   return typeof value === 'string' && isIsoDate(value);
 }

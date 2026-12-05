@@ -4,7 +4,7 @@ import * as path from "node:path";
 /**
  * #1663: `localToday` reads the host's zone, and the other date helpers must not. Jest
  * ignores a mid-process `process.env.TZ` change on this repo's Windows setup, so each zone
- * runs in a fresh child process with TZ set at launch (tests/support/calendarDayTzChild.js).
+ * runs in a fresh child process with TZ set at launch (tests/support/datesTzChild.js).
  */
 type ChildResult = {
   timezoneOffsetMinutes: number;
@@ -17,14 +17,14 @@ type ChildResult = {
 };
 
 function runInZone(tz: string): ChildResult {
-  const childScript = path.join(__dirname, "..", "..", "support", "calendarDayTzChild.js");
+  const childScript = path.join(__dirname, "..", "..", "support", "datesTzChild.js");
   const result = spawnSync(process.execPath, [childScript], {
     env: { ...process.env, TZ: tz },
     encoding: "utf8",
   });
   if (result.status !== 0) {
     throw new Error(
-      `calendarDayTzChild.js exited with status ${String(result.status)} in ${tz}.\n` +
+      `datesTzChild.js exited with status ${String(result.status)} in ${tz}.\n` +
         `stdout: ${result.stdout}\nstderr: ${result.stderr}`,
     );
   }

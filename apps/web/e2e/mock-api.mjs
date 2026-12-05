@@ -437,7 +437,8 @@ let nextLiftRecordId = 1;
 // dates.ts), since this plain-Node mock cannot import the TypeScript packages.
 // ---------------------------------------------------------------------------
 
-// The UTC calendar day of `date`: a mirror of core's `toIsoDate` (packages/core/src/utils/dates.ts).
+// The UTC calendar day of `date`: a mirror of core's `toIsoDate` (packages/core/src/utils/dates.ts),
+// which slices at the `T` for the reason given there.
 function isoDay(date) {
   const iso = date.toISOString();
   return iso.slice(0, iso.indexOf('T'));

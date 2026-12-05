@@ -1,6 +1,6 @@
 "use strict";
 /**
- * Plain-JS child-process worker for calendarDay.timezone.test.ts (#1663). The test spawns
+ * Plain-JS child-process worker for dates.timezone.test.ts (#1663). The test spawns
  * this script with TZ set at launch, because a mid-process `process.env.TZ` change is
  * ignored inside a Jest worker on this repo's Windows setup (see aheadOfUtcChild.js).
  *

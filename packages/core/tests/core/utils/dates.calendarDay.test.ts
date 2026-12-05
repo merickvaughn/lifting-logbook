@@ -1,7 +1,7 @@
 import { calendarDayIn, isIsoDate, parseIsoDate, todayIn, toIsoDate } from "@src/core";
 
 // Zones are passed explicitly; localToday, which reads the host zone, is covered in
-// calendarDay.timezone.test.ts.
+// dates.timezone.test.ts.
 
 /** 9:30 pm on 30 October in Los Angeles (PDT, UTC-7): already 31 October in UTC. */
 const LA_EVENING = new Date("2026-10-31T04:30:00Z");
@@ -21,6 +21,11 @@ describe("isIsoDate and parseIsoDate", () => {
   it("accepts a day that exists", () => {
     expect(isIsoDate("2028-02-29")).toBe(true);
     expect(parseIsoDate("2028-02-29").toISOString()).toBe("2028-02-29T00:00:00.000Z");
+  });
+
+  it("rejects a year below 100 in parseIsoDate, which the API's date params rely on, but not in isIsoDate", () => {
+    expect(() => parseIsoDate("0050-01-15")).toThrow(RangeError);
+    expect(isIsoDate("0050-01-15")).toBe(true);
   });
 
   it.each(["2026-02-30", "2026-13-01", "2026-1-5", "2026-01-05T00:00:00Z", "", "01/05/2026"])(

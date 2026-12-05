@@ -80,8 +80,6 @@ export interface LiftImportOptions {
 /** The first day a lift record may carry: the day after Unix time 0, a spreadsheet's blank-date artefact (#1316). */
 const EARLIEST_LIFT_DATE_MS = Date.UTC(1970, 0, 2);
 
-/** A UTC `YYYY-MM-DD` label for a date. */
-
 /**
  * The row error for a date on or before 1970-01-01 or after the import date's UTC day, or null.
  * Lift record dates are UTC midnight of the day the file names.

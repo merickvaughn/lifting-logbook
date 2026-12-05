@@ -488,7 +488,6 @@ function refusalMessage(reason: ContinueRefusal): string {
   }
 }
 
-
 /**
  * Makes the run, already written as its `live` macrocycle `runId`, the program's current one
  * (decision 2), after the breakdown's rows and maxes are written and its programs renumbered:

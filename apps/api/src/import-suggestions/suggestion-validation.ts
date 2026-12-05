@@ -21,7 +21,6 @@ export const MAX_SUGGESTION_TEXT = 500;
 /** The most suggestions kept from one response; any past it are dropped as out of range. */
 export const MAX_SUGGESTIONS = 40;
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** The placeholders `buildSuggestionPayload` sends for custom lift and program names. */
 const PLACEHOLDER = /custom-(?:lift|program)-\d+/g;
 
@@ -29,7 +28,6 @@ export interface ValidatedSuggestions {
   suggestions: ImportSuggestion[];
   dropped: Record<ImportSuggestionDropReason, number>;
 }
-
 
 export function validateSuggestions(
   output: unknown,
@@ -168,6 +166,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !DATE.test(value)) return false;
-  return isIsoDate(value);
+  return typeof value === 'string' && isIsoDate(value);
 }
