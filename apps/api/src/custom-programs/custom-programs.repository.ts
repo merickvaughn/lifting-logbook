@@ -4,6 +4,8 @@ import {
   CustomProgramSummaryResponse,
   CustomProgramSpecRow,
   isLiftProgressionType,
+  WEEK_TYPES,
+  type WeekType,
 } from '@lifting-logbook/types';
 import {
   baseSpecMesocycleWeeks,
@@ -16,6 +18,10 @@ import { PrismaExecutor, runInteractive } from '../adapters/prisma/prisma-tx.uti
 
 type ProgressionColumns = { progression: string | null; repsLow: number | null; modifications: string[] };
 type StoredColumns = ProgressionColumns & { loadPct: number | null; holdsMax: boolean | null };
+
+/** The create and update DTOs accept only `WEEK_TYPES`, so a stored value is one of them. */
+const isWeekType = (v: string | null): v is WeekType =>
+  v !== null && (WEEK_TYPES as readonly string[]).includes(v);
 
 /** The natural key of a spec row, `@@unique([programId, week, offset, lift, order])`. */
 const specKey = (s: { week: number; offset: number; lift: string; order: number }): string =>
@@ -132,7 +138,7 @@ function toSpecRow(s: {
     warmUpPct: s.warmUpPct,
     wtDecrementPct: s.wtDecrementPct,
     activation: s.activation,
-    ...(s.weekType !== null && { weekType: s.weekType }),
+    ...(isWeekType(s.weekType) && { weekType: s.weekType }),
     ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
     ...(s.repsLow !== null && { repsLow: s.repsLow }),
     ...(s.loadPct !== null && { loadPct: s.loadPct }),

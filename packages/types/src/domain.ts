@@ -236,6 +236,105 @@ export const LIFT_NAMES = [
 /** Unit of measurement for weights. */
 export type WeightUnit = 'lbs' | 'kg';
 
+/**
+ * `T` as it crosses the wire: each `Date` field becomes its ISO 8601 string. The API's response
+ * types are built from the domain types with it, so a field added to one can't be missed in the
+ * other (#987).
+ */
+export type Serialized<T> = { [K in keyof T]: SerializedValue<T[K]> };
+
+type SerializedValue<V> = V extends Date ? string : V;
+
+/** A logged set: one entry of a workout's lift log. */
+export interface LiftRecord {
+  program: string;
+  macrocycleNum: MacrocycleNumber;
+  workoutNum: number;
+  date: Date;
+  lift: LiftName;
+  /**
+   * Which occurrence of `lift` in its workout the set belongs to, from 0; absent
+   * means 0. A program can plan one lift twice in a day, and each occurrence logs
+   * its own sets (#1027). See `liftOccurrences`.
+   */
+  occurrence?: number;
+  setNum: number;
+  weight: number;
+  reps: number;
+  notes: string;
+  /**
+   * The ids of the lift modifications on for this set; absent means none. Not part of the
+   * natural key or public id: it is still set N of this lift (ADR-041).
+   */
+  modifications?: string[];
+  /**
+   * The barbell complex this set was done in, by name; absent for an ordinary set (#1494). A
+   * complex set never moves or estimates a training max (`movesLiftMax`).
+   */
+  complex?: string;
+  /** Which round of {@link complex} the set belongs to, from 1; absent when the source doesn't say. */
+  complexRound?: number;
+  /**
+   * The set never moves a training max, the lift's or a modification's own (#1578): an extra set
+   * past the plan, a set of a lift added for the day, or a set whose max the lifter decided at
+   * Finish workout. It still counts for PRs and volume, and still informs a missing max's
+   * estimate. Absent means false.
+   */
+  holdsMax?: boolean;
+  /**
+   * The weight the plan had for the set when it was logged, in the terms {@link weight} is in: the
+   * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it
+   * rather than with a plan rebuilt from today's max and body weight. Absent for a set with no plan
+   * slot (an extra set, a lift added for the day), an imported set, and one logged before it existed.
+   */
+  plannedWeight?: number;
+}
+
+/** A lift's current training max. */
+export interface TrainingMax {
+  dateUpdated: Date;
+  lift: LiftName;
+  weight: number;
+}
+
+/** A computed training-max update that would reduce the current max, so it needs the lifter's review. */
+export interface MaxReductionFlag {
+  lift: LiftName;
+  currentWeight: number;
+  proposedWeight: number;
+  /** Set when the max is a modification's own (#1153); `lift` is then the set's lift. */
+  modificationId?: string;
+}
+
+/** A lifter's strength goal for one lift. */
+export interface StrengthGoalEntry {
+  lift: string;
+  goalType: 'absolute' | 'relative';
+  target?: number;
+  unit: WeightUnit;
+  ratio?: number;
+  updatedAt: Date;
+}
+
+export type TrainingMaxHistorySource = 'test' | 'program';
+
+/** One entry in a lift's training-max history. */
+export interface TrainingMaxHistoryEntry {
+  id: string;
+  lift: LiftName;
+  weight: number;
+  reps: number;
+  date: Date;
+  isPR: boolean;
+  source: TrainingMaxHistorySource;
+  goalMet: boolean;
+  /**
+   * Set on an entry for a modification's own max (#1153). The history reads leave these out, so a
+   * lift's history is the lift's max alone.
+   */
+  modificationId?: string;
+}
+
 /** A weigh-in: the lifter's body weight on one date. A lifter has at most one per date. */
 export interface BodyWeightEntry {
   date: Date;
