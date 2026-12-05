@@ -226,7 +226,7 @@ export async function loadWorkoutPlan(
 
   // Started here so it runs alongside the progression and complex reads below, not after them.
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const latestBodyWeightPromise = fetchLatestBodyWeight(program).catch((err: unknown) => {
+  const latestBodyWeightPromise = fetchLatestBodyWeight().catch((err: unknown) => {
     console.error(`[${caller}] body weight fetch failed, bodyweight lifts show no added weight`, err);
     return null;
   });

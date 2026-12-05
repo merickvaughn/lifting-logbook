@@ -1129,7 +1129,7 @@ export default function WorkoutLogger({
     // The gate collects body weight in the preferred unit, and body-weight records
     // persist a per-record unit, so save it as entered. Keep the in-memory bodyWeight
     // in lbs, though — every added-load calculation subtracts it from an lbs plan load.
-    await recordBodyWeight(program, {
+    await recordBodyWeight({
       date: effectiveDate,
       weight,
       unit,

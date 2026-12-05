@@ -1729,6 +1729,24 @@ const server = createServer(async (req, res) => {
   // Program-scoped routes: /programs/:program/...
   // -------------------------------------------------------------------------
   // -------------------------------------------------------------------------
+  // /body-weight — the lifter's weigh-ins, none recorded (#1627)
+  // -------------------------------------------------------------------------
+  if (parts[0] === 'body-weight') {
+    if (method === 'GET' && parts.length === 1) {
+      json(res, []);
+      return;
+    }
+    if (method === 'GET' && parts[1] === 'latest') {
+      json(res, { statusCode: 404, message: 'Not found' }, 404);
+      return;
+    }
+    if ((method === 'PUT' || method === 'DELETE') && parts.length === 2) {
+      noContent(res);
+      return;
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // /non-cycle-workouts — training outside any program (#1184)
   // -------------------------------------------------------------------------
   if (parts[0] === 'non-cycle-workouts') {
@@ -2096,18 +2114,6 @@ const server = createServer(async (req, res) => {
     if (method === 'DELETE' && rest[0] === 'strength-goals' && rest.length === 2) {
       const lift = decodeURIComponent(rest[1]);
       state.strengthGoals = state.strengthGoals.filter((g) => g.lift !== lift);
-      noContent(res);
-      return;
-    }
-
-    // GET /programs/:p/body-weight/latest
-    if (method === 'GET' && rest[0] === 'body-weight' && rest[1] === 'latest') {
-      json(res, { statusCode: 404, message: 'Not found' }, 404);
-      return;
-    }
-
-    // POST /programs/:p/body-weight
-    if (method === 'POST' && rest[0] === 'body-weight' && rest.length === 1) {
       noContent(res);
       return;
     }

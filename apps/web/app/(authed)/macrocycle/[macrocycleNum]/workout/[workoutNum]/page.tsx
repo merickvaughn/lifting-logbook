@@ -95,7 +95,7 @@ export default async function WorkoutLoggingPage({
         return null;
       },
     ),
-    fetchLatestBodyWeight(program),
+    fetchLatestBodyWeight(),
     getPreferredUnit(),
     // The same focus work the details page and the timer show (#1060). A failed fetch
     // leaves the planned lifts to log.

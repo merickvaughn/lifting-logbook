@@ -1104,16 +1104,30 @@ export function createApiClient(config: ApiClientConfig) {
     },
 
     // -- Body weight -------------------------------------------------------
-    recordBodyWeight(program: string, body: RecordBodyWeightRequest): Promise<void> {
-      return request(`/programs/${enc(program)}/body-weight`, {
-        method: 'POST',
+    /** Records the weigh-in for `date`, replacing any the lifter already has for it. */
+    recordBodyWeight({ date, ...body }: RecordBodyWeightRequest): Promise<void> {
+      return request(`/body-weight/${enc(date)}`, {
+        method: 'PUT',
         headers: JSON_HEADERS,
         body: JSON.stringify(body),
         cache: 'no-store',
       });
     },
-    fetchLatestBodyWeight(program: string): Promise<BodyWeightResponse | null> {
-      return requestNullable(`/programs/${enc(program)}/body-weight/latest`, { cache: 'no-store' });
+    /** The weigh-in with the latest date, or null when the lifter has none. */
+    fetchLatestBodyWeight(): Promise<BodyWeightResponse | null> {
+      return requestNullable('/body-weight/latest', { cache: 'no-store' });
+    },
+    /** The lifter's weigh-ins in date order, optionally limited to `from`..`to` (inclusive, `YYYY-MM-DD`). */
+    fetchBodyWeights(range: { from?: string; to?: string } = {}): Promise<BodyWeightResponse[]> {
+      const params = new URLSearchParams();
+      if (range.from) params.set('from', range.from);
+      if (range.to) params.set('to', range.to);
+      const qs = params.toString();
+      return request(`/body-weight${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
+    },
+    /** Deletes the weigh-in for `date`; one that is already gone counts as deleted. */
+    deleteBodyWeight(date: string): Promise<void> {
+      return requestVoidIdempotent(`/body-weight/${enc(date)}`, { method: 'DELETE', cache: 'no-store' });
     },
 
     // -- Strength goals ----------------------------------------------------

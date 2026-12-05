@@ -4,7 +4,6 @@ import { macrocyclePlanningAgentProvider } from '../adapters/llm/macrocycle-plan
 import { ImportSuggestionProviderModule } from '../adapters/llm/import-suggestion-provider.module';
 import { importSuggestionUsageProvider } from '../import-suggestions/import-suggestion-usage';
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
-import { BodyWeightController } from './body-weight.controller';
 import { MacrocycleDashboardController } from './macrocycle-dashboard.controller';
 import { MacrocycleGenerationController } from './macrocycle-generation.controller';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
@@ -27,7 +26,6 @@ import { WorkoutsController } from './workouts.controller';
 @Module({
   imports: [ImportSuggestionProviderModule],
   controllers: [
-    BodyWeightController,
     MacrocycleDashboardController,
     MacrocycleGenerationController,
     MacrocyclePlanController,

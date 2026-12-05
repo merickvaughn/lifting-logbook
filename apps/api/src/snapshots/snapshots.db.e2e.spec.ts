@@ -289,7 +289,7 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
       preImage: { [`1:1:2025-01-06:Squat:1`]: { kind: 'created', wrote: { weight: 999 } } },
     },
   });
-  await prisma.bodyWeight.create({ data: { userId, program, date: day('2025-06-01'), weight: 180, unit: 'lbs' } });
+  await prisma.bodyWeight.create({ data: { userId, date: day('2025-06-01'), weight: 180, unit: 'lbs' } });
   await prisma.strengthGoal.create({ data: { userId, program, lift: 'Squat', goalType: 'absolute', target: 400, unit: 'lbs' } });
   await prisma.liftMetadata.create({ data: { userId, lift: 'Squat', muscleGroups: ['legs'], substitutions: [] } });
   await prisma.customLift.create({

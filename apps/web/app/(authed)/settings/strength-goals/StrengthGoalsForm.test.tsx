@@ -256,7 +256,7 @@ describe('StrengthGoalsForm — write failures are reported', () => {
     await user.type(screen.getByLabelText('Body weight'), '180');
     await user.click(screen.getByRole('button', { name: '✓' }));
     expect(await screen.findByText('Save failed')).toBeInTheDocument();
-    expect(logClientError).toHaveBeenCalledWith('saveBodyWeight', failure, { program: '5-3-1' });
+    expect(logClientError).toHaveBeenCalledWith('saveBodyWeight', failure);
   });
 
   it('reports a failed goal save', async () => {

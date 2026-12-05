@@ -1,9 +1,16 @@
 import { BodyWeightEntry } from '@lifting-logbook/types';
 
+/** The lifter's weigh-ins, at most one per date (#1627). Dates are bare `YYYY-MM-DD` strings. */
 export interface IBodyWeightRepository {
-  /** Records a body weight observation for the given program. */
-  recordBodyWeight(program: string, entry: BodyWeightEntry): Promise<void>;
+  /** Records the weigh-in for `entry.date`, replacing any the lifter already has for that date. */
+  recordBodyWeight(entry: BodyWeightEntry): Promise<void>;
 
-  /** Returns the most recent body weight for the given program, or null if none exists. */
-  getLatestBodyWeight(program: string): Promise<BodyWeightEntry | null>;
+  /** Weigh-ins in date order, limited to `from`..`to` (inclusive) when given. */
+  listBodyWeights(range?: { from?: string; to?: string }): Promise<BodyWeightEntry[]>;
+
+  /** The weigh-in with the latest date, or null if there are none. */
+  getLatestBodyWeight(): Promise<BodyWeightEntry | null>;
+
+  /** Deletes the weigh-in for `date`; returns false when there was none. */
+  deleteBodyWeight(date: string): Promise<boolean>;
 }

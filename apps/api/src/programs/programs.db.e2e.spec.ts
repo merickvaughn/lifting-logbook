@@ -1391,71 +1391,111 @@ describeOrSkip('Programs HTTP (e2e, PrismaRepositoryFactory)', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Body weight — PrismaBodyWeightRepository, scoped by (userId, program) and
-  // enforced by Postgres RLS (issue #904). Exercises the HTTP contract plus
-  // direct DB-layer assertions of persistence and cross-user isolation.
+  // Body weight — PrismaBodyWeightRepository: one weigh-in per lifter and date (#1627),
+  // isolated by Postgres RLS (issue #904). Exercises the HTTP contract plus direct
+  // DB-layer assertions of persistence and cross-user isolation.
   // ---------------------------------------------------------------------------
 
   describe('body-weight endpoints', () => {
-    const AS_BW = { authorization: `Bearer ${USER_BW}` };
-    const BW_URL = `/programs/${SEED_PROGRAM}/body-weight`;
+    const as = (user: string) => (method: 'GET' | 'PUT' | 'POST' | 'DELETE', url: string, body?: unknown) =>
+      app.getHttpAdapter().getInstance().inject({
+        method,
+        url,
+        headers: { authorization: `Bearer ${user}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+      });
+    const bw = as(USER_BW);
+    const alice = as(USER_ALICE);
+    const bob = as(USER_BOB);
 
-    it('GET /body-weight/latest returns 404 when nothing has been recorded for this program', async () => {
-      const injectRaw = app.getHttpAdapter().getInstance().inject.bind(app.getHttpAdapter().getInstance());
-      const res = await injectRaw({ method: 'GET', url: `${BW_URL}/latest`, headers: AS_BW });
-      expect(res.statusCode).toBe(404);
+    it('GET /body-weight/latest returns 404 when nothing has been recorded', async () => {
+      expect((await bw('GET', '/body-weight/latest')).statusCode).toBe(404);
     });
 
-    it('POST body-weight returns 201, GET /latest reflects the entry, and it persists to Postgres', async () => {
-      const injectRaw = app.getHttpAdapter().getInstance().inject.bind(app.getHttpAdapter().getInstance());
-      const postRes = await injectRaw({
-        method: 'POST',
-        url: BW_URL,
-        headers: { 'content-type': 'application/json', ...AS_BW },
-        payload: JSON.stringify({ date: '2026-05-01', weight: 185, unit: 'lbs' }),
-      });
-      expect(postRes.statusCode).toBe(201);
-
-      const getRes = await injectRaw({ method: 'GET', url: `${BW_URL}/latest`, headers: AS_BW });
-      expect(getRes.statusCode).toBe(200);
-      expect(getRes.json()).toMatchObject({ date: '2026-05-01', weight: 185, unit: 'lbs' });
-
-      const row = await prisma.bodyWeight.findFirst({
-        where: { userId: USER_BW, program: SEED_PROGRAM },
-        orderBy: { createdAt: 'desc' },
-      });
-      expect(row?.weight).toBe(185);
-      expect(row?.unit).toBe('lbs');
+    it('records a weigh-in per lifter: read back with no program in the route, persisted without one', async () => {
+      expect((await bw('PUT', '/body-weight/2026-03-02', { weight: 180, unit: 'lbs' })).statusCode).toBe(204);
+      expect((await bw('GET', '/body-weight')).json()).toEqual([{ date: '2026-03-02', weight: 180, unit: 'lbs' }]);
+      const row = await prisma.bodyWeight.findFirst({ where: { userId: USER_BW } });
+      expect(row).toMatchObject({ weight: 180, unit: 'lbs' });
+      expect(row).not.toHaveProperty('program');
     });
 
-    it('user isolation — body weight is scoped to userId', async () => {
-      const injectRaw = app.getHttpAdapter().getInstance().inject.bind(app.getHttpAdapter().getInstance());
-      const AS_ALICE = { authorization: `Bearer ${USER_ALICE}` };
-      const AS_BOB = { authorization: `Bearer ${USER_BOB}` };
+    it('a second user gets nothing back', async () => {
+      expect((await bob('GET', '/body-weight')).json()).toEqual([]);
+      expect((await bob('GET', '/body-weight/latest')).statusCode).toBe(404);
+    });
 
-      // Alice records a body weight for this program — Bob has recorded none.
-      const alicePost = await injectRaw({
-        method: 'POST',
-        url: BW_URL,
-        headers: { 'content-type': 'application/json', ...AS_ALICE },
-        payload: JSON.stringify({ date: '2026-05-02', weight: 150, unit: 'lbs' }),
-      });
-      expect(alicePost.statusCode).toBe(201);
+    it('recording a date that has a weigh-in replaces it: 180 then 181.2 lists one weigh-in, 181.2', async () => {
+      expect((await bw('PUT', '/body-weight/2026-03-02', { weight: 181.2, unit: 'lbs' })).statusCode).toBe(204);
+      expect((await bw('GET', '/body-weight')).json()).toEqual([{ date: '2026-03-02', weight: 181.2, unit: 'lbs' }]);
+      expect(await prisma.bodyWeight.count({ where: { userId: USER_BW } })).toBe(1);
+    });
 
-      // Bob's GET must not see Alice's entry.
-      const bobRes = await injectRaw({ method: 'GET', url: `${BW_URL}/latest`, headers: AS_BOB });
-      expect(bobRes.statusCode).toBe(404);
+    it('latest means latest date: 2026-03-01 recorded after 2026-03-02 leaves 2026-03-02 latest', async () => {
+      await bw('PUT', '/body-weight/2026-03-01', { weight: 179, unit: 'lbs' });
+      expect((await bw('GET', '/body-weight/latest')).json()).toEqual({ date: '2026-03-02', weight: 181.2, unit: 'lbs' });
+    });
 
-      // DB layer — Alice's row exists, Bob's does not.
-      const aliceRow = await prisma.bodyWeight.findFirst({
-        where: { userId: USER_ALICE, program: SEED_PROGRAM, weight: 150 },
-      });
-      expect(aliceRow).not.toBeNull();
+    it('lists in date order and honours from/to', async () => {
+      expect((await bw('GET', '/body-weight')).json().map((e: { date: string }) => e.date)).toEqual(['2026-03-01', '2026-03-02']);
+      expect((await bw('GET', '/body-weight?from=2026-03-02')).json().map((e: { date: string }) => e.date)).toEqual(['2026-03-02']);
+      expect((await bw('GET', '/body-weight?to=2026-03-01')).json().map((e: { date: string }) => e.date)).toEqual(['2026-03-01']);
+    });
 
-      const bobRow = await prisma.bodyWeight.findFirst({
-        where: { userId: USER_BOB, program: SEED_PROGRAM, weight: 150 },
-      });
-      expect(bobRow).toBeNull();
+    it('DELETE /body-weight/:date removes it from GET /body-weight', async () => {
+      expect((await bw('DELETE', '/body-weight/2026-03-01')).statusCode).toBe(204);
+      expect((await bw('GET', '/body-weight')).json().map((e: { date: string }) => e.date)).toEqual(['2026-03-02']);
+    });
+
+    it('user isolation: another user can neither see nor delete a weigh-in', async () => {
+      await alice('PUT', '/body-weight/2026-05-02', { weight: 150, unit: 'lbs' });
+      expect((await bob('DELETE', '/body-weight/2026-05-02')).statusCode).toBe(404);
+      expect(await prisma.bodyWeight.findFirst({ where: { userId: USER_ALICE, weight: 150 } })).not.toBeNull();
+      expect(await prisma.bodyWeight.findFirst({ where: { userId: USER_BOB } })).toBeNull();
+    });
+
+    it('the program route is gone: POST /programs/rpt/body-weight is 404', async () => {
+      expect((await bw('POST', '/programs/rpt/body-weight', { date: '2026-03-02', weight: 180, unit: 'lbs' })).statusCode).toBe(404);
+    });
+
+    // Runs the real migration file against a scratch table in its own schema, shaped as the table
+    // was before it, so rows written under the old (userId, program) keying are collapsed.
+    it('the migration keeps the later-created row of two for one user and date under different programs', async () => {
+      const sql = fs.readFileSync(
+        path.join(__dirname, '../../prisma/migrations/20261205100000_body_weight_per_lifter/migration.sql'),
+        'utf8',
+      );
+      // A plain split on `;`: the file has no `;` inside a literal or a `DO $$` block.
+      const statements = sql.replace(/^--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean);
+      await prisma.$executeRawUnsafe('DROP SCHEMA IF EXISTS mig_1627 CASCADE');
+      await prisma.$executeRawUnsafe('CREATE SCHEMA mig_1627');
+      try {
+        const rows = await prisma.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe('SET LOCAL search_path TO mig_1627');
+          // The table as 20260819010947_add_body_weight created it.
+          await tx.$executeRawUnsafe(
+            `CREATE TABLE "body_weight" ("id" TEXT PRIMARY KEY, "userId" TEXT NOT NULL, "program" TEXT NOT NULL,
+               "date" DATE NOT NULL, "weight" DOUBLE PRECISION NOT NULL, "unit" TEXT NOT NULL,
+               "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+          );
+          await tx.$executeRawUnsafe('CREATE INDEX "body_weight_userId_program_idx" ON "body_weight"("userId", "program")');
+          await tx.$executeRawUnsafe('ALTER TABLE "body_weight" ENABLE ROW LEVEL SECURITY');
+          await tx.$executeRawUnsafe('ALTER TABLE "body_weight" FORCE ROW LEVEL SECURITY');
+          await tx.$executeRawUnsafe(
+            `INSERT INTO "body_weight" VALUES
+               ('older', 'u1', '5-3-1', '2026-03-02', 180, 'lbs', '2026-03-02 08:00'),
+               ('newer', 'u1', 'rpt',   '2026-03-02', 181.2, 'lbs', '2026-03-02 09:00'),
+               ('other-day', 'u1', 'rpt', '2026-03-03', 181, 'lbs', '2026-03-03 08:00'),
+               ('other-user', 'u2', '5-3-1', '2026-03-02', 150, 'lbs', '2026-03-02 07:00')`,
+          );
+          for (const statement of statements) await tx.$executeRawUnsafe(statement);
+          return tx.$queryRawUnsafe<Record<string, unknown>[]>('SELECT * FROM "body_weight" ORDER BY "id"');
+        });
+        expect(rows.map((r) => r.id)).toEqual(['newer', 'other-day', 'other-user']);
+        expect(rows.every((r) => !('program' in r))).toBe(true);
+      } finally {
+        await prisma.$executeRawUnsafe('DROP SCHEMA mig_1627 CASCADE');
+      }
     });
   });
 

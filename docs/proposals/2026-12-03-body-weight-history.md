@@ -1,6 +1,6 @@
 # Proposal: Body-Weight History
 
-**Status:** `draft`
+**Status:** `accepted`
 **Date:** 2026-12-03
 **Issue:** [#1605](https://github.com/merickvaughn/lifting-logbook/issues/1605) (proposed under [#1569](https://github.com/merickvaughn/lifting-logbook/issues/1569))
 

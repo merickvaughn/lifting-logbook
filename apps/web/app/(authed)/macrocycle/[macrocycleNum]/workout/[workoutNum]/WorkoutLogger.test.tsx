@@ -275,10 +275,7 @@ describe('WorkoutLogger — weight-unit display preference', () => {
 
     await waitFor(() => expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1));
     // Persisted in the entered (preferred) unit — body-weight records store a per-record unit.
-    expect(mockRecordBodyWeight).toHaveBeenCalledWith(
-      '5-3-1',
-      { date: '2026-07-08', weight: 80, unit: 'kg' },
-    );
+    expect(mockRecordBodyWeight).toHaveBeenCalledWith({ date: '2026-07-08', weight: 80, unit: 'kg' });
   });
 
   it('rounds the bodyweight-component added-weight default (no float-precision artifact)', () => {

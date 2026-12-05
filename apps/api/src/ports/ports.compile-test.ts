@@ -107,8 +107,12 @@ const _liftRecordRepo: ILiftRecordRepository = {
 const _bodyWeightRepo: IBodyWeightRepository = {
   recordBodyWeight: (): Promise<void> =>
     Promise.resolve(),
+  listBodyWeights: (): Promise<BodyWeightEntry[]> =>
+    Promise.resolve([]),
   getLatestBodyWeight: (): Promise<BodyWeightEntry | null> =>
     Promise.resolve(null),
+  deleteBodyWeight: (): Promise<boolean> =>
+    Promise.resolve(false),
 };
 
 // ---------------------------------------------------------------------------

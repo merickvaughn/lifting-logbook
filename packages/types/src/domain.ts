@@ -236,7 +236,7 @@ export const LIFT_NAMES = [
 /** Unit of measurement for weights. */
 export type WeightUnit = 'lbs' | 'kg';
 
-/** A single body weight observation recorded at session start. */
+/** A weigh-in: the lifter's body weight on one date. A lifter has at most one per date. */
 export interface BodyWeightEntry {
   date: Date;
   weight: number;
