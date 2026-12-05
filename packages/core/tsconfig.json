@@ -8,8 +8,13 @@
     },
     "rootDir": "src",
     "outDir": "dist",
-    "composite": true
+    "composite": true,
+    // No @types, so Node's globals and built-ins are type errors in non-test source: the root
+    // barrel also runs on React Native's Hermes engine. tsconfig.base.json's "lib": ["ES2020"]
+    // already rules out the DOM. The tests use Node and Jest, so tsconfig.spec.json adds those
+    // types and this config leaves the colocated *.test.ts files out (#1640).
+    "types": []
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+  "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }

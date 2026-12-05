@@ -42,10 +42,15 @@ see the root [`CLAUDE.md`](../../CLAUDE.md) → Testing.
 
 - **No Node built-ins or DOM globals in non-test `src` code.** No `fs`, `path`, `crypto`,
   `process`, `Buffer`, `window` or `document`, so the root barrel runs on Hermes. Test files
-  (`*.test.ts`) may use Node. The DOM half is enforced: `tsconfig.base.json` sets
-  `"lib": ["ES2020"]`, so a DOM global is a type error. The Node half isn't, because the root's
-  `@types/node` loads automatically; the `rootBarrelWithoutBuffer` test catches `Buffer`, and the
-  rest is checked in review.
+  (`*.test.ts`) may use Node. TypeScript enforces both halves in `npm run typecheck`:
+  `tsconfig.base.json` sets `"lib": ["ES2020"]`, so a DOM global is a type error, and
+  `tsconfig.typecheck.json` checks non-test source with no `@types`, so a Node global or built-in
+  is one too ([#1640](https://github.com/merickvaughn/lifting-logbook/issues/1640)). Globals core
+  may use on every platform beyond ES2020 are declared in
+  [`platform-globals.d.ts`](platform-globals.d.ts). The two files that import `csv-parse`, whose
+  types load Node's, are left out of that check. The tests are checked separately, with Node's
+  and Jest's types, by `tsconfig.spec.json`. The `rootBarrelWithoutBuffer` test also catches a
+  dependency that calls `Buffer`, which types can't see.
 - **Dependencies:** `@lifting-logbook/types`, plus `csv-parse` behind the `/csv` subpath only.
 - **Never import an app workspace** (`@lifting-logbook/api`, `web`, `mobile`), a database or ORM
   package, an HTTP server or client, an auth library or a cloud SDK. The `no-restricted-imports`
