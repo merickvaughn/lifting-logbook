@@ -33,18 +33,12 @@ Repository automation scripts. Grouped by lifecycle.
 | [`project-board-epic.mjs`](project-board-epic.mjs) | Maps an issue's `epic:<slug>` label to the project board's Epic option ID for [`project-board.yml`](../.github/workflows/project-board.yml) ([#1385](https://github.com/merickvaughn/lifting-logbook/issues/1385)). Reads the IDs from [`../.claude/hook-config.json`](../.claude/hook-config.json) and derives each slug from the Epic name. Fails on an unknown slug (listing the valid ones) or two `epic:` labels; annotates the run when there is none. `--list` prints the ten labels. |
 | [`project-board-epic.test.mjs`](project-board-epic.test.mjs) | `node --test` coverage for `project-board-epic.mjs`, read against the real `hook-config.json`: every Epic gets a distinct slug that resolves to its own option ID; no `epic:` label, an unknown slug (with every valid label named) and two labels; the CLI's `$GITHUB_OUTPUT` lines and exit codes; a newline in a label not starting a second workflow command. Runs in CI (`ci.yml`). |
 
-## Build helpers (Apps Script legacy / build pipeline)
+## Build pipeline
 
 | Script | Purpose |
 |---|---|
-| [`check-clasp-login.js`](check-clasp-login.js) | Verifies `clasp` (Google Apps Script CLI) is installed and authenticated. Used by legacy GAS builds. |
-| [`clean-index.js`](clean-index.js) | Removes `dist/**/index.js` files after bundling — part of the Apps Script build chain. |
-| [`flatten-dist.js`](flatten-dist.js) | Moves all `dist/**/*.js` files into a flat `dist/` for GAS upload. |
-| [`mkdir-dist.js`](mkdir-dist.js) | Ensures `dist/` exists before a build. |
 | [`prune-turbo-cache.mjs`](prune-turbo-cache.mjs) | Deletes every `.turbo/cache` file whose hash no task of this job's turbo runs used, read from the `turbo run --summarize` output in `.turbo/runs`, then deletes the summaries. CI restores `.turbo` by key prefix and saves it whole, so without this every old task hash stayed in the archive; the e2e archive on `main` reached 459 MB ([#1095](https://github.com/merickvaughn/lifting-logbook/issues/1095)). Fails without deleting anything if it finds no summary or no task hashes. Runs in CI (`ci.yml`'s `lint-and-test` and `e2e` jobs, before the cache is saved); don't run it in a local checkout, where it would delete the local turbo cache. |
 | [`prune-turbo-cache.test.mjs`](prune-turbo-cache.test.mjs) | `node --test` coverage for `prune-turbo-cache.mjs`: task-hash extraction from a run summary, the hash of each of turbo 2.9's three cache file names, the keep/remove split, a prune that removes stale entries and keeps every run's own, and the two fail-closed cases (no summary, no task hashes). Runs in CI (`ci.yml`). |
-| [`watch.js`](watch.js) | esbuild watch mode for `src/{core,api}/*/index.ts` entry points. |
-
 ## Observability / alert calibration
 
 | Script | Purpose |
