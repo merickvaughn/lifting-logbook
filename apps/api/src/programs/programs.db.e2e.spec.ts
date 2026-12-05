@@ -1416,7 +1416,11 @@ describeOrSkip('Programs HTTP (e2e, PrismaRepositoryFactory)', () => {
       return { id, call: as(id) };
     };
     const dates = (res: { json: () => unknown }) => (res.json() as { date: string }[]).map((e) => e.date);
-    const cleanLifters = () => prisma.bodyWeight.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } });
+    const cleanLifters = () =>
+      Promise.all([
+        prisma.bodyWeight.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } }),
+        prisma.liftRecord.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } }),
+      ]);
     beforeAll(cleanLifters);
     afterAll(cleanLifters);
 
@@ -1470,6 +1474,47 @@ describeOrSkip('Programs HTTP (e2e, PrismaRepositoryFactory)', () => {
       await bw('PUT', '/body-weight/2026-03-02', { weight: 181.2, unit: 'lbs' });
       expect((await bw('DELETE', '/body-weight/2026-03-01')).statusCode).toBe(204);
       expect(dates(await bw('GET', '/body-weight'))).toEqual(['2026-03-02']);
+    });
+
+    it('finds weigh-ins in the lifter’s own notes, then saves them in one batch (#1630)', async () => {
+      const alice = newLifter();
+      const bob = newLifter();
+      const set = (userId: string, date: string, lift: string, notes: string) => ({
+        userId,
+        program: 'Imported',
+        macrocycleNum: 1,
+        workoutNum: 1,
+        date: new Date(`${date}T00:00:00Z`),
+        lift,
+        setNum: 1,
+        weight: 200,
+        reps: 8,
+        notes,
+      });
+      await prisma.liftRecord.createMany({
+        data: [
+          set(alice.id, '2025-12-18', 'Chin-up', '178.6'),
+          set(alice.id, '2025-12-18', 'Dip', '178.6'),
+          set(alice.id, '2025-12-19', 'Squat', '180'),
+          set(bob.id, '2025-12-20', 'Chin-up', '200'),
+        ],
+      });
+      await alice.call('PUT', '/body-weight/2025-12-01', { weight: 176, unit: 'lbs' });
+
+      const candidates = (await alice.call('GET', '/body-weight/note-candidates')).json() as { date: string; weight: number }[];
+      expect(candidates.map(({ date, weight }) => [date, weight])).toEqual([['2025-12-18', 178.6]]);
+
+      const entries = [
+        { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
+        { date: '2025-12-01', weight: 175.5, unit: 'lbs' },
+      ];
+      expect((await alice.call('POST', '/body-weight/batch', { entries })).statusCode).toBe(204);
+      expect((await alice.call('GET', '/body-weight')).json()).toEqual([
+        { date: '2025-12-01', weight: 175.5, unit: 'lbs' },
+        { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
+      ]);
+      expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(2);
+      expect(await prisma.bodyWeight.count({ where: { userId: bob.id } })).toBe(0);
     });
 
     it('user isolation: another user can neither see nor delete a weigh-in', async () => {

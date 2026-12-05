@@ -422,6 +422,23 @@ describe('createApiClient', () => {
       expect(url).toBe('http://api.test/body-weight/2026-03-02');
       expect(init.method).toBe('DELETE');
     });
+
+    it('reads the note candidates (#1630)', async () => {
+      const candidates = [{ date: '2025-12-18', weight: 178.6, unit: 'lbs', sources: [], conflict: false }];
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(candidates), { status: 200 }));
+      await expect(makeClient().fetchBodyWeightNoteCandidates()).resolves.toEqual(candidates);
+      expect(lastCall()[0]).toBe('http://api.test/body-weight/note-candidates');
+    });
+
+    it('POSTs several weigh-ins in one batch (#1630)', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
+      const entries = [{ date: '2025-12-18', weight: 178.6, unit: 'lbs' as const }];
+      await makeClient().recordBodyWeights(entries);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/body-weight/batch');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body as string)).toEqual({ entries });
+    });
   });
 
   describe('lift aliases (#1574)', () => {

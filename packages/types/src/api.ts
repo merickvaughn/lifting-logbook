@@ -387,6 +387,28 @@ export interface BodyWeightResponse {
   unit: WeightUnit;
 }
 
+/**
+ * A weigh-in found in the notes of a bodyweight lift's sets (#1630), returned by
+ * `GET /body-weight/note-candidates`. Nothing is saved until the lifter saves it.
+ */
+export interface BodyWeightNoteCandidate {
+  date: string; // "YYYY-MM-DD"
+  /** The number the notes start with, read in `unit`, the lifter's preferred unit. */
+  weight: number;
+  unit: WeightUnit;
+  /** Each set note it was read from, in date-then-lift order. */
+  sources: { lift: string; note: string }[];
+  /** Another candidate on the same date has a different weight. */
+  conflict: boolean;
+  /** The weigh-in already recorded for the date, if there is one. */
+  recorded?: BodyWeightResponse;
+}
+
+/** `POST /body-weight/batch`: records each weigh-in, replacing any already recorded for its date. */
+export interface RecordBodyWeightsRequest {
+  entries: BodyWeightResponse[];
+}
+
 // ---------------------------------------------------------------------------
 // Strength Goals
 // ---------------------------------------------------------------------------

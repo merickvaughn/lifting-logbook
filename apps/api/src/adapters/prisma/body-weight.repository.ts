@@ -14,8 +14,15 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
   ) {}
 
   async recordBodyWeight(entry: BodyWeightEntry): Promise<void> {
-    const { date, weight, unit } = entry;
-    await this.prisma.bodyWeight.upsert({
+    await this.upsert(entry);
+  }
+
+  async recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void> {
+    await this.prisma.$transaction(entries.map((entry) => this.upsert(entry)));
+  }
+
+  private upsert({ date, weight, unit }: BodyWeightEntry) {
+    return this.prisma.bodyWeight.upsert({
       where: { userId_date: { userId: this.userId, date } },
       create: { userId: this.userId, date, weight, unit },
       update: { weight, unit },

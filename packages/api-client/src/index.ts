@@ -2,6 +2,7 @@ import type {
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
+  BodyWeightNoteCandidate,
   BodyWeightResponse,
   CreateBarbellComplexRequest,
   CreateCustomLiftRequest,
@@ -56,6 +57,7 @@ import type {
   PatchLiftMetadataRequest,
   PutModificationMaxRequest,
   RecordBodyWeightRequest,
+  RecordBodyWeightsRequest,
   RedateMacrocycleResponse,
   RescheduleRequest,
   RestoreSnapshotResponse,
@@ -1128,6 +1130,20 @@ export function createApiClient(config: ApiClientConfig) {
     /** Deletes the weigh-in for `date`; one that is already gone counts as deleted. */
     deleteBodyWeight(date: string): Promise<void> {
       return requestVoidIdempotent(`/body-weight/${enc(date)}`, { method: 'DELETE', cache: 'no-store' });
+    },
+    /** The weigh-ins the notes on bodyweight-lift sets record (#1630); nothing is saved. */
+    fetchBodyWeightNoteCandidates(): Promise<BodyWeightNoteCandidate[]> {
+      return request('/body-weight/note-candidates', { cache: 'no-store' });
+    },
+    /** Records each weigh-in, replacing any already recorded for its date; all or none. */
+    recordBodyWeights(entries: BodyWeightResponse[]): Promise<void> {
+      const body: RecordBodyWeightsRequest = { entries };
+      return request('/body-weight/batch', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
     },
 
     // -- Strength goals ----------------------------------------------------
