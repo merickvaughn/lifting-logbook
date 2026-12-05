@@ -1,14 +1,16 @@
 import {
   applyColumnOverrides,
-  LIFT_RECORD_COMPLEX_HEADER,
-  LIFT_RECORD_EXPORT_HEADERS,
-  LIFT_RECORD_HOLDS_MAX_HEADER,
   LIFT_RECORD_OPTIONAL_HEADER_MAP,
-  LIFT_RECORD_ROUND_HEADER,
   parseLiftingProgramSpec,
   parseLiftRecords,
   validateProgramSpecImport,
 } from "@src/core";
+import {
+  LIFT_RECORD_COMPLEX_HEADER,
+  LIFT_RECORD_EXPORT_HEADERS,
+  LIFT_RECORD_HOLDS_MAX_HEADER,
+  LIFT_RECORD_ROUND_HEADER,
+} from "@src/core/csv";
 import type { SpreadsheetCell } from "@src/core/models";
 
 // A required field's Map columns row names which of the file's columns holds it, and that

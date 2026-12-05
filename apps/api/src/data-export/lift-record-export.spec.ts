@@ -1,4 +1,4 @@
-import type { LiftRecordExportRow } from '@lifting-logbook/core';
+import type { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import {
   calendarDay,
   describeParts,

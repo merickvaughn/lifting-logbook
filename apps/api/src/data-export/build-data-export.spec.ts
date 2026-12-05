@@ -1,4 +1,4 @@
-import { LiftRecordExportRow, parseCsvText } from '@lifting-logbook/core';
+import { LiftRecordExportRow, parseCsvText } from '@lifting-logbook/core/csv';
 import { strFromU8, unzipSync } from 'fflate';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import { buildExportFiles, exportFileName, rowCounts, zipExportFiles } from './build-data-export';

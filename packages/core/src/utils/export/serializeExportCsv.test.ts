@@ -1,11 +1,11 @@
 import { classifyImport } from '../import/classifyImport';
 import {
-  parseCsvText,
   parseLiftingProgramSpec,
   parseLiftRecords,
   parseStrengthGoals,
   parseTrainingMaxes,
 } from '../parser';
+import { parseCsvText } from '../parser/parseCsvText';
 import {
   LiftRecordExportRow,
   LIFT_RECORD_EXPORT_HEADERS,

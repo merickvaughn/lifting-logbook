@@ -16,7 +16,7 @@ import {
   ServiceUnavailableException,
   StreamableFile,
 } from '@nestjs/common';
-import { serializeLiftRecords } from '@lifting-logbook/core';
+import { serializeLiftRecords } from '@lifting-logbook/core/csv';
 import {
   ClearTrainingDataResponse,
   DataSnapshotSummary,

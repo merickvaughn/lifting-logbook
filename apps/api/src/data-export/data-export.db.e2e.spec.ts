@@ -9,7 +9,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import multipart from '@fastify/multipart';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { strFromU8, unzipSync } from 'fflate';
-import { parseCsvText } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import type { ImportCommitResponse, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
 import { PrismaService } from '../adapters/prisma/prisma.service';
 import { AppModule } from '../app.module';

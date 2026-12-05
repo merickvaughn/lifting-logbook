@@ -2,11 +2,11 @@ import {
   buildTrainingMaxPreview,
   classifyAndCount,
   latestTrainingMaxFirst,
-  parseCsvText,
   parseTrainingMaxes,
   trainingMaxRowKind,
   type TrainingMax,
 } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import type { ImportPreview } from '@lifting-logbook/types';
 import { buildTrainingMaxesCsv, type EditableMax } from './trainingMaxCommit';
 

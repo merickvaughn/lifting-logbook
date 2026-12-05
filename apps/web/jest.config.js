@@ -36,6 +36,7 @@ module.exports = {
     '^@src/core/(.*)$': '<rootDir>/../../packages/core/src/$1',
     '^@lifting-logbook/api-client$': '<rootDir>/../../packages/api-client/src/index.ts',
     '^@lifting-logbook/core$': '<rootDir>/../../packages/core/src/index.ts',
+    '^@lifting-logbook/core/csv$': '<rootDir>/../../packages/core/src/csv.ts',
     '^@lifting-logbook/types$': '<rootDir>/../../packages/types/src/index.ts',
     '^@/(.*)$': '<rootDir>/$1',
     // `server-only` throws under Jest; stubbed so server-side lib modules
