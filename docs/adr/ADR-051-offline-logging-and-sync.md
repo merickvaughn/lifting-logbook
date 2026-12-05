@@ -60,9 +60,11 @@ web moves to `recordId`. Every row in the delta (decision 4) carries `recordId`,
 client uses only `recordId`.
 
 A `POST` whose `recordId` already exists in the user's data is a retry: same fields, the server
-returns the stored set with `200`; different fields, `409`. A `recordId` that exists under another
-user is indistinguishable, to the caller, from one that doesn't (RLS hides it); the insert's
-primary-key violation becomes a `409` that names no other user's data.
+returns the stored set with `200`; different fields, `409`. RLS hides another user's
+rows from the lookup, so a `recordId` already taken by another user reaches the insert, whose
+primary-key violation becomes a `409` that says only that the id is taken and names nothing of
+the other user's set. That tells a caller a random UUID is in use somewhere, which is acceptable,
+since the id carries no data and can't be guessed by chance.
 
 **Rejected: server-generated IDs, with the client holding a temporary local ID and remapping it
 when the create's response arrives.** Every queued edit or delete of that set would need rewriting
@@ -80,6 +82,13 @@ new `lift_record_tombstone` table (`recordId`, `userId`, `program`, `deletedAt`)
 `AFTER DELETE` trigger on `lift_record`; the tombstone table has the same per-user RLS policy as
 `lift_record`. Inserting a set whose `recordId` has a tombstone removes the tombstone (an undo that
 restores a set).
+
+The delete trigger copies `OLD."userId"` into the tombstone, and the tombstone insert has to pass
+the forced RLS policy like any other insert. So a delete made outside a request's user context,
+by a migration, an operator or a test teardown, either sets `app.current_user_id` to the row's
+user or turns `FORCE ROW LEVEL SECURITY` off for both tables around the delete, as
+[ADR-042](ADR-042-macrocycle-table-and-numbering.md)'s renumbering migration does. Otherwise the
+tombstone insert fails and takes the delete down with it.
 
 Triggers, not application code, because writes reach `lift_record` from many paths, and some are
 raw SQL: macrocycle renumbering, import undo, program and macrocycle deletion, and cascades. Prisma's
@@ -121,12 +130,17 @@ following its error codes. The contract:
 - **Replays.** The same key with the same fingerprint returns the stored status and body without
   running the handler, with `Idempotent-Replayed: true` (the header
   [Stripe](https://docs.stripe.com/error-low-level#idempotency) uses). The same key with a different
-  fingerprint is `422`. The same key while the first request is still running is `409`, and the
-  client retries later. Responses with status `500` and above aren't stored, so a retry runs again;
+  fingerprint is `422`. A second request with the same key while the first is still running
+  can't see the first's uncommitted key row, so its insert of the key waits on the unique index
+  until the first finishes. It then replays the first's response if that committed, or runs
+  itself if the first rolled back. If the wait outlasts a short lock timeout, it answers `409` and
+  the client retries later. Responses with status `500` and above aren't stored, so a retry runs again;
   everything below `500` is.
-- **Expiry.** Keys are kept for 7 days, then pruned. The outbox doesn't replay a write older than
-  that until it has pulled the delta (decision 4) and confirmed the write didn't land; a create
-  stays safe past 7 days anyway, through its `recordId` (decision 1). This policy is published in
+- **Expiry.** Keys are kept for 7 days, then pruned. The outbox doesn't replay a write queued
+  longer ago than that on its own. A lift-record write is replayed only after the client has
+  pulled the delta (decision 4) and found the write didn't land; a create is safe anyway, through
+  its `recordId` (decision 1). The delta covers lift records only, so any other stale write (a
+  lift-override add, say) is shown to the lifter to retry or discard. This policy is published in
   the API's docs, as the draft asks.
 
 **Rejected: payload comparison per endpoint**, which `POST lift-records` does today. It can't tell
@@ -146,10 +160,13 @@ GET /lift-records/changes?since=<cursor>&limit=<n>
 ```
 
 - Without `since`, it returns everything, paged, so the first sync and a resync use the same call.
-- `records` are the sets created or updated after the cursor, ordered by `(updatedAt, recordId)`;
-  `deleted` are the tombstones after it. `limit` defaults to 500 and is capped at 1000.
+- Records and tombstones form one stream ordered by `(timestamp, recordId)`, where a record's
+  timestamp is its `updatedAt` and a tombstone's is its `deletedAt`. A page is the next `limit`
+  items of that stream after the cursor, split into `records` and `deleted` for the response.
+  `limit` defaults to 500, is capped at 1000, and counts both kinds together.
 - `cursor` is opaque to the client (a server-encoded `(timestamp, recordId)` pair). While
-  `hasMore` is true it is the last row's position, so pages never repeat or skip. On the last page
+  `hasMore` is true it is the last item's position in the stream, so pages never repeat or skip
+  a record or a tombstone. On the last page
   it is moved back to the server's time minus two minutes, so the next sync re-reads the recent
   window.
 - A cursor older than the tombstone retention (decision 2) gets `410 Gone`; the client drops its
