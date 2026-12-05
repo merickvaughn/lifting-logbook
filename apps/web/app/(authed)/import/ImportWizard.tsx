@@ -377,9 +377,10 @@ export function ImportWizard({
   // Text typed to map a name a program-spec, complexes or goal file uses that the app doesn't know,
   // by the name (#1575).
   const [unknownLiftText, setUnknownLiftText] = useState<ReadonlyMap<string, string>>(new Map());
-  // Whether the lifter changed a box of `unknownLiftText`, which Review pre-fills itself, so a
-  // column remap reports only their own choices as cleared.
-  const unknownLiftsEdited = useRef(false);
+  // Whether the lifter changed a lift choice or a max at Review. Review fills `unknownLiftText`,
+  // `maxLiftText`, `liftOverrides` and `reviewMaxes` itself, so a column remap reports only the
+  // lifter's own choices as cleared (#1575, #1614).
+  const reviewEdited = useRef(false);
   // File spellings whose "Remember for future imports" the lifter unticked (#1574). Ticked is the
   // default, so this holds the exceptions.
   const [forgottenLifts, setForgottenLifts] = useState<ReadonlySet<string>>(new Set());
@@ -947,7 +948,7 @@ export function ImportWizard({
     setReviewMaxes(null);
     setMaxLiftText(new Map());
     setUnknownLiftText(new Map());
-    unknownLiftsEdited.current = false;
+    reviewEdited.current = false;
     setForgottenLifts(new Set());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
@@ -1133,12 +1134,7 @@ export function ImportWizard({
         setPreview((prev) => prev && { ...res, classification: prev.classification, columnMappings: prev.columnMappings });
         // A new preview means new rows, so Review's edits can't carry over. Say so:
         // an exclusion that silently vanished would write a row the user removed.
-        editsDiscarded =
-          excludedKeys.size > 0 ||
-          liftOverrides.size > 0 ||
-          reviewMaxes !== null ||
-          unknownLiftsEdited.current ||
-          forgottenLifts.size > 0;
+        editsDiscarded = excludedKeys.size > 0 || reviewEdited.current || forgottenLifts.size > 0;
         clearPreviewRowState();
         previewedColumnOverrides.current = overridesKey;
         rows = res.preview;
@@ -1230,6 +1226,7 @@ export function ImportWizard({
     const wasStored = sharing(remainingCollisionRows(collision, keptSpellings))[0]?.spelling === row.spelling;
     const [next] = sharing(remainingCollisionRows(collision, kept));
     setKeptSpellings(kept);
+    reviewEdited.current = true;
     setReviewMaxes((prev) => {
       if (!prev) return prev;
       const current = prev.find((r) => r.lift === row.lift);
@@ -1295,6 +1292,7 @@ export function ImportWizard({
         previewBody?.deltas.filter((d) => excludedKeys.has(d.key)).map((d) => d.rowIndex),
       );
       setLiftOverrides(overrides);
+      reviewEdited.current = true;
       setPreview((prev) => prev && { ...res, classification: prev.classification, columnMappings: prev.columnMappings });
       setExcludedKeys(new Set(deltas.filter((d) => excludedRows.has(d.rowIndex)).map((d) => d.key)));
       setSelectedKeys(new Set());
@@ -1463,6 +1461,7 @@ export function ImportWizard({
     // shape for hand-maintained/Sheets-exported CSVs ("blank = same as row
     // above"), so this is not a hypothetical (#911 review, third pass).
     const isBatchable = matchOriginalLift.trim() !== '';
+    reviewEdited.current = true;
     setLiftOverrides((prev) => {
       const next = new Map(prev);
       for (const delta of deltas) {
@@ -2040,7 +2039,7 @@ export function ImportWizard({
     setReviewMaxes(null);
     setMaxLiftText(new Map());
     setUnknownLiftText(new Map());
-    unknownLiftsEdited.current = false;
+    reviewEdited.current = false;
     setForgottenLifts(new Set());
     setKeptSpellings(new Set());
     setPlannedCommit(null);
@@ -2570,7 +2569,10 @@ export function ImportWizard({
                                   hintId={`max-map-hint-${index}`}
                                   suggestedId={`max-suggested-${index}`}
                                   remember={rememberToggle(row.lift)}
-                                  onChange={(text) => setMaxLiftText((prev) => new Map(prev).set(row.lift, text))}
+                                  onChange={(text) => {
+                                    reviewEdited.current = true;
+                                    setMaxLiftText((prev) => new Map(prev).set(row.lift, text));
+                                  }}
                                 />
                               )}
                               <input
@@ -2580,7 +2582,8 @@ export function ImportWizard({
                                 min={1}
                                 step="0.01"
                                 aria-label={`Weight for ${liftName}`}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  reviewEdited.current = true;
                                   setReviewMaxes((prev) =>
                                     prev
                                       ? prev.map((r) =>
@@ -2588,8 +2591,8 @@ export function ImportWizard({
                                           r.lift === row.lift ? { ...r, weight: e.target.value, date: undefined } : r,
                                         )
                                       : prev,
-                                  )
-                                }
+                                  );
+                                }}
                               />
                               <span className={styles.stepHint}>lbs</span>
                               {unit !== 'lbs' && row.weight !== '' && !isNaN(Number(row.weight)) && (
@@ -2653,7 +2656,7 @@ export function ImportWizard({
                                     suggestedId={`unknown-lift-suggested-${index}`}
                                     remember={rememberToggle(spelling)}
                                     onChange={(text) => {
-                                      unknownLiftsEdited.current = true;
+                                      reviewEdited.current = true;
                                       setUnknownLiftText((prev) => new Map(prev).set(spelling, text));
                                     }}
                                   />
@@ -2886,6 +2889,7 @@ export function ImportWizard({
                                           // A cleared row stays unresolved, which
                                           // blocks the commit until it's fixed or
                                           // excluded.
+                                          reviewEdited.current = true;
                                           setLiftOverrides((prev) => {
                                             const next = new Map(prev);
                                             next.set(rIdx, raw);
