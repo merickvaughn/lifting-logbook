@@ -3,7 +3,9 @@
 The Lifting Logbook mobile app: React Native on Expo (SDK 55, React Native 0.83, React 19.2). It
 is a placeholder today. [`App.tsx`](App.tsx) renders a "Coming soon" screen, and the app
 depends only on `@lifting-logbook/types`. The strategy is in
-[ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), and the mobile phase's preparatory work is
+[ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
+storage, sync, theming, shared logic) is in
+[ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md), and the mobile phase's preparatory work is
 tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 
 ## Entry points
