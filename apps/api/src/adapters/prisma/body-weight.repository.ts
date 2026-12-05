@@ -17,8 +17,12 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
     await this.upsert(entry);
   }
 
+  /**
+   * One after another on the request's client: `RlsInterceptor` already runs each request in a
+   * transaction, so they commit together, and its transaction client has no `$transaction`.
+   */
   async recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void> {
-    await this.prisma.$transaction(entries.map((entry) => this.upsert(entry)));
+    for (const entry of entries) await this.upsert(entry);
   }
 
   private upsert({ date, weight, unit }: BodyWeightEntry) {
