@@ -8,7 +8,7 @@
 const path = require("path");
 const { CORE_SRC } = require("./registerTsRequire");
 
-const { parseDateStringUTC } = require(path.join(CORE_SRC, "utils", "jsUtil.ts"));
+const { parseDateStringUTC } = require(path.join(CORE_SRC, "utils", "dates.ts"));
 
 process.stdout.write(
   JSON.stringify({

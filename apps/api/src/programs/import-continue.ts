@@ -27,6 +27,7 @@ import {
   programWorkoutKeys,
   toUTCMidnight,
   updateMaxes,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports/factory';
 import { ContinuedRun, RemovedMacrocycle, preImageKeyNumber } from '../ports/IImportBatchRepository';
@@ -442,13 +443,13 @@ export async function removeLive(
     dashboard,
     removed: {
       id: row.id,
-      startDate: ymd(row.startDate),
-      endDate: row.endDate ? ymd(row.endDate) : null,
+      startDate: toIsoDate(row.startDate),
+      endDate: row.endDate ? toIsoDate(row.endDate) : null,
       status: row.status,
       statusChosen: row.statusChosen,
       origin: row.origin,
       unmatched: row.unmatched,
-      importedThrough: row.importedThrough ? ymd(row.importedThrough) : null,
+      importedThrough: row.importedThrough ? toIsoDate(row.importedThrough) : null,
       schedule: schedule.map((s) => ({
         workoutNum: s.workoutNum,
         weekNum: s.weekNum,
@@ -487,7 +488,6 @@ function refusalMessage(reason: ContinueRefusal): string {
   }
 }
 
-const ymd = (date: Date) => date.toISOString().slice(0, 10);
 
 /**
  * Makes the run, already written as its `live` macrocycle `runId`, the program's current one
@@ -532,7 +532,7 @@ export async function applyContinue(
   if (plan.live && !removed) {
     const live = await repos.macrocycle.findById(plan.live.id);
     if (!live) throw new Error(`The live macrocycle ${plan.live.id} is gone`);
-    ended = { id: live.id, endDate: live.endDate ? ymd(live.endDate) : null, status: live.status };
+    ended = { id: live.id, endDate: live.endDate ? toIsoDate(live.endDate) : null, status: live.status };
     const range = (await repos.liftRecord.getMacrocycleDateRanges(program, live.macrocycleNum)).get(live.macrocycleNum);
     await repos.macrocycle.update(
       live.id,

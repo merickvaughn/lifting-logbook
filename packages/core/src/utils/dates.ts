@@ -1,4 +1,75 @@
 
+// The app's date helpers (#1663). A calendar day travels as an ISO date string ('YYYY-MM-DD')
+// and is stored as UTC midnight on that day. Two different days get confused in this code:
+// - the UTC calendar day of an instant (`toIsoDate`): right for a stored date-only value, and
+//   what a server with no idea of the lifter's zone falls back on;
+// - the lifter's calendar day (`calendarDayIn`, `todayIn`, `localToday`): the UTC day is the
+//   next day for anyone west of UTC in the evening, so "today" has to come from a zone.
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The UTC calendar day of `date` as `'YYYY-MM-DD'` — the day a UTC-midnight `LiftRecord.date` is for. */
+export function toIsoDate(date: Date): string {
+  // Throws on an invalid date, as `toISOString` does.
+  const iso = date.toISOString();
+  return iso.slice(0, iso.indexOf('T'));
+}
+
+/** True for a `'YYYY-MM-DD'` string naming a day that exists (not `'2026-02-30'`). */
+export function isIsoDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  const day = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && toIsoDate(day) === value;
+}
+
+/** `'2026-10-01'` → UTC midnight on that day. Throws on anything else, including '2026-02-30'. */
+export function parseIsoDate(iso: string): Date {
+  if (!isIsoDate(iso)) throw new RangeError(`Not an ISO date: ${iso}`);
+  return new Date(`${iso}T00:00:00Z`);
+}
+
+/**
+ * The ISO calendar day `instant` falls on in `timeZone`. UTC when the zone is missing or is
+ * not one `Intl` recognises — a hand-edited or stale cookie must not take a page down.
+ */
+export function calendarDayIn(timeZone: string | undefined, instant: Date): string {
+  if (timeZone) {
+    let parts: Intl.DateTimeFormatPart[] | undefined;
+    try {
+      parts = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(instant);
+    } catch (err) {
+      // An unknown zone is a RangeError; anything else is a real bug.
+      if (!(err instanceof RangeError)) throw err;
+    }
+    if (parts) {
+      const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value;
+      return `${part('year')}-${part('month')}-${part('day')}`;
+    }
+  }
+  return toIsoDate(instant);
+}
+
+/** Today's calendar day in `timeZone`, as `calendarDayIn` reads it (UTC for a missing or unknown zone). */
+export function todayIn(timeZone: string | undefined, now: Date = new Date()): string {
+  return calendarDayIn(timeZone, now);
+}
+
+/**
+ * Today's calendar day in the host's own zone, as an ISO date: on a client, the lifter's day.
+ * Clients send it as `?today=`, since the server cannot know the lifter's zone. Never call it
+ * on a server, whose zone is not the lifter's: use `todayIn` with the lifter's zone there.
+ */
+export function localToday(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 /**
  * Returns the next Monday after the given date, at least 7 days later, or the most recent occurrence of a target weekday.
  * @param prevDate Date to start from

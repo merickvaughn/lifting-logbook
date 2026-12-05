@@ -4,6 +4,7 @@ import {
   type KnownProgram,
   type LiftRecord,
   type SegmentedLiftHistory,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import type { SuggestionProgram, SuggestionRow } from '../import-suggestions/suggestion-payload';
 
@@ -17,7 +18,7 @@ export const IMPORT_DATE = new Date('2026-11-14T00:00:00Z');
 const DAY_MS = 86_400_000;
 const BASE = new Date('2026-01-05T00:00:00Z').getTime();
 export const dayOf = (n: number) => new Date(BASE + n * DAY_MS);
-export const ymdOf = (n: number) => dayOf(n).toISOString().slice(0, 10);
+export const ymdOf = (n: number) => toIsoDate(dayOf(n));
 
 export interface SessionSpec {
   day: number;

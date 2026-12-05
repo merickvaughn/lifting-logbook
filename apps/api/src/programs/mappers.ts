@@ -23,6 +23,7 @@ import {
   noScheduleWorkoutDateUTC,
   programLengthWeeks,
   programWorkoutKeys,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import {
   MacrocycleDashboardResponse,
@@ -54,7 +55,6 @@ import { LiftOverride } from '../ports/IWorkoutLiftOverrideRepository';
 // All API date fields are emitted as `YYYY-MM-DD` in UTC. Domain `Date`
 // values must be stored as UTC midnight; adapters parsing external sources
 // (e.g. Sheets) are responsible for normalizing before the mapper runs.
-const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
 
 /** `status` is the row's status as it reads today (`statusAsRead`), not as stored. */
 export const toMacrocycleSummaryResponse = (
@@ -64,8 +64,8 @@ export const toMacrocycleSummaryResponse = (
 ): MacrocycleSummaryResponse => ({
   id: row.id,
   macrocycleNum: row.macrocycleNum,
-  startDate: isoDate(row.startDate),
-  endDate: row.endDate ? isoDate(row.endDate) : null,
+  startDate: toIsoDate(row.startDate),
+  endDate: row.endDate ? toIsoDate(row.endDate) : null,
   status,
   origin: row.origin,
   current,
@@ -78,14 +78,14 @@ export const toStrengthGoalResponse = (g: StrengthGoalEntry): StrengthGoalRespon
   ...(g.target !== undefined && { target: g.target }),
   unit: g.unit,
   ...(g.ratio !== undefined && { ratio: g.ratio }),
-  updatedAt: isoDate(g.updatedAt),
+  updatedAt: toIsoDate(g.updatedAt),
 });
 
 export const toTrainingMaxResponse = (m: TrainingMax): TrainingMaxResponse => ({
   lift: m.lift,
   weight: m.weight,
   unit: 'lbs',
-  dateUpdated: isoDate(m.dateUpdated),
+  dateUpdated: toIsoDate(m.dateUpdated),
 });
 
 /**
@@ -100,12 +100,12 @@ export const toMissingTrainingMaxResponse = (
   lift: m.lift,
   name: names.get(m.lift) ?? m.lift,
   liftId: m.liftId,
-  lastLoggedDate: isoDate(m.lastLoggedDate),
+  lastLoggedDate: toIsoDate(m.lastLoggedDate),
   setCount: m.setCount,
   estimate: m.estimate && {
     weight: m.estimate.weight,
     unit: 'lbs',
-    from: { date: isoDate(m.estimate.from.date), weight: m.estimate.from.weight, reps: m.estimate.from.reps },
+    from: { date: toIsoDate(m.estimate.from.date), weight: m.estimate.from.weight, reps: m.estimate.from.reps },
   },
   dismissed,
 });
@@ -114,7 +114,7 @@ export const toModificationMaxResponse = (m: ModificationMax): ModificationMaxRe
   modificationId: m.modificationId,
   weight: m.weight,
   unit: 'lbs',
-  dateUpdated: isoDate(m.dateUpdated),
+  dateUpdated: toIsoDate(m.dateUpdated),
 });
 
 export const toTrainingMaxHistoryEntryResponse = (
@@ -124,7 +124,7 @@ export const toTrainingMaxHistoryEntryResponse = (
   lift: e.lift,
   weight: e.weight,
   unit: 'lbs',
-  date: isoDate(e.date),
+  date: toIsoDate(e.date),
   isPR: e.isPR,
   source: e.source,
   goalMet: e.goalMet,
@@ -154,7 +154,7 @@ export const toLiftRecordResponse = (
   program: r.program,
   macrocycleNum: r.macrocycleNum,
   workoutNum: r.workoutNum,
-  date: isoDate(r.date),
+  date: toIsoDate(r.date),
   lift: r.lift,
   ...withOccurrence(r.occurrence),
   setNum: r.setNum,
@@ -207,7 +207,7 @@ export const toMacrocycleDashboardResponse = (
 ): MacrocycleDashboardResponse => ({
   program: d.program,
   macrocycleNum: d.macrocycleNum,
-  macrocycleStartDate: isoDate(d.macrocycleDate),
+  macrocycleStartDate: toIsoDate(d.macrocycleDate),
   weeks: [],
   currentWeekType,
   dateOverrides,
@@ -263,7 +263,7 @@ export function buildMacrocycleDashboardResponse(
   // (issue #740). Populated identically in both modes; only `weeks` differs.
   const dateOverrides: Record<number, string> = {};
   for (const [workoutNum, date] of overrides) {
-    dateOverrides[workoutNum] = isoDate(date);
+    dateOverrides[workoutNum] = toIsoDate(date);
   }
   const skippedList = [...skippedNums].sort((a, b) => a - b);
   const completedList = [...completedWorkoutNums].sort((a, b) => a - b);
@@ -291,7 +291,7 @@ export function buildMacrocycleDashboardResponse(
       scheduledDates.get(workoutNum) ??
       noScheduleWorkoutDateUTC(d.macrocycleDate, week, offset);
     const workouts = weekAcc.get(week) ?? [];
-    workouts.push({ workoutNum, date: isoDate(date), skipped: skippedNums.has(workoutNum) });
+    workouts.push({ workoutNum, date: toIsoDate(date), skipped: skippedNums.has(workoutNum) });
     weekAcc.set(week, workouts);
   });
 
@@ -306,7 +306,7 @@ export function buildMacrocycleDashboardResponse(
   return {
     program: d.program,
     macrocycleNum: d.macrocycleNum,
-    macrocycleStartDate: isoDate(d.macrocycleDate),
+    macrocycleStartDate: toIsoDate(d.macrocycleDate),
     weeks,
     currentWeekType,
     dateOverrides,
@@ -649,12 +649,12 @@ export const toWorkoutResponse = (
   }
 
   const date = records[0]
-    ? isoDate(records[0].date)
+    ? toIsoDate(records[0].date)
     : scheduledDate
-      ? isoDate(scheduledDate)
+      ? toIsoDate(scheduledDate)
       : macrocycleStartDate !== undefined && typeof offset === 'number'
-        ? isoDate(noScheduleWorkoutDateUTC(macrocycleStartDate, week, offset))
-        : isoDate(new Date());
+        ? toIsoDate(noScheduleWorkoutDateUTC(macrocycleStartDate, week, offset))
+        : toIsoDate(new Date());
   return {
     program,
     macrocycleNum,
@@ -662,7 +662,7 @@ export const toWorkoutResponse = (
     week,
     ...(offset !== undefined && { offset }),
     date,
-    ...(overrideDate !== undefined && { overrideDate: isoDate(overrideDate) }),
+    ...(overrideDate !== undefined && { overrideDate: toIsoDate(overrideDate) }),
     skipped,
     lifts,
     ...(duplicateLifts && duplicateLifts.length > 0 && { duplicateLifts: [...duplicateLifts] }),

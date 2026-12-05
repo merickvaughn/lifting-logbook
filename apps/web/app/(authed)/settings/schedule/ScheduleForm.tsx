@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
 import { redateMacrocycle, saveSchedule } from './actions';
@@ -36,13 +37,6 @@ function toggleDay(days: number[], day: number): number[] {
     : [...days, day].sort((a, b) => a - b);
 }
 
-// The lifter's own calendar date, which the re-dated workouts start on or after. The server's
-// UTC date is a day ahead in a US evening.
-function localToday(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
 
 function formatDay(isoDate: string): string {
   return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(undefined, {

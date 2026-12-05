@@ -21,6 +21,7 @@ import {
   withComplex,
   withModifications,
   withOccurrence,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import {
   LiftRecordResponse,
@@ -82,7 +83,7 @@ export class NonCycleWorkoutsController {
     const names = await modificationNamesFor(repos, records);
     return {
       workoutNum,
-      date: records[0].date.toISOString().slice(0, 10),
+      date: toIsoDate(records[0].date),
       macrocycleId: row.id,
       records: records.map((r) => toLiftRecordResponse(r, names)),
     };
@@ -125,7 +126,7 @@ export class NonCycleWorkoutsController {
     this.logger.log({ sets: 1 }, 'Started a non-cycle workout');
     return {
       workoutNum,
-      date: date.toISOString().slice(0, 10),
+      date: toIsoDate(date),
       macrocycleId: row.id,
       records: [toLiftRecordResponse(record, modificationNames)],
     };

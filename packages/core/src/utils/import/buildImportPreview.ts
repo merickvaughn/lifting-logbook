@@ -9,7 +9,7 @@ import { classifyImportRows } from './classifyAndCount';
 import { goalValue } from './goalValue';
 import { classifyLiftRecordRows, countChangedSkips } from './liftRecordNaturalKey';
 import { normalizeAmrap } from './normalize-amrap';
-import { formatDateYYYYMMDD } from '../jsUtil';
+import { formatDateYYYYMMDD, toIsoDate } from '../dates';
 import { LiftImportSoftResult } from './validateLiftImportSoft';
 
 /**
@@ -262,7 +262,7 @@ export function buildTrainingMaxPreview(
     const after = `${m.weight}`;
     const before = existingByLift.get(m.lift);
     // The parser stores the file's day as UTC midnight, so this is that day.
-    const date = m.dateUpdated.toISOString().slice(0, 10);
+    const date = toIsoDate(m.dateUpdated);
     deltas.push(
       before === undefined
         ? { key: displayKey, label, kind, after, date }

@@ -56,7 +56,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { parse } from 'csv-parse/sync';
 import { PrismaClient } from '@prisma/client';
-import { DEFAULT_SLOT_MAP, TrainingMaxHistoryEntry } from '@lifting-logbook/core';
+import { DEFAULT_SLOT_MAP, TrainingMaxHistoryEntry, toIsoDate } from '@lifting-logbook/core';
 import { PrismaTrainingMaxHistoryRepository } from '../src/adapters/prisma/training-max-history.repository';
 import { runInteractive, IMPORT_BATCH_TX_OPTIONS } from '../src/adapters/prisma/prisma-tx.util';
 
@@ -373,7 +373,7 @@ export function assertNoDuplicateSeedKeys(
 ): void {
   const seenAt = new Map<string, number>();
   entries.forEach((entry, index) => {
-    const dateKey = entry.date.toISOString().slice(0, 10);
+    const dateKey = toIsoDate(entry.date);
     const key = `${entry.lift}::${dateKey}`;
     const firstIndex = seenAt.get(key);
     if (firstIndex !== undefined) {

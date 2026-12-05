@@ -1,6 +1,6 @@
 import { TRAINING_MAX_HEADER_MAP } from "@src/core/constants";
 import { TrainingMax, SpreadsheetCell } from "@src/core/models";
-import { parseDateStringUTC, toUTCMidnight } from "../jsUtil";
+import { parseDateStringUTC, toUTCMidnight } from "../dates";
 import { unescapeCsvFormula } from "../export/serializeExportCsv";
 import { tableToObjects } from "./tableToObjects";
 

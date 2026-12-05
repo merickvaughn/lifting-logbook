@@ -135,7 +135,7 @@ const ASSIGN_PREVIEW = {
 // A long history: 30 macrocycles of three sessions, three weeks apart, with a one-lift
 // session in each of the first 20 breaks. The first has no status, so it stays open; the
 // rest are settled, so they collapse to one line.
-const ASSIGN_DAY = (offset) => new Date(Date.UTC(2024, 0, 1) + offset * 86400000).toISOString().slice(0, 10);
+const ASSIGN_DAY = (offset) => isoDay(new Date(Date.UTC(2024, 0, 1) + offset * 86400000));
 const ASSIGN_RESPONSE = {
   importDate: '2026-11-13',
   sessions: 110,
@@ -437,8 +437,10 @@ let nextLiftRecordId = 1;
 // dates.ts), since this plain-Node mock cannot import the TypeScript packages.
 // ---------------------------------------------------------------------------
 
+// The UTC calendar day of `date`: a mirror of core's `toIsoDate` (packages/core/src/utils/dates.ts).
 function isoDay(date) {
-  return date.toISOString().slice(0, 10);
+  const iso = date.toISOString();
+  return iso.slice(0, iso.indexOf('T'));
 }
 
 function focusRange(block) {
@@ -1985,7 +1987,7 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
       if (Array.isArray(body.maxes)) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = isoDay(new Date());
         for (const update of body.maxes) {
           const existing = state.trainingMaxes.find((m) => m.lift === update.lift);
           if (existing) {

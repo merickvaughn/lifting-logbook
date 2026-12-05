@@ -15,6 +15,7 @@ import {
   toUTCMidnight,
   updateMaxes,
   weekTypeForDate,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
@@ -524,7 +525,7 @@ export class MacrocycleGenerationService {
       macrocycleNum,
       scheduled: workoutSchedule !== null,
       redated: result.redated.length,
-      firstDate: first ? first.scheduledDate.toISOString().slice(0, 10) : null,
+      firstDate: first ? toIsoDate(first.scheduledDate) : null,
       kept,
     };
   }

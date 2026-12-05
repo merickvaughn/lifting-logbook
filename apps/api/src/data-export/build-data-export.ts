@@ -1,5 +1,5 @@
 import { AsyncZipDeflate, strToU8, Zip } from 'fflate';
-import { complexIdOf, complexIntervalOf, complexLift } from '@lifting-logbook/core';
+import { complexIdOf, complexIntervalOf, complexLift, toIsoDate } from '@lifting-logbook/core';
 import {
   serializeComplexes,
   serializeCustomLifts,
@@ -190,5 +190,5 @@ export async function zipExportFiles(files: Record<string, string>): Promise<Uin
 
 /** For the `Content-Disposition` header, for clients other than the web page, which names its own. */
 export function exportFileName(now: Date): string {
-  return `lifting-logbook-export-${now.toISOString().slice(0, 10)}.zip`;
+  return `lifting-logbook-export-${toIsoDate(now)}.zip`;
 }

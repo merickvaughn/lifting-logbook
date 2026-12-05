@@ -21,6 +21,8 @@ import {
   pairWithRowNumber,
   toUTCMidnight,
   withOccurrence,
+  isIsoDate,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports/factory';
 import { BatchMacrocycles } from '../ports/IImportBatchRepository';
@@ -39,12 +41,9 @@ import { parseOverwrite } from './import-overwrite';
  */
 
 // Lift-record dates are UTC midnights.
-const ymd = (date: Date) => date.toISOString().slice(0, 10);
 
 function isCalendarDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const day = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(day.getTime()) && ymd(day) === value;
+  return typeof value === 'string' && isIsoDate(value);
 }
 
 /** How a breakdown can fail to match its file. It names no date or program, so it can be logged. */
@@ -197,7 +196,7 @@ export function placeBreakdown(
   });
 
   const fileRows = rows.filter((r) => !isNonCycleProgram(r.program));
-  const fileDates = new Set(fileRows.map((r) => ymd(r.date)));
+  const fileDates = new Set(fileRows.map((r) => toIsoDate(r.date)));
   const filePairs = new Set(fileKeys.filter((key) => key !== undefined));
   type Place = number | 'excluded' | 'non-cycle';
   const describe = (place: Place) => (typeof place === 'number' ? `stretch ${place + 1}` : `the ${place} dates`);
@@ -236,20 +235,20 @@ export function placeBreakdown(
   const kept: PlacedBreakdown['rows'] = [];
   const unplaced = new Set<string>();
   rows.forEach((r, i) => {
-    const dated = byDate.get(ymd(r.date));
+    const dated = byDate.get(toIsoDate(r.date));
     const fileKey = fileKeys[i];
     const paired = fileKey === undefined ? undefined : byPair.get(fileKey);
     // A date stretch can't take rows a file stretch names: they'd move without a word.
     if (typeof dated === 'number' && paired !== undefined && !isNonCycleProgram(r.program)) {
       throw mismatch(
         'date-takes-file-sessions',
-        `Stretch ${dated + 1} lists ${ymd(r.date)}, whose sessions stretch ${paired + 1} names by file macrocycle.`,
+        `Stretch ${dated + 1} lists ${toIsoDate(r.date)}, whose sessions stretch ${paired + 1} names by file macrocycle.`,
       );
     }
     const place = isNonCycleProgram(r.program) ? 'non-cycle' : (paired ?? dated);
     if (place === 'excluded') return;
     if (place === 'non-cycle') kept.push({ r: { ...r, program: NON_CYCLE_PROGRAM }, stretch: null });
-    else if (place === undefined) unplaced.add(ymd(r.date));
+    else if (place === undefined) unplaced.add(toIsoDate(r.date));
     else {
       stretchRows[place]?.push(r);
       kept.push({ r, stretch: place });
@@ -282,7 +281,7 @@ export function placeBreakdown(
   return {
     stretches,
     rows: kept,
-    nonCycleSessions: new Set(kept.filter((k) => k.stretch === null).map((k) => ymd(k.r.date))).size,
+    nonCycleSessions: new Set(kept.filter((k) => k.stretch === null).map((k) => toIsoDate(k.r.date))).size,
     excludedSessions: breakdown.excludedDates.length,
   };
 }

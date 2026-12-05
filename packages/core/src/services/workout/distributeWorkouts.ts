@@ -1,5 +1,5 @@
 import { UserWorkoutSchedule } from "@lifting-logbook/types";
-import { addDaysUTC } from "@src/core/utils/jsUtil";
+import { addDaysUTC } from "@src/core/utils/dates";
 
 export interface DistributedWeek {
   week: number;

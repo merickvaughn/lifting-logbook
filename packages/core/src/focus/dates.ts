@@ -1,4 +1,5 @@
 import type { FocusBlock, FocusBlockStatus } from '@lifting-logbook/types';
+import { parseIsoDate, toIsoDate } from '../utils/dates';
 
 // Focus-block dates are calendar days written as ISO date strings ('YYYY-MM-DD'), and so is
 // `today`: which calendar day it is for the user is the caller's call. The arithmetic runs
@@ -14,20 +15,6 @@ type BlockDates = Pick<FocusBlock, 'start' | 'period' | 'align'>;
 export interface FocusRange {
   start: string;
   end: string;
-}
-
-/** `'2026-10-01'` → UTC midnight on that day. Throws on anything else, including '2026-02-30'. */
-export function parseIsoDate(iso: string): Date {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  const date = match ? utcDate(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : undefined;
-  // Round-tripping rejects a day the month doesn't have, which Date would roll forward.
-  if (!date || toIsoDate(date) !== iso) throw new RangeError(`Not an ISO date: ${iso}`);
-  return date;
-}
-
-/** The UTC calendar day of `date` as `'YYYY-MM-DD'` — the day a UTC-midnight `LiftRecord.date` is for. */
-export function toIsoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
 }
 
 /** Day overflow rolls into the next month, as with `Date.UTC`. */

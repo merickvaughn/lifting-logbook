@@ -1,3 +1,4 @@
+import { toIsoDate } from '../dates';
 import { ImportError, IMPORT_ERROR_FIELD_LIFT, MACROCYCLE_STATUSES } from '@lifting-logbook/types';
 import { LiftRecord } from '../../models';
 import type { AssignBlankField, ParsedLiftRecord } from '../parser/parseLiftRecords';
@@ -80,7 +81,6 @@ export interface LiftImportOptions {
 const EARLIEST_LIFT_DATE_MS = Date.UTC(1970, 0, 2);
 
 /** A UTC `YYYY-MM-DD` label for a date. */
-const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
 
 /**
  * The row error for a date on or before 1970-01-01 or after the import date's UTC day, or null.
@@ -94,7 +94,7 @@ export function liftDateRangeError(row: number, date: Date, importDate: Date): I
     row,
     field: 'date',
     code: 'DATE_INVALID',
-    message: `Date ${isoDay(date)} must be after 1970-01-01 and no later than ${isoDay(new Date(latest))}`,
+    message: `Date ${toIsoDate(date)} must be after 1970-01-01 and no later than ${toIsoDate(new Date(latest))}`,
   };
 }
 
