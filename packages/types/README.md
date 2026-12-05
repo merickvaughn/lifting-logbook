@@ -37,8 +37,8 @@ consumers' type checks and tests, so run `npm run typecheck` at the repo root af
 ## Import rules
 
 - **No dependencies.** Don't import any other package, workspace or not.
-- **No Node built-ins or DOM globals in `src`**, so it runs on React Native's Hermes engine. The
-  DOM half is enforced: `tsconfig.base.json` sets `"lib": ["ES2020"]`, so a DOM global is a type
-  error. The Node half isn't, because the root's `@types/node` loads automatically, so review
-  checks it.
+- **No Node built-ins or DOM globals in `src`**, so it runs on React Native's Hermes engine.
+  TypeScript enforces both halves: `tsconfig.base.json` sets `"lib": ["ES2020"]`, so a DOM global
+  is a type error, and `tsconfig.json` sets `"types": []`, so a Node global or built-in is one too
+  ([#1640](https://github.com/merickvaughn/lifting-logbook/issues/1640)).
 - Keep it to types and plain constants: logic belongs in `@lifting-logbook/core`.
