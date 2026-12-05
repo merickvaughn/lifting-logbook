@@ -3,8 +3,10 @@
 // on every platform it runs on (Node, the browser, React Native's Hermes engine) is declared here,
 // with only the members core uses.
 //
-// The build (tsconfig.json) and the test check (tsconfig.spec.json) get these from Node's types,
-// which would clash with this file, so they don't include it. It's outside `src` so neither does.
+// The test check (tsconfig.spec.json) gets these from Node's types, and so does the build
+// (tsconfig.json), only because `src/utils/parser/parseCsvText.ts` imports csv-parse, whose
+// declarations reference Node's types. Node's declarations would clash with this file, so this
+// file sits outside `src` and neither config includes it.
 //
 // URL: React Native installs its own `URL` as the global, but it is a partial polyfill: getters
 // only, and a constructor that doesn't validate. `canonicalProductUrl` assigns `username`,
