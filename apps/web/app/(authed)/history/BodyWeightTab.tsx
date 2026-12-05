@@ -1,6 +1,16 @@
 'use client';
 
-import { memo, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { displayWeight, formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
@@ -12,9 +22,14 @@ import styles from './history.module.css';
 /** Where focus goes after an action removes the button that had it. */
 type FocusTarget = { kind: 'edit' | 'delete' | 'confirm' | 'weight'; date: string } | 'add';
 
-/** A 4xx carries the API's own reason (a weight out of range, a bad date); anything else gets `fallback`. */
+/**
+ * A rejected request (400 or 422) whose body gives the API's own reason, such as a weight out of
+ * range or a bad date, shows that reason; anything else, including an expired session or a rate
+ * limit, gets `fallback`.
+ */
 function errorMessage(e: unknown, fallback: string): string {
-  return e instanceof ApiClientError && e.status >= 400 && e.status < 500 ? e.message : fallback;
+  const rejected = e instanceof ApiClientError && (e.status === 400 || e.status === 422);
+  return rejected && e.body?.message !== undefined ? e.message : fallback;
 }
 
 /**
@@ -36,8 +51,6 @@ export default function BodyWeightTab({
   /** The page couldn't read the weigh-ins, so an empty list doesn't mean there are none. */
   loadFailed?: boolean;
 }) {
-  const [date, setDate] = useState(localToday);
-  const [weight, setWeight] = useState('');
   // The weigh-in being edited, and the value its field was filled with.
   const [editing, setEditing] = useState<{ date: string; filled: string } | null>(null);
   const [editWeight, setEditWeight] = useState('');
@@ -87,9 +100,11 @@ export default function BodyWeightTab({
     }
   }
 
-  async function handleAdd(event: FormEvent) {
-    event.preventDefault();
-    if (await save(date, weight)) setWeight('');
+  async function handleAdd(day: string, raw: string): Promise<boolean> {
+    const saved = await save(day, raw);
+    // The Add button was disabled while it saved, which drops its focus.
+    setFocusTarget('add');
+    return saved;
   }
 
   function startEdit(e: BodyWeightResponse) {
@@ -107,16 +122,20 @@ export default function BodyWeightTab({
   }
 
   async function handleSaveEdit(day: string) {
+    if (busy) return;
     // Unchanged: saving the rounded value it was filled with would replace a weigh-in stored in the
     // other unit with a rounded one.
-    if (editing?.filled === editWeight.trim()) {
+    if (editing && editWeight.trim() !== '' && Number(editWeight) === Number(editing.filled)) {
       closeEdit(day);
       return;
     }
     if (await save(day, editWeight)) closeEdit(day);
+    else setFocusTarget({ kind: 'weight', date: day });
   }
 
   function handleEditKey(event: KeyboardEvent<HTMLInputElement>, day: string) {
+    // The Save and Cancel buttons are disabled while a save runs; so are their keys.
+    if (busy) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       void handleSaveEdit(day);
@@ -148,37 +167,14 @@ export default function BodyWeightTab({
 
   return (
     <div>
-      <form className={styles.bodyWeightForm} onSubmit={handleAdd} aria-label="Add a weigh-in">
-        <label className={styles.bodyWeightField}>
-          Date
-          <input
-            type="date"
-            value={date}
-            max={localToday()}
-            onChange={(e) => setDate(e.target.value)}
-            className={styles.bodyWeightInput}
-            aria-describedby={hintId}
-            required
-          />
-        </label>
-        <label className={styles.bodyWeightField}>
-          Weight ({unit})
-          <input
-            ref={addWeightInput}
-            type="number"
-            inputMode="decimal"
-            step="any"
-            min="0"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            className={styles.bodyWeightInput}
-            aria-describedby={error ? errorId : undefined}
-          />
-        </label>
-        <button type="submit" className={styles.bodyWeightButton} disabled={busy}>
-          Add weigh-in
-        </button>
-      </form>
+      <AddWeighIn
+        unit={unit}
+        busy={busy}
+        onAdd={handleAdd}
+        weightInput={addWeightInput}
+        hintId={hintId}
+        errorId={error ? errorId : undefined}
+      />
       <p id={hintId} className={styles.bodyWeightHint}>
         A date that already has a weigh-in gets the new weight.
       </p>
@@ -258,11 +254,11 @@ export default function BodyWeightTab({
                             ref={keep('confirm', e.date)}
                             type="button"
                             className={styles.bodyWeightButton}
-                            aria-label={`Confirm deleting the weigh-in of ${e.date}`}
+                            aria-label={`Confirm delete: weigh-in of ${e.date}`}
                             onClick={() => handleDelete(e.date)}
                             disabled={busy}
                           >
-                            Delete it
+                            Confirm delete
                           </button>
                           <button
                             type="button"
@@ -315,6 +311,69 @@ export default function BodyWeightTab({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The add form. It holds what's typed in it, so typing re-renders the form rather than the whole
+ * list of weigh-ins.
+ */
+function AddWeighIn({
+  unit,
+  busy,
+  onAdd,
+  weightInput,
+  hintId,
+  errorId,
+}: {
+  unit: WeightUnit;
+  busy: boolean;
+  /** Saves the weigh-in; false when it wasn't saved, which keeps what was typed. */
+  onAdd: (date: string, weight: string) => Promise<boolean>;
+  weightInput: RefObject<HTMLInputElement | null>;
+  hintId: string;
+  errorId: string | undefined;
+}) {
+  const [date, setDate] = useState(localToday);
+  const [weight, setWeight] = useState('');
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (await onAdd(date, weight)) setWeight('');
+  }
+
+  return (
+    <form className={styles.bodyWeightForm} onSubmit={handleSubmit} aria-label="Add a weigh-in">
+      <label className={styles.bodyWeightField}>
+        Date
+        <input
+          type="date"
+          value={date}
+          max={localToday()}
+          onChange={(e) => setDate(e.target.value)}
+          className={styles.bodyWeightInput}
+          aria-describedby={hintId}
+          required
+        />
+      </label>
+      <label className={styles.bodyWeightField}>
+        Weight ({unit})
+        <input
+          ref={weightInput}
+          type="number"
+          inputMode="decimal"
+          step="any"
+          min="0"
+          value={weight}
+          onChange={(e) => setWeight(e.target.value)}
+          className={styles.bodyWeightInput}
+          aria-describedby={errorId}
+        />
+      </label>
+      <button type="submit" className={styles.bodyWeightButton} disabled={busy}>
+        Add weigh-in
+      </button>
+    </form>
   );
 }
 

@@ -241,7 +241,8 @@ describe('HistoryPage weigh-ins', () => {
     const html = renderToStaticMarkup((await historyPage()) as ReactElement);
     expect(html).toContain('data-body-weights="[]"');
     expect(html).toContain('data-body-weights-failed="true"');
-    expect(html).not.toContain('latest history');
+    // HistoryTabs is mocked, so a status here could only be one of the page's own notices.
+    expect(html).not.toContain('role="status"');
   });
 });
 

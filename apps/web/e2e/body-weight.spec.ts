@@ -35,6 +35,6 @@ test('adds, edits and deletes a weigh-in on the Body weight tab', async ({ page 
   await expect(list.getByRole('row', { name: /2026-12-01 180\.6 lbs/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Delete weigh-in of 2026-12-01' }).click();
-  await page.getByRole('button', { name: 'Confirm deleting the weigh-in of 2026-12-01' }).click();
+  await page.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-12-01' }).click();
   await expect(page.getByText('No weigh-ins yet.')).toBeVisible();
 });

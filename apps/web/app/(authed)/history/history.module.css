@@ -162,7 +162,8 @@
   gap: 0.5rem;
 }
 
-.undoButton {
+/* A small outlined button in a row or beside a field: the Macrocycles tab's Undo, the Body weight tab's buttons. */
+.inlineButton {
   padding: 0.25rem 0.625rem;
   border: 1px solid var(--color-border-strong, #d1d5db);
   border-radius: 4px;
@@ -173,13 +174,17 @@
   white-space: nowrap;
 }
 
-.undoButton:hover:not(:disabled) {
+.inlineButton:hover:not(:disabled) {
   background: var(--color-surface-alt, #f3f4f6);
 }
 
-.undoButton:disabled {
+.inlineButton:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+.undoButton {
+  composes: inlineButton;
 }
 
 .undoError {
@@ -234,34 +239,13 @@
 }
 
 .bodyWeightInput {
+  composes: select;
   width: 9rem;
-  padding: 0.375rem 0.625rem;
-  border: 1px solid var(--color-border, #d1d5db);
-  border-radius: 4px;
-  font-size: 0.875rem;
-  background: var(--color-surface, #fff);
-  color: var(--color-text, #111827);
 }
 
 .bodyWeightButton {
+  composes: inlineButton;
   margin-right: 0.25rem;
-  padding: 0.25rem 0.625rem;
-  border: 1px solid var(--color-border-strong, #d1d5db);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--color-text, #111827);
-  font-size: 0.875rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.bodyWeightButton:hover:not(:disabled) {
-  background: var(--color-surface-alt, #f3f4f6);
-}
-
-.bodyWeightButton:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 
 .bodyWeightHint {

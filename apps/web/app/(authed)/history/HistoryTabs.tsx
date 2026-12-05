@@ -56,6 +56,13 @@ export default function HistoryTabs({
   // Held here, not in the tab, which unmounts on a tab switch: a weigh-in added, edited or deleted
   // stays that way when the lifter comes back to it.
   const [weighIns, setWeighIns] = useState(bodyWeights);
+  // A refresh of the page (an import's Undo) sends a newer list, which already has the lifter's
+  // changes, since each was saved before it showed here.
+  const [loadedWeighIns, setLoadedWeighIns] = useState(bodyWeights);
+  if (loadedWeighIns !== bodyWeights) {
+    setLoadedWeighIns(bodyWeights);
+    setWeighIns(bodyWeights);
+  }
 
   return (
     <div>
