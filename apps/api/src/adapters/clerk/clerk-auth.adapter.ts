@@ -10,6 +10,7 @@ import { AuthUser, IAuthProvider } from '../../ports/auth';
  * `CLERK_AUTHORIZED_PARTY` is a comma-separated list of origins whose session tokens the API
  * accepts (the token's `azp` claim), such as `https://app.example.com,https://m.example.com`.
  * Whitespace around entries and empty entries are ignored. Unset or empty leaves the check off.
+ * Clerk accepts a token with no `azp` claim (such as a native client's) whatever the list says.
  */
 export function parseAuthorizedParties(value: string | undefined): string[] {
   return (value ?? '')
