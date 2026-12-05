@@ -48,7 +48,7 @@ import {
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
-import { columnRenames, effectiveColumnMappings, fieldsForKind } from './columnMapping';
+import { columnRenames, effectiveColumnMappings, fieldsForKind, withChoice } from './columnMapping';
 import { LIFT_CLASSIFICATIONS } from './liftClassifications';
 import { suggestedLiftNames } from './liftSuggestions';
 import { KIND_LABEL, kindsForTarget, previousStep, Step, STEP_LABELS, visibleSteps } from './steps';
@@ -551,21 +551,20 @@ export function ImportWizard({
     ...new Set((preview?.columnMappings ?? []).map((m) => m.sourceHeader).filter((h) => h !== '')),
   ];
 
-  // The column now re-pointed at `field`, which is what that field's row shows as chosen.
+  // The column now feeding `field`, which is what that field's row shows as chosen. Read from the
+  // rows as shown, not the overrides, which keep a choice another column has since taken (#1603).
   function chosenSourceFor(field: string): string {
-    for (const [src, dest] of columnOverrides.entries()) {
-      if (dest === field) return src;
-    }
-    return '';
+    return effectiveMappings.find((m) => m.sourceHeader && m.destinationField === field)?.sourceHeader ?? '';
   }
 
-  // The columns a required field's row may offer: the file's own, less any already re-pointed
-  // at something else. Offering a claimed column would overwrite that claim on the next pick,
-  // silently emptying the row that made it — one column feeds one field.
+  // The columns a required field's row may offer: the file's own, less any the lifter has
+  // pointed at something else that it still feeds. Offering a claimed column would overwrite
+  // that claim on the next pick, silently emptying the row that made it — one column feeds one
+  // field.
   function availableSourceHeaders(field: string): string[] {
     return sourceHeaders.filter((h) => {
-      const claimedBy = columnOverrides.get(h);
-      return claimedBy === undefined || claimedBy === field;
+      const shown = effectiveMappings.find((m) => m.sourceHeader === h)?.destinationField ?? '';
+      return !columnOverrides.has(h) || shown === '' || shown === field;
     });
   }
 
@@ -579,11 +578,12 @@ export function ImportWizard({
 
   // What the previews after this step and the commit send as `overrides`: every mapping Map
   // columns shows, suggested or chosen, that the column's header doesn't already give the
-  // parser, and '' for a suggested column now unmapped. Lifter choices alone left a suggestion
-  // like `Wt` → Weight shown as mapped and never read (#1603). A standard file sends none, so
+  // parser, and '' for an unmapped column the parser would read anyway. Lifter choices alone
+  // left a suggestion like `Wt` → Weight shown as mapped and never read (#1603). A standard
+  // file sends none, so
   // the first preview, which had no overrides, stands and Review doesn't preview again.
   const columnOverridesRecord: Record<string, string> = destination
-    ? columnRenames(destination, preview?.columnMappings ?? [], effectiveMappings)
+    ? columnRenames(destination, effectiveMappings)
     : {};
 
   // REVIEW filter chips — only show incomplete/ambiguous when rows exist.
@@ -2312,15 +2312,14 @@ export function ImportWizard({
                                   onChange={(e) => {
                                     const val = e.target.value;
                                     setColumnOverrides((prev) => {
-                                      // Deleted first so a choice kept lands last, as the latest
-                                      // claim on its field (effectiveColumnMappings).
-                                      const next = new Map(prev);
-                                      next.delete(m.sourceHeader);
+                                      const rest = new Map(prev);
+                                      rest.delete(m.sourceHeader);
                                       // Picking the server's mapping again clears the override,
                                       // unless another column has since taken that field.
-                                      const taken = val !== '' && [...next.values()].includes(val);
-                                      if (val !== original.destinationField || taken) next.set(m.sourceHeader, val);
-                                      return next;
+                                      const taken = val !== '' && [...rest.values()].includes(val);
+                                      return val !== original.destinationField || taken
+                                        ? withChoice(prev, m.sourceHeader, val)
+                                        : rest;
                                     });
                                   }}
                                 >
@@ -2346,11 +2345,7 @@ export function ImportWizard({
                                       for (const [src, dest] of next.entries()) {
                                         if (dest === m.destinationField) next.delete(src);
                                       }
-                                      if (header) {
-                                        next.delete(header);
-                                        next.set(header, m.destinationField);
-                                      }
-                                      return next;
+                                      return header ? withChoice(next, header, m.destinationField) : next;
                                     });
                                   }}
                                 >

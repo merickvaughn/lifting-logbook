@@ -54,13 +54,16 @@ export function importFieldsForKind(destination: ImportKind): ImportField[] {
 /**
  * Whether `destination`'s parser reads a column headed `header` as `fieldKey` as it is, so a
  * mapping to that field needs no rename. That's the canonical header or, for a lift record, one
- * of its accepted alternates (`Cycle #`).
+ * of its accepted alternates (`Cycle #`), or an optional column's header in any case, as
+ * `parseLiftRecords` finds those.
  */
 export function readsHeaderAs(destination: ImportKind, header: string, fieldKey: string): boolean {
   const canonical = DESTINATION_KEY_TO_HEADER[destination]?.get(fieldKey);
   if (canonical === undefined) return false;
   if (header === canonical) return true;
-  return destination === 'lift-records' && (LEGACY_LIFT_RECORD_HEADERS[canonical] ?? []).includes(header);
+  if (destination !== 'lift-records') return false;
+  if (canonical in LIFT_RECORD_OPTIONAL_HEADER_MAP) return header.trim().toLowerCase() === canonical.toLowerCase();
+  return (LEGACY_LIFT_RECORD_HEADERS[canonical] ?? []).includes(header);
 }
 
 /**
@@ -100,8 +103,10 @@ export function applyColumnOverrides(
   }
   if (renames.size === 0) return table;
 
+  // Matched trimmed: the column mapper reports each header trimmed, and the wizard keys its
+  // overrides by that, so ` Wt` in a file written `a, b, c` is sent as `Wt` (#1603).
   const newHeader: SpreadsheetCell[] = headerRow.map((cell) => {
-    const s = String(cell ?? '');
+    const s = String(cell ?? '').trim();
     return renames.has(s) ? renames.get(s)! : cell;
   });
 

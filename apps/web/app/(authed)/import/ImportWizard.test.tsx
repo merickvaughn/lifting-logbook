@@ -6241,6 +6241,20 @@ describe('ImportWizard Map columns: a required field the file has no column for 
     expect(within(row).getByText('Supplied by Drop % as Weight %')).toBeInTheDocument();
   });
 
+  // A field goes to the column picked for it last (#1603), so the row has to show that one, and
+  // offer back the column it took the field from.
+  it('shows the column picked for the field last, and offers back the one it replaced', async () => {
+    const user = await reachMapColumns();
+    const row = columnPickerFor('WT Decrement %').closest('tr') as HTMLElement;
+
+    await user.selectOptions(screen.getByLabelText('Map column Drop %'), 'wtDecrementPct');
+    await user.selectOptions(screen.getByLabelText('Map column Activation'), 'wtDecrementPct');
+
+    expect(columnPickerFor('WT Decrement %')).toHaveValue('Activation');
+    expect(within(row).getByText('Supplied by Activation')).toBeInTheDocument();
+    expect([...columnPickerFor('WT Decrement %').options].map((o) => o.value)).toContain('Drop %');
+  });
+
   it('sends the named column to the server as a real override', async () => {
     const user = await reachMapColumns();
 

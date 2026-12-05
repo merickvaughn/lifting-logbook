@@ -95,6 +95,18 @@ describe('fuzzyColumnMapper', () => {
         );
       });
 
+      // The parser reads `Macrocycle #` before `Cycle #`, and the last of two same-named columns.
+      it('gives the field to the column the parser reads', () => {
+        const owner = (headers: string[], field: string) =>
+          fuzzyColumnMapper(headers, 'lift-records').findIndex((m) => m.destinationField === field);
+
+        expect(owner(['Cycle #', 'Macrocycle #'], 'macrocycleNum')).toBe(1);
+        expect(owner(['Macrocycle #', 'Cycle #'], 'macrocycleNum')).toBe(0);
+        expect(owner(['Weight', 'weight'], 'weight')).toBe(0);
+        expect(owner(['complex', 'Complex'], 'complex')).toBe(1);
+        expect(owner(['Weight', 'Weight'], 'weight')).toBe(1);
+      });
+
       it('maps no field from two columns in a real header row', () => {
         const headers = ['Program', 'Cycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps', 'Notes', 'Complex', 'Round'];
         const fields = fuzzyColumnMapper(headers, 'lift-records').map((m) => m.destinationField).filter((f) => f !== '');
@@ -140,10 +152,19 @@ describe('fuzzyColumnMapper', () => {
         ['Complex name', 'complex'],
         ['Rounds', 'complexRound'],
         ['Holds  Max?', 'holdsMax'],
+        ['Circuit Round', 'complexRound'],
       ])('suggests %s as %s', (header, field) => {
         expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(
           expect.objectContaining({ sourceHeader: header, destinationField: field, required: false }),
         );
+      });
+
+      // A `Max` column of weights read as Holds Max? would fail every row.
+      it.each(['Max', 'Hold'])('suggests no optional field for %s, which has only some of its words', (header) => {
+        for (const m of fuzzyColumnMapper([header], 'lift-records')) {
+          expect(OPTIONAL_FIELDS).not.toContain(m.destinationField);
+          for (const alt of m.alternatives ?? []) expect(OPTIONAL_FIELDS).not.toContain(alt.field);
+        }
       });
 
       it('matches a header the parser reads as the column: trimmed, in any case', () => {

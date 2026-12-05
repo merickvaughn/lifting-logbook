@@ -101,6 +101,18 @@ describe("applyColumnOverrides: optional lift-record columns", () => {
     expect(record).not.toHaveProperty("complexRound");
   });
 
+  // The mapper reports headers trimmed, and the wizard keys overrides by that, so a file written
+  // `a, b, c` has ` Wt` sent as `Wt`.
+  it("renames a padded header by its trimmed text", () => {
+    const [head = [], ...rows] = table({ Complex: "Bear" });
+    const padded = [head.map((h) => (h === "Weight" ? " Wt" : h === "Complex" ? " Complex" : h)), ...rows];
+    const renamed = applyColumnOverrides(padded, { Wt: "weight", Complex: "" }, "lift-records");
+
+    const [record] = parseLiftRecords(renamed);
+    expect(record).toEqual(expect.objectContaining({ weight: 95 }));
+    expect(record).not.toHaveProperty("complex");
+  });
+
   // The mapper and the parser name these columns from two places, so they have to agree.
   it("names each optional column as the parser and the export do", () => {
     expect(Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP)).toEqual([
@@ -124,10 +136,7 @@ describe("importFieldsForKind and readsHeaderAs", () => {
     expect(importFieldsForKind("strength-goals")).toEqual([]);
   });
 
-  // `amrap` was offered for lift records, but no lift-record header map has it, so picking it
-  // renamed nothing.
   it("offers only fields an override can rename a column to", () => {
-    expect(importFieldsForKind("lift-records").map((f) => f.key)).not.toContain("amrap");
     for (const kind of ["lift-records", "training-maxes", "program-spec", "complexes", "custom-lifts"] as const) {
       for (const { key, header } of importFieldsForKind(kind)) {
         const [renamed] = applyColumnOverrides([["Source"], ["x"]], { Source: key }, kind);
@@ -143,6 +152,10 @@ describe("importFieldsForKind and readsHeaderAs", () => {
     ["weight", "weight", false],
     ["Wt", "weight", false],
     ["Weight", "reps", false],
+    // The parser finds the optional columns trimmed and in any case.
+    ["complex", "complex", true],
+    [" HOLDS MAX? ", "holdsMax", true],
+    ["Rounds", "complexRound", false],
   ])("reads %s as %s as it is: %s", (header, key, expected) => {
     expect(readsHeaderAs("lift-records", header, key)).toBe(expected);
   });

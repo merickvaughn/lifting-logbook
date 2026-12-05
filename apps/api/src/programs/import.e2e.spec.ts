@@ -367,7 +367,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
   });
 
   // The wizard now sends every mapping Map columns shows, the mapper's near matches as well as
-  // the lifter's choices, and '' for a suggested column the lifter unmapped (#1603).
+  // the lifter's choices, and '' for an unmapped column the parser would read anyway (#1603).
   describe('the column mapping the wizard sends (#1603)', () => {
     const storedRecords = async (program: string) => {
       const repos = await app
@@ -382,9 +382,12 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         `?mode=commit&destination=lift-records&overrides=${encodeURIComponent(JSON.stringify(overrides))}`,
       );
 
+    // The preview's suggestion, sent back as the wizard now sends it, stores the weights. The
+    // header is padded, as in a file written `a, b, c`: the mapper reports it trimmed, and the
+    // rename has to find it by that.
     it('stores the weights of a column headed Wt, sent with the rename the mapper suggested', async () => {
       const csv = [
-        'Program,Cycle #,Workout #,Date,Lift,Set #,Wt,Reps,Notes',
+        'Program,Cycle #,Workout #,Date,Lift,Set #, Wt,Reps,Notes',
         '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5,',
         '5-3-1,1,1,2026-11-26,Barbell Row,2,100,5,',
       ].join('\n');

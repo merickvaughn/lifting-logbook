@@ -7,7 +7,7 @@ import {
   TRAINING_MAX_HEADER_MAP,
 } from '@lifting-logbook/core';
 import type { ColumnMapping, ImportKind } from '@lifting-logbook/types';
-import { columnRenames, effectiveColumnMappings, fieldsForKind } from './columnMapping';
+import { columnRenames, effectiveColumnMappings, fieldsForKind, withChoice } from './columnMapping';
 
 const mapping = (sourceHeader: string, destinationField: string, confidence = 1): ColumnMapping => ({
   sourceHeader,
@@ -28,9 +28,21 @@ describe('fieldsForKind', () => {
   ])('offers exactly the %s fields its header map can rename a column to', (kind, headerMap) => {
     expect(fieldsForKind(kind)).toEqual(Object.entries(headerMap).map(([label, { key }]) => ({ key, label })));
   });
+});
 
-  it('offers no AMRAP field for lift records', () => {
-    expect(fieldsForKind('lift-records').map((f) => f.key)).not.toContain('amrap');
+describe('withChoice', () => {
+  // `effectiveColumnMappings` gives a field to the column chosen for it last, which is the entry
+  // inserted last, so a choice changed in place would lose to an older one.
+  it('moves a changed choice last, so it is the latest claim on its field', () => {
+    const chosen = withChoice(new Map([['RPE', 'weight'], ['Wt', 'notes']]), 'RPE', 'weight');
+
+    expect([...chosen]).toEqual([['Wt', 'notes'], ['RPE', 'weight']]);
+    const server = [mapping('Wt', 'weight', 0.43), mapping('RPE', '', 0)];
+    const before = new Map([['RPE', 'weight'], ['Wt', 'weight']]);
+    expect(effectiveColumnMappings('lift-records', server, before).map((m) => m.destinationField)).toEqual(['weight', '']);
+    expect(
+      effectiveColumnMappings('lift-records', server, withChoice(before, 'RPE', 'weight')).map((m) => m.destinationField),
+    ).toEqual(['', 'weight']);
   });
 });
 
@@ -38,17 +50,19 @@ describe('effectiveColumnMappings and columnRenames', () => {
   const kind = 'lift-records';
   const server = [mapping('Lift', 'lift'), mapping('Wt', 'weight', 0.43), mapping('Notes', 'notes'), mapping('RPE', '', 0)];
 
-  function renames(overrides: [string, string][]) {
-    const effective = effectiveColumnMappings(kind, server, new Map(overrides));
-    return { effective, sent: columnRenames(kind, server, effective) };
+  function renames(overrides: [string, string][], rows: ColumnMapping[] = server) {
+    const effective = effectiveColumnMappings(kind, rows, new Map(overrides));
+    return { effective, sent: columnRenames(kind, effective) };
   }
 
   it('sends a suggestion the parser would not read under its own header, and nothing for one it would', () => {
     expect(renames([]).sent).toEqual({ Wt: 'weight' });
   });
 
-  it("sends '' for a suggested column the lifter unmapped, and nothing for one that never had a field", () => {
+  // A column the parser doesn't read under its header needs nothing to stay unread.
+  it("sends '' for an unmapped column the parser would read anyway, and nothing for one it wouldn't", () => {
     expect(renames([['Notes', '']]).sent).toEqual({ Wt: 'weight', Notes: '' });
+    expect(renames([['Wt', '']]).sent).toEqual({});
     expect(renames([['RPE', '']]).sent).toEqual({ Wt: 'weight' });
   });
 
@@ -58,7 +72,7 @@ describe('effectiveColumnMappings and columnRenames', () => {
     expect(effective.find((m) => m.sourceHeader === 'Wt')).toEqual(
       expect.objectContaining({ destinationField: '', confidence: 0, transformationNote: 'Weight is read from RPE' }),
     );
-    expect(sent).toEqual({ Wt: '', RPE: 'weight' });
+    expect(sent).toEqual({ RPE: 'weight' });
   });
 
   it('gives a field the lifter picked twice to the later pick', () => {
@@ -68,20 +82,31 @@ describe('effectiveColumnMappings and columnRenames', () => {
     expect(sent).toEqual({ Wt: 'notes', Notes: '' });
   });
 
-  it('sends nothing for strength goals, which have no columns to rename', () => {
-    expect(columnRenames('strength-goals', server, effectiveColumnMappings('strength-goals', server, new Map()))).toEqual({});
+  it('reads a legacy header, or an optional one in another case, as its field without a rename', () => {
+    expect(renames([], [mapping('Cycle #', 'macrocycleNum'), mapping('complex', 'complex')]).sent).toEqual({});
   });
 
-  it('reads a legacy header as its field without a rename', () => {
-    const cycle = [mapping('Cycle #', 'macrocycleNum')];
-    expect(columnRenames(kind, cycle, effectiveColumnMappings(kind, cycle, new Map()))).toEqual({});
+  // The parser reads `Macrocycle #` before `Cycle #`, and an optional header in any case.
+  it("sends '' for a column the mapper left unmapped whose header the parser would read", () => {
+    const rows = [
+      mapping('Cycle #', '', 0),
+      mapping('Macrocycle #', 'macrocycleNum'),
+      mapping('complex', '', 0),
+      mapping('Complex', 'complex'),
+    ];
+    expect(renames([], rows).sent).toEqual({ 'Cycle #': '', complex: '' });
+  });
+
+  // Overrides are keyed by header, so a '' for one of two `Weight` columns would blank both.
+  it('leaves an unmapped column alone when another column of its name is mapped', () => {
+    expect(renames([], [mapping('Weight', '', 0), mapping('Weight', 'weight')]).sent).toEqual({});
   });
 
   it('leaves a required row with no column of its own alone', () => {
     const missing: ColumnMapping[] = [{ ...mapping('', 'weight', 0), required: true }, mapping('RPE', '', 0)];
-    const effective = effectiveColumnMappings(kind, missing, new Map([['RPE', 'weight']]));
+    const { effective, sent } = renames([['RPE', 'weight']], missing);
 
     expect(effective[0]).toBe(missing[0]);
-    expect(columnRenames(kind, missing, effective)).toEqual({ RPE: 'weight' });
+    expect(sent).toEqual({ RPE: 'weight' });
   });
 });
