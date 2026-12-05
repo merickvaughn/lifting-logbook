@@ -970,6 +970,23 @@ describe('ImportWizard', () => {
       expect(await screen.findByText("'Squat (custom)' is reserved")).toBeInTheDocument();
       expect(screen.getByRole('status')).toBeInTheDocument();
     });
+
+    // A kept row moves to its new lift on the list, which a column remap clears (#1614).
+    it('says a column remap cleared a row kept as a custom lift', async () => {
+      const user = userEvent.setup();
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, new File(['Date Updated,Lift,Weight'], 'tm.csv', { type: 'text/csv' }));
+      await keepAsCustom(user, 'Squat', 1);
+      await screen.findByLabelText('Weight for Squat (custom)');
+
+      await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+      await user.selectOptions(screen.getByLabelText('Map column Lift'), 'weight');
+      await user.selectOptions(screen.getByLabelText('Map column Weight'), 'lift');
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+
+      expect(await screen.findByText(/were cleared/)).toBeInTheDocument();
+    });
   });
 
   describe('strength-goal rows spelling one lift differently (#1169)', () => {
@@ -2717,6 +2734,27 @@ describe('ImportWizard', () => {
       expect(tileValue('Create')).toBe('2');
       expect(screen.queryByText('Unresolved')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Commit import' })).toBeEnabled();
+    });
+
+    // Creating a lift fills the rows' lift boxes, which a column remap clears (#1614).
+    it('says a column remap cleared the lift created for the rows', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
+      mockCreateCustomLift.mockResolvedValue({ ok: true, data: CUSTOM_LIFT });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+      await user.click(screen.getAllByRole('button', { name: 'Accessory' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: 'Create "Drag Curls" as a new lift' })[0]!);
+      await waitFor(() => expect(screen.queryByText(/No match — create/i)).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+      await user.selectOptions(screen.getByLabelText('Map column Weight'), 'reps');
+      await user.selectOptions(screen.getByLabelText('Map column Reps'), 'weight');
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+
+      expect(await screen.findByText(/were cleared/)).toBeInTheDocument();
     });
 
     it('shows the new name when a row is retyped to a different lift and created', async () => {
