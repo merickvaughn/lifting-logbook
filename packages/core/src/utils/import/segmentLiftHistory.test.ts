@@ -82,28 +82,56 @@ function segment(rows: Row[], options: Partial<SegmentLiftHistoryOptions> = {}) 
 }
 
 /**
- * A scale test checks growth, not wall clock, which varies with the host: an input 4 times
- * larger costs about 4 times as much when linear and 16 when quadratic. The allowance absorbs
- * timer noise on a small input.
+ * A scale test checks growth, not wall clock, which varies with the host. The large input is
+ * {@link GROWTH_STEP} times the small one, so it costs about 8 times as much when linear and 64
+ * when quadratic. In practice the linear code grows a little faster than that, by garbage
+ * collection on a larger heap, and a busy host adds noise to every timing (#1655).
+ *
+ * Measured with the ratio below (a warm-up, then the median of 5 paired ratios), over the
+ * three growth tests:
+ * - Linear, on Windows with the full core suite running alongside: 6.0 to 18.3 over 48 runs.
+ * - Linear, on the CI runner (Ubuntu, Node 20): see GROWTH_LIMIT's source in #1655.
+ * - Quadratic, with an O(n²) step added to `segment` on the same loaded host: 42 to 126.
+ * The geometric midpoint of 8 and 64 is 22.6, and 24 sits between the worst linear ratio
+ * (margin 1.3) and the best quadratic one (margin 1.75). The old check, a step of 4 against
+ * 10 times plus 50 ms, failed a linear run on CI with a ratio of 12.
+ *
+ * The step also makes the check no less sensitive than the old one: with a quadratic term
+ * costing q times the linear work on the small input, the ratio is (8 + 64q) / (1 + q), which
+ * passes 24 once q reaches 0.4, a quadratic term 3.2 times the linear work on the large input.
+ * The old check needed 4 times.
  */
-const GROWTH_LIMIT = 10;
-const GROWTH_ALLOWANCE_MS = 50;
+const GROWTH_STEP = 8;
+const GROWTH_LIMIT = 24;
+/** Five pairs keep a single slow run out of the median; three let measured linear runs reach 21. */
+const GROWTH_ROUNDS = 5;
+/** Six runs of the large input take about 10 s on Windows, 20 s or more under load. */
+const GROWTH_TIMEOUT_MS = 120_000;
 
 /**
- * The best of two timings for each input, alternating sizes so both see the same load, and
- * the large input's last result.
+ * How much more the large input costs than the small one, and the large input's result. One
+ * run of each warms the code up first. Each round times the small input then the large, so a
+ * pair sees the same load, and the median ratio ignores a round that hit a pause.
  */
-function timeGrowth(smallRows: Row[], largeRows: Row[]) {
+function timeGrowth(rowsFor: (n: number) => Row[], large: number) {
+  const smallRows = rowsFor(large / GROWTH_STEP);
+  const largeRows = rowsFor(large);
   const timed = (rows: Row[]) => {
     const started = performance.now();
     const result = segment(rows);
     return { ms: performance.now() - started, result };
   };
-  const small1 = timed(smallRows);
-  const large1 = timed(largeRows);
-  const small2 = timed(smallRows);
-  const large2 = timed(largeRows);
-  return { small: Math.min(small1.ms, small2.ms), large: Math.min(large1.ms, large2.ms), result: large2.result };
+  timed(smallRows);
+  let { result } = timed(largeRows);
+  const ratios: number[] = [];
+  for (let round = 0; round < GROWTH_ROUNDS; round++) {
+    const small = timed(smallRows);
+    const big = timed(largeRows);
+    ratios.push(big.ms / small.ms);
+    result = big.result;
+  }
+  ratios.sort((a, b) => a - b);
+  return { ratio: ratios[Math.floor(GROWTH_ROUNDS / 2)], result };
 }
 
 describe('segmentLiftHistory', () => {
@@ -729,10 +757,10 @@ describe('segmentLiftHistory', () => {
     // The quadratic version took 5.7 s at 20,000 sessions; the linear one about 0.2 s.
     const rowsFor = (sessions: number) =>
       Array.from({ length: sessions }, (_, i): Row => ({ id: `${i}`, date: day(i), lift: 'Zercher Squat' }));
-    const { small, large, result } = timeGrowth(rowsFor(5_000), rowsFor(20_000));
-    expect(large).toBeLessThan(GROWTH_LIMIT * small + GROWTH_ALLOWANCE_MS);
+    const { ratio, result } = timeGrowth(rowsFor, 20_000);
+    expect(ratio).toBeLessThan(GROWTH_LIMIT);
     expect(result.stretches).toHaveLength(1);
-  });
+  }, GROWTH_TIMEOUT_MS);
 
   describe('at the scale of a real file', () => {
     // About 5,000 rows: 300 RPT sessions then 400 5/3/1 sessions, three weighed sets per lift.
@@ -766,21 +794,21 @@ describe('segmentLiftHistory', () => {
       // one long draft.
       const rowsFor = (sessions: number) =>
         withSets(run(RPT_DAYS, 0, sessions, { spacing: 1, extra: () => ({ program: 'GZCLP' }) }), 'descending');
-      const { small, large, result } = timeGrowth(rowsFor(4_000), rowsFor(16_000));
-      expect(large).toBeLessThan(GROWTH_LIMIT * small + GROWTH_ALLOWANCE_MS);
+      const { ratio, result } = timeGrowth(rowsFor, 16_000);
+      expect(ratio).toBeLessThan(GROWTH_LIMIT);
       expect(result.stretches).toHaveLength(1);
       expect(result.stretches[0]?.candidateProgram).toBe('rpt');
-    });
+    }, GROWTH_TIMEOUT_MS);
 
     it('grows linearly when every file number has its own Program label', () => {
       // "Block 1", "Block 2", …: one session each, so there are as many program groups as stretches.
       const rowsFor = (numbers: number) =>
         run(RPT_DAYS, 0, numbers, { spacing: 1, extra: (i) => ({ program: `Block ${i + 1}`, macrocycleNum: i + 1 }) });
-      const { small, large, result } = timeGrowth(rowsFor(3_000), rowsFor(12_000));
-      expect(large).toBeLessThan(GROWTH_LIMIT * small + GROWTH_ALLOWANCE_MS);
+      const { ratio, result } = timeGrowth(rowsFor, 12_000);
+      expect(ratio).toBeLessThan(GROWTH_LIMIT);
       expect(result.stretches).toHaveLength(12_000);
       expect(result.conflicts).toEqual([]);
-    });
+    }, GROWTH_TIMEOUT_MS);
 
     it('survives every row on one day', () => {
       const rows = Array.from({ length: 150_000 }, (_, i): Row => ({
