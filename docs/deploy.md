@@ -281,6 +281,17 @@ an existing staging database.
 4. For each app, go to **Configure → API keys** and note:
    - **Publishable key** (`pk_test_...` for staging, `pk_live_...` for production)
    - **Secret key** (`sk_test_...` for staging, `sk_live_...` for production)
+5. For each app, go to **Sessions** (https://dashboard.clerk.com/~/sessions), and under
+   **Customize session token** add these claims to the **Claims** editor, keeping any already
+   there, then select **Save**:
+   ```json
+   { "email": "{{user.primary_email_address}}", "name": "{{user.full_name}}" }
+   ```
+   The API reads the user's email and display name from these claims rather than calling Clerk's
+   Backend API on every request ([#1694](https://github.com/merickvaughn/lifting-logbook/issues/1694)).
+   Without them the API still authenticates users, with an empty email and no display name.
+   Clerk refreshes session tokens every 60 seconds, so signed-in users get the claims within a
+   minute ([Clerk: Customize your session token](https://clerk.com/docs/guides/sessions/customize-session-tokens)).
 
 Store each key pair in GCP Secret Manager:
 
