@@ -115,7 +115,7 @@ All new issues must be added to the **Lifting Logbook** project and assigned an 
 | 3 | Item closed | Done |
 | 4 | Pull request merged | Done |
 
-So Standard Issue Workflow steps 3 and 9 are a fallback for when a workflow didn't fire. "Auto-close issue" stays off on purpose: it closes an issue whenever its card is moved to Done, so a mis-drag on the [Board view](https://github.com/orgs/merickvaughn/projects/2/views/2) would close open work. The org migration in July 2026 dropped the views and left these workflows off with no target Status. Until they were set on 2026-12-05, 65 closed issues sat outside Done and 129 open issues had no Status ([#868](https://github.com/merickvaughn/lifting-logbook/issues/868)).
+So Standard Issue Workflow step 9 is a fallback for when a workflow didn't fire. Step 3 still applies: "Pull request linked to issue" only sets In Progress once a PR exists, so without step 3 an issue stays in Todo while it's being worked on. "Auto-close issue" stays off on purpose: it closes an issue whenever its card is moved to Done, so a mis-drag on the [Board view](https://github.com/orgs/merickvaughn/projects/2/views/2) would close open work. The org migration in July 2026 dropped the views and left these workflows off with no target Status. Until they were set on 2026-12-05, 65 closed issues sat outside Done and 129 open issues had no Status ([#868](https://github.com/merickvaughn/lifting-logbook/issues/868)).
 
 **Project IDs (needed for CLI commands):**
 - Project number: `2`, owner: `merickvaughn`
