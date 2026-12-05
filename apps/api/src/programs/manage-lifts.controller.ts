@@ -17,7 +17,9 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { nextAddOccurrence } from '@lifting-logbook/core';
 import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
+import { workoutDayRows } from './workout-day.util';
 import { LiftOverrideDto } from './lift-override.dto';
 import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
 
@@ -74,10 +76,19 @@ export class ManageLiftsController {
     const idRow = await checkMacrocycleId(repos, program, macrocycleNum, macrocycleId, 'POST lift-overrides');
     assertMacrocycleWritable(program, idRow);
 
+    // An add always lists the lift once more, even one the workout already lists: it stands for
+    // the next occurrence, so it doesn't overwrite an earlier add (#1109).
+    let occurrence = 0;
+    if (dto.action === 'add') {
+      const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
+      const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);
+      occurrence = nextAddOccurrence(dayLifts, overrides, dto.lift);
+    }
     const override = {
       lift: dto.lift,
       action: dto.action,
       ...(dto.replacedBy !== undefined && { replacedBy: dto.replacedBy }),
+      ...(occurrence > 0 && { occurrence }),
     };
     await workoutLiftOverride.upsertOverride(program, macrocycleNum, workoutNum, override);
     return toLiftOverrideResponse(override);

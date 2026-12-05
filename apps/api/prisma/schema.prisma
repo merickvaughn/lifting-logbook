@@ -225,13 +225,18 @@ model WorkoutLiftOverride {
   lift          String
   action        String
   replacedBy    String?
+  // Which occurrence of the lift an add stands for, from 0 (#1109); 0 for every other action.
+  // Rows from before the column are 0, which keeps their meaning (applyLiftOverrides).
+  occurrence    Int      @default(0)
   createdAt     DateTime @default(now())
 
-  // One row per lift and action: a lift's add and its replace are kept apart, so
+  // One row per lift, action and occurrence: a lift's add and its replace are kept apart, so
   // replacing an added lift keeps the add (#1026). Saving a lift's add deletes its
-  // remove and vice versa (sameKindActions in the port); only two racing saves can
-  // leave both, and then the later write applies last.
-  @@unique([userId, program, macrocycleNum, workoutNum, lift, action])
+  // remove and vice versa, and saving combine deletes keep and vice versa (sameKindActions
+  // in the port); only two racing saves can leave both, and then the later write applies
+  // last. An add of a later occurrence deletes nothing: it is a new row, and a second save
+  // of the same occurrence fails on this key (supersededActions in the port).
+  @@unique([userId, program, macrocycleNum, workoutNum, lift, action, occurrence])
   @@index([userId, program, macrocycleNum, workoutNum])
   @@map("workout_lift_override")
 }

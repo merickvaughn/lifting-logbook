@@ -2,7 +2,7 @@ import { IsIn, IsString, ValidateIf } from 'class-validator';
 import { LiftOverrideAction } from '@lifting-logbook/types';
 
 export class LiftOverrideDto {
-  @IsIn(['add', 'remove', 'replace'])
+  @IsIn(['add', 'remove', 'replace', 'combine', 'keep'])
   action!: LiftOverrideAction;
 
   @IsString()

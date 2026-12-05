@@ -4,8 +4,10 @@ import { getActiveProgram } from '@/lib/active-program';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { isTimeable } from '@/lib/workoutStatus';
+import { liftDisplayName } from '@/lib/workoutPlan';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList from './CollapsibleLiftList';
+import DuplicateLiftAdvisory from './DuplicateLiftAdvisory';
 import FocusWorkout from './FocusWorkout';
 import StartTimedWorkout from './StartTimedWorkout';
 import RescheduleForm from './RescheduleForm';
@@ -95,6 +97,20 @@ export default async function WorkoutDetailPage({
           {statusLabel}
         </span>
       </header>
+
+      {/* Shown whatever the status, as Manage Lifts is, which is where a duplicate comes from. */}
+      {workout.duplicateLifts && (
+        <DuplicateLiftAdvisory
+          program={program}
+          macrocycleNum={macrocycleNum}
+          macrocycleId={macrocycleId}
+          workoutNum={workoutNum}
+          lifts={workout.duplicateLifts.map((lift) => ({
+            lift,
+            name: liftDetails.find((d) => d.lift === lift)?.complex?.name ?? liftDisplayName(lift, []),
+          }))}
+        />
+      )}
 
       {focusPlan ?
         <FocusWorkout

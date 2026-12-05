@@ -491,7 +491,7 @@ side-tables keyed `(userId, program, macrocycleNum, workoutNum)`:
 |---|---|
 | `workout_date_override` | Rescheduled to a new date |
 | `workout_skip_override` | Explicitly skipped |
-| `workout_lift_override` | `action: add \| remove \| replace` (+ `replacedBy`) |
+| `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep` (+ `replacedBy`, and `occurrence` for an `add`: which occurrence of the lift it stands for, #1109) |
 | `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)) |
 
 This is the clearest structural evidence of the absent entity: three tables exist to
@@ -520,6 +520,15 @@ The logger writes the same overrides from inside the workout: `Swap`, `Remove`, 
 day's list, kept on the device: neither writes until a set is logged, and a dropped set is never
 stored, so the device keeps the dropped list after Finish workout. A set added past the plan is
 logged held.
+An `add` stands for one occurrence of its lift (`occurrence`) and appends the lift unless the day
+already lists that many; the API numbers a new add so it always appends, even a planned lift, while
+a row stored before the column (occurrence 0) keeps its old meaning. When the day then lists a
+lift more often than the spec plans it, the workout response reports it in `duplicateLifts` and the
+detail page asks whether to Combine the occurrences or Leave them as-is; the answer is a `combine`
+or `keep` override, and a later add or swap that lists the lift again asks again. Combine plans
+the occurrences the spec plans (at least one) and lists the extra occurrences' logged sets under
+the last of them; progression still reads only the
+first stored occurrence. A swap or remove still addresses a lift by name (#1109, #1637).
 The step from a swap to a prescription
 is `packages/core`'s `services/workout/dayPrescriptions.ts`. `plannedLiftRows` is the
 page rule: a lift takes its own row in the day, or for a replacement the row of the slot
@@ -955,7 +964,7 @@ classDiagram
     LiftRecord ..> Workout : no FK - string coordinate
     Workout <.. WorkoutDateOverride : reschedule
     Workout <.. WorkoutSkipOverride : skip
-    Workout <.. WorkoutLiftOverride : add/remove/replace
+    Workout <.. WorkoutLiftOverride : add/remove/replace/combine/keep
     Lift *-- MovementProfile
     CustomLift --|> Lift
     CatalogLift --|> Lift

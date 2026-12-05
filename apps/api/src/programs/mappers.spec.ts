@@ -216,6 +216,54 @@ describe('toWorkoutResponse with plannedLifts', () => {
     notes: '',
   });
 
+  describe('a combined lift (#1109)', () => {
+    const at = (lift: string, setNum: number, occurrence: number) => ({ ...record(lift, setNum, 100), occurrence });
+
+    it('lists both occurrences’ sets under the one occurrence, the later set numbers moved past the first’s', () => {
+      const records = [at('Squat', 1, 0), at('Squat', 2, 0), at('Squat', 1, 1), at('Squat', 2, 1)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }],
+        combinedLifts: new Set(['Squat']),
+      });
+      expect(result.lifts).toHaveLength(1);
+      expect(result.lifts[0]?.sets.map((s) => s.setNum)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('keeps a renamed set apart when it would take a combined lift’s set number, so no number repeats', () => {
+      // Squat's second occurrence holds set 1 under its own name; a set stored under Back Squat
+      // at the same occurrence and number, renamed to Squat, would otherwise join and clash.
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1), at('Back Squat', 1, 1)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }],
+        renamedLifts: new Map([['Back Squat', 'Squat']]),
+        combinedLifts: new Set(['Squat']),
+      });
+      const squat = result.lifts.find((l) => l.lift === 'Squat');
+      expect(squat?.sets.map((s) => s.setNum)).toEqual([1, 2]);
+      expect(result.lifts.find((l) => l.lift === 'Back Squat')?.sets.map((s) => s.setNum)).toEqual([1]);
+    });
+
+    it('folds only the occurrences past the ones the plan keeps, for a lift the spec plans twice', () => {
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1), at('Squat', 2, 1), at('Squat', 1, 2)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }, { lift: 'Bench Press' }, { lift: 'Squat' }],
+        combinedLifts: new Set(['Squat']),
+      });
+      const squats = result.lifts.filter((l) => l.lift === 'Squat');
+      expect(squats.map((l) => l.sets.map((s) => s.setNum))).toEqual([[1], [1, 2, 3]]);
+    });
+
+    it('keeps the occurrences apart when the lift is not combined, and reports the duplicate', () => {
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }, { lift: 'Squat' }],
+        duplicateLifts: ['Squat'],
+      });
+      expect(result.lifts.map((l) => l.sets.map((s) => s.setNum))).toEqual([[1], [1]]);
+      expect(result.duplicateLifts).toEqual(['Squat']);
+    });
+  });
+
   describe('a complex slot (#1496)', () => {
     const tagged = (lift: string, setNum: number, round: number | undefined, complex = 'Bear') => ({
       ...record(lift, setNum, 135),

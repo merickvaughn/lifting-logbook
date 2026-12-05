@@ -48,6 +48,17 @@ export class CustomLiftNotFoundError extends Error {
   }
 }
 
+/**
+ * An add of a lift's later occurrence (#1109) whose occurrence is already stored: another add
+ * of the lift saved first, so this one would overwrite it. The lifter retries from a fresh page.
+ */
+export class LiftOverrideConflictError extends Error {
+  constructor(public readonly lift: string) {
+    super(`'${lift}' was added to this workout while saving; reload and try again`);
+    this.name = 'LiftOverrideConflictError';
+  }
+}
+
 export class CustomLiftConflictError extends Error {
   constructor(public readonly liftName: string) {
     super(`A custom lift named '${liftName}' already exists`);

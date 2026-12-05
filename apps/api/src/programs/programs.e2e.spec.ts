@@ -996,6 +996,35 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
       }
     });
 
+    it('an add of a planned lift lists it twice and asks; Combine answers it, and a removed lift added back is listed once (#1109)', async () => {
+      const dashRes = await get(`/programs/${PROGRAM}/macrocycles/current`);
+      const { macrocycleNum } = dashRes.json() as { macrocycleNum: number };
+      const workout = async () =>
+        (await get(`/programs/${PROGRAM}/workouts/1`)).json() as { lifts: { lift: string }[]; duplicateLifts?: string[] };
+      const squats = (w: { lifts: { lift: string }[] }) => w.lifts.filter((l) => l.lift === 'Squat').length;
+      try {
+        expect(squats(await workout())).toBe(1);
+        expect((await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'add', lift: 'Squat' })).statusCode).toBe(201);
+        const duplicated = await workout();
+        expect(squats(duplicated)).toBe(2);
+        expect(duplicated.duplicateLifts).toEqual(['Squat']);
+
+        await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'combine', lift: 'Squat' });
+        const combined = await workout();
+        expect(squats(combined)).toBe(1);
+        expect(combined.duplicateLifts).toBeUndefined();
+
+        await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+        await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'remove', lift: 'Squat' });
+        await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'add', lift: 'Squat' });
+        const restored = await workout();
+        expect(squats(restored)).toBe(1);
+        expect(restored.duplicateLifts).toBeUndefined();
+      } finally {
+        await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+      }
+    });
+
     describe('replacing an added lift (issue #1026)', () => {
       // A user of its own: the set logged below stays out of the other tests' workouts.
       const headers = { authorization: 'Bearer user-replace-added-lift' };

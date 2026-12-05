@@ -63,6 +63,12 @@ jest.mock('./FocusWorkout', () => ({
     </div>
   ),
 }));
+jest.mock('./DuplicateLiftAdvisory', () => ({
+  __esModule: true,
+  default: ({ lifts }: { lifts: { lift: string; name: string }[] }) => (
+    <div>duplicate-advisory: {lifts.map((l) => `${l.lift}=${l.name}`).join(', ')}</div>
+  ),
+}));
 jest.mock('./StartTimedWorkout', () => ({
   __esModule: true,
   default: () => <div>start-timed-workout</div>,
@@ -286,5 +292,43 @@ describe('WorkoutDetailPage — focus work (#1058)', () => {
     await renderPage();
 
     expect(mockedFocusPlan).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkoutDetailPage — duplicate lift advisory (#1109)', () => {
+  beforeEach(() => {
+    mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
+  });
+
+  it('shows the advisory for the lifts the API reports as duplicated', async () => {
+    seedWorkout(['Squat', 'Squat']);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), duplicateLifts: ['Squat'] });
+
+    expect(await renderPage()).toContain('duplicate-advisory: Squat=Squat');
+  });
+
+  it('shows it on a logged workout too, as Manage Lifts is offered there', async () => {
+    mockedCustomLifts.mockResolvedValue([]);
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date: '2020-01-01',
+      skipped: false,
+      lifts: [
+        { lift: 'Squat', sets: [{ setNum: 1, weight: 225, reps: 5, notes: '' }], planned: true },
+        { lift: 'Squat', sets: [], planned: true },
+      ],
+      duplicateLifts: ['Squat'],
+    });
+
+    expect(await renderPage()).toContain('duplicate-advisory: Squat=Squat');
+  });
+
+  it('shows none when the workout has no unanswered duplicate', async () => {
+    seedWorkout(['Squat', 'Cable Curls']);
+
+    expect(await renderPage()).not.toContain('duplicate-advisory');
   });
 });

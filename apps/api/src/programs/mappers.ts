@@ -414,6 +414,14 @@ export interface WorkoutResponseOptions {
    * addresses that row for `PATCH /lift-records/:id` (issue #978).
    */
   renamedLifts?: ReadonlyMap<string, string> | undefined;
+  /**
+   * Lifts the lifter chose to Combine (#1109): the sets of the occurrences past the last one
+   * `plannedLifts` lists are listed under that one, after its own with their set numbers moved up
+   * past it, so each number still names one set. A set's `id` is still built from the row as stored.
+   */
+  combinedLifts?: ReadonlySet<string> | undefined;
+  /** The lifts the workout lists twice that the program doesn't plan twice, still unanswered (#1109). */
+  duplicateLifts?: readonly string[] | undefined;
   /** The names of the modifications on the records' sets, from `modificationNamesFor`. */
   modificationNames?: ReadonlyMap<string, string> | undefined;
   /**
@@ -461,6 +469,8 @@ export const toWorkoutResponse = (
     macrocycleStartDate,
     offset,
     renamedLifts,
+    combinedLifts,
+    duplicateLifts,
     modificationNames = new Map<string, string>(),
     complexNames,
   } = options;
@@ -499,7 +509,19 @@ export const toWorkoutResponse = (
   // Logged sets by the lift occurrence they belong to: a lift, and which occurrence
   // of it in this workout (#1027).
   const liftMap = new Map<string, { lift: string; occurrence: number; sets: SetResponse[] }>();
-  const addSet = (lift: string, occurrence: number, set: SetResponse): void => {
+  // A combined lift's sets from the last occurrence the plan lists onward fold into that one: the
+  // plan keeps the occurrences the spec plans, so only the extra ones fold.
+  const foldAt = new Map<string, number>();
+  for (const lift of combinedLifts ?? []) {
+    foldAt.set(lift, Math.max(0, (plannedLifts?.filter((l) => l.lift === lift).length ?? 1) - 1));
+  }
+  // A folded set → the occurrence it was stored under, for ordering the merged group.
+  const storedOccurrence = new Map<SetResponse, number>();
+  const addSet = (lift: string, storedAs: number, set: SetResponse): void => {
+    const at = foldAt.get(lift);
+    const folded = at !== undefined && storedAs >= at;
+    const occurrence = folded ? at : storedAs;
+    if (folded) storedOccurrence.set(set, storedAs);
     const group = liftMap.get(liftOccurrenceKey(lift, occurrence));
     if (group) group.sets.push(set);
     else liftMap.set(liftOccurrenceKey(lift, occurrence), { lift, occurrence, sets: [set] });
@@ -539,8 +561,10 @@ export const toWorkoutResponse = (
   // there: they would be the same row.
   const slot = (lift: string, occurrence: number, setNum: number) =>
     `${liftOccurrenceKey(lift, occurrence)}|${setNum}`;
+  // A combined lift's folded sets are grouped under one occurrence but keep the numbers of the occurrence
+  // they're stored at until renumbered below, so that is the slot they hold (#1109).
   const directSlots = [...liftMap.values()].flatMap(({ lift, occurrence, sets }) =>
-    sets.map((s) => slot(lift, occurrence, s.setNum)),
+    sets.map((s) => slot(lift, storedOccurrence.get(s) ?? occurrence, s.setNum)),
   );
   const staying = new Set<(typeof joining)[number]>();
   for (let settled = false; !settled; ) {
@@ -569,6 +593,28 @@ export const toWorkoutResponse = (
   }
   // Rows arrive ordered by stored name, so a group joined from two names needs sorting.
   for (const { sets } of liftMap.values()) sets.sort((a, b) => a.setNum - b.setNum);
+  if (combinedLifts?.size) {
+    for (const { sets } of liftMap.values()) {
+      if (!sets.some((s) => storedOccurrence.has(s))) continue;
+      sets.sort(
+        (a, b) => (storedOccurrence.get(a) ?? 0) - (storedOccurrence.get(b) ?? 0) || a.setNum - b.setNum,
+      );
+      // Each stored occurrence's set numbers restart at 1, so a later one moves up past the
+      // numbers the earlier ones hold, wherever the earlier ones end.
+      let base = 0;
+      let blockOccurrence = 0;
+      let blockMax = 0;
+      for (const set of sets) {
+        const occurrence = storedOccurrence.get(set) ?? 0;
+        if (occurrence !== blockOccurrence) {
+          base = blockMax;
+          blockOccurrence = occurrence;
+        }
+        if (occurrence > 0) set.setNum += base;
+        blockMax = Math.max(blockMax, set.setNum);
+      }
+    }
+  }
 
   let lifts: WorkoutLiftResponse[];
   if (plannedLifts) {
@@ -619,5 +665,6 @@ export const toWorkoutResponse = (
     ...(overrideDate !== undefined && { overrideDate: isoDate(overrideDate) }),
     skipped,
     lifts,
+    ...(duplicateLifts && duplicateLifts.length > 0 && { duplicateLifts: [...duplicateLifts] }),
   };
 };
