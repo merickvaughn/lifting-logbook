@@ -53,6 +53,8 @@ Turborepo monorepo with npm workspaces:
 packages/core        — pure domain logic (no infrastructure dependencies)
 packages/types       — shared TypeScript interfaces and API contracts
 packages/api-client  — typed REST client with pluggable auth (shared by web server + browser)
+packages/view-models — pure functions turning API responses into screen data, shared by web
+                       and mobile (ADR-050 decision 6; no React, no DOM)
 apps/api             — NestJS + Fastify: REST API (no GraphQL; see ADR-006)
 apps/api/src/ports/  — the ports: repository and provider interfaces, the repository
                        factory and the injection tokens; adapters are in apps/api/src/adapters/
@@ -466,7 +468,7 @@ clean **`npm ci`** once the lockfile is back in sync — *not* another `npm inst
 leave the same partial-extract state. Motivating incident: the #570/#571 session (Windows, Node 20).
 
 **Workspace libraries build automatically for `dev` — but not for every path.** `packages/core`,
-`packages/types` and `packages/api-client` are consumed through `"main": "dist/index.js"`, so
+`packages/types`, `packages/api-client` and `packages/view-models` are consumed through `"main": "dist/index.js"`, so
 anything importing them loads the **compiled `dist`**, never the TypeScript source. `turbo.json`'s
 `dev` task depends on `^build` ([#944](https://github.com/merickvaughn/lifting-logbook/issues/944)),
 so `npm run dev` builds those libs before starting any dev target and can no longer serve a stale
@@ -486,7 +488,7 @@ The **e2e** path is separate and still manual — build the libs explicitly befo
 Playwright in a fresh worktree (tracked in [#849](https://github.com/merickvaughn/lifting-logbook/issues/849)):
 
 ```bash
-npx turbo run build --filter=@lifting-logbook/core --filter=@lifting-logbook/types --filter=@lifting-logbook/api-client
+npx turbo run build --filter=@lifting-logbook/core --filter=@lifting-logbook/types --filter=@lifting-logbook/api-client --filter=@lifting-logbook/view-models
 ```
 
 **Purging build artifacts by hand needs `*.tsbuildinfo` too.** Those three packages set
@@ -673,7 +675,7 @@ It compares the project node ID, the Epic/Status field IDs, all 10 Epic option I
 ### Turbo dev workspace-library build (`turbo.json`)
 
 `turbo.json`'s `dev` task depends on `^build`, so `turbo run dev` builds `packages/core`,
-`packages/types` and `packages/api-client` before starting any dev target. Each resolves through
+`packages/types`, `packages/api-client` and `packages/view-models` before starting any dev target. Each resolves through
 `"main": "dist/index.js"`, so without that dependency the dev servers load whatever compiled output
 is already on disk — arbitrarily stale, with nothing surfaced to say so. A checkout once ran a
 seven-week-old `packages/core` that still emitted a lift-import validation message

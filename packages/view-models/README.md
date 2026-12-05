@@ -16,7 +16,7 @@ re-exports every module:
 
 | # | Module | What it holds |
 |---|---|---|
-| 1 | [`workoutPlan.ts`](src/workoutPlan.ts) | The macrocycle grid and a workout's planned sets (`computePlannedSets`, `buildLiftDetails`, `buildWeekRows`) |
+| 1 | [`workoutPlan.ts`](src/workoutPlan.ts) | A workout's planned sets and lift details, and macrocycle progress (`computePlannedSets`, `buildLiftDetails`, `computeMacrocycleProgress`) |
 | 2 | [`programs.ts`](src/programs.ts) | The program catalog shown on the programs and onboarding screens (`PROGRAMS`) |
 | 3 | [`focusSetup.ts`](src/focusSetup.ts) | Focus-block setup labels and checks (`FOCUS_PROGRESSION_LABELS`, `OVERLAP_LABELS`, `runLabel`) |
 | 4 | [`glossary.ts`](src/glossary.ts) | The in-app glossary at `/glossary`; mirrors [`docs/glossary.md`](../../docs/glossary.md) |
