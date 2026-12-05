@@ -106,6 +106,17 @@ All new issues must be added to the **Lifting Logbook** project and assigned an 
 
 **Board-item lookups resolve the issue's project-item ID directly via GraphQL — they never enumerate the board, so they never truncate.** See the `gh api graphql … issue(number:$number){projectItems…}` calls in Standard Issue Workflow steps 3 and 9. Do **not** replace them with `gh project item-list --limit N` + a client-side `.find()`: that pages the entire board and silently returns `undefined` for any issue past the page limit (the project passed 500 items on 2026-07-17, so `--limit 500` could not see issue #837+). Prior `--limit` bumps (300→500→1000; [#601](https://github.com/merickvaughn/lifting-logbook/issues/601), [#632](https://github.com/merickvaughn/lifting-logbook/issues/632)) were a treadmill this approach ends ([#852](https://github.com/merickvaughn/lifting-logbook/issues/852)).
 
+**The project's built-in workflows set Status.** In the project's [Workflows](https://github.com/orgs/merickvaughn/projects/2/workflows) settings:
+
+| # | Workflow | Sets Status to |
+|---|---|---|
+| 1 | Item added to project | Todo |
+| 2 | Pull request linked to issue | In Progress |
+| 3 | Item closed | Done |
+| 4 | Pull request merged | Done |
+
+So Standard Issue Workflow step 9 is a fallback for when a workflow didn't fire. Step 3 still applies: "Pull request linked to issue" only sets In Progress once a PR exists, so without step 3 an issue stays in Todo while it's being worked on. "Auto-close issue" stays off on purpose: it closes an issue whenever its card is moved to Done, so a mis-drag on the [Board view](https://github.com/orgs/merickvaughn/projects/2/views/2) would close open work. The org migration in July 2026 dropped the views and left these workflows off with no target Status. Until they were set on 2026-12-05, 65 closed issues sat outside Done and 129 open issues had no Status ([#868](https://github.com/merickvaughn/lifting-logbook/issues/868)).
+
 **Project IDs (needed for CLI commands):**
 - Project number: `2`, owner: `merickvaughn`
 - Project node ID: `PVT_kwDOEecHO84BeFl_`
