@@ -183,6 +183,7 @@ monorepo/
 | [ADR-048](adr/ADR-048-custom-program-length-on-spec-rows.md) | A Custom Program's Macrocycle Length Travels on Its Spec Rows | Accepted |
 | [ADR-049](adr/ADR-049-per-lifter-lift-aliases.md) | A Lifter's Lift Aliases Are Per-Lifter Rows, Resolved Between Custom Lifts and the Catalog | Accepted |
 | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Mobile Client Architecture — Navigation, Auth, Storage, Sync, Theming and Shared Logic | Accepted |
+| [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | Offline Logging and Sync — Client Record IDs, Change Tracking, Idempotency Keys and a Delta Endpoint | Accepted |
 
 ---
 
