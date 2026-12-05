@@ -77,7 +77,7 @@ describe('probe', () => {
       for (let r = 0; r < 6; r++) inputs.forEach((rows, k) => samples[k]?.push(timed(rows)));
       const line = JSON.stringify({ label: LABEL, name, sizes, samples });
       if (WRITE_FILE) appendFileSync(OUT, line + '\n');
-      if (process.env.PROBE_LOG || !WRITE_FILE) console.log('PROBE ' + line);
+      if (process.env.PROBE_LOG || !WRITE_FILE) process.stdout.write('PROBE ' + line + '\n');
     }
   }, 600_000);
 });
