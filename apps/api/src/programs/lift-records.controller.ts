@@ -38,6 +38,7 @@ import {
   withLoggedBodyWeight,
   withModifications,
   withOccurrence,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import { FastifyRequest } from 'fastify';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -216,7 +217,7 @@ export class LiftRecordsController {
         `A lift record already exists for ${record.lift}` +
           (record.occurrence ? ` (occurrence ${record.occurrence})` : '') +
           `, macrocycle ${record.macrocycleNum}, ` +
-          `workout ${record.workoutNum}, set ${record.setNum} on ${record.date.toISOString().slice(0, 10)}` +
+          `workout ${record.workoutNum}, set ${record.setNum} on ${toIsoDate(record.date)}` +
           (existingId
             ? `. Update it with PATCH /programs/${program}/lift-records/${existingId} instead.`
             : '.'),

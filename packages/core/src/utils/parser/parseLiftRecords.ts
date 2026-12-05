@@ -12,7 +12,7 @@ import {
   unescapeCsvFormula,
 } from "../export/serializeExportCsv";
 import { isLiftRecordExport } from "../import/liftHistoryRows";
-import { parseDateStringUTC, toUTCMidnight } from "../jsUtil";
+import { parseDateStringUTC, toUTCMidnight } from "../dates";
 import { tableToObjects } from "./tableToObjects";
 
 /** A field the Assign step reads as "the file doesn't say" when its cell is blank (#1253). */

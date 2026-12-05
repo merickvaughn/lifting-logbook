@@ -6,7 +6,7 @@ import {
   Logger,
   Param,
 } from '@nestjs/common';
-import { LiftRecord, complexIdOf, liftIdFor } from '@lifting-logbook/core';
+import { LiftRecord, complexIdOf, liftIdFor, toIsoDate } from '@lifting-logbook/core';
 import { WorkoutResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { modificationNamesFor } from '../lifts/lift-modification.util';
@@ -162,7 +162,7 @@ export class WorkoutsController {
       const sets = sessions.get(liftIdFor(wl.lift));
       if (!sets) return wl;
       const latest = sets.reduce((a, b) => (b.date > a.date ? b : a));
-      return { ...wl, lastSession: { date: latest.date.toISOString().slice(0, 10), reps: sets.map((r) => r.reps) } };
+      return { ...wl, lastSession: { date: toIsoDate(latest.date), reps: sets.map((r) => r.reps) } };
     });
     return { ...workout, lifts };
   }

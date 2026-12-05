@@ -1,5 +1,5 @@
 import { liftSpellings } from '../../catalog/builtInLift';
-import { formatDateYYYYMMDD, parseYYYYMMDD } from '../jsUtil';
+import { formatDateYYYYMMDD, parseYYYYMMDD } from '../dates';
 import type { ClassifiedRow } from './classifyAndCount';
 
 /** The fields that identify one logged set within a (userId, program) scope. */

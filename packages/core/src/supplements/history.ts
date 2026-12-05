@@ -1,5 +1,5 @@
 import type { SupplementChange, SupplementDayType, SupplementItem, SupplementReplayAnomalyReason } from '@lifting-logbook/types';
-import { parseIsoDate } from '../focus/dates';
+import { parseIsoDate } from '../utils/dates';
 import { applyChange, emptyStackState } from './apply';
 
 export type ReplayAnomalyReason = SupplementReplayAnomalyReason;

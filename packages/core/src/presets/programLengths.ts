@@ -1,5 +1,5 @@
 import { WeekNumber, WeekType } from '@lifting-logbook/types';
-import { addDaysUTC } from '../utils/jsUtil';
+import { addDaysUTC } from '../utils/dates';
 
 /**
  * How a program's weeks are periodized for plan display.

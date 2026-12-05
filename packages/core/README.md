@@ -55,7 +55,7 @@ see the root [`CLAUDE.md`](../../CLAUDE.md) → Testing.
 - **Never import an app workspace** (`@lifting-logbook/api`, `web`, `mobile`), a database or ORM
   package, an HTTP server or client, an auth library or a cloud SDK. The `no-restricted-imports`
   rule in [`eslint.config.js`](eslint.config.js) fails lint on each (ADR-002).
-- **Inside `src`, import by sub-path** (`@src/core/models`, `@src/core/utils/jsUtil`), never the
+- **Inside `src`, import by sub-path** (`@src/core/models`, `@src/core/utils/dates`), never the
   root barrel `@src/core`. A circular barrel import once ran Jest workers out of memory
   ([#89](https://github.com/merickvaughn/lifting-logbook/issues/89)); lint enforces this too.
 - **No `console` calls.** Core has no logger; callers log. Lint enforces `no-console`.

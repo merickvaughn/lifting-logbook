@@ -1,7 +1,8 @@
 import { FOCUS_LIMITS, type FocusBlock, type FocusPoolEntry } from '@lifting-logbook/types';
 import { lookupByStoredId } from '../catalog/liftIdentity';
 import type { LiftRecord } from '../models/LiftRecord';
-import { blockRange, toIsoDate } from './dates';
+import { toIsoDate } from '../utils/dates';
+import { blockRange } from './dates';
 
 /**
  * A `double` block's pool with each lift's last session recorded on its entry (#1221), or
