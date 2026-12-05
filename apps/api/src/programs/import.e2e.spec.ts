@@ -366,6 +366,61 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // The wizard now sends every mapping Map columns shows, the mapper's near matches as well as
+  // the lifter's choices, and '' for an unmapped column the parser would read anyway (#1603).
+  describe('the column mapping the wizard sends (#1603)', () => {
+    const storedRecords = async (program: string) => {
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      return repos.liftRecord.getLiftRecords(program, 1);
+    };
+    const commitWith = (program: string, csv: string, overrides: Record<string, string>) =>
+      importCsv(
+        program,
+        csv,
+        `?mode=commit&destination=lift-records&overrides=${encodeURIComponent(JSON.stringify(overrides))}`,
+      );
+
+    // The preview's suggestion, sent back as the wizard now sends it, stores the weights. The
+    // header is padded, as in a file written `a, b, c`: the mapper reports it trimmed, and the
+    // rename has to find it by that.
+    it('stores the weights of a column headed Wt, sent with the rename the mapper suggested', async () => {
+      const csv = [
+        'Program,Cycle #,Workout #,Date,Lift,Set #, Wt,Reps,Notes',
+        '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5,',
+        '5-3-1,1,1,2026-11-26,Barbell Row,2,100,5,',
+      ].join('\n');
+
+      const preview = (await importCsv('p1603-wt', csv, '?mode=preview&destination=lift-records')).json() as ImportPreviewResponse;
+      const wt = preview.columnMappings?.find((m) => m.sourceHeader === 'Wt');
+      expect(wt).toEqual(expect.objectContaining({ destinationField: 'weight' }));
+      expect(wt?.confidence).toBeLessThan(1);
+
+      const res = await commitWith('p1603-wt', csv, { Wt: 'weight' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+      expect((await storedRecords('p1603-wt')).map((r) => [r.setNum, r.weight]).sort()).toEqual([
+        [1, 95],
+        [2, 100],
+      ]);
+    });
+
+    it("reads nothing from a column sent as ''", async () => {
+      const csv = [
+        'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes,Complex,Round',
+        '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5,,Bear,1',
+      ].join('\n');
+
+      const res = await commitWith('p1603-unmapped', csv, { Complex: '', Round: '' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 1 });
+      const stored = await storedRecords('p1603-unmapped');
+      expect(stored).toHaveLength(1);
+      expect(stored.map((r) => [r.weight, r.complex, r.complexRound])).toEqual([[95, undefined, undefined]]);
+    });
+  });
+
   // A lifter ahead of UTC is already on the server's tomorrow. Their `today` bounds a row's date,
   // in Review and at the commit, not the server's day (#1427).
   describe("the date bound uses the lifter's today (#1427)", () => {
