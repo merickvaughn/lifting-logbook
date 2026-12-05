@@ -10,19 +10,11 @@ Include in your opening brief only: the issue you are working on, current branch
 
 - **OS:** Windows 11, Git Bash terminal
 - **Node:** 20.11.1 (managed by nvm for Windows; `.nvmrc` is set — run `nvm use $(cat .nvmrc)` at session start if not already active).
-  - **Windows npm-install tarball extraction (any Node version):** `npm install` on Windows occasionally extracts dependency tarballs incompletely — reproduces on Node 24 and on the currently-pinned Node 20.11.1 alike, so this is a Windows/npm reliability issue independent of Node version, not a Node-24-specific one. Observed failure shapes:
-    - Missing or truncated declared `types/` content: `node_modules/light-my-request/types/index.d.ts` cut mid-type; `@testing-library/react` and `@vercel/otel` with the declared `types/`/`dist/types/` directory absent entirely despite `package.json` pointing at it.
-    - Regular (non-types) lib file or directory missing entirely: `node_modules/iconv-lite/lib/`; `iterare` missing `lib/utils.js`; `node_modules/turbo` missing `.bin/turbo`.
-    - Malformed or truncated native binary: `node_modules/@turbo/windows-64/bin/turbo.exe` failing with `EFTYPE`; `@next/swc-win32-x64-msvc`'s native `.node` binary present but invalid ("not a valid Win32 application").
-    - Dependency fully unresolvable ("Module not found") despite npm reporting a successful install: `@clerk/clerk-react` unresolvable from `@clerk/nextjs`.
-
-    Downstream failures: `nest build` CJS resolution errors (`iconv-lite/lib/streams`, `minimatch/dist/commonjs/index.js`), `TS1110 Type expected` from `light-my-request`, `TS7016 Could not find a declaration file` from `@testing-library/react`/`@vercel/otel`, `spawnSync ... EFTYPE` or `"not a valid Win32 application"` from turbo/next-swc, or a plain `next dev` "Module not found" crash from `@clerk/clerk-react`. Fix: `rm -rf node_modules/<package> && npm install <package> --no-save` re-extracts a single package — but fixing packages one at a time can keep surfacing a *new* broken package on each subsequent command, since `typecheck` → `lint`/`test` → `next dev` each exercises a different subset of the dependency graph and earlier gates don't catch what a later one needs. **Past ~2 individually-fixed packages in one session, stop whack-a-moling and escalate to a full reset:** `rm -rf node_modules` in the repo root *and* every workspace under `apps/*`, `packages/*`, `tools/*`, then `npm ci` from the repo root. CI runs Node 20 on Linux and is unaffected. Original investigation: [#373](https://github.com/merickvaughn/lifting-logbook/issues/373); broadened failure-shape catalog and escalation guidance: [#721](https://github.com/merickvaughn/lifting-logbook/issues/721).
-  - **Node 24 Jest worker OOM (Windows only):** Several `packages/core` CSV-fixture-heavy suites exhaust per-worker heap when run in parallel on Node 24. Codified workaround: `jest.config.base.js` applies `workerIdleMemoryLimit: '512MB'` + `maxWorkers: '50%'` when `process.platform === 'win32'`. Linux Node 20 CI is unaffected by both the failure and the setting. Investigation: [#419](https://github.com/merickvaughn/lifting-logbook/issues/419).
-  - **Windows full-suite parallel-load flakes (local only):** Under a full `npm test` (`turbo run test` runs several jest processes concurrently), Windows oversubscribes the CPU and produces isolation-only flakes — the api `*.db.e2e.spec.ts` `beforeAll` hooks (DB connect + seed + Nest bootstrap) trip Jest's 5s default hook timeout, and a slow web suite occasionally reports `1 failed`. Codified workaround: the two `apps/api/src/**/*.db.e2e.spec.ts` suites pass an explicit 30s `beforeAll` timeout (`DB_E2E_HOOK_TIMEOUT_MS`; apps/api's jest config is standalone and does not extend the win32-capped base), and `jest.config.base.js` adds `testTimeout: 15000` on win32 for the base-extending workspaces (web/core/types/api-client). `apps/api/jest.config.js` sets the same win32 `testTimeout: 15000` itself, after an api DB e2e test timed out at 5 s under a loaded full run ([#1517](https://github.com/merickvaughn/lifting-logbook/issues/1517)). Linux CI keeps the 5s default. Investigation: [#567](https://github.com/merickvaughn/lifting-logbook/issues/567). Timing budgets inside a test are asserted off win32 (that is, on CI), not on Windows: `import-breakdown.db.e2e.spec.ts`'s `ROW_LIMIT_BUDGET_MS` is 30 s on CI (183 runs took 1.8–4.0 s, medians under 3 s, and one PR run's undo took 18.7 s with no code change behind it, [#1518](https://github.com/merickvaughn/lifting-logbook/issues/1518)), and on win32 the commit and undo timings are logged as `[#1397] ...` lines, with free memory, rather than asserted. With no code change, Windows runs took 3.3 s alone, 9.8 s idle, 15.45 s under CPU load and 37.2 s with 2.7 GB of 15.3 GB memory free, so no local bound can tell a regression from a loaded machine. A 30 s win32 bound ([PR #1404](https://github.com/merickvaughn/lifting-logbook/pull/1404)) failed under memory pressure ([#1397](https://github.com/merickvaughn/lifting-logbook/issues/1397)).
-  - **Windows web test timeouts from typing long strings (local only):** `user.type` sends five key events and a timer yield per character, and in a component like `ImportWizard` each character's `input` re-renders the whole tree. Typing an 84-character Google Sheets link took 3.6 s of a 9 s test run alone, and under a parallel Windows run that pushed a test past the 15 s `testTimeout` above. Convention: enter a long string with `await user.click(field); await user.paste(text)` (one `input` event), and keep `user.type` for tests that are about typing. Don't raise `testTimeout` for this. Investigation: [#1232](https://github.com/merickvaughn/lifting-logbook/issues/1232).
-  - **Windows web-suite worker OOM (local only):** A full `npm test -w @lifting-logbook/web` parallel run on Windows can OOM a Jest worker at load — most visibly the CSV-heavy onboarding suites (`StepImport`/`StepLifts`), which pull jsdom + React + the full `@lifting-logbook/core` barrel into every worker; every test that *runs* passes and the suites pass cleanly in isolation (`npx jest --config apps/web/jest.config.js --runInBand "StepImport.test|StepLifts.test"`). The [#419](https://github.com/merickvaughn/lifting-logbook/issues/419) `workerIdleMemoryLimit`/`maxWorkers` mitigation lives in `jest.config.base.js` but is gated to Node ≥ 24, so on Node 20 the web project had no memory guard (only the [#567](https://github.com/merickvaughn/lifting-logbook/issues/567) `testTimeout`). Codified workaround: `apps/web/jest.config.js` re-applies `workerIdleMemoryLimit: '512MB'` + `maxWorkers: '50%'` on *every* win32 Node (independent of the base's Node-24 gate), since web's per-worker footprint is heavier than `packages/core`'s. Linux CI is unaffected (not win32). Investigation: [#807](https://github.com/merickvaughn/lifting-logbook/issues/807).
-  - **Windows api-suite worker OOM (local only):** A full `npm test -w @lifting-logbook/api` parallel run on Windows can OOM a Jest worker at load — most visibly `programs.e2e.spec.ts` and `programs.db.e2e.spec.ts` (1700+ / 1400+ lines each, both bootstrap a full NestJS + Fastify app), which crash with "Jest worker ran out of memory" while every other suite, and both files run in isolation, pass cleanly. `apps/api`'s jest config is standalone and does not extend `jest.config.base.js` (see the "Windows full-suite parallel-load flakes" bullet above), so it had no memory guard at all until now. Codified workaround: `apps/api/jest.config.js` applies the same `workerIdleMemoryLimit: '512MB'` + `maxWorkers: '50%'` pair directly, for every win32 Node. Linux CI is unaffected (not win32). Found while adding DB-e2e coverage for [#904](https://github.com/merickvaughn/lifting-logbook/issues/904); fixed in [PR #907](https://github.com/merickvaughn/lifting-logbook/pull/907).
-  - **Windows disk-pressure native crashes under concurrent turbo runs (local only, no code fix):** distinct from the OOM entries above — this one is triggered by severe local disk pressure (`C:` at ~98% full), not by a specific suite's per-worker footprint, and it hits workspaces that have nothing to do with whatever change is being verified. Observed signatures: `tools/eslint-rules#test`'s `node --test` files exiting `3221226505` (`0xC0000409`, Windows `STATUS_STACK_BUFFER_OVERRUN`); a raw V8 fatal crash (`node::OnFatalError`) surfacing directly out of an eslint invocation (`packages/core#lint`); and the existing #807 "Jest worker ran out of memory" signature appearing even under `turbo run test --concurrency=1` (fully serial), not just full-parallel `npm test`. **Diagnosis:** every one of these passes cleanly when run standalone in its own workspace (`npm run test`/`npm run lint` invoked directly, or the single failing Jest suite with `--runInBand`) — a clean standalone pass alongside a turbo-context native crash is the signature of host resource pressure, not a code defect, and no amount of per-suite `workerIdleMemoryLimit` tuning fixes it, because the failing workspace isn't the one under memory pressure. Check `df -h /c` first (the global `CLAUDE.md`'s Disk-Full (ENOSPC) guidance is scoped to *install* truncation; this is the *test-run* analogue of the same root cause). **Fix:** free disk space, then either re-run standalone per failing workspace to confirm, or re-run the full pipeline with `npx turbo run lint typecheck test --concurrency=1` — serializing tasks reduces peak concurrent memory/paging load and was sufficient to get a clean 24/24 run in the reference incident even without freeing additional space beyond a `npm cache clean --force`. Investigation: [#974](https://github.com/merickvaughn/lifting-logbook/issues/974). Low free *memory* from other sessions' node processes gives the same signatures: on 2026-11-22, with 2.7 GB of 15.3 GB free, a turbo run hit V8 `Fatal process out of memory: Zone` and `memory allocation of ... bytes failed` in a suite unrelated to the change, and the row-limit undo in `import-breakdown.db.e2e.spec.ts` took 37.2 s against 3.3 s alone ([#1397](https://github.com/merickvaughn/lifting-logbook/issues/1397)). Check free memory (`systeminfo | grep "Available Physical"`) alongside `df -h /c`, and confirm with the same standalone re-run.
+  - **Windows local-dev failures have known causes; read [`docs/runbooks/windows-local-dev.md`](docs/runbooks/windows-local-dev.md) before debugging one as a code defect.** The rules:
+    - **Torn `npm install`:** a confusing missing-module, `TS1110`, `TS7016`, `EFTYPE` or "not a valid Win32 application" error is usually a partly extracted package. Re-extract it with `rm -rf node_modules/<package> && npm install <package> --no-save`; past about two such packages in one session, `rm -rf node_modules` in the root and every workspace, then `npm ci` ([details](docs/runbooks/windows-local-dev.md#windows-npm-install-tarball-extraction-any-node-version), #373, #721).
+    - **Jest memory and timeouts on win32 are configured, not bugs:** `workerIdleMemoryLimit: '512MB'` + `maxWorkers: '50%'` and `testTimeout: 15000` live in `jest.config.base.js`, `apps/web/jest.config.js` and `apps/api/jest.config.js`; the DB e2e suites pass a 30 s `beforeAll` timeout. Don't assert timing budgets on win32 ([details](docs/runbooks/windows-local-dev.md#windows-full-suite-parallel-load-flakes-local-only): #419, #567, #807, #907, #1517, #1518, #1397).
+    - **Long strings in web tests:** enter them with `await user.click(field); await user.paste(text)`, keep `user.type` for tests about typing, and don't raise `testTimeout` for this ([details](docs/runbooks/windows-local-dev.md#windows-web-test-timeouts-from-typing-long-strings-local-only), #1232).
+    - **A native crash or OOM in a workspace your change doesn't touch** (`0xC0000409`, `node::OnFatalError`, "Jest worker ran out of memory"): check `df -h /c` and free memory (`systeminfo | grep "Available Physical"`), then re-run that workspace standalone or the pipeline with `--concurrency=1` ([details](docs/runbooks/windows-local-dev.md#windows-disk-pressure-native-crashes-under-concurrent-turbo-runs-local-only-no-code-fix), #974, #1397).
 - **Package manager:** npm (workspaces)
 - **`jq` is NOT available.** Use `node -e` with a temp file in the working directory for JSON parsing:
   ```bash
@@ -279,8 +271,8 @@ If `--format json` is not supported by the installed `gh` version, fall back to 
    ```bash
    gh pr merge <N> --squash
    ```
-   Don't expect the PR to be merged the instant the command returns — see "Merge enqueues instead of
-   landing" under Testing for how to check queue position/state, and the `--admin` flag for an
+   Don't expect the PR to be merged the instant the command returns — see ["Merge enqueues instead of
+   landing"](docs/runbooks/ci-and-merge-queue.md#merge-enqueues-instead-of-landing--github-merge-queue-on-main) for how to check queue position/state, and the `--admin` flag for an
    emergency bypass. Branch deletion is unaffected either way: the repo has `delete_branch_on_merge`
    enabled ([#841](https://github.com/merickvaughn/lifting-logbook/issues/841); verify live with
    `gh api repos/merickvaughn/lifting-logbook --jq .delete_branch_on_merge` → `true`), so GitHub
@@ -494,7 +486,7 @@ depends on `packages/types` and `packages/design-tokens`). `scripts/check-turbo-
 
 > Because `dev` now depends on `^build`, a workspace library that fails to build blocks **every**
 > dev target rather than silently serving a stale `dist` — which is the point, but it also means a
-> torn `node_modules` (see the Windows partial-extract bullet above) or a mid-refactor type error in
+> torn `node_modules` (see the torn `npm install` bullet under Platform & Environment) or a mid-refactor type error in
 > `packages/core` stops `apps/web` from starting at all. To bypass turbo's graph entirely, run the
 > app's own dev script directly: `cd apps/web && npm run dev` invokes `next dev` with no build step.
 
@@ -621,213 +613,24 @@ npm run test:e2e -w @lifting-logbook/web
 
 Playwright browsers must be installed once (`npx playwright install chromium`; CI uses the `--with-deps` form for its Linux runner — that flag is a no-op on Windows). The config handles all env vars (dummy Clerk keys, `DEV_AUTH_TOKEN`, `API_URL`) so no manual setup is needed. The motivating incident is [#444](https://github.com/merickvaughn/lifting-logbook/issues/444) / PR #438, where an aria-label rename (`Back Squat` → `Squat`) passed Jest but broke the smoke spec and was only caught by CI.
 
-**Per-spec `beforeAll` warmups (the pattern before the global warmup below).** When a Playwright e2e spec targets a heavy App Router route that Next dev compiles on-demand (e.g. `/import`), the first cold compile on Windows local dev can exceed Playwright's default `expect` (5s) *and* per-test (30s) timeouts — the first `page.goto` dies before any assertion runs. Warm the route once in a `test.beforeAll` that navigates a throwaway page to it with generous headroom (`test.setTimeout(120_000)` plus a ~90s `goto`/`expect` timeout), so every test then runs against an already-compiled route; CI (Linux) compiles fast enough that the warmup is a no-op there. Reference implementation: [`apps/web/e2e/import.spec.ts`](apps/web/e2e/import.spec.ts); motivating incident [#698](https://github.com/merickvaughn/lifting-logbook/issues/698) / [PR #715](https://github.com/merickvaughn/lifting-logbook/pull/715).
+Local runs warm every page before the first test ([`apps/web/e2e/warmup.global-setup.ts`](apps/web/e2e/warmup.global-setup.ts)); `E2E_SKIP_WARMUP=1` skips it for one spec against a warm `.next`. A new page with a dynamic segment needs a value in `SEGMENT_VALUES` in [`apps/web/e2e/warmup-routes.ts`](apps/web/e2e/warmup-routes.ts). Keep every e2e host on `127.0.0.1`, never `localhost`. How the warmup works, and troubleshooting for a webServer that won't start or times out, a click stuck at "visible, enabled and stable", and `ECONNREFUSED`: [`docs/runbooks/playwright-e2e.md`](docs/runbooks/playwright-e2e.md) (#698, #1049, #1425, #741, #746).
 
-**Local runs now warm every page before the first test.** Per-spec warmups only covered the route a spec opens with `page.goto`. A link click into a page nothing had compiled yet still failed: its soft navigation doesn't change the URL until the compile finishes, and on a cold Windows run each `/macrocycle/1/...` page took 14–19 s, so `toHaveURL`'s 5 s ran out ([#1049](https://github.com/merickvaughn/lifting-logbook/issues/1049)). [`apps/web/e2e/warmup.global-setup.ts`](apps/web/e2e/warmup.global-setup.ts) runs after the webServers start and before any test. It loads every `page.tsx` under `apps/web/app` once (89–224 s on a cold `.next`, 34–82 s on a warm one; logged as `[e2e warmup] <route> -> <status> (<s>)`), then resets the mock. A route that errors is logged as `failed` and skipped rather than stopping the run. It is skipped when `CI` is set, so CI is unchanged, and when `E2E_SKIP_WARMUP=1` is set, for a quick local run of one spec against a warm `.next`: `E2E_SKIP_WARMUP=1 npx playwright test e2e/focus.spec.ts` from `apps/web`. A new page with a dynamic segment needs a value in `SEGMENT_VALUES` in [`apps/web/e2e/warmup-routes.ts`](apps/web/e2e/warmup-routes.ts); the warmup throws until it has one. A new spec doesn't need its own `beforeAll` warmup to pass locally. A compiled page can still render slowly under the full suite's load, so local Windows runs also raise `expect`'s timeout from 5 s to 15 s; CI keeps 5 s.
+### Repository guards
 
-**Troubleshooting — `Another next dev server is already running` (webServer never starts).** Next 16 holds a lock in `apps/web/.next` while `next dev` runs, so only one dev server runs per checkout. Stopping a backgrounded `npm run dev` from Git Bash with `kill` ends the npm wrapper but leaves the real server, `next/dist/server/lib/start-server.js`, running and holding the lock. Any later `next dev` in that checkout then exits with this message, which prints the holder's PID. In an e2e run it shows as a `[WebServer]` line followed by `Error: Process from config.webServer was not able to start. Exit code: 1`, within seconds. Stop it with `taskkill //PID <pid> //T //F` from Git Bash. If the PID isn't shown, find the listener with `netstat -ano | grep LISTENING` and match the port. Playwright's own webServer shutdown kills the whole process tree, so a normal e2e run doesn't leave one behind ([#1049](https://github.com/merickvaughn/lifting-logbook/issues/1049)).
+Each guard runs in CI (`ci.yml` → `lint-and-test`); run it locally before pushing a change of the kind listed. What each checks and why it exists: [`docs/runbooks/repo-guards.md`](docs/runbooks/repo-guards.md).
 
-**Troubleshooting — webServer times out after 120 s.** A cold `next dev` answers its first page in about 30 s on this machine with free disk (measured 2026-11-15, Turbopack root inferred or pinned). The 292 s cold start in [#1049](https://github.com/merickvaughn/lifting-logbook/issues/1049) was seen when `C:` was nearly full, so check `df -h /c` first, as for the disk-pressure crashes in the Windows notes above ([#974](https://github.com/merickvaughn/lifting-logbook/issues/974)), and the orphaned-server case just above.
-
-**Troubleshooting — a click stays at `waiting for element to be visible, enabled and stable`.** If the call log ends on that line, with no `element is not stable` or `retrying click action` after it, the element never moved. The browser stopped producing animation frames, which Playwright's stability check waits on. It isn't `page.clock`: the check runs in Playwright's utility world, where the clock doesn't reach. On 2026-11-22 two `calendar.spec.ts` clicks stalled this way while the NVIDIA driver timed out and recovered (TDRs). The next test waited 11.5 minutes, until the driver recovered ([#1425](https://github.com/merickvaughn/lifting-logbook/issues/1425)). Before debugging the page, look for those timeouts and for low memory ([#1418](https://github.com/merickvaughn/lifting-logbook/issues/1418)), in PowerShell. A query that finds none prints the error `No events were found that match the specified selection criteria`, which means the condition isn't present. If either query returns events, re-run the spec once the machine is quiet:
-
-```powershell
-Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-WerKernel/Operational'; Id=1001; StartTime=(Get-Date).AddHours(-2)} | Where-Object Message -match 'WATCHDOG'
-Get-WinEvent -FilterHashtable @{LogName='System'; Id=2004; StartTime=(Get-Date).AddHours(-2)}
-```
-
-**Troubleshooting — `ECONNREFUSED` on Windows (all e2e tests fail at once).** If every test fails with `apiRequestContext.get: connect ECONNREFUSED` (on `::1:3004` *or* `127.0.0.1:3004`) and `page.goto` hangs until it times out, the cause is an IPv4/IPv6 loopback mismatch, not a UI-string regression. On Windows the `webServer` processes (`node e2e/mock-api.mjs` on :3004, `next dev` on :3000) bind loopback **non-deterministically** — the default `server.listen(port)` / `next dev` host can come up IPv4-only *or* `::1`-only across runs — while Node 18+'s `verbatim` DNS resolves `localhost` to `::1` first. So a client dialing one family can reach a server listening on the other and get refused. The harness pins **everything** to `127.0.0.1` (unambiguous IPv4 loopback on every platform) so client, server bind, and readiness probe always agree: Playwright `use.baseURL`, the webServer `API_URL` / `PUBLIC_API_URL` env, `next dev --hostname 127.0.0.1`, the `url:` readiness probes (not bare `port:`) — all in [`apps/web/playwright.config.ts`](apps/web/playwright.config.ts) — plus the mock's `server.listen(PORT, '127.0.0.1')` bind in [`apps/web/e2e/mock-api.mjs`](apps/web/e2e/mock-api.mjs) and the `MOCK_API` constant in each spec. Linux CI is unaffected (`localhost` and `127.0.0.1` both resolve to IPv4 loopback there), so **keep these on `127.0.0.1`, never `localhost`** — reverting any one of them reintroduces the Windows failure. Because `reuseExistingServer` is on locally, a leftover/zombie server from a prior run could once be silently reused across worktrees; [#746](https://github.com/merickvaughn/lifting-logbook/issues/746) fixed that structurally — `playwright.config.ts` now allocates a **free port per run** (`allocatePorts()`) for both the mock and `next dev`, threading it through `MOCK_API_PORT` / `PLAYWRIGHT_MOCK_API_URL` and `use.baseURL`, so concurrent worktrees each start their own servers and never share. A stale server squatting this run's freshly-allocated port is astronomically unlikely and would surface as a startup `EADDRINUSE`, not a silent wrong-build reuse. Motivating incidents: [#741](https://github.com/merickvaughn/lifting-logbook/issues/741) (127.0.0.1 host pinning), [#746](https://github.com/merickvaughn/lifting-logbook/issues/746) (per-worktree dynamic ports).
-
-### Turbo version pin sync (Dockerfile ↔ package.json)
-
-`apps/web/Dockerfile`'s installer stage pins `npx turbo@<version> prune` to an exact version — `node_modules` is dockerignored ahead of that step, so a bare `npx turbo` has no local install to prefer and would fetch whatever the registry currently tags `latest`. That pin must match the root `package.json`'s `devDependencies.turbo` exactly, or the prune step and the later `npm ci`/build step in the same image run under two different turbo versions with nothing to catch the drift until an uncached Docker build. See [#674](https://github.com/merickvaughn/lifting-logbook/issues/674) / [#692](https://github.com/merickvaughn/lifting-logbook/issues/692).
-
-**Run before pushing whenever `apps/web/Dockerfile` or the root `package.json`'s `turbo` devDependency changes:**
-
-```bash
-node scripts/check-turbo-version-sync.mjs
-```
-
-This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify turbo version pin sync"), so a drifting PR fails either way — running it locally just catches the mismatch before waiting on CI.
-
-### Grafana OTLP/Loki endpoint single source
-
-The Grafana Cloud OTLP/Loki ingest endpoints live in exactly one file — [`infra/observability/grafana-endpoints.env`](infra/observability/grafana-endpoints.env) — and every consumer derives them from it: `deploy.yml` sources it for the Cloud Run sidecar inject and passes it to the GKE `otel-collector` Helm chart via `--set-string`. This is the fix for the endpoint-drift class behind the no-telemetry incident [#781](https://github.com/merickvaughn/lifting-logbook/issues/781): a region/gateway change is now a one-line edit there, and re-hardcoding a literal endpoint anywhere else is a CI failure.
-
-**Run before pushing whenever you change an OTLP/Loki endpoint or touch its wiring (`deploy.yml`, the `*-otel-collector.yaml` values files, or the Cloud Run collector config):**
-
-```bash
-node scripts/check-grafana-endpoint-sources.mjs
-```
-
-This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify Grafana OTLP/Loki endpoints have a single source"), so a drifting PR fails either way — running it locally just catches a re-hardcoded endpoint before waiting on CI. See [#785](https://github.com/merickvaughn/lifting-logbook/issues/785).
-
-### otel-collector config sync (Cloud Run ↔ GKE)
-
-The Cloud Run collector sidecar and the GKE DaemonSet must run the **same** pipeline (the premise of [#782](https://github.com/merickvaughn/lifting-logbook/pull/782)). The Cloud Run config [`infra/cloud-run/otel-collector-config.yaml`](infra/cloud-run/otel-collector-config.yaml) is kept identical — below its comment header — to the `config.yaml` block scalar embedded in the GKE [`infra/kubernetes/charts/otel-collector/templates/configmap.yaml`](infra/kubernetes/charts/otel-collector/templates/configmap.yaml). A guard fails CI if the two diverge, instead of relying on a "keep in sync" comment.
-
-**Run before pushing whenever you edit either collector config (the Cloud Run file or the GKE configmap's `config.yaml` block):**
-
-```bash
-node scripts/check-otel-config-sync.mjs
-```
-
-This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify Cloud Run otel-collector config matches the GKE configmap"), so a drifting PR fails either way — running it locally just catches the divergence before waiting on CI. See [#788](https://github.com/merickvaughn/lifting-logbook/issues/788).
-
-### Board-ID cache sync (CLAUDE.md ↔ `.claude/*.json`)
-
-The GitHub Project board IDs are duplicated across three files because each has a separate consumer: the **Epic options** table and the `gh` snippets in this file, the `epics` array in [`.claude/propose.json`](.claude/propose.json) (read by `/propose`), and the `epic_options` map plus field IDs in [`.claude/hook-config.json`](.claude/hook-config.json) (read by the `post-tool-use.py` project-board hook). A single `updateProjectV2Field` mutation — or an org transfer — re-cuts the project node ID, the field IDs and every Epic option ID at once, so a **partial** refresh is the dangerous outcome: the board hook silently writes to a dead field, exactly as it did after the 2026-05-10 mutation ([#627](https://github.com/merickvaughn/lifting-logbook/issues/627)). A guard now fails CI on any divergence.
-
-**Run before pushing whenever you touch a board ID in any of the three files — and always as step 3 of the Backup-and-restore procedure above:**
-
-```bash
-node scripts/check-board-id-sync.mjs
-```
-
-It compares the project node ID, the Epic/Status field IDs, all 10 Epic option IDs, the owner, the project number, the Done option ID and the milestone titles, and additionally verifies this file agrees with *itself* (the node ID alone appears six times, so a partial hand-edit is easy to make). It is a **drift** check, not a **liveness** check — three caches stale in lockstep pass by design; confirming they match the live API remains the manual step in the Backup-and-restore procedure. This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify board-ID caches are in sync (CLAUDE.md ↔ .claude/*.json)"), so a drifting PR fails either way. See [#865](https://github.com/merickvaughn/lifting-logbook/issues/865).
-
-### Turbo dev workspace-library build (`turbo.json`)
-
-`turbo.json`'s `dev` task depends on `^build`, so `turbo run dev` builds `packages/core`,
-`packages/types`, `packages/api-client`, `packages/view-models` and `packages/design-tokens` before
-starting any dev target. Each resolves through
-`"main": "dist/index.js"`, so without that dependency the dev servers load whatever compiled output
-is already on disk — arbitrarily stale, with nothing surfaced to say so. A checkout once ran a
-seven-week-old `packages/core` that still emitted a lift-import validation message
-[#912](https://github.com/merickvaughn/lifting-logbook/pull/912) had already deleted, producing a
-user-visible error current source cannot generate. Background: [Worktree Setup](#worktree-setup).
-
-**Run before pushing whenever `turbo.json`'s `dev` task changes:**
-
-```bash
-node scripts/check-turbo-dev-build-dep.mjs
-```
-
-This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify turbo dev task builds workspace
-libraries"), so a drifting PR fails either way — running it locally just catches the regression
-before waiting on CI. See [#944](https://github.com/merickvaughn/lifting-logbook/issues/944).
-
-### Turbo lint/build inputs (`turbo.json`)
-
-When a task declares `inputs`, Turborepo hashes only the files those globs match, so a change to a
-file outside them replays the cached result and the task never runs on it. `lint.inputs` and
-`build.inputs` once omitted `apps/web`'s `lib/` and `components/`, so a change there silently
-skipped web's lint in CI and could restore a stale `.next`. The guard derives what each task reads
-from the repo itself: for lint, every tracked file under the paths each workspace's
-`eslint <paths>` script names; for build, every tracked source file in a workspace with a `build`
-script, minus the tests and tool configs listed in its `NOT_BUILD_INPUTS`.
-
-**Run before pushing whenever you change `turbo.json`'s `lint`/`build` inputs, a workspace's
-`lint` script, or add a source directory or root file to a workspace:**
-
-```bash
-node scripts/check-turbo-task-inputs.mjs && node --test scripts/check-turbo-task-inputs.test.mjs
-```
-
-Both also run as CI steps (`ci.yml` → `lint-and-test`). It does not check inputs outside a
-workspace: `lint.inputs` reaches the root `eslint.config.js`, the rule files in
-`tools/eslint-rules/`, and the test files `no-uncovered-error-fallback` scans across `apps/` and
-`packages/` through `$TURBO_ROOT$` globs, and the guard cannot see any of those. When a custom
-rule starts reading files from somewhere new, add them to `lint.inputs` by hand. See
-[#845](https://github.com/merickvaughn/lifting-logbook/issues/845).
-
-### Rest-timer dial phase colors (`TimerDial.module.css` ↔ `globals.css`)
-
-The countdown ring paints exactly one of **five** states — set, rest, prep, activation, overrun — so
-if any two resolve to the same value inside a theme, the ring silently stops carrying information
-for that pair. Nothing else catches it: both are valid tokens, the page renders, and every test
-passes. The timer originally used `--color-success` for rest, correct under `navy` but identical to
-the accent under `iron`, where the accent is itself green ([#958](https://github.com/merickvaughn/lifting-logbook/issues/958)).
-
-**Run before pushing whenever you add a theme, retune an accent, add a dial phase, or change what
-the dial strokes:**
-
-```bash
-node scripts/check-timer-phase-colors.mjs && node --test scripts/check-timer-phase-colors.test.mjs
-```
-
-Both also run as CI steps (`ci.yml` → `lint-and-test`). The guard reads **both** halves of the
-pairing from source — which custom property paints each phase from
-[`apps/web/components/timer/TimerDial.module.css`](apps/web/components/timer/TimerDial.module.css),
-and what each resolves to from [`apps/web/app/globals.css`](apps/web/app/globals.css), last-wins to
-match the cascade — so repointing a phase at a colliding token cannot pass.
-
-**It cannot see whether the component applies the class at all.** It reads the *stylesheet*.
-`TimerDial.tsx`'s phase→class lookup is an exhaustive `Record<TimerPhaseKind, string>` — as are the
-queue badge and sub-label copy in `packages/core/src/timer/labels.ts` — so a phase kind added without an
-entry is a **type error**, not a phase that silently paints accent-colored
-([#977](https://github.com/merickvaughn/lifting-logbook/issues/977)). What the type cannot catch is two
-kinds mapped to the *same* class;
-[`apps/web/components/timer/TimerDial.test.tsx`](apps/web/components/timer/TimerDial.test.tsx) covers
-that half by asserting every phase kind resolves to a *distinct* class. Adding a sixth phase means
-touching the class map and the copy records (compile-enforced), the per-phase sound records
-(`DEFAULT_SOUNDS` in `packages/core/src/timer/settings.ts`, and `PHASE_SOUND_COPY` and `clone` in
-the timer's `TimerSettingsPanel.tsx`; compile-enforced, [#1584](https://github.com/merickvaughn/lifting-logbook/issues/1584)), `KIND_RANK` in
-`packages/core/src/timer/anchor.ts` (compile-enforced for presence; its *value* — where the kind
-sits in a set's emission order, which re-anchoring depends on — is checked by `anchor.test.ts`), a
-`.<kind> { stroke: … }` rule in `TimerDial.module.css`, `DIAL_PHASES` in the guard, and a new token in
-**each** theme block; the tests' per-kind tables are derived from `TIMER_PHASE_KINDS` and pick it up
-automatically. See [#960](https://github.com/merickvaughn/lifting-logbook/issues/960),
-[#977](https://github.com/merickvaughn/lifting-logbook/issues/977) and
-[ADR-035](docs/adr/ADR-035-client-side-rest-timer-state.md).
-
-### Macrocycle status colors (`AssignStep.module.css` ↔ `globals.css`)
-
-The import's Assign step marks each macrocycle with one of six statuses: the five
-`MACROCYCLE_STATUSES` plus `unset`, a status the lifter still has to choose. Each status is also
-written out, but two sharing a color in one theme make the list harder to scan, and nothing else
-would catch it. The guard reads the statuses from `packages/types/src/domain.ts`, which token paints
-each from the `.status-<name>` rules in
-[`apps/web/app/(authed)/import/AssignStep.module.css`](apps/web/app/(authed)/import/AssignStep.module.css),
-and what each token resolves to from `globals.css`, reusing the timer guard's theme readers.
-
-**Run before pushing whenever you add a theme or a status, or retune a `--color-status-*` token:**
-
-```bash
-node scripts/check-macrocycle-status-colors.mjs && node --test scripts/check-macrocycle-status-colors.test.mjs
-```
-
-Both also run as CI steps (`ci.yml` → `lint-and-test`). See
-[#1256](https://github.com/merickvaughn/lifting-logbook/issues/1256).
-
-### Undefined CSS custom properties (`apps/web`)
-
-`var(--x, fallback)` with an undefined `--x` renders fine and passes every test, but the fallback is
-a fixed value that ignores the theme, and without a fallback the property silently takes its
-initial value. [#1062](https://github.com/merickvaughn/lifting-logbook/issues/1062) and
-[#1064](https://github.com/merickvaughn/lifting-logbook/issues/1064) found ten such tokens. The
-guard reads every `--name:` declaration in the `.css` files git tracks under `apps/web` (and
-`'--name':` keys in `.ts`/`.tsx` style objects), then fails on any `var(--name` in those files that
-names none of them, fallback or not. Block comments are skipped, but `//` comments in TS/TSX are
-still read, so a line comment naming an undefined token fails it. It fails rather than pass if it
-reads no stylesheets, definitions or uses, or nothing from `globals.css`.
-
-**Run before pushing whenever you add or rename a `var(--…)` use or a token in `globals.css`:**
-
-```bash
-node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-custom-properties.test.mjs
-```
-
-Both also run as CI steps (`ci.yml` → `lint-and-test`). A new token belongs in every theme block of
-[`apps/web/app/globals.css`](apps/web/app/globals.css), or in `:root` if it doesn't vary by theme.
-
-### Design tokens (`globals.css` ↔ `packages/design-tokens`)
-
-The tokens' source is [`packages/design-tokens/src/tokens.ts`](packages/design-tokens/src/tokens.ts),
-which `apps/mobile` imports ([ADR-050](docs/adr/ADR-050-mobile-client-architecture.md) §5). Web
-still reads the hand-written custom properties in `globals.css`, so the guards above see the same
-values mobile does only while the two files agree. The check compares `:root` with `sharedTokens`
-and each `[data-theme]` block with `themes`, both ways, and fails on any token, value or theme in
-one and not the other ([#1635](https://github.com/merickvaughn/lifting-logbook/issues/1635)).
-
-**Run before pushing whenever you change a token in either file, or add a theme:**
-
-```bash
-node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs
-```
-
-Both also run as CI steps (`ci.yml` → `lint-and-test`). Change a token in both files; a new
-theme goes in `THEME_NAMES`, `themes` and a `[data-theme]` block.
+| # | Run when you change | Command |
+|---|---|---|
+| 1 | `apps/web/Dockerfile`, or the root `package.json`'s `turbo` devDependency ([details](docs/runbooks/repo-guards.md#turbo-version-pin-sync-dockerfile--packagejson)) | `node scripts/check-turbo-version-sync.mjs` |
+| 2 | An OTLP/Loki endpoint or its wiring: `deploy.yml`, the `*-otel-collector.yaml` values, the Cloud Run collector config. Endpoints live only in `infra/observability/grafana-endpoints.env` ([details](docs/runbooks/repo-guards.md#grafana-otlploki-endpoint-single-source)) | `node scripts/check-grafana-endpoint-sources.mjs` |
+| 3 | Either otel-collector config (Cloud Run file or the GKE configmap's `config.yaml`) ([details](docs/runbooks/repo-guards.md#otel-collector-config-sync-cloud-run--gke)) | `node scripts/check-otel-config-sync.mjs` |
+| 4 | A board ID in `CLAUDE.md`, `.claude/propose.json` or `.claude/hook-config.json`; always as step 3 of the Backup-and-restore procedure ([details](docs/runbooks/repo-guards.md#board-id-cache-sync-claudemd--claudejson)) | `node scripts/check-board-id-sync.mjs` |
+| 5 | `turbo.json`'s `dev` task, which must keep depending on `^build` ([details](docs/runbooks/repo-guards.md#turbo-dev-workspace-library-build-turbojson)) | `node scripts/check-turbo-dev-build-dep.mjs` |
+| 6 | `turbo.json`'s `lint`/`build` inputs, a workspace's `lint` script, or a new source directory or root file. Files a custom ESLint rule reads from outside a workspace go into `lint.inputs` by hand ([details](docs/runbooks/repo-guards.md#turbo-lintbuild-inputs-turbojson)) | `node scripts/check-turbo-task-inputs.mjs && node --test scripts/check-turbo-task-inputs.test.mjs` |
+| 7 | A theme, an accent, a timer dial phase, or what the dial strokes. A sixth phase touches several records; the list is in the details ([details](docs/runbooks/repo-guards.md#rest-timer-dial-phase-colors-timerdialmodulecss--globalscss)) | `node scripts/check-timer-phase-colors.mjs && node --test scripts/check-timer-phase-colors.test.mjs` |
+| 8 | A theme, a macrocycle status, or a `--color-status-*` token ([details](docs/runbooks/repo-guards.md#macrocycle-status-colors-assignstepmodulecss--globalscss)) | `node scripts/check-macrocycle-status-colors.mjs && node --test scripts/check-macrocycle-status-colors.test.mjs` |
+| 9 | A `var(--…)` use or a token in `globals.css`. A new token goes in every theme block, or in `:root` if it doesn't vary by theme ([details](docs/runbooks/repo-guards.md#undefined-css-custom-properties-appsweb)) | `node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-custom-properties.test.mjs` |
+| 10 | A token in `globals.css` or `packages/design-tokens/src/tokens.ts`, or a new theme. Change both files ([details](docs/runbooks/repo-guards.md#design-tokens-globalscss--packagesdesign-tokens)) | `node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs` |
 
 ### Coverage Requirements
 
@@ -856,314 +659,22 @@ A label of "pre-existing" without an open-issue link is not acceptable. The moti
 
 When a PR adds or modifies a `.catch(() => default)`, `?? default`, or `try { … } catch { return neutral }` in a server component or API boundary, the test coverage for that code path must satisfy one of: (a) a data-level assertion the fallback would not produce, (b) a separate test that fails specifically when the upstream fails, or (c) an inline comment that names the swallowed-fallback source line and explains why structure-only is intentional. See [`docs/standards/error-fallback-test-coverage.md`](docs/standards/error-fallback-test-coverage.md) for the full rule and examples.
 
-### Typecheck TS7016 on `react-dom/server` — incomplete install, not a code defect
+### Known test-environment traps
 
-**Pattern:** `npm run typecheck` fails on `apps/web` with:
+- **`TS7016` on `react-dom/server` in `npm run typecheck`** is an incomplete install (`@types/react-dom` missing), not a code defect. Run a full `npm install`, or `rm -rf node_modules && npm ci`, then re-run ([details](docs/runbooks/windows-local-dev.md#typecheck-ts7016-on-react-domserver--incomplete-install-not-a-code-defect), #769, #777).
+- **A test that needs another host timezone sets `TZ` in a child process's `env`** (`spawnSync`/`execFileSync`), never by mutating `process.env.TZ` inside Jest, which is a silent no-op here. A new child script requires [`packages/core/tests/support/registerTsRequire.js`](packages/core/tests/support/registerTsRequire.js) ([details and reference tests](docs/runbooks/windows-local-dev.md#jest-silently-ignores-a-mid-process-processenvtz-mutation-on-this-repos-windows-setup), #894, #899, #901, #1031).
 
-```
-error TS7016: Could not find a declaration file for module 'react-dom/server'.
-'.../apps/web/node_modules/react-dom/server.node.js' implicitly has an 'any' type.
-```
+### CI, staging and the merge queue
 
-on the five `page.test.tsx` files that `import { renderToStaticMarkup } from 'react-dom/server'`.
+The stories, diagnoses and command detail for each rule are in [`docs/runbooks/ci-and-merge-queue.md`](docs/runbooks/ci-and-merge-queue.md).
 
-**Root cause:** `react-dom@19`'s `package.json` `exports["./server"]` ships only runtime conditions (`node → server.node.js`, `browser`, `default`, …) and **no `types` condition**, so TypeScript cannot source the `react-dom/server` declaration from `react-dom` itself — it resolves the declaration solely from the **`@types/react-dom` devDependency** (whose `exports["./server"].types → server.d.ts`). `react-dom` is a runtime `dependency` while `@types/react-dom` is a `devDependency`, so any install that has deps but not devDeps — `npm install --omit=dev`, a partial/interrupted extract, or a worktree whose `npm install` never completed — leaves `react-dom` present but `@types/react-dom` absent → TS7016 on every `react-dom/server` import. It is **not** a version or `tsconfig` bug: a clean install (`npm ci` in CI, a fresh worktree `npm install`) always resolves it, and `@types/react-dom` resolves whether it sits in `apps/web/node_modules` or is hoisted to the repo-root `node_modules`.
-
-**Symptom that confirms it:** the error names a `server.node.js` runtime file (so `react-dom` IS installed) rather than "Cannot find module" (which would mean `react-dom` itself is missing); the same five files pass under `npm ci` or a completed `npm install`.
-
-**Fix:** run a full install in the worktree — `npm install`, or `rm -rf node_modules && npm ci` — then re-run `npm run typecheck`. As of [#777](https://github.com/merickvaughn/lifting-logbook/issues/777), `@types/react` + `@types/react-dom` are now also declared in the **root** `package.json` (`^19`), so they hoist to the repo-root `node_modules` and resolve from `apps/web` even when the workspace-local `devDependency` copy is torn — this **hardens but does not eliminate** the failure: an `--omit=dev` install still drops them everywhere, so the full-install recovery above remains the fix. (The hoist became possible once `apps/mobile` moved to Expo SDK 55 / RN 0.83 / React 19.2, aligning its `@types/react` onto the 19.2.x line so a single root-hoisted `@types/react` satisfies both apps; it previously `ERESOLVE`d against mobile's Expo 54 / RN 0.81 `@types/react@19.1.x` pin vs. `@types/react-dom`'s `@types/react@^19.2.0` peer.) Motivating incident: [#769](https://github.com/merickvaughn/lifting-logbook/issues/769).
-
-### Jest silently ignores a mid-process `process.env.TZ` mutation on this repo's Windows setup
-
-**Pattern:** A test that needs to exercise a genuinely different host timezone (e.g. "does this code correctly resolve a date on a host ahead of UTC") mutates `process.env.TZ` in a `beforeEach`/`beforeAll` and constructs `Date`/`Intl` objects afterward, on the commonly-cited assumption that Node respects `TZ` changes made at runtime. That assumption holds for a bare `node -e` script — it does **not** hold inside a Jest worker (`testEnvironment: 'node'`) on this repo's Windows/Node setup, where the identical mutation is a silent no-op: subsequently-constructed `Date` objects keep resolving local time against whatever timezone the process started with.
-
-**Symptom:** A test asserting on `Date`-derived local-time fields (e.g. `new Date("12/16/2025").getUTCDate()`) doesn't change value across the `process.env.TZ` mutation, even though the identical mutation in a standalone `node -e` script works correctly. `Intl.DateTimeFormat().resolvedOptions().timeZone` confirms it directly — it stays pinned to the process's original timezone (e.g. `America/New_York`) after `process.env.TZ = 'Pacific/Auckland'` runs inside a test.
-
-**Diagnosis:** Jest/V8 appears to cache host timezone data before test code executes, which is why a mid-test mutation never takes effect. A shell-level `TZ=X node ...` prefix (Git Bash) does **not** work around this on this Windows setup either — that's a separate MSYS environment-passthrough issue, not the same root cause as the Jest caching above, so ruling it out too is what confirms the mutation approach itself is the dead end, not a fixture or assertion bug.
-
-**Fix:** Set `TZ` in the `env` option of a `child_process.spawnSync`/`execFileSync` call instead, launching a genuinely fresh child process — `TZ` set at process-launch time IS reliably respected. See [`packages/core/tests/core/utils/parser/dateParsing.aheadOfUtc.test.ts`](packages/core/tests/core/utils/parser/dateParsing.aheadOfUtc.test.ts) + [`packages/core/tests/support/aheadOfUtcChild.js`](packages/core/tests/support/aheadOfUtcChild.js) for the reference implementation: a single `beforeAll` spawns the child script once with `TZ=Pacific/Auckland` set in its environment, and assertions run against the real parser results it reports back over stdout. A new child script should `require("./registerTsRequire")` from [`packages/core/tests/support/registerTsRequire.js`](packages/core/tests/support/registerTsRequire.js), which registers the transpile-on-require hook and `@src/core` alias these children need, rather than copying it; [`packages/core/tests/core/services/workout/distributeWorkouts.timezone.test.ts`](packages/core/tests/core/services/workout/distributeWorkouts.timezone.test.ts) is a second example, running one child per zone ([#1031](https://github.com/merickvaughn/lifting-logbook/issues/1031)).
-
-Motivating incident: discovered while building the regression tests for [#894](https://github.com/merickvaughn/lifting-logbook/issues/894) (merged in [PR #900](https://github.com/merickvaughn/lifting-logbook/pull/900)) and extended for [#899](https://github.com/merickvaughn/lifting-logbook/issues/899) (merged in [PR #903](https://github.com/merickvaughn/lifting-logbook/pull/903)); documented in [#901](https://github.com/merickvaughn/lifting-logbook/issues/901).
-
-### `Lint & Test` hit its 20-minute limit: find the stuck step before reading the log
-
-**Pattern:** a job cancelled with "The job has exceeded the maximum execution time" may have a cut-off log. If the runner stops streaming, the log ends wherever the feed stopped and every line reads `UNKNOWN STEP`. Turbo prints a task's output only when the task finishes, so a log that ends inside `@lifting-logbook/api:test` output can belong to a task that had already passed. On 2026-12-04 a log like that looked like an api test hang, but the test step had passed. Every later step passed too, and the runner then never started `Post Run actions/checkout@v5` ([#1597](https://github.com/merickvaughn/lifting-logbook/issues/1597)).
-
-**Diagnosis:** read the step statuses, not the log:
-```bash
-gh api repos/merickvaughn/lifting-logbook/actions/runs/<run-id>/attempts/<n>/jobs \
-  --jq '.jobs[]|select(.name=="Lint & Test")|.steps[]|[.number,.name,.status,.conclusion,.started_at,.completed_at]|@tsv'
-```
-The step still `in_progress` or `pending` is the stuck one. The lockfile check, `npm ci` and `Lint, Typecheck & Test` have their own `timeout-minutes` (3, 5 and 10, set from 370 runs whose maximums were 17 s, 1.6 min and 3.9 min). A stall there fails at that limit, and the annotation names the step. A stall in a post-job step, or in a runner that stops reporting, is bounded only by the job limit. That's a runner fault, so re-run the failed job.
-
-### CI not firing — merge conflict silences GitHub Actions
-
-**Pattern:** A PR in `CONFLICTING` (merge conflict) state causes GitHub Actions `pull_request` events to never fire. GitHub cannot create the virtual merge commit at `refs/pull/N/merge`, so the event is silently dropped — no checks are queued, no runs appear.
-
-**Symptom:** `gh pr checks` returns "no checks reported" and `gh run list --branch <branch-name>` shows only stale runs from before the conflict.
-
-**Diagnosis:**
-```bash
-gh pr view <N> --json mergeable,mergeStateStatus
-# mergeable: "CONFLICTING" — direct conflict indicator; mergeStateStatus will also be "DIRTY"
-```
-
-**Fix:** `git fetch origin` first (the rebase target is only as current as this repo's local `origin/main` tracking ref — a stale ref means the rebase resolves against outdated content and doesn't actually clear the conflict against the real current `main`). Then rebase (or squash-rebase) the branch onto `origin/main` and force-push. Once the conflict is resolved, GitHub recreates the merge ref and CI fires normally on the next push.
-
-Motivating incident: [PR #604](https://github.com/merickvaughn/lifting-logbook/pull/604).
-
-### Stale-branch squash-merge rejection — update-branch API silently uses a stale main
-
-**Pattern:** lifting-logbook has `allow_update_branch: false` in its repo settings (confirmed via `gh api repos/merickvaughn/lifting-logbook --jq .allow_update_branch`). When a PR's branch falls behind `main` and `gh pr merge --squash` is rejected with "the head branch is not up to date with the base branch", calling `gh api -X PUT repos/merickvaughn/lifting-logbook/pulls/<N>/update-branch` returns an apparent-success message (`{"message":"Updating pull request branch."}`) but the update can silently apply against a **stale snapshot** of `main` — not the current tip — with no error surfaced. In one observed case, the resulting merge commit's merged-in `main` SHA matched the PR's *original* base ref from when it was first opened, not `main`'s actual current HEAD, even though `main` had moved significantly since. `mergeStateStatus` stayed `BEHIND` for 9+ minutes with no indication anything was wrong.
-
-**Symptom:** `mergeStateStatus` remains `BEHIND` well after `update-branch` reports success, and the eventual merge commit's second parent is not `main`'s actual current tip.
-
-**Diagnosis:** After calling `update-branch`, check the resulting merge commit's second parent directly against `main`'s real tip:
-```bash
-gh pr view <N> --json headRefOid --jq .headRefOid   # PR branch tip after update-branch
-git log -1 --format="%P" <merge-commit-sha>          # second hash is the merged-in main SHA
-git rev-parse origin/main
-```
-If they don't match, the API used a stale snapshot.
-
-**Fix:** Don't rely on the `update-branch` API for this repo. Instead, manually merge: create a worktree for the PR's branch, `git fetch origin` (the merge is only as current as this repo's local `origin/main` tracking ref), `git merge origin/main`, resolve any conflicts, `git push`. This is deterministic and uses the actual current `main` tip.
-
-Motivating incident: [PR #722](https://github.com/merickvaughn/lifting-logbook/pull/722) merge session, 2026-07-08.
-
-### Staging-deploy queue starvation — cross-PR mutex preemption
-
-**Pattern:** `.github/workflows/staging.yml`'s `deploy-api`/`deploy-web` jobs serialize writes to the one shared staging Cloud Run service / Helm release via job-level concurrency groups (`staging-deploy-mutex-api`, `staging-deploy-mutex-web`, both `cancel-in-progress: false`). These groups are global, not per-PR. GitHub Actions keeps only the most-recently-queued run per concurrency group — when a third PR pushes while a second PR's deploy is already queued behind a first PR's running deploy, the second PR's queued run is silently cancelled and the third takes its place. Under sustained multi-PR throughput this can repeat for an unlucky PR across many cycles.
-
-**Symptom:** The required `Staging Integration Tests` check fails with "deploy-web did not succeed (result: cancelled)" (since [#1042](https://github.com/merickvaughn/lifting-logbook/issues/1042); before it, "Staging did not become ready in time" or an empty `WEB_URL`), even on a PR whose diff cannot plausibly affect staging (e.g. docs-only). The `deploy-api` or `deploy-web` job's own result shows `cancelled` rather than `failure`.
-
-**Diagnosis:**
-```bash
-gh run list --workflow=staging.yml -R merickvaughn/lifting-logbook --limit 20
-```
-Open the cancelled run's job log — GitHub Actions annotates the cancellation directly: `Canceling since a higher priority waiting request for staging-deploy-mutex-web exists`.
-
-**Fix:** Re-run once the queue has a lull:
-```bash
-gh run rerun <run-id> --failed
-```
-This is a known, already-diagnosed CI mechanic, not a new bug — see [#673](https://github.com/merickvaughn/lifting-logbook/issues/673) for the full root-cause analysis and [ADR-030](docs/adr/ADR-030-github-merge-queue-adoption.md) for the accepted structural fix (GitHub merge queue). The queue went live 2026-07-22 ([#695](https://github.com/merickvaughn/lifting-logbook/issues/695)) and now serializes PRs onto staging one at a time, so this starvation pattern shouldn't recur for queue-processed PRs (see "Merge enqueues instead of landing" below) — if it does, that's a regression, not the expected wait.
-
-Motivating incidents: [PR #703](https://github.com/merickvaughn/lifting-logbook/pull/703), [PR #711](https://github.com/merickvaughn/lifting-logbook/pull/711).
-
-Since [#1208](https://github.com/merickvaughn/lifting-logbook/issues/1208), the `staging-deploy-mutex-*` groups are gone: the staging lock (next section) serializes the deploys instead, and its waiters are never cancelled, so this preemption can't happen. A `cancelled` deploy job now points at a cancelled run, such as a newer push to the same PR.
-
-### Staging overwritten mid-test — the staging environment lock
-
-**Pattern:** The mutex groups above serialize each *deploy*, but until [#1208](https://github.com/merickvaughn/lifting-logbook/issues/1208) nothing held staging between a run's deploy and its integration tests. A second run could redeploy staging under the first run's tests. On 2026-11-11 a `pull_request` run redeployed staging 50 seconds into merge-queue run [42945342678](https://github.com/merickvaughn/lifting-logbook/actions/runs/42945342678)'s tests (PR [#1207](https://github.com/merickvaughn/lifting-logbook/pull/1207), docs-only). Those tests hung until the 25-minute job limit, and the queue removed the PR. The merge queue doesn't prevent this: it serializes merge-queue entries, but `pull_request` runs and `deploy.yml`'s post-merge deploy write the same staging.
-
-**Fix (in place):** a staging environment lock, [`scripts/staging-env-lock.py`](scripts/staging-env-lock.py). It's one GCS object, `ci-locks/staging-environment.json` in its own unversioned bucket in the staging project, `<GCP_STAGING_PROJECT_ID>-ci-locks` (the workflows' `STAGING_LOCK_BUCKET`, defined in [`infra/terraform/ci-locks.tf`](infra/terraform/ci-locks.tf)), so lock writes leave no versions behind in the Terraform state bucket ([#1217](https://github.com/merickvaughn/lifting-logbook/issues/1217)). It's created with `ifGenerationMatch=0` so only one run can hold it. In `staging.yml`, `lock-staging` waits for it (up to `STAGING_LOCK_TIMEOUT_MIN`, 45 minutes) after `build-images`. The test job releases it in an `always()` step as soon as the tests end, and `unlock-staging` repeats the release in an `always()` job for runs that never got that far, so a run's staging Terraform apply, deploy and tests are one critical section. `terraform-staging`, `deploy-api`, `deploy-web` and the test job each re-take it first with `--timeout-min 0`. That's instant for the run that holds it, and on `gh run rerun --failed`, which re-runs those jobs but not `lock-staging`, it takes a free lock or fails at once rather than wait. `deploy.yml`'s `deploy-staging` runs `terraform init`, waits up to 80 minutes for the lock, then applies staging Terraform, re-takes the lock to restart its 40-minute age clock, and deploys. It re-takes the lock again and runs the staging smoke test, the gate `deploy-production` needs, before releasing it, including `GET /version` == `github.sha` on web and api, so the gate can't probe another run's build ([#1052](https://github.com/merickvaughn/lifting-logbook/issues/1052); [`scripts/test_staging_smoke_under_lock.py`](scripts/test_staging_smoke_under_lock.py) checks this in CI). It holds the lock as that one job (`--holder-job "Deploy (staging)"`, since the run then waits hours at the production approval gate), and releases it in an `always()` step. No staging `terraform apply` runs outside the lock: before [#1216](https://github.com/merickvaughn/lifting-logbook/issues/1216), both workflows applied in a `terraform-staging` job ahead of the lock, so a run's apply could change staging's Cloud Run services, IAM or networking under another run's tests. `build-images` now runs first and takes the Artifact Registry path from `preflight`, which computes Terraform's `artifact_registry_repo` output; the apply job fails if the two disagree. [`scripts/test_staging_terraform_under_lock.py`](scripts/test_staging_terraform_under_lock.py) fails CI if a staging apply step runs before its job holds the lock.
-
-It isn't a `concurrency:` group, for two reasons: a group lives on one job and this section spans five, and a group keeps one pending waiter, so a third run would cancel the second (the starvation pattern above, made likelier by holding the group through the tests). Waiters poll and are never cancelled. `merge_group` and `push` waiters have priority: each keeps a fresh marker object next to the lock while it waits, and a `pull_request` waiter doesn't take a free lock while another run's marker is under a minute old, so PR pushes can't keep a merge-queue entry (60-minute queue check timeout) or a post-merge deploy waiting. A lock is taken over when GitHub reports its holder done (a lost runner, a release that never ran). When GitHub can't say, the lock is taken over once it is 40 minutes old; a holder GitHub reports as still running keeps it, since its job timeouts bound the hold. Before its tests, the integration job runs [`scripts/check-staging-deployed-image.py`](scripts/check-staging-deployed-image.py), which fails fast, naming both images, if staging doesn't run this run's build. If the tests then fail, it runs again to say whether staging changed under them.
-
-The lock only works once every writer takes it. A `pull_request` run uses the workflow from its own branch merged with `main`, so a branch cut before the lock reached `main` still takes it once that merge picks the change up; until then, as PR #1215's own first staging run showed, such a run deploys without it and the image check catches the overwrite.
-
-**Symptoms now:**
-- `Lock staging` runs for minutes, logging `Staging is held by run <id> (...)`. That's the expected wait for another run's deploy and tests, not a hang.
-- `lock-staging did not succeed`: its step has a `Staging lock timeout` annotation naming the run that held staging past 45 minutes (re-run failed jobs once that run finishes), or a `Staging lock error` annotation for a GCS or GitHub API failure.
-- `Staging is held by ..., not this run, and this job doesn't wait` in a Terraform, deploy or test job: a re-run of failed jobs after another run took staging. Re-run all jobs (`gh run rerun <run-id>`) so this run waits and deploys again.
-- `Staging is not running this run's build` on a first attempt: the lock didn't hold. Find the run that deployed the named image and why it skipped the lock (most likely a branch whose workflow predates it).
-- The same error on a re-run of only the failed test job is expected if another run deployed staging in between. Re-run all jobs.
-- A `Staging lock bucket recreated` warning: something deleted the lock bucket, most likely a re-run of a run whose Terraform config predates `ci-locks.tf`, whose apply destroys the bucket when no lock is in it. Acquire recreates it (`--recreate-in-project`), and `ci-locks.tf`'s `import` block adopts it on the next staging apply, so no action is needed ([#1261](https://github.com/merickvaughn/lifting-logbook/issues/1261)).
-
-**Which database each run migrates.** Staging's Cloud SQL instance has two databases ([#1540](https://github.com/merickvaughn/lifting-logbook/issues/1540), [ADR-027](docs/adr/ADR-027-deploy-pipeline-migrations.md) 2026-11-30 addendum):
-
-| # | Run | Migrate job | Database | API's `DATABASE_URL` secret |
-|---|---|---|---|---|
-| 1 | `staging.yml`, `pull_request` | `lifting-logbook-stg-migrate-pr`: resets the database, then applies every migration | `lifting_logbook_pr` | `lifting-logbook-stg-pr-database-url` |
-| 2 | `staging.yml`, `merge_group` | `lifting-logbook-stg-migrate`: applies pending migrations | `lifting_logbook` (shared) | `lifting-logbook-stg-database-url` |
-| 3 | `deploy.yml`, `deploy-staging` | `lifting-logbook-stg-migrate` | `lifting_logbook` (shared) | `lifting-logbook-stg-database-url` |
-
-So an unmerged PR's migrations run against the shared database first in the merge queue. Each migrate job's Cloud Run log names its database (`[staging-migrate] Migrating database lifting_logbook`, or `Resetting and migrating database lifting_logbook_pr`), and the `-migrate-pr` job refuses any other database. Before resetting, it ends other sessions on the PR database, since the previous PR run's API may still be connected. A cancelled run can leave a job execution running after it releases the lock, so `staging.yml`'s migrate step waits for any running execution of its job to finish before starting one, and starts it only once. Each deploy sets `DATABASE_URL` explicitly, and the GKE API pods roll when it changes, through a pod annotation naming the secret. The integration job's "Verify staging runs this run's images" step fails if the API reads another run's database secret.
-
-Things that follow from this:
-- After a `pull_request` run, staging serves the PR database's mostly empty data until the next merge-queue run or post-merge deploy. Rows created on staging meanwhile are wiped by the next PR run's reset, and a supplement sheet-mirror task queued against one database may fail after the switch. Neither is an app bug.
-- If a merge-queue or post-merge API deploy fails (its deploy step is `continue-on-error`), traffic stays on the previous revision, which may still read the PR database.
-- This routes PR runs away from the shared database. It isn't an access boundary: both databases share one instance, its roles and the owner login. A migration's role-level statements, such as `ALTER ROLE lifting_app`, change the role for both databases, and a reset doesn't undo them.
-
-[`scripts/test_staging_migrate_pre_step.py`](scripts/test_staging_migrate_pre_step.py) fails CI if a `pull_request` run's migrate step, API deploy or GKE secret sync is routed to the shared database.
-
-A run whose workflow predates #1540 destroys the PR database, its secrets and its job. That covers other branches' runs while #1540's PR was open, re-runs of older runs, and older `deploy.yml` runs. Such a run also keeps the API's live `DATABASE_URL`. If that was the PR secret, its Terraform apply or its API revision fails. For a branch, push a commit or rebase so its run uses the current workflow; the next run recreates them. For a `deploy.yml` run, or to unblock right away, point the API back at the shared database:
-
-```bash
-gcloud run services update lifting-logbook-stg-api --region=us-central1 --project=lifting-logbook-staging \
-  --container=api --update-secrets=DATABASE_URL=lifting-logbook-stg-database-url:latest
-```
-
-**A failed migration from another branch doesn't block staging.** Every merge-queue entry migrates the shared staging database, and before [#1540](https://github.com/merickvaughn/lifting-logbook/issues/1540) every `pull_request` run did too. A failed `_prisma_migrations` row used to make every later deploy fail with `P3009` until someone ran `prisma migrate resolve` ([#1522](https://github.com/merickvaughn/lifting-logbook/issues/1522)). The staging migrate job now first runs [`apps/api/prisma/roll-back-foreign-failed-migrations.js`](apps/api/prisma/roll-back-foreign-failed-migrations.js), which marks rolled back each failed migration that isn't in the run's own build, unless another session holds Prisma Migrate's advisory lock (a migration may be running). It logs `[staging-migrate] Marking failed migration <name> rolled back` for each one. A failed migration the build does have still fails its run with `P3009`, which then needs the manual `resolve`. Schema changes a failed migration made stay in staging, and a dequeued merge-queue entry's successful migrations stay there. Production's job never runs the script; [`scripts/test_staging_migrate_pre_step.py`](scripts/test_staging_migrate_pre_step.py) checks both halves in CI.
-
-**Releasing a wedged lock by hand** (needs `roles/storage.objectAdmin` on the lock bucket): `gcloud storage cat gs://lifting-logbook-staging-ci-locks/ci-locks/staging-environment.json` shows the holder. Delete it with `gcloud storage rm` only once that run has finished. Waiters already take over a completed run's lock on their own.
-
-### Merge enqueues instead of landing — GitHub merge queue on main
-
-**What changed:** `main` has required a GitHub merge queue since
-[#695](https://github.com/merickvaughn/lifting-logbook/issues/695) (live 2026-07-22; full decision
-record in [ADR-030](docs/adr/ADR-030-github-merge-queue-adoption.md)). `gh pr merge <N> --squash`
-(Standard Issue Workflow step 8) still succeeds, but per `gh pr merge --help` it no longer merges the
-PR directly, and no strategy flag is actually required when targeting a merge-queue branch: if
-required checks haven't finished, the call enables auto-merge; once they pass, the PR is added to the
-queue, which performs the actual squash merge. This isn't a bug
-([#880](https://github.com/merickvaughn/lifting-logbook/issues/880)), but a reader expecting an
-immediate merge has no built-in signal that the PR is queued rather than merged. Confirmed live on
-[PR #879](https://github.com/merickvaughn/lifting-logbook/pull/879) (2026-08-01):
-```
-$ gh pr merge 879 --squash
-! The merge strategy for main is set by the merge queue
-```
-The PR was enqueued anyway — a bare re-run of `gh pr merge 879` afterward reported "already queued to
-merge."
-
-**Checking queue status:** neither `gh pr view --json` (merge-related fields are `autoMergeRequest`,
-`mergeCommit`, `mergeStateStatus`, `mergeable`, `mergedAt`, `mergedBy`, `potentialMergeCommit` — no
-queue-position field) nor `gh pr checks` shows queue state. GraphQL is the only reliable source. To
-check whether a specific PR is queued and its position:
-```bash
-gh api graphql -f query='
-query {
-  repository(owner: "merickvaughn", name: "lifting-logbook") {
-    mergeQueue(branch: "main") {
-      entries(first: 10) {
-        nodes {
-          pullRequest { number }
-          state
-          position
-        }
-      }
-    }
-  }
-}'
-```
-(an empty `nodes` array means nothing is currently queued for `main`). This answers a different
-question than the `mergeQueue` config query in
-[docs/operations/branch-protection.md](docs/operations/branch-protection.md#verifying-the-merge-queue-setting)
-("Verifying the merge queue setting") — that one confirms the queue itself is configured correctly
-(build concurrency, merge limits); this one confirms where a given PR sits in it.
-
-**Emergency bypass:** `gh pr merge <N> --squash --admin` uses admin privileges to merge directly,
-skipping the queue entirely (per `gh pr merge --help`, `--admin` also bypasses any other unmet merge
-requirements) — requires admin access on the repo. Use sparingly: it defeats the queue's one-at-a-time
-staging-validation guarantee (see ADR-030's Rationale section, linked above).
-
-Motivating incident(s): [PR #879](https://github.com/merickvaughn/lifting-logbook/pull/879),
-[#880](https://github.com/merickvaughn/lifting-logbook/issues/880).
-
-### `autoMergeRequest: null` during a merge-queue hand-off is expected — not a third "silently cleared" bug
-
-**Pattern:** Watching `gh pr view <N> --json autoMergeRequest` while a PR progresses through the
-flow described in "Merge enqueues instead of landing" above can catch `autoMergeRequest` transition
-from a populated object to `null`, with `mergeStateStatus` reading `UNSTABLE` at that instant — even
-though no force-push happened and `gh pr checks <N>` shows every check `pass` (i.e. neither
-"silently cleared" Pattern below applies). This is the PR completing its hand-off from "auto-merge
-armed, waiting on the PR's own required checks" into "now being processed by the merge queue
-itself," which re-validates against its own temporary merge commit — that hand-off appears to also
-clear the standalone `autoMergeRequest` field, since the intent has been converted into an actual
-queue entry.
-
-**Diagnosis:** Run the `mergeQueue` GraphQL query from "Checking queue status" above *before*
-assuming either "silently cleared" Pattern below applies. If the PR appears in `entries` (`state:
-AWAITING_CHECKS` or later), the hand-off succeeded and `autoMergeRequest: null` is expected — no
-action needed. Only work through the two sections below if the PR is genuinely absent from the
-queue.
-
-**Fix:** None. Do not re-run `gh pr merge --squash` to "re-arm" a `null` you haven't confirmed is a
-real drop — it redundantly resets `enabledAt`/`enabledBy` for no reason, since the PR merges
-normally once the queue processes it.
-
-Motivating incident: [PR #939](https://github.com/merickvaughn/lifting-logbook/pull/939) (issue
-[#936](https://github.com/merickvaughn/lifting-logbook/issues/936)), 2026-08-23 — observed live
-while that very PR was merging; see
-[#942](https://github.com/merickvaughn/lifting-logbook/issues/942) for the full diagnostic trace.
-
-### Auto-merge silently cleared — a non-required check's cancelled run
-
-**Pattern:** `.github/workflows/review-gate.yml` triggers on `issue_comment` (needed because the
-`/review` marker is posted as a PR *comment*, not a push) with `concurrency: cancel-in-progress: true`.
-Posting a second `/review` comment — the "re-run /review to refresh a stale marker" pattern documented
-above under "Merge enqueues instead of landing" — cancels any in-flight run of that same workflow. The
-cancelled run's job id was `review-gate` (lowercase/hyphenated; the job has no `name:` override, so
-GitHub's automatic Check-Run entry displayed literally as `review-gate`) — a *different*,
-**non-required** check from the `Review Gate` (capitalized, space) **commit status** branch protection
-actually requires. The latter is posted separately via the raw Commit Status API (`-f context=Review
-Gate`, hardcoded in the workflow's script step), completely decoupled from the job id —
-[ADR-031](docs/adr/ADR-031-mandatory-review-gate.md) states the design intent directly: "Branch
-protection's required-check matching is API-agnostic — it matches on context/check name, not which API
-reported it" ([GitHub Docs — Troubleshooting required status
-checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/defining-the-mergeability-of-pull-requests/troubleshooting-required-status-checks)
-confirms checks and commit statuses share the same name-based matching). Confirmed live:
-`required_status_checks.contexts` lists only the capitalized `Review Gate` context, never `review-gate`.
-Despite being non-required, the cancelled job's "fail" conclusion was enough for GitHub to silently drop
-a standing `gh pr merge --squash` auto-merge request — observed/reproduced behavior, not something
-GitHub's own auto-merge docs document either way (checked live).
-
-**Symptom:** `gh pr view <N> --json autoMergeRequest` reads back `null` — with no error surfaced
-anywhere — even though every *required* check has gone green, and `mergeStateStatus` reads `UNSTABLE`.
-`gh pr checks <N>` shows the near-identical pair side by side with nothing but case and hyphenation to
-tell them apart, e.g. (real output from PR #905):
-```
-review-gate	fail	55s
-Review Gate	pass	0	Clean /review, no findings
-```
-
-**Diagnosis:** Confirm every *required* context is actually green, ignoring any non-required
-lookalike:
-```bash
-gh api repos/merickvaughn/lifting-logbook/branches/main/protection/required_status_checks --jq .contexts
-gh pr checks <N>
-```
-If every listed required context passes despite `autoMergeRequest: null`, the auto-merge request was
-cleared by a non-required check's stale cancelled run, not a real blocker.
-
-**Fix:** Re-issue the merge once required checks are confirmed green — it immediately re-queues with
-no data loss:
-```bash
-gh pr merge <N> --squash
-# "already queued to merge"
-```
-
-As of [#906](https://github.com/merickvaughn/lifting-logbook/issues/906), `review-gate.yml`'s job id
-was renamed `review-gate` → `evaluate-review-marker` specifically to remove the visual collision in
-`gh pr checks` output. The underlying mechanism — a non-required check's cancelled run clearing a
-standing auto-merge request — is a GitHub-level behavior, not specific to this job, and can recur with
-any workflow using `cancel-in-progress: true`; the fix above remains the durable remediation regardless
-of job naming.
-
-Motivating incident: [issue #906](https://github.com/merickvaughn/lifting-logbook/issues/906), found
-while merging [PR #905](https://github.com/merickvaughn/lifting-logbook/pull/905) (2026-08-18).
-
-### Auto-merge silently cleared — a force-push to the armed branch
-
-**Pattern:** `gh pr merge <N> --squash` against this repo's merge-queue-protected `main` either
-enqueues the PR immediately or arms `autoMergeRequest` so GitHub enqueues it once required checks
-go green (see "Merge enqueues instead of landing" above). A **force-push** to that branch after the
-request is armed — most commonly a `git rebase origin/main` + `git push --force-with-lease` while
-the PR is still waiting on checks or a queue slot, needed because a sibling PR merged ahead of it
-(a real scenario under this repo's concurrent-session throughput on shared files, not an edge case)
-— silently clears the armed request, with no error or warning anywhere. Root cause (inferred, not
-confirmed against GitHub's own docs): `autoMergeRequest` is presumably tied to the commit SHA it was
-armed against, and a force-push changes `HEAD`'s SHA without GitHub carrying the auto-merge intent
-forward to the new one.
-
-**Symptom:** `gh pr view <N> --json autoMergeRequest` returns `null` after a rebase + force-push,
-even though the identical query returned a populated object immediately after the earlier
-`gh pr merge --squash` call that armed it.
-
-**Fix:** After any force-push to a branch with a previously-armed `autoMergeRequest`, check and
-re-arm — never assume a prior arming survives a subsequent rebase + force-push:
-```bash
-gh pr view <N> --json autoMergeRequest --jq .autoMergeRequest   # null means it was cleared
-gh pr merge <N> --squash                                        # re-arms (or re-enqueues) it
-```
-This matters most for a PR that needs a rebase while it's actively waiting in the queue — check
-`autoMergeRequest` again after every such force-push, not just once after the first `--squash` call.
-
-Motivating incident: [PR #919](https://github.com/merickvaughn/lifting-logbook/pull/919) (issue
-[#917](https://github.com/merickvaughn/lifting-logbook/issues/917)), 2026-08-21 — needed two rounds
-of `git rebase origin/main` while queued behind sibling PRs merging ahead of it; the second rebase +
-force-push cleared the arming unnoticed until `autoMergeRequest` was checked again and found `null`.
+- **`Lint & Test` cancelled at its 20-minute limit:** find the stuck step from the job's step statuses (`gh api repos/merickvaughn/lifting-logbook/actions/runs/<run-id>/attempts/<n>/jobs`), not the log, which can end inside output of a task that passed. A stall in a post-job step is a runner fault: re-run the failed job ([details](docs/runbooks/ci-and-merge-queue.md#lint--test-hit-its-20-minute-limit-find-the-stuck-step-before-reading-the-log), #1597).
+- **"no checks reported" on a PR:** check `gh pr view <N> --json mergeable,mergeStateStatus`. A `CONFLICTING` PR fires no `pull_request` events; `git fetch origin`, rebase onto `origin/main` and force-push ([details](docs/runbooks/ci-and-merge-queue.md#ci-not-firing--merge-conflict-silences-github-actions), PR #604).
+- **Don't use the `update-branch` API here;** it can merge a stale `main`. Update a behind branch by `git fetch origin` and `git merge origin/main` in a worktree, then push ([details](docs/runbooks/ci-and-merge-queue.md#stale-branch-squash-merge-rejection--update-branch-api-silently-uses-a-stale-main), PR #722).
+- **The staging environment lock** ([`scripts/staging-env-lock.py`](scripts/staging-env-lock.py)) holds staging from a run's Terraform apply through its integration tests. A `Lock staging` step waiting on another run is expected, not a hang. After "this job doesn't wait", re-run **all** jobs (`gh run rerun <run-id>`), not only the failed ones. Delete a wedged lock by hand only once its holder has finished. "Staging is not running this run's build" on a first attempt means some run skipped the lock: find it ([details, symptoms and the manual release](docs/runbooks/ci-and-merge-queue.md#staging-overwritten-mid-test--the-staging-environment-lock), #1208, #1216, #1217, #1261). A `cancelled` deploy job now points at a cancelled run, such as a newer push to the same PR ([history](docs/runbooks/ci-and-merge-queue.md#staging-deploy-queue-starvation--cross-pr-mutex-preemption), #673).
+- **Staging has two databases:** `pull_request` runs reset and migrate `lifting_logbook_pr`; merge-queue runs and `deploy.yml` migrate the shared `lifting_logbook`, so an unmerged PR's migrations first reach the shared database in the merge queue. Staging data after a PR run is not an app bug, and a failed migration from another branch is rolled back automatically ([details, the routing table and recovery](docs/runbooks/ci-and-merge-queue.md#staging-overwritten-mid-test--the-staging-environment-lock), #1540, #1522).
+- **`gh pr merge <N> --squash` enqueues the PR in the merge queue** rather than merging it. Neither `gh pr view` nor `gh pr checks` shows the queue; query `repository.mergeQueue(branch: "main")` over GraphQL. `--admin` bypasses the queue; use it sparingly ([details and the query](docs/runbooks/ci-and-merge-queue.md#merge-enqueues-instead-of-landing--github-merge-queue-on-main), #695, #880, ADR-030).
+- **`autoMergeRequest: null`:** first check whether the PR is in the merge queue; during the hand-off to the queue `null` is expected and needs nothing ([details](docs/runbooks/ci-and-merge-queue.md#automergerequest-null-during-a-merge-queue-hand-off-is-expected--not-a-third-silently-cleared-bug), #942). If it isn't queued, a non-required check's cancelled run or a force-push cleared it: confirm every required context passes (`gh api repos/merickvaughn/lifting-logbook/branches/main/protection/required_status_checks --jq .contexts`, `gh pr checks <N>`) and re-run `gh pr merge <N> --squash`. Re-check `autoMergeRequest` after every force-push to an armed branch ([non-required check](docs/runbooks/ci-and-merge-queue.md#auto-merge-silently-cleared--a-non-required-checks-cancelled-run), #906; [force-push](docs/runbooks/ci-and-merge-queue.md#auto-merge-silently-cleared--a-force-push-to-the-armed-branch), #917).
 
 ---
 

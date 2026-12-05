@@ -64,8 +64,8 @@ def database_mismatch(service, described, container, expected_secret):
         return None
     return (
         f"{service}'s DATABASE_URL reads '{live or '<no DATABASE_URL secret>'}', but this run should test "
-        f"against '{expected_secret}'. The deploy should have set it (#1540); see CLAUDE.md 'Which "
-        "database each run migrates'."
+        f"against '{expected_secret}'. The deploy should have set it (#1540); see "
+        "docs/runbooks/ci-and-merge-queue.md 'Which database each run migrates'."
     )
 
 
@@ -88,7 +88,7 @@ def mismatch(service, described, container, expected, expected_digest=None, dige
         f"{service} runs '{live or '<no ' + container + ' container>'}', but this run deployed "
         f"'{expected}'{by_digest}. Another run deployed staging after this one, so these tests would "
         "run against a build that isn't theirs. The staging lock should prevent this; see #1208 and "
-        "CLAUDE.md 'Staging overwritten mid-test'."
+        "docs/runbooks/ci-and-merge-queue.md 'Staging overwritten mid-test'."
     )
 
 
