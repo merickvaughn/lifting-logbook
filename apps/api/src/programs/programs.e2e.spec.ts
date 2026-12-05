@@ -417,12 +417,8 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
 
   describe('multi-workout progression scenario', () => {
     it('logs bodyweight at session start', async () => {
-      const res = await postJson(`/programs/${SEED_PROGRAM}/body-weight`, {
-        date: '2026-07-01',
-        weight: 190,
-        unit: 'lbs',
-      });
-      expect(res.statusCode).toBe(201);
+      const res = await putJson('/body-weight/2026-07-01', { weight: 190, unit: 'lbs' });
+      expect(res.statusCode).toBe(204);
     });
 
     it('logs workout 1 — Squat hits target, Bench Press misses', async () => {
@@ -2316,47 +2312,16 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // POST /body-weight and PATCH /training-maxes — request-body validation (issue
-  // #897). Both routes declared their @Body() as a plain TypeScript interface,
-  // which is erased at compile time — Nest's ValidationPipe had no metatype to
-  // validate against and silently let any JSON object reach the handler unchecked.
-  // RecordBodyWeightDto / UpdateTrainingMaxesDto (./record-body-weight.dto /
-  // ./update-training-maxes.dto) close that gap — the same one #893 closed for
-  // POST/PATCH /lift-records.
-  //
-  // Isolation note (#897 review, resolved by #904): the fresh per-test bearer
-  // token isolates both halves — BodyWeightController now resolves a per-user
-  // repository via `factory.forUser(user)`, exactly like TrainingMaxesController
-  // and every other controller in this file (it used to inject
-  // BODY_WEIGHT_REPOSITORY directly, a single app-scoped
-  // InMemoryBodyWeightRepository keyed on `program` alone with no per-user
-  // dimension — see issue #904 for the production consequence that was). The
-  // body-weight sub-block below still uses its own dedicated program path
-  // instead of SEED_PROGRAM, to avoid colliding with the earlier
-  // 'multi-workout progression scenario' block, which already POSTs a
-  // body-weight entry for SEED_PROGRAM.
+  // PATCH /training-maxes — request-body validation (issue #897). The route declared
+  // its @Body() as a plain TypeScript interface, which is erased at compile time, so
+  // Nest's ValidationPipe had no metatype to validate against and let any JSON object
+  // reach the handler unchecked. UpdateTrainingMaxesDto (./update-training-maxes.dto)
+  // closes that gap, the same one #893 closed for POST/PATCH /lift-records. The body
+  // weight half of this block moved to body-weight/body-weight.e2e.spec.ts (#1627).
   // ---------------------------------------------------------------------------
-  describe('POST /body-weight and PATCH /training-maxes — request-body validation (regression for #897)', () => {
+  describe('PATCH /training-maxes — request-body validation (regression for #897)', () => {
     const AS_VALIDATION_897 = { authorization: 'Bearer body-weight-training-max-validation-user' };
-    // Deliberately NOT SEED_PROGRAM — see the isolation note above.
-    const BODY_WEIGHT_PROGRAM = 'bw-validation-897';
-    const BODY_WEIGHT_URL = `/programs/${BODY_WEIGHT_PROGRAM}/body-weight`;
     const TRAINING_MAXES_URL = `/programs/${SEED_PROGRAM}/training-maxes`;
-
-    const postBodyWeight = (body: unknown) =>
-      injectPage(app, {
-        method: 'POST',
-        url: BODY_WEIGHT_URL,
-        headers: { 'content-type': 'application/json', ...AS_VALIDATION_897 },
-        payload: JSON.stringify(body),
-      });
-
-    const getLatestBodyWeight = () =>
-      injectPage(app, {
-        method: 'GET',
-        url: `${BODY_WEIGHT_URL}/latest`,
-        headers: AS_VALIDATION_897,
-      });
 
     const patchTrainingMaxes = (body: unknown) =>
       injectPage(app, {
@@ -2365,72 +2330,6 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
         headers: { 'content-type': 'application/json', ...AS_VALIDATION_897 },
         payload: JSON.stringify(body),
       });
-
-    describe('POST /body-weight', () => {
-      const validBody = (overrides: Record<string, unknown> = {}) => ({
-        date: '2026-05-01',
-        weight: 185,
-        unit: 'lbs',
-        ...overrides,
-      });
-
-      it('rejects a non-date-string date with 400 (previously reached new Date() unchecked)', async () => {
-        const res = await postBodyWeight(validBody({ date: 'not-a-date' }));
-        expect(res.statusCode).toBe(400);
-      });
-
-      // Same class of bug #893's review round 3 fixed for CreateLiftRecordDto.date:
-      // the controller's new Date(body.date) parses a date-time differently than a
-      // bare date (UTC vs. server-local depending on offset presence), which can
-      // silently shift the stored calendar day.
-      it('rejects a date-time with 400 (bare YYYY-MM-DD only, avoids a timezone-dependent day-shift)', async () => {
-        const res = await postBodyWeight(validBody({ date: '2026-05-01T10:30:00Z' }));
-        expect(res.statusCode).toBe(400);
-      });
-
-      it('rejects a nonexistent calendar date with 400, not a silent day rollover', async () => {
-        const res = await postBodyWeight(validBody({ date: '2026-02-30' }));
-        expect(res.statusCode).toBe(400);
-      });
-
-      it('rejects a non-numeric weight with 400', async () => {
-        const res = await postBodyWeight(validBody({ weight: 'heavy' }));
-        expect(res.statusCode).toBe(400);
-      });
-
-      it('rejects a negative weight with 400', async () => {
-        const res = await postBodyWeight(validBody({ weight: -5 }));
-        expect(res.statusCode).toBe(400);
-      });
-
-      // Regression for #897 review: matches the client's own validation
-      // (WorkoutLogger.tsx's handleBodyWeightSubmit rejects weight <= 0 before
-      // ever calling this endpoint) — a body-weight observation of 0 is not
-      // meaningful.
-      it('rejects a zero weight with 400', async () => {
-        const res = await postBodyWeight(validBody({ weight: 0 }));
-        expect(res.statusCode).toBe(400);
-      });
-
-      it('rejects an unrecognized unit with 400', async () => {
-        const res = await postBodyWeight(validBody({ unit: 'stone' }));
-        expect(res.statusCode).toBe(400);
-      });
-
-      it('rejects an unrecognized extra field with 400 (forbidNonWhitelisted, matches production)', async () => {
-        const res = await postBodyWeight(validBody({ hacked: true }));
-        expect(res.statusCode).toBe(400);
-      });
-
-      it('accepts a well-formed body with 201, persisted and reflected by GET /latest (valid-input pass-through)', async () => {
-        const res = await postBodyWeight(validBody());
-        expect(res.statusCode).toBe(201);
-
-        const latest = await getLatestBodyWeight();
-        expect(latest.statusCode).toBe(200);
-        expect(latest.json()).toMatchObject({ date: '2026-05-01', weight: 185, unit: 'lbs' });
-      });
-    });
 
     describe('PATCH /training-maxes', () => {
       const validBody = (overrides: Record<string, unknown> = {}) => ({

@@ -55,7 +55,7 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       macrocycleDashboards: withoutUserId(await this.prisma.macrocycleDashboard.findMany({ where })),
       macrocycleScheduledWorkouts: withoutUserId(await this.prisma.macrocycleScheduledWorkout.findMany({ where })),
       trainingMaxHistory: withoutUserId(await this.prisma.trainingMaxHistory.findMany({ where })),
-      bodyWeights: withoutUserId(await this.prisma.bodyWeight.findMany({ where })),
+      bodyWeights: withoutUserId(await this.prisma.bodyWeight.findMany({ where, orderBy: { date: 'asc' } })),
       workoutDateOverrides: withoutUserId(await this.prisma.workoutDateOverride.findMany({ where })),
       workoutSkipOverrides: withoutUserId(await this.prisma.workoutSkipOverride.findMany({ where })),
       workoutLiftOverrides: withoutUserId(await this.prisma.workoutLiftOverride.findMany({ where })),

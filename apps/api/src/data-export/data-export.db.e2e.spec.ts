@@ -172,7 +172,9 @@ async function seedUser(
   await prisma.trainingMaxHistory.create({
     data: { userId, program, lift: mark, weight: 300, date: DAY, source: 'test' },
   });
-  await prisma.bodyWeight.create({ data: { userId, program: mark, date: DAY, weight: 180, unit: 'lbs' } });
+  // Two weigh-ins, the later date first, so the export's date order is visible (#1627).
+  await prisma.bodyWeight.create({ data: { userId, date: new Date('2026-01-06T00:00:00.000Z'), weight: 181, unit: 'lbs' } });
+  await prisma.bodyWeight.create({ data: { userId, date: DAY, weight: 180, unit: 'lbs' } });
   await prisma.strengthGoal.createMany({
     data: [
       { userId, program, lift: 'Squat', goalType: 'absolute', target: 400, unit: 'lbs' },
@@ -546,6 +548,18 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   it('leaves the user id out of logbook.json', () => {
     expect(files['logbook.json']).not.toContain(USER_OWNER);
     expect(files['logbook.json']).not.toContain('"userId"');
+  });
+
+  it('exports weigh-ins in date order, without userId or program (#1627)', () => {
+    const rows = logbook.tables['bodyWeights'] as Record<string, unknown>[];
+    expect(rows.map((row) => [row['date'], row['weight']])).toEqual([
+      ['2026-01-05T00:00:00.000Z', 180],
+      ['2026-01-06T00:00:00.000Z', 181],
+    ]);
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('userId');
+      expect(row).not.toHaveProperty('program');
+    }
   });
 
   it('writes the second program and the custom program to their own folders', () => {

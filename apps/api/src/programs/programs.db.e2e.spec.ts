@@ -28,6 +28,7 @@ import {
 } from '@nestjs/platform-fastify';
 import multipart from '@fastify/multipart';
 import { PrismaClient } from '@prisma/client';
+import { Client } from 'pg';
 import { AppModule } from '../app.module';
 import {
   SEED_PROGRAM,
@@ -1391,71 +1392,151 @@ describeOrSkip('Programs HTTP (e2e, PrismaRepositoryFactory)', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Body weight — PrismaBodyWeightRepository, scoped by (userId, program) and
-  // enforced by Postgres RLS (issue #904). Exercises the HTTP contract plus
-  // direct DB-layer assertions of persistence and cross-user isolation.
+  // Body weight — PrismaBodyWeightRepository: one weigh-in per lifter and date (#1627),
+  // isolated by Postgres RLS (issue #904). Exercises the HTTP contract plus direct
+  // DB-layer assertions of persistence and cross-user isolation.
   // ---------------------------------------------------------------------------
 
   describe('body-weight endpoints', () => {
-    const AS_BW = { authorization: `Bearer ${USER_BW}` };
-    const BW_URL = `/programs/${SEED_PROGRAM}/body-weight`;
+    const as = (user: string) => (method: 'GET' | 'PUT' | 'POST' | 'DELETE', url: string, body?: unknown) =>
+      app.getHttpAdapter().getInstance().inject({
+        method,
+        url,
+        headers: { authorization: `Bearer ${user}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+      });
+    // A new lifter per test, so each test starts with no weigh-ins and passes on its own.
+    const BW_PREFIX = `${USER_BW}-`;
+    let lifters = 0;
+    const newLifter = () => {
+      const id = `${BW_PREFIX}${++lifters}`;
+      return { id, call: as(id) };
+    };
+    const dates = (res: { json: () => unknown }) => (res.json() as { date: string }[]).map((e) => e.date);
+    const cleanLifters = () => prisma.bodyWeight.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } });
+    beforeAll(cleanLifters);
+    afterAll(cleanLifters);
 
-    it('GET /body-weight/latest returns 404 when nothing has been recorded for this program', async () => {
-      const injectRaw = app.getHttpAdapter().getInstance().inject.bind(app.getHttpAdapter().getInstance());
-      const res = await injectRaw({ method: 'GET', url: `${BW_URL}/latest`, headers: AS_BW });
+    it('GET /body-weight/latest returns 404 when nothing has been recorded', async () => {
+      expect((await newLifter().call('GET', '/body-weight/latest')).statusCode).toBe(404);
+    });
+
+    it('records a weigh-in per lifter: read back with no program in the route, persisted without one', async () => {
+      const { id, call: bw } = newLifter();
+      expect((await bw('PUT', '/body-weight/2026-03-02', { weight: 180, unit: 'lbs' })).statusCode).toBe(204);
+      expect((await bw('GET', '/body-weight')).json()).toEqual([{ date: '2026-03-02', weight: 180, unit: 'lbs' }]);
+      const row = await prisma.bodyWeight.findFirst({ where: { userId: id } });
+      expect(row).toMatchObject({ weight: 180, unit: 'lbs' });
+      expect(row).not.toHaveProperty('program');
+    });
+
+    it('a second user gets nothing back', async () => {
+      await newLifter().call('PUT', '/body-weight/2026-03-02', { weight: 180, unit: 'lbs' });
+      const bob = newLifter().call;
+      expect((await bob('GET', '/body-weight')).json()).toEqual([]);
+      expect((await bob('GET', '/body-weight/latest')).statusCode).toBe(404);
+    });
+
+    it('recording a date that has a weigh-in replaces it: 180 then 181.2 lists one weigh-in, 181.2', async () => {
+      const { id, call: bw } = newLifter();
+      expect((await bw('PUT', '/body-weight/2026-03-02', { weight: 180, unit: 'lbs' })).statusCode).toBe(204);
+      expect((await bw('PUT', '/body-weight/2026-03-02', { weight: 181.2, unit: 'lbs' })).statusCode).toBe(204);
+      expect((await bw('GET', '/body-weight')).json()).toEqual([{ date: '2026-03-02', weight: 181.2, unit: 'lbs' }]);
+      expect(await prisma.bodyWeight.count({ where: { userId: id } })).toBe(1);
+    });
+
+    it('latest means latest date: 2026-03-01 recorded after 2026-03-02 leaves 2026-03-02 latest', async () => {
+      const bw = newLifter().call;
+      await bw('PUT', '/body-weight/2026-03-02', { weight: 181.2, unit: 'lbs' });
+      await bw('PUT', '/body-weight/2026-03-01', { weight: 179, unit: 'lbs' });
+      expect((await bw('GET', '/body-weight/latest')).json()).toEqual({ date: '2026-03-02', weight: 181.2, unit: 'lbs' });
+    });
+
+    it('lists in date order and honours from/to', async () => {
+      const bw = newLifter().call;
+      await bw('PUT', '/body-weight/2026-03-02', { weight: 181.2, unit: 'lbs' });
+      await bw('PUT', '/body-weight/2026-03-01', { weight: 179, unit: 'lbs' });
+      expect(dates(await bw('GET', '/body-weight'))).toEqual(['2026-03-01', '2026-03-02']);
+      expect(dates(await bw('GET', '/body-weight?from=2026-03-02'))).toEqual(['2026-03-02']);
+      expect(dates(await bw('GET', '/body-weight?to=2026-03-01'))).toEqual(['2026-03-01']);
+    });
+
+    it('DELETE /body-weight/:date removes it from GET /body-weight', async () => {
+      const bw = newLifter().call;
+      await bw('PUT', '/body-weight/2026-03-01', { weight: 179, unit: 'lbs' });
+      await bw('PUT', '/body-weight/2026-03-02', { weight: 181.2, unit: 'lbs' });
+      expect((await bw('DELETE', '/body-weight/2026-03-01')).statusCode).toBe(204);
+      expect(dates(await bw('GET', '/body-weight'))).toEqual(['2026-03-02']);
+    });
+
+    it('user isolation: another user can neither see nor delete a weigh-in', async () => {
+      const alice = newLifter();
+      const bob = newLifter();
+      await alice.call('PUT', '/body-weight/2026-05-02', { weight: 150, unit: 'lbs' });
+      expect((await bob.call('DELETE', '/body-weight/2026-05-02')).statusCode).toBe(404);
+      expect(await prisma.bodyWeight.findFirst({ where: { userId: alice.id, weight: 150 } })).not.toBeNull();
+      expect(await prisma.bodyWeight.findFirst({ where: { userId: bob.id } })).toBeNull();
+    });
+
+    it('the program route is gone: POST /programs/rpt/body-weight is 404', async () => {
+      const res = await newLifter().call('POST', '/programs/rpt/body-weight', { date: '2026-03-02', weight: 180, unit: 'lbs' });
       expect(res.statusCode).toBe(404);
     });
 
-    it('POST body-weight returns 201, GET /latest reflects the entry, and it persists to Postgres', async () => {
-      const injectRaw = app.getHttpAdapter().getInstance().inject.bind(app.getHttpAdapter().getInstance());
-      const postRes = await injectRaw({
-        method: 'POST',
-        url: BW_URL,
-        headers: { 'content-type': 'application/json', ...AS_BW },
-        payload: JSON.stringify({ date: '2026-05-01', weight: 185, unit: 'lbs' }),
-      });
-      expect(postRes.statusCode).toBe(201);
+    // Runs the real migration file against a scratch table in its own schema, shaped as the table
+    // was before it, so rows written under the old (userId, program) keying are collapsed. It runs
+    // as one query string, as Prisma Migrate sends it, by a table owner that is neither superuser
+    // nor BYPASSRLS, as the deploy migrator is (docs/deploy.md). Under FORCE ROW LEVEL SECURITY that
+    // owner's DELETE would see no rows, and the unique index would then fail on the duplicates, so
+    // this also shows the migration's RLS handling is needed. Everything happens inside a
+    // transaction that is rolled back, so the role and the schema never persist.
+    it('the migration keeps the later-created row of two for one user and date under different programs', async () => {
+      const migration = fs.readFileSync(
+        path.join(__dirname, '../../prisma/migrations/20261205100000_body_weight_per_lifter/migration.sql'),
+        'utf8',
+      );
+      const client = new Client({ connectionString: OWNER_DATABASE_URL });
+      await client.connect();
+      let rows: Record<string, unknown>[] = [];
+      try {
+        await client.query('BEGIN');
+        await client.query('CREATE SCHEMA mig_1627');
+        await client.query('SET LOCAL search_path TO mig_1627');
+        // The table as 20260819010947_add_body_weight created it, RLS policy included.
+        await client.query(
+          `CREATE TABLE "body_weight" ("id" TEXT PRIMARY KEY, "userId" TEXT NOT NULL, "program" TEXT NOT NULL,
+             "date" DATE NOT NULL, "weight" DOUBLE PRECISION NOT NULL, "unit" TEXT NOT NULL,
+             "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+        );
+        await client.query('CREATE INDEX "body_weight_userId_program_idx" ON "body_weight"("userId", "program")');
+        await client.query(
+          `INSERT INTO "body_weight" VALUES
+             ('older', 'u1', '5-3-1', '2026-03-02', 180, 'lbs', '2026-03-02 08:00'),
+             ('newer', 'u1', 'rpt',   '2026-03-02', 181.2, 'lbs', '2026-03-02 09:00'),
+             ('other-day', 'u1', 'rpt', '2026-03-03', 181, 'lbs', '2026-03-03 08:00'),
+             ('other-user', 'u2', '5-3-1', '2026-03-02', 150, 'lbs', '2026-03-02 07:00')`,
+        );
+        await client.query('ALTER TABLE "body_weight" ENABLE ROW LEVEL SECURITY');
+        await client.query('ALTER TABLE "body_weight" FORCE ROW LEVEL SECURITY');
+        await client.query(
+          `CREATE POLICY "body_weight_user_isolation" ON "body_weight"
+             USING ("userId" = current_setting('app.current_user_id', true))
+             WITH CHECK ("userId" = current_setting('app.current_user_id', true))`,
+        );
+        await client.query('CREATE ROLE "body_weight_migration_owner" NOSUPERUSER NOBYPASSRLS');
+        await client.query('GRANT USAGE, CREATE ON SCHEMA mig_1627 TO "body_weight_migration_owner"');
+        await client.query('ALTER TABLE "body_weight" OWNER TO "body_weight_migration_owner"');
+        await client.query('SET LOCAL ROLE "body_weight_migration_owner"');
+        await client.query(migration);
+        await client.query('RESET ROLE');
+        ({ rows } = await client.query<Record<string, unknown>>('SELECT * FROM "body_weight" ORDER BY "id"'));
+      } finally {
+        await client.query('ROLLBACK');
+        await client.end();
+      }
 
-      const getRes = await injectRaw({ method: 'GET', url: `${BW_URL}/latest`, headers: AS_BW });
-      expect(getRes.statusCode).toBe(200);
-      expect(getRes.json()).toMatchObject({ date: '2026-05-01', weight: 185, unit: 'lbs' });
-
-      const row = await prisma.bodyWeight.findFirst({
-        where: { userId: USER_BW, program: SEED_PROGRAM },
-        orderBy: { createdAt: 'desc' },
-      });
-      expect(row?.weight).toBe(185);
-      expect(row?.unit).toBe('lbs');
-    });
-
-    it('user isolation — body weight is scoped to userId', async () => {
-      const injectRaw = app.getHttpAdapter().getInstance().inject.bind(app.getHttpAdapter().getInstance());
-      const AS_ALICE = { authorization: `Bearer ${USER_ALICE}` };
-      const AS_BOB = { authorization: `Bearer ${USER_BOB}` };
-
-      // Alice records a body weight for this program — Bob has recorded none.
-      const alicePost = await injectRaw({
-        method: 'POST',
-        url: BW_URL,
-        headers: { 'content-type': 'application/json', ...AS_ALICE },
-        payload: JSON.stringify({ date: '2026-05-02', weight: 150, unit: 'lbs' }),
-      });
-      expect(alicePost.statusCode).toBe(201);
-
-      // Bob's GET must not see Alice's entry.
-      const bobRes = await injectRaw({ method: 'GET', url: `${BW_URL}/latest`, headers: AS_BOB });
-      expect(bobRes.statusCode).toBe(404);
-
-      // DB layer — Alice's row exists, Bob's does not.
-      const aliceRow = await prisma.bodyWeight.findFirst({
-        where: { userId: USER_ALICE, program: SEED_PROGRAM, weight: 150 },
-      });
-      expect(aliceRow).not.toBeNull();
-
-      const bobRow = await prisma.bodyWeight.findFirst({
-        where: { userId: USER_BOB, program: SEED_PROGRAM, weight: 150 },
-      });
-      expect(bobRow).toBeNull();
+      expect(rows.map((r) => r.id)).toEqual(['newer', 'other-day', 'other-user']);
+      expect(rows.every((r) => !('program' in r))).toBe(true);
     });
   });
 

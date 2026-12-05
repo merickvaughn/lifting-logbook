@@ -7,6 +7,7 @@ import pino from 'pino';
 import type { Options as PinoHttpOptions } from 'pino-http';
 import { RepositoryFactoryModule } from './adapters/factory/repository-factory.module';
 import { AuthModule } from './auth/auth.module';
+import { BodyWeightModule } from './body-weight/body-weight.module';
 import { CustomProgramsModule } from './custom-programs/custom-programs.module';
 import { DataExportModule } from './data-export/data-export.module';
 import { SnapshotsModule } from './snapshots/snapshots.module';
@@ -134,6 +135,7 @@ export const pinoHttpOptions: PinoHttpOptions = {
       pinoHttp: pinoHttpOptions,
     }),
     AuthModule,
+    BodyWeightModule,
     CustomProgramsModule,
     DataExportModule,
     FocusModule,

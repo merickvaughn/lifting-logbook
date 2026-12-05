@@ -6,10 +6,15 @@ import {
   lookupLift,
   withOccurrence,
 } from '@lifting-logbook/core';
-import { DEFAULT_WEIGHT_INCREMENT, type CustomLiftResponse, type SetResponse } from '@lifting-logbook/types';
 import {
+  DEFAULT_WEIGHT_INCREMENT,
+  type BodyWeightResponse,
+  type CustomLiftResponse,
+  type SetResponse,
+} from '@lifting-logbook/types';
+import {
+  fetchBodyWeights,
   fetchCustomLifts,
-  fetchLatestBodyWeight,
   fetchModificationMaxes,
   fetchProgramSpec,
   fetchTrainingMaxes,
@@ -81,8 +86,10 @@ export default async function WorkoutLoggingPage({
   // plans (#1319). A failed read leaves bodyweight to the built-ins.
   const customLiftsRead = fetchCustomLifts();
 
-  const [workout, specs, maxes, ownMaxes, latestBodyWeight, unit, focus, customLifts] = await Promise.all([
-    fetchWorkout(program, workoutNum),
+  const workoutRead = fetchWorkout(program, workoutNum);
+
+  const [workout, specs, maxes, ownMaxes, dayBodyWeight, unit, focus, customLifts] = await Promise.all([
+    workoutRead,
     fetchProgramSpec(program),
     fetchTrainingMaxes(program),
     // Modifications' own maxes, which a toggle re-plans from without a fetch (#1153). A failed
@@ -95,7 +102,17 @@ export default async function WorkoutLoggingPage({
         return null;
       },
     ),
-    fetchLatestBodyWeight(program),
+    // The weigh-in for the workout's own date: "latest" is the latest date, so a past workout's
+    // would never be it once a later one exists. A failed read leaves the gate to ask, as when
+    // the day has none.
+    // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/page.test.tsx
+    workoutRead
+      .then((w) => (w ? fetchBodyWeights({ from: w.date, to: w.date }) : []))
+      .then((entries): BodyWeightResponse | null => entries[0] ?? null)
+      .catch((err: unknown) => {
+        console.error('[WorkoutLoggingPage] body weight read failed, the logger asks for it', err);
+        return null;
+      }),
     getPreferredUnit(),
     // The same focus work the details page and the timer show (#1060). A failed fetch
     // leaves the planned lifts to log.
@@ -279,14 +296,11 @@ export default async function WorkoutLoggingPage({
 
   const isReadOnly = allSetsLogged(lifts);
 
-  // Re-use a same-day body weight so the gate doesn't re-fire mid-session.
-  // If the stored entry is from a different day, pass null → gate fires again.
+  // Re-use the workout day's body weight so the gate doesn't re-fire mid-session.
+  // If the day has none, pass null → gate fires again.
   // Body weight may be stored in kg, but WorkoutLogger's added-load math runs in
   // lbs, so normalize to lbs here (the per-record unit is preserved server-side).
-  const initialBodyWeight =
-    latestBodyWeight && latestBodyWeight.date === workout.date
-      ? convertWeight(latestBodyWeight.weight, latestBodyWeight.unit, 'lbs')
-      : null;
+  const initialBodyWeight = dayBodyWeight ? convertWeight(dayBodyWeight.weight, dayBodyWeight.unit, 'lbs') : null;
 
   const props: WorkoutLoggerProps = {
     program,

@@ -8,7 +8,7 @@ export default async function StrengthGoalsPage() {
   const [maxes, goals, bodyWeight, preferredUnit, customLifts] = await Promise.all([
     fetchTrainingMaxes(program),
     fetchStrengthGoals(program),
-    fetchLatestBodyWeight(program),
+    fetchLatestBodyWeight(),
     getPreferredUnit(),
     // Custom lifts only name a custom lift's goal or card, so the page still renders, with
     // stored ids for those names, when they can't be read.

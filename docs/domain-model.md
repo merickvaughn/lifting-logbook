@@ -574,6 +574,22 @@ side-effect free. While the successor is queued, an edit to the block's selectio
 progression or timer follows into it unless the successor's own value was already changed
 (Amendment 4).
 
+### Weigh-ins belong to the lifter, keyed by date
+
+A **weigh-in** is the lifter's body weight on one date. Like a focus block it sits beside the
+ladder, on dates rather than on a program, macrocycle or workout: a lifter has one body weight
+whatever program they are running, so a weigh-in recorded during one program is seen after a
+switch ([#1627](https://github.com/merickvaughn/lifting-logbook/issues/1627), proposal
+[body-weight history](proposals/2026-12-03-body-weight-history.md)).
+
+| Concept | Represented as | Stored? |
+|---|---|---|
+| **Weigh-in** | `BodyWeightEntry` (`packages/types/src/domain.ts`): date, weight, unit | One `body_weight` row, unique on `(userId, date)`. Recording a date again replaces its row (`PUT /body-weight/:date`) |
+| **Latest weigh-in** | The weigh-in with the latest **date** (`GET /body-weight/latest`) | **Derived** per request; the order rows were entered in doesn't matter |
+
+The unit is stored per row, as entered, so a lifter who changes their preferred unit keeps their
+past weigh-ins as they typed them; readers convert.
+
 ### Non-cycle workouts sit outside every program
 
 A **non-cycle workout** ([#1184](https://github.com/merickvaughn/lifting-logbook/issues/1184)) is
@@ -1017,7 +1033,7 @@ through with its closing PR rather than deleted or renumbered.
 | **D3** | **Renaming a custom lift silently orphans its history.** `custom_lift.id` is the REST key, and `domain.ts` claims id is independent of name "so a lift can be renamed without breaking references" — but every training table keys lifts by name string, and `update()` writes only the `custom_lift` row. There is no `updateMany` in any repository. A rename leaves `lift_record`, `training_max`, `strength_goal`, `lift_metadata`, `workout_lift_override` and `custom_program_spec` pointing at the old name. | `apps/api/src/adapters/prisma/custom-lift.repository.ts:59` |
 | **D4** | **A `LiftRecord`'s public id is unstable.** The cuid PK is never exposed; `LiftRecordResponse.id` is the synthetic composite `program-macrocycleNum-workoutNum-YYYYMMDD-lift-setNum` (`setNum~occurrence` past a lift's first occurrence, #1027), parsed back to the compound unique index on `PATCH`. Editing a record's date therefore changes its id. `packages/core`'s `LiftRecord` model declares no `id` field at all. | `packages/core/src/utils/import/liftRecordNaturalKey.ts:108` |
 | **D5** | **`WeekType` drives progression, and no shipped preset sets it.** For built-in programs `weekType` is always `undefined` → `'training'`, so only one of `updateMaxes`' three branches runs. The `test` and `deload` branches are **not dead code**: a custom program can set `weekType`, and the create DTO accepts it as an unconstrained `@IsString()` — so an arbitrary string reaches a field the domain types as a three-value union. `apps/web/lib/programPlan.ts` notes its own `deload`/`test` phase branches are unreachable. `docs/PRD.md` lists deload as a v1.0 **non-goal**; the user guide and the in-app glossary used to describe it as routine and, since ADR-038, say no shipped program schedules one. | `packages/core/src/presets/index.ts`, `create-custom-program.dto.ts` (`weekType`) |
-| **D6** | **`body_weight` is program-scoped with no uniqueness.** A weigh-in is a per-user fact, but scoping it by `program` makes it invisible after a program switch; duplicate same-day rows are legal; and the port exposes only `recordBodyWeight` + `getLatestBodyWeight`, so the accumulated series is write-only. | `apps/api/prisma/schema.prisma`, `IBodyWeightRepository` |
+| **D6** | ~~**`body_weight` is program-scoped with no uniqueness.** A weigh-in is a per-user fact, but scoping it by `program` makes it invisible after a program switch; duplicate same-day rows are legal; and the port exposes only `recordBodyWeight` + `getLatestBodyWeight`, so the accumulated series is write-only.~~ Resolved by [#1627](https://github.com/merickvaughn/lifting-logbook/issues/1627): `program` is dropped, rows are unique on `(userId, date)`, and the port lists and deletes weigh-ins (§3, *Weigh-ins belong to the lifter*). | ~~`apps/api/prisma/schema.prisma`, `IBodyWeightRepository`~~ |
 
 ### Built but unreachable
 

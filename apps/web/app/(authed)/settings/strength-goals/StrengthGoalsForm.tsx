@@ -167,12 +167,12 @@ export default function StrengthGoalsForm({
     setSavingBw(true);
     setBwError(null);
     try {
-      await saveBodyWeight(program, w, preferredUnit);
+      await saveBodyWeight(w, preferredUnit);
       setCurrentBw(w);
       setCurrentBwUnit(preferredUnit);
       setEditingBw(false);
     } catch (err) {
-      logClientError('saveBodyWeight', err, { program });
+      logClientError('saveBodyWeight', err);
       setBwError('Save failed');
     } finally {
       setSavingBw(false);

@@ -387,12 +387,15 @@ export interface UpdateLiftRecordRequest {
 // Body Weight
 // ---------------------------------------------------------------------------
 
-/** Request body for recording a body weight observation. */
+/** A weigh-in to record: the lifter has one per date, and recording a date again replaces it. */
 export interface RecordBodyWeightRequest {
-  date: string; // Bare calendar date ("YYYY-MM-DD", no time/offset — see RecordBodyWeightDto.date in apps/api)
+  date: string; // Bare calendar date ("YYYY-MM-DD", no time/offset)
   weight: number;
   unit: WeightUnit;
 }
+
+/** Body of `PUT /body-weight/:date`; the date is in the path. */
+export type PutBodyWeightRequest = Omit<RecordBodyWeightRequest, 'date'>;
 
 /** Serialized body weight entry as returned by the API. */
 export interface BodyWeightResponse {

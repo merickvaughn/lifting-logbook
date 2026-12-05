@@ -391,6 +391,39 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('body weight (#1627)', () => {
+    it('PUTs a weigh-in to its date, with the date left out of the body', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
+      await makeClient().recordBodyWeight({ date: '2026-03-02', weight: 181.2, unit: 'lbs' });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/body-weight/2026-03-02');
+      expect(init.method).toBe('PUT');
+      expect(JSON.parse(init.body as string)).toEqual({ weight: 181.2, unit: 'lbs' });
+    });
+
+    it('lists weigh-ins with only the bounds given', async () => {
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify([]), { status: 200 }));
+      await makeClient().fetchBodyWeights();
+      expect(lastCall()[0]).toBe('http://api.test/body-weight');
+      await makeClient().fetchBodyWeights({ from: '2026-01-01', to: '2026-03-31' });
+      expect(lastCall()[0]).toBe('http://api.test/body-weight?from=2026-01-01&to=2026-03-31');
+    });
+
+    it('reads the latest weigh-in, null when there is none', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().fetchLatestBodyWeight()).resolves.toBeNull();
+      expect(lastCall()[0]).toBe('http://api.test/body-weight/latest');
+    });
+
+    it('DELETEs a date, treating a 404 as already gone', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteBodyWeight('2026-03-02')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/body-weight/2026-03-02');
+      expect(init.method).toBe('DELETE');
+    });
+  });
+
   describe('lift aliases (#1574)', () => {
     it('lists the aliases', async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));

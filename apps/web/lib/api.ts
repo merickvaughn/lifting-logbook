@@ -99,6 +99,7 @@ export const {
   updateLiftRecord,
   recordBodyWeight,
   fetchLatestBodyWeight,
+  fetchBodyWeights,
   fetchStrengthGoals,
   upsertStrengthGoal,
   deleteStrengthGoal,
