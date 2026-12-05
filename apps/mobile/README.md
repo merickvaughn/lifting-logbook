@@ -1,0 +1,40 @@
+# @lifting-logbook/mobile
+
+The Lifting Logbook mobile app: React Native on Expo (SDK 55, React Native 0.83, React 19.2). It
+is a placeholder today. [`App.tsx`](App.tsx) renders a "Coming soon" screen, and the app
+depends only on `@lifting-logbook/types`. The strategy is in
+[ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), and the mobile phase's preparatory work is
+tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
+
+## Entry points
+
+| # | Path | What it is |
+|---|---|---|
+| 1 | [`index.ts`](index.ts) | The package `main`: registers `App` with `registerRootComponent` |
+| 2 | [`App.tsx`](App.tsx) | The root component |
+| 3 | [`app.json`](app.json) | Expo app configuration |
+
+Start the Expo dev server with `npm run dev -w @lifting-logbook/mobile` (or the `android`, `ios`
+and `web` scripts in [`package.json`](package.json)).
+
+## Testing
+
+```bash
+npm test -w @lifting-logbook/mobile
+npm run lint -w @lifting-logbook/mobile
+```
+
+There are no tests yet (`jest --passWithNoTests`), and the workspace has no `typecheck` script.
+
+## Import rules
+
+The app runs on Hermes, which has no Node built-ins, no `Buffer` and no DOM.
+
+- **Workspace packages built to run on Hermes:** `@lifting-logbook/types`,
+  `@lifting-logbook/core` (the root barrel) and `@lifting-logbook/api-client`. Add each to
+  `package.json` before importing it; today only `types` is there.
+- **Never import `@lifting-logbook/core/csv`.** It loads `csv-parse`, which needs `Buffer`
+  ([#1618](https://github.com/merickvaughn/lifting-logbook/issues/1618)).
+- **Never import from `apps/api` or `apps/web`.** Shared code goes in a `packages/*` workspace.
+- **Call the API through `@lifting-logbook/api-client`**, passing a `baseUrl` and a
+  `getAuthHeaders()` for the mobile app's auth, rather than writing `fetch` calls by hand.

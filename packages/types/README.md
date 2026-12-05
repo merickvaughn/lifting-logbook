@@ -1,0 +1,44 @@
+# @lifting-logbook/types
+
+Shared TypeScript types for Lifting Logbook: the domain vocabulary and the REST API's request and
+response shapes. The API, the web app, `@lifting-logbook/api-client`, `@lifting-logbook/core` and
+the mobile app all depend on it, so a contract change here is checked against every consumer by
+`npm run typecheck`.
+
+## Entry points
+
+One entry, `@lifting-logbook/types`, built from [`src/index.ts`](src/index.ts) to `dist/`. It
+re-exports:
+
+| # | File | What it holds |
+|---|---|---|
+| 1 | [`src/domain.ts`](src/domain.ts) | Domain types and constants, such as `MACROCYCLE_STATUSES` |
+| 2 | [`src/api.ts`](src/api.ts) | REST request and response types (`*Request`, `*Response`) |
+| 3 | [`src/analytics.ts`](src/analytics.ts) | Analytics types |
+| 4 | [`src/focus.ts`](src/focus.ts) | Focus block types |
+| 5 | [`src/progression.ts`](src/progression.ts) | Progression types |
+| 6 | [`src/supplements.ts`](src/supplements.ts) | Supplement types |
+| 7 | [`src/google-sheet.ts`](src/google-sheet.ts) | Google Sheets link and import types |
+
+Most of the package is types only, but a few files export runtime constants, so consumers load
+`dist/index.js` as well as the declarations.
+
+## Testing
+
+```bash
+npm run typecheck -w @lifting-logbook/types
+npm run lint -w @lifting-logbook/types
+npm test -w @lifting-logbook/types
+```
+
+The package has no tests of its own (`jest --passWithNoTests`). Its contracts are exercised by the
+consumers' type checks and tests, so run `npm run typecheck` at the repo root after changing one.
+
+## Import rules
+
+- **No dependencies.** Don't import any other package, workspace or not.
+- **No Node built-ins or DOM globals in `src`**, so it runs on React Native's Hermes engine. The
+  DOM half is enforced: `tsconfig.base.json` sets `"lib": ["ES2020"]`, so a DOM global is a type
+  error. The Node half isn't, because the root's `@types/node` loads automatically, so review
+  checks it.
+- Keep it to types and plain constants: logic belongs in `@lifting-logbook/core`.
