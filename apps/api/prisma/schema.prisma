@@ -36,6 +36,10 @@ model LiftRecord {
   // added for the day, or a set whose max the lifter decided at Finish workout. It still counts
   // for PRs and volume. Not part of the natural key.
   holdsMax      Boolean  @default(false)
+  // The weight the plan had for the set when it was logged, in the terms `weight` is in (the
+  // added load for a bodyweight lift) (#1609). Finish workout's max reset compares with it. Null
+  // for a set with no plan slot and for rows stored before it. Not part of the natural key.
+  plannedWeight Float?
 
   @@unique([userId, program, macrocycleNum, workoutNum, date, lift, occurrence, setNum])
   @@index([userId, program, macrocycleNum])

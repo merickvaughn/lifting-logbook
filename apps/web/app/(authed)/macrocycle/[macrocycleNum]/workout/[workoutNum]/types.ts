@@ -1,5 +1,5 @@
 import type { LiftingProgramSpecResponse, LiftRecordResponse, SetResponse, WeightUnit } from '@lifting-logbook/types';
-import type { FinishedLift } from '@lifting-logbook/core';
+import type { FinishedComplex, FinishedLift } from '@lifting-logbook/core';
 import type { ComplexPlan, ProgressionPlan } from '@/lib/workoutPlan';
 
 export interface WarmUpSetData {
@@ -20,7 +20,11 @@ export interface WarmUpSetData {
  * lift records to recover them; a freshly logged `LiftRecordResponse` is a
  * structural superset and flows into the same slot.
  */
-export type LoggedSet = Pick<LiftRecordResponse, 'id' | 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>;
+export type LoggedSet = Pick<
+  LiftRecordResponse,
+  'id' | 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax' | 'plannedWeight'
+> &
+  Pick<SetResponse, 'storedLift'>;
 
 export interface WorkingSetData {
   setNum: number;
@@ -103,7 +107,8 @@ export interface WorkoutLoggerProps {
    * page.tsx normalizes from the stored per-record unit so this is always lbs —
    * every added-load calculation subtracts it from an lbs plan load.
    * When set, the bodyweight gate is skipped and this value is used directly.
-   * When null, the gate fires on first render (unless isReadOnly or !hasBodyweightComponent).
+   * When null, the gate fires whenever `hasBodyweightComponent` is true and none has been entered,
+   * including after a swap or + Lift brings a bodyweight lift in (unless isReadOnly).
    */
   initialBodyWeight: number | null;
   /**
@@ -126,8 +131,11 @@ export interface WorkoutLoggerProps {
   complexes?: ComplexSlot[];
 }
 
-/** A set logged in a complex, as the workout lists it under the complex's slot (#1496). */
-export type LoggedComplexSet = Pick<SetResponse, 'id' | 'setNum' | 'weight' | 'reps'> & {
+/**
+ * A set logged in a complex, as the workout lists it under the complex's slot (#1496). `holdsMax`
+ * marks a complex whose max Finish workout has already asked about (#1594).
+ */
+export type LoggedComplexSet = Pick<SetResponse, 'id' | 'setNum' | 'weight' | 'reps' | 'holdsMax'> & {
   /** The component lift, as stored. */
   lift: string;
   complexRound: number;
@@ -143,4 +151,9 @@ export interface ComplexSlot {
   logged: LoggedComplexSet[];
   /** Whether the details page times the workout (`isTimeable`), so the card links a timed complex there. */
   timerAvailable: boolean;
+  /**
+   * What Finish workout's complex-max reset reads (#1594): the complex's id and own max, its row's
+   * load share and increment, and its planned working weights. Absent where no reset is offered.
+   */
+  resetBasis?: Omit<FinishedComplex, 'logged'> & { complexId: string; trainingMax: number };
 }

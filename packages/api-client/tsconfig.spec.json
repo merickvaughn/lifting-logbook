@@ -1,0 +1,13 @@
+{
+  // ts-jest's config. The tests run in Node and use its globals, the DOM's `File` and Jest's, so
+  // they're compiled with the DOM lib and those @types, and without src/platform-globals.d.ts,
+  // which would clash with them. tsconfig.json keeps the source to the globals React Native has
+  // too (#1619).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2020", "DOM"],
+    "types": ["jest", "node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "src/platform-globals.d.ts"]
+}

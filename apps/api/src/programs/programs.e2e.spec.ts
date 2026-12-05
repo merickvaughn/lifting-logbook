@@ -1039,7 +1039,13 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
           headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
           ...(body !== undefined && { payload: JSON.stringify(body) }),
         });
-      type Lift = { lift: string; planned: boolean; replaces?: string; added?: true; sets: { reps: number }[] };
+      type Lift = {
+        lift: string;
+        planned: boolean;
+        replaces?: string;
+        added?: true;
+        sets: { reps: number; storedLift?: string }[];
+      };
       const workoutLifts = async (workoutNum: number) => {
         const res = await send('GET', `/programs/${PROGRAM}/workouts/${workoutNum}`);
         expect(res.statusCode).toBe(200);
@@ -1103,6 +1109,8 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
         // An added lift is marked as one (#1578).
         expect(lifts.find((l) => l.lift === 'Face Pulls')?.added).toBe(true);
         expect(lifts.find((l) => l.lift === 'Pull-up')?.sets.map((s) => s.reps)).toEqual([8]);
+        // The set logged before the swap is still Chin-up's, and says so (#1608).
+        expect(lifts.find((l) => l.lift === 'Pull-up')?.sets[0]?.storedLift).toBe('Chin-up');
       });
     });
 
@@ -2307,6 +2315,32 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
     it.each([['a string', 'yes'], ['null', null]])('PATCH rejects holdsMax as %s with 400', async (_label, value) => {
       const created = await postValidation(validBody({ setNum: 9 }));
       expect((await patchValidation(created.json().id, { holdsMax: value })).statusCode).toBe(400);
+    });
+
+    // #1609: a planned set stores the weight it was offered at, and the workout returns it.
+    it('stores plannedWeight on POST, returns it on the workout, and keeps it through an edit', async () => {
+      const created = await postValidation(validBody({ setNum: 10, weight: 185, plannedWeight: 180 }));
+      expect(created.statusCode).toBe(201);
+      expect(created.json().plannedWeight).toBe(180);
+      expect((await patchValidation(created.json().id, { weight: 190 })).json().plannedWeight).toBe(180);
+
+      const workoutRes = await injectPage(app, {
+        method: 'GET',
+        url: `/programs/${SEED_PROGRAM}/workouts/1`,
+        headers: AS_VALIDATION,
+      });
+      const workout = workoutRes.json() as {
+        lifts: { lift: string; sets: { id: string; plannedWeight?: number }[] }[];
+      };
+      const sets = workout.lifts.flatMap((l) => l.sets);
+      expect(sets.find((s) => s.id === created.json().id)?.plannedWeight).toBe(180);
+
+      const plain = await postValidation(validBody({ setNum: 11 }));
+      expect(plain.json()).not.toHaveProperty('plannedWeight');
+    });
+
+    it.each([['a string', 'heavy'], ['negative', -5]])('POST rejects plannedWeight as %s with 400', async (_label, value) => {
+      expect((await postValidation(validBody({ setNum: 12, plannedWeight: value }))).statusCode).toBe(400);
     });
   });
 

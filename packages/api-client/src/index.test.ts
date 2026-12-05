@@ -183,6 +183,29 @@ describe('createApiClient', () => {
 
       await expect(client.fetchTrainingMaxes('5-3-1')).rejects.toThrow(/timeout/i);
     });
+
+    it('still times a request out where AbortSignal.timeout is missing, as on React Native (#1619)', async () => {
+      mockFetch.mockImplementation(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+          }),
+      );
+      const timeout = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout');
+      Object.defineProperty(AbortSignal, 'timeout', { value: undefined, configurable: true });
+      try {
+        const client = createApiClient({
+          baseUrl: 'http://api.test',
+          getAuthHeaders: async () => ({ ...AUTH }),
+          requestTimeoutMs: 25,
+        });
+        await expect(client.fetchTrainingMaxes('5-3-1')).rejects.toMatchObject({ name: 'TimeoutError' });
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+      } finally {
+        if (timeout) Object.defineProperty(AbortSignal, 'timeout', timeout);
+      }
+      expect(typeof AbortSignal.timeout).toBe('function');
+    });
   });
 
   describe('nullable reads', () => {
@@ -1009,6 +1032,46 @@ describe('createApiClient', () => {
       await fetched;
       caller.abort(new Error('left the step'));
       await expect(pending).rejects.toThrow('left the step');
+    });
+
+    it('suggestImport rejects a request that runs out of time with a plain Error named TimeoutError (#1619)', async () => {
+      jest.useFakeTimers();
+      try {
+        let sent: () => void = () => undefined;
+        const fetched = new Promise<void>((resolve) => (sent = resolve));
+        mockFetch.mockImplementation(
+          (_url, init) =>
+            new Promise((_resolve, reject) => {
+              init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+              sent();
+            }),
+        );
+        const pending = makeClient().suggestImport('5-3-1', file, { notes: false });
+        const settled = pending.catch((err: unknown) => err);
+        await fetched;
+        await jest.advanceTimersByTimeAsync(10 * 60_000);
+        const err = await settled;
+        expect(err).toMatchObject({ name: 'TimeoutError' });
+        // A plain Error: Hermes has no DOM exception class to construct (#1619).
+        expect(Object.getPrototypeOf(err)).toBe(Error.prototype);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('uploads React Native’s { uri, name, type } file form as the file field (#1619)', async () => {
+      const appended: [string, unknown][] = [];
+      const append = jest.spyOn(FormData.prototype, 'append').mockImplementation(function (this: FormData, name: string, value: unknown) {
+        appended.push([name, value]);
+      });
+      try {
+        mockFetch.mockImplementation(async () => new Response(JSON.stringify({ status: 'off' }), { status: 200 }));
+        const native = { uri: 'file:///records.csv', name: 'records.csv', type: 'text/csv' };
+        await makeClient().assignImport('5-3-1', native);
+        expect(appended).toContainEqual(['file', native]);
+      } finally {
+        append.mockRestore();
+      }
     });
 
     it('dryRunImport and commitImport send the breakdown, and both throw a mismatch with its code (#1256)', async () => {

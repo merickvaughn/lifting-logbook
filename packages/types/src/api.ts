@@ -156,8 +156,16 @@ export interface SetResponse {
    * are of several lifts. Absent on a lift's own sets.
    */
   lift?: LiftName;
+  /**
+   * The lift the set is stored under, present only when that is another lift than the one listing
+   * it: a set logged under a slot's earlier lift before a Manage Lifts swap (#1014). The set moves
+   * that lift's training max, not the listing lift's (#1608).
+   */
+  storedLift?: LiftName;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
+  /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
+  plannedWeight?: number;
 }
 
 /** A single lift's sets within a workout. */
@@ -281,6 +289,8 @@ export interface LiftRecordResponse {
   complexRound?: number;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
+  /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
+  plannedWeight?: number;
 }
 
 /** Request body for logging a new lift record. */
@@ -314,6 +324,12 @@ export interface CreateLiftRecordRequest {
    * added for the day. It still counts for PRs and volume. Omit, or false, for a planned set.
    */
   holdsMax?: boolean;
+  /**
+   * The weight the plan offered the set at when it was logged, in the terms `weight` is in: the
+   * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it.
+   * Omit for a set with no plan slot.
+   */
+  plannedWeight?: number;
 }
 
 // ---------------------------------------------------------------------------

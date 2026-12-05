@@ -6,7 +6,8 @@ import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import { LIFT_RECORD_EXPORT_HEADERS, LiftRecord, liftRecordNaturalKey, parseCsvText } from '@lifting-logbook/core';
+import { LiftRecord, liftRecordNaturalKey } from '@lifting-logbook/core';
+import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core/csv';
 import type {
   ClearTrainingDataResponse,
   DataSnapshotSummary,

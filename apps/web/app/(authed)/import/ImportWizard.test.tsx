@@ -20,11 +20,11 @@ import {
   fuzzyColumnMapper,
   latestTrainingMaxFirst,
   liftIdFor,
-  parseCsvText,
   parseTrainingMaxes,
   trainingMaxRowKind,
   type TrainingMax,
 } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { ImportWizard } from './ImportWizard';
 import { RANGE_COUNT_DELAY_MS } from './AssignStep';
@@ -970,6 +970,23 @@ describe('ImportWizard', () => {
       expect(await screen.findByText("'Squat (custom)' is reserved")).toBeInTheDocument();
       expect(screen.getByRole('status')).toBeInTheDocument();
     });
+
+    // A kept row moves to its new lift on the list, which a column remap clears (#1614).
+    it('says a column remap cleared a row kept as a custom lift', async () => {
+      const user = userEvent.setup();
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, new File(['Date Updated,Lift,Weight'], 'tm.csv', { type: 'text/csv' }));
+      await keepAsCustom(user, 'Squat', 1);
+      await screen.findByLabelText('Weight for Squat (custom)');
+
+      await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+      await user.selectOptions(screen.getByLabelText('Map column Lift'), 'weight');
+      await user.selectOptions(screen.getByLabelText('Map column Weight'), 'lift');
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+
+      expect(await screen.findByText(/were cleared/)).toBeInTheDocument();
+    });
   });
 
   describe('strength-goal rows spelling one lift differently (#1169)', () => {
@@ -1705,6 +1722,63 @@ describe('ImportWizard', () => {
       expect(rows).toEqual(['2026-01-05,"Incline Bench Press",132.5']);
     });
 
+    // A column remap previews the file again and clears Review. Review fills in the list and the
+    // suggested lift itself, so only the lifter's own edits are reported as cleared (#1614).
+    describe('a column remap after Review', () => {
+      const remap = async (user: ReturnType<typeof userEvent.setup>, lift: string, weight: string) => {
+        const calls = mockPreview.mock.calls.length;
+        await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+        await user.selectOptions(screen.getByLabelText('Map column Lift'), lift);
+        await user.selectOptions(screen.getByLabelText('Map column Weight'), weight);
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+        await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(calls + 1));
+        await waitFor(() => expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveValue('Incline Bench Press'));
+      };
+
+      it('says nothing was cleared when the lifter changed nothing', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await navigateToReview(user, MAPPING_FILE());
+        await screen.findByLabelText('Lift for Incl. Bench P.');
+        await remap(user, 'weight', 'lift');
+
+        expect(screen.queryByText(/were cleared/)).not.toBeInTheDocument();
+      });
+
+      it.each([
+        [
+          'a weight',
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            const weight = screen.getByLabelText('Weight for Incl. Bench P.');
+            await user.clear(weight);
+            await user.type(weight, '135');
+          },
+        ],
+        [
+          'a lift',
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            const box = screen.getByLabelText('Lift for Incl. Bench P.');
+            await user.clear(box);
+            await user.click(box);
+            await user.paste('Bench Press');
+          },
+        ],
+      ])('says the edits were cleared after the lifter changed %s', async (_case, edit) => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await navigateToReview(user, MAPPING_FILE());
+        await screen.findByLabelText('Lift for Incl. Bench P.');
+        await edit(user);
+        await remap(user, 'weight', 'lift');
+
+        expect(screen.getByText(/were cleared/)).toBeInTheDocument();
+      });
+    });
+
     // A max keeps one row per lift, so a suggestion onto a lift the file already has would hold
     // Next on a file that commits as it stands (#1582 review). Two names sharing one is the same.
     it.each([
@@ -1861,6 +1935,59 @@ describe('ImportWizard', () => {
 
       expect(screen.queryByText('Suggested for "DB Row"')).not.toBeInTheDocument();
       expect(screen.getByText(/1 row needs a lift/)).toBeInTheDocument();
+    });
+
+    // A column remap previews the file again and clears Review. The notice is for the lifter's own
+    // choices, not the suggestions Review filled in itself (#1614).
+    describe('a column remap after Review', () => {
+      const remap = async (user: ReturnType<typeof userEvent.setup>, weight: string, reps: string) => {
+        const calls = mockPreview.mock.calls.length;
+        await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+        await user.selectOptions(screen.getByLabelText('Map column Weight'), weight);
+        await user.selectOptions(screen.getByLabelText('Map column Reps'), reps);
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+        await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(calls + 1));
+        await waitFor(() => expect(screen.getByLabelText('Lift name for row 1')).toHaveValue('Dumbbell Row'));
+      };
+
+      it('says nothing was cleared when the lifter left the suggestions alone', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row'), ambiguousRow(2, 'DB Row')]));
+
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+        await remap(user, 'reps', 'weight');
+
+        expect(screen.queryByText(/were cleared/)).not.toBeInTheDocument();
+      });
+
+      it.each([
+        [
+          'picked a lift',
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            const box = screen.getByLabelText('Lift name for row 1');
+            await user.clear(box);
+            await user.click(box);
+            await user.paste('Barbell Row');
+          },
+        ],
+        [
+          'excluded a row',
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            await user.click(screen.getByRole('button', { name: 'Exclude Row 2: DB Row' }));
+          },
+        ],
+      ])('says the edits were cleared when the lifter %s', async (_case, edit) => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row'), ambiguousRow(2, 'DB Row')]));
+
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+        await edit(user);
+        await remap(user, 'reps', 'weight');
+
+        expect(screen.getByText(/were cleared/)).toBeInTheDocument();
+      });
     });
 
     it('leaves a name with no close catalog lift blank', async () => {
@@ -2609,6 +2736,27 @@ describe('ImportWizard', () => {
       expect(screen.getByRole('button', { name: 'Commit import' })).toBeEnabled();
     });
 
+    // Creating a lift fills the rows' lift boxes, which a column remap clears (#1614).
+    it('says a column remap cleared the lift created for the rows', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
+      mockCreateCustomLift.mockResolvedValue({ ok: true, data: CUSTOM_LIFT });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+      await user.click(screen.getAllByRole('button', { name: 'Accessory' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: 'Create "Drag Curls" as a new lift' })[0]!);
+      await waitFor(() => expect(screen.queryByText(/No match — create/i)).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+      await user.selectOptions(screen.getByLabelText('Map column Weight'), 'reps');
+      await user.selectOptions(screen.getByLabelText('Map column Reps'), 'weight');
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+
+      expect(await screen.findByText(/were cleared/)).toBeInTheDocument();
+    });
+
     it('shows the new name when a row is retyped to a different lift and created', async () => {
       const user = userEvent.setup();
       mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
@@ -3339,14 +3487,14 @@ describe('ImportWizard', () => {
             preview: await classify(source as File),
           }));
           mockDryRun.mockImplementation(async (_program, file) => {
-            const { creates, updates, skips } = await classify(file);
+            const { creates, updates, skips } = await classify(file as File);
             return { ok: true, data: { destination: 'training-maxes', created: creates, updated: updates, skipped: skips } };
           });
           mockCommit.mockImplementation(async (_program, file) => {
             const weightOf = new Map(stored.map((m) => [m.lift, m.weight]));
             const byLift = new Map(stored.map((m) => [m.lift, m]));
             const counts = await classifyAndCount(
-              latestTrainingMaxFirst(await rowsOf(file)),
+              latestTrainingMaxFirst(await rowsOf(file as File)),
               (m) => m.lift,
               (m) => trainingMaxRowKind(m, weightOf),
               (m) => {
@@ -3566,7 +3714,7 @@ describe('ImportWizard', () => {
 
       await commitFromReview(user);
       await waitFor(() => expect(mockFetchCustomLifts).toHaveBeenCalledTimes(1));
-      const csv = await readFileText(mockCommit.mock.calls[0]![1]);
+      const csv = await readFileText(mockCommit.mock.calls[0]![1] as File);
       expect(csv).toContain(`"${CUSTOM_LIFT.id}",90`);
 
       await user.click(screen.getByRole('button', { name: 'Back' }));

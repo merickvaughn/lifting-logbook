@@ -1,15 +1,13 @@
 import { AsyncZipDeflate, strToU8, Zip } from 'fflate';
+import { complexIdOf, complexIntervalOf, complexLift } from '@lifting-logbook/core';
 import {
-  complexIdOf,
-  complexIntervalOf,
-  complexLift,
   serializeComplexes,
   serializeCustomLifts,
   serializeLiftRecords,
   serializeProgramSpec,
   serializeStrengthGoals,
   serializeTrainingMaxes,
-} from '@lifting-logbook/core';
+} from '@lifting-logbook/core/csv';
 import type { ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import { exportParts } from './lift-record-export';

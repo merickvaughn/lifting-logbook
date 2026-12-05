@@ -3,7 +3,7 @@ import {
   ProgramSpecExportRow,
   StrengthGoalExportRow,
   TrainingMaxExportRow,
-} from '@lifting-logbook/core';
+} from '@lifting-logbook/core/csv';
 
 /** A stored row, without its user id, carried into `logbook.json` as it is. */
 export type StoredRow = Record<string, unknown>;

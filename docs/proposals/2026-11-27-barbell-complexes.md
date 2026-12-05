@@ -145,6 +145,31 @@ takes `complex` and `complexRound` like the lift-record route.
 `complexes.csv` carries the own max in its `Training Max` column, blank for none
 ([#1558](https://github.com/merickvaughn/lifting-logbook/issues/1558)).
 
+## Addendum: offering a complex's own max at Finish workout (2026-12-03, [#1594](https://github.com/merickvaughn/lifting-logbook/issues/1594))
+
+Finish workout's training-max reset ([#1580](https://github.com/merickvaughn/lifting-logbook/issues/1580))
+now also asks about a complex with a max of its own whose rounds that day were at a weight its
+plan doesn't have, or that the day added. It proposes the heaviest round read as a max the way the
+complex is planned: through its row's load share, floored to the row's increment, or as the max
+itself for an added complex, which has no row. Yes writes the complex's own max; No keeps it; no
+lift's max moves either way. So the own max still moves only by the lifter's hand, in Settings or
+by this Yes, never by a set on its own. Either answer holds one set of the heaviest round
+(`holdsMax`). Complex sets already move no max, so the held set only marks the complex answered,
+and a complex answered No isn't asked again on a later Finish, from any of its slots that day.
+
+Alternatives not taken:
+
+- **The lifts' rule**: add the increment when every set at the top weight reached its target. A
+  complex has no rep target or progression of its own, so the heaviest round alone is read.
+- **Offering a complex that plans weakest-link an own max.** Yes would quietly take it off its
+  lifts' maxes for good, which belongs in Settings, so only a complex that already has an own max
+  is asked about.
+- **Asking about an added complex logged at its max.** The issue left this open. The proposal at
+  the complex's own max equals that max, so it isn't offered, as for any proposal equal to the
+  current max.
+- **Holding every set of the complex.** It marks the complex answered no better than one set does,
+  and costs a request per set, each of which can fail and leave the answer to undo.
+
 ## Sequence
 
 1. Tag complex sets, keep them out of max logic, carry the tag through import, export and the

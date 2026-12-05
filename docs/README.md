@@ -63,7 +63,7 @@ monorepo/
     core/          # Portable domain logic (services, models, parsers, mappers)
     types/         # Shared TypeScript types and API contracts
   apps/
-    api/           # Node.js HTTP server (NestJS primary, Express legacy comparison)
+    api/           # Node.js REST API (NestJS on Fastify)
     web/           # Next.js App Router frontend
     mobile/        # React Native (Expo) — first pass; native Kotlin to follow
   infra/
@@ -89,9 +89,10 @@ monorepo/
    This supports gradual migration and heterogeneous data store usage across users.
    See [ADR-003](adr/ADR-003-per-user-data-store-config.md).
 
-3. **Transport-layer neutrality:** The same service layer is exposed via both REST and GraphQL.
-   Neither transport has privileged access to domain logic.
-   See [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md).
+3. **Transport-layer neutrality:** Controllers hold no domain logic; they call core services and
+   reach data through ports, so another transport could be added without changing either. The
+   API is REST only: the GraphQL transport planned in
+   [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md) was not built (2026-12-05 amendment).
 
 4. **Infrastructure portability:** The application is containerized and can be deployed to
    Kubernetes or Cloud Run without code changes. Infrastructure differences are expressed
@@ -115,13 +116,13 @@ monorepo/
 | Data store (v1)      | Google Sheets                                     | Per-user spreadsheet ID           | [ADR-004](adr/ADR-004-multi-data-store-adapters.md)                                                         |
 | Data store (v2)      | PostgreSQL                                        | Shared schema, `user_id` scoping  | [ADR-004](adr/ADR-004-multi-data-store-adapters.md), [ADR-010](adr/ADR-010-multi-tenancy-data-isolation.md) |
 | Auth                 | Clerk (or Auth0) behind `IAuthProvider` interface | Swappable via adapter             | [ADR-005](adr/ADR-005-authentication-strategy.md)                                                           |
-| REST + GraphQL       | Dual transport                                    | Same service layer, two protocols | [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md)                                                   |
+| API transport        | REST                                              | GraphQL planned, not built        | [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md)                                                   |
 | Web frontend         | Next.js App Router                                | React Server Components           | [ADR-007](adr/ADR-007-nextjs-app-router-web-frontend.md)                                                    |
 | Mobile (v1)          | React Native (Expo)                               | Shared logic with web             | [ADR-008](adr/ADR-008-mobile-strategy.md)                                                                   |
 | Mobile (v2)          | Native Kotlin (Jetpack Compose)                   | A/B tested against RN             | [ADR-008](adr/ADR-008-mobile-strategy.md)                                                                   |
 | Analytics            | Firebase Analytics                                | Shared event taxonomy             | [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)                                                          |
 | A/B testing          | Optimizely                                        | Both RN and Kotlin SDKs           | [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)                                                          |
-| API server           | NestJS (primary) + Express (legacy comparison)    | Same core, different wiring       | [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)                                                     |
+| API server           | NestJS on Fastify                                 | Express comparison removed        | [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)                                                     |
 | Primary infra        | GKE Autopilot + Helm                              | Kubernetes-native                 | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md)                                               |
 | Comparison infra     | Google Cloud Run                                  | Same container image              | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md)                                               |
 | IaC                  | Terraform                                         | Shared across both targets        | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md)                                               |
@@ -137,12 +138,12 @@ monorepo/
 | [ADR-003](adr/ADR-003-per-user-data-store-config.md)          | Per-User Data Store Configuration                             | Accepted |
 | [ADR-004](adr/ADR-004-multi-data-store-adapters.md)           | Multi-Data-Store Adapter Strategy                             | Accepted |
 | [ADR-005](adr/ADR-005-authentication-strategy.md)             | Authentication Strategy                                       | Accepted |
-| [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md)     | Dual Transport Layer — REST and GraphQL                       | Accepted · GraphQL not implemented |
+| [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md)     | Dual Transport Layer — REST and GraphQL                       | Not implemented · REST only (amended 2026-12-05) |
 | [ADR-007](adr/ADR-007-nextjs-app-router-web-frontend.md)      | Next.js App Router for Web Frontend                           | Accepted |
 | [ADR-008](adr/ADR-008-mobile-strategy.md)                     | Mobile Client Strategy — React Native to Native Kotlin        | Accepted |
 | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md) | Infrastructure — GKE Autopilot Primary, Cloud Run Comparison  | Accepted · 90/10 split not wired |
 | [ADR-010](adr/ADR-010-multi-tenancy-data-isolation.md)        | Multi-Tenancy Data Isolation Strategy                         | Accepted · RLS implemented ([#511](https://github.com/merickvaughn/lifting-logbook/issues/511)) |
-| [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)       | API Server — NestJS Primary with Express Legacy Comparison    | Accepted |
+| [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)       | API Server — NestJS Primary with Express Legacy Comparison    | Partly superseded · NestJS on Fastify in use; Express removed 2026-06-09; GraphQL never built (amended 2026-12-05) |
 | [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)            | Analytics and A/B Testing — Firebase Analytics and Optimizely | Accepted |
 | [ADR-013](adr/ADR-013-testing-strategy.md)                    | Testing Strategy                                              | Accepted |
 | [ADR-014](adr/ADR-014-credential-encryption-at-rest.md)       | Credential Encryption at Rest                                 | Accepted |

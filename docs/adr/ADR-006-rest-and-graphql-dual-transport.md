@@ -1,6 +1,6 @@
 # ADR-006: Dual Transport Layer — REST and GraphQL
 
-**Status:** Accepted
+**Status:** Not implemented. The API is REST only (amended 2026-12-05, see [Amendment](#amendment-2026-12-05-graphql-not-implemented))
 **Date:** 2026-04-03
 **Reviewed:** 2026-04-07
 **Review outcome:** Pass with gaps — open items: [#40](https://github.com/merickvaughn/lifting-logbook/issues/40)
@@ -110,6 +110,34 @@ what a REST migration looks like (the Express/NestJS legacy comparison serves a 
 
 **gRPC:** Relevant for internal service-to-service communication in microservice architectures.
 Not appropriate here — this is a client-facing API for web and mobile clients that expect HTTP.
+
+---
+
+## Amendment (2026-12-05): GraphQL not implemented
+
+**The API is REST only, and this ADR no longer describes a planned state.** Eight months after
+this decision, `apps/api` has no `@nestjs/graphql` or other GraphQL dependency, no GraphQL module,
+no resolvers and no schema. Every client goes through one REST contract: the request and
+response types in `packages/types`, called through the typed client in `packages/api-client`,
+which the web app uses today and which was made to run on React Native for the mobile app
+([#1619](https://github.com/merickvaughn/lifting-logbook/issues/1619)).
+
+Why it stays unbuilt:
+
+- **No client needs it.** The Consequences above expected the web app to want GraphQL's flexible
+  queries. It doesn't: its pages call REST endpoints shaped for them, and the mobile app will
+  share the same client rather than a second contract.
+- **The cost in Consequences is real and buys nothing yet.** A second surface means keeping
+  controllers and resolvers in step, adding DataLoader batching
+  ([ADR-015](ADR-015-graphql-dataloader-design.md)) and versioning two ways.
+- **The portability point no longer needs it.** The ports and adapters in `apps/api/src/ports/`
+  and `apps/api/src/adapters/` keep domain logic out of the transport, which is the
+  transport-layer neutrality principle in `docs/README.md`; a second transport would show it again, not newly.
+
+If GraphQL is wanted later, it needs a new ADR that names a client need. ADR-015 stays as the
+design for its DataLoaders. This amendment was made in
+[#1621](https://github.com/merickvaughn/lifting-logbook/issues/1621), from finding 23 of the
+mobile-phase assessment in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 
 ---
 

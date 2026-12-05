@@ -275,9 +275,10 @@ neither is part of the natural key or id.
   its lifts has no max it plans nothing and asks for the missing ones. A complex has no
   progression of its own.
 - **Its own training max** ([#1571](https://github.com/merickvaughn/lifting-logbook/issues/1571)).
-  A complex may have one, `barbell_complex.trainingMax` in lbs, set only in Settings → Complexes.
+  A complex may have one, `barbell_complex.trainingMax` in lbs, set in Settings → Complexes or by
+  answering Yes at Finish workout (see [Progression](#progression)).
   When set it replaces the weakest-link max: the row's percentages apply to it, and its lifts'
-  maxes don't matter. No logged set changes it.
+  maxes don't matter. No logged set changes it on its own.
 - **Outside a program** (#1571). A non-cycle workout logs a complex on the same card, starting at
   its own max, and times a timed complex's rounds on that page.
 - **Delete.** Deleting a complex leaves the rows that name it. They plan nothing and read as a
@@ -699,17 +700,52 @@ max isn't offered, since Yes and No would be the same. Only lifts with a max and
 asked about (`linear`, `double`, `amrap_gated`), and not these, whose max the day's sets don't speak
 for the way a training week's do:
 
-- a bodyweight lift, whose logged weight is the added load;
-- a lift swapped in for the day, whose sets may be stored under the lift it replaced;
 - the second time a lift is planned in a day, which moves no max;
 - a row that holds the max, and every lift in a test or deload week;
-- a workout that opened with every set logged, since its plan is rebuilt from today's max, and a
-  lift whose planned sets are already held.
+- a lift already answered for: its planned sets are held, or this device saved every set the reset
+  reads as answered.
 
-Two gaps follow, both tracked in [#1596](https://github.com/merickvaughn/lifting-logbook/issues/1596):
-a set added on a visit to a fully logged workout is held as logged and moves no max anywhere, and a
-lift added for the day and answered No is asked again if the lifter finishes the workout a second
-time, since its sets are held either way.
+A planned set stores the weight the plan offered it at when it was logged
+(`lift_record.plannedWeight`, in logged terms: the added load for a bodyweight lift), and the reset
+compares the set with that, not with today's plan, which is rebuilt from today's max and body weight
+([#1609](https://github.com/merickvaughn/lifting-logbook/issues/1609)). So a max moved mid-workout,
+or a body weight entered differently on a later visit, doesn't make planned sets read as changed. A
+set past the plan, or one held when logged, stores none. A set logged before the column existed has
+none either: on a visit that opened with sets still to log, it is compared with today's plan; on a
+visit to a fully logged workout, one the plan has a slot for is read as planned, and only sets
+added on that visit, or past the plan, are asked about. The lift-record export and import don't
+carry `plannedWeight`, so an imported set has none.
+
+A bodyweight lift is read in total load, like its max and plan: the day's body weight plus the added
+load each set logs. A planned set counts as changed when its added load isn't the plan's total less
+the body weight, as the logger offers it (`offeredAddedLoad`). The logger asks for the body weight
+whenever the workout has a bodyweight lift and none was entered, including one a swap or + Lift
+brings in, so it never logs a total load as the added load. A lift swapped in for the day is read
+against its own max, on the slot's row, and only its own sets count: a set logged under the slot's
+earlier lift before the swap moves that lift's max, so the workout marks it
+(`SetResponse.storedLift`), the logger keeps the mark when the set is edited, and the reset leaves
+it alone ([#1608](https://github.com/merickvaughn/lifting-logbook/issues/1608)).
+
+An answer that holds no set, as for a lift added for the day, whose sets are held as logged, leaves
+nothing on the server to say it was given. The logger saves those sets in its day edits on that
+device instead, each with the weight and reps it was read at, so finishing the same workout again
+doesn't ask about the same sets, and a set corrected afterwards is asked about again. On another
+device it can be asked again; either answer still holds its sets.
+
+The same dialog asks about a complex with a max of its own whose rounds that day were at a weight
+its plan doesn't have, or that the day added
+([#1594](https://github.com/merickvaughn/lifting-logbook/issues/1594)). `proposeComplexMaxReset`
+reads the heaviest round as a max the way the complex is planned: through its row's load share,
+floored to the row's increment, or as the max itself for a complex added for the day, which has no
+row. Reps don't count, since a complex has no rep target, and lighter rounds before the heaviest,
+such as a build-up, don't make a round at a planned weight a change. Yes writes the complex's own
+max and No keeps it; neither touches a lift's max. Either answer holds one set of the heaviest
+round, since complex sets move no max anyway: that held set marks the complex already answered for,
+in any of its slots that day. A complex planned twice in a day is asked about once, from the first
+slot whose rounds propose a max. A proposal equal to its max isn't offered, so an added complex
+logged at its max isn't asked about. Left out: a complex that plans from its lifts' maxes (Yes would
+replace them as what it plans from), a row that holds the max, a test or deload week, and a workout
+that opened with every set logged.
 
 Modifications decide which max a set moves, through the same gates:
 

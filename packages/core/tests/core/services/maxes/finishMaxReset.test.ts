@@ -1,4 +1,10 @@
-import { proposeMaxReset, setWeightAsMax, type FinishedLift } from '@src/core';
+import {
+  proposeComplexMaxReset,
+  proposeMaxReset,
+  setWeightAsMax,
+  type FinishedComplex,
+  type FinishedLift,
+} from '@src/core';
 
 /** A linear squat planned at 3 × 5 @ 200 against a 200 max, logged as planned unless overridden. */
 function squat(overrides: Partial<FinishedLift> = {}): FinishedLift {
@@ -108,5 +114,176 @@ describe('proposeMaxReset — the Finish workout reset offer (#1580)', () => {
     // The lighter back-off set missed; the heavier sets hit.
     const lift = squat({ logged: logged([210, 5], [210, 5], [180, 3]) });
     expect(proposeMaxReset(lift)).toMatchObject({ topWeight: 210, targetHit: true, proposedMax: 215 });
+  });
+});
+
+/** A complex with a max of its own of 100, planned at 2 working sets of 100 and logged as planned unless overridden. */
+function bear(overrides: Partial<FinishedComplex> = {}): FinishedComplex {
+  return {
+    trainingMax: 100,
+    loadShare: 1,
+    increment: 5,
+    added: false,
+    planned: [100, 100],
+    logged: [100, 100, 100, 100],
+    ...overrides,
+  };
+}
+
+describe('proposeComplexMaxReset — the Finish workout complex-max offer (#1594)', () => {
+  it('offers the heaviest round as the max when a round was heavier than planned', () => {
+    expect(proposeComplexMaxReset(bear({ logged: [100, 100, 115, 115] }))).toEqual({
+      currentMax: 100,
+      proposedMax: 115,
+      topWeight: 115,
+    });
+  });
+
+  it('offers a lower max for rounds lighter than planned', () => {
+    expect(proposeComplexMaxReset(bear({ logged: [90, 90] }))).toEqual({ currentMax: 100, proposedMax: 90, topWeight: 90 });
+  });
+
+  it('offers nothing for rounds at the planned weight', () => {
+    expect(proposeComplexMaxReset(bear())).toBeNull();
+  });
+
+  it('offers nothing for rounds at a planned weight that would read back as another max', () => {
+    // 65% of 103 plans 65 lbs, which reads back as 100: logged as planned, so nothing to offer.
+    const planned = bear({ trainingMax: 103, loadShare: 0.65, planned: [65], logged: [65, 65] });
+    expect(setWeightAsMax(65, 0.65, 5)).toBe(100);
+    expect(proposeComplexMaxReset(planned)).toBeNull();
+  });
+
+  it('offers nothing when the heaviest round was at a planned weight, whatever lighter rounds came before', () => {
+    // A build-up round at 45 before two at the planned 65: done to plan, though 65 reads back as 100.
+    expect(proposeComplexMaxReset(bear({ trainingMax: 103, loadShare: 0.65, planned: [65], logged: [45, 65, 65] }))).toBeNull();
+    expect(proposeComplexMaxReset(bear({ trainingMax: 102.5, planned: [105], logged: [45, 105] }))).toBeNull();
+  });
+
+  it('offers nothing for a complex with no max of its own', () => {
+    expect(proposeComplexMaxReset(bear({ trainingMax: null, logged: [120, 120] }))).toBeNull();
+  });
+
+  it('offers nothing with no rounds logged', () => {
+    expect(proposeComplexMaxReset(bear({ logged: [] }))).toBeNull();
+  });
+
+  it('reads the heaviest round through the row’s load share, floored to the increment', () => {
+    // A row at 70% of the max: 84 lbs reads as 120.
+    const complex = bear({ loadShare: 0.7, planned: [70], logged: [70, 84] });
+    expect(proposeComplexMaxReset(complex)).toEqual({ currentMax: 100, proposedMax: 120, topWeight: 84 });
+    // 80 lbs reads as 114.28…, floored to 110.
+    expect(proposeComplexMaxReset({ ...complex, logged: [80] })).toMatchObject({ proposedMax: 110 });
+  });
+
+  it('offers a complex added for the day when its rounds differ from its max, and not otherwise', () => {
+    const added = bear({ added: true, planned: [] });
+    expect(proposeComplexMaxReset({ ...added, logged: [110, 110] })).toEqual({
+      currentMax: 100,
+      proposedMax: 110,
+      topWeight: 110,
+    });
+    expect(proposeComplexMaxReset({ ...added, logged: [100, 100] })).toBeNull();
+  });
+
+  it('offers nothing for rounds logged with an empty bar as 0', () => {
+    expect(proposeComplexMaxReset(bear({ added: true, planned: [], logged: [0, 0] }))).toBeNull();
+  });
+});
+
+describe('proposeMaxReset — the weight each set was offered at (#1609)', () => {
+  /** Today's plan, rebuilt from a max moved to 210 since the sets were logged against 200. */
+  const moved = [1, 2, 3].map((setNum) => ({ setNum, weight: 210 }));
+  const offered = (weight: number, reps: number, plannedWeight: number, setNum: number) => ({
+    setNum,
+    weight,
+    reps,
+    plannedWeight,
+  });
+
+  it('reads sets logged at the weight they were offered at as unchanged, whatever the plan is now', () => {
+    const lift = squat({ trainingMax: 210, planned: moved, logged: [1, 2, 3].map((n) => offered(200, 5, 200, n)) });
+    expect(proposeMaxReset(lift)).toBeNull();
+  });
+
+  it('reads a set logged at the plan now but not at its offer as changed', () => {
+    const lift = squat({
+      trainingMax: 210,
+      planned: moved,
+      logged: [offered(200, 5, 200, 1), offered(200, 5, 200, 2), offered(210, 5, 200, 3)],
+    });
+    expect(proposeMaxReset(lift)).toMatchObject({ topWeight: 210, targetHit: true, proposedMax: 215 });
+  });
+
+  it('reads a bodyweight set at its stored offer whatever the body weight is now', () => {
+    // Offered +20 at a 180 body weight; today's 185 would make the plan +15.
+    const lift = squat({
+      lift: 'Dips',
+      target: 8,
+      bodyWeight: 185,
+      logged: [1, 2, 3].map((n) => offered(20, 8, 20, n)),
+    });
+    expect(proposeMaxReset(lift)).toBeNull();
+  });
+
+  it('compares a set with no stored offer with today’s plan', () => {
+    const lift = squat({
+      trainingMax: 210,
+      planned: moved,
+      logged: [offered(210, 5, 210, 1), { setNum: 2, weight: 200, reps: 5 }],
+    });
+    expect(proposeMaxReset(lift)).not.toBeNull();
+  });
+});
+
+describe('proposeMaxReset — a bodyweight lift, in total load (#1608)', () => {
+  /** Dips planned at 3 × 8 @ 200 total against a 200 max, with a 180 lb body weight: +20 added. */
+  function dips(overrides: Partial<FinishedLift> = {}): FinishedLift {
+    return squat({
+      lift: 'Dips',
+      target: 8,
+      bodyWeight: 180,
+      logged: logged([20, 8], [20, 8], [20, 8]),
+      ...overrides,
+    });
+  }
+
+  it('reads the added load logged plus the body weight', () => {
+    expect(proposeMaxReset(dips({ logged: logged([30, 8], [30, 8], [30, 8]) }))).toEqual({
+      lift: 'Dips',
+      currentMax: 200,
+      proposedMax: 215,
+      topWeight: 210,
+      targetHit: true,
+      bodyweight: { bodyWeight: 180, addedWeight: 30 },
+    });
+  });
+
+  it('offers nothing for sets logged at the planned added load', () => {
+    expect(proposeMaxReset(dips())).toBeNull();
+  });
+
+  it('offers nothing at the plan with a body weight entered in kg', () => {
+    // 81.8 kg is 180.3389… lbs: the logger offers 200 − that, rounded for display, as +19.66.
+    const bodyWeight = 81.8 * 2.20462;
+    expect(proposeMaxReset(dips({ bodyWeight, logged: logged([19.66, 8], [19.66, 8], [19.66, 8]) }))).toBeNull();
+    expect(proposeMaxReset(dips({ bodyWeight, logged: logged([29.66, 8], [29.66, 8], [29.66, 8]) }))).toMatchObject({
+      topWeight: 210,
+      proposedMax: 215,
+    });
+  });
+
+  it('reads a plan lighter than the body weight as no added load', () => {
+    // Planned at 170 total with a 180 body weight: the logger offers +0.
+    const planned = [1, 2, 3].map((setNum) => ({ setNum, weight: 170 }));
+    expect(proposeMaxReset(dips({ trainingMax: 170, planned, logged: logged([0, 8], [0, 8], [0, 8]) }))).toBeNull();
+  });
+
+  it('reads a missed target at the total load', () => {
+    expect(proposeMaxReset(dips({ logged: logged([30, 8], [30, 6], [30, 5]) }))).toMatchObject({
+      topWeight: 210,
+      targetHit: false,
+      proposedMax: 210,
+    });
   });
 });

@@ -4,7 +4,7 @@
 // Runs as the restricted lifting_app role, inside a transaction with the RLS user set, as a
 // request does.
 import { PrismaClient } from '@prisma/client';
-import { LiftRecordExportRow } from '@lifting-logbook/core';
+import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { exportParts, groupsOf, planParts, readsOf } from '../../data-export/lift-record-export';
 import { LiftRecordExportFilter, LiftRecordGroup } from '../../ports/IUserDataExportRepository';
 import { PrismaUserDataExportRepository } from './user-data-export.repository';

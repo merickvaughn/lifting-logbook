@@ -340,6 +340,23 @@ describe('toWorkoutResponse with plannedLifts', () => {
     expect(result.lifts[0]?.sets[0]?.id).toBe('5-3-1-1-1-20260507-Squat-1');
   });
 
+  it('says which listed sets are stored under another lift, and only those (#1608)', () => {
+    const records = [record('Squat', 1, 200), record('Front Squat', 2, 150)];
+    const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+      plannedLifts: [{ lift: 'Front Squat', replaces: 'Squat' }],
+      renamedLifts: new Map([['Squat', 'Front Squat']]),
+    });
+    expect(result.lifts[0]?.sets.map((s) => [s.setNum, s.storedLift])).toEqual([
+      [1, 'Squat'],
+      [2, undefined],
+    ]);
+    // A record stored under the lift's catalog id is the same lift, so it names none.
+    const byId = toWorkoutResponse(program, macrocycleNum, workoutNum, week, [record('bench-press', 1, 200)], {
+      plannedLifts: [{ lift: 'Bench Press' }],
+    });
+    expect(byId.lifts[0]?.sets[0]).not.toHaveProperty('storedLift');
+  });
+
   describe('a record stored by catalog id (#1118)', () => {
     it('joins the planned lift, in set order, and keeps the id its row answers to', () => {
       const records = [record('Bench Press', 2, 190), record('bench-press', 1, 200)];

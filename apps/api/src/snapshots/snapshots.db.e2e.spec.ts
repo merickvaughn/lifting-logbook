@@ -8,7 +8,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
-import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core';
+import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core/csv';
 import type { ClearTrainingDataResponse, LiftRecordExportPartsResponse, TrainingDataCounts } from '@lifting-logbook/types';
 import { MACROCYCLE_LOCK_NAMESPACE } from '../adapters/prisma/macrocycle.repository';
 import { PrismaService } from '../adapters/prisma/prisma.service';
@@ -112,7 +112,8 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   LiftModificationMax: ['dateUpdated', 'id', 'modificationId', 'program', 'userId', 'weight'],
   // `complex` and `complexRound` are nullable (#1494), so a snapshot taken before them restores
   // its sets as ordinary ones. `holdsMax` defaults to false (#1578), so one taken before it
-  // restores its sets as moving the max, as they did.
+  // restores its sets as moving the max, as they did. `plannedWeight` is nullable (#1609), so one
+  // taken before it restores its sets with no stored offer, as sets logged before it have.
   LiftRecord: [
     'complex',
     'complexRound',
@@ -124,6 +125,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'modifications',
     'notes',
     'occurrence',
+    'plannedWeight',
     'program',
     'reps',
     'setNum',

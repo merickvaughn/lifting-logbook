@@ -1,4 +1,18 @@
-import { LIFT_CATALOG, calculateAddedWeight, getBodyweightComponentLifts } from '@src/core';
+import { LIFT_CATALOG, calculateAddedWeight, getBodyweightComponentLifts, offeredAddedLoad } from '@src/core';
+
+describe('offeredAddedLoad', () => {
+  it('is the total less the body weight', () => {
+    expect(offeredAddedLoad(200, 180)).toBe(20);
+  });
+
+  it('is never below zero', () => {
+    expect(offeredAddedLoad(160, 180)).toBe(0);
+  });
+
+  it('drops the float noise of a body weight entered in kg', () => {
+    expect(offeredAddedLoad(200, 81.8 * 2.20462)).toBe(19.66);
+  });
+});
 
 describe('calculateAddedWeight', () => {
   it('returns positive added weight when target exceeds body weight', () => {

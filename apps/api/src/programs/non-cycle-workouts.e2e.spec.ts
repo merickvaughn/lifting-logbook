@@ -3,7 +3,8 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import multipart from '@fastify/multipart';
-import { parseCsvText, parseLiftRecords, segmentLiftHistory } from '@lifting-logbook/core';
+import { parseLiftRecords, segmentLiftHistory } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import {
   ImportCommitResponse,
   LiftRecordResponse,

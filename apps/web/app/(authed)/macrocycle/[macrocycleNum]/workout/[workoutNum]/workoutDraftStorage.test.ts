@@ -144,4 +144,11 @@ describe("a workout's day edits (#1579)", () => {
       expect(readDayEdits(key)).toEqual(NONE);
     }
   });
+
+  it('keeps the sets an answered max reset read, and drops an unreadable list of them alone (#1608)', () => {
+    writeDayEdits('answered', { ...NONE, answered: ['rec-1', 'rec-2'] });
+    expect(readDayEdits('answered')).toEqual({ ...NONE, answered: ['rec-1', 'rec-2'] });
+    window.localStorage.setItem('bad-answered', JSON.stringify({ added: {}, dropped: ['Squat-3'], answered: [1] }));
+    expect(readDayEdits('bad-answered')).toEqual({ added: {}, dropped: ['Squat-3'] });
+  });
 });

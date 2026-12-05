@@ -41,7 +41,8 @@ function byRound(logged: readonly LoggedComplexSet[]): [number, LoggedComplexSet
  * `onRemoved`, which keeps its own list of the workout's sets in step with removed rounds, and
  * renders the card inside a `WorkoutTimerProvider`, where **Time the rounds** starts the timer on
  * the page rather than linking to the details page. `timerLiftIndex` is the complex's place in
- * that timer's plan.
+ * that timer's plan. The workout logger passes `onSaved` and `onRemoved` to keep the rounds saved on
+ * this visit for Finish workout's complex-max reset (#1594).
  */
 export default function ComplexCard({
   slot,
@@ -53,6 +54,7 @@ export default function ComplexCard({
   unit,
   saveSet,
   onRemoved,
+  onSaved,
   timerLiftIndex,
 }: {
   slot: ComplexSlot;
@@ -66,6 +68,12 @@ export default function ComplexCard({
   saveSet?: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
   /** Told of each set a removed round deletes, for a page that keeps the workout's sets. */
   onRemoved?: (id: string) => void;
+  /**
+   * Told of each set saved, as it saves, for a page that keeps the workout's sets: the workout
+   * logger's Finish reads the rounds saved on this visit (#1594). Called from the save itself, so a
+   * set whose save ends after the card has unmounted is still reported.
+   */
+  onSaved?: (set: LoggedComplexSet) => void;
   timerLiftIndex?: number;
 }) {
   const timer = useTimerRowState();
@@ -158,6 +166,7 @@ export default function ComplexCard({
           const record = await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId));
           const set = { id: record.id, setNum: key.setNum, weight: load, reps, lift: component.lift, complexRound: p.round };
           setLogged((list) => [...list.filter((s) => s.id !== set.id), set]);
+          onSaved?.(set);
           markSaved(p.round, j, record.id);
         } catch (err) {
           logClientError(saveSet ? 'saveComplexSet' : 'createLiftRecord', err, {

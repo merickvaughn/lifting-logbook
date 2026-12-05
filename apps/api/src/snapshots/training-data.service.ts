@@ -1,11 +1,11 @@
 import { ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
   ImportPreImage,
-  LiftRecordExportRow,
   classifyLiftRecordRows,
   liftRecordNaturalKey,
   programWorkoutKeys,
 } from '@lifting-logbook/core';
+import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { MacrocycleStatus, NON_CYCLE_PROGRAM, TrainingDataCounts } from '@lifting-logbook/types';
 import { ProgramNotFoundError } from '../ports/errors';
 import { RepositoryBundle } from '../ports/factory';
