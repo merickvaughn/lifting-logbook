@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
-import { TIMER_STORAGE_KEY } from '@/lib/timerSettings';
+import { TIMER_STORAGE_KEY, timerStorage } from '@/lib/timerSettings';
 import WorkoutTimerView from './WorkoutTimerView';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -24,10 +24,15 @@ const LIFTS: TimerLiftPlan[] = [
   },
 ];
 
-function renderView(lifts: TimerLiftPlan[] = LIFTS) {
-  return render(
+/** Renders, then settles the timer's async read of storage after mount, inside `act`. */
+async function renderView(lifts: TimerLiftPlan[] = LIFTS) {
+  const rendered = render(
     <WorkoutTimerView lifts={lifts} program="531" macrocycleNum={1} workoutNum={2} week={3} />,
   );
+  await act(async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  });
+  return rendered;
 }
 
 beforeEach(() => {
@@ -35,22 +40,22 @@ beforeEach(() => {
 });
 
 describe('WorkoutTimerView', () => {
-  it('opens on the Timer tab, ready but not running', () => {
-    renderView();
+  it('opens on the Timer tab, ready but not running', async () => {
+    await renderView();
 
     expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Ready')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
   });
 
-  it('summarises the timed plan before starting', () => {
-    renderView();
+  it('summarises the timed plan before starting', async () => {
+    await renderView();
     // 2 sets: prep 10 + warm-up 30 + rest 90 + prep 10 + work 60 = 200s.
     expect(screen.getByText(/2 timed sets · 3:20 estimated/)).toBeInTheDocument();
   });
 
-  it('links back to the workout detail page', () => {
-    renderView();
+  it('links back to the workout detail page', async () => {
+    await renderView();
     expect(screen.getByRole('link', { name: /Week 3 · Workout 2/ })).toHaveAttribute(
       'href',
       '/macrocycle/1/workout/2/detail',
@@ -59,7 +64,7 @@ describe('WorkoutTimerView', () => {
 
   it('starts, pauses and resumes', async () => {
     const user = userEvent.setup();
-    renderView();
+    await renderView();
 
     await user.click(screen.getByRole('button', { name: 'Start' }));
     expect(screen.getByText(/Set 1 of 2/)).toBeInTheDocument();
@@ -73,7 +78,7 @@ describe('WorkoutTimerView', () => {
 
   it('ends the session with End timer', async () => {
     const user = userEvent.setup();
-    renderView();
+    await renderView();
 
     await user.click(screen.getByRole('button', { name: 'Start' }));
     await user.click(screen.getByRole('button', { name: 'End timer' }));
@@ -82,29 +87,29 @@ describe('WorkoutTimerView', () => {
     expect(screen.getByText('Ready')).toBeInTheDocument();
   });
 
-  it('disables the run controls while idle', () => {
-    renderView();
+  it('disables the run controls while idle', async () => {
+    await renderView();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '+30s' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
   });
 
-  it('lists the session queue with a row per phase', () => {
-    renderView();
+  it('lists the session queue with a row per phase', async () => {
+    await renderView();
     const queue = screen.getByRole('list');
     // 2 sets x 3 phases, minus the trailing rest.
     expect(within(queue).getAllByRole('listitem')).toHaveLength(5);
   });
 
-  it('exposes the countdown as a timer, not a chatty live region', () => {
-    renderView();
+  it('exposes the countdown as a timer, not a chatty live region', async () => {
+    await renderView();
     // role="timer" carries an implicit aria-live="off", so the 200ms updates are
     // not announced; phase transitions get their own polite region instead.
     expect(screen.getByRole('timer')).toBeInTheDocument();
   });
 
-  it('handles a workout with nothing to time', () => {
-    renderView([]);
+  it('handles a workout with nothing to time', async () => {
+    await renderView([]);
     expect(screen.getByText(/No timed sets/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
   });
@@ -112,7 +117,7 @@ describe('WorkoutTimerView', () => {
   describe('the Settings tab', () => {
     it('switches panels', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
 
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
@@ -127,7 +132,7 @@ describe('WorkoutTimerView', () => {
       const user = userEvent.setup();
       const [bench] = LIFTS;
       if (!bench) throw new Error('LIFTS fixture must hold a lift');
-      renderView([{ ...bench, sets: [] }, bench]);
+      await renderView([{ ...bench, sets: [] }, bench]);
 
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
@@ -136,7 +141,7 @@ describe('WorkoutTimerView', () => {
 
     it('changes the preset and reflects it in the plan estimate', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
 
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
       await user.click(screen.getByRole('radio', { name: 'Heavy day' }));
@@ -148,7 +153,7 @@ describe('WorkoutTimerView', () => {
 
     it('edits a duration through the stepper', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       const before = screen.getByLabelText('Working set') as HTMLInputElement;
@@ -160,7 +165,7 @@ describe('WorkoutTimerView', () => {
 
     it('gives same-labelled durations distinct accessible names', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       // "Working set" appears under the preset AND under the deload defaults. Both
@@ -175,7 +180,7 @@ describe('WorkoutTimerView', () => {
 
     it('keeps the previous value when a typed duration is unparseable', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       const input = screen.getByLabelText('Working set');
@@ -187,8 +192,13 @@ describe('WorkoutTimerView', () => {
     });
 
     describe('sounds (#1584)', () => {
-      /** The persisted behavior, read straight from storage. */
-      function storedBehavior() {
+      /** The persisted behavior, read straight from storage once pending saves have landed. */
+      async function storedBehavior() {
+        // Saves are async (the storage port) and run in order, so a load queued
+        // behind them resolves after the last one has written.
+        await act(async () => {
+          await timerStorage.loadSettings();
+        });
         const raw = window.localStorage.getItem(TIMER_STORAGE_KEY);
         return JSON.parse(raw ?? '{}').settings?.behavior;
       }
@@ -201,14 +211,14 @@ describe('WorkoutTimerView', () => {
 
       it('saves a phase’s end sound, countdown and the volume', async () => {
         const user = userEvent.setup();
-        renderView();
+        await renderView();
         await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
         await user.selectOptions(screen.getByRole('combobox', { name: 'Rest end sound' }), 'chime');
         await user.click(screen.getByRole('button', { name: 'Decrease Set countdown' }));
         fireEvent.change(screen.getByRole('slider', { name: 'Volume' }), { target: { value: '35' } });
 
-        const behavior = storedBehavior();
+        const behavior = await storedBehavior();
         expect(behavior.sounds.rest.end).toBe('chime');
         expect(behavior.sounds.set.countdown).toBe(2);
         expect(behavior.volume).toBe(35);
@@ -218,7 +228,7 @@ describe('WorkoutTimerView', () => {
 
       it('previews a sound even when alerts are set to Silent', async () => {
         const user = userEvent.setup();
-        renderView();
+        await renderView();
         await user.click(screen.getByRole('tab', { name: 'Settings' }));
         await user.click(screen.getByRole('radio', { name: 'Silent' }));
 
@@ -232,7 +242,7 @@ describe('WorkoutTimerView', () => {
 
       it('offers the music setting only where the browser supports it', async () => {
         const user = userEvent.setup();
-        renderView();
+        await renderView();
         await user.click(screen.getByRole('tab', { name: 'Settings' }));
         expect(screen.queryByRole('combobox', { name: 'With music playing' })).toBeNull();
       });
@@ -240,20 +250,20 @@ describe('WorkoutTimerView', () => {
       it('saves the music setting where the browser supports it', async () => {
         jest.mocked(supportsAudioSession).mockReturnValue(true);
         const user = userEvent.setup();
-        renderView();
+        await renderView();
         await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
         await user.selectOptions(
           await screen.findByRole('combobox', { name: 'With music playing' }),
           'through',
         );
-        expect(storedBehavior().audioSession).toBe('through');
+        expect((await storedBehavior()).audioSession).toBe('through');
       });
     });
 
     it('toggles a behavior switch', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       const skip = screen.getByRole('switch', { name: 'Skip warm-up timers' });
@@ -268,7 +278,7 @@ describe('WorkoutTimerView', () => {
 
     it('renders the accessory card with its own accessible names', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       // "Working set" now appears under the preset, the deload defaults AND the
@@ -281,7 +291,7 @@ describe('WorkoutTimerView', () => {
 
     it('ships the accessory rule switched on', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       expect(
@@ -294,7 +304,7 @@ describe('WorkoutTimerView', () => {
 
     it('toggles the accessory rule off', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       await user.click(screen.getByRole('switch', { name: 'Shorter durations for accessories' }));
@@ -306,7 +316,7 @@ describe('WorkoutTimerView', () => {
 
     it('keeps the accessory settings when an unrelated setting is edited', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       const accessoryRest = screen.getByLabelText('Between working sets (Accessory)');
@@ -335,7 +345,7 @@ describe('WorkoutTimerView', () => {
       //   bench   prep 10 + set 60 + rest 240        = 310
       //   curls 1 prep 10 + set 45 + rest  90        = 145
       //   curls 2 prep 10 + set 45 (rest dropped)    =  55  -> 8:30
-      renderView([
+      await renderView([
         {
           lift: 'Bench Press',
           classification: 'compound',
@@ -363,7 +373,7 @@ describe('WorkoutTimerView', () => {
 
     it('says what a lift follows, rather than always naming the preset', async () => {
       const user = userEvent.setup();
-      renderView([
+      await renderView([
         {
           lift: 'Cable Curls',
           classification: 'accessory',
@@ -394,7 +404,7 @@ describe('WorkoutTimerView', () => {
           run: null,
         }),
       );
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       // The accessory context does not set workSet, so it falls through to the
@@ -411,7 +421,7 @@ describe('WorkoutTimerView', () => {
 
     it('records a per-lift override and can clear it', async () => {
       const user = userEvent.setup();
-      renderView();
+      await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       await user.click(screen.getByRole('button', { name: /Bench Press/ }));
@@ -435,8 +445,8 @@ describe('WorkoutTimerView', () => {
       activation: 'Hip Airplane',
     }));
 
-    it('labels the activation queue row by kind and names the movement', () => {
-      renderView(WITH_ACTIVATION);
+    it('labels the activation queue row by kind and names the movement', async () => {
+      await renderView(WITH_ACTIVATION);
       const rows = within(screen.getByRole('list')).getAllByRole('listitem');
 
       // The badge is an exhaustive per-kind lookup (`QUEUE_KIND_LABEL`), so a
@@ -447,15 +457,15 @@ describe('WorkoutTimerView', () => {
       expect(rows).toHaveLength(6);
     });
 
-    it('counts the activation in the estimate but not in the set count', () => {
-      renderView(WITH_ACTIVATION);
+    it('counts the activation in the estimate but not in the set count', async () => {
+      await renderView(WITH_ACTIVATION);
       // The 3:20 of the plain plan plus a 60s activation.
       expect(screen.getByText(/2 timed sets · 4:20 estimated/)).toBeInTheDocument();
     });
 
     it('offers an activation duration in the preset settings', async () => {
       const user = userEvent.setup();
-      renderView(WITH_ACTIVATION);
+      await renderView(WITH_ACTIVATION);
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       // Level 2: the Sounds section has its own "Activation" card (#1584).
@@ -465,7 +475,7 @@ describe('WorkoutTimerView', () => {
 
     it('offers a per-lift activation override only for a lift that has one', async () => {
       const user = userEvent.setup();
-      renderView(WITH_ACTIVATION);
+      await renderView(WITH_ACTIVATION);
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
       await user.click(screen.getByRole('button', { name: /Bench Press/ }));
 
@@ -476,7 +486,7 @@ describe('WorkoutTimerView', () => {
 
     it('omits the per-lift activation row for a lift the program gives none', async () => {
       const user = userEvent.setup();
-      renderView(); // LIFTS carries no activation
+      await renderView(); // LIFTS carries no activation
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
       await user.click(screen.getByRole('button', { name: /Bench Press/ }));
 

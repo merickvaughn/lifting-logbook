@@ -172,9 +172,9 @@ describe('CollapsibleLiftList with the timer', () => {
   it('omits the play control for sets the timer does not queue', async () => {
     // Warm-ups run untimed under this setting, so their rows must not offer a
     // control that would silently start somewhere else.
-    const settings = loadTimerSettings();
+    const settings = await loadTimerSettings();
     settings.behavior.skipWarmups = true;
-    saveTimerSettings(settings);
+    await saveTimerSettings(settings);
 
     const user = userEvent.setup();
     renderList({ withTimer: true });

@@ -15,7 +15,8 @@ import type {
   TimerAlertMode,
   TimerAudioSession,
   TimerBehavior,
-  TimerSound,
+  TimerCue,
+  TimerWakeLock,
 } from '@lifting-logbook/core';
 
 type AudioContextCtor = typeof AudioContext;
@@ -66,12 +67,6 @@ function wantsBuzz(mode: TimerAlertMode): boolean {
 // ---------------------------------------------------------------------------
 // Sounds (#1584)
 // ---------------------------------------------------------------------------
-
-/**
- * Something the timer can play: a sound the lifter picks, or the fixed `start` chirp
- * the Start button plays to unlock audio.
- */
-type TimerCue = TimerSound | 'start';
 
 /**
  * One oscillator. `at` and `dur` are seconds from the cue's start; `peak` is the gain
@@ -287,7 +282,7 @@ export async function requestWakeLock(): Promise<WakeLockSentinel | null> {
 }
 
 /** Releases a sentinel, tolerating one that the browser already revoked. */
-export async function releaseWakeLock(sentinel: WakeLockSentinel | null): Promise<void> {
+export async function releaseWakeLock(sentinel: TimerWakeLock | null): Promise<void> {
   if (!sentinel) return;
   try {
     await sentinel.release();
@@ -295,3 +290,4 @@ export async function releaseWakeLock(sentinel: WakeLockSentinel | null): Promis
     // Already released by the browser (tab hidden, screen off). Nothing to do.
   }
 }
+

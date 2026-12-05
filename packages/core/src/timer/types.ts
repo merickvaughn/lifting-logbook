@@ -1,9 +1,10 @@
 /**
  * Rest-timer domain types.
  *
- * Infrastructure-free by construction: nothing here touches `localStorage`,
- * `Date.now()`, or any browser API. The web layer owns persistence and the tick
- * loop; this package owns what a session *is* and how long each phase lasts.
+ * Infrastructure-free by construction: nothing here touches storage, `Date.now()`,
+ * or any browser API. Each app owns its tick loop and supplies the storage and
+ * alerts behind the ports in `./storage` and `./alerts`; this package owns what a
+ * session *is*, how long each phase lasts, and how a run moves (`./machine`).
  */
 
 import type { LiftClassification } from '@lifting-logbook/types';
@@ -17,7 +18,7 @@ import type { LiftClassification } from '@lifting-logbook/types';
  * A runtime array rather than a bare type union so that tests and the
  * dial-colour CI guard can iterate it: a fifth kind enters every per-kind table
  * automatically. The places that *switch* on a kind — `TimerDial`'s class map,
- * the badge / sub-label copy in `apps/web/lib/timerLabels.ts`, and
+ * the badge / sub-label copy in `./labels`, and
  * `KIND_RANK` in `./anchor` (the order a set's phases are emitted in, which
  * re-anchoring depends on) — are exhaustive `Record<TimerPhaseKind, …>`
  * lookups, so a kind added here without an entry there is a compile error

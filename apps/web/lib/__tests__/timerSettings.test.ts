@@ -31,48 +31,48 @@ beforeEach(() => {
 });
 
 describe('loadTimerSettings', () => {
-  it('returns defaults when nothing is stored', () => {
-    const settings = loadTimerSettings();
+  it('returns defaults when nothing is stored', async () => {
+    const settings = await loadTimerSettings();
     expect(settings.preset).toBe('Standard');
     expect(settings.presets.Standard).toEqual(TIMER_PRESET_DEFAULTS.Standard);
   });
 
-  it('round-trips through saveTimerSettings', () => {
-    const settings = loadTimerSettings();
+  it('round-trips through saveTimerSettings', async () => {
+    const settings = await loadTimerSettings();
     settings.preset = 'Heavy day';
     settings.overrides['Bench Press'] = { restWork: 420 };
     settings.behavior.alert = 'Silent';
 
-    saveTimerSettings(settings);
+    await saveTimerSettings(settings);
 
-    const reloaded = loadTimerSettings();
+    const reloaded = await loadTimerSettings();
     expect(reloaded.preset).toBe('Heavy day');
     expect(reloaded.overrides['Bench Press']).toEqual({ restWork: 420 });
     expect(reloaded.behavior.alert).toBe('Silent');
   });
 
-  it('falls back to defaults on corrupt JSON rather than throwing', () => {
+  it('falls back to defaults on corrupt JSON rather than throwing', async () => {
     window.localStorage.setItem(TIMER_STORAGE_KEY, '{not json');
-    expect(loadTimerSettings().preset).toBe('Standard');
+    expect((await loadTimerSettings()).preset).toBe('Standard');
   });
 
-  it('falls back to defaults when the blob is not an object', () => {
+  it('falls back to defaults when the blob is not an object', async () => {
     window.localStorage.setItem(TIMER_STORAGE_KEY, '"a string"');
-    expect(loadTimerSettings().preset).toBe('Standard');
+    expect((await loadTimerSettings()).preset).toBe('Standard');
   });
 
-  it('repairs a partially-written blob instead of surfacing holes', () => {
+  it('repairs a partially-written blob instead of surfacing holes', async () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({ settings: { presets: { Standard: { workSet: 90 } } } }),
     );
 
-    const settings = loadTimerSettings();
+    const settings = await loadTimerSettings();
     expect(settings.presets.Standard?.workSet).toBe(90);
     expect(settings.presets.Standard?.restWork).toBe(TIMER_PRESET_DEFAULTS.Standard?.restWork);
   });
 
-  it('survives a storage write that throws', () => {
+  it('survives a storage write that throws', async () => {
     const setItem = jest
       .spyOn(Storage.prototype, 'setItem')
       .mockImplementation(() => {
@@ -80,55 +80,55 @@ describe('loadTimerSettings', () => {
       });
 
     // Fails open: the caller never sees the quota error, the value just isn't kept.
-    expect(() => saveTimerSettings(loadTimerSettings())).not.toThrow();
+    await expect(saveTimerSettings(await loadTimerSettings())).resolves.toBeUndefined();
     expect(setItem).toHaveBeenCalled();
 
     setItem.mockRestore();
   });
 
-  it('survives a storage read that throws', () => {
+  it('survives a storage read that throws', async () => {
     const getItem = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('SecurityError');
     });
 
-    expect(loadTimerSettings().preset).toBe('Standard');
+    expect((await loadTimerSettings()).preset).toBe('Standard');
 
     getItem.mockRestore();
   });
 });
 
 describe('run persistence', () => {
-  it('round-trips a run for the same workout', () => {
-    saveTimerRun(makeRun());
-    expect(loadTimerRun(WORKOUT)?.idx).toBe(2);
+  it('round-trips a run for the same workout', async () => {
+    await saveTimerRun(makeRun());
+    expect((await loadTimerRun(WORKOUT))?.idx).toBe(2);
   });
 
-  it('does not restore a run belonging to a different workout', () => {
-    saveTimerRun(makeRun());
+  it('does not restore a run belonging to a different workout', async () => {
+    await saveTimerRun(makeRun());
 
-    expect(loadTimerRun({ ...WORKOUT, workoutNum: 4 })).toBeNull();
-    expect(loadTimerRun({ ...WORKOUT, macrocycleNum: 2 })).toBeNull();
-    expect(loadTimerRun({ ...WORKOUT, program: 'leangains' })).toBeNull();
+    expect(await loadTimerRun({ ...WORKOUT, workoutNum: 4 })).toBeNull();
+    expect(await loadTimerRun({ ...WORKOUT, macrocycleNum: 2 })).toBeNull();
+    expect(await loadTimerRun({ ...WORKOUT, program: 'leangains' })).toBeNull();
   });
 
-  it('clears the run when saved as null', () => {
-    saveTimerRun(makeRun());
-    saveTimerRun(null);
-    expect(loadTimerRun(WORKOUT)).toBeNull();
+  it('clears the run when saved as null', async () => {
+    await saveTimerRun(makeRun());
+    await saveTimerRun(null);
+    expect(await loadTimerRun(WORKOUT)).toBeNull();
   });
 
-  it('preserves settings when the run changes, and vice versa', () => {
-    const settings = loadTimerSettings();
+  it('preserves settings when the run changes, and vice versa', async () => {
+    const settings = await loadTimerSettings();
     settings.preset = 'Light day';
-    saveTimerSettings(settings);
+    await saveTimerSettings(settings);
 
-    saveTimerRun(makeRun());
-    expect(loadTimerSettings().preset).toBe('Light day');
+    await saveTimerRun(makeRun());
+    expect((await loadTimerSettings()).preset).toBe('Light day');
 
-    const updated = loadTimerSettings();
+    const updated = await loadTimerSettings();
     updated.behavior.countUp = false;
-    saveTimerSettings(updated);
-    expect(loadTimerRun(WORKOUT)?.idx).toBe(2);
+    await saveTimerSettings(updated);
+    expect((await loadTimerRun(WORKOUT))?.idx).toBe(2);
   });
 
   it.each([
@@ -145,7 +145,7 @@ describe('run persistence', () => {
     ['a malformed anchor', { ...makeRun(), on: { liftIndex: 0, setOrdinal: 0 } }],
     ['an anchor of an unknown kind', { ...makeRun(), on: { liftIndex: 0, setOrdinal: 0, kind: 'cooldown', lift: 'Bench Press' } }],
     ['an anchor with no lift name', { ...makeRun(), on: { liftIndex: 0, setOrdinal: 0, kind: 'set' } }],
-  ])('rejects a persisted run with %s', (_label, run) => {
+  ])('rejects a persisted run with %s', async (_label, run) => {
     // `runShape` is written deliberately: without it `loadTimerRun` would bail on
     // the shape-version check before `isRunShape` ever ran, and every case here
     // would pass even if the field validation were deleted.
@@ -153,17 +153,17 @@ describe('run persistence', () => {
       TIMER_STORAGE_KEY,
       JSON.stringify({ settings: null, run, runShape: TIMER_RUN_SHAPE }),
     );
-    expect(loadTimerRun(WORKOUT)).toBeNull();
+    expect(await loadTimerRun(WORKOUT)).toBeNull();
   });
 
-  it('accepts a paused run', () => {
-    saveTimerRun(makeRun({ pausedAt: 1_700_000_030_000, pausedMs: 5_000 }));
-    expect(loadTimerRun(WORKOUT)?.pausedAt).toBe(1_700_000_030_000);
+  it('accepts a paused run', async () => {
+    await saveTimerRun(makeRun({ pausedAt: 1_700_000_030_000, pausedMs: 5_000 }));
+    expect((await loadTimerRun(WORKOUT))?.pausedAt).toBe(1_700_000_030_000);
   });
 
   // --- Queue-shape versioning (#960) ---------------------------------------
 
-  it('drops a run recorded against an older queue shape', () => {
+  it('drops a run recorded against an older queue shape', async () => {
     // Exactly the blob a browser holds from before the activation phase existed:
     // a structurally valid run for this workout, with no `runShape`. Its `idx`
     // now addresses a different phase, and `startedAt` would be applied to that
@@ -172,31 +172,31 @@ describe('run persistence', () => {
       TIMER_STORAGE_KEY,
       JSON.stringify({ settings: null, run: makeRun() }),
     );
-    expect(loadTimerRun(WORKOUT)).toBeNull();
+    expect(await loadTimerRun(WORKOUT)).toBeNull();
   });
 
-  it('drops a run stamped with a different shape version', () => {
+  it('drops a run stamped with a different shape version', async () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({ settings: null, run: makeRun(), runShape: TIMER_RUN_SHAPE - 1 }),
     );
-    expect(loadTimerRun(WORKOUT)).toBeNull();
+    expect(await loadTimerRun(WORKOUT)).toBeNull();
   });
 
-  it('stamps the current shape when it writes a run', () => {
-    saveTimerRun(makeRun());
+  it('stamps the current shape when it writes a run', async () => {
+    await saveTimerRun(makeRun());
     const raw: unknown = JSON.parse(window.localStorage.getItem(TIMER_STORAGE_KEY) ?? '{}');
     expect(raw).toMatchObject({ runShape: TIMER_RUN_SHAPE });
-    expect(loadTimerRun(WORKOUT)?.idx).toBe(2);
+    expect((await loadTimerRun(WORKOUT))?.idx).toBe(2);
   });
 
-  it('keeps the run resumable across a settings write', () => {
+  it('keeps the run resumable across a settings write', async () => {
     // `saveTimerSettings` rewrites the whole blob, so it has to carry `runShape`
     // forward — dropping it would silently end every session the moment the
     // lifter changed a duration on the Settings tab.
-    saveTimerRun(makeRun());
-    saveTimerSettings(loadTimerSettings());
-    expect(loadTimerRun(WORKOUT)?.idx).toBe(2);
+    await saveTimerRun(makeRun());
+    await saveTimerSettings(await loadTimerSettings());
+    expect((await loadTimerRun(WORKOUT))?.idx).toBe(2);
   });
 });
 
@@ -206,9 +206,9 @@ describe('run persistence', () => {
 // started with so a later `loadTimerRun` — on either route — hands back the
 // same map rather than letting the reapplying route re-resolve it.
 describe('run persistence — classifications', () => {
-  it('round-trips a classifications map for the same workout', () => {
-    saveTimerRun(makeRun({ classifications: { 'Cable Curls': 'accessory' } }));
-    expect(loadTimerRun(WORKOUT)?.classifications).toEqual({ 'Cable Curls': 'accessory' });
+  it('round-trips a classifications map for the same workout', async () => {
+    await saveTimerRun(makeRun({ classifications: { 'Cable Curls': 'accessory' } }));
+    expect((await loadTimerRun(WORKOUT))?.classifications).toEqual({ 'Cable Curls': 'accessory' });
   });
 
   // A run persisted by a build before this field existed has no `classifications`
@@ -222,7 +222,7 @@ describe('run persistence — classifications', () => {
   // has nothing to do with what they assert. The two guarantees compose rather
   // than conflict: a run *stamped* for this queue shape but missing or
   // malformed `classifications` still restores, exactly as #966 intends.
-  it('defaults to an empty map for a run persisted without this field', () => {
+  it('defaults to an empty map for a run persisted without this field', async () => {
     // A structurally valid run for the current shape (it carries `on`) that
     // simply has no `classifications` — the field stays lenient.
     window.localStorage.setItem(
@@ -242,12 +242,12 @@ describe('run persistence — classifications', () => {
       }),
     );
 
-    const run = loadTimerRun(WORKOUT);
+    const run = await loadTimerRun(WORKOUT);
     expect(run).not.toBeNull();
     expect(run?.classifications).toEqual({});
   });
 
-  it('degrades a malformed classifications value to an empty map rather than rejecting the run', () => {
+  it('degrades a malformed classifications value to an empty map rather than rejecting the run', async () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
@@ -257,12 +257,12 @@ describe('run persistence — classifications', () => {
       }),
     );
 
-    const run = loadTimerRun(WORKOUT);
+    const run = await loadTimerRun(WORKOUT);
     expect(run).not.toBeNull();
     expect(run?.classifications).toEqual({});
   });
 
-  it('drops an invalid classification value while keeping the valid entries', () => {
+  it('drops an invalid classification value while keeping the valid entries', async () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
@@ -276,7 +276,7 @@ describe('run persistence — classifications', () => {
       }),
     );
 
-    expect(loadTimerRun(WORKOUT)?.classifications).toEqual({ 'Cable Curls': 'accessory' });
+    expect((await loadTimerRun(WORKOUT))?.classifications).toEqual({ 'Cable Curls': 'accessory' });
   });
 
   // The end-to-end version of the fix: a pinned "no opinion" must survive the
@@ -286,29 +286,29 @@ describe('run persistence — classifications', () => {
   // makes that possible — `JSON.stringify` drops an `undefined`-valued key but
   // keeps a `null`-valued one, so the pin stays distinguishable from "never
   // pinned" (key absent) on the other side of the round trip.
-  it('round-trips a pinned "no opinion" (null) through save and load', () => {
-    saveTimerRun(makeRun({ classifications: { 'Cable Curls': null } }));
+  it('round-trips a pinned "no opinion" (null) through save and load', async () => {
+    await saveTimerRun(makeRun({ classifications: { 'Cable Curls': null } }));
 
-    const run = loadTimerRun(WORKOUT);
+    const run = await loadTimerRun(WORKOUT);
     expect(Object.prototype.hasOwnProperty.call(run?.classifications, 'Cable Curls')).toBe(true);
     expect(run?.classifications['Cable Curls']).toBeNull();
   });
 });
 
 describe('sameWorkout', () => {
-  it('compares all three identifiers', () => {
+  it('compares all three identifiers', async () => {
     expect(sameWorkout(WORKOUT, { ...WORKOUT })).toBe(true);
     expect(sameWorkout(WORKOUT, { ...WORKOUT, workoutNum: 9 })).toBe(false);
   });
 
-  it('matches by the macrocycle id when both keys carry one, whatever the number (#1198)', () => {
+  it('matches by the macrocycle id when both keys carry one, whatever the number (#1198)', async () => {
     const withId = { ...WORKOUT, macrocycleId: 'mc-a' };
     expect(sameWorkout(withId, { ...withId, macrocycleNum: 2 })).toBe(true);
     expect(sameWorkout(withId, { ...withId, macrocycleId: 'mc-b' })).toBe(false);
     expect(sameWorkout(withId, { ...withId, macrocycleId: 'mc-a', workoutNum: 9 })).toBe(false);
   });
 
-  it('falls back to the number when either key has no id (#1198)', () => {
+  it('falls back to the number when either key has no id (#1198)', async () => {
     const withId = { ...WORKOUT, macrocycleId: 'mc-a' };
     expect(sameWorkout(WORKOUT, withId)).toBe(true);
     expect(sameWorkout(withId, { ...WORKOUT, macrocycleNum: 2 })).toBe(false);
@@ -316,27 +316,27 @@ describe('sameWorkout', () => {
 });
 
 describe('run persistence across a renumbering (#1198)', () => {
-  it('restores a run keyed by id after its macrocycle is renumbered', () => {
-    saveTimerRun(makeRun({ workout: { ...WORKOUT, macrocycleId: 'mc-a' } }));
+  it('restores a run keyed by id after its macrocycle is renumbered', async () => {
+    await saveTimerRun(makeRun({ workout: { ...WORKOUT, macrocycleId: 'mc-a' } }));
     const renumbered = { ...WORKOUT, macrocycleNum: 2, macrocycleId: 'mc-a' };
-    expect(loadTimerRun(renumbered)?.workout).toEqual(renumbered);
-    expect(loadTimerRun({ ...WORKOUT, macrocycleId: 'mc-b' })).toBeNull();
+    expect((await loadTimerRun(renumbered))?.workout).toEqual(renumbered);
+    expect(await loadTimerRun({ ...WORKOUT, macrocycleId: 'mc-b' })).toBeNull();
   });
 
-  it('adopts the caller key for a run saved before ids, so the next save carries the id', () => {
-    saveTimerRun(makeRun());
+  it('adopts the caller key for a run saved before ids, so the next save carries the id', async () => {
+    await saveTimerRun(makeRun());
     const keyed = { ...WORKOUT, macrocycleId: 'mc-a' };
-    const run = loadTimerRun(keyed);
+    const run = await loadTimerRun(keyed);
     expect(run?.workout).toEqual(keyed);
-    if (run) saveTimerRun(run);
-    expect(loadTimerRun({ ...keyed, macrocycleNum: 2 })?.idx).toBe(2);
+    if (run) await saveTimerRun(run);
+    expect((await loadTimerRun({ ...keyed, macrocycleNum: 2 }))?.idx).toBe(2);
   });
 
-  it('drops a run whose stored id is not a string', () => {
+  it('drops a run whose stored id is not a string', async () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({ run: { ...makeRun(), workout: { ...WORKOUT, macrocycleId: 7 } }, runShape: TIMER_RUN_SHAPE }),
     );
-    expect(loadTimerRun(WORKOUT)).toBeNull();
+    expect(await loadTimerRun(WORKOUT)).toBeNull();
   });
 });

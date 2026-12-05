@@ -748,7 +748,7 @@ match the cascade — so repointing a phase at a colliding token cannot pass.
 
 **It cannot see whether the component applies the class at all.** It reads the *stylesheet*.
 `TimerDial.tsx`'s phase→class lookup is an exhaustive `Record<TimerPhaseKind, string>` — as are the
-queue badge and sub-label copy in `apps/web/lib/timerLabels.ts` — so a phase kind added without an
+queue badge and sub-label copy in `packages/core/src/timer/labels.ts` — so a phase kind added without an
 entry is a **type error**, not a phase that silently paints accent-colored
 ([#977](https://github.com/merickvaughn/lifting-logbook/issues/977)). What the type cannot catch is two
 kinds mapped to the *same* class;
