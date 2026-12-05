@@ -1,16 +1,11 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { Logger, ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { Logger } from '@nestjs/common';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { emptyFocusDayState, MACROCYCLE_ID_HEADER, WorkoutResponse } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from './conflict.filter';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * The stable macrocycle id on page writes (proposal decision 3, #1198), in-memory adapters.
@@ -21,12 +16,7 @@ describe('Macrocycle id on writes (e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {

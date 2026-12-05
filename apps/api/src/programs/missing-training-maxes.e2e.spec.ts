@@ -1,15 +1,10 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { estimateOneRepMax, floorToIncrement, LiftRecord } from '@lifting-logbook/core';
 import { MissingTrainingMaxResponse } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from './conflict.filter';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 /** Lifts with logged sets and no training max (#1246, #1269) and their dismissals (#1270), in-memory adapters. */
 describe('GET /programs/:program/training-maxes/missing (e2e, in-memory adapters)', () => {
@@ -18,11 +13,7 @@ describe('GET /programs/:program/training-maxes/missing (e2e, in-memory adapters
   let nextUser = 0;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {

@@ -16,11 +16,11 @@ const tracerProvider = new NodeTracerProvider({
 tracerProvider.register();
 
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Logger } from 'nestjs-pino';
 
 import { AppModule } from '../app.module';
+import { createTestApp } from '../testing/create-test-app';
 
 describe('OTel + nestjs-pino trace correlation (smoke)', () => {
   let app: NestFastifyApplication;
@@ -39,13 +39,7 @@ describe('OTel + nestjs-pino trace correlation (smoke)', () => {
       return (origStdoutWrite as (...args: unknown[]) => boolean)(chunk, ...rest);
     }) as typeof process.stdout.write;
 
-    app = await NestFactory.create<NestFastifyApplication>(
-      AppModule,
-      new FastifyAdapter(),
-      { bufferLogs: true },
-    );
-    app.useLogger(app.get(Logger));
-    await app.init();
+    app = await createTestApp(AppModule, { pinoLogger: true });
   });
 
   afterAll(async () => {

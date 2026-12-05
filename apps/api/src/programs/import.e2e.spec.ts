@@ -1,14 +1,7 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
 import {
-  FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
-import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainNotFoundFilter } from './not-found.filter';
 import type { GoogleSheetWorkbookResponse, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
 import { liftIdFor } from '@lifting-logbook/core';
 import { buildXlsx, dateSerial, zipFixture } from '../adapters/google-sheets/xlsx.fixture';
@@ -21,6 +14,7 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 // By path, not package name: apps/api does not depend on the client, and the
 // package resolves to a dist/ this suite should not need built.
 import { createApiClient } from '../../../../packages/api-client/src/index';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * In-memory E2E for the unified Smart Import endpoint (#477):
@@ -31,21 +25,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(
-      AppModule,
-      new FastifyAdapter(),
-      { logger: false },
-    );
-    // main.ts registers @fastify/multipart in production; NestFactory.create here
-    // bypasses that bootstrap, so register it explicitly for the upload endpoint.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter());
-    // Was `{ whitelist: true }` only — didn't match main.ts's production pipe.
-    // Sourced from the shared constant so it can't silently diverge (#893 review).
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {

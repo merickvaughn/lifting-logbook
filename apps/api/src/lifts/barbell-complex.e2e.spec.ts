@@ -1,15 +1,10 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { BarbellComplexResponse } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
 import { injectPage } from '../testing/macrocycle-id';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 const BEAR_COMPONENTS = [
   { lift: 'Deadlift', reps: 5 },
@@ -21,11 +16,7 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {

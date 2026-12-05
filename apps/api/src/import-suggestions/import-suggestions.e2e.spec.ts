@@ -1,9 +1,6 @@
 import 'reflect-metadata';
 import http from 'node:http';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type {
   ImportAssignResponse,
   ImportBreakdown,
@@ -11,13 +8,11 @@ import type {
   ImportSuggestionsResponse,
 } from '@lifting-logbook/types';
 import { IMPORT_SUGGESTION_HOURLY_LIMIT, IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
 import { AnthropicLlmClient } from '../adapters/llm/anthropic-llm-client';
 import { OpenAICompatibleLlmClient } from '../adapters/llm/openai-compatible-llm-client';
 import type { LlmStructuredCall } from '../ports/ILlmClient';
 import type { SuggestionPayload } from './suggestion-payload';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * In-memory E2E for the Assign step's optional LLM suggestions (#1174). The provider's network
@@ -68,12 +63,7 @@ const csvOf = (sessions: Session[]) =>
 async function startApp(env: Partial<Record<(typeof ENV)[number], string>>) {
   for (const key of ENV) delete process.env[key];
   Object.assign(process.env, env);
-  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-  await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-  app.useGlobalFilters(new DomainNotFoundFilter());
-  app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-  await app.init();
-  await app.getHttpAdapter().getInstance().ready();
+  const app = await createTestApp();
   return app;
 }
 

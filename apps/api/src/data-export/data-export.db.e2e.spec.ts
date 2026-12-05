@@ -3,20 +3,14 @@
 // forced row-level security, and `prisma` is the owner connection, used only to seed and clean up
 // across synthetic users. The in-memory suite covers auth, the empty account and logging.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { strFromU8, unzipSync } from 'fflate';
 import { parseCsvText } from '@lifting-logbook/core/csv';
 import type { ImportCommitResponse, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
 import { PrismaService } from '../adapters/prisma/prisma.service';
-import { AppModule } from '../app.module';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -390,13 +384,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       data: { userId: USER_IMPORT, name: 'OWNER-MARKER ROW', classification: 'accessory', patterns: [], jointActions: [] },
     });
 
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
 
     const res = await app
       .getHttpAdapter()

@@ -13,19 +13,19 @@
 // rows). Enforcement assertions use the lifting_app client.
 import 'reflect-metadata';
 import { ExecutionContext, CallHandler } from '@nestjs/common';
-import { NestFactory, Reflector } from '@nestjs/core';
+import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { ClsModule, ClsService } from 'nestjs-cls';
 import { lastValueFrom, from } from 'rxjs';
-import { AppModule } from '../../app.module';
 import { PrismaService } from './prisma.service';
 import { PrismaRepositoryFactory } from './prisma-repository-factory';
 import { RlsInterceptor } from './rls.interceptor';
 import { RLS_TX_CLIENT } from './rls-context';
 import { runBatch } from './prisma-tx.util';
 import { injectPage } from '../../testing/macrocycle-id';
+import { createTestApp } from '../../testing/create-test-app';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
 const OWNER_TC_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
@@ -705,10 +705,7 @@ describeOrSkip('RLS request wiring (interceptor + factory, full app boot)', () =
     // RLS-enforcing connection instead of the owner/superuser one.
     process.env.DATABASE_URL = APP_DB_URL;
 
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), {
-      logger: false,
-    });
-    await app.init();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

@@ -3,22 +3,17 @@
 // security; `prisma` is the owner connection, used only to seed, inspect and clean up. The
 // in-memory suite (snapshots.e2e.spec.ts) covers the rest of the API behaviour.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
 import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core/csv';
 import type { ClearTrainingDataResponse, LiftRecordExportPartsResponse, TrainingDataCounts } from '@lifting-logbook/types';
 import { MACROCYCLE_LOCK_NAMESPACE } from '../adapters/prisma/macrocycle.repository';
 import { PrismaService } from '../adapters/prisma/prisma.service';
-import { AppModule } from '../app.module';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
 import { NUMBERED_TRAINING_TABLES, TRAINING_TABLES, TrainingTable } from '../ports/ITrainingDataRepository';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { ExpiryLogEntry, runExpiryJob } from './expire-snapshots.job';
 import { TRAINING_DATA_TX_TIMEOUT_MS } from './snapshots.controller';
+import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run. The tests
 // clear and restore whole histories, so they take it too.
@@ -437,11 +432,7 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
     await cleanUsers(prisma);
     for (const user of USERS) await seedUser(prisma, user);
 
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

@@ -5,16 +5,10 @@
 //   - `owner` is the owner connection, used only to check stored rows and clean up.
 // The row-level-security policy itself is proven in rls.db.e2e.spec.ts.
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
-import multipart from '@fastify/multipart';
 import type { ImportBreakdown, LiftAliasResponse } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -61,12 +55,7 @@ describeOrSkip('Lift aliases (e2e, lifting_app role, #1574)', () => {
     await cleanUsers(owner);
     // Allowed by jest.env.setup.js Proxy because value === LIFTING_TC_DATABASE_URL.
     process.env.DATABASE_URL = APP_ROLE_URL;
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

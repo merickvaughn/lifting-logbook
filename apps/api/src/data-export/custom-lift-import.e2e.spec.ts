@@ -2,10 +2,7 @@
 // the preview and skipped, not duplicated, and undo removes what the import created. The round trip
 // from one account to another runs against Postgres in data-export.db.e2e.spec.ts.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { InjectOptions } from 'fastify';
 import type {
   CustomLiftResponse,
@@ -13,10 +10,7 @@ import type {
   ImportPreviewResponse,
   ImportUndoResponse,
 } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 const PROGRAM = '5-3-1';
 const HEADER = 'Custom Lift,Classification,Patterns,Joint Actions,Complexity,Bodyweight';
@@ -77,13 +71,7 @@ describe('custom-lifts import (e2e, in-memory adapters)', () => {
   const lifts = async () => (await json('GET', '/lifts/custom')).json<CustomLiftResponse[]>();
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   beforeEach(async () => {
