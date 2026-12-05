@@ -289,6 +289,14 @@ export interface LiftRecord {
    * slot (an extra set, a lift added for the day), an imported set, and one logged before it existed.
    */
   plannedWeight?: number;
+  /**
+   * The body weight, in lbs, that the workout logger subtracted to store {@link weight} as the added
+   * load alone (#1613). It logs a bodyweight lift's program set this way whenever it has a body
+   * weight. A bodyweight lift's max and plan are in total load, so the total is `weight` plus this.
+   * Absent when `weight` is the whole load: an imported set, a complex or non-cycle set, and a focus
+   * set, which the logger logs whole.
+   */
+  loggedBodyWeight?: number;
 }
 
 /** A lift's current training max. */

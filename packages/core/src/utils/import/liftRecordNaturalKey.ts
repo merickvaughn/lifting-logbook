@@ -290,6 +290,11 @@ export function withHoldsMax(holdsMax: boolean | null | undefined): { holdsMax?:
   return holdsMax ? { holdsMax: true } : {};
 }
 
+/** A set's `loggedBodyWeight` (#1613), left absent when it has none. Spread it into the object. */
+export function withLoggedBodyWeight(loggedBodyWeight: number | null | undefined): { loggedBodyWeight?: number } {
+  return loggedBodyWeight == null ? {} : { loggedBodyWeight };
+}
+
 /** A set's `plannedWeight` (#1609), left absent when it has none. */
 export function withPlannedWeight(plannedWeight: number | null | undefined): { plannedWeight?: number } {
   return plannedWeight === null || plannedWeight === undefined ? {} : { plannedWeight };

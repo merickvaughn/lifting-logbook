@@ -60,6 +60,7 @@ interface WireLiftRecord {
   complexRound?: number;
   holdsMax?: true;
   plannedWeight?: number;
+  loggedBodyWeight?: number;
 }
 interface WireStrengthGoal {
   lift: string;

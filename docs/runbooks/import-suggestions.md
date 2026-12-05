@@ -189,7 +189,7 @@ out; the lookup is unavailable only when the search fails or every label does.
 
 **Traces.** The outgoing search's span has its query values replaced (`q=:value`) before it starts,
 the way a Google Sheets call's spreadsheet ID is
-(`apps/api/src/supplement-suggestions/span-redaction.ts`, wired in `apps/api/src/otel.ts`). Both
+(`apps/api/src/span-redaction.ts`, wired in `apps/api/src/otel.ts`). Both
 routes are POSTs with the name in the body, so it isn't in the request log line or the inbound
 span's URL.
 

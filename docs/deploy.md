@@ -900,6 +900,21 @@ DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back <migration
 
 Then re-run the failed deploy jobs (`gh run rerun <run-id> --failed`) when no import is running.
 
+#### If the logged body weight migration fails
+
+`20261205120000_lift_record_logged_body_weight` (#1613) adds `lift_record.loggedBodyWeight` and
+fills it on existing bodyweight sets. It locks `macrocycle`, `import_batch`, `focus_block`,
+`custom_lift`, `body_weight` and `lift_record` first, waiting up to 40 seconds for each, and holds
+them until it commits. It runs in one transaction, so a failure changes nothing and the previous API
+revision keeps serving. Approve its production deploy while nobody is using the app. A *deadlock
+detected* or *canceling statement due to lock timeout* means a request or import held one of the
+tables; retry while the app is idle. Mark it rolled back as above, naming this migration, then
+re-run the failed deploy jobs:
+
+```bash
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261205120000_lift_record_logged_body_weight
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

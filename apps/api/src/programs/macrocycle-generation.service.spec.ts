@@ -949,6 +949,39 @@ describe('MacrocycleGenerationService', () => {
     });
   });
 
+  // A bodyweight lift's max is in total load, and the logger stores its sets as added load with the
+  // body weight it subtracted (#1613).
+  it('reads a logged bodyweight set as its added load plus the body weight subtracted', async () => {
+    macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
+    programSpecRepo.getProgramSpec.mockResolvedValue(
+      stubProgramSpec().map((row) => ({ ...row, lift: 'Dips', reps: 8, amrap: false })),
+    );
+    trainingMaxRepo.getTrainingMaxes.mockResolvedValue([
+      { lift: 'Dips', weight: 200, dateUpdated: new Date('2026-04-18T00:00:00.000Z') },
+    ]);
+    liftRecordRepo.getLiftRecords.mockResolvedValue([
+      {
+        program: PROGRAM,
+        macrocycleNum: 1,
+        workoutNum: 1,
+        date: new Date('2026-04-20T00:00:00.000Z'),
+        lift: 'Dips',
+        setNum: 1,
+        weight: 30,
+        reps: 8,
+        notes: '',
+        loggedBodyWeight: 180,
+      },
+    ]);
+
+    await service.startNewMacrocycle(repos, PROGRAM);
+
+    // 30 + 180 = 210 at target, so 210 + 5.
+    expect(trainingMaxRepo.saveTrainingMaxes).toHaveBeenLastCalledWith(PROGRAM, [
+      expect.objectContaining({ lift: 'Dips', weight: 215 }),
+    ]);
+  });
+
   describe('recalculateMaxes', () => {
     it('re-runs updateMaxes against current macrocycle records and persists', async () => {
       macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());

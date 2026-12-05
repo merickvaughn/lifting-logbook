@@ -40,6 +40,11 @@ model LiftRecord {
   // added load for a bodyweight lift) (#1609). Finish workout's max reset compares with it. Null
   // for a set with no plan slot and for rows stored before it. Not part of the natural key.
   plannedWeight Float?
+  // The body weight, in lbs, the workout logger subtracted to store `weight` as the added load
+  // alone (#1613), as it logs a bodyweight lift's sets. A bodyweight lift's max is in total load,
+  // `weight` plus this. Null when `weight` is the whole load, as an import stores it. Not part of
+  // the natural key.
+  loggedBodyWeight Float?
 
   @@unique([userId, program, macrocycleNum, workoutNum, date, lift, occurrence, setNum])
   @@index([userId, program, macrocycleNum])

@@ -19,6 +19,7 @@ import {
   withHoldsMax,
   withOccurrence,
   withPlannedWeight,
+  withLoggedBodyWeight,
   normalizeAmrap,
   noScheduleWorkoutDateUTC,
   programLengthWeeks,
@@ -165,6 +166,7 @@ export const toLiftRecordResponse = (
   ...withComplex(r.complex, r.complexRound),
   ...withHoldsMax(r.holdsMax),
   ...withPlannedWeight(r.plannedWeight),
+  ...withLoggedBodyWeight(r.loggedBodyWeight),
 });
 
 export const toLiftingProgramSpecResponse = (
@@ -541,6 +543,7 @@ export const toWorkoutResponse = (
       ...withComplex(r.complex, r.complexRound),
       ...withHoldsMax(r.holdsMax),
       ...withPlannedWeight(r.plannedWeight),
+      ...withLoggedBodyWeight(r.loggedBodyWeight),
     };
     const complexSlot = complexSlotOf(r);
     if (complexSlot) {

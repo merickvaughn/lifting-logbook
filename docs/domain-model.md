@@ -743,6 +743,18 @@ earlier lift before the swap moves that lift's max, so the workout marks it
 (`SetResponse.storedLift`), the logger keeps the mark when the set is edited, and the reset leaves
 it alone ([#1608](https://github.com/merickvaughn/lifting-logbook/issues/1608)).
 
+A bodyweight lift's sets are stored in one of two ways, and `lift_record.loggedBodyWeight` says which
+([#1613](https://github.com/merickvaughn/lifting-logbook/issues/1613)). The logger stores the added
+load alone and sends the body weight it subtracted as `loggedBodyWeight`, in lbs, whenever it logs a
+bodyweight lift's program set with a body weight in hand. An import stores what the file holds, the
+total load, as the sheets this app grew out of recorded it, and leaves the column null; so do
+complexes, non-cycle workouts and focus sets, which the logger logs whole. The end-of-macrocycle pass (`updateMaxes`, run
+by `startNewMacrocycle` and `recalculateMaxes`) and import's continue offer (`computeContinueMaxes`)
+read each set in total load: `weight + loggedBodyWeight` when the column is set, `weight` when it is
+null. Since the body weight travels with the set, moving a workout's date or recording a later
+weigh-in doesn't change how its sets read, and marking or unmarking a custom lift as bodyweight
+doesn't either.
+
 An answer that holds no set, as for a lift added for the day, whose sets are held as logged, leaves
 nothing on the server to say it was given. The logger saves those sets in its day edits on that
 device instead, each with the weight and reps it was read at, so finishing the same workout again
@@ -868,6 +880,7 @@ classDiagram
         +string? complex
         +int? complexRound
         +bool holdsMax
+        +float? loggedBodyWeight
     }
     class LiftModification {
         <<persisted>>

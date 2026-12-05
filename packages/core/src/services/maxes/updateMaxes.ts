@@ -9,6 +9,7 @@ import {
   programWorkoutKeys,
   specRowsForWorkoutDay,
 } from "../../presets/programLengths";
+import { roundToDisplay } from "../../utils/weightUnit";
 import { resolveDayPrescriptions } from "../workout/dayPrescriptions";
 import {
   LiftProgressionMeta,
@@ -214,6 +215,10 @@ export const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'do
  * A record whose lift has no training max is skipped and listed in `skipped`, so one unplanned
  * lift doesn't stop the rest from progressing (#1150). So is one with no spec row when no
  * progression settings are given.
+ *
+ * A bodyweight lift's max is in total load (#1613). A set the logger stored as added load reads as
+ * that plus the body weight it subtracted ({@link LiftRecord.loggedBodyWeight}); any other set,
+ * such as an imported one, holds the total and reads as stored.
  */
 export function updateMaxes(
   programSpec: LiftingProgramSpec[],
@@ -460,6 +465,14 @@ export function setWeightAsMax(weight: number, loadShare: number, increment: num
 }
 
 /**
+ * A set's weight in the terms its max is in (#1613): the logger stores a bodyweight lift's set as
+ * the added load and records the body weight it subtracted, so that is added back.
+ */
+function totalLoadOf(record: LiftRecord): number {
+  return record.loggedBodyWeight === undefined ? record.weight : roundToDisplay(record.weight + record.loggedBodyWeight);
+}
+
+/**
  * The max `record` would set under its rule, or undefined when it sets none.
  * `current` is the max it moves: undefined for an own max not created yet, which any qualifying set
  * is newer than. `sessionSets` gives that max's sets in the record's workout, best attempt first.
@@ -483,7 +496,7 @@ function proposedMax(
     // unaffected set (in case the final set was flagged as abnormal).
     if (record.setNum !== rule.sets) return undefined;
     const candidate = sessionSets().find((r) => r.reps > 0 && !isAbnormal(r.notes));
-    return candidate && newer(candidate.date) ? { weight: asMax(candidate.weight), date: candidate.date } : undefined;
+    return candidate && newer(candidate.date) ? { weight: asMax(totalLoadOf(candidate)), date: candidate.date } : undefined;
   }
 
   // training week: set 1 decides, for the types a set moves (not manual, percent_wave or rpe)
@@ -497,7 +510,7 @@ function proposedMax(
     const sets = sessionSets();
     if (sets.length < (rule.sets ?? 1) || sets.some((s) => s.reps < target)) return undefined;
   }
-  const updatedWeight = asMax(record.weight) + rule.increment;
+  const updatedWeight = asMax(totalLoadOf(record)) + rule.increment;
   if (typeof updatedWeight !== "number" || isNaN(updatedWeight)) {
     throw new Error(`Updated weight for ${record.lift} is not a valid number: ${updatedWeight}`);
   }

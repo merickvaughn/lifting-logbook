@@ -11,17 +11,19 @@ import {
   segment,
 } from '../../testing/import-suggestion-fixtures';
 import { buildSuggestionPayload } from '../../import-suggestions/suggestion-payload';
-import { SUGGESTION_SYSTEM_PROMPT } from '../../import-suggestions/suggestion-prompt';
-import { AnthropicImportSuggestionsAdapter } from './anthropic-import-suggestions.adapter';
-import { OpenAICompatibleImportSuggestionsAdapter } from './openai-compatible-import-suggestions.adapter';
-import { buildImportSuggestionProvider } from './import-suggestions-provider.factory';
+import { SUGGESTION_RESPONSE_SCHEMA, SUGGESTION_SYSTEM_PROMPT } from '../../import-suggestions/suggestion-prompt';
+import { SUGGESTION_TOOL_DESCRIPTION } from '../../import-suggestions/import-suggestions.service';
+import type { LlmStructuredCall } from '../../ports/ILlmClient';
+import { AnthropicLlmClient } from './anthropic-llm-client';
+import { OpenAICompatibleLlmClient } from './openai-compatible-llm-client';
+import { buildSuggestionLlmClient } from './suggestion-llm-client.factory';
 
 const NOTE = 'left knee sore';
 const CUSTOM_LIFT = 'Zercher Hold';
 const CUSTOM_PROGRAM = 'My Secret Plan';
 
 /** A file with a custom lift, notes on every set, and a custom program on offer. */
-function call(notes: boolean) {
+function call(notes: boolean): LlmStructuredCall {
   const rows = rowsOf([...fiveThreeOne(0, 4, { notes: NOTE }), { day: 8, lifts: ['zercher-hold', 'back-squat'], notes: NOTE }]);
   const built = buildSuggestionPayload(
     {
@@ -33,7 +35,13 @@ function call(notes: boolean) {
     },
     new Map([['zercher-hold', CUSTOM_LIFT]]),
   );
-  return { system: SUGGESTION_SYSTEM_PROMPT, payload: built.payload, maxOutputTokens: 2_000 };
+  return {
+    system: SUGGESTION_SYSTEM_PROMPT,
+    user: JSON.stringify(built.payload),
+    maxOutputTokens: 2_000,
+    schema: SUGGESTION_RESPONSE_SCHEMA,
+    toolDescription: SUGGESTION_TOOL_DESCRIPTION,
+  };
 }
 
 /** What a request body sent, checked against the allow-list. */
@@ -49,7 +57,10 @@ function expectAllowed(sentJson: string, notes: boolean) {
   expect(sentJson).toContain('custom-program-1');
 }
 
-describe('AnthropicImportSuggestionsAdapter (#1174)', () => {
+const anthropicWith = (create: jest.Mock) =>
+  new AnthropicLlmClient('m', 'k', { client: { messages: { create } } as unknown as Pick<Anthropic, 'messages'> });
+
+describe('AnthropicLlmClient structured calls (#1174, #1669)', () => {
   const answer = {
     content: [{ type: 'tool_use', id: 't1', name: 'suggest', input: { suggestions: [{ kind: 'note', text: 'x' }] } }],
     usage: { input_tokens: 900, output_tokens: 40 },
@@ -57,10 +68,10 @@ describe('AnthropicImportSuggestionsAdapter (#1174)', () => {
 
   it.each([false, true])('sends only the allowed payload (notes %s) through a forced tool call', async (notes) => {
     const create = jest.fn().mockResolvedValue(answer);
-    const adapter = new AnthropicImportSuggestionsAdapter('claude-test', 'key', { messages: { create } } as unknown as Pick<Anthropic, 'messages'>);
+    const adapter = new AnthropicLlmClient('claude-test', 'key', { client: { messages: { create } } as unknown as Pick<Anthropic, 'messages'> });
     const signal = new AbortController().signal;
 
-    const result = await adapter.suggest(call(notes), signal);
+    const result = await adapter.send(call(notes), signal);
 
     const [body, options] = create.mock.calls[0] as [Record<string, unknown>, { signal: AbortSignal }];
     expect(options.signal).toBe(signal);
@@ -77,34 +88,34 @@ describe('AnthropicImportSuggestionsAdapter (#1174)', () => {
     expect(adapter.label).toBe('Anthropic (claude-test)');
   });
 
-  it('holds the answer to the schema the call names, so other features reuse the adapter (#1381)', async () => {
+  it('holds the answer to the schema and tool description the call names (#1381)', async () => {
     const create = jest.fn().mockResolvedValue(answer);
-    const adapter = new AnthropicImportSuggestionsAdapter('m', 'k', { messages: { create } } as unknown as Pick<Anthropic, 'messages'>);
+    const adapter = anthropicWith(create);
     const schema = { type: 'object', properties: { suggestion: { type: 'string' } } };
-    await adapter.suggest({ ...call(false), schema }, new AbortController().signal);
-    expect((create.mock.calls[0]?.[0] as { tools: Array<{ input_schema: unknown }> }).tools[0]?.input_schema).toBe(schema);
+    await adapter.send({ ...call(false), schema, toolDescription: 'Return the supplement.' }, new AbortController().signal);
+    const [tool] = (create.mock.calls[0]?.[0] as { tools: Array<{ input_schema: unknown; description: string }> }).tools;
+    expect(tool?.input_schema).toBe(schema);
+    expect(tool?.description).toBe('Return the supplement.');
   });
 
-  it("keeps the import suggestions' tool description, and sends another only when the call names one (#1381)", async () => {
+  it("sends the import suggestions' schema and tool description", async () => {
     const create = jest.fn().mockResolvedValue(answer);
-    const adapter = new AnthropicImportSuggestionsAdapter('m', 'k', { messages: { create } } as unknown as Pick<Anthropic, 'messages'>);
-    const descriptionOf = (i: number) => (create.mock.calls[i]?.[0] as { tools: Array<{ description: string }> }).tools[0]?.description;
-    await adapter.suggest(call(false), new AbortController().signal);
-    expect(descriptionOf(0)).toBe('Return the suggestions for the lifter to review.');
-    await adapter.suggest({ ...call(false), toolDescription: 'Return the supplement.' }, new AbortController().signal);
-    expect(descriptionOf(1)).toBe('Return the supplement.');
+    await anthropicWith(create).send(call(false), new AbortController().signal);
+    const [tool] = (create.mock.calls[0]?.[0] as { tools: Array<{ input_schema: unknown; description: string }> }).tools;
+    expect(tool?.input_schema).toBe(SUGGESTION_RESPONSE_SCHEMA);
+    expect(tool?.description).toBe('Return the suggestions for the lifter to review.');
   });
 
   it('reports an answer that stopped at the token limit as truncated', async () => {
     const create = jest.fn().mockResolvedValue({ ...answer, stop_reason: 'max_tokens' });
-    const adapter = new AnthropicImportSuggestionsAdapter('m', 'k', { messages: { create } } as unknown as Pick<Anthropic, 'messages'>);
-    await expect(adapter.suggest(call(false), new AbortController().signal)).resolves.toMatchObject({ truncated: true });
+    const adapter = anthropicWith(create);
+    await expect(adapter.send(call(false), new AbortController().signal)).resolves.toMatchObject({ truncated: true });
   });
 
   it('returns the text when the model answers without the tool', async () => {
     const create = jest.fn().mockResolvedValue({ content: [{ type: 'text', text: 'no idea' }], usage: undefined });
-    const adapter = new AnthropicImportSuggestionsAdapter('m', 'k', { messages: { create } } as unknown as Pick<Anthropic, 'messages'>);
-    await expect(adapter.suggest(call(false), new AbortController().signal)).resolves.toEqual({
+    const adapter = anthropicWith(create);
+    await expect(adapter.send(call(false), new AbortController().signal)).resolves.toEqual({
       output: 'no idea',
       inputTokens: null,
       outputTokens: null,
@@ -113,22 +124,22 @@ describe('AnthropicImportSuggestionsAdapter (#1174)', () => {
   });
 });
 
-describe('OpenAICompatibleImportSuggestionsAdapter (#1174)', () => {
+describe('OpenAICompatibleLlmClient structured calls (#1174, #1669)', () => {
   const completion = (content: string, finish_reason = 'stop') => ({
     choices: [{ message: { content }, finish_reason }],
     usage: { prompt_tokens: 800, completion_tokens: 30 },
   });
   const adapterWith = (create: jest.Mock) =>
-    new OpenAICompatibleImportSuggestionsAdapter('qwen3:14b', 'http://localhost:11434/v1', undefined, {
-      chat: { completions: { create } },
-    } as unknown as Pick<OpenAI, 'chat'>);
+    new OpenAICompatibleLlmClient('qwen3:14b', 'http://localhost:11434/v1', undefined, {
+      client: { chat: { completions: { create } } } as unknown as Pick<OpenAI, 'chat'>,
+    });
 
   it.each([false, true])('sends only the allowed payload (notes %s) in JSON mode', async (notes) => {
     const create = jest.fn().mockResolvedValue(completion('{"suggestions":[]}'));
     const adapter = adapterWith(create);
     const signal = new AbortController().signal;
 
-    const result = await adapter.suggest(call(notes), signal);
+    const result = await adapter.send(call(notes), signal);
 
     const [body, options] = create.mock.calls[0] as [Record<string, unknown>, { signal: AbortSignal }];
     expect(options.signal).toBe(signal);
@@ -143,7 +154,7 @@ describe('OpenAICompatibleImportSuggestionsAdapter (#1174)', () => {
 
   it('reports an answer that stopped at the token limit as truncated', async () => {
     const adapter = adapterWith(jest.fn().mockResolvedValue(completion('{"suggestions": [{"ki', 'length')));
-    await expect(adapter.suggest(call(false), new AbortController().signal)).resolves.toMatchObject({
+    await expect(adapter.send(call(false), new AbortController().signal)).resolves.toMatchObject({
       output: '{"suggestions": [{"ki',
       truncated: true,
     });
@@ -151,18 +162,18 @@ describe('OpenAICompatibleImportSuggestionsAdapter (#1174)', () => {
 
   it('skips a reasoning block before the JSON', async () => {
     const adapter = adapterWith(jest.fn().mockResolvedValue(completion('<think>hmm</think>\n{"suggestions":[1]}')));
-    await expect(adapter.suggest(call(false), new AbortController().signal)).resolves.toMatchObject({ output: { suggestions: [1] } });
+    await expect(adapter.send(call(false), new AbortController().signal)).resolves.toMatchObject({ output: { suggestions: [1] } });
   });
 
   it('returns the text when it is not JSON, for validation to drop', async () => {
     const adapter = adapterWith(jest.fn().mockResolvedValue(completion('Sure! Here are some ideas')));
-    await expect(adapter.suggest(call(false), new AbortController().signal)).resolves.toMatchObject({
+    await expect(adapter.send(call(false), new AbortController().signal)).resolves.toMatchObject({
       output: 'Sure! Here are some ideas',
     });
   });
 });
 
-describe('buildImportSuggestionProvider (#1174)', () => {
+describe('buildSuggestionLlmClient (#1174)', () => {
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -178,25 +189,25 @@ describe('buildImportSuggestionProvider (#1174)', () => {
     // The SDK would accept no key and fail every request, so suggestions would show as on.
     ['anthropic with no API key', { IMPORT_SUGGESTIONS_PROVIDER: 'anthropic', IMPORT_SUGGESTIONS_MODEL: 'm', ANTHROPIC_API_KEY: ' ' }],
   ])('is off when the provider is %s', (_label, env) => {
-    expect(buildImportSuggestionProvider(env as NodeJS.ProcessEnv)).toBeNull();
+    expect(buildSuggestionLlmClient(env as NodeJS.ProcessEnv)).toBeNull();
   });
 
   it('builds the Anthropic adapter', () => {
-    const provider = buildImportSuggestionProvider({
+    const provider = buildSuggestionLlmClient({
       IMPORT_SUGGESTIONS_PROVIDER: 'Anthropic',
       IMPORT_SUGGESTIONS_MODEL: 'claude-test',
       ANTHROPIC_API_KEY: 'k',
     } as NodeJS.ProcessEnv);
-    expect(provider).toBeInstanceOf(AnthropicImportSuggestionsAdapter);
+    expect(provider).toBeInstanceOf(AnthropicLlmClient);
   });
 
   it('builds the OpenAI-compatible adapter', () => {
-    const provider = buildImportSuggestionProvider({
+    const provider = buildSuggestionLlmClient({
       IMPORT_SUGGESTIONS_PROVIDER: 'openai-compatible',
       IMPORT_SUGGESTIONS_MODEL: 'qwen3:14b',
       IMPORT_SUGGESTIONS_BASE_URL: 'http://localhost:11434/v1',
     } as NodeJS.ProcessEnv);
-    expect(provider).toBeInstanceOf(OpenAICompatibleImportSuggestionsAdapter);
+    expect(provider).toBeInstanceOf(OpenAICompatibleLlmClient);
     expect(provider?.label).toBe('qwen3:14b at localhost:11434');
   });
 
@@ -210,7 +221,7 @@ describe('buildImportSuggestionProvider (#1174)', () => {
     ['has credentials', 'https://user:secret@llm.example.com/v1'],
   ])('is off when the base URL %s', (_label, baseURL) => {
     expect(
-      buildImportSuggestionProvider({
+      buildSuggestionLlmClient({
         IMPORT_SUGGESTIONS_PROVIDER: 'openai-compatible',
         IMPORT_SUGGESTIONS_MODEL: 'qwen3:14b',
         IMPORT_SUGGESTIONS_BASE_URL: baseURL,
@@ -219,7 +230,7 @@ describe('buildImportSuggestionProvider (#1174)', () => {
   });
 
   it('names only the host, never the path', () => {
-    const provider = buildImportSuggestionProvider({
+    const provider = buildSuggestionLlmClient({
       IMPORT_SUGGESTIONS_PROVIDER: 'openai-compatible',
       IMPORT_SUGGESTIONS_MODEL: 'qwen3:14b',
       IMPORT_SUGGESTIONS_BASE_URL: 'https://llm.example.com/v1',
