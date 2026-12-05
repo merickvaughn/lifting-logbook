@@ -150,10 +150,17 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 
 | Source | Cited In | Relevance |
 |---|---|---|
-| [React Native — Getting Started](https://reactnative.dev/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Official React Native documentation. |
-| [Expo — Documentation](https://docs.expo.dev) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Expo managed workflow used in Phase 1; covers project structure, native modules, and OTA updates. |
+| [React Native — Getting Started](https://reactnative.dev/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md), [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Official React Native documentation; ADR-050 cites the 0.83 version `apps/mobile` uses (#1622). |
+| [Expo — Documentation](https://docs.expo.dev) | [ADR-008](adr/ADR-008-mobile-strategy.md), [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Expo managed workflow used in Phase 1; covers project structure, native modules, and OTA updates. |
 | [Expo EAS Build](https://docs.expo.dev/build/introduction/) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Cloud build service producing Android APKs without a local native toolchain. |
-| [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Navigation library used in the React Native client. |
+| [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md), [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Navigation library ADR-008 chose; ADR-050 replaces it with Expo Router as the configured-in-code option rejected (#1622). |
+| [Expo — Introduction to Expo Router](https://docs.expo.dev/router/introduction/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | File-based routing under `app/`, with every screen deep-linkable by default (#1622). |
+| [Clerk — Expo Quickstart](https://clerk.com/docs/quickstarts/expo), [Expo SDK reference](https://clerk.com/docs/references/expo/overview), [Session object](https://clerk.com/docs/expo/reference/objects/session.md) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | `@clerk/expo`, `ClerkProvider` and the secure-store `tokenCache`; the token that `getAuthHeaders` sends (#1622). |
+| [Expo — SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Keychain or keystore storage for the Clerk session (#1622). |
+| [Expo — AsyncStorage](https://docs.expo.dev/versions/latest/sdk/async-storage/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | The async key-value store behind the storage port (#1622). |
+| [react-native-mmkv](https://github.com/margelo/react-native-mmkv), [Expo — Introduction to development builds](https://docs.expo.dev/develop/development-builds/introduction/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | The synchronous native store rejected, and the development build native modules need (#1622). |
+| [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | The likely store for an offline queue, left to the sync ADR (#1632). |
+| [React Native — Appearance](https://reactnative.dev/docs/appearance) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | `useColorScheme`, for when dark mode lands (#963). |
 | [Jetpack Compose — Documentation](https://developer.android.com/develop/ui/compose/documentation) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Native Android UI framework used in the Kotlin (Phase 2) client. |
 | [Kotlin — Documentation](https://kotlinlang.org/docs/home.html) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Official Kotlin language reference. |
 | [Google Play — Manage Tracks](https://support.google.com/googleplay/android-developer/answer/9844487) | [ADR-008](adr/ADR-008-mobile-strategy.md) | How internal, closed testing, and production tracks work; the mechanism for deploying Phase 1 and Phase 2 builds simultaneously. |
