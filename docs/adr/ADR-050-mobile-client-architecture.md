@@ -1,0 +1,203 @@
+# ADR-050: Mobile Client Architecture — Navigation, Auth, Storage, Sync, Theming and Shared Logic
+
+**Status:** Accepted
+**Date:** 2026-12-05
+**Issue:** [#1622](https://github.com/merickvaughn/lifting-logbook/issues/1622) (part of [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617), finding 24)
+**Related:** [ADR-005](ADR-005-authentication-strategy.md) (Clerk, `IAuthProvider`), [ADR-008](ADR-008-mobile-strategy.md) (React Native first, then Kotlin; this ADR amends its navigation bullet), [ADR-032](ADR-032-cloud-run-api-public-invoker.md) (the API answers clients directly), [ADR-035](ADR-035-client-side-rest-timer-state.md) (rest timer state)
+
+---
+
+## Context
+
+`apps/mobile` is an Expo SDK 55 / React Native 0.83 shell with the New Architecture on. It has one
+screen, "Coming soon", and depends only on `@lifting-logbook/types`. [ADR-008](ADR-008-mobile-strategy.md)
+chose React Native with Expo for the first mobile client, but it doesn't say how the app is built.
+Without a decision, the first feature PRs would each make these choices on the spot:
+
+- how screens are routed;
+- how the app signs in and hands a token to `createApiClient` in `packages/api-client`;
+- where local state is stored, given that the rest timer needs a storage interface
+  ([#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617) finding 4);
+- whether sets can be logged offline, which needs API primitives that don't exist yet (finding 9);
+- how screens get colors, when the design tokens exist only as CSS in `apps/web/app/globals.css`
+  (finding 5);
+- which logic mobile shares with web, when about 4,000 lines of pure view-model logic live in
+  `apps/web` (finding 3).
+
+Phase 1 of #1617 has made the shared packages usable from Hermes: `csv-parse` is off `packages/core`'s
+root barrel ([#1618](https://github.com/merickvaughn/lifting-logbook/issues/1618)), `packages/api-client`
+no longer assumes the DOM ([#1619](https://github.com/merickvaughn/lifting-logbook/issues/1619)), and
+the API is getting a list of Clerk authorized parties
+([#1620](https://github.com/merickvaughn/lifting-logbook/issues/1620)).
+
+## Decision
+
+### 1. Navigation: Expo Router
+
+Screens are files under `apps/mobile/app/`, routed by [Expo Router](https://docs.expo.dev/router/introduction/).
+Route groups mirror `apps/web/app/` where a screen exists on both, for example `(authed)/` for
+signed-in screens, so the same feature has the same path on web and mobile. Every screen is
+deep-linkable without a hand-written linking table, and typed routes catch a broken link at
+`tsc` time. The Expo Router entry (`expo-router/entry`) replaces `index.ts` and `App.tsx`.
+
+**Rejected: React Navigation configured in code**, as ADR-008 originally listed. It works, and Expo
+Router uses React Navigation's navigators underneath, but it needs a navigator tree and a linking
+config kept by hand, and the two drift: a screen added to the tree but not to the linking config is
+reachable in the app and not from a link. A file-based router also matches how `apps/web` is laid
+out, so a contributor finds a screen in the same place on both. This ADR amends ADR-008's "Uses
+React Navigation for routing" bullet.
+
+### 2. Auth: `@clerk/expo` feeding `getAuthHeaders`
+
+The app signs in with Clerk's Expo SDK, [`@clerk/expo`](https://clerk.com/docs/quickstarts/expo)
+(the package formerly published as `@clerk/clerk-expo`). `ClerkProvider` gets the `tokenCache` from
+`@clerk/expo/token-cache`, which keeps the session in the device keychain or keystore through
+`expo-secure-store`.
+
+The app creates one api-client with `createApiClient({ baseUrl, getAuthHeaders })`.
+`getAuthHeaders` calls Clerk's `getToken()` on each request and returns
+`{ Authorization: 'Bearer <token>' }`, or `{}` when signed out, the same scheme the web browser path
+uses (the API is publicly invocable, [ADR-032](ADR-032-cloud-run-api-public-invoker.md), so mobile
+needs no Cloud Run identity token). Because `getToken` comes from a hook, a provider component at
+the root of the app hands it to the client; screens never read tokens themselves. `getToken`
+refreshes an expired token itself, so the client never caches one.
+
+The API side is unchanged: the `IAuthProvider` adapter ([ADR-005](ADR-005-authentication-strategy.md))
+verifies the token, and the mobile client is one more authorized party in the list #1620 adds.
+
+**Rejected: our own token handling**, for example storing a session token in AsyncStorage and
+calling Clerk's Frontend API with `fetch`. It would put a credential in unencrypted storage and
+reimplement refresh, which ADR-005 chose a managed provider to avoid. **Also rejected: signing in
+through a WebView that loads the web app's sign-in page**, which would reuse web's cookies but gives
+a native app no token it can send, and Clerk's native SDK is the supported path.
+
+### 3. Local storage: AsyncStorage, behind an async key-value port
+
+Non-secret local state (timer settings, the in-flight timer run, an unsubmitted workout draft) goes
+through one port in `packages/core`:
+
+```typescript
+interface KeyValueStore {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+  removeItem(key: string): Promise<void>;
+}
+```
+
+Mobile implements it with [`@react-native-async-storage/async-storage`](https://docs.expo.dev/versions/latest/sdk/async-storage/),
+and web implements it over `localStorage`, resolving at once. Keys keep ADR-035's versioned names
+(`ll.timer.v1`), so the same normalizer reads either platform's data. Callers keep ADR-035's rule
+that a storage failure fails open and doesn't go through `logClientError`. Secrets never go through
+this port: the Clerk session lives in `expo-secure-store` (decision 2).
+
+Extracting the timer onto this port is [#1634](https://github.com/merickvaughn/lifting-logbook/issues/1634).
+Moving timer settings to the server, which would make this port matter less for them, stays
+[#962](https://github.com/merickvaughn/lifting-logbook/issues/962).
+
+**Rejected: [MMKV](https://github.com/margelo/react-native-mmkv).** It's much faster and synchronous,
+but this app stores a few small JSON values, where the speed doesn't show. It is native code, so it
+needs a development build rather than Expo Go for every contributor from the first screen. And a
+synchronous port would not fit `expo-secure-store` or a future SQLite queue, which are both async.
+If a measured hot path ever needs synchronous reads, an MMKV implementation of the same port can
+replace AsyncStorage without touching callers.
+
+### 4. Offline logging and sync: online-only writes for now; sync gets its own ADR
+
+The first mobile releases write only while online. A set the API hasn't accepted stays on screen
+with an error and a retry, and the unsubmitted inputs are kept as a draft through the storage port
+(as web does, [#878](https://github.com/merickvaughn/lifting-logbook/issues/878)), so closing the app
+loses nothing. There is no background queue that replays writes.
+
+Offline logging is deferred to its own ADR, [#1632](https://github.com/merickvaughn/lifting-logbook/issues/1632).
+It needs API primitives that don't exist: client-generated record IDs, `updatedAt` and `deletedAt`
+(tombstones), idempotency keys on writes, a delta endpoint, and pagination for `lift-records`. Where
+the client queue is stored ([`expo-sqlite`](https://docs.expo.dev/versions/latest/sdk/sqlite/) is the
+likely choice) is part of that ADR, not this one.
+
+**Rejected: a client outbox now, against the current API.** Without idempotency keys, replaying a
+`POST /lift-records` after a timeout whose request did reach the server logs the set twice, and
+without tombstones a client can't learn that a record was deleted elsewhere. Retrofitting those
+rules onto data a client already queued would be harder than designing them first.
+
+### 5. Theming: one TypeScript source for the tokens
+
+Design tokens get a TypeScript source in a shared workspace module that exports each theme (`navy`,
+`iron`) as a typed object. Mobile reads those objects into `StyleSheet` values through a theme
+context; web's `globals.css` theme blocks are generated from them, or checked against them in CI.
+The existing guards (`check-timer-phase-colors.mjs`, `check-macrocycle-status-colors.mjs`,
+`check-css-custom-properties.mjs`) keep reading `globals.css`, so they cover both platforms once the
+CSS comes from the shared source. The work is [#1635](https://github.com/merickvaughn/lifting-logbook/issues/1635);
+dark mode stays [#963](https://github.com/merickvaughn/lifting-logbook/issues/963), and the system
+scheme is read with React Native's [`useColorScheme`](https://reactnative.dev/docs/appearance) when
+it lands.
+
+Until #1635 lands, every color in `apps/mobile` comes from one theme module in the app, never a
+literal in a screen, so replacing that module's body with the shared source is a one-file change.
+
+**Rejected: copying the values into a mobile constants file.** The copy would drift, and none of the
+guards above would see it. **Also rejected: a cross-platform styling library** (for example
+NativeWind or Tamagui). Web styles with CSS modules, not utility classes, so it would add a compiler
+step and a second styling model to mobile without sharing anything with web.
+
+### 6. Shared logic: `core`, `api-client`, `types`, and a view-model package
+
+Mobile takes:
+
+- **`packages/types`**: the wire types, as today.
+- **`packages/api-client`**: every API call, through the one client from decision 2. Mobile never
+  calls `fetch` against the API itself.
+- **`packages/core`**: domain rules (progression, training-max math, the catalog, the timer's pure
+  half in `src/timer/`) and the storage port from decision 3. CSV parsing stays on its subpath,
+  `@lifting-logbook/core/csv`, which mobile doesn't import.
+- **A shared view-model package** (for example `packages/view-models`): the pure functions that turn
+  API responses into what a screen shows, which today live in `apps/web/lib` (`workoutPlan`,
+  `programs`, `supplementsView`, `focusWorkout`, `timerPlan` and others). Each module **moves** there
+  from `apps/web`, with its tests, when mobile first needs it, and web imports it from the package.
+  The package has no React or DOM dependency. This is [#1633](https://github.com/merickvaughn/lifting-logbook/issues/1633).
+
+React hooks and components are not shared: each app keeps its own UI and calls the shared pure
+functions. Mobile never imports from `apps/web`.
+
+**Rejected: copying a module from `apps/web/lib` into `apps/mobile`** when a screen needs it. It is
+the quickest path for one screen, and with 4,000 lines in play it is how the two apps' rules would
+diverge. **Also rejected: putting view-model logic in `packages/core`.** Core holds domain rules that
+don't depend on the API's wire shapes; view models are built from those shapes and change with the
+screens, so they would make core change for every UI tweak.
+
+## Consequences
+
+### Positive
+
+- The first mobile feature PRs inherit each choice, so reviews are about the feature.
+- Web and mobile share one client, one set of domain rules and, as modules move, one set of
+  view-model rules; a fix lands on both.
+- The token never sits in unencrypted storage, and nothing in the app reimplements refresh.
+- Online-only writes can't double-log a set, and the sync ADR designs its rules before any client
+  data depends on them.
+
+### Negative / Risks
+
+- Mobile can't log a set without a connection until #1632 and the API changes it calls for ship. A
+  lifter in a gym with no signal keeps a draft and retries.
+- Every mobile feature that needs web view-model logic first moves that logic, which makes the first
+  PRs bigger and touches web.
+- An async storage port changes ADR-035's synchronous `localStorage` reads on web; #1634 has to keep
+  the timer's restore after a reload and avoid a hydration mismatch.
+- Expo Router and `@clerk/expo` are two more dependencies tied to the Expo SDK version, so an SDK
+  upgrade has to move them together.
+- None of this TypeScript sharing helps ADR-008's Kotlin phase, which reuses only the API contract.
+
+## References
+
+- [Expo — Introduction to Expo Router](https://docs.expo.dev/router/introduction/) — file-based routing in `app/`, and every screen deep-linkable by default (decision 1).
+- [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) — the navigation library configured in code, the option rejected (decision 1).
+- [Clerk — Expo Quickstart](https://clerk.com/docs/quickstarts/expo) — installing `@clerk/expo`, `ClerkProvider` and the `tokenCache` from `@clerk/expo/token-cache` (decision 2).
+- [Clerk — Expo SDK reference](https://clerk.com/docs/references/expo/overview) — the SDK's hooks and components (decision 2).
+- [Expo — SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) — encrypted key-value storage in the keychain or keystore, where the session token is kept (decisions 2 and 3).
+- [Expo — AsyncStorage](https://docs.expo.dev/versions/latest/sdk/async-storage/) — unencrypted, persistent, async key-value storage, included in Expo Go (decision 3).
+- [react-native-mmkv](https://github.com/margelo/react-native-mmkv) — the synchronous native store rejected (decision 3).
+- [Expo — Introduction to development builds](https://docs.expo.dev/develop/development-builds/introduction/) — what native modules outside Expo Go require (decision 3).
+- [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) — the likely store for an offline queue, left to #1632 (decision 4).
+- [React Native — Appearance](https://reactnative.dev/docs/appearance) — `useColorScheme`, for when dark mode lands (decision 5).
+- [React Native — Introduction](https://reactnative.dev/docs/0.83/getting-started) — React Native 0.83, the version `apps/mobile` uses.
+- [Expo — Documentation](https://docs.expo.dev) — the Expo SDK 55 managed workflow `apps/mobile` is built on.

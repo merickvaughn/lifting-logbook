@@ -22,7 +22,7 @@ Build the mobile client in **two phases**, with an instrumented A/B comparison b
 ### Phase 1: React Native (Expo Managed Workflow)
 - Shared TypeScript types from `packages/types` (same as web)
 - Calls the same backend API (`apps/api`) as the web frontend
-- Uses React Navigation for routing
+- Uses React Navigation for routing (amended 2026-12-05: [ADR-050](ADR-050-mobile-client-architecture.md) chose Expo Router, which runs on React Navigation's navigators)
 - Uses Firebase Analytics and Optimizely SDKs (see [ADR-012](ADR-012-analytics-and-ab-testing.md)) for instrumentation
 - Deployed to Android via Expo EAS Build
 
