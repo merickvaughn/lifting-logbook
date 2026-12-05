@@ -1,4 +1,6 @@
 import { PrismaClient } from '@prisma/client';
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+import { LiftOverrideConflictError } from '../../ports/errors';
 import { PrismaWorkoutLiftOverrideRepository } from './workout-lift-override.repository';
 
 const USER = 'user-1';
@@ -78,6 +80,35 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
     return { prisma, deleteMany, create, $transaction };
   }
 
+  it('saves a later add as a new row of its occurrence, deleting none of the lift’s rows (#1109)', async () => {
+    const { prisma, deleteMany, create, $transaction } = makeWritablePrisma();
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).upsertOverride('5-3-1', 2, 7, {
+      lift: 'Squat',
+      action: 'add',
+      occurrence: 1,
+    });
+
+    expect(deleteMany).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'add', occurrence: 1 }) });
+    expect($transaction).toHaveBeenCalledWith(['create-op']);
+  });
+
+  it('reports a racing add of the same occurrence as a conflict rather than overwriting it (#1109)', async () => {
+    const { prisma, $transaction } = makeWritablePrisma();
+    $transaction.mockRejectedValue(
+      new PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' }),
+    );
+
+    await expect(
+      new PrismaWorkoutLiftOverrideRepository(prisma, USER).upsertOverride('5-3-1', 2, 7, {
+        lift: 'Squat',
+        action: 'add',
+        occurrence: 1,
+      }),
+    ).rejects.toBeInstanceOf(LiftOverrideConflictError);
+  });
+
   it('re-creates the lift’s row in one transaction, so a re-saved override sorts last (issue #1014)', async () => {
     // An in-place update would keep the row's original createdAt: redoing a swap
     // after undoing it would then sort before the undo and change nothing.
@@ -102,6 +133,7 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
         lift: 'Squat',
         action: 'replace',
         replacedBy: 'Front Squat',
+        occurrence: 0,
       },
     });
     // Both writes go through one batch transaction, delete first.

@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PARAMS_PROVIDER_TOKEN } from 'nestjs-pino';
 import { AppModule, pinoHttpOptions } from '../app.module';
-import { OpenAICompatibleImportSuggestionsAdapter } from '../adapters/llm/openai-compatible-import-suggestions.adapter';
+import { OpenAICompatibleLlmClient } from '../adapters/llm/openai-compatible-llm-client';
 import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 
 /**
@@ -81,7 +81,7 @@ describe('Supplement suggestion routes (#1381, e2e, in-memory adapters, provider
 
   it('keeps the typed name out of the request log lines', async () => {
     const outbound = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ hits: [] }), { status: 200 }));
-    jest.spyOn(OpenAICompatibleImportSuggestionsAdapter.prototype, 'suggest').mockResolvedValue({
+    jest.spyOn(OpenAICompatibleLlmClient.prototype, 'send').mockResolvedValue({
       output: { suggestion: null },
       inputTokens: 1,
       outputTokens: 1,
@@ -113,7 +113,7 @@ describe('Supplement suggestion routes (#1381, e2e, in-memory adapters, provider
     let reached: () => void = () => undefined;
     const atProvider = new Promise<void>((resolve) => (reached = resolve));
     let providerSignal: AbortSignal | undefined;
-    jest.spyOn(OpenAICompatibleImportSuggestionsAdapter.prototype, 'suggest').mockImplementation(
+    jest.spyOn(OpenAICompatibleLlmClient.prototype, 'send').mockImplementation(
       (_call, signal) =>
         new Promise((_resolve, reject) => {
           providerSignal = signal;

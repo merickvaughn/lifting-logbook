@@ -6,7 +6,7 @@ import {
   SUPPLEMENT_SUGGESTION_HOURLY_LIMIT,
 } from '@lifting-logbook/types';
 import { InMemoryImportSuggestionUsage } from '../import-suggestions/import-suggestion-usage';
-import type { IImportSuggestionProvider } from '../ports';
+import { FakeLlmClient } from '../testing/fake-llm-client';
 import { SUPPLEMENT_SYSTEM_PROMPT } from './supplement-suggestion-prompt';
 import { SUPPLEMENT_TOOL_DESCRIPTION, SupplementSuggestionsService } from './supplement-suggestions.service';
 
@@ -25,15 +25,15 @@ const suggestion: SupplementSuggestion = {
 };
 const aiReply = { suggestion: { name: REPLY, ingredients: [{ key: 'x', amount: 2, unit: 'g' }], sources: [{ label: 'a', url: 'https://example.org/a' }] } };
 
-function build(opts: { labels?: () => Promise<SupplementSuggestion[]>; provider?: Partial<IImportSuggestionProvider> | null } = {}) {
-  const suggest = jest.fn().mockResolvedValue({ output: aiReply, inputTokens: 100, outputTokens: 20, truncated: false });
-  const provider = opts.provider === null ? null : ({ kind: 'anthropic', label: 'Anthropic (test)', suggest, ...opts.provider } as IImportSuggestionProvider);
+function build(opts: { labels?: () => Promise<SupplementSuggestion[]>; provider?: { suggest: jest.Mock } | null } = {}) {
+  const send = opts.provider?.suggest ?? jest.fn().mockResolvedValue({ output: aiReply, inputTokens: 100, outputTokens: 20, truncated: false });
+  const provider = opts.provider === null ? null : new FakeLlmClient(send, 'anthropic', 'Anthropic (test)');
   const service = new SupplementSuggestionsService(
     { lookup: opts.labels ?? (async () => [suggestion]) },
     provider,
     new InMemoryImportSuggestionUsage(),
   );
-  return { service, suggest: provider?.suggest as jest.Mock | undefined };
+  return { service, suggest: provider ? send : undefined };
 }
 
 describe('SupplementSuggestionsService (#1381)', () => {
@@ -91,10 +91,10 @@ describe('SupplementSuggestionsService (#1381)', () => {
     it('sends the system prompt and only the allow-listed payload, and returns the validated suggestion', async () => {
       const { service, suggest } = build();
       const out = await service.aiSuggest({ userId: 'u1', name: TYPED });
-      const [call] = suggest?.mock.calls[0] as [{ system: string; payload: unknown; schema: unknown; toolDescription: string }];
+      const [call] = suggest?.mock.calls[0] as [{ system: string; user: string; schema: unknown; toolDescription: string }];
       expect(call.system).toBe(SUPPLEMENT_SYSTEM_PROMPT);
       expect(call.toolDescription).toBe(SUPPLEMENT_TOOL_DESCRIPTION);
-      expect(call.payload).toEqual({ untrustedName: TYPED });
+      expect(JSON.parse(call.user)).toEqual({ untrustedName: TYPED });
       expect(call.schema).toBeDefined();
       expect(out).toMatchObject({ status: 'ready', provider: 'Anthropic (test)', suggestion: { name: REPLY, sources: [{ url: 'https://example.org/a' }] } });
     });

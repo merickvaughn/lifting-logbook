@@ -17,7 +17,7 @@ import type {
   FocusTimer,
   WeightUnit,
 } from '@lifting-logbook/types';
-import type { PlannedSet } from './workoutPlan';
+import type { PlannedSet } from '@lifting-logbook/view-models';
 
 export const FOCUS_SELECTION_LABEL: Record<FocusSelection, string> = {
   rules: 'Rules',

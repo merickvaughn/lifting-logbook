@@ -26,7 +26,7 @@ This repo has no single file you can read to learn what a workout *is*. The answ
 spread across `packages/types/src/domain.ts` (the lift taxonomy),
 `packages/types/src/api.ts` (the structural hierarchy, as transport DTOs),
 [`packages/core/src/presets/programLengths.ts`](../packages/core/src/presets/programLengths.ts)
-(program length and periodization), [`apps/web/lib/workoutPlan.ts`](../apps/web/lib/workoutPlan.ts)
+(program length and periodization), [`packages/view-models/src/workoutPlan.ts`](../packages/view-models/src/workoutPlan.ts)
 (the week/workout/set view models), and
 [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) (what is actually
 stored). This document states the model in one place and — more importantly — marks
@@ -491,7 +491,7 @@ side-tables keyed `(userId, program, macrocycleNum, workoutNum)`:
 |---|---|
 | `workout_date_override` | Rescheduled to a new date |
 | `workout_skip_override` | Explicitly skipped |
-| `workout_lift_override` | `action: add \| remove \| replace` (+ `replacedBy`) |
+| `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep` (+ `replacedBy`, and `occurrence` for an `add`: which occurrence of the lift it stands for, #1109) |
 | `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)) |
 
 This is the clearest structural evidence of the absent entity: three tables exist to
@@ -520,6 +520,15 @@ The logger writes the same overrides from inside the workout: `Swap`, `Remove`, 
 day's list, kept on the device: neither writes until a set is logged, and a dropped set is never
 stored, so the device keeps the dropped list after Finish workout. A set added past the plan is
 logged held.
+An `add` stands for one occurrence of its lift (`occurrence`) and appends the lift unless the day
+already lists that many; the API numbers a new add so it always appends, even a planned lift, while
+a row stored before the column (occurrence 0) keeps its old meaning. When the day then lists a
+lift more often than the spec plans it, the workout response reports it in `duplicateLifts` and the
+detail page asks whether to Combine the occurrences or Leave them as-is; the answer is a `combine`
+or `keep` override, and a later add or swap that lists the lift again asks again. Combine plans
+the occurrences the spec plans (at least one) and lists the extra occurrences' logged sets under
+the last of them; progression still reads only the
+first stored occurrence. A swap or remove still addresses a lift by name (#1109, #1637).
 The step from a swap to a prescription
 is `packages/core`'s `services/workout/dayPrescriptions.ts`. `plannedLiftRows` is the
 page rule: a lift takes its own row in the day, or for a replacement the row of the slot
@@ -623,7 +632,7 @@ layers map into their own shapes rather than `packages/core` reaching outward:
 | Type | Where | Role |
 |---|---|---|
 | `LiftingProgramSpec` | `packages/core/src/models` | The prescription row (sets, reps, percentages) |
-| `PlannedSet` | `apps/web/lib/workoutPlan.ts` | Concrete weights, via `computePlannedSets(spec, trainingMax)`. Carries `type: 'warmup' \| 'work'` |
+| `PlannedSet` | `packages/view-models/src/workoutPlan.ts` | Concrete weights, via `computePlannedSets(spec, trainingMax)`. Carries `type: 'warmup' \| 'work'` |
 | `TimerSetPlan` | `packages/core/src/timer` | What the countdown needs. `type: 'warmup' \| 'work' \| 'activation'` |
 | `SetResponse` / `LiftRecord` | API / DB | The logged set |
 
@@ -733,6 +742,18 @@ against its own max, on the slot's row, and only its own sets count: a set logge
 earlier lift before the swap moves that lift's max, so the workout marks it
 (`SetResponse.storedLift`), the logger keeps the mark when the set is edited, and the reset leaves
 it alone ([#1608](https://github.com/merickvaughn/lifting-logbook/issues/1608)).
+
+A bodyweight lift's sets are stored in one of two ways, and `lift_record.loggedBodyWeight` says which
+([#1613](https://github.com/merickvaughn/lifting-logbook/issues/1613)). The logger stores the added
+load alone and sends the body weight it subtracted as `loggedBodyWeight`, in lbs, whenever it logs a
+bodyweight lift's program set with a body weight in hand. An import stores what the file holds, the
+total load, as the sheets this app grew out of recorded it, and leaves the column null; so do
+complexes, non-cycle workouts and focus sets, which the logger logs whole. The end-of-macrocycle pass (`updateMaxes`, run
+by `startNewMacrocycle` and `recalculateMaxes`) and import's continue offer (`computeContinueMaxes`)
+read each set in total load: `weight + loggedBodyWeight` when the column is set, `weight` when it is
+null. Since the body weight travels with the set, moving a workout's date or recording a later
+weigh-in doesn't change how its sets read, and marking or unmarking a custom lift as bodyweight
+doesn't either.
 
 An answer that holds no set, as for a lift added for the day, whose sets are held as logged, leaves
 nothing on the server to say it was given. The logger saves those sets in its day edits on that
@@ -859,6 +880,7 @@ classDiagram
         +string? complex
         +int? complexRound
         +bool holdsMax
+        +float? loggedBodyWeight
     }
     class LiftModification {
         <<persisted>>
@@ -955,7 +977,7 @@ classDiagram
     LiftRecord ..> Workout : no FK - string coordinate
     Workout <.. WorkoutDateOverride : reschedule
     Workout <.. WorkoutSkipOverride : skip
-    Workout <.. WorkoutLiftOverride : add/remove/replace
+    Workout <.. WorkoutLiftOverride : add/remove/replace/combine/keep
     Lift *-- MovementProfile
     CustomLift --|> Lift
     CatalogLift --|> Lift

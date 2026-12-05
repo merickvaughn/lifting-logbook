@@ -3,6 +3,7 @@ import {
   complexIdOf,
   convertWeight,
   currentMaxLookup,
+  isBodyweightLift,
   lookupLift,
   withOccurrence,
 } from '@lifting-logbook/core';
@@ -25,7 +26,7 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
-import { liftSets, liftSpecsForWorkout, planComplex, planLift } from '@/lib/workoutPlan';
+import { liftSets, liftSpecsForWorkout, planComplex, planLift } from '@lifting-logbook/view-models';
 import { getUserToday } from '@/lib/userToday';
 import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
@@ -54,8 +55,8 @@ function bodyweightLift(
   liftName: string,
   customLifts: readonly CustomLiftResponse[],
 ): { implement: string | undefined } | undefined {
-  const { builtIn, custom } = lookupLift(liftName, customLifts);
-  if (!(custom?.isBodyweightComponent ?? builtIn?.isBodyweightComponent)) return undefined;
+  if (!isBodyweightLift(liftName, customLifts)) return undefined;
+  const { builtIn } = lookupLift(liftName, customLifts);
   // A custom lift sharing a built-in's name keeps that built-in's warm-up implement.
   return { implement: builtIn && WARMUP_IMPLEMENT[builtIn.id] };
 }

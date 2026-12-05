@@ -6,8 +6,7 @@ import {
 } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';
-import { buildWorkoutDays, workoutDateResolver } from '@/lib/workoutPlan';
-import type { FocusWeekWorkout } from '@/lib/focusSetup';
+import { buildWorkoutDays, workoutDateResolver, type FocusWeekWorkout } from '@lifting-logbook/view-models';
 import FocusSetup from './FocusSetup';
 
 /**

@@ -10,7 +10,7 @@ import type {
   ComplexComponentResponse,
   ComplexInterval,
 } from '@lifting-logbook/types';
-import { describeInterval } from '@/lib/workoutPlan';
+import { describeInterval } from '@lifting-logbook/view-models';
 import { createBarbellComplex, deleteBarbellComplex, updateBarbellComplex } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';

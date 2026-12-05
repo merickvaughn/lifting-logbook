@@ -1,3 +1,4 @@
+import { toIsoDate } from '../dates';
 import { ImportError, ImportSpellingCollision, IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types';
 import { liftIdFor } from '../../catalog/liftIdentity';
 import { DEFAULT_SLOT_MAP } from '../../catalog/slotMaps';
@@ -103,7 +104,7 @@ function spellingCollisionsOf(rows: readonly SpelledRow[]): TrainingMaxSpellingC
           spelling,
           lift: row.lift,
           weight: row.weight,
-          dateUpdated: row.dateUpdated.toISOString().slice(0, 10),
+          dateUpdated: toIsoDate(row.dateUpdated),
         })),
     }));
 }

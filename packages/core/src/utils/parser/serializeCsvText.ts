@@ -1,3 +1,4 @@
+import { toIsoDate } from '../dates';
 import { SpreadsheetCell } from '../../models';
 import { stringifyCsv } from './stringifyCsv';
 
@@ -12,7 +13,7 @@ export function serializeCsvText(rows: readonly (readonly SpreadsheetCell[])[]):
 
 function cellText(cell: SpreadsheetCell): string {
   if (cell === null) return '';
-  if (cell instanceof Date) return cell.toISOString().slice(0, 10);
+  if (cell instanceof Date) return toIsoDate(cell);
   if (typeof cell === 'boolean') return cell ? 'TRUE' : 'FALSE';
   return String(cell);
 }

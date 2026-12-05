@@ -34,9 +34,10 @@ There are no tests yet (`jest --passWithNoTests`), and the workspace has no `typ
 The app runs on Hermes, which has no Node built-ins, no `Buffer` and no DOM.
 
 - **Workspace packages built to run on Hermes:** `@lifting-logbook/types`,
-  `@lifting-logbook/design-tokens`, `@lifting-logbook/core` (the root barrel) and
-  `@lifting-logbook/api-client`. Add each to `package.json` before importing it; today `types`
-  and `design-tokens` are there.
+  `@lifting-logbook/design-tokens`, `@lifting-logbook/core` (the root barrel),
+  `@lifting-logbook/api-client` and `@lifting-logbook/view-models` (screen data built from API
+  responses). Add each to `package.json` before importing it; today `types` and `design-tokens`
+  are there.
 - **Colors come from [`theme.ts`](theme.ts)**, never a literal in a screen, so they can't drift
   from web's ([ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) §5).
 - **Never import `@lifting-logbook/core/csv`.** It loads `csv-parse`, which needs `Buffer`

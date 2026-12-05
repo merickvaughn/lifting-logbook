@@ -85,6 +85,15 @@ describe('computeContinueMaxes (#1180)', () => {
   });
 });
 
+describe('computeContinueMaxes: bodyweight lifts (#1613)', () => {
+  it("reads a file's Chin-up sets as the whole load they store", () => {
+    const run = session('Chin-up', '2026-03-02', 242.5, [8, 8, 8]);
+    expect(computeContinueMaxes([row('Chin-up', { reps: 8 })], [max('Chin-up', 240)], run, OPTIONS)).toEqual([
+      { lift: 'Chin-up', current: 240, computed: 247.5 },
+    ]);
+  });
+});
+
 describe('plannedLifts', () => {
   it('lists each lift once, in spec order', () => {
     expect(plannedLifts([row('Back Squat'), row('Bench Press'), row('Squat', { week: 2 })])).toEqual(['Back Squat', 'Bench Press']);

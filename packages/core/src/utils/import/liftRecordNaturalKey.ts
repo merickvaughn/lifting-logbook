@@ -1,5 +1,5 @@
 import { liftSpellings } from '../../catalog/builtInLift';
-import { formatDateYYYYMMDD, parseYYYYMMDD } from '../jsUtil';
+import { formatDateYYYYMMDD, parseYYYYMMDD } from '../dates';
 import type { ClassifiedRow } from './classifyAndCount';
 
 /** The fields that identify one logged set within a (userId, program) scope. */
@@ -288,6 +288,11 @@ export function complexColumns(r: { complex?: string | null; complexRound?: numb
  */
 export function withHoldsMax(holdsMax: boolean | null | undefined): { holdsMax?: true } {
   return holdsMax ? { holdsMax: true } : {};
+}
+
+/** A set's `loggedBodyWeight` (#1613), left absent when it has none. Spread it into the object. */
+export function withLoggedBodyWeight(loggedBodyWeight: number | null | undefined): { loggedBodyWeight?: number } {
+  return loggedBodyWeight == null ? {} : { loggedBodyWeight };
 }
 
 /** A set's `plannedWeight` (#1609), left absent when it has none. */

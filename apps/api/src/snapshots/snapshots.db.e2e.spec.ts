@@ -114,6 +114,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   // its sets as ordinary ones. `holdsMax` defaults to false (#1578), so one taken before it
   // restores its sets as moving the max, as they did. `plannedWeight` is nullable (#1609), so one
   // taken before it restores its sets with no stored offer, as sets logged before it have.
+  // `loggedBodyWeight` is nullable (#1613), so one taken before it restores its sets as whole loads.
   LiftRecord: [
     'complex',
     'complexRound',
@@ -121,6 +122,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'holdsMax',
     'id',
     'lift',
+    'loggedBodyWeight',
     'macrocycleNum',
     'modifications',
     'notes',
@@ -178,7 +180,21 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'weight',
   ],
   WorkoutDateOverride: ['createdAt', 'id', 'macrocycleNum', 'newDate', 'program', 'userId', 'workoutNum'],
-  WorkoutLiftOverride: ['action', 'createdAt', 'id', 'lift', 'macrocycleNum', 'program', 'replacedBy', 'userId', 'workoutNum'],
+  // `occurrence` defaults to 0 (#1109), so a snapshot taken before it restores every override as
+  // occurrence 0, which is what each row was; an add of a lift the day already plans then still
+  // changes nothing, as when it was saved (applyLiftOverrides).
+  WorkoutLiftOverride: [
+    'action',
+    'createdAt',
+    'id',
+    'lift',
+    'macrocycleNum',
+    'occurrence',
+    'program',
+    'replacedBy',
+    'userId',
+    'workoutNum',
+  ],
   WorkoutSkipOverride: ['id', 'macrocycleNum', 'program', 'reason', 'skippedAt', 'userId', 'workoutNum'],
 };
 

@@ -1,7 +1,7 @@
 import { buildTimerQueue, complexLift, defaultTimerSettings } from '@lifting-logbook/core';
 import type { BarbellComplexResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import { toTimerLiftPlans } from '../timerPlan';
-import { buildLiftDetails, describeInterval, intervalRounds, planComplex } from '../workoutPlan';
+import { buildLiftDetails, describeInterval, intervalRounds, planComplex } from '@lifting-logbook/view-models';
 
 // The owner's complex (#1556): 60 s work, 30 s rest, up to 10 rounds.
 const TIMING = { workSeconds: 60, restSeconds: 30, rounds: 10 };

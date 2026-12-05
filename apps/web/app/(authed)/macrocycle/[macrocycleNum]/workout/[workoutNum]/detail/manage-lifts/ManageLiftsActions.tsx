@@ -7,7 +7,7 @@ import { complexIdOf, liftOccurrenceKey } from '@lifting-logbook/core';
 import { upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, withMacrocycleId, writeFailureMessage } from '@/lib/macrocycleUrl';
-import { liftDisplayName } from '@/lib/workoutPlan';
+import { liftDisplayName } from '@lifting-logbook/view-models';
 import type { BarbellComplexResponse, WorkoutLiftResponse } from '@lifting-logbook/types';
 import styles from './ManageLiftsActions.module.css';
 

@@ -13,8 +13,7 @@ import type {
   LiftProgressionType,
   MacrocycleStatus,
 } from '@lifting-logbook/types';
-import { PROGRAMS } from '@/lib/programs';
-import { PROGRESSION_LABELS } from '@/lib/progression';
+import { PROGRAMS, PROGRESSION_LABELS } from '@lifting-logbook/view-models';
 import { STATUS_LABEL, STATUS_MARK } from '@/lib/macrocycleStatus';
 import {
   canFile,

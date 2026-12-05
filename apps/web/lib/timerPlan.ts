@@ -2,8 +2,8 @@ import { formatWeight, liftClassificationFor } from '@lifting-logbook/core';
 import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
 import type { ComplexInterval, FocusDayPlanResponse, WeightUnit } from '@lifting-logbook/types';
 import { describePrescription, workoutOrder } from './focusWorkout';
-import { formatPlannedWeight, slotName } from './workoutPlan';
-import type { PlannedSet, WorkoutLiftDetail } from './workoutPlan';
+import { formatPlannedWeight, slotName } from '@lifting-logbook/view-models';
+import type { PlannedSet, WorkoutLiftDetail } from '@lifting-logbook/view-models';
 
 /**
  * How long the workout pages wait for the custom-lift list before rendering

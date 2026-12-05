@@ -1,7 +1,8 @@
 import type { FocusBlock } from '@lifting-logbook/types';
 import { lookupByStoredId } from '../catalog/liftIdentity';
 import type { LiftRecord } from '../models/LiftRecord';
-import { blockRange, toIsoDate } from './dates';
+import { toIsoDate } from '../utils/dates';
+import { blockRange } from './dates';
 
 /** A pool lift's best set inside a block, beating its best before the block. */
 export interface FocusPr {

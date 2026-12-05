@@ -1,5 +1,5 @@
 import { IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types';
-import { LIFT_CATALOG, type SegmentedLiftHistory } from '@lifting-logbook/core';
+import { LIFT_CATALOG, type SegmentedLiftHistory, toIsoDate } from '@lifting-logbook/core';
 
 /**
  * What an import suggestion request may send (#1174, proposal decision 11), built from the file's
@@ -101,7 +101,6 @@ export interface BuiltSuggestionPayload {
   placeholders: Map<string, string>;
 }
 
-const ymd = (date: Date) => date.toISOString().slice(0, 10);
 const CATALOG_NAMES = new Map(LIFT_CATALOG.map((lift) => [lift.id, lift.name]));
 
 interface Entry {
@@ -160,8 +159,8 @@ export function buildSuggestionPayload(
   });
 
   const stretches = segmented.stretches.map((s) => ({
-    start: ymd(s.startDate),
-    end: ymd(s.endDate),
+    start: toIsoDate(s.startDate),
+    end: toIsoDate(s.endDate),
     program: programId(s.program),
     matched: s.matched,
     status: s.status,
@@ -228,7 +227,7 @@ export function buildSuggestionPayload(
   const overCap = fullSets > IMPORT_SUGGESTION_MAX_SETS;
 
   const fullSession = (e: Entry): SentSession => ({
-    date: ymd(e.date),
+    date: toIsoDate(e.date),
     sets: e.rows.map((row) => {
       const set: SentSet = {
         lift: liftName(row.lift),
@@ -256,7 +255,7 @@ export function buildSuggestionPayload(
         top.set(lift, { lift, weight, reps });
       }
     }
-    return { date: ymd(e.date), topSets: [...top.values()] };
+    return { date: toIsoDate(e.date), topSets: [...top.values()] };
   };
 
   // Over the cap, summarize every session not near a break or flag. When keeping every set near
@@ -283,20 +282,20 @@ export function buildSuggestionPayload(
   const { sets, summarizedSessions, sessions } = reduced;
 
   const payload: SuggestionPayload = {
-    importDate: ymd(input.importDate),
+    importDate: toIsoDate(input.importDate),
     exportedFile: input.exported,
     programs: sentPrograms,
     stretches,
     flags: {
       lone: segmented.lone.map((l) => ({
-        date: ymd(l.session.date),
+        date: toIsoDate(l.session.date),
         daysAfterPrevious: l.daysAfterPrevious,
         daysBeforeNext: l.daysBeforeNext,
       })),
-      unnumbered: [...unnumberedByDate.keys()].sort((a, b) => a - b).map((t) => ymd(new Date(t))),
+      unnumbered: [...unnumberedByDate.keys()].sort((a, b) => a - b).map((t) => toIsoDate(new Date(t))),
       conflicts: segmented.conflicts.map((c) =>
         c.kind === 'gap-inside-number'
-          ? { kind: c.kind, from: ymd(c.from), to: ymd(c.to), days: c.days }
+          ? { kind: c.kind, from: toIsoDate(c.from), to: toIsoDate(c.to), days: c.days }
           : { kind: c.kind, stretches: [...c.stretches] },
       ),
     },

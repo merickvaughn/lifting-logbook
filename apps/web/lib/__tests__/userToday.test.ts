@@ -3,7 +3,8 @@ jest.mock('next/headers', () => ({
 }));
 
 import { cookies } from 'next/headers';
-import { calendarDayIn, TIME_ZONE_COOKIE } from '@/lib/calendarDay';
+import { calendarDayIn } from '@lifting-logbook/core';
+import { TIME_ZONE_COOKIE } from '@/lib/calendarDay';
 import { getUserToday } from '@/lib/userToday';
 
 const mockedCookies = cookies as unknown as jest.Mock;

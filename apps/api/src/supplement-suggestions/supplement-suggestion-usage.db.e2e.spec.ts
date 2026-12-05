@@ -18,8 +18,9 @@ import { IMPORT_SUGGESTION_HOURLY_LIMIT, SUPPLEMENT_SUGGESTION_HOURLY_LIMIT } fr
 import { RLS_TX_CLIENT, RLS_USER_ID_KEY } from '../adapters/prisma/rls-context';
 import { AppModule } from '../app.module';
 import { PrismaImportSuggestionUsage, SUPPLEMENT_COUNT } from '../import-suggestions/import-suggestion-usage';
-import type { IImportSuggestionProvider, ISupplementLabelLookup } from '../ports';
-import { IMPORT_SUGGESTION_PROVIDER, SUPPLEMENT_LABEL_LOOKUP } from '../ports/tokens';
+import type { ISupplementLabelLookup } from '../ports';
+import { SUGGESTION_LLM_CLIENT, SUPPLEMENT_LABEL_LOOKUP } from '../ports/tokens';
+import { FakeLlmClient } from '../testing/fake-llm-client';
 import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
@@ -141,14 +142,14 @@ describeOrSkip('Supplement suggestion hourly count (#1381, e2e, lifting_app role
         const cls = app.get(ClsService);
         seen.push({ call, tx: cls.get(RLS_TX_CLIENT), userId: cls.get(RLS_USER_ID_KEY) });
       };
-      const provider: IImportSuggestionProvider = {
-        kind: 'anthropic',
-        label: 'Fake',
-        suggest: async () => {
+      const provider = new FakeLlmClient(
+        async () => {
           record('ai');
           return { output: { suggestion: { name: 'Fake', ingredients: [] } }, inputTokens: 1, outputTokens: 1, truncated: false };
         },
-      };
+        'anthropic',
+        'Fake',
+      );
       const labels: ISupplementLabelLookup = {
         lookup: async () => {
           record('label');
@@ -156,7 +157,7 @@ describeOrSkip('Supplement suggestion hourly count (#1381, e2e, lifting_app role
         },
       };
       const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-        .overrideProvider(IMPORT_SUGGESTION_PROVIDER)
+        .overrideProvider(SUGGESTION_LLM_CLIENT)
         .useValue(provider)
         .overrideProvider(SUPPLEMENT_LABEL_LOOKUP)
         .useValue(labels)

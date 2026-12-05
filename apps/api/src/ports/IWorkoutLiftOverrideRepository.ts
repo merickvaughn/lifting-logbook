@@ -12,7 +12,30 @@ export type { LiftOverride };
  * lift to swap; overwriting the add left neither lift planned (#1026).
  */
 export function sameKindActions(action: LiftOverride['action']): LiftOverride['action'][] {
-  return action === 'replace' ? ['replace'] : ['add', 'remove'];
+  if (action === 'replace') return ['replace'];
+  // The lifter's answer to a duplicate is one answer: the later one stands (#1109).
+  if (action === 'combine' || action === 'keep') return ['combine', 'keep'];
+  return ['add', 'remove'];
+}
+
+/**
+ * Whether `override` is an add of a later occurrence (#1109): a new row, numbered past every add
+ * already stored (`nextAddOccurrence`), that replaces nothing, and that conflicts with a stored add
+ * of the same occurrence instead of overwriting it. Both adapters decide both from this.
+ */
+export function isLaterOccurrenceAdd(override: LiftOverride): boolean {
+  return override.action === 'add' && (override.occurrence ?? 0) > 0;
+}
+
+/**
+ * The actions of the lift's stored overrides that saving `override` replaces: its
+ * {@link sameKindActions}, except that an add of a later occurrence ({@link isLaterOccurrenceAdd})
+ * replaces nothing, so the lift's earlier adds stay. Both adapters derive their delete from this,
+ * so they can't disagree.
+ */
+export function supersededActions(override: LiftOverride): LiftOverride['action'][] {
+  if (isLaterOccurrenceAdd(override)) return [];
+  return sameKindActions(override.action);
 }
 
 export interface IWorkoutLiftOverrideRepository {
@@ -38,7 +61,11 @@ export interface IWorkoutLiftOverrideRepository {
     macrocycleNum: number,
   ): Promise<Map<number, LiftOverride[]>>;
 
-  /** Saves `override`, replacing the lift's override of the same kind if it has one. */
+  /**
+   * Saves `override`, replacing the lift's overrides of {@link supersededActions}. Throws
+   * `LiftOverrideConflictError` (ports/errors) when an add of a later occurrence finds that occurrence
+   * already stored: two adds raced for the same number, and the second must not overwrite the first.
+   */
   upsertOverride(
     program: string,
     macrocycleNum: number,

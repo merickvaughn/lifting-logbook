@@ -6,7 +6,7 @@ import {
   Logger,
   Param,
 } from '@nestjs/common';
-import { LiftRecord, complexIdOf, liftIdFor } from '@lifting-logbook/core';
+import { LiftRecord, complexIdOf, liftIdFor, toIsoDate } from '@lifting-logbook/core';
 import { WorkoutResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { modificationNamesFor } from '../lifts/lift-modification.util';
@@ -75,7 +75,7 @@ export class WorkoutsController {
     // feeds the no-schedule detail date (issues #745, #1014). A scheduled workout past
     // the program's last day has no key, and so no day to plan; any sets logged against
     // it are still listed.
-    const { workoutKey, week, planned, renamed, removed } = resolveWorkoutDay(
+    const { workoutKey, week, planned, renamed, removed, combined, duplicates } = resolveWorkoutDay(
       program,
       workoutNum,
       spec,
@@ -125,6 +125,8 @@ export class WorkoutsController {
       // The day's offset, or null: no key means the program has no day for it.
       offset: workoutKey ? workoutKey.offset : null,
       renamedLifts: renamed,
+      combinedLifts: combined,
+      duplicateLifts: duplicates,
       modificationNames: await modificationNamesFor(repos, adjustedRecords),
       complexNames,
     });
@@ -160,7 +162,7 @@ export class WorkoutsController {
       const sets = sessions.get(liftIdFor(wl.lift));
       if (!sets) return wl;
       const latest = sets.reduce((a, b) => (b.date > a.date ? b : a));
-      return { ...wl, lastSession: { date: latest.date.toISOString().slice(0, 10), reps: sets.map((r) => r.reps) } };
+      return { ...wl, lastSession: { date: toIsoDate(latest.date), reps: sets.map((r) => r.reps) } };
     });
     return { ...workout, lifts };
   }

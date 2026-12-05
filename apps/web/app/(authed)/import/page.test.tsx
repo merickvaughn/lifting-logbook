@@ -43,7 +43,7 @@ jest.mock('./ImportWizard', () => ({
 import { fetchCustomPrograms, fetchCustomLifts } from '@/lib/api';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserSettings } from '@/lib/active-program';
-import { PROGRAMS } from '@/lib/programs';
+import { PROGRAMS } from '@lifting-logbook/view-models';
 import ImportPage from './page';
 
 const mockedFetchPrograms = fetchCustomPrograms as unknown as jest.Mock;

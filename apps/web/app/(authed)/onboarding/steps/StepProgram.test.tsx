@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { StepProgram } from './StepProgram';
-import { PROGRAMS, type Experience, type Goal } from '@/lib/programs';
+import { PROGRAMS, type Experience, type Goal } from '@lifting-logbook/view-models';
 
 /** Wrapper that wires up controlled selectedProgramId state so clicking
  *  a program card actually switches to the detail view. */

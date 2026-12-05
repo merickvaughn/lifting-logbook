@@ -996,6 +996,35 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
       }
     });
 
+    it('an add of a planned lift lists it twice and asks; Combine answers it, and a removed lift added back is listed once (#1109)', async () => {
+      const dashRes = await get(`/programs/${PROGRAM}/macrocycles/current`);
+      const { macrocycleNum } = dashRes.json() as { macrocycleNum: number };
+      const workout = async () =>
+        (await get(`/programs/${PROGRAM}/workouts/1`)).json() as { lifts: { lift: string }[]; duplicateLifts?: string[] };
+      const squats = (w: { lifts: { lift: string }[] }) => w.lifts.filter((l) => l.lift === 'Squat').length;
+      try {
+        expect(squats(await workout())).toBe(1);
+        expect((await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'add', lift: 'Squat' })).statusCode).toBe(201);
+        const duplicated = await workout();
+        expect(squats(duplicated)).toBe(2);
+        expect(duplicated.duplicateLifts).toEqual(['Squat']);
+
+        await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'combine', lift: 'Squat' });
+        const combined = await workout();
+        expect(squats(combined)).toBe(1);
+        expect(combined.duplicateLifts).toBeUndefined();
+
+        await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+        await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'remove', lift: 'Squat' });
+        await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'add', lift: 'Squat' });
+        const restored = await workout();
+        expect(squats(restored)).toBe(1);
+        expect(restored.duplicateLifts).toBeUndefined();
+      } finally {
+        await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+      }
+    });
+
     describe('replacing an added lift (issue #1026)', () => {
       // A user of its own: the set logged below stays out of the other tests' workouts.
       const headers = { authorization: 'Bearer user-replace-added-lift' };
@@ -2304,6 +2333,30 @@ describe('Programs HTTP (e2e, in-memory adapters)', () => {
 
       const plain = await postValidation(validBody({ setNum: 11 }));
       expect(plain.json()).not.toHaveProperty('plannedWeight');
+    });
+
+    // #1613: a bodyweight lift's set logged as added load keeps the body weight it subtracted,
+    // through an edit too.
+    it('stores loggedBodyWeight on POST, returns it on the workout, and keeps it through an edit', async () => {
+      const created = await postValidation(validBody({ setNum: 13, weight: 30, loggedBodyWeight: 180 }));
+      expect(created.statusCode).toBe(201);
+      expect(created.json().loggedBodyWeight).toBe(180);
+      expect((await patchValidation(created.json().id, { weight: 35 })).json().loggedBodyWeight).toBe(180);
+
+      const workoutRes = await injectPage(app, {
+        method: 'GET',
+        url: `/programs/${SEED_PROGRAM}/workouts/1`,
+        headers: AS_VALIDATION,
+      });
+      const workout = workoutRes.json() as { lifts: { sets: { id: string; loggedBodyWeight?: number }[] }[] };
+      expect(workout.lifts.flatMap((l) => l.sets).find((s) => s.id === created.json().id)?.loggedBodyWeight).toBe(180);
+
+      const plain = await postValidation(validBody({ setNum: 14 }));
+      expect(plain.json()).not.toHaveProperty('loggedBodyWeight');
+    });
+
+    it.each([['a string', 'heavy'], ['negative', -5]])('POST rejects loggedBodyWeight as %s with 400', async (_label, value) => {
+      expect((await postValidation(validBody({ setNum: 15, loggedBodyWeight: value }))).statusCode).toBe(400);
     });
 
     it.each([['a string', 'heavy'], ['negative', -5]])('POST rejects plannedWeight as %s with 400', async (_label, value) => {

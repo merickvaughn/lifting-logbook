@@ -145,6 +145,14 @@ export class CreateLiftRecordDto
   @Max(MAX_WEIGHT)
   plannedWeight?: number;
 
+  // The body weight, in lbs, subtracted to log `weight` as the added load alone (#1613). The logger
+  // sends it for a bodyweight lift's set.
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(MAX_WEIGHT)
+  loggedBodyWeight?: number;
+
   // Upper bounds are generous (well beyond any realistic program length) — they exist
   // to turn an obvious client bug (a stray digit, an off-by-orders-of-magnitude loop
   // index) into a clean 400 at the boundary instead of silently storing garbage that

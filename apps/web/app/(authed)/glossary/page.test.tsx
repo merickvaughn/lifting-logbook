@@ -1,5 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react';
-import { GLOSSARY, GLOSSARY_TERMS } from '@/lib/glossary';
+import { GLOSSARY, GLOSSARY_TERMS } from '@lifting-logbook/view-models';
 import GlossaryPage from './page';
 
 describe('Glossary page', () => {

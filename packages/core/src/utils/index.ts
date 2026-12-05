@@ -2,5 +2,5 @@
 export * from './import';
 export * from './mapper';
 export * from './parser';
-export * from './jsUtil';
+export * from './dates';
 export * from './weightUnit';

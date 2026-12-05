@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
-import type { WeekRow } from '@/lib/workoutPlan';
+import type { WeekRow } from '@lifting-logbook/view-models';
 
 jest.mock('@/lib/api', () => ({
   fetchMacrocycleDashboard: jest.fn(),

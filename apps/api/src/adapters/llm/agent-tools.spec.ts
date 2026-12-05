@@ -1,4 +1,5 @@
 import {
+  AGENT_TOOLS,
   AgentLoopCallbacks,
   buildUserMessage,
   dispatchTool,
@@ -6,7 +7,6 @@ import {
   parseProposal,
   runAgentLoop,
   sanitizeGoal,
-  toAnthropicTools,
 } from './agent-tools';
 import { macrocycleRowFixture } from '../in-memory/macrocycle.adapter';
 import { RepositoryBundle } from '../../ports/factory';
@@ -194,7 +194,7 @@ describe('agent-tools', () => {
     it('tells the model appModel overrides the author’s guidance (#1043)', () => {
       // The precedence rule must reach the model: a philosophy carries both the
       // author's program and how this app runs it, and they conflict on purpose.
-      const tool = toAnthropicTools().find((t) => t.name === 'get_program_philosophy');
+      const tool = AGENT_TOOLS.find((t) => t.name === 'get_program_philosophy');
       expect(tool?.description).toContain('appModel');
       expect(tool?.description).toContain('takes precedence');
     });

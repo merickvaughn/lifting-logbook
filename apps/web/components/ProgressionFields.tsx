@@ -1,7 +1,7 @@
 'use client';
 
 import { LIFT_PROGRESSION_TYPES, PROGRESSION_REPS_LIMITS } from '@lifting-logbook/types';
-import { PROGRESSION_LABELS, ProgressionDraft, ProgressionNumberField } from '@/lib/progression';
+import { PROGRESSION_LABELS, ProgressionDraft, ProgressionNumberField } from '@lifting-logbook/view-models';
 
 interface Props {
   /** Prefixes every control id, so two instances on one page stay distinct. */

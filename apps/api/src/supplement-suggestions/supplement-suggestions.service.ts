@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   IMPORT_SUGGESTION_DEADLINE_MS,
   SUPPLEMENT_LABEL_LOOKUP_HOURLY_LIMIT,
@@ -7,12 +6,8 @@ import {
   type SupplementAiSuggestionResponse,
   type SupplementLabelLookupResponse,
 } from '@lifting-logbook/types';
-import type {
-  IImportSuggestionProvider,
-  IImportSuggestionUsage,
-  ISupplementLabelLookup,
-} from '../ports';
-import { IMPORT_SUGGESTION_PROVIDER, SUPPLEMENT_LABEL_LOOKUP, SUPPLEMENT_SUGGESTION_USAGE } from '../ports/tokens';
+import { LlmCallError, llmErrorName, type IImportSuggestionUsage, type ILlmClient, type ISupplementLabelLookup } from '../ports';
+import { SUGGESTION_LLM_CLIENT, SUPPLEMENT_LABEL_LOOKUP, SUPPLEMENT_SUGGESTION_USAGE } from '../ports/tokens';
 import { InMemoryImportSuggestionUsage } from '../import-suggestions/import-suggestion-usage';
 import { buildSupplementPayload, sentName } from './supplement-suggestion-payload';
 import { SUPPLEMENT_RESPONSE_SCHEMA, SUPPLEMENT_SYSTEM_PROMPT } from './supplement-suggestion-prompt';
@@ -35,13 +30,12 @@ const retryAfterMinutes = (retryAt: Date, now: Date) => Math.max(1, Math.ceil((r
 @Injectable()
 export class SupplementSuggestionsService {
   private readonly logger = new Logger(SupplementSuggestionsService.name);
-  private readonly tracer = trace.getTracer('supplement-suggestions');
   /** Label lookups per lifter in the last hour; the same sliding window the in-memory AI count uses. */
   private readonly lookups = new InMemoryImportSuggestionUsage();
 
   constructor(
     @Inject(SUPPLEMENT_LABEL_LOOKUP) private readonly labels: ISupplementLabelLookup,
-    @Inject(IMPORT_SUGGESTION_PROVIDER) private readonly provider: IImportSuggestionProvider | null,
+    @Inject(SUGGESTION_LLM_CLIENT) private readonly provider: ILlmClient | null,
     @Inject(SUPPLEMENT_SUGGESTION_USAGE) private readonly usage: IImportSuggestionUsage,
   ) {}
 
@@ -90,42 +84,26 @@ export class SupplementSuggestionsService {
       return { status: 'limited', retryAfterMinutes: retryAfterMinutes(allowance.retryAt, now) };
     }
 
-    const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(new Error('deadline')), IMPORT_SUGGESTION_DEADLINE_MS);
-    const onAbort = () => deadline.abort(new Error('client-left'));
-    if (params.signal?.aborted) onAbort();
-    else params.signal?.addEventListener('abort', onAbort, { once: true });
     let result;
     try {
-      result = await this.tracer.startActiveSpan('supplement.suggestions.provider_call', async (span) => {
-        span.setAttribute('supplement_suggestions.provider', provider.kind);
-        try {
-          const out = await provider.suggest(
-            {
-              system: SUPPLEMENT_SYSTEM_PROMPT,
-              payload,
-              maxOutputTokens: SUPPLEMENT_MAX_OUTPUT_TOKENS,
-              schema: SUPPLEMENT_RESPONSE_SCHEMA,
-              toolDescription: SUPPLEMENT_TOOL_DESCRIPTION,
-            },
-            deadline.signal,
-          );
-          span.setAttribute('supplement_suggestions.truncated', out.truncated);
-          return out;
-        } catch (err) {
-          span.setStatus({ code: SpanStatusCode.ERROR, message: errorName(err) });
-          throw err;
-        } finally {
-          span.end();
-        }
-      });
+      result = await provider.complete(
+        {
+          system: SUPPLEMENT_SYSTEM_PROMPT,
+          user: JSON.stringify(payload),
+          maxOutputTokens: SUPPLEMENT_MAX_OUTPUT_TOKENS,
+          schema: SUPPLEMENT_RESPONSE_SCHEMA,
+          toolDescription: SUPPLEMENT_TOOL_DESCRIPTION,
+        },
+        {
+          timeoutMs: IMPORT_SUGGESTION_DEADLINE_MS,
+          signal: params.signal,
+          trace: { tracer: 'supplement-suggestions', span: 'supplement.suggestions.provider_call', prefix: 'supplement_suggestions' },
+        },
+      );
     } catch (err) {
-      const reason = deadline.signal.aborted && (deadline.signal.reason as Error)?.message === 'deadline' ? 'timeout' : 'error';
-      this.logger.warn({ tier: 'ai', provider: provider.kind, outcome: reason, error: errorName(err), durationMs: Date.now() - started }, 'Supplement suggestions failed (#1381)');
+      const reason = err instanceof LlmCallError ? err.reason : 'error';
+      this.logger.warn({ tier: 'ai', provider: provider.kind, outcome: reason, error: llmErrorName(err), durationMs: Date.now() - started }, 'Supplement suggestions failed (#1381)');
       return { status: 'unavailable', reason };
-    } finally {
-      clearTimeout(timer);
-      params.signal?.removeEventListener('abort', onAbort);
     }
 
     const suggestion = result.truncated ? null : validateSupplementSuggestion(result.output);

@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { switchProgram, updateTrainingMaxes } from '@/lib/api';
-import { PROGRAMS } from '@/lib/programs';
+import { PROGRAMS } from '@lifting-logbook/view-models';
 
 export type CreateFirstMacrocycleResult = { ok: false; error: string };
 
