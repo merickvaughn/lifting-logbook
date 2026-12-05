@@ -1,7 +1,7 @@
 // The platform globals this client uses, and only those (#1619). It runs in the browser, in Node
 // (the web app's server) and in React Native, so `tsconfig.json` leaves out the DOM and Node
 // type libraries: either would let code use an API that React Native's Hermes engine lacks, such
-// as `DOMException`, without a type error. Every member here exists on all three platforms,
+// as the DOM's exception class, without a type error. Every member here exists on all three platforms,
 // except `AbortSignal.timeout`, which is optional so a call has to check for it first.
 //
 // This file is only part of this package's own build. Consumers type these names from their own

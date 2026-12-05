@@ -257,7 +257,7 @@ function appendFile(form: FormData, file: UploadFile): void {
 /**
  * The error a request's own timeout aborts it with. It's named `TimeoutError`, as
  * `AbortSignal.timeout`'s is, so callers recognise both by `name`. It's a plain `Error`
- * because Hermes, React Native's engine, has no `DOMException` (#1619).
+ * because Hermes, React Native's engine, has no DOM exception class (#1619).
  */
 function timeoutError(): Error {
   const err = new Error('The operation was aborted due to timeout');

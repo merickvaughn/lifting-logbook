@@ -1034,7 +1034,7 @@ describe('createApiClient', () => {
       await expect(pending).rejects.toThrow('left the step');
     });
 
-    it('suggestImport rejects a request that runs out of time with a TimeoutError, not a DOMException (#1619)', async () => {
+    it('suggestImport rejects a request that runs out of time with a plain Error named TimeoutError (#1619)', async () => {
       jest.useFakeTimers();
       try {
         let sent: () => void = () => undefined;
@@ -1051,9 +1051,9 @@ describe('createApiClient', () => {
         await fetched;
         await jest.advanceTimersByTimeAsync(10 * 60_000);
         const err = await settled;
-        expect(err).toBeInstanceOf(Error);
         expect(err).toMatchObject({ name: 'TimeoutError' });
-        expect(err).not.toBeInstanceOf(DOMException);
+        // A plain Error: Hermes has no DOM exception class to construct (#1619).
+        expect(Object.getPrototypeOf(err)).toBe(Error.prototype);
       } finally {
         jest.useRealTimers();
       }
