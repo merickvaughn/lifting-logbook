@@ -304,6 +304,28 @@ echo -n "pk_live_YOUR_KEY" | gcloud secrets versions add \
   --project=lifting-logbook-prod
 ```
 
+**The API refuses to start without Clerk** ([#1620](https://github.com/merickvaughn/lifting-logbook/issues/1620)).
+With `CLERK_SECRET_KEY` unset, the API would use `DevAuthProvider`, which treats any bearer token
+as a user id. It now does so only with the explicit opt-in `AUTH_PROVIDER=dev`, and never under
+`NODE_ENV=production`; otherwise startup fails with an error naming the missing variable. A
+`CLERK_SECRET_KEY` that is set but empty also fails. Deployed environments never set
+`AUTH_PROVIDER`, so a deploy that loses its secret fails to start instead of running
+unauthenticated.
+
+**`CLERK_AUTHORIZED_PARTY`** (API, optional) is a comma-separated list of the origins whose Clerk
+session tokens the API accepts, checked against the token's `azp` claim. List every browser origin
+that signs in, for example two web hosts:
+
+```
+CLERK_AUTHORIZED_PARTY=https://lifting-logbook-web-xxxx.a.run.app,https://app.example.com
+```
+
+Clerk only rejects a token whose `azp` is present and not listed; a token with no `azp` claim
+passes whatever the list says. A native client such as the mobile app has no browser origin, so
+its tokens may carry no `azp`, and the list does not constrain them. Spaces around entries and
+empty entries are ignored. Unset or empty turns the check off, which is
+how staging and production run today: none of `deploy.yml`, `staging.yml` or `infra/` sets it.
+
 ### Google OAuth client for linking a supplement sheet (#1432)
 
 Linking a Google Sheet ([ADR-047](adr/ADR-047-supplement-sheet-mirror.md)) needs a Google OAuth
