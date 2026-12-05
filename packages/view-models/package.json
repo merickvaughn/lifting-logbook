@@ -1,0 +1,17 @@
+{
+  "name": "@lifting-logbook/view-models",
+  "version": "0.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "lint": "eslint src",
+    "test": "jest",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json && tsc --noEmit -p tsconfig.spec.json"
+  },
+  "dependencies": {
+    "@lifting-logbook/core": "*",
+    "@lifting-logbook/types": "*"
+  }
+}

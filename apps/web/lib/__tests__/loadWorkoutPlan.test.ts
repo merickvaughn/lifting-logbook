@@ -37,7 +37,7 @@ import {
 import { CUSTOM_LIFTS_TIMEOUT_MS } from '@/lib/timerPlan';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { FOCUS_PLAN_TIMEOUT_MS, loadComplexes, loadFocusPlan, loadWorkoutPlan } from '@/lib/loadWorkoutPlan';
-import { BODY_WEIGHT_UNKNOWN, UNKNOWN_COMPLEX, formatPlannedWeight, planLift } from '@/lib/workoutPlan';
+import { BODY_WEIGHT_UNKNOWN, UNKNOWN_COMPLEX, formatPlannedWeight, planLift } from '@lifting-logbook/view-models';
 import { focusPlan } from './focusPlanFixture';
 
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;

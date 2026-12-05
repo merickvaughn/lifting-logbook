@@ -21,7 +21,7 @@ import {
   updateFocusSettings,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { followOnBlock, newFocusBlock, type FocusWeekWorkout } from '@/lib/focusSetup';
+import { followOnBlock, newFocusBlock, type FocusWeekWorkout } from '@lifting-logbook/view-models';
 import FocusSetup from './FocusSetup';
 
 jest.mock('@/lib/client-api', () => ({

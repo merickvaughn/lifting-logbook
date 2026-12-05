@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { complexLift } from '@lifting-logbook/core';
 import type { BarbellComplexResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
-import { buildLiftDetails } from '@/lib/workoutPlan';
+import { buildLiftDetails } from '@lifting-logbook/view-models';
 import { updateTrainingMaxes } from '@/lib/client-api';
 import CollapsibleLiftList from './CollapsibleLiftList';
 

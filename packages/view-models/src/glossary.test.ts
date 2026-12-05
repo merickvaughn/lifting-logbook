@@ -1,4 +1,4 @@
-import { GLOSSARY, GLOSSARY_TERMS, glossaryTerm } from '../glossary';
+import { GLOSSARY, GLOSSARY_TERMS, glossaryTerm } from './glossary';
 
 // Every <GlossaryLink id> resolving to a defined term is enforced by the compiler:
 // `id` is typed GlossaryTermId, derived from GLOSSARY, and `npm run typecheck` is a

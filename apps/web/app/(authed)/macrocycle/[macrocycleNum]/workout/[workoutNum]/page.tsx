@@ -26,7 +26,7 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
-import { liftSets, liftSpecsForWorkout, planComplex, planLift } from '@/lib/workoutPlan';
+import { liftSets, liftSpecsForWorkout, planComplex, planLift } from '@lifting-logbook/view-models';
 import { getUserToday } from '@/lib/userToday';
 import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';

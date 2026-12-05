@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { defaultPoolEntry } from '@lifting-logbook/core';
 import type { FocusBlock } from '@lifting-logbook/types';
-import { newFocusBlock } from '@/lib/focusSetup';
+import { newFocusBlock } from '@lifting-logbook/view-models';
 import FocusPoolRow from './FocusPoolRow';
 
 const block = newFocusBlock('Shoulders', '2026-10-01') as FocusBlock;

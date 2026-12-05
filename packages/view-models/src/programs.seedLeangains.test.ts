@@ -1,4 +1,4 @@
-import { seedLeangainsSpec, SEED_LEANGAINS } from '../programs';
+import { seedLeangainsSpec, SEED_LEANGAINS } from './programs';
 
 describe('seedLeangainsSpec', () => {
   const rows = seedLeangainsSpec();

@@ -26,14 +26,14 @@ import {
 import { focusAreaColor } from '@/lib/focusDisplay';
 import { localToday } from '@/lib/calendarDay';
 import {
+  FOCUS_PROGRESSION_LABELS,
   nextMonthName,
   OVERLAP_LABELS,
-  PROGRESSION_LABELS,
   RENEW_WINDOW_DAYS,
   runLabel,
   SELECTION_LABELS,
   shortDate,
-} from '@/lib/focusSetup';
+} from '@lifting-logbook/view-models';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './FocusCalendar.module.css';
 
@@ -404,7 +404,7 @@ function ActiveDetail({
         <dt>On overlap</dt>
         <dd>{OVERLAP_LABELS[block.overlap]}</dd>
         <dt>Progression</dt>
-        <dd>{PROGRESSION_LABELS[block.progression]}</dd>
+        <dd>{FOCUS_PROGRESSION_LABELS[block.progression]}</dd>
         <dt>Pool</dt>
         <dd>{block.pool.length > 0 ? block.pool.map((p) => p.lift).join(', ') : 'Empty'}</dd>
         <dt>When it ends</dt>

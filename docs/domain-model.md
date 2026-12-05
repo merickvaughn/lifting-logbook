@@ -26,7 +26,7 @@ This repo has no single file you can read to learn what a workout *is*. The answ
 spread across `packages/types/src/domain.ts` (the lift taxonomy),
 `packages/types/src/api.ts` (the structural hierarchy, as transport DTOs),
 [`packages/core/src/presets/programLengths.ts`](../packages/core/src/presets/programLengths.ts)
-(program length and periodization), [`apps/web/lib/workoutPlan.ts`](../apps/web/lib/workoutPlan.ts)
+(program length and periodization), [`packages/view-models/src/workoutPlan.ts`](../packages/view-models/src/workoutPlan.ts)
 (the week/workout/set view models), and
 [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) (what is actually
 stored). This document states the model in one place and — more importantly — marks
@@ -632,7 +632,7 @@ layers map into their own shapes rather than `packages/core` reaching outward:
 | Type | Where | Role |
 |---|---|---|
 | `LiftingProgramSpec` | `packages/core/src/models` | The prescription row (sets, reps, percentages) |
-| `PlannedSet` | `apps/web/lib/workoutPlan.ts` | Concrete weights, via `computePlannedSets(spec, trainingMax)`. Carries `type: 'warmup' \| 'work'` |
+| `PlannedSet` | `packages/view-models/src/workoutPlan.ts` | Concrete weights, via `computePlannedSets(spec, trainingMax)`. Carries `type: 'warmup' \| 'work'` |
 | `TimerSetPlan` | `packages/core/src/timer` | What the countdown needs. `type: 'warmup' \| 'work' \| 'activation'` |
 | `SetResponse` / `LiftRecord` | API / DB | The logged set |
 

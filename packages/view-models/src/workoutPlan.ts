@@ -233,7 +233,7 @@ function planDouble(
 export function planLift(
   spec: LiftingProgramSpecResponse | undefined,
   liftMax: number,
-  { ownMax, progression }: { ownMax?: number; progression?: ProgressionPlan } = {},
+  { ownMax, progression }: { ownMax?: number; progression?: ProgressionPlan | undefined } = {},
 ): PlannedSet[] {
   const max = ownMax ?? liftMax;
   const rule = progression?.rule;

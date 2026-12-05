@@ -6,7 +6,7 @@ code, the API and the UI use, and maps each one to the other meanings a contribu
 meet in program write-ups and coaching literature. The decision behind the names is
 [ADR-038](adr/ADR-038-training-time-vocabulary.md).
 
-- **End users** see the same content in the app at `/glossary` (`apps/web/lib/glossary.ts`). Headings
+- **End users** see the same content in the app at `/glossary` (`packages/view-models/src/glossary.ts`). Headings
   across the app link into it through `GlossaryLink`. Keep the two in step.
 - **End-user terms** that are not about time structure (1RM, training max, AMRAP, PR, the Brzycki
   formula) are also defined in the [user guide](user-guide.md#glossary).

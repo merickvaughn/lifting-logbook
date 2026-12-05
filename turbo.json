@@ -45,6 +45,10 @@
       "dependsOn": ["build"],
       "cache": true
     },
+    "@lifting-logbook/view-models#test": {
+      "dependsOn": ["build"],
+      "cache": true
+    },
     // Inputs must cover every path a workspace's `eslint <paths>` script lints (apps/web lints
     // lib/ and components/; apps/mobile lints its root App.tsx) plus the shared root config and
     // the custom rules it loads, or a change there replays a cached pass without linting.

@@ -1,6 +1,6 @@
 import { MROUND, complexLift } from '@lifting-logbook/core';
 import type { BarbellComplexResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
-import { UNKNOWN_COMPLEX, buildLiftDetails } from '../workoutPlan';
+import { UNKNOWN_COMPLEX, buildLiftDetails } from './workoutPlan';
 
 const BEAR: BarbellComplexResponse = {
   id: 'c-bear',

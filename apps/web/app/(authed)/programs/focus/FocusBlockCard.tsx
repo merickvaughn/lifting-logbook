@@ -27,13 +27,13 @@ import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import {
+  FOCUS_PROGRESSION_LABELS,
   OVERLAP_LABELS,
-  PROGRESSION_LABELS,
   SELECTION_HINTS,
   SELECTION_LABELS,
   isUsableStart,
   runLabel,
-} from '@/lib/focusSetup';
+} from '@lifting-logbook/view-models';
 import FocusPoolRow from './FocusPoolRow';
 import styles from './focus.module.css';
 
@@ -246,7 +246,7 @@ export default function FocusBlockCard({
             <Field label="Progression" stack>
               <Seg
                 label="Progression"
-                options={FOCUS_PROGRESSION_TYPES.map((progression) => [progression, PROGRESSION_LABELS[progression]] as const)}
+                options={FOCUS_PROGRESSION_TYPES.map((progression) => [progression, FOCUS_PROGRESSION_LABELS[progression]] as const)}
                 value={block.progression}
                 onChange={(progression) => onPatch({ progression })}
               />

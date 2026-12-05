@@ -1,5 +1,5 @@
 import { PROGRAM_LENGTHS } from '@lifting-logbook/core';
-import { PROGRAMS } from '../programs';
+import { PROGRAMS } from './programs';
 
 // Guards the single-source-of-truth wiring (issue #680): a program's advertised
 // onboarding length must equal the canonical core registry length, so the two

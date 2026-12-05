@@ -16,7 +16,7 @@ import {
   workoutDateResolver,
   type WeekRow,
   type WorkoutCell,
-} from '@/lib/workoutPlan';
+} from '@lifting-logbook/view-models';
 import { resolveProgramPlanMeta } from '@/lib/programPlan';
 import MacrocycleDashboardGrid from './MacrocycleDashboardGrid';
 

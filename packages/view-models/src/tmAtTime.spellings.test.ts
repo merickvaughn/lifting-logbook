@@ -1,5 +1,5 @@
 import type { TrainingMaxHistoryEntryResponse } from '@lifting-logbook/types';
-import { buildTmAtTimeIndex } from '@/lib/tmAtTime';
+import { buildTmAtTimeIndex } from './tmAtTime';
 
 function entry(lift: string, date: string, weight: number): TrainingMaxHistoryEntryResponse {
   return { id: `${lift}-${date}`, lift, weight, unit: 'lbs', date, isPR: false, source: 'program', goalMet: false };

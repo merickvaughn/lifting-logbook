@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { MissingMaxRow } from '@/components/missing-max/MissingMaxRow';
-import { describeInterval, type ComplexPlan } from '@/lib/workoutPlan';
+import { describeInterval, type ComplexPlan } from '@lifting-logbook/view-models';
 import styles from './ComplexPlanView.module.css';
 
 /**

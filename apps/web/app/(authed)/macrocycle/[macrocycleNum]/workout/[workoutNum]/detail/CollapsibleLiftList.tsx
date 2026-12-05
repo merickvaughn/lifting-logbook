@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { plannedRowIds } from '@/lib/focusWorkout';
-import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@/lib/workoutPlan';
+import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import type { TimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { ComplexMissingMaxes, ComplexSummary } from '@/components/complex/ComplexPlanView';

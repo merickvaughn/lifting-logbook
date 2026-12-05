@@ -33,7 +33,8 @@ There are no tests yet (`jest --passWithNoTests`), and the workspace has no `typ
 The app runs on Hermes, which has no Node built-ins, no `Buffer` and no DOM.
 
 - **Workspace packages built to run on Hermes:** `@lifting-logbook/types`,
-  `@lifting-logbook/core` (the root barrel) and `@lifting-logbook/api-client`. Add each to
+  `@lifting-logbook/core` (the root barrel), `@lifting-logbook/api-client` and
+  `@lifting-logbook/view-models` (screen data built from API responses). Add each to
   `package.json` before importing it; today only `types` is there.
 - **Never import `@lifting-logbook/core/csv`.** It loads `csv-parse`, which needs `Buffer`
   ([#1618](https://github.com/merickvaughn/lifting-logbook/issues/1618)).
