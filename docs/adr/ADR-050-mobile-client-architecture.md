@@ -136,6 +136,12 @@ it lands.
 Until #1635 lands, every color in `apps/mobile` comes from one theme module in the app, never a
 literal in a screen, so replacing that module's body with the shared source is a one-file change.
 
+**As built (#1635):** the module is `packages/design-tokens`, and `apps/mobile/theme.ts` reads it.
+`globals.css` is checked, not generated: `scripts/check-design-tokens.mjs` fails CI when its token
+blocks differ from the TypeScript source. Generating it would have moved the token blocks, and the
+rationale comments beside them, out of `globals.css`, and given web's build and the three guards a
+generation step to depend on.
+
 **Rejected: copying the values into a mobile constants file.** The copy would drift, and none of the
 guards above would see it. **Also rejected: a cross-platform styling library** (for example
 NativeWind or Tamagui). Web styles with CSS modules, not utility classes, so it would add a compiler

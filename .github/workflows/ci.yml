@@ -152,6 +152,12 @@ jobs:
       - name: Unit test CSS custom-property check parsing
         run: node --test scripts/check-css-custom-properties.test.mjs
 
+      - name: Verify globals.css matches the design-token TypeScript source
+        run: node scripts/check-design-tokens.mjs
+
+      - name: Unit test design-token sync check
+        run: node --test scripts/check-design-tokens.test.mjs
+
       - name: Unit test turbo cache pruning
         run: node --test scripts/prune-turbo-cache.test.mjs
 

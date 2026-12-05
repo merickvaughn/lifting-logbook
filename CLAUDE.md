@@ -53,6 +53,8 @@ Turborepo monorepo with npm workspaces:
 packages/core        — pure domain logic (no infrastructure dependencies)
 packages/types       — shared TypeScript interfaces and API contracts
 packages/api-client  — typed REST client with pluggable auth (shared by web server + browser)
+packages/design-tokens — design tokens as typed TypeScript objects (navy, iron); mobile imports
+                       them, and CI checks apps/web/app/globals.css against them
 apps/api             — NestJS + Fastify: REST API (no GraphQL; see ADR-006)
 apps/api/src/ports/  — the ports: repository and provider interfaces, the repository
                        factory and the injection tokens; adapters are in apps/api/src/adapters/
@@ -793,6 +795,24 @@ node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-cu
 
 Both also run as CI steps (`ci.yml` → `lint-and-test`). A new token belongs in every theme block of
 [`apps/web/app/globals.css`](apps/web/app/globals.css), or in `:root` if it doesn't vary by theme.
+
+### Design tokens (`globals.css` ↔ `packages/design-tokens`)
+
+The tokens' source is [`packages/design-tokens/src/tokens.ts`](packages/design-tokens/src/tokens.ts),
+which `apps/mobile` imports ([ADR-050](docs/adr/ADR-050-mobile-client-architecture.md) §5). Web
+still reads the hand-written custom properties in `globals.css`, so the guards above see the same
+values mobile does only while the two files agree. The check compares `:root` with `sharedTokens`
+and each `[data-theme]` block with `themes`, both ways, and fails on any token, value or theme in
+one and not the other ([#1635](https://github.com/merickvaughn/lifting-logbook/issues/1635)).
+
+**Run before pushing whenever you change a token in either file, or add a theme:**
+
+```bash
+node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs
+```
+
+Both also run as CI steps (`ci.yml` → `lint-and-test`). Change a token in both files; a new
+theme goes in `THEME_NAMES`, `themes` and a `[data-theme]` block.
 
 ### Coverage Requirements
 
