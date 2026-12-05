@@ -55,6 +55,8 @@ packages/types       — shared TypeScript interfaces and API contracts
 packages/api-client  — typed REST client with pluggable auth (shared by web server + browser)
 packages/view-models — pure functions turning API responses into screen data, shared by web
                        and mobile (ADR-050 decision 6; no React, no DOM)
+packages/design-tokens — design tokens as typed TypeScript objects (navy, iron); mobile imports
+                       them, and CI checks apps/web/app/globals.css against them
 apps/api             — NestJS + Fastify: REST API (no GraphQL; see ADR-006)
 apps/api/src/ports/  — the ports: repository and provider interfaces, the repository
                        factory and the injection tokens; adapters are in apps/api/src/adapters/
@@ -479,7 +481,8 @@ clean **`npm ci`** once the lockfile is back in sync — *not* another `npm inst
 leave the same partial-extract state. Motivating incident: the #570/#571 session (Windows, Node 20).
 
 **Workspace libraries build automatically for `dev` — but not for every path.** `packages/core`,
-`packages/types`, `packages/api-client` and `packages/view-models` are consumed through `"main": "dist/index.js"`, so
+`packages/types`, `packages/api-client`, `packages/view-models` and `packages/design-tokens` are
+consumed through `"main": "dist/index.js"`, so
 anything importing them loads the **compiled `dist`**, never the TypeScript source. `turbo.json`'s
 `dev` task depends on `^build` ([#944](https://github.com/merickvaughn/lifting-logbook/issues/944)),
 so `npm run dev` builds those libs before starting any dev target and can no longer serve a stale
@@ -487,7 +490,7 @@ so `npm run dev` builds those libs before starting any dev target and can no lon
 validation message [#912](https://github.com/merickvaughn/lifting-logbook/pull/912) had already
 deleted. `npm run dev` is unfiltered `turbo run dev`, so this covers **all three** dev targets:
 `apps/api` (`nest start --watch`), `apps/web` (`next dev`) and `apps/mobile` (`expo start`, which
-depends on `packages/types`). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
+depends on `packages/types` and `packages/design-tokens`). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
 
 > Because `dev` now depends on `^build`, a workspace library that fails to build blocks **every**
 > dev target rather than silently serving a stale `dist` — which is the point, but it also means a
@@ -502,7 +505,7 @@ Playwright in a fresh worktree (tracked in [#849](https://github.com/merickvaugh
 npx turbo run build --filter=@lifting-logbook/core --filter=@lifting-logbook/types --filter=@lifting-logbook/api-client --filter=@lifting-logbook/view-models
 ```
 
-**Purging build artifacts by hand needs `*.tsbuildinfo` too.** Those three packages set
+**Purging build artifacts by hand needs `*.tsbuildinfo` too.** Those five packages set
 `composite: true`, so deleting `dist/` alone leaves `tsconfig.tsbuildinfo` behind and `tsc` skips
 emit entirely on the next build — `packages/types/dist` comes back with `api.d.ts` and `index.js`
 but no `index.d.ts`, which then fails `api-client`'s build with a misleading `TS7016`. Remove both:
@@ -686,7 +689,8 @@ It compares the project node ID, the Epic/Status field IDs, all 10 Epic option I
 ### Turbo dev workspace-library build (`turbo.json`)
 
 `turbo.json`'s `dev` task depends on `^build`, so `turbo run dev` builds `packages/core`,
-`packages/types`, `packages/api-client` and `packages/view-models` before starting any dev target. Each resolves through
+`packages/types`, `packages/api-client`, `packages/view-models` and `packages/design-tokens` before
+starting any dev target. Each resolves through
 `"main": "dist/index.js"`, so without that dependency the dev servers load whatever compiled output
 is already on disk — arbitrarily stale, with nothing surfaced to say so. A checkout once ran a
 seven-week-old `packages/core` that still emitted a lift-import validation message
@@ -806,6 +810,24 @@ node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-cu
 
 Both also run as CI steps (`ci.yml` → `lint-and-test`). A new token belongs in every theme block of
 [`apps/web/app/globals.css`](apps/web/app/globals.css), or in `:root` if it doesn't vary by theme.
+
+### Design tokens (`globals.css` ↔ `packages/design-tokens`)
+
+The tokens' source is [`packages/design-tokens/src/tokens.ts`](packages/design-tokens/src/tokens.ts),
+which `apps/mobile` imports ([ADR-050](docs/adr/ADR-050-mobile-client-architecture.md) §5). Web
+still reads the hand-written custom properties in `globals.css`, so the guards above see the same
+values mobile does only while the two files agree. The check compares `:root` with `sharedTokens`
+and each `[data-theme]` block with `themes`, both ways, and fails on any token, value or theme in
+one and not the other ([#1635](https://github.com/merickvaughn/lifting-logbook/issues/1635)).
+
+**Run before pushing whenever you change a token in either file, or add a theme:**
+
+```bash
+node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs
+```
+
+Both also run as CI steps (`ci.yml` → `lint-and-test`). Change a token in both files; a new
+theme goes in `THEME_NAMES`, `themes` and a `[data-theme]` block.
 
 ### Coverage Requirements
 
