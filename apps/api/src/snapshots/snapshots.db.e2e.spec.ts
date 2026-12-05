@@ -114,6 +114,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   // its sets as ordinary ones. `holdsMax` defaults to false (#1578), so one taken before it
   // restores its sets as moving the max, as they did. `plannedWeight` is nullable (#1609), so one
   // taken before it restores its sets with no stored offer, as sets logged before it have.
+  // `loggedBodyWeight` is nullable (#1613), so one taken before it restores its sets as whole loads.
   LiftRecord: [
     'complex',
     'complexRound',
@@ -121,6 +122,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'holdsMax',
     'id',
     'lift',
+    'loggedBodyWeight',
     'macrocycleNum',
     'modifications',
     'notes',

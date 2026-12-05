@@ -1,5 +1,18 @@
 import type { Lift } from '@lifting-logbook/types';
+import { lookupLift, NamedLift } from '../catalog/builtInLift';
 import { roundToDisplay } from '../utils/weightUnit';
+
+/** A custom lift with its own bodyweight flag. */
+export type BodyweightFlaggedLift = NamedLift & { isBodyweightComponent?: boolean };
+
+/**
+ * Whether `liftName` names a bodyweight lift: a custom lift's own flag, else the built-in's, as
+ * `lookupLift` resolves the name (ADR-036, #1319).
+ */
+export function isBodyweightLift(liftName: string, customLifts: readonly BodyweightFlaggedLift[]): boolean {
+  const { builtIn, custom } = lookupLift(liftName, customLifts);
+  return (custom?.isBodyweightComponent ?? builtIn?.isBodyweightComponent) === true;
+}
 
 export function calculateAddedWeight(
   targetLoad: number,

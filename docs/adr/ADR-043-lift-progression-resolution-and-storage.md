@@ -241,6 +241,53 @@ Rejected:
   would need the client to recompute it, while the stored weight lets the comparison happen at
   Finish.
 
+## Amendment: a bodyweight set's load (#1613, 2026-12-05)
+
+A bodyweight lift's max and plan are in total load: body weight plus what was added. The logger
+stores a set of one as the added load alone, but an import stores what the file holds, the total,
+and nothing on the row said which. `updateMaxes` read every set as the total, so a logged +30 lb
+dip proposed a max of about 30.
+
+`lift_record.loggedBodyWeight` (nullable, lbs) now says which. The logger sends the body weight it
+subtracted with each bodyweight set it stores as added load; imports, complexes and non-cycle
+workouts store the total and leave it null. A column with no default doesn't rewrite the table [2],
+and the table's row-level security policies cover it [1]. It isn't part of the natural key.
+`updateMaxes` reads a set with it as `weight + loggedBodyWeight` and a set without it as `weight`,
+so it needs no weigh-ins and no set is ever skipped for want of one.
+
+The migration fills it on an existing row only when the logger could have stored that row. That
+means all of these hold:
+- the logger reads it as a bodyweight lift's set, resolving its name as `lookupLift` does: a
+  reserved slot-map spelling always means the built-in, and any other name means the lifter's
+  custom lift of that name, if there is one;
+- it's in a program workout, not a complex;
+- no focus block of the lifter's with a bodyweight lift in its pool started on or before it, since
+  the logger never subtracts body weight from a focus set;
+- no imported macrocycle or import batch accounts for it, under the current key or the date-less
+  one batches used before #884;
+- the lifter has a weigh-in on its date that was recorded within 14 days of it (one per date since
+  #1627, whose migration runs first).
+
+Every other row stays null and reads as the total, which is how the owner says they have always
+entered theirs. A set whose date was moved after its weigh-in stays null too. As in the #1236
+amendment, the migration turns FORCE ROW LEVEL SECURITY off around the update and back on [7].
+Before production migrates, the owner checks their own bodyweight sets for any under half the
+lift's max.
+
+Rejected:
+
+- Adding body weight to every bodyweight set. An imported set would count it twice, and the import
+  continue offer reads only imported sets.
+- Adding it only in the live end-of-macrocycle pass. A continued imported macrocycle mixes imported
+  and logged sets, so its end would still read one kind wrong.
+- A boolean "stored as added load" column, with the body weight looked up from the lifter's
+  weigh-ins by the set's date. The logger reads the newest weigh-in when the workout is logged, and
+  the lifter can move the workout's date afterwards, so the date lookup can find another weigh-in
+  or none. It also leaves sets with no weigh-in unreadable, so the pass has to skip them.
+- Making the logger store the total, as an import does. That changes the stored meaning of every
+  live set and of `plannedWeight` (#1609), which is in added load, and the sets already logged
+  would still need the same classification to migrate.
+
 ## References
 
 1. PostgreSQL 16 documentation, [§5.8 Row Security Policies](https://www.postgresql.org/docs/16/ddl-rowsecurity.html) — policies apply per row, so new columns on `lift_metadata`, `user_settings` and `custom_program_spec` inherit them.

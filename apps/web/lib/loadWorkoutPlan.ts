@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { complexIdOf, convertWeight, lookupLift } from '@lifting-logbook/core';
+import { complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types';
 import type { BarbellComplexResponse, FocusDayPlanResponse, WeightUnit, WorkoutResponse } from '@lifting-logbook/types';
@@ -257,12 +257,9 @@ export async function loadWorkoutPlan(
     dayBodyWeightPromise,
   ]);
   const bodyWeight = dayBodyWeight ? convertWeight(dayBodyWeight.weight, dayBodyWeight.unit, 'lbs') : null;
-  const liftDetails = planned.map((d) => {
-    const { builtIn, custom } = lookupLift(d.lift, customLifts);
-    return (custom?.isBodyweightComponent ?? builtIn?.isBodyweightComponent)
-      ? { ...d, bodyweight: { bodyWeight } }
-      : d;
-  });
+  const liftDetails = planned.map((d) =>
+    isBodyweightLift(d.lift, customLifts) ? { ...d, bodyweight: { bodyWeight } } : d,
+  );
 
   return {
     workout,

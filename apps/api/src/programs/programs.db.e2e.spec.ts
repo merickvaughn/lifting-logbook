@@ -1161,6 +1161,31 @@ describeOrSkip('Programs HTTP (e2e, PrismaRepositoryFactory)', () => {
       expect(set?.plannedWeight).toBe(182.5);
     });
 
+    // #1613: a set logged as added load stores the body weight subtracted; one without stores none.
+    it('stores loggedBodyWeight from a logged set, and null on one that leaves it out', async () => {
+      const { macrocycleNum } = (await get(`/programs/${SEED_PROGRAM}/macrocycles/current`)).json() as {
+        macrocycleNum: number;
+      };
+      const log = (setNum: number, loggedBodyWeight?: number) =>
+        postJson(`/programs/${SEED_PROGRAM}/lift-records`, {
+          macrocycleNum,
+          workoutNum: 1,
+          date: '2026-05-02',
+          lift: 'Dips',
+          setNum,
+          weight: 30,
+          reps: 8,
+          ...(loggedBodyWeight !== undefined && { loggedBodyWeight }),
+        });
+      expect((await log(1, 180)).statusCode).toBe(201);
+      expect((await log(2)).statusCode).toBe(201);
+      const rows = await prisma.liftRecord.findMany({
+        where: { userId: TEST_USER, program: SEED_PROGRAM, lift: 'Dips', date: new Date('2026-05-02') },
+        orderBy: { setNum: 'asc' },
+      });
+      expect(rows.map((r) => r.loggedBodyWeight)).toEqual([180, null]);
+    });
+
     it('re-import returns written=0 and skipped=all rows from first import', async () => {
       const csvContent = readFixture();
 
