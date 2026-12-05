@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { toIsoDate } from '@lifting-logbook/core';
 import { BodyWeightEntry } from '@lifting-logbook/types';
 import { IBodyWeightRepository } from '../../ports/IBodyWeightRepository';
-
-const isoDate = (date: Date): string => date.toISOString().slice(0, 10);
 
 @Injectable()
 export class InMemoryBodyWeightRepository implements IBodyWeightRepository {
@@ -10,7 +9,7 @@ export class InMemoryBodyWeightRepository implements IBodyWeightRepository {
   private entries = new Map<string, BodyWeightEntry>();
 
   async recordBodyWeight(entry: BodyWeightEntry): Promise<void> {
-    this.entries.set(isoDate(entry.date), entry);
+    this.entries.set(toIsoDate(entry.date), entry);
   }
 
   async listBodyWeights(range: { from?: string; to?: string } = {}): Promise<BodyWeightEntry[]> {

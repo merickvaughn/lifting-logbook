@@ -1,13 +1,11 @@
 import { PrismaClient } from '@prisma/client';
+import { parseIsoDate } from '@lifting-logbook/core';
 import { BodyWeightEntry, WeightUnit } from '@lifting-logbook/types';
 import { IBodyWeightRepository } from '../../ports/IBodyWeightRepository';
 
 type Row = { date: Date; weight: number; unit: string };
 
 const toEntry = (row: Row): BodyWeightEntry => ({ date: row.date, weight: row.weight, unit: row.unit as WeightUnit });
-
-/** A bare `YYYY-MM-DD` as the UTC midnight Prisma stores in a `@db.Date` column. */
-const toDate = (date: string): Date => new Date(`${date}T00:00:00.000Z`);
 
 export class PrismaBodyWeightRepository implements IBodyWeightRepository {
   constructor(
@@ -29,8 +27,8 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
       where: {
         userId: this.userId,
         date: {
-          ...(range.from !== undefined && { gte: toDate(range.from) }),
-          ...(range.to !== undefined && { lte: toDate(range.to) }),
+          ...(range.from !== undefined && { gte: parseIsoDate(range.from) }),
+          ...(range.to !== undefined && { lte: parseIsoDate(range.to) }),
         },
       },
       orderBy: { date: 'asc' },
@@ -48,7 +46,7 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
 
   async deleteBodyWeight(date: string): Promise<boolean> {
     const { count } = await this.prisma.bodyWeight.deleteMany({
-      where: { userId: this.userId, date: toDate(date) },
+      where: { userId: this.userId, date: parseIsoDate(date) },
     });
     return count > 0;
   }

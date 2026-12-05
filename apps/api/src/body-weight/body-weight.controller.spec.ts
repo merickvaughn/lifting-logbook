@@ -45,8 +45,9 @@ describe('BodyWeightController', () => {
 
     // The date must be a bare calendar date that exists: a date-time, a week or ordinal date,
     // a basic-format date or a rolled-over day would otherwise reach `new Date()` and either
-    // fail downstream or store a different day (#893, #897).
-    it.each(['not-a-date', '2026-04-20T10:30:00Z', '2026-W05', '2026-001', '2026-02-30', '20260420'])(
+    // fail downstream or store a different day (#893, #897). A date more than a day past the
+    // server's would be `latest` for every reader until deleted.
+    it.each(['not-a-date', '2026-04-20T10:30:00Z', '2026-W05', '2026-001', '2026-02-30', '20260420', '2099-01-01'])(
       'rejects the path date %s with a 400 before touching the repository',
       async (date) => {
         await expect(controller.recordBodyWeight(date, { weight: 185, unit: 'lbs' }, MOCK_USER)).rejects.toThrow(

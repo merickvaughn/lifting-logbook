@@ -10,6 +10,13 @@
 -- lifted for the one DELETE and restored after it, as in 20261111120000_focus_progression_types.
 -- Prisma Migrate sends this file as one query string, which PostgreSQL runs as one transaction,
 -- so a failure leaves FORCE on (ADR-039, Amendment 2).
+--
+-- Deploy window: the migration runs before the new API revision serves (ADR-027). Until it does,
+-- the old revision's `/programs/:program/body-weight` routes fail, since their Prisma client still
+-- reads `program`; the workout pages treat a failed body-weight read as no weigh-in. Rolling the
+-- API back past this migration leaves those routes failing for good, and the rows deleted here and
+-- their programs can't be restored (ADR-027: forward-only). Production had no body_weight rows for
+-- the owner when this was written (the 2026-12-03 export's `bodyWeights` is empty).
 
 ALTER TABLE "body_weight" NO FORCE ROW LEVEL SECURITY;
 

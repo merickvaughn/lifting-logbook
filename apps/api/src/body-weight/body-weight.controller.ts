@@ -11,16 +11,17 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
+import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import { BodyWeightEntry, BodyWeightResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { parseIsoDateParam } from '../iso-date-param';
+import { parseIsoDateParam, parseWriteDate } from '../iso-date-param';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { PutBodyWeightDto } from './put-body-weight.dto';
 
 const toResponse = (entry: BodyWeightEntry): BodyWeightResponse => ({
-  date: entry.date.toISOString().slice(0, 10),
+  date: toIsoDate(entry.date),
   weight: entry.weight,
   unit: entry.unit,
 });
@@ -59,7 +60,10 @@ export class BodyWeightController {
     return toResponse(entry);
   }
 
-  /** Records the weigh-in for `date`, replacing any already recorded for it. */
+  /**
+   * Records the weigh-in for `date`, replacing any already recorded for it. A date more than a day
+   * past the server's would become `latest` for every reader until deleted, so it is refused.
+   */
   @Put(':date')
   @HttpCode(HttpStatus.NO_CONTENT)
   async recordBodyWeight(
@@ -67,9 +71,9 @@ export class BodyWeightController {
     @Body() body: PutBodyWeightDto,
     @CurrentUser() user: AuthUser,
   ): Promise<void> {
-    const date = parseIsoDateParam('date', dateParam);
+    const date = parseWriteDate('date', dateParam);
     const { bodyWeight } = await this.factory.forUser(user);
-    await bodyWeight.recordBodyWeight({ date: new Date(`${date}T00:00:00.000Z`), weight: body.weight, unit: body.unit });
+    await bodyWeight.recordBodyWeight({ date: parseIsoDate(date), weight: body.weight, unit: body.unit });
   }
 
   @Delete(':date')

@@ -1,6 +1,10 @@
 import { BodyWeightEntry } from '@lifting-logbook/types';
 
-/** The lifter's weigh-ins, at most one per date (#1627). Dates are bare `YYYY-MM-DD` strings. */
+/**
+ * The lifter's weigh-ins, at most one per date (#1627). A recorded entry's `date` is the UTC
+ * midnight of its day, as `BodyWeightEntry` carries it; the range and delete arguments are bare
+ * `YYYY-MM-DD` strings.
+ */
 export interface IBodyWeightRepository {
   /** Records the weigh-in for `entry.date`, replacing any the lifter already has for that date. */
   recordBodyWeight(entry: BodyWeightEntry): Promise<void>;

@@ -10,7 +10,7 @@ jest.mock('@/lib/api', () => ({
   fetchTrainingMaxes: jest.fn(),
   fetchCustomLifts: jest.fn(),
   fetchFocusPlan: jest.fn(),
-  fetchLatestBodyWeight: jest.fn().mockResolvedValue(null),
+  fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // A lift with no spec row reads the progression settings (#1249); none of the lifter's own.
   fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
 }));
