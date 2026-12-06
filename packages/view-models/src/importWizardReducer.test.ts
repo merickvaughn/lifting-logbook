@@ -50,7 +50,7 @@ function edited(): State {
     { type: 'createDraftFailed', rowIndex: 1, error: 'taken' },
     { type: 'maxLiftTextChanged', lift: 'x', text: 'Bench' },
     { type: 'rememberToggled', spelling: 'Squats', remember: false },
-    { type: 'set', patch: { commitErrors: [{ row: 1, code: 'WEIGHT_INVALID', message: 'bad' }], batchId: 'b1', error: 'oops' } },
+    { type: 'set', patch: { commitErrors: [{ row: 1, code: 'weight-invalid', message: 'bad' }], batchId: 'b1', error: 'oops' } },
   );
 }
 

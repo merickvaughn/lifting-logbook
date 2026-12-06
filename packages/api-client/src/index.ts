@@ -94,6 +94,7 @@ import type {
   SupplementStatus,
 } from '@lifting-logbook/types';
 import { IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import type { ApiErrorCode } from '@lifting-logbook/types';
 
 // ---------------------------------------------------------------------------
 // @lifting-logbook/api-client
@@ -338,7 +339,7 @@ export class ApiClientError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly code?: string,
+    public readonly code?: ApiErrorCode,
     public readonly body?: Readonly<Record<string, unknown>>,
   ) {
     super(message);
@@ -363,18 +364,21 @@ async function readError(res: Response, path: string): Promise<ApiClientError> {
     : typeof raw === 'string'
       ? raw
       : `API ${res.status} ${res.statusText} for ${path}`;
-  return new ApiClientError(message, res.status, typeof body?.code === 'string' ? body.code : undefined, body);
+  // The API sends only `ApiErrorCode`s (#1659), so a string code is trusted as one: typing it lets
+  // every comparison below and in the web app fail to compile when a code is renamed.
+  const code = typeof body?.code === 'string' ? (body.code as ApiErrorCode) : undefined;
+  return new ApiClientError(message, res.status, code, body);
 }
 
 /**
  * The errors a failed import shows. A 409 `macrocycle-busy` (#1198) has no `errors`, but its
  * message asks the importer to try again, so it's shown rather than a bare HTTP status.
  */
-function importFailureErrors(status: number, body: { errors?: ImportError[]; code?: unknown; message?: unknown }): ImportError[] {
+function importFailureErrors(status: number, body: { errors?: ImportError[]; code?: ApiErrorCode; message?: unknown }): ImportError[] {
   if (body.errors) return body.errors;
   const shown = body.code === 'macrocycle-busy' || body.code === 'overwrite-backup-failed';
   const message = shown && typeof body.message === 'string' ? body.message : `Unexpected error (HTTP ${status})`;
-  return [{ row: 0, code: 'UNEXPECTED_ERROR', message }];
+  return [{ row: 0, code: 'unexpected-error', message }];
 }
 
 async function extractErrorMessage(res: Response, path: string): Promise<string> {
@@ -761,7 +765,7 @@ export function createApiClient(config: ApiClientConfig) {
       if (res.status === 201) {
         return { ok: true, data: (await res.json()) as ImportLiftRecordsResponse };
       }
-      const body = (await res.json()) as { errors?: ImportError[]; code?: unknown; message?: unknown };
+      const body = (await res.json()) as { errors?: ImportError[]; code?: ApiErrorCode; message?: unknown };
       return { ok: false, errors: importFailureErrors(res.status, body) };
     },
 
@@ -812,7 +816,7 @@ export function createApiClient(config: ApiClientConfig) {
       if (res.ok) {
         return { ok: true, data: (await res.json()) as ImportCommitResponse };
       }
-      const body = (await res.clone().json().catch(() => ({}))) as { errors?: ImportError[]; code?: unknown; message?: unknown };
+      const body = (await res.clone().json().catch(() => ({}))) as { errors?: ImportError[]; code?: ApiErrorCode; message?: unknown };
       // A request the server refused with a code, such as a breakdown that no longer matches the
       // file (#1256), or overwrite counts the stored history no longer matches (#1182), isn't a
       // problem with the file: it's thrown with its code, as `dryRunImport` throws it.

@@ -63,21 +63,21 @@ export function validateLiftImportSoft(
       return;
     }
     if (isNaN(r.macrocycleNum) && !assignBlank(r, 'macrocycleNum', options))
-      numericErrors.push({ row: rowIndex, field: 'macrocycleNum', code: 'MACROCYCLE_NUM_INVALID', message: 'Macrocycle # is not a number' });
+      numericErrors.push({ row: rowIndex, field: 'macrocycleNum', code: 'macrocycle-num-invalid', message: 'Macrocycle # is not a number' });
     const outOfRange = fileMacrocycleNumError(rowIndex, r.macrocycleNum);
     if (outOfRange) numericErrors.push(outOfRange);
     if (isNaN(r.workoutNum) && !assignBlank(r, 'workoutNum', options))
-      numericErrors.push({ row: rowIndex, field: 'workoutNum', code: 'WORKOUT_NUM_INVALID', message: 'Workout # is not a number' });
+      numericErrors.push({ row: rowIndex, field: 'workoutNum', code: 'workout-num-invalid', message: 'Workout # is not a number' });
     if (isNaN(r.setNum))
-      numericErrors.push({ row: rowIndex, field: 'setNum', code: 'SET_NUM_INVALID', message: 'Set # is not a number' });
+      numericErrors.push({ row: rowIndex, field: 'setNum', code: 'set-num-invalid', message: 'Set # is not a number' });
     if (isNaN(r.weight))
-      numericErrors.push({ row: rowIndex, field: 'weight', code: 'WEIGHT_INVALID', message: 'Weight is not a number' });
+      numericErrors.push({ row: rowIndex, field: 'weight', code: 'weight-invalid', message: 'Weight is not a number' });
     if (isNaN(r.reps))
-      numericErrors.push({ row: rowIndex, field: 'reps', code: 'REPS_INVALID', message: 'Reps is not a number' });
+      numericErrors.push({ row: rowIndex, field: 'reps', code: 'reps-invalid', message: 'Reps is not a number' });
     // As the strict validator does, so Review flags a row the commit would refuse (#1160).
     numericErrors.push(...liftRecordIntegerErrors(r, rowIndex));
     if (!r.date || isNaN(r.date.getTime()))
-      numericErrors.push({ row: rowIndex, field: 'date', code: 'DATE_INVALID', message: 'date is invalid' });
+      numericErrors.push({ row: rowIndex, field: 'date', code: 'date-invalid', message: 'date is invalid' });
     else {
       // Same bounds as the strict validator, from the same helper: a row the commit would reject
       // for its date has to be flagged here, or Review shows it as an ordinary create and the

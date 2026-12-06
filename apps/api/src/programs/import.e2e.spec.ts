@@ -434,7 +434,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
 
       const commit = await importCsv('tz-none', rowOn(tomorrow), COMMIT);
       expect(commit.statusCode).toBe(400);
-      expect(commit.json().errors).toEqual([expect.objectContaining({ row: 1, field: 'date', code: 'DATE_INVALID' })]);
+      expect(commit.json().errors).toEqual([expect.objectContaining({ row: 1, field: 'date', code: 'date-invalid' })]);
     });
 
     it("rejects a row dated after the lifter's today, naming the row", async () => {
@@ -445,7 +445,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const commit = await importCsv('tz-later', rowOn(dayAfter), COMMIT, { today: tomorrow });
       expect(commit.statusCode).toBe(400);
       const [error] = commit.json().errors;
-      expect(error).toMatchObject({ row: 1, field: 'date', code: 'DATE_INVALID' });
+      expect(error).toMatchObject({ row: 1, field: 'date', code: 'date-invalid' });
       expect(error.message).toContain(dayAfter);
     });
   });
@@ -1317,12 +1317,12 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
 
         const preview = (await importCsv(program, SQUATS, '?mode=preview&destination=strength-goals', fields)).json();
         expect(preview.preview).toBeNull();
-        expect(preview.errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+        expect(preview.errors).toEqual([expect.objectContaining({ row: 1, code: 'unrecognized-lift' })]);
 
         for (const mode of ['dry-run', 'commit']) {
           const res = await importCsv(program, SQUATS, `?mode=${mode}&destination=strength-goals`, fields);
           expect(res.statusCode).toBe(400);
-          expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+          expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'unrecognized-lift' })]);
         }
         expect(await storedGoals(program)).toEqual([]);
       });

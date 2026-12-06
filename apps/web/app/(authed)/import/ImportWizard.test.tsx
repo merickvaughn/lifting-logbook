@@ -1256,7 +1256,7 @@ describe('ImportWizard', () => {
       mockPreview.mockReset();
       mockPreview
         .mockResolvedValueOnce(GOALS_PREVIEW)
-        .mockResolvedValue({ ...GOALS_PREVIEW, preview: null, errors: [{ row: 1, code: 'UNRECOGNIZED_LIFT', message: 'gone' }] });
+        .mockResolvedValue({ ...GOALS_PREVIEW, preview: null, errors: [{ row: 1, code: 'unrecognized-lift', message: 'gone' }] });
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await toReview(user);
       await keep(user, 'Squat', 0);
@@ -1385,7 +1385,7 @@ describe('ImportWizard', () => {
       errors: Array.from({ length: totalErrors }, (_, i) => ({
         row: i + 1,
         field: 'weight',
-        code: 'WEIGHT_INVALID',
+        code: 'weight-invalid',
         message: `Row ${i + 1} failed`,
       })),
     });
@@ -1424,7 +1424,7 @@ describe('ImportWizard', () => {
       ok: false,
       errors: Array.from({ length: totalErrors }, (_, i) => ({
         row: i + 1,
-        code: 'WEIGHT_INVALID',
+        code: 'weight-invalid',
         message: `Row ${i + 1} failed`,
       })),
     });
@@ -2084,7 +2084,7 @@ describe('ImportWizard', () => {
     mockPreview.mockResolvedValue(TM_PREVIEW);
     mockCommit.mockResolvedValueOnce({
       ok: false,
-      errors: [{ row: 1, code: 'UNEXPECTED_ERROR', message: 'First attempt failed' }],
+      errors: [{ row: 1, code: 'unexpected-error', message: 'First attempt failed' }],
     });
 
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -3664,7 +3664,7 @@ describe('ImportWizard', () => {
       );
       mockDryRun.mockResolvedValue({
         ok: false,
-        errors: [{ row: 4, code: 'UNRECOGNIZED_LIFT', message: 'Not a lift' }],
+        errors: [{ row: 4, code: 'unrecognized-lift', message: 'Not a lift' }],
       });
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -3723,7 +3723,7 @@ describe('ImportWizard', () => {
         {
           row: 1,
           field: 'lift',
-          code: 'UNRECOGNIZED_LIFT' as const,
+          code: 'unrecognized-lift' as const,
           message: "'Drag Curls' isn't a recognized lift.",
         },
       ],
@@ -3736,7 +3736,7 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(screen.getByText('Commit failed:')).toBeInTheDocument());
     }
 
-    it('refreshes the custom lifts after UNRECOGNIZED_LIFT, so the row offers Create', async () => {
+    it('refreshes the custom lifts after unrecognized-lift, so the row offers Create', async () => {
       const user = userEvent.setup();
       mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
       mockCommit.mockResolvedValue(UNRECOGNIZED_LIFT_FAILURE);
@@ -3851,7 +3851,7 @@ describe('ImportWizard', () => {
       mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
       mockCommit.mockResolvedValue({
         ok: false,
-        errors: [{ row: 1, code: 'WEIGHT_INVALID', message: 'Row 1 failed' }],
+        errors: [{ row: 1, code: 'weight-invalid', message: 'Row 1 failed' }],
       });
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[CUSTOM_LIFT]} />);
@@ -5240,10 +5240,10 @@ describe('ImportWizard Assign step (#1256)', () => {
           {
             row: 565,
             field: 'date',
-            code: 'DATE_INVALID',
+            code: 'date-invalid',
             message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22',
           },
-          { row: 566, field: 'date', code: 'DATE_INVALID', message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22' },
+          { row: 566, field: 'date', code: 'date-invalid', message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22' },
         ],
       }),
     );
@@ -5277,7 +5277,7 @@ describe('ImportWizard Assign step (#1256)', () => {
           {
             row: 565,
             field: 'date',
-            code: 'DATE_INVALID',
+            code: 'date-invalid',
             message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22',
           },
         ],

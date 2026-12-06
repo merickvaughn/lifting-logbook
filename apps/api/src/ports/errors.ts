@@ -3,11 +3,16 @@
  * exception filter) translate these to HTTP responses so that adapters stay
  * free of `@nestjs/common` imports and can be reused by non-HTTP callers
  * (queue workers, CLI tools, alternate transports).
+ *
+ * Each error the global filters map carries its response's `code`, one of `ApiErrorCode` in
+ * `@lifting-logbook/types` (#1659); the filters' types refuse an error without one.
  */
 
 import { FOCUS_BLOCK_STALE_CODE, SUPPLEMENT_NOT_REMOVED_CODE, SUPPLEMENT_STALE_CODE } from '@lifting-logbook/types';
 
 export class ProgramNotFoundError extends Error {
+  readonly code = 'program-not-found';
+
   constructor(public readonly program: string) {
     super(`Program '${program}' not found`);
     this.name = 'ProgramNotFoundError';
@@ -15,6 +20,8 @@ export class ProgramNotFoundError extends Error {
 }
 
 export class WorkoutNotFoundError extends Error {
+  readonly code = 'workout-not-found';
+
   constructor(
     public readonly program: string,
     public readonly macrocycleNum: number,
@@ -28,6 +35,8 @@ export class WorkoutNotFoundError extends Error {
 }
 
 export class HistoryEntryNotFoundError extends Error {
+  readonly code = 'history-entry-not-found';
+
   constructor(public readonly id: string) {
     super(`History entry '${id}' not found`);
     this.name = 'HistoryEntryNotFoundError';
@@ -35,6 +44,8 @@ export class HistoryEntryNotFoundError extends Error {
 }
 
 export class StrengthGoalNotFoundError extends Error {
+  readonly code = 'strength-goal-not-found';
+
   constructor(public readonly lift: string) {
     super(`Strength goal for lift '${lift}' not found`);
     this.name = 'StrengthGoalNotFoundError';
@@ -42,6 +53,8 @@ export class StrengthGoalNotFoundError extends Error {
 }
 
 export class CustomLiftNotFoundError extends Error {
+  readonly code = 'custom-lift-not-found';
+
   constructor(public readonly id: string) {
     super(`Custom lift '${id}' not found`);
     this.name = 'CustomLiftNotFoundError';
@@ -53,6 +66,8 @@ export class CustomLiftNotFoundError extends Error {
  * of the lift saved first, so this one would overwrite it. The lifter retries from a fresh page.
  */
 export class LiftOverrideConflictError extends Error {
+  readonly code = 'lift-override-exists';
+
   constructor(public readonly lift: string) {
     super(`'${lift}' was added to this workout while saving; reload and try again`);
     this.name = 'LiftOverrideConflictError';
@@ -60,6 +75,8 @@ export class LiftOverrideConflictError extends Error {
 }
 
 export class CustomLiftConflictError extends Error {
+  readonly code = 'custom-lift-exists';
+
   constructor(public readonly liftName: string) {
     super(`A custom lift named '${liftName}' already exists`);
     this.name = 'CustomLiftConflictError';
@@ -67,6 +84,8 @@ export class CustomLiftConflictError extends Error {
 }
 
 export class LiftModificationNotFoundError extends Error {
+  readonly code = 'lift-modification-not-found';
+
   constructor(public readonly id: string) {
     super(`Lift modification '${id}' not found`);
     this.name = 'LiftModificationNotFoundError';
@@ -74,6 +93,8 @@ export class LiftModificationNotFoundError extends Error {
 }
 
 export class LiftModificationConflictError extends Error {
+  readonly code = 'lift-modification-exists';
+
   constructor(public readonly modificationName: string) {
     super(`This lift already has a modification named '${modificationName}'`);
     this.name = 'LiftModificationConflictError';
@@ -81,6 +102,8 @@ export class LiftModificationConflictError extends Error {
 }
 
 export class BarbellComplexNotFoundError extends Error {
+  readonly code = 'barbell-complex-not-found';
+
   constructor(public readonly id: string) {
     super(`Complex '${id}' not found`);
     this.name = 'BarbellComplexNotFoundError';
@@ -88,6 +111,8 @@ export class BarbellComplexNotFoundError extends Error {
 }
 
 export class BarbellComplexConflictError extends Error {
+  readonly code = 'barbell-complex-exists';
+
   constructor(public readonly complexName: string) {
     super(`A complex named '${complexName}' already exists`);
     this.name = 'BarbellComplexConflictError';
@@ -95,6 +120,8 @@ export class BarbellComplexConflictError extends Error {
 }
 
 export class LiftAliasNotFoundError extends Error {
+  readonly code = 'lift-alias-not-found';
+
   constructor(public readonly id: string) {
     super(`Lift alias '${id}' not found`);
     this.name = 'LiftAliasNotFoundError';
@@ -102,6 +129,8 @@ export class LiftAliasNotFoundError extends Error {
 }
 
 export class FocusBlockNotFoundError extends Error {
+  readonly code = 'focus-block-not-found';
+
   constructor(public readonly id: string) {
     super(`Focus block '${id}' not found`);
     this.name = 'FocusBlockNotFoundError';
@@ -109,6 +138,8 @@ export class FocusBlockNotFoundError extends Error {
 }
 
 export class FocusBlockConflictError extends Error {
+  readonly code = 'focus-block-exists';
+
   constructor(
     public readonly series: string,
     public readonly start: string,
@@ -171,6 +202,8 @@ export class MacrocycleNumberConflictError extends Error {
 // endpoint's 409 mean two different things with no way to tell them apart
 // from the response alone (issue #911 review, third pass).
 export class ReservedLiftNameConflictError extends Error {
+  readonly code = 'reserved-lift-name';
+
   // `builtInName` names the catalog lift to use instead, once every catalog name is refused (#1555).
   constructor(public readonly liftName: string, builtInName?: string) {
     super(

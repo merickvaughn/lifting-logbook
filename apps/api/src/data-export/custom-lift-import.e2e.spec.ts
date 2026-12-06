@@ -122,7 +122,7 @@ describe('custom-lifts import (e2e, in-memory adapters)', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json<ImportPreviewResponse>().errors).toEqual([
-      expect.objectContaining({ row: 1, code: 'CLASSIFICATION_INVALID' }),
+      expect.objectContaining({ row: 1, code: 'classification-invalid' }),
     ]);
   });
 

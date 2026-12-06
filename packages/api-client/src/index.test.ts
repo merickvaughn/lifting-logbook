@@ -774,7 +774,7 @@ describe('createApiClient', () => {
       const result = await client.importLiftRecords('5-3-1', file);
       expect(result).toEqual({
         ok: false,
-        errors: [{ row: 0, code: 'UNEXPECTED_ERROR', message: 'Unexpected error (HTTP 500)' }],
+        errors: [{ row: 0, code: 'unexpected-error', message: 'Unexpected error (HTTP 500)' }],
       });
     });
   });
@@ -791,7 +791,7 @@ describe('createApiClient', () => {
         { status: 409 },
       );
     const retry = [
-      { row: 0, code: 'UNEXPECTED_ERROR', message: 'Your workouts are being saved. Try the import again in a moment.' },
+      { row: 0, code: 'unexpected-error', message: 'Your workouts are being saved. Try the import again in a moment.' },
     ];
 
     it('importLiftRecords shows the retry message of a 409 macrocycle-busy', async () => {
@@ -808,7 +808,7 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ code: 'other', message: 'no' }), { status: 409 }));
       await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({
         ok: false,
-        errors: [{ row: 0, code: 'UNEXPECTED_ERROR', message: 'Unexpected error (HTTP 409)' }],
+        errors: [{ row: 0, code: 'unexpected-error', message: 'Unexpected error (HTTP 409)' }],
       });
     });
 
@@ -975,7 +975,7 @@ describe('createApiClient', () => {
     });
 
     it('dryRunImport returns validation errors as data, like commitImport (#1123)', async () => {
-      const errors = [{ row: 2, code: 'LIFT_EMPTY', message: 'Lift is empty' }];
+      const errors = [{ row: 2, code: 'lift-empty', message: 'Lift is empty' }];
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ errors }), { status: 400 }));
       const result = await makeClient().dryRunImport('5-3-1', file, 'lift-records');
       expect(result).toEqual({ ok: false, errors });
@@ -1161,7 +1161,7 @@ describe('createApiClient', () => {
       );
       await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({
         ok: false,
-        errors: [{ row: 0, code: 'UNEXPECTED_ERROR', message }],
+        errors: [{ row: 0, code: 'unexpected-error', message }],
       });
     });
 
@@ -1227,7 +1227,7 @@ describe('createApiClient', () => {
       const result = await client.commitImport('5-3-1', file, 'lift-records');
       expect(result).toEqual({
         ok: false,
-        errors: [{ row: 0, code: 'UNEXPECTED_ERROR', message: 'Unexpected error (HTTP 500)' }],
+        errors: [{ row: 0, code: 'unexpected-error', message: 'Unexpected error (HTTP 500)' }],
       });
     });
   });

@@ -18,6 +18,7 @@ run on React Native so the mobile app can use it too.
 | 6 | [`src/adapters/`](src/adapters/) | The adapters that implement the ports: `prisma/` (PostgreSQL, with row-level security), `in-memory/`, `clerk/` and `dev/` (auth), `llm/` (Anthropic and OpenAI-compatible), `google-sheets/` |
 | 7 | [`src/adapters/factory/repository-factory.module.ts`](src/adapters/factory/repository-factory.module.ts) | Picks the repository factory: Prisma when `DATABASE_URL` is set, else `SYSTEM_DATABASE_URL`, else in-memory |
 | 8 | [`prisma/`](prisma/) | `schema.prisma`, migrations and the seed |
+| 9 | [`src/common/filters/`](src/common/filters/) | The global exception filters `configureApp` registers: domain not-found and conflict errors, and Prisma's transaction timeout, each sent as an `ApiErrorBody` with its `code` (ADR-053) |
 
 Run it locally with `npm run dev -w @lifting-logbook/api`, after building the workspace libraries
 (`npm run dev` at the repo root builds them first). With no `DATABASE_URL` it uses in-memory

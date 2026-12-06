@@ -61,7 +61,7 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
           step: ImportStep.PREVIEW,
         },
       });
-      if (!result.ok && result.errors.some((e) => e.code === 'UNRECOGNIZED_LIFT')) {
+      if (!result.ok && result.errors.some((e) => e.code === 'unrecognized-lift')) {
         await refreshCustomLiftsAfterRejection();
       }
     } catch (e) {
@@ -91,7 +91,7 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
         dispatch({ type: 'committed', result: result.data });
       } else {
         dispatch({ type: 'set', patch: { commitErrors: result.errors } });
-        if (result.errors.some((e) => e.code === 'UNRECOGNIZED_LIFT')) {
+        if (result.errors.some((e) => e.code === 'unrecognized-lift')) {
           await refreshCustomLiftsAfterRejection();
         }
       }
@@ -110,7 +110,7 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
       dispatch({
         type: 'set',
         patch: {
-          commitErrors: [{ row: 0, code: 'UNEXPECTED_ERROR', message: e instanceof Error ? e.message : 'Import failed' }],
+          commitErrors: [{ row: 0, code: 'unexpected-error', message: e instanceof Error ? e.message : 'Import failed' }],
         },
       });
     } finally {

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  BadRequestErrorCode,
   ImportBreakdown,
   ImportBreakdownStretch,
   MACROCYCLE_STATUSES,
@@ -62,7 +63,7 @@ export class BreakdownMismatchException extends BadRequestException {
     readonly reason: BreakdownMismatchReason,
     message: string,
   ) {
-    super({ statusCode: 400, code: 'breakdown-mismatch', reason, message, error: 'Bad Request' });
+    super({ statusCode: 400, code: 'breakdown-mismatch' satisfies BadRequestErrorCode, reason, message, error: 'Bad Request' });
   }
 }
 
