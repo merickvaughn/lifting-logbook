@@ -88,7 +88,7 @@ describe('CreateLiftRecordDto validation', () => {
   });
 
   // Regression for #893's review round 3: an empty string is what <input type="date">
-  // sends when cleared (WorkoutLogger.tsx). The controller's own pre-existing
+  // sends when cleared (the web logger's WorkingSetRow.tsx). The controller's own pre-existing
   // `if (body.date)` check already treated '' as "not provided" (falls back to the
   // scheduled date) — this DTO's @Transform preserves that, mapping '' -> undefined
   // before validation runs, so clearing the date input doesn't newly 400.

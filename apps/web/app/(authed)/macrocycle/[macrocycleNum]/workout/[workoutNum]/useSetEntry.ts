@@ -1,0 +1,92 @@
+import { useState } from 'react';
+import { initialSetEntry, type LoggedSet, type WorkingSetData } from '@lifting-logbook/view-models';
+import { buildDraftKey, clearDraft, readDraft, writeDraft } from './workoutDraftStorage';
+
+/** Where a set's draft is kept: the set's place in the workout. */
+export interface SetDraftPlace {
+  program: string;
+  macrocycleNum: number;
+  macrocycleId: string | undefined;
+  workoutNum: number;
+  lift: string;
+  occurrence: number | undefined;
+  setNum: number;
+}
+
+/**
+ * A working set's weight, reps and notes inputs, kept as a draft on the device while typed, and
+ * following a re-plan where the lifter hasn't typed over it (#1153, #1211).
+ *
+ * Drafts only ever apply to the fresh "Log" form — never a read-only workout, and never an
+ * edit-in-progress (the edited set resets on reload, so a drafted edit has no restoration path).
+ * Gating on `isReadOnly` matters even though it implies `loggedRecord` in practice (page.tsx only
+ * sets it once every set is logged): the row doesn't itself enforce that invariant, and this hook
+ * runs before the row's read-only return, so without the guard an isReadOnly + unlogged row would
+ * still read a stray draft into unused state.
+ */
+export function useSetEntry({
+  place,
+  set,
+  plannedWeight,
+  loggedRecord,
+  isReadOnly,
+}: {
+  place: SetDraftPlace;
+  set: Pick<WorkingSetData, 'reps'>;
+  /** The lbs weight the set is offered at now. */
+  plannedWeight: number;
+  loggedRecord: LoggedSet | undefined;
+  isReadOnly: boolean;
+}) {
+  const { program, macrocycleNum, macrocycleId, workoutNum, lift, occurrence, setNum } = place;
+  const shouldDraft = !loggedRecord && !isReadOnly;
+  const draftKey = buildDraftKey(program, macrocycleNum, workoutNum, lift, setNum, occurrence, macrocycleId);
+  // The number-keyed draft from before the page had an id, moved on first read (#1198).
+  const legacyDraftKey = macrocycleId ? buildDraftKey(program, macrocycleNum, workoutNum, lift, setNum, occurrence) : undefined;
+
+  // Read once, on mount.
+  const [initial] = useState(() =>
+    initialSetEntry(shouldDraft ? readDraft(draftKey, legacyDraftKey) : null, loggedRecord, set, plannedWeight),
+  );
+  const [weightTyped, setWeightTyped] = useState(initial.weightTyped);
+  const [weight, setWeight] = useState(initial.weight);
+  const [repsTyped, setRepsTyped] = useState(initial.repsTyped);
+  const [reps, setReps] = useState(initial.reps);
+  const [notes, setNotes] = useState(initial.notes);
+  // Adjusted during render, React's pattern for state derived from a changed prop, so the input
+  // never shows the old plan for a frame.
+  const [lastPlannedWeight, setLastPlannedWeight] = useState(plannedWeight);
+  if (lastPlannedWeight !== plannedWeight) {
+    setLastPlannedWeight(plannedWeight);
+    if (!weightTyped && !loggedRecord) setWeight(String(plannedWeight));
+  }
+  const [lastPlannedReps, setLastPlannedReps] = useState(set.reps);
+  if (lastPlannedReps !== set.reps) {
+    setLastPlannedReps(set.reps);
+    if (!repsTyped && !loggedRecord) setReps(String(set.reps));
+  }
+
+  return {
+    weight,
+    reps,
+    notes,
+    changeWeight(value: string) {
+      setWeight(value);
+      setWeightTyped(true);
+      if (shouldDraft) writeDraft(draftKey, { weight: value, reps, notes, weightTyped: true, repsTyped });
+    },
+    changeReps(value: string) {
+      setReps(value);
+      setRepsTyped(true);
+      if (shouldDraft) writeDraft(draftKey, { weight, reps: value, notes, weightTyped, repsTyped: true });
+    },
+    changeNotes(value: string) {
+      setNotes(value);
+      if (shouldDraft) writeDraft(draftKey, { weight, reps, notes: value, weightTyped, repsTyped });
+    },
+    /** Drops the set's draft once it's logged. */
+    clearDraft() {
+      clearDraft(draftKey);
+    },
+  };
+}

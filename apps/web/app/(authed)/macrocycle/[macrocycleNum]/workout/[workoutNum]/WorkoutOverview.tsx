@@ -1,0 +1,111 @@
+'use client';
+
+import type { WeightUnit } from '@lifting-logbook/types';
+import {
+  formatWarmUpWeight,
+  occurrenceKey,
+  setKey,
+  type LiftData,
+  type LoggedSet,
+} from '@lifting-logbook/view-models';
+import styles from './WorkoutLogger.module.css';
+
+function OverviewRow({
+  lift,
+  bodyWeight,
+  loggedSets,
+  unit,
+  onGoTo,
+}: {
+  lift: LiftData;
+  bodyWeight: number | null;
+  loggedSets: ReadonlyMap<string, LoggedSet>;
+  unit: WeightUnit;
+  onGoTo: () => void;
+}) {
+  const logged = lift.workingSets.filter((ws) =>
+    loggedSets.has(setKey(lift, ws.setNum)),
+  ).length;
+  const total = lift.workingSets.length;
+  const firstWarmUp = lift.warmUpSets[0];
+  return (
+    <li className={styles.overviewRow}>
+      <div className={styles.overviewRowHeader}>
+        <strong className={styles.overviewLiftName}>{lift.lift}</strong>
+        {lift.focus && <span className={styles.focusTag}>Focus · {lift.focus.area}</span>}
+        <span className={styles.overviewProgress}>
+          {logged}/{total} sets
+        </span>
+        <button className={styles.goToBtn} type="button" onClick={onGoTo}>
+          {logged === total ? 'Review' : logged > 0 ? 'Resume' : 'Go to'}
+        </button>
+      </div>
+      {firstWarmUp && (
+        <p className={styles.overviewWarmUp}>
+          Warm-up:{' '}
+          {formatWarmUpWeight(
+            firstWarmUp.totalLoad,
+            bodyWeight,
+            lift.isBodyweightComponent,
+            unit,
+          )}{' '}
+          × {firstWarmUp.reps}
+          {lift.warmUpSets.length > 1 ? ` (+${lift.warmUpSets.length - 1} more)` : ''}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The workout at a glance: each lift's progress, with a link back to it. `lifts` are as the logger
+ * shows them, without the sets dropped today. `children` follow the list (Finish workout).
+ */
+export default function WorkoutOverview({
+  workoutNum,
+  lifts,
+  bodyWeight,
+  loggedSets,
+  unit,
+  onClose,
+  onGoTo,
+  children,
+}: {
+  workoutNum: number;
+  lifts: readonly LiftData[];
+  bodyWeight: number | null;
+  loggedSets: ReadonlyMap<string, LoggedSet>;
+  unit: WeightUnit;
+  onClose: () => void;
+  onGoTo: (liftIdx: number) => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className={styles.container}>
+      <header className={styles.header}>
+        <h1 className={styles.screenTitle}>Workout {workoutNum}</h1>
+        <button
+          className={styles.viewToggle}
+          type="button"
+          aria-label="Switch to per-lift view"
+          onClick={onClose}
+        >
+          ✕
+        </button>
+      </header>
+      <ul className={styles.overviewList}>
+        {lifts.map((lift, i) => (
+          <OverviewRow
+            key={occurrenceKey(lift)}
+            lift={lift}
+            bodyWeight={bodyWeight}
+            loggedSets={loggedSets}
+            unit={unit}
+            onGoTo={() => onGoTo(i)}
+          />
+        ))}
+      </ul>
+      {children}
+    </div>
+  );
+}
