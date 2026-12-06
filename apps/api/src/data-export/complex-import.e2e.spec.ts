@@ -107,7 +107,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json<ImportPreviewResponse>().errors).toEqual([
-      expect.objectContaining({ row: 1, code: 'COMPLEX_NAME_INVALID' }),
+      expect.objectContaining({ row: 1, code: 'complex-name-invalid' }),
     ]);
   });
 
@@ -188,8 +188,8 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     );
 
     expect(res.json<ImportPreviewResponse>().errors).toEqual([
-      expect.objectContaining({ row: 1, code: 'COMPLEX_INTERVAL_INVALID' }),
-      expect.objectContaining({ row: 2, code: 'COMPLEX_INTERVAL_INVALID' }),
+      expect.objectContaining({ row: 1, code: 'complex-interval-invalid' }),
+      expect.objectContaining({ row: 2, code: 'complex-interval-invalid' }),
     ]);
   });
 

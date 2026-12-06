@@ -76,14 +76,14 @@ describe('complexes.csv (#1514)', () => {
 
     expect(valid.map((r) => r.complex)).toEqual(['Fine', 'Fine']);
     expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
-      [1, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
-      [2, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
-      [3, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
-      [4, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
-      [6, 'workSeconds', 'COMPLEX_INTERVAL_INVALID'],
-      [7, 'trainingMax', 'WEIGHT_INVALID'],
-      [8, 'trainingMax', 'WEIGHT_INVALID'],
-      [10, 'trainingMax', 'WEIGHT_INVALID'],
+      [1, 'workSeconds', 'complex-interval-invalid'],
+      [2, 'workSeconds', 'complex-interval-invalid'],
+      [3, 'workSeconds', 'complex-interval-invalid'],
+      [4, 'workSeconds', 'complex-interval-invalid'],
+      [6, 'workSeconds', 'complex-interval-invalid'],
+      [7, 'trainingMax', 'weight-invalid'],
+      [8, 'trainingMax', 'weight-invalid'],
+      [10, 'trainingMax', 'weight-invalid'],
     ]);
   });
 
@@ -105,7 +105,7 @@ describe('complexes.csv (#1514)', () => {
     expect(validateComplexImport(rows)).toEqual({
       valid: [],
       errors: [
-        expect.objectContaining({ row: 1, field: 'rounds', code: 'COMPLEX_INTERVAL_INVALID', message: expect.stringContaining('at most 16 rounds') }),
+        expect.objectContaining({ row: 1, field: 'rounds', code: 'complex-interval-invalid', message: expect.stringContaining('at most 16 rounds') }),
       ],
     });
   });
@@ -154,10 +154,10 @@ describe('complexes.csv (#1514)', () => {
 
     expect(valid.map((r) => r.complex)).toEqual(['Fine', 'Fine']);
     expect(errors.map((e) => [e.row, e.code])).toEqual([
-      [1, 'REPS_INVALID'],
-      [3, 'COMPLEX_NAME_INVALID'],
-      [5, 'COMPONENT_INVALID'],
-      [6, 'COMPLEX_NAME_INVALID'],
+      [1, 'reps-invalid'],
+      [3, 'complex-name-invalid'],
+      [5, 'component-invalid'],
+      [6, 'complex-name-invalid'],
     ]);
   });
 

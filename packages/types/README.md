@@ -19,6 +19,7 @@ re-exports:
 | 5 | [`src/progression.ts`](src/progression.ts) | Progression types |
 | 6 | [`src/supplements.ts`](src/supplements.ts) | Supplement types |
 | 7 | [`src/google-sheet.ts`](src/google-sheet.ts) | Google Sheets link and import types |
+| 8 | [`src/errors.ts`](src/errors.ts) | The API error contract: `ApiErrorBody` and the `ApiErrorCode` union, grouped by status (ADR-053) |
 
 A response type with a domain counterpart is derived from it rather than written out again:
 `LiftRecordResponse` is `Serialized<LiftRecord>` (each `Date` becomes its ISO string) with the

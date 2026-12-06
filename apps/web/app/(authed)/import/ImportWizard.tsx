@@ -1873,7 +1873,7 @@ export function ImportWizard({
       setPlannedCommit(result.ok ? { file: request.file, opts: commitOpts, counts: result.data } : null);
       if (!result.ok) setCommitErrors(result.errors);
       setStep(Step.PREVIEW);
-      if (!result.ok && result.errors.some((e) => e.code === 'UNRECOGNIZED_LIFT')) {
+      if (!result.ok && result.errors.some((e) => e.code === 'unrecognized-lift')) {
         await refreshCustomLiftsAfterRejection();
       }
     } catch (e) {
@@ -1910,7 +1910,7 @@ export function ImportWizard({
         setStep(Step.DONE);
       } else {
         setCommitErrors(result.errors);
-        if (result.errors.some((e) => e.code === 'UNRECOGNIZED_LIFT')) {
+        if (result.errors.some((e) => e.code === 'unrecognized-lift')) {
           await refreshCustomLiftsAfterRejection();
         }
       }
@@ -1927,7 +1927,7 @@ export function ImportWizard({
       }
       logClientError('commitImport', e, { programId, destination });
       setCommitErrors([
-        { row: 0, code: 'UNEXPECTED_ERROR', message: e instanceof Error ? e.message : 'Import failed' },
+        { row: 0, code: 'unexpected-error', message: e instanceof Error ? e.message : 'Import failed' },
       ]);
     } finally {
       setBusy(false);

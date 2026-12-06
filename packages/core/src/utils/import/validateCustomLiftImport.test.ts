@@ -79,13 +79,13 @@ describe('custom-lifts.csv (#1531)', () => {
 
     expect(valid.map((r) => r.name)).toEqual(['Fine']);
     expect(errors.map((e) => [e.row, e.code])).toEqual([
-      [1, 'LIFT_EMPTY'],
-      [2, 'LIFT_NAME_INVALID'],
-      [3, 'CLASSIFICATION_INVALID'],
-      [4, 'MOVEMENT_PROFILE_INVALID'],
-      [5, 'MOVEMENT_PROFILE_INVALID'],
-      [6, 'MOVEMENT_PROFILE_INVALID'],
-      [7, 'BODYWEIGHT_INVALID'],
+      [1, 'lift-empty'],
+      [2, 'lift-name-invalid'],
+      [3, 'classification-invalid'],
+      [4, 'movement-profile-invalid'],
+      [5, 'movement-profile-invalid'],
+      [6, 'movement-profile-invalid'],
+      [7, 'bodyweight-invalid'],
     ]);
     expect(errors[3]?.message).toContain('"twist" is not a pattern');
     // Only rows validation passes reach the importer, so a row it fails is an error there too.

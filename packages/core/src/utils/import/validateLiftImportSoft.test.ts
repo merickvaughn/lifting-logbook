@@ -42,7 +42,7 @@ describe('validateLiftImportSoft', () => {
     const rows = [0, 2.5, NaN, 3_000_000_000, 2].map((complexRound) => record({ lift: KNOWN_LIFT, complex: 'Complex 1A', complexRound }));
     const result = validateLiftImportSoft(rows, SLOT_MAP);
     expect(result.incomplete.map((r) => [r.rowIndex, r.errors.map((e) => e.code)])).toEqual(
-      [1, 2, 3, 4].map((row) => [row, ['COMPLEX_ROUND_INVALID']]),
+      [1, 2, 3, 4].map((row) => [row, ['complex-round-invalid']]),
     );
     expect(result.validRows).toHaveLength(1);
   });
@@ -52,7 +52,7 @@ describe('validateLiftImportSoft', () => {
     const result = validateLiftImportSoft([r], SLOT_MAP);
     expect(result.incomplete).toHaveLength(1);
     expect(result.validRows).toHaveLength(0);
-    expect(result.incomplete[0]!.errors).toMatchObject([{ field: 'weight', code: 'WEIGHT_INVALID' }]);
+    expect(result.incomplete[0]!.errors).toMatchObject([{ field: 'weight', code: 'weight-invalid' }]);
   });
 
   it('puts a row whose macrocycle number is outside 0 to 1000 in the incomplete bucket', () => {
@@ -62,7 +62,7 @@ describe('validateLiftImportSoft', () => {
     expect(result.incomplete.map((r) => [r.rowIndex, r.errors])).toEqual(
       [1, 4, 5].map((row) => [
         row,
-        [{ row, field: 'macrocycleNum', code: 'MACROCYCLE_NUM_INVALID', message: 'Macrocycle # must be a whole number from 0 to 1000' }],
+        [{ row, field: 'macrocycleNum', code: 'macrocycle-num-invalid', message: 'Macrocycle # must be a whole number from 0 to 1000' }],
       ]),
     );
   });
@@ -88,7 +88,7 @@ describe('validateLiftImportSoft', () => {
             {
               row: 1,
               field: 'date',
-              code: 'DATE_INVALID',
+              code: 'date-invalid',
               message: `Date ${isoDay} must be after 1970-01-01 and no later than 2026-11-22`,
             },
           ],

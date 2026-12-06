@@ -4,6 +4,7 @@ import {
   ExceptionFilter,
   HttpStatus,
 } from '@nestjs/common';
+import type { ApiErrorBody, ConflictErrorCode } from '@lifting-logbook/types';
 import { FastifyReply } from 'fastify';
 import {
   BarbellComplexConflictError,
@@ -16,7 +17,7 @@ import {
   ReservedLiftNameConflictError,
   SupplementNotRemovedError,
   SupplementWriteConflictError,
-} from '../ports/errors';
+} from '../../ports/errors';
 
 type DomainConflict =
   | BarbellComplexConflictError
@@ -50,12 +51,13 @@ type DomainConflict =
 export class DomainConflictFilter implements ExceptionFilter {
   catch(err: DomainConflict, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<FastifyReply>();
-    res.status(HttpStatus.CONFLICT).send({
+    // A client tells this 409 from the others by its code (ADR-042).
+    const body: ApiErrorBody<ConflictErrorCode> = {
       statusCode: HttpStatus.CONFLICT,
       message: err.message,
       error: 'Conflict',
-      // A client tells this 409 from the others by its code (ADR-042), when the error has one.
-      ...('code' in err && typeof err.code === 'string' && { code: err.code }),
-    });
+      code: err.code,
+    };
+    res.status(HttpStatus.CONFLICT).send(body);
   }
 }

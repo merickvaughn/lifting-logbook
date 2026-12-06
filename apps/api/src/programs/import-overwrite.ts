@@ -8,6 +8,8 @@ import {
 } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import {
+  ConflictErrorCode,
+  UnavailableErrorCode,
   ImportOverwriteCounts,
   ImportOverwriteCountsResponse,
   ImportOverwriteRangeCountsResponse,
@@ -281,7 +283,7 @@ export function parseOverwriteRange(from: unknown, to: unknown): { from: string;
 const COUNT_FIELDS: ReadonlyArray<keyof ImportOverwriteCounts> = ['sets', 'macrocycles', 'current', 'shortened'];
 
 /** The 503's code when the backup can't be saved, so the wizard shows its message. */
-const OVERWRITE_BACKUP_FAILED = 'overwrite-backup-failed';
+const OVERWRITE_BACKUP_FAILED = 'overwrite-backup-failed' satisfies UnavailableErrorCode;
 
 /** A breakdown's `overwrite`, checked for shape, or undefined with none. */
 export function parseOverwrite(value: unknown): { scope: ImportOverwriteScope; counts: ImportOverwriteCounts } | undefined {
@@ -363,7 +365,7 @@ export async function replaceStoredHistory(
   if (COUNT_FIELDS.some((field) => plan.counts[field] !== overwrite.counts[field])) {
     throw new ConflictException({
       statusCode: 409,
-      code: 'overwrite-counts-changed',
+      code: 'overwrite-counts-changed' satisfies ConflictErrorCode,
       message:
         'Your stored history has changed since you confirmed what to replace, so nothing was imported. Check the counts and confirm again.',
       error: 'Conflict',
@@ -421,7 +423,7 @@ export class OverwriteUndoRefusedException extends ConflictException {
     readonly reason: OverwriteUndoRefusal,
     message: string,
   ) {
-    super({ statusCode: 409, code: `overwrite-undo-${reason}`, reason, message, error: 'Conflict' });
+    super({ statusCode: 409, code: `overwrite-undo-${reason}` satisfies ConflictErrorCode, reason, message, error: 'Conflict' });
   }
 }
 

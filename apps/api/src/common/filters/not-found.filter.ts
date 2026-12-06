@@ -4,6 +4,7 @@ import {
   ExceptionFilter,
   HttpStatus,
 } from '@nestjs/common';
+import type { ApiErrorBody, NotFoundErrorCode } from '@lifting-logbook/types';
 import { FastifyReply } from 'fastify';
 import {
   BarbellComplexNotFoundError,
@@ -15,7 +16,7 @@ import {
   ProgramNotFoundError,
   StrengthGoalNotFoundError,
   WorkoutNotFoundError,
-} from '../ports/errors';
+} from '../../ports/errors';
 
 type DomainNotFound =
   | ProgramNotFoundError
@@ -47,10 +48,12 @@ type DomainNotFound =
 export class DomainNotFoundFilter implements ExceptionFilter {
   catch(err: DomainNotFound, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<FastifyReply>();
-    res.status(HttpStatus.NOT_FOUND).send({
+    const body: ApiErrorBody<NotFoundErrorCode> = {
       statusCode: HttpStatus.NOT_FOUND,
       message: err.message,
       error: 'Not Found',
-    });
+      code: err.code,
+    };
+    res.status(HttpStatus.NOT_FOUND).send(body);
   }
 }

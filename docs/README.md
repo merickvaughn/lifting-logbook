@@ -188,6 +188,7 @@ monorepo/
 | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Mobile Client Architecture — Navigation, Auth, Storage, Sync, Theming and Shared Logic | Accepted |
 | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | Offline Logging and Sync — Client Record IDs, Change Tracking, Idempotency Keys and a Delta Endpoint | Accepted |
 | [ADR-052](adr/ADR-052-api-route-versioning.md) | API Route Versioning — `/v1/` URI Versions Set in `configureApp` | Accepted |
+| [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | One API Error Body and One Kebab-Case Code Union | Accepted |
 
 ---
 

@@ -117,9 +117,9 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Load % column",
     const rows = parseLiftingProgramSpec(withLoad("0.005", "85", "heavy", "1"));
     const { errors, valid } = validateProgramSpecImport(rows);
     expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
-      [1, "loadPct", "LOAD_PCT_INVALID"],
-      [2, "loadPct", "LOAD_PCT_INVALID"],
-      [3, "loadPct", "LOAD_PCT_INVALID"],
+      [1, "loadPct", "load-pct-invalid"],
+      [2, "loadPct", "load-pct-invalid"],
+      [3, "loadPct", "load-pct-invalid"],
     ]);
     expect(valid.map((r) => r.loadPct)).toEqual([1]);
   });
@@ -148,7 +148,7 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Holds Max? colu
   it("rejects anything else, naming the row and field", () => {
     const rows = parseLiftingProgramSpec(withHolds("yes", "TRUE"));
     const { errors, valid } = validateProgramSpecImport(rows);
-    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([[1, "holdsMax", "HOLDS_MAX_INVALID"]]);
+    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([[1, "holdsMax", "holds-max-invalid"]]);
     expect(valid.map((r) => r.holdsMax)).toEqual([true]);
   });
 });
