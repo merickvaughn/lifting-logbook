@@ -1,6 +1,12 @@
 import { randomUUID } from 'crypto';
-import { CustomProgramResponse, CustomProgramSpecRow, CustomProgramSummaryResponse } from '@lifting-logbook/types';
-import { knownProgramFromSpec, withLengthWeeks, type KnownProgram } from '@lifting-logbook/core';
+import { CustomProgramResponse, CustomProgramSummaryResponse } from '@lifting-logbook/types';
+import {
+  LiftingProgramSpec,
+  knownProgramFromSpec,
+  normalizeAmrap,
+  withLengthWeeks,
+  type KnownProgram,
+} from '@lifting-logbook/core';
 import { RecordNotFoundError } from '../../ports/errors';
 import {
   CreateCustomProgramInput,
@@ -8,13 +14,11 @@ import {
   UpdateCustomProgramPatch,
 } from '../../ports/ICustomProgramRepository';
 import {
-  StoredColumns,
   StoredSpecRow,
   assertLengthCoversBlock,
-  holdsMaxColumn,
-  loadPctColumn,
-  progressionColumns,
   specKey,
+  storedRow,
+  toLiftingSpec,
   toSpecRow,
 } from '../../custom-programs/custom-program-rows';
 
@@ -28,34 +32,40 @@ interface StoredProgram {
   specs: StoredSpecRow[];
 }
 
-/** A spec row as the Prisma adapter writes it, keeping `stored`'s values for the fields it leaves out. */
-function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): StoredSpecRow {
+const byWeekThenOrder = (a: StoredSpecRow, b: StoredSpecRow): number => a.week - b.week || a.order - b.order;
+
+/** A spec row the workout code wrote back (a spec import), as stored. */
+function fromLiftingSpec(r: LiftingProgramSpec): StoredSpecRow {
   return {
-    week: s.week,
-    offset: s.offset,
-    lift: s.lift,
-    increment: s.increment,
-    order: s.order,
-    sets: s.sets,
-    reps: s.reps,
-    amrap: s.amrap,
-    warmUpPct: s.warmUpPct,
-    wtDecrementPct: s.wtDecrementPct,
-    activation: s.activation,
-    weekType: s.weekType ?? null,
-    loadPct: loadPctColumn(s, stored),
-    holdsMax: holdsMaxColumn(s, stored),
-    ...progressionColumns(s, stored),
+    week: r.week,
+    offset: r.offset,
+    lift: r.lift,
+    increment: r.increment,
+    order: r.order,
+    sets: r.sets,
+    reps: r.reps,
+    amrap: normalizeAmrap(r.amrap),
+    warmUpPct: r.warmUpPct,
+    wtDecrementPct: r.wtDecrementPct,
+    activation: r.activation,
+    weekType: r.weekType ?? null,
+    progression: r.progression ?? null,
+    repsLow: r.repsLow ?? null,
+    loadPct: r.loadPct ?? null,
+    holdsMax: r.holdsMax === true ? true : null,
+    modifications: [...(r.modifications ?? [])],
   };
 }
-
-const byWeekThenOrder = (a: StoredSpecRow, b: StoredSpecRow): number => a.week - b.week || a.order - b.order;
 
 /**
  * Custom programs for local development and the in-memory e2e specs (#1667). It refuses a length
  * shorter than the block, as the Prisma adapter does, but not a change that would end the current
  * macrocycle before a logged workout: that check reads the dashboard, sets and skips, which live
  * in other in-memory repositories.
+ *
+ * Its spec rows are also what the bundle's `InMemoryLiftingProgramSpecRepository` serves and
+ * imports for a custom program, as the Prisma adapters share the `CustomProgramSpec` table, so a
+ * program created here can be switched to and trained.
  */
 export class InMemoryCustomProgramRepository implements ICustomProgramRepository {
   private readonly store = new Map<string, StoredProgram>();
@@ -120,6 +130,33 @@ export class InMemoryCustomProgramRepository implements ICustomProgramRepository
 
   async delete(id: string): Promise<void> {
     if (!this.store.delete(id)) throw notFound(id);
+  }
+
+  /** {@link exists}, for the spec repository's synchronous lookups. */
+  has(id: string): boolean {
+    return this.store.has(id);
+  }
+
+  /** The program's rows as the workout code reads them, without its length, or none for an unknown id. */
+  storedSpec(id: string): LiftingProgramSpec[] {
+    return [...(this.store.get(id)?.specs ?? [])].sort(byWeekThenOrder).map(toLiftingSpec);
+  }
+
+  /** {@link storedSpec} with the program's length on each row, as `getProgramSpec` returns it (#1552). */
+  programSpec(id: string): LiftingProgramSpec[] {
+    const program = this.store.get(id);
+    return program ? withLengthWeeks(this.storedSpec(id), program.lengthWeeks) : [];
+  }
+
+  /** Replaces the program's rows with a spec import's result. The caller has checked the id exists. */
+  replaceSpec(id: string, rows: LiftingProgramSpec[]): void {
+    const program = this.find(id);
+    this.store.set(id, { ...program, specs: rows.map(fromLiftingSpec) });
+  }
+
+  /** Every program with its name and rows, for the data export (#1547). */
+  exportRows(): { id: string; name: string; specs: LiftingProgramSpec[] }[] {
+    return [...this.store.values()].map((p) => ({ id: p.id, name: p.name, specs: this.storedSpec(p.id) }));
   }
 
   private find(id: string): StoredProgram {

@@ -9,6 +9,7 @@ import { PrismaBodyWeightRepository } from '../prisma/body-weight.repository';
 import { PrismaCustomLiftRepository } from '../prisma/custom-lift.repository';
 import { PrismaCustomProgramRepository } from '../prisma/custom-program.repository';
 import { PrismaFocusRepository } from '../prisma/focus.repository';
+import { HybridLiftingProgramSpecRepository } from '../prisma/hybrid-program-spec.repository';
 import { PrismaGoogleSheetLinkRepository } from '../prisma/google-sheet-link.repository';
 import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-link.adapter';
 import { PrismaSupplementRepository } from '../prisma/supplement.repository';
@@ -141,7 +142,8 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         workoutDateOverride: new PrismaWorkoutDateOverrideRepository(prisma, userId),
         workoutLiftOverride: new PrismaWorkoutLiftOverrideRepository(prisma, userId),
         workoutSkipOverride: new PrismaWorkoutSkipOverrideRepository(prisma, userId),
-        liftingProgramSpec: this.programSpecRepo,
+        // Custom programs' rows from the same database as `customProgram`, built-ins from the seed.
+        liftingProgramSpec: new HybridLiftingProgramSpecRepository(prisma, userId, this.programSpecRepo),
       };
     }
 
@@ -158,13 +160,17 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     const trainingData = new InMemoryTrainingDataRepository();
     const supplement = new InMemorySupplementRepository();
     const googleSheetLink = new InMemoryGoogleSheetLinkRepository();
+    // One store for custom programs and their spec rows, as Prisma has one table (#1667). Per user,
+    // unlike the shared seed, since custom programs belong to their owner.
+    const customProgram = new InMemoryCustomProgramRepository();
+    const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(false, customProgram);
     const bundle: RepositoryBundle = {
       dataSnapshot: new InMemoryDataSnapshotRepository(),
       trainingData,
       barbellComplex,
       bodyWeight: new InMemoryBodyWeightRepository(),
       customLift,
-      customProgram: new InMemoryCustomProgramRepository(),
+      customProgram,
       focus: new InMemoryFocusRepository(),
       googleSheetLink,
       supplement,
@@ -174,7 +180,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       importBatch: new InMemoryImportBatchRepository(),
       liftAlias: new InMemoryLiftAliasRepository(userId),
       liftMetadata: new InMemoryLiftMetadataRepository(),
-      liftingProgramSpec: this.programSpecRepo,
+      liftingProgramSpec,
       liftModification: new InMemoryLiftModificationRepository(userId, sharedRecords),
       liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
       programPhilosophy: this.philosophyRepo,
@@ -190,6 +196,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         userSettings,
         supplement,
         googleSheetLink,
+        liftingProgramSpec,
       ),
       userSettings,
       workout: new InMemoryWorkoutRepository(sharedRecords),

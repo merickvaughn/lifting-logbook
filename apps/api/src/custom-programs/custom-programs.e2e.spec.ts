@@ -85,6 +85,28 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
     expect((await request('GET', `/programs/custom/${id}`)).statusCode).toBe(404);
   });
 
+  // #1667 review: the spec repository reads a custom program's rows from the same in-memory store,
+  // so a created program has a spec, can be switched to, and has workouts.
+  it('serves a created program through the spec repository so it can be switched to', async () => {
+    const { id } = (await request('POST', '/programs/custom', BODY)).json();
+
+    const spec = await request('GET', `/programs/${id}/spec`);
+    expect(spec.statusCode).toBe(200);
+    expect(spec.json()).toEqual([expect.objectContaining({ week: 1, lift: 'Bench Press', sets: 3, reps: 5 })]);
+
+    const switched = await request('POST', `/programs/${id}/switch`);
+    expect(switched.statusCode).toBe(200);
+
+    const workout = await request('GET', `/programs/${id}/workouts/1`);
+    expect(workout.statusCode).toBe(200);
+    expect(JSON.stringify(workout.json())).toContain('Bench Press');
+  });
+
+  it('refuses a switch to a custom program the user does not have with a 403', async () => {
+    const res = await request('POST', `/programs/${ID}/switch`);
+    expect(res.statusCode).toBe(403);
+  });
+
   it('refuses a length shorter than the block with a 400', async () => {
     const res = await request('POST', '/programs/custom', {
       ...BODY,

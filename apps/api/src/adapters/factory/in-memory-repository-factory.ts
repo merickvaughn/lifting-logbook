@@ -58,14 +58,16 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       const trainingData = new InMemoryTrainingDataRepository();
       const supplement = new InMemorySupplementRepository();
       const googleSheetLink = new InMemoryGoogleSheetLinkRepository();
-      const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed);
+      // One store for custom programs and their spec rows, as Prisma has one table (#1667).
+      const customProgram = new InMemoryCustomProgramRepository();
+      const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed, customProgram);
       const bundle: RepositoryBundle = {
         dataSnapshot: new InMemoryDataSnapshotRepository(),
         trainingData,
         barbellComplex,
         bodyWeight: new InMemoryBodyWeightRepository(),
         customLift,
-        customProgram: new InMemoryCustomProgramRepository(),
+        customProgram,
         focus: new InMemoryFocusRepository(),
         googleSheetLink,
         macrocycle,

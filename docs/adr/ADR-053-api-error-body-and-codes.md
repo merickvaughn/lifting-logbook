@@ -90,8 +90,12 @@ and `ServiceUnavailableException`, so those rules depended on Nest and couldn't 
   uncoded. Decision 4's rule that every mapped error carries a code still holds for the named
   errors the not-found and conflict filters map.
 - **Controllers, pipes and guards keep Nest's exceptions.** They are the HTTP layer already. So do
-  `import-file.util.ts`, which reads the multipart request. The Google Sheets and sheet-mirror
-  services still build an `HttpException` themselves; moving them is follow-up work.
+  `import-file.util.ts`, which reads the multipart request, and the Clerk and dev auth adapters,
+  which the auth guard calls. The Google Sheets and sheet-mirror services still build an
+  `HttpException` themselves; moving them is follow-up work (#1720).
+- **A 500 stays an `InternalServerErrorException`.** `macrocycle-generation.service.ts` throws one
+  when the schedule can't date the remaining workouts. There is no 500 kind: a plain `Error` would
+  send Nest's generic message in place of this one.
 
 **Alternative considered:** a named class per error, as decision 4 has for not-found and conflict
 errors. About seventy throw sites, most of them one-off validation messages, would each need a

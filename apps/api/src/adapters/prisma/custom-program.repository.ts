@@ -10,10 +10,8 @@ import {
 import {
   StoredColumns,
   assertLengthCoversBlock,
-  holdsMaxColumn,
-  loadPctColumn,
-  progressionColumns,
   specKey,
+  storedRow,
   toSpecRow,
 } from '../../custom-programs/custom-program-rows';
 
@@ -129,23 +127,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
         baseTemplate: data.baseTemplate ?? null,
         lengthWeeks: data.lengthWeeks ?? null,
         specs: {
-          create: data.specs.map((s) => ({
-            week: s.week,
-            offset: s.offset,
-            lift: s.lift,
-            increment: s.increment,
-            order: s.order,
-            sets: s.sets,
-            reps: s.reps,
-            amrap: s.amrap,
-            warmUpPct: s.warmUpPct,
-            wtDecrementPct: s.wtDecrementPct,
-            activation: s.activation,
-            weekType: s.weekType ?? null,
-            loadPct: loadPctColumn(s),
-            holdsMax: holdsMaxColumn(s),
-            ...progressionColumns(s),
-          })),
+          create: data.specs.map((s) => storedRow(s)),
         },
       },
       include: { specs: { orderBy: [{ week: 'asc' }, { order: 'asc' }] } },
@@ -168,23 +150,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
     const specPayload = (stored: Map<string, StoredColumns>) => data.specs !== undefined
       ? {
           deleteMany: {},
-          create: data.specs.map((s) => ({
-            week: s.week,
-            offset: s.offset,
-            lift: s.lift,
-            increment: s.increment,
-            order: s.order,
-            sets: s.sets,
-            reps: s.reps,
-            amrap: s.amrap,
-            warmUpPct: s.warmUpPct,
-            wtDecrementPct: s.wtDecrementPct,
-            activation: s.activation,
-            weekType: s.weekType ?? null,
-            loadPct: loadPctColumn(s, stored.get(specKey(s))),
-            holdsMax: holdsMaxColumn(s, stored.get(specKey(s))),
-            ...progressionColumns(s, stored.get(specKey(s))),
-          })),
+          create: data.specs.map((s) => storedRow(s, stored.get(specKey(s)))),
         }
       : undefined;
 

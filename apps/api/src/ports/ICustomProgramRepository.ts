@@ -48,9 +48,10 @@ export interface ICustomProgramRepository {
   create(input: CreateCustomProgramInput): Promise<CustomProgramResponse>;
 
   /**
-   * Refuses a length shorter than the block, and one that would end the program's current
-   * macrocycle before a workout already logged or skipped (#1552). A spec row's progression,
-   * load and max fields left out keep the stored row's values (#1210, #1526, #1527).
+   * Refuses a length shorter than the block (#1552). A spec row's progression, load and max
+   * fields left out keep the stored row's values (#1210, #1526, #1527). The Prisma adapter also
+   * refuses a change that would end the current macrocycle before a workout already logged or
+   * skipped; the in-memory adapter doesn't check that.
    */
   update(id: string, patch: UpdateCustomProgramPatch): Promise<CustomProgramResponse>;
 

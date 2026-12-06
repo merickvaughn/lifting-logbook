@@ -1,5 +1,5 @@
-import { CustomProgramSpecRow, isLiftProgressionType } from '@lifting-logbook/types';
-import { baseSpecMesocycleWeeks } from '@lifting-logbook/core';
+import { CustomProgramSpecRow, WeekNumber, WeekType, isLiftProgressionType } from '@lifting-logbook/types';
+import { LiftingProgramSpec, baseSpecMesocycleWeeks } from '@lifting-logbook/core';
 import { InvalidRequestError } from '../ports/errors';
 
 /**
@@ -41,7 +41,7 @@ export function progressionColumns(s: CustomProgramSpecRow, stored?: Progression
   const keptRepsLow = stored?.repsLow ?? null;
   return {
     progression: s.progression === undefined ? stored?.progression ?? null : s.progression,
-    modifications: s.modifications ?? stored?.modifications ?? [],
+    modifications: [...(s.modifications ?? stored?.modifications ?? [])],
     repsLow:
       s.repsLow !== undefined ? s.repsLow : keptRepsLow !== null && keptRepsLow <= s.reps ? keptRepsLow : null,
   };
@@ -78,6 +78,50 @@ export function assertLengthCoversBlock(lengthWeeks: number | null, specs: Reado
   }
 }
 
+/** A spec row's stored columns, keeping `stored`'s values for the fields the row leaves out. */
+export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): StoredSpecRow {
+  return {
+    week: s.week,
+    offset: s.offset,
+    lift: s.lift,
+    increment: s.increment,
+    order: s.order,
+    sets: s.sets,
+    reps: s.reps,
+    amrap: s.amrap,
+    warmUpPct: s.warmUpPct,
+    wtDecrementPct: s.wtDecrementPct,
+    activation: s.activation,
+    weekType: s.weekType ?? null,
+    loadPct: loadPctColumn(s, stored),
+    holdsMax: holdsMaxColumn(s, stored),
+    ...progressionColumns(s, stored),
+  };
+}
+
+/** A stored row as the workout code reads it, through `ILiftingProgramSpecRepository`. */
+export function toLiftingSpec(s: StoredSpecRow): LiftingProgramSpec {
+  return {
+    week: s.week as WeekNumber,
+    offset: s.offset,
+    lift: s.lift,
+    increment: s.increment,
+    order: s.order,
+    sets: s.sets,
+    reps: s.reps,
+    amrap: s.amrap,
+    warmUpPct: s.warmUpPct,
+    wtDecrementPct: s.wtDecrementPct,
+    activation: s.activation,
+    ...(s.weekType !== null && { weekType: s.weekType as WeekType }),
+    ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
+    ...(s.repsLow !== null && { repsLow: s.repsLow }),
+    ...(s.loadPct !== null && { loadPct: s.loadPct }),
+    ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
+  };
+}
+
 export function toSpecRow(s: StoredSpecRow): CustomProgramSpecRow {
   return {
     week: s.week,
@@ -96,6 +140,6 @@ export function toSpecRow(s: StoredSpecRow): CustomProgramSpecRow {
     ...(s.repsLow !== null && { repsLow: s.repsLow }),
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
-    ...(s.modifications.length > 0 && { modifications: s.modifications }),
+    ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
   };
 }
