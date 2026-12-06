@@ -9,25 +9,39 @@ import { join } from 'node:path';
 // the mock over real HTTP (it starts a listener on import, so it is spawned as a child process
 // rather than imported). See #687 / #699.
 
-// Run the mock on a dedicated port so this unit test never collides with a running
-// Playwright/dev mock on the default 3004 (mock-api.mjs honours MOCK_API_PORT).
-const PORT = 3105;
+// MOCK_API_PORT=0 lets the OS pick a free port, so this test never collides with a running
+// Playwright/dev mock on 3004 or with this test running in another worktree (#1671). The port
+// is the one the spawned mock reports binding, so every request below reaches that mock and no
+// other server.
 // 127.0.0.1 (not localhost): IPv4-only mock bind + Windows localhost -> ::1 (#741, CLAUDE.md).
-const BASE = `http://127.0.0.1:${PORT}`;
+let BASE = '';
 let mock: ChildProcess | undefined;
 
-async function waitForReady(timeoutMs = 15000): Promise<void> {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const res = await fetch(`${BASE}/__reset`);
-      if (res.ok) return;
-    } catch {
-      /* server not listening yet */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  throw new Error('mock-api did not become ready on :3004');
+// Resolves with the port in the mock's "Listening on" line, which it prints once bound.
+function listeningPort(child: ChildProcess, timeoutMs = 15000): Promise<number> {
+  return new Promise((resolve, reject) => {
+    let out = '';
+    let found = false;
+    const timer = setTimeout(
+      () => reject(new Error(`mock-api reported no listening port within ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+    // Keeps reading after the match too, so the mock never blocks on a full stdout pipe.
+    child.stdout?.on('data', (chunk: Buffer) => {
+      if (found) return;
+      out += chunk.toString();
+      const match = /Listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(out);
+      if (match) {
+        found = true;
+        clearTimeout(timer);
+        resolve(Number(match[1]));
+      }
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`mock-api exited (code ${code}) before reporting a listening port`));
+    });
+  });
 }
 
 function jsonRequest(path: string, method: string, body?: string): Promise<Response> {
@@ -40,10 +54,13 @@ function jsonRequest(path: string, method: string, body?: string): Promise<Respo
 
 beforeAll(async () => {
   mock = spawn(process.execPath, [join(__dirname, 'mock-api.mjs')], {
-    stdio: 'ignore',
-    env: { ...process.env, MOCK_API_PORT: String(PORT) },
+    stdio: ['ignore', 'pipe', 'ignore'],
+    env: { ...process.env, MOCK_API_PORT: '0' },
   });
-  await waitForReady();
+  const port = await listeningPort(mock);
+  BASE = `http://127.0.0.1:${port}`;
+  const res = await fetch(`${BASE}/__reset`);
+  if (!res.ok) throw new Error(`mock-api on :${port} answered /__reset with ${res.status}`);
 }, 25000);
 
 afterAll(() => {

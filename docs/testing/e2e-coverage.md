@@ -124,10 +124,24 @@ besides `rls.db.e2e.spec.ts` ran with RLS actually capable of rejecting anything
 ## Each Jest worker has its own database
 
 Jest runs the DB E2E suites in parallel workers on one Postgres server. `jest.global-setup.js`
-clones the migrated database once per worker (`<name>_w1`, `<name>_w2`, …), and
+clones the migrated database once per worker (`<name>_<hash>_w1`, `<name>_<hash>_w2`, …), and
 `jest.env.setup.js` points each worker's `LIFTING_TC_*` URLs at its own copy
 ([`jest.worker-db.js`](../../apps/api/jest.worker-db.js)). Suites in one worker run one at a
 time, so no two suites share a database while they run.
+
+`<hash>` is the first 8 hex characters of a SHA-256 of the checkout's `apps/api` path, so two
+worktrees pointed at the same `DATABASE_URL` (the `docker-compose.test.yml` Postgres) never drop
+each other's databases ([#1671](https://github.com/merickvaughn/lifting-logbook/issues/1671)).
+Setup drops and recreates only its own checkout's names. On a server it didn't start,
+`jest.global-teardown.js` drops them after the run. A run that crashes before teardown leaves
+them until the next run in that checkout; to clear every leftover clone on the compose server
+when no run is in progress:
+
+```bash
+docker-compose -f docker-compose.test.yml exec -T db psql -U lifting -d postgres -Atc \
+  "SELECT format('DROP DATABASE %I WITH (FORCE);', datname) FROM pg_database WHERE datname ~ '^lifting_test_[0-9a-f]{8}_w[0-9]+$'" \
+  | docker-compose -f docker-compose.test.yml exec -T db psql -U lifting -d postgres
+```
 
 Before [#1510](https://github.com/merickvaughn/lifting-logbook/issues/1510) every worker used the
 same database. A migration test's `ALTER TABLE` in a rolled-back transaction then deadlocked
