@@ -91,6 +91,8 @@ The lock only works once every writer takes it. A `pull_request` run uses the wo
 - The same error on a re-run of only the failed test job is expected if another run deployed staging in between. Re-run all jobs.
 - A `Staging lock bucket recreated` warning: something deleted the lock bucket, most likely a re-run of a run whose Terraform config predates `ci-locks.tf`, whose apply destroys the bucket when no lock is in it. Acquire recreates it (`--recreate-in-project`), and `ci-locks.tf`'s `import` block adopts it on the next staging apply, so no action is needed ([#1261](https://github.com/merickvaughn/lifting-logbook/issues/1261)).
 
+### Which database each run migrates
+
 **Which database each run migrates.** Staging's Cloud SQL instance has two databases ([#1540](https://github.com/merickvaughn/lifting-logbook/issues/1540), [ADR-027](../../docs/adr/ADR-027-deploy-pipeline-migrations.md) 2026-11-30 addendum):
 
 | # | Run | Migrate job | Database | API's `DATABASE_URL` secret |
@@ -124,7 +126,7 @@ gcloud run services update lifting-logbook-stg-api --region=us-central1 --projec
 **What changed:** `main` has required a GitHub merge queue since
 [#695](https://github.com/merickvaughn/lifting-logbook/issues/695) (live 2026-07-22; full decision
 record in [ADR-030](../../docs/adr/ADR-030-github-merge-queue-adoption.md)). `gh pr merge <N> --squash`
-(Standard Issue Workflow step 8) still succeeds, but per `gh pr merge --help` it no longer merges the
+([Standard Issue Workflow](../../CLAUDE.md#standard-issue-workflow) step 8 in `CLAUDE.md`) still succeeds, but per `gh pr merge --help` it no longer merges the
 PR directly, and no strategy flag is actually required when targeting a merge-queue branch: if
 required checks haven't finished, the call enables auto-merge; once they pass, the PR is added to the
 queue, which performs the actual squash merge. This isn't a bug

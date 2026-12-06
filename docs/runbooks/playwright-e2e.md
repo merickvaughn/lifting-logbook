@@ -20,7 +20,7 @@ The rule (run the suite before pushing UI-string changes) and the command are in
 
 ## Troubleshooting — webServer times out after 120 s
 
-**Troubleshooting — webServer times out after 120 s.** A cold `next dev` answers its first page in about 30 s on this machine with free disk (measured 2026-11-15, Turbopack root inferred or pinned). The 292 s cold start in [#1049](https://github.com/merickvaughn/lifting-logbook/issues/1049) was seen when `C:` was nearly full, so check `df -h /c` first, as for the disk-pressure crashes in the Windows notes above ([#974](https://github.com/merickvaughn/lifting-logbook/issues/974)), and the orphaned-server case just above.
+**Troubleshooting — webServer times out after 120 s.** A cold `next dev` answers its first page in about 30 s on this machine with free disk (measured 2026-11-15, Turbopack root inferred or pinned). The 292 s cold start in [#1049](https://github.com/merickvaughn/lifting-logbook/issues/1049) was seen when `C:` was nearly full, so check `df -h /c` first, as for the [disk-pressure crashes](windows-local-dev.md#windows-disk-pressure-native-crashes-under-concurrent-turbo-runs-local-only-no-code-fix) in the Windows runbook ([#974](https://github.com/merickvaughn/lifting-logbook/issues/974)), and the orphaned-server case just above.
 
 ## Troubleshooting — a click stays at `waiting for element to be visible, enabled and stable`
 

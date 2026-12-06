@@ -12,7 +12,7 @@ const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 const TODAY = '2025-01-23';
 
 // Warm the route once so its cold on-demand compile in Next dev can't eat the first
-// test's timeout (the CLAUDE.md pattern, from import.spec.ts / #698).
+// test's timeout (the pattern in docs/runbooks/playwright-e2e.md, from import.spec.ts / #698).
 test.beforeAll(async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
   const page = await browser.newPage({ baseURL: testInfo.project.use.baseURL });

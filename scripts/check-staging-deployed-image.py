@@ -65,7 +65,7 @@ def database_mismatch(service, described, container, expected_secret):
     return (
         f"{service}'s DATABASE_URL reads '{live or '<no DATABASE_URL secret>'}', but this run should test "
         f"against '{expected_secret}'. The deploy should have set it (#1540); see "
-        "docs/runbooks/ci-and-merge-queue.md 'Which database each run migrates'."
+        "docs/runbooks/ci-and-merge-queue.md#which-database-each-run-migrates."
     )
 
 

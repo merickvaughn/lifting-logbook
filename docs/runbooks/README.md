@@ -2,6 +2,7 @@
 
 Runbooks for known failure modes. Each file follows a fixed template:
 **Symptom → Likely causes → Diagnosis → Remediation → Escalation.**
+The exceptions are the four reference runbooks moved out of `CLAUDE.md` (Windows local dev, Playwright E2E, repository guards, and CI, staging and the merge queue): they catalog known failures, one section each, and have no Escalation section.
 
 For severity levels, escalation paths, and the incident response checklist, see
 [`docs/operations/on-call.md`](../operations/on-call.md).
@@ -24,7 +25,7 @@ For severity levels, escalation paths, and the incident response checklist, see
 | [Windows local development failures](windows-local-dev.md) | Local `npm install`, Jest, typecheck or turbo failures on Windows (torn installs, worker OOM, timeouts, `TS7016`, `TZ` in Jest) | N/A |
 | [Playwright e2e local runs](playwright-e2e.md) | `npm run test:e2e -w @lifting-logbook/web` failing locally (webServer, stuck clicks, `ECONNREFUSED`) | N/A |
 | [Repository guard scripts](repo-guards.md) | A `scripts/check-*.mjs` guard step failing in `ci.yml` | N/A |
-| [CI, staging and the merge queue](ci-and-merge-queue.md) | `Lint & Test` time limit, no checks reported, the staging lock, merge-queue and auto-merge surprises | SEV3 |
+| [CI, staging and the merge queue](ci-and-merge-queue.md) | `Lint & Test` time limit, no checks reported, the staging lock and staging's two databases, merge-queue and auto-merge surprises | SEV3 |
 | [Import suggestions from an AI model](import-suggestions.md) | Turning suggestions on or off (`IMPORT_SUGGESTIONS_PROVIDER`), a provider outage, or a local Ollama setup | SEV3 |
 
 ---
