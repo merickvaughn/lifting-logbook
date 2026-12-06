@@ -1,0 +1,141 @@
+import { Controller, Get, Logger, Module, UnauthorizedException } from '@nestjs/common';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { AuthModule } from './auth/auth.module';
+import { Public } from './auth/public.decorator';
+import { corsOptions, resolveCorsOrigins } from './cors.config';
+import type { IAuthProvider } from './ports/auth';
+import { AUTH_PROVIDER } from './ports/tokens';
+import { createTestApp } from './testing/create-test-app';
+
+// The rate limit configureApp registers (#1693), through the real AuthGuard and DevAuthProvider,
+// which takes the bearer token as the user id. The probe controller stands in for the app's
+// routes so the spec needs no database.
+@Controller()
+class RateLimitProbeController {
+  @Get('probe')
+  probe() {
+    return { ok: true };
+  }
+
+  @Public()
+  @Get('open')
+  open() {
+    return { ok: true };
+  }
+
+  @Public()
+  @Get('health')
+  health() {
+    return { status: 'ok' };
+  }
+
+  @Public()
+  @Get('version')
+  version() {
+    return { gitSha: 'test' };
+  }
+}
+
+@Module({ imports: [AuthModule], controllers: [RateLimitProbeController] })
+class RateLimitProbeModule {}
+
+const USER_MAX = 3;
+const ADDRESS_MAX = 2;
+const ORIGIN = 'https://liftinglogbook.com';
+
+describe('API rate limit (#1693)', () => {
+  let app: NestFastifyApplication;
+  let warn: jest.SpyInstance;
+
+  beforeEach(async () => {
+    warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    app = await createTestApp(RateLimitProbeModule, {
+      rateLimit: { userMax: USER_MAX, addressMax: ADDRESS_MAX, windowMs: 60_000 },
+      cors: corsOptions(resolveCorsOrigins(undefined, 'production')),
+    });
+  });
+
+  afterEach(async () => {
+    await app.close();
+    warn.mockRestore();
+  });
+
+  function get(url: string, headers: Record<string, string> = {}) {
+    return app.getHttpAdapter().getInstance().inject({ method: 'GET', url, headers });
+  }
+
+  const asUser = (id: string) => ({ authorization: `Bearer ${id}` });
+
+  it('answers 429 with Retry-After and the error body once a user is over the limit', async () => {
+    for (let i = 0; i < USER_MAX; i++) {
+      expect((await get('/probe', asUser('lifter-a'))).statusCode).toBe(200);
+    }
+
+    const res = await get('/probe', { ...asUser('lifter-a'), origin: ORIGIN });
+
+    expect(res.statusCode).toBe(429);
+    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+    expect(res.json()).toEqual({
+      statusCode: 429,
+      error: 'Too Many Requests',
+      code: 'rate-limited',
+      message: expect.stringContaining('Too many requests'),
+    });
+    // A browser can read the 429 only if it carries the CORS headers.
+    expect(res.headers['access-control-allow-origin']).toBe(ORIGIN);
+  });
+
+  it('does not limit another user', async () => {
+    for (let i = 0; i <= USER_MAX; i++) await get('/probe', asUser('lifter-a'));
+    expect((await get('/probe', asUser('lifter-a'))).statusCode).toBe(429);
+
+    for (let i = 0; i < USER_MAX; i++) {
+      expect((await get('/probe', asUser('lifter-b'))).statusCode).toBe(200);
+    }
+  });
+
+  it('logs a limited request at warn with the user id and route, and no token', async () => {
+    for (let i = 0; i <= USER_MAX; i++) await get('/probe?x=1', asUser('lifter-a'));
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [entry] = warn.mock.calls[0];
+    expect(entry).toEqual({ msg: 'Rate limit exceeded', userId: 'lifter-a', route: 'GET /probe' });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('Bearer');
+  });
+
+  it('limits unauthenticated requests per address, logging the address', async () => {
+    const from = (address: string) => ({ 'x-forwarded-for': `203.0.113.9, ${address}` });
+    for (let i = 0; i < ADDRESS_MAX; i++) {
+      expect((await get('/open', from('198.51.100.1'))).statusCode).toBe(200);
+    }
+    expect((await get('/open', from('198.51.100.1'))).statusCode).toBe(429);
+    // The last X-Forwarded-For entry is the address; the forgeable first one is ignored.
+    expect((await get('/open', from('198.51.100.2'))).statusCode).toBe(200);
+
+    expect(warn.mock.calls[0][0]).toEqual({
+      msg: 'Rate limit exceeded',
+      address: '198.51.100.1',
+      route: 'GET /open',
+    });
+  });
+
+  it('counts a request with a bad token against its address', async () => {
+    // DevAuthProvider accepts any non-empty token, so make verification fail outright.
+    const provider = app.get<IAuthProvider>(AUTH_PROVIDER);
+    jest.spyOn(provider, 'verifyToken').mockRejectedValue(new UnauthorizedException());
+
+    for (let i = 0; i < ADDRESS_MAX; i++) {
+      expect((await get('/probe', asUser('forged'))).statusCode).toBe(401);
+    }
+    expect((await get('/probe', asUser('forged'))).statusCode).toBe(429);
+    expect(warn.mock.calls[0][0]).toMatchObject({ address: '127.0.0.1' });
+  });
+
+  it('never limits /health or /version', async () => {
+    for (let i = 0; i < ADDRESS_MAX + 3; i++) {
+      expect((await get('/health')).statusCode).toBe(200);
+      expect((await get('/version')).statusCode).toBe(200);
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
