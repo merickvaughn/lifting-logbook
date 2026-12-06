@@ -1,9 +1,11 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
+import type { NonCycleMaxReset, NonCycleResetBasis } from '@lifting-logbook/view-models';
 import NonCycleWorkout from './NonCycleWorkout';
-import type { NonCycleMaxReset, NonCycleResetBasis } from './nonCycleMaxReset';
-import { fetchNonCycleReference, updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
+import { readNonCycleMaxReset } from './actions';
+import { createLiftRecord, fetchNonCycleReference, updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
+import { logClientError } from '@/lib/log-client-error';
 
 // Finish workout on a non-cycle workout (#1719): it offers to raise the active program's max for a
 // lift whose sets went past it, then goes to History.
@@ -27,7 +29,10 @@ jest.mock('@/lib/client-api', () => ({
   updateLiftRecord: jest.fn(),
   updateTrainingMaxes: jest.fn(),
 }));
+jest.mock('./actions', () => ({ readNonCycleMaxReset: jest.fn() }));
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
+const mockRead = jest.mocked(readNonCycleMaxReset);
 const mockUpdateLiftRecord = jest.mocked(updateLiftRecord);
 const mockUpdateTrainingMaxes = jest.mocked(updateTrainingMaxes);
 
@@ -60,17 +65,17 @@ const SQUAT: NonCycleResetBasis = {
   trainingMax: 300,
   added: true,
   planned: [],
+  since: '2026-11-01',
 };
 const MAX_RESET: NonCycleMaxReset = { program: '5-3-1', lifts: [SQUAT] };
 
-function renderWorkout(records: LiftRecordResponse[], maxReset: NonCycleMaxReset | null = MAX_RESET) {
+function renderWorkout(records: LiftRecordResponse[]) {
   render(
     <NonCycleWorkout
       program="5-3-1"
       catalog={['Squat']}
       complexes={[]}
       customLifts={[]}
-      maxReset={maxReset}
       unit="lbs"
       workout={workout(records)}
     />,
@@ -78,12 +83,13 @@ function renderWorkout(records: LiftRecordResponse[], maxReset: NonCycleMaxReset
   return userEvent.setup();
 }
 
-const dialog = () => screen.getByRole('dialog', { name: 'Reset training maxes?' });
+const dialog = () => screen.findByRole('dialog', { name: 'Reset training maxes?' });
 
 describe('NonCycleWorkout Finish workout (#1719)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(fetchNonCycleReference).mockResolvedValue({ lift: 'Squat', reference: null });
+    mockRead.mockResolvedValue(MAX_RESET);
     mockUpdateLiftRecord.mockImplementation(async (_program, id) => ({ ...set(id, 'squat', 1, 0, 0), holdsMax: true }));
     mockUpdateTrainingMaxes.mockResolvedValue([]);
   });
@@ -94,9 +100,9 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
-    const row = within(dialog()).getByRole('listitem', { name: 'Squat' });
+    const row = within(await dialog()).getByRole('listitem', { name: 'Squat' });
     expect(row).toHaveTextContent('Squat: 300 lbs → 320 lbs.');
-    expect(dialog()).toHaveTextContent('You lifted past these lifts');
+    expect(await dialog()).toHaveTextContent('You lifted past these lifts');
     await user.click(within(row).getByRole('button', { name: 'Yes, set 320 lbs' }));
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
@@ -113,11 +119,28 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     const user = renderWorkout([set('s1', 'Squat', 1, 315, 5)]);
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
-    await user.click(within(dialog()).getByRole('button', { name: 'No, keep 300 lbs' }));
+    await user.click(within(await dialog()).getByRole('button', { name: 'No, keep 300 lbs' }));
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
     expect(mockUpdateLiftRecord).toHaveBeenCalledWith('non-cycle', 's1', { holdsMax: true }, 'mc-non-cycle');
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
+  });
+
+  it('logs a hold that fails under the sets’ program, not the max’s', async () => {
+    mockUpdateLiftRecord.mockRejectedValue(new Error('API unavailable'));
+    const user = renderWorkout([set('s1', 'Squat', 1, 315, 5)]);
+
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    await user.click(within(await dialog()).getByRole('button', { name: 'No, keep 300 lbs' }));
+
+    await waitFor(() =>
+      expect(logClientError).toHaveBeenCalledWith(
+        'updateLiftRecord',
+        expect.any(Error),
+        expect.objectContaining({ program: 'non-cycle', source: 'finish-max-reset' }),
+      ),
+    );
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('offers nothing for complex sets, sets already held or a lighter top set, and goes to History', async () => {
@@ -129,8 +152,8 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mockPush).toHaveBeenCalledWith('/history');
     expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
   });
 
@@ -139,19 +162,56 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mockPush).toHaveBeenCalledWith('/history');
   });
 
   it('with no active program, goes to History without asking', async () => {
-    const user = renderWorkout([set('s1', 'Squat', 1, 315, 5)], null);
+    mockRead.mockResolvedValue(null);
+    const user = renderWorkout([set('s1', 'Squat', 1, 315, 5)]);
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mockPush).toHaveBeenCalledWith('/history');
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
     expect(mockRefresh).toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
+  });
+
+  it('stays on the page and says so when the maxes can’t be read, and Finish can be tried again', async () => {
+    mockRead.mockRejectedValueOnce(new Error('API unavailable'));
+    const user = renderWorkout([set('s1', 'Squat', 1, 315, 5)]);
+
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t check your training maxes.');
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(logClientError).toHaveBeenCalledWith('readNonCycleMaxReset', expect.any(Error), { workoutNum: 3 });
+
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    expect(within(await dialog()).getByRole('listitem', { name: 'Squat' })).toHaveTextContent('300 lbs → 320 lbs');
+  });
+
+  it('waits for a set still saving, and reads it too', async () => {
+    let finishSave: (record: LiftRecordResponse) => void = () => {};
+    jest.mocked(createLiftRecord).mockReturnValue(new Promise((resolve) => (finishSave = resolve)));
+    const user = renderWorkout([set('s1', 'Squat', 1, 225, 8)]);
+    await user.clear(screen.getByLabelText('Lift'));
+    await user.type(screen.getByLabelText('Lift'), 'Squat');
+    await user.type(screen.getByLabelText('Weight (lbs)'), '315');
+    await user.type(screen.getByLabelText('Reps'), '5');
+
+    await user.click(screen.getByRole('button', { name: 'Save set' }));
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    expect(screen.getByRole('button', { name: 'Checking maxes…' })).toBeDisabled();
+    expect(mockRead).not.toHaveBeenCalled();
+
+    finishSave(set('s2', 'Squat', 2, 315, 5));
+    const row = within(await dialog()).getByRole('listitem', { name: 'Squat' });
+    expect(row).toHaveTextContent('300 lbs → 320 lbs');
+    await user.click(within(row).getByRole('button', { name: 'No, keep 300 lbs' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    expect(mockUpdateLiftRecord.mock.calls.map(([, id]) => id)).toEqual(['s1', 's2']);
   });
 
   it('says a max changes only on a yes when you finish', () => {

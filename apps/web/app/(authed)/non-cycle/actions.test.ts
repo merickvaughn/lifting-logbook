@@ -7,14 +7,15 @@ import type {
 
 jest.mock('@/lib/api', () => ({
   fetchAllLiftMetadata: jest.fn(),
+  fetchCustomLifts: jest.fn(),
   fetchProgramSpec: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
 }));
 jest.mock('@/lib/active-program', () => ({ getUserSettings: jest.fn() }));
 
-import { fetchAllLiftMetadata, fetchProgramSpec, fetchTrainingMaxes } from '@/lib/api';
+import { fetchAllLiftMetadata, fetchCustomLifts, fetchProgramSpec, fetchTrainingMaxes } from '@/lib/api';
 import { getUserSettings } from '@/lib/active-program';
-import { loadNonCycleResetBases } from './loadNonCycleResetBases';
+import { readNonCycleMaxReset } from './actions';
 
 const row = (lift: string, week: number, extra: Partial<LiftingProgramSpecResponse> = {}): LiftingProgramSpecResponse => ({
   week,
@@ -34,7 +35,7 @@ const max = (lift: string, weight: number, unit: 'lbs' | 'kg' = 'lbs'): Training
   lift,
   weight,
   unit,
-  dateUpdated: '2026-11-01',
+  dateUpdated: '2026-11-01T14:30:00.000Z',
 });
 const settings = (activeProgram: string | null): UserSettingsResponse => ({
   activeProgram,
@@ -44,17 +45,13 @@ const settings = (activeProgram: string | null): UserSettingsResponse => ({
   defaultProgression: null,
 });
 
-describe('loadNonCycleResetBases (#1719)', () => {
-  let errorSpy: jest.SpyInstance;
-
+describe('readNonCycleMaxReset (#1719)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.mocked(getUserSettings).mockResolvedValue(settings('5-3-1'));
     jest.mocked(fetchAllLiftMetadata).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
   });
-
-  afterEach(() => errorSpy.mockRestore());
 
   it('reads each lift from its first training-week row that moves its max, against its max in lbs', async () => {
     jest.mocked(fetchProgramSpec).mockResolvedValue([
@@ -74,7 +71,7 @@ describe('loadNonCycleResetBases (#1719)', () => {
       max('Pull-up', 50),
     ]);
 
-    const result = await loadNonCycleResetBases([]);
+    const result = await readNonCycleMaxReset();
 
     expect(fetchProgramSpec).toHaveBeenCalledWith('5-3-1');
     expect(fetchTrainingMaxes).toHaveBeenCalledWith('5-3-1');
@@ -91,6 +88,7 @@ describe('loadNonCycleResetBases (#1719)', () => {
       trainingMax: 300,
       added: true,
       planned: [],
+      since: '2026-11-01',
     });
     expect(result?.lifts[1]).toMatchObject({ type: 'double', target: 10, increment: 2.5 });
     expect(result?.lifts[1].trainingMax).toBeCloseTo(220.46, 2);
@@ -109,8 +107,9 @@ describe('loadNonCycleResetBases (#1719)', () => {
       createdAt: '2026-11-01T00:00:00.000Z',
     };
 
-    expect((await loadNonCycleResetBases([]))?.lifts.map((l) => l.lift)).toEqual(['Ring Dip']);
-    expect((await loadNonCycleResetBases([ringDip]))?.lifts).toEqual([]);
+    expect((await readNonCycleMaxReset())?.lifts.map((l) => l.lift)).toEqual(['Ring Dip']);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([ringDip]);
+    expect((await readNonCycleMaxReset())?.lifts).toEqual([]);
     // Every row named its type, so no lift metadata was read.
     expect(fetchAllLiftMetadata).not.toHaveBeenCalled();
   });
@@ -118,15 +117,14 @@ describe('loadNonCycleResetBases (#1719)', () => {
   it('offers nothing with no active program', async () => {
     jest.mocked(getUserSettings).mockResolvedValue(settings(null));
 
-    expect(await loadNonCycleResetBases([])).toBeNull();
+    expect(await readNonCycleMaxReset()).toBeNull();
     expect(fetchProgramSpec).not.toHaveBeenCalled();
   });
 
-  it('offers nothing, and says so, when a read fails', async () => {
+  it('throws when a read fails, for the page to report', async () => {
     jest.mocked(fetchProgramSpec).mockRejectedValue(new Error('API unavailable'));
     jest.mocked(fetchTrainingMaxes).mockResolvedValue([]);
 
-    expect(await loadNonCycleResetBases([])).toBeNull();
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('program read failed'), expect.any(Error));
+    await expect(readNonCycleMaxReset()).rejects.toThrow('API unavailable');
   });
 });

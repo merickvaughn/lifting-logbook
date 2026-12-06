@@ -12,6 +12,7 @@ import type {
   NonCycleWorkoutResponse,
   WeightUnit,
 } from '@lifting-logbook/types';
+import { nonCycleMaxResets, type MaxResetRow } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import {
   createLiftRecord,
@@ -25,8 +26,8 @@ import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
-import MaxResetDialog, { type MaxResetRow } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
-import { nonCycleMaxResets, type NonCycleMaxReset } from './nonCycleMaxReset';
+import MaxResetDialog from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
+import { readNonCycleMaxReset } from './actions';
 import {
   complexesOnPage,
   freeComplexSlot,
@@ -49,8 +50,6 @@ interface Props {
   complexes: BarbellComplexResponse[];
   /** The lifter's custom lifts, whose ids an imported set may be stored under (#1290). */
   customLifts: readonly CustomLiftName[];
-  /** The active program and what Finish workout reads each lift against (#1719); none with no active program. */
-  maxReset: NonCycleMaxReset | null;
   unit: WeightUnit;
   /** The workout being added to; none on a new one, which its first set starts. */
   workout: NonCycleWorkoutResponse | null;
@@ -71,7 +70,6 @@ export default function NonCycleWorkout({
   catalog,
   complexes,
   customLifts,
-  maxReset,
   unit,
   workout: initial,
 }: Props) {
@@ -101,8 +99,12 @@ export default function NonCycleWorkout({
   // The page's complex cards, in the order they appeared, each at its slot (see complexesOnPage).
   const [cards, setCards] = useState<AddedComplex[]>(() => initialCards(complexes, initial?.records ?? NO_RECORDS));
   const [complexChoice, setComplexChoice] = useState('');
-  // The resets Finish workout asks about (#1719), while its dialog is open.
-  const [resets, setResets] = useState<MaxResetRow[] | null>(null);
+  // Saves in flight, from the form or a card. Finish workout waits for them, so a set saved just
+  // before it is read too (#1719).
+  const pendingRef = useRef(new Set<Promise<unknown>>());
+  // Finish workout reading the program's maxes, and the resets it asks about while its dialog is open (#1719).
+  const [finishing, setFinishing] = useState(false);
+  const [resets, setResets] = useState<{ program: string; rows: MaxResetRow[] } | null>(null);
   // The timer's run is kept under the workout it's for. A new workout has no number until its
   // first set, which can be saved part way through a timed round, so a new page keys its run
   // provisionally, by a token no other new page shares. When the workout starts, the key becomes
@@ -202,7 +204,16 @@ export default function NonCycleWorkout({
    * Saves one set, from the form or a complex card: the first starts the workout on the date
    * chosen, and the rest go into it. A save made while the start is in flight waits for it.
    */
-  async function addSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
+  function addSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
+    const save = saveOneSet(set);
+    const pending = pendingRef.current;
+    pending.add(save);
+    const settle = () => pending.delete(save);
+    save.then(settle, settle);
+    return save;
+  }
+
+  async function saveOneSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
     // A failed start is reported by the save that made it; this one then starts the workout itself.
     // fallback-covered-by: apps/web/app/(authed)/non-cycle/NonCycleWorkout.complex.test.tsx
     while (!workoutRef.current && startingRef.current) await startingRef.current.catch(() => undefined);
@@ -311,12 +322,26 @@ export default function NonCycleWorkout({
 
   /**
    * Asks, for each lift whose sets went past the active program's max, whether the max follows
-   * them (#1719), then goes to History. With nothing to ask, it goes at once.
+   * them (#1719), then goes to History. With nothing to ask, or no active program, it goes at once.
+   * The program and its maxes are read now, so Yes replaces the max the lifter has, and the sets
+   * are read once any save in flight has finished. A failed read stays on the page and says so, for
+   * Finish to be tried again.
    */
-  function finishWorkout() {
-    const rows = maxReset ? nonCycleMaxResets(records, maxReset.lifts) : [];
-    if (rows.length > 0) setResets(rows);
-    else leaveWorkout();
+  async function finishWorkout() {
+    setFinishing(true);
+    setError(null);
+    try {
+      await Promise.allSettled([...pendingRef.current]);
+      const reset = await readNonCycleMaxReset();
+      const rows = reset ? nonCycleMaxResets(workoutRef.current?.records ?? NO_RECORDS, reset.lifts, customLifts) : [];
+      if (reset && rows.length > 0) setResets({ program: reset.program, rows });
+      else leaveWorkout();
+    } catch (err) {
+      logClientError('readNonCycleMaxReset', err, { workoutNum: workoutRef.current?.workoutNum });
+      setError('Couldn’t check your training maxes. Please try Finish workout again.');
+    } finally {
+      setFinishing(false);
+    }
   }
 
   function leaveWorkout() {
@@ -477,8 +502,8 @@ export default function NonCycleWorkout({
             ))}
           </ul>
           <div className={styles.actions}>
-            <button type="button" className={styles.primary} onClick={finishWorkout}>
-              Finish workout
+            <button type="button" className={styles.primary} disabled={finishing} onClick={() => void finishWorkout()}>
+              {finishing ? 'Checking maxes…' : 'Finish workout'}
             </button>
             <button type="button" className={styles.danger} onClick={() => void deleteWorkout()}>
               Delete workout
@@ -486,12 +511,12 @@ export default function NonCycleWorkout({
           </div>
         </section>
       )}
-      {resets && maxReset && (
+      {resets && (
         <MaxResetDialog
-          program={maxReset.program}
+          program={resets.program}
           setsProgram={NON_CYCLE_PROGRAM}
           {...(workout && { macrocycleId: workout.macrocycleId })}
-          proposals={resets}
+          proposals={resets.rows}
           unit={unit}
           intro="You lifted past these lifts' training maxes in your program. Choose whether each one's max follows what you lifted. Either way, you won't be asked about these sets again."
           onDone={leaveWorkout}

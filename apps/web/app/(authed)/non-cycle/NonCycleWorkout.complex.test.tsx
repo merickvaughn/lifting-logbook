@@ -21,6 +21,8 @@ jest.mock('@/lib/client-api', () => ({
   fetchNonCycleReference: jest.fn(),
   updateLiftRecord: jest.fn(),
 }));
+// Finish workout's server action; NonCycleWorkout.finish.test.tsx covers it (#1719).
+jest.mock('./actions', () => ({ readNonCycleMaxReset: jest.fn() }));
 // The timer's sounds and wake lock reach for browser APIs jsdom lacks.
 jest.mock('@/lib/timerAlerts', () => ({
   playSound: jest.fn(),
@@ -71,7 +73,7 @@ function stored(fields: Partial<LiftRecordResponse>): LiftRecordResponse {
 
 function renderWorkout(workout: NonCycleWorkoutResponse | null, complexes = [COMPLEX, UNTIMED]) {
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} maxReset={null} unit="lbs" workout={workout} />,
+    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} unit="lbs" workout={workout} />,
   );
 }
 

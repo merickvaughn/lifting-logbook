@@ -155,7 +155,7 @@ export default function MaxResetDialog({
     );
     for (const result of undone) {
       if (result.status === 'rejected') {
-        logClientError('updateLiftRecord', result.reason, { program, source: 'finish-max-reset-undo', ...context });
+        logClientError('updateLiftRecord', result.reason, { program: setsProgram, source: 'finish-max-reset-undo', ...context });
       }
     }
   }
@@ -167,7 +167,13 @@ export default function MaxResetDialog({
     setBusy(key);
     setError(null);
     const fail = (op: string, err: unknown) => {
-      logClientError(op, err, { program, source: 'finish-max-reset', ...ops.context, accept });
+      // A hold's write went to the sets' program, which on a non-cycle workout isn't the max's.
+      logClientError(op, err, {
+        program: op === 'updateLiftRecord' ? setsProgram : program,
+        source: 'finish-max-reset',
+        ...ops.context,
+        accept,
+      });
       setError({
         key,
         accept,
