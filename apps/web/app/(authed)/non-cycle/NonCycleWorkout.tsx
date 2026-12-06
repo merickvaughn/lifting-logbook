@@ -335,14 +335,19 @@ export default function NonCycleWorkout({
    * them (#1719), then goes to History. With nothing to ask, or no active program, it goes at once.
    * The program and its maxes are read now, so Yes replaces the max the lifter has, and the sets
    * are read once any save in flight has finished. If one of those saves failed, Finish stops there,
-   * leaving the save's own error on the page: the set it was for isn't among the sets read. A failed
+   * leaving the save's own error on the page, or saying so when that error is on a complex's card:
+   * the set it was for isn't among the sets read. A failed
    * read stays on the page and says so, for Finish to be tried again.
    */
   async function finishWorkout() {
     setFinishing(true);
     try {
       const saved = await Promise.all([...pendingRef.current]);
-      if (saved.includes(false)) return;
+      if (saved.includes(false)) {
+        // The form's or an edit's save has put its own error here; a complex card's shows on the card.
+        setError((current) => current ?? 'A set didn’t save, so Finish workout stopped. Save it again, then finish.');
+        return;
+      }
       setError(null);
       const reset = await readNonCycleMaxReset();
       const rows = reset ? nonCycleMaxResets(workoutRef.current?.records ?? NO_RECORDS, reset.lifts, reset.customLifts) : [];

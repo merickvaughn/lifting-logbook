@@ -1,7 +1,7 @@
 import {
   addDaysUTC,
+  isIsoDate,
   liftIdFor,
-  lookupByStoredId,
   movesLiftMax,
   parseIsoDate,
   proposeMaxReset,
@@ -38,9 +38,10 @@ const NO_MODES: ReadonlyMap<string, LiftModificationMaxMode> = new Map();
 /**
  * The first day whose sets are read against a max set on `since`. `since` is a UTC day and a set's
  * date is the lifter's own, which can be a day either side of it, so a day before counts too: a set
- * done the evening the max was set, west of UTC, is dated the day before `since`.
+ * done the evening the max was set, west of UTC, is dated the day before `since`. A `since` that isn't
+ * a day the API writes sets no limit, rather than keep Finish from ever reading the lift.
  */
-const firstDayFor = (since: string) => toIsoDate(addDaysUTC(parseIsoDate(since), -1));
+const firstDayFor = (since: string) => (isIsoDate(since) ? toIsoDate(addDaysUTC(parseIsoDate(since), -1)) : '');
 
 /**
  * The training-max resets Finish workout offers for a non-cycle workout (#1719): one per lift the
@@ -48,11 +49,11 @@ const firstDayFor = (since: string) => toIsoDate(addDaysUTC(parseIsoDate(since),
  * done on or after the day the max was last set (a day's slack, see {@link firstDayFor}). Complex sets
  * and a lift's later occurrences are left out, as `updateMaxes` leaves them out.
  *
- * A set finds its lift as the program workout's logger does ({@link lookupByStoredId}), and failing
- * that by another spelling of it (`Squat` for a program's `Back Squat`), as the page's reference line
- * finds its max: a non-cycle set fills no slot, so #1135's reason for keeping names apart doesn't
- * apply. The other spelling is taken only when one lift in the program has it, so a set never picks
- * between two of the program's lifts. A set stored under a custom lift's id (#1290) is read as that
+ * A set finds the program's lift of the same name, and failing that one spelled another way or named
+ * by its catalog id (`Squat` or `back-squat` for a program's `Back Squat`), as the page's reference
+ * line finds its max: a non-cycle set fills no slot, so #1135's reason for keeping names apart doesn't
+ * apply. That match is taken only when one lift in the program has it, so a set never picks between
+ * two of the program's lifts. A set stored under a custom lift's id (#1290) is read as that
  * lift's name, and a custom lift's set finds only a lift of the same name: it isn't the catalog lift
  * its name may resemble.
  *
@@ -64,13 +65,13 @@ export function nonCycleMaxResets(
   bases: readonly NonCycleResetBasis[],
   customLifts: readonly { id: string; name: string }[],
 ): MaxResetRow[] {
-  const stored = lookupByStoredId(bases.map((basis) => [basis.lift, basis] as const));
   const customName = new Map(customLifts.map((lift) => [lift.id, lift.name]));
   const customNames = new Set(customLifts.map((lift) => lift.name));
   const basisFor = (name: string): NonCycleResetBasis | undefined => {
-    if (customNames.has(name)) return bases.find((basis) => basis.lift === name);
-    const found = stored(name);
-    if (found) return found;
+    const exact = bases.find((basis) => basis.lift === name);
+    if (exact || customNames.has(name)) return exact;
+    // A catalog id is matched this way too, so an imported `lateral-raise` set doesn't pick between
+    // a program's `C. Lat Raise` and `Lateral Raise` either.
     const id = liftIdFor(name);
     const spellings = bases.filter((basis) => liftIdFor(basis.lift) === id);
     return spellings.length === 1 ? spellings[0] : undefined;

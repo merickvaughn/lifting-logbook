@@ -200,7 +200,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
   it('waits for a set still saving, and reads it too', async () => {
     let finishSave: (record: LiftRecordResponse) => void = () => {};
-    jest.mocked(createLiftRecord).mockReturnValue(new Promise((resolve) => (finishSave = resolve)));
+    jest.mocked(createLiftRecord).mockReturnValueOnce(new Promise((resolve) => (finishSave = resolve)));
     const user = renderWorkout([set('s1', 'Squat', 1, 225, 8)]);
     await user.clear(screen.getByLabelText('Lift'));
     await user.type(screen.getByLabelText('Lift'), 'Squat');
@@ -222,7 +222,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
   it('stops when a set it waited for failed to save, leaving the save’s error on the page', async () => {
     let failSave: (err: Error) => void = () => {};
-    jest.mocked(createLiftRecord).mockReturnValue(new Promise((_resolve, reject) => (failSave = reject)));
+    jest.mocked(createLiftRecord).mockReturnValueOnce(new Promise((_resolve, reject) => (failSave = reject)));
     const user = renderWorkout([set('s1', 'Squat', 1, 225, 8)]);
     await user.clear(screen.getByLabelText('Lift'));
     await user.type(screen.getByLabelText('Lift'), 'Squat');
@@ -256,6 +256,23 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     finishEdit(set('s1', 'Squat', 1, 315, 5));
     const row = within(await dialog()).getByRole('listitem', { name: 'Squat' });
     expect(row).toHaveTextContent('300 lbs → 320 lbs');
+  });
+
+  it('stops when an edit it waited for failed to save, leaving the edit’s error on the page', async () => {
+    let failEdit: (err: Error) => void = () => {};
+    mockUpdateLiftRecord.mockReturnValueOnce(new Promise((_resolve, reject) => (failEdit = reject)));
+    const user = renderWorkout([set('s1', 'Squat', 1, 225, 8)]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    await user.clear(lastField('Weight (lbs)'));
+    await user.type(lastField('Weight (lbs)'), '315');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    failEdit(new Error('API unavailable'));
+
+    expect(await screen.findByRole('button', { name: 'Finish workout' })).toBeEnabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the change.');
+    expect(mockRead).not.toHaveBeenCalled();
   });
 
   it('says a max changes only on a yes when you finish', () => {

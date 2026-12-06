@@ -73,9 +73,16 @@ describe('nonCycleMaxResets (#1719)', () => {
     expect(rows).toEqual([expect.objectContaining({ proposedMax: 320, recordIds: ['evening'] })]);
   });
 
+  it('sets no date limit for a max date the API wouldn’t write, rather than throw', () => {
+    const rows = nonCycleMaxResets([set('s1', 'Squat', 315, 5, '2024-03-02')], [basis('Squat', { since: '+010000-01-01' })], []);
+    expect(rows).toEqual([expect.objectContaining({ proposedMax: 320, recordIds: ['s1'] })]);
+  });
+
   it('doesn’t choose between two of the program’s lifts another spelling could mean', () => {
     const bases = [basis('C. Lat Raise', { trainingMax: 20 }), basis('Lateral Raise', { trainingMax: 20 })];
     expect(nonCycleMaxResets([set('r1', 'Lat Raise', 30, 5)], bases, [])).toEqual([]);
+    // Nor a set imported under the catalog id they share.
+    expect(nonCycleMaxResets([set('r3', 'lateral-raise', 30, 5)], bases, [])).toEqual([]);
     // The program's own spelling still finds its lift.
     expect(nonCycleMaxResets([set('r2', 'Lateral Raise', 30, 5)], bases, [])).toEqual([
       expect.objectContaining({ lift: 'Lateral Raise', recordIds: ['r2'] }),
