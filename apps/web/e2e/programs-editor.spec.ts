@@ -9,7 +9,7 @@ const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 // Windows local dev the first cold compile can exceed Playwright's default timeouts, so the
 // first navigating test would fail at page.goto before any assertion runs. Warm the route once
 // here (generous headroom) so every test navigates to an already-compiled /programs. CI (Linux)
-// compiles fast enough that this is effectively a no-op. See #698 / CLAUDE.md.
+// compiles fast enough that this is effectively a no-op. See #698 / docs/runbooks/playwright-e2e.md.
 test.beforeAll(async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
   const page = await browser.newPage({ baseURL: testInfo.project.use.baseURL });
