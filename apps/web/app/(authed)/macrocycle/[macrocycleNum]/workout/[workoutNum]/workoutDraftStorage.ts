@@ -1,6 +1,6 @@
 // Lightweight, best-effort localStorage cache for the ONE set currently being typed
 // but not yet submitted. Every CONFIRMED set already survives a crash via its own
-// immediate POST/PATCH (see WorkoutLogger.tsx handleLog/handleSave) — this module
+// immediate POST/PATCH (see WorkingSetRow.tsx handleLog/handleSave) — this module
 // exists solely to protect whatever is mid-keystroke in an unlogged WorkingSetRow.
 // Deliberately tiny: no TTL, no cross-tab sync, no retry queue. A lost or stale
 // draft degrades to "no draft" (falls back to plan defaults) — never a data-loss or
@@ -18,20 +18,10 @@
 // for a benign, expected browser condition rather than a production incident.
 
 import { liftRecordSetSegment, withOccurrence } from '@lifting-logbook/core';
+import type { AddedSet, LiftData, SetEntryDraft, WorkoutDayEdits } from '@lifting-logbook/view-models';
 
-export interface WorkoutSetDraft {
-  weight: string;
-  reps: string;
-  notes: string;
-  /**
-   * Whether the lifter typed `weight` (#1153). An untyped weight is the plan's, which an `own`
-   * toggle can change, so it restores at the current plan. Absent on a draft saved before this
-   * existed, which then counts as typed when it differs from the plan.
-   */
-  weightTyped?: boolean;
-  /** Whether the lifter typed `reps`, which a `double` lift's re-plan can change (#1211); as `weightTyped`. */
-  repsTyped?: boolean;
-}
+/** A set form's draft, the shape `initialSetEntry` reads (#1666). */
+export type WorkoutSetDraft = SetEntryDraft;
 
 const KEY_PREFIX = 'workout-draft';
 
@@ -148,29 +138,9 @@ export function writeModificationsDraft(key: string, ids: readonly string[]): vo
   }
 }
 
-/** A set added past the plan in the logger (#1579), prefilled from the set before it. */
-export interface AddedSet {
-  setNum: number;
-  /** Total load in lbs, as a planned set's `totalLoad`. */
-  totalLoad: number;
-  reps: number;
-}
-
-/**
- * The day's changes to a workout's set list in the logger (#1579): sets added past the plan, by
- * lift occurrence key, and the set keys dropped from today's list. They write nothing to the API
- * until a set is logged, so they live here; a lost draft brings back the plan as it was.
- */
-export interface WorkoutDayEdits {
-  added: Record<string, AddedSet[]>;
-  dropped: string[];
-  /**
-   * The sets Finish workout's max reset read for a lift the lifter answered when the answer held
-   * none of them, as `id|weight|reps` (#1608), so finishing again doesn't ask about the same sets.
-   * Kept on this device only.
-   */
-  answered?: string[];
-}
+// The day's changes to a workout's set list (#1579), whose shape is defined with the logger's other
+// data in the view-model package (#1666). They write nothing to the API until a set is logged, so
+// they are kept here.
 
 export function buildDayEditsKey(
   program: string,
@@ -230,5 +200,39 @@ export function clearDraft(key: string): void {
     window.localStorage.removeItem(key);
   } catch {
     // Same rationale as writeDraft.
+  }
+}
+
+/** A workout's place, which keys its drafts. */
+export interface DraftWorkout {
+  program: string;
+  macrocycleNum: number;
+  macrocycleId: string | undefined;
+  workoutNum: number;
+}
+
+/** `buildModificationsDraftKey` for a lift occurrence of `workout`. */
+export function liftModificationsDraftKey(
+  workout: DraftWorkout,
+  lift: Pick<LiftData, 'lift' | 'occurrence'>,
+): string {
+  const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+  return buildModificationsDraftKey(program, macrocycleNum, workoutNum, lift.lift, lift.occurrence, macrocycleId);
+}
+
+/**
+ * Clears a lift occurrence's toggle draft and the draft of each of its sets, under the macrocycle's
+ * id and the number-keyed key from before it (#1198). `lift` carries every set it shows, today's
+ * added ones included.
+ */
+export function clearLiftDrafts(
+  workout: DraftWorkout,
+  lift: Pick<LiftData, 'lift' | 'occurrence' | 'workingSets'>,
+): void {
+  const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+  clearDraft(liftModificationsDraftKey(workout, lift));
+  for (const ws of lift.workingSets) {
+    clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, lift.lift, ws.setNum, lift.occurrence, macrocycleId));
+    clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, lift.lift, ws.setNum, lift.occurrence));
   }
 }

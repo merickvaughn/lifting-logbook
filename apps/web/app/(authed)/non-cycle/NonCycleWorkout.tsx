@@ -21,6 +21,7 @@ import {
   updateLiftRecord,
 } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
+import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
@@ -44,6 +45,8 @@ interface Props {
   catalog: string[];
   /** The lifter's barbell complexes, any of which can be added (#1571). */
   complexes: BarbellComplexResponse[];
+  /** The lifter's custom lifts, whose ids an imported set may be stored under (#1290). */
+  customLifts: readonly CustomLiftName[];
   unit: WeightUnit;
   /** The workout being added to; none on a new one, which its first set starts. */
   workout: NonCycleWorkoutResponse | null;
@@ -57,7 +60,7 @@ interface Props {
  * with its rounds tagged with the complex. A timed complex's rounds are timed on this page: there
  * is no details page to time them on. The first set saved, single or complex, starts the workout.
  */
-export default function NonCycleWorkout({ program, catalog, complexes, unit, workout: initial }: Props) {
+export default function NonCycleWorkout({ program, catalog, complexes, customLifts, unit, workout: initial }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const ids = useId();
@@ -137,6 +140,8 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
   const singleSets = records.filter(
     (r) => r.complex === undefined || !shownComplexes.some(({ complex }) => complex.name === r.complex),
   );
+  // Import stores a lift's sets under its catalog or custom lift id, shown by name as /history does (#1503).
+  const listing = useMemo(() => liftListing(records.map((r) => r.lift), customLifts), [records, customLifts]);
   // Only timed complexes are timed; each one's place among them is its `timerLiftIndex`.
   const timedIds = useMemo(
     () => shownComplexes.flatMap(({ complex }) => (complex.interval == null ? [] : [complex.id])),
@@ -437,7 +442,7 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
           <h2 id={`${ids}-sets`} className={styles.subtitle}>Sets on {workout?.date}</h2>
           <ul className={styles.sets}>
             {singleSets.map((record) => (
-              <SetRow key={record.id} record={record} unit={unit} onSave={saveEdit} />
+              <SetRow key={record.id} record={record} name={listing(record.lift)} unit={unit} onSave={saveEdit} />
             ))}
           </ul>
           <button type="button" className={styles.danger} onClick={() => void deleteWorkout()}>
@@ -451,10 +456,13 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
 
 function SetRow({
   record,
+  name,
   unit,
   onSave,
 }: {
   record: LiftRecordResponse;
+  /** The lift's name to show, which `record.lift` may be an id for. */
+  name: string;
   unit: WeightUnit;
   onSave: (record: LiftRecordResponse, changes: { weight: number; reps: number }) => Promise<boolean>;
 }) {
@@ -462,7 +470,7 @@ function SetRow({
   const [saving, setSaving] = useState(false);
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
-  const label = `${record.lift} set ${record.setNum}`;
+  const label = `${name} set ${record.setNum}`;
   // A set of a complex with no card here says which complex and round it was.
   const tag =
     record.complex === undefined || record.complexRound === undefined ? ''

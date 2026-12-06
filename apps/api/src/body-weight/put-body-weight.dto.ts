@@ -7,7 +7,7 @@ import { MAX_WEIGHT } from '../programs/lift-record.limits';
 // The date is a path parameter, checked by the controller (#1627).
 export class PutBodyWeightDto implements PutBodyWeightRequest {
   // Float, not Int (matches the `weight Float` column). Must be > 0, matching the client's own
-  // validation (WorkoutLogger.tsx's BodyWeightGate rejects `weight <= 0`): a body weight of 0 has
+  // validation (the web logger's BodyWeightGate.tsx rejects `weight <= 0`): a body weight of 0 has
   // no meaning, unlike a lift's added weight. `@Max` is the sanity ceiling #893 set for lift
   // weights, the same real-world quantity in the same units.
   @IsNumber()

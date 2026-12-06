@@ -40,6 +40,8 @@ import { PrismaService } from '../adapters/prisma/prisma.service';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
 import { describeProgramsContract } from '../testing/programs-contract';
+import { addDaysUTC, toIsoDate } from '@lifting-logbook/core';
+import { MAX_BODY_WEIGHTS_PER_BATCH } from '../body-weight/record-body-weights.dto';
 
 // Each part's beforeAll connects Prisma, seeds tables, AND bootstraps a full Nest app.
 // In isolation that finishes well under Jest's 5s default hook timeout, but under a
@@ -568,7 +570,11 @@ describeOrSkip('Postgres backend', () => {
         return { id, call: as(id) };
       };
       const dates = (res: { json: () => unknown }) => (res.json() as { date: string }[]).map((e) => e.date);
-      const cleanLifters = () => prisma.bodyWeight.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } });
+      const cleanLifters = () =>
+        Promise.all([
+          prisma.bodyWeight.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } }),
+          prisma.liftRecord.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } }),
+        ]);
       beforeAll(cleanLifters);
       afterAll(cleanLifters);
 
@@ -622,6 +628,66 @@ describeOrSkip('Postgres backend', () => {
         await bw('PUT', '/body-weight/2026-03-02', { weight: 181.2, unit: 'lbs' });
         expect((await bw('DELETE', '/body-weight/2026-03-01')).statusCode).toBe(204);
         expect(dates(await bw('GET', '/body-weight'))).toEqual(['2026-03-02']);
+      });
+
+      it('finds weigh-ins in the lifter’s own notes, then saves them in one batch (#1630)', async () => {
+        const alice = newLifter();
+        const bob = newLifter();
+        const set = (userId: string, date: string, lift: string, notes: string) => ({
+          userId,
+          program: 'Imported',
+          macrocycleNum: 1,
+          workoutNum: 1,
+          date: new Date(`${date}T00:00:00Z`),
+          lift,
+          setNum: 1,
+          weight: 200,
+          reps: 8,
+          notes,
+        });
+        await prisma.liftRecord.createMany({
+          data: [
+            set(alice.id, '2025-12-18', 'Chin-up', '178.6'),
+            set(alice.id, '2025-12-18', 'Dip', '178.6'),
+            set(alice.id, '2025-12-19', 'Squat', '180'),
+            set(bob.id, '2025-12-20', 'Chin-up', '200'),
+          ],
+        });
+        await alice.call('PUT', '/body-weight/2025-12-01', { weight: 176, unit: 'lbs' });
+
+        const candidates = (await alice.call('GET', '/body-weight/note-candidates')).json() as { date: string; weight: number }[];
+        expect(candidates.map(({ date, weight }) => [date, weight])).toEqual([['2025-12-18', 178.6]]);
+
+        const entries = [
+          { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
+          { date: '2025-12-01', weight: 175.5, unit: 'lbs' },
+        ];
+        expect((await alice.call('POST', '/body-weight/batch', { entries })).statusCode).toBe(204);
+        expect((await alice.call('GET', '/body-weight')).json()).toEqual([
+          { date: '2025-12-01', weight: 175.5, unit: 'lbs' },
+          { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
+        ]);
+        expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(2);
+        expect(await prisma.bodyWeight.count({ where: { userId: bob.id } })).toBe(0);
+      });
+
+      it('saves a batch at the cap inside the request transaction, and refuses one past it (#1630)', async () => {
+        const alice = newLifter();
+        const start = new Date(Date.UTC(2023, 0, 1));
+        const entries = Array.from({ length: MAX_BODY_WEIGHTS_PER_BATCH + 1 }, (_, i) => ({
+          date: toIsoDate(addDaysUTC(start, i)),
+          weight: 170 + (i % 20),
+          unit: 'lbs',
+        }));
+
+        expect((await alice.call('POST', '/body-weight/batch', { entries })).statusCode).toBe(400);
+        expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(0);
+
+        const atCap = entries.slice(0, MAX_BODY_WEIGHTS_PER_BATCH);
+        const started = Date.now();
+        expect((await alice.call('POST', '/body-weight/batch', { entries: atCap })).statusCode).toBe(204);
+        console.log(`[#1630] a batch of ${atCap.length} weigh-ins committed in ${Date.now() - started} ms`);
+        expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(MAX_BODY_WEIGHTS_PER_BATCH);
       });
 
       it('user isolation: another user can neither see nor delete a weigh-in', async () => {

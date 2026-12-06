@@ -15,9 +15,9 @@ test.beforeAll(async ({ browser }, testInfo) => {
   await page.close();
 });
 
-/** Waits for the save `method` sends to `/focus…`, so a reload reads what it stored. */
+/** Waits for the save `method` sends to `/v1/focus…`, so a reload reads what it stored. */
 function saved(page: Page, method: string) {
-  return page.waitForResponse((res) => res.request().method() === method && new URL(res.url()).pathname.startsWith('/focus'));
+  return page.waitForResponse((res) => res.request().method() === method && new URL(res.url()).pathname.startsWith('/v1/focus'));
 }
 
 test('Programs links to focus work, and a new focus block saves', async ({ page, request }) => {

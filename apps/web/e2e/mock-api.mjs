@@ -3,6 +3,9 @@
 // No npm dependencies — plain Node.js http module only.
 import { createServer } from 'node:http';
 
+// The API version prefix; must match API_PATH_PREFIX in packages/api-client (#1658).
+const API_PATH_PREFIX = '/v1';
+
 // ---------------------------------------------------------------------------
 // Canned data
 // ---------------------------------------------------------------------------
@@ -912,6 +915,20 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // API version prefix (#1658). The real API serves every route under /v1/ (ADR-052), and
+  // packages/api-client adds it. Everything below matches unprefixed paths, so strip the prefix
+  // here, and answer a path without it with a 404, so a caller that skips the prefix fails
+  // here rather than in production once the API stops serving unversioned paths (#1709).
+  // -------------------------------------------------------------------------
+  if (!url.pathname.startsWith(`${API_PATH_PREFIX}/`)) {
+    console.warn(`[mock-api] Unversioned: ${method} ${url.pathname}`);
+    json(res, { statusCode: 404, message: `Not found: ${method} ${url.pathname} (API paths start with ${API_PATH_PREFIX}/)` }, 404);
+    return;
+  }
+  url.pathname = url.pathname.slice(API_PATH_PREFIX.length);
+  parts.shift();
+
+  // -------------------------------------------------------------------------
   // /focus/* — focus blocks and the daily focus guide (#1057)
   // -------------------------------------------------------------------------
   if (parts[0] === 'focus') {
@@ -1750,6 +1767,23 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'GET' && parts[1] === 'latest') {
       json(res, { statusCode: 404, message: 'Not found' }, 404);
+      return;
+    }
+    // Weigh-ins found in notes (#1630): one new date, and a date with two weights.
+    if (method === 'GET' && parts[1] === 'note-candidates') {
+      const source = (note) => [{ lift: 'Chin-up', note }];
+      json(res, [
+        { date: '2025-12-18', weight: 178.6, unit: 'lbs', sources: source('178.6'), conflict: false },
+        { date: '2025-12-20', weight: 179, unit: 'lbs', sources: source('179'), conflict: true },
+        { date: '2025-12-20', weight: 180, unit: 'lbs', sources: source('180, felt heavy'), conflict: true },
+      ]);
+      return;
+    }
+    if (method === 'POST' && parts[1] === 'batch') {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      for (const e of body.entries) state.bodyWeights.set(e.date, { date: e.date, weight: e.weight, unit: e.unit });
+      noContent(res);
       return;
     }
     if (method === 'PUT' && parts.length === 2) {

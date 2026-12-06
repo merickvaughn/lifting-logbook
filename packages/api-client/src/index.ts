@@ -2,6 +2,7 @@ import type {
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
+  BodyWeightNoteCandidate,
   BodyWeightResponse,
   CreateBarbellComplexRequest,
   CreateCustomLiftRequest,
@@ -56,6 +57,7 @@ import type {
   PatchLiftMetadataRequest,
   PutModificationMaxRequest,
   RecordBodyWeightRequest,
+  RecordBodyWeightsRequest,
   RedateMacrocycleResponse,
   RescheduleRequest,
   RestoreSnapshotResponse,
@@ -387,6 +389,13 @@ function macrocycleHeaders(macrocycleId: string | undefined, json = true): Recor
   };
 }
 
+/**
+ * The API version this client speaks, prefixed to every request path (ADR-052, #1658). It must
+ * match `API_VERSION` in `apps/api/src/configure-app.ts`. A shipped mobile build keeps the
+ * version it was built with, so change it only when moving the client onto a new API version.
+ */
+export const API_PATH_PREFIX = '/v1';
+
 export function createApiClient(config: ApiClientConfig) {
   const { baseUrl, getAuthHeaders, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = config;
   // Resolve per request so a thunk baseUrl picks up a runtime-injected value
@@ -405,7 +414,7 @@ export function createApiClient(config: ApiClientConfig) {
       // downloads, clear and restore pass a longer timeout of their own.
       signal: init.signal ?? timeoutSignal(requestTimeoutMs),
     };
-    return fetch(`${resolveBaseUrl()}${path}`, finalInit as RequestInit);
+    return fetch(`${resolveBaseUrl()}${API_PATH_PREFIX}${path}`, finalInit as RequestInit);
   }
 
   // Throws a rich error on !ok; returns undefined on 204; otherwise parses JSON.
@@ -1128,6 +1137,20 @@ export function createApiClient(config: ApiClientConfig) {
     /** Deletes the weigh-in for `date`; one that is already gone counts as deleted. */
     deleteBodyWeight(date: string): Promise<void> {
       return requestVoidIdempotent(`/body-weight/${enc(date)}`, { method: 'DELETE', cache: 'no-store' });
+    },
+    /** The weigh-ins the notes on bodyweight-lift sets record (#1630); nothing is saved. */
+    fetchBodyWeightNoteCandidates(): Promise<BodyWeightNoteCandidate[]> {
+      return request('/body-weight/note-candidates', { cache: 'no-store' });
+    },
+    /** Records each weigh-in, replacing any already recorded for its date; all or none. */
+    recordBodyWeights(entries: BodyWeightResponse[]): Promise<void> {
+      const body: RecordBodyWeightsRequest = { entries };
+      return request('/body-weight/batch', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
     },
 
     // -- Strength goals ----------------------------------------------------

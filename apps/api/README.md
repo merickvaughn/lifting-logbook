@@ -11,7 +11,7 @@ run on React Native so the mobile app can use it too.
 | # | Path | What it is |
 |---|---|---|
 | 1 | [`src/main.ts`](src/main.ts) | Bootstrap: starts OpenTelemetry ([`src/otel.ts`](src/otel.ts), which must stay the first import), then the Fastify app and its logger, and calls `configureApp`. Listens on `PORT`, default `3004` |
-| 2 | [`src/configure-app.ts`](src/configure-app.ts) | `configureApp(app)`: the app-wide setup shared by `main.ts` and the specs, namely the multipart parser, the global exception filters, the validation pipe and CORS. A new global setting goes here |
+| 2 | [`src/configure-app.ts`](src/configure-app.ts) | `configureApp(app)`: the app-wide setup shared by `main.ts` and the specs, namely the multipart parser, the global exception filters, the validation pipe, route versioning (every route under `/v1/`) and CORS. A new global setting goes here. A probe or webhook controller whose URL must not change sets `version: VERSION_NEUTRAL` and is listed in `configureApp`'s comment ([ADR-052](../../docs/adr/ADR-052-api-route-versioning.md)) |
 | 3 | [`src/app.module.ts`](src/app.module.ts) | Root module: Pino logging (with the header allowlist), and the feature modules |
 | 4 | `src/<feature>/` | One folder per feature module, holding its controllers, services and DTOs: `programs/`, `lifts/`, `custom-programs/`, `focus/`, `supplements/`, `snapshots/`, `data-export/`, `google-sheet/`, `user-settings/`, `health/` and others |
 | 5 | [`src/ports/`](src/ports/) | The ports: one `I*Repository` (or provider) interface per data store or external service, the `IRepositoryFactory` bundle in `factory.ts`, and the injection tokens in `tokens.ts` |

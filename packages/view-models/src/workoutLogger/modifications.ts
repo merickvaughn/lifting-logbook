@@ -1,0 +1,187 @@
+import type { LiftModificationResponse } from '@lifting-logbook/types';
+import { liftSets, planLift } from '../workoutPlan';
+import { modificationIds, setKey } from './sets';
+import type { LiftData, LoggedSet } from './types';
+
+// A lift occurrence's modification toggles in the logger (#1152, #1153, #1155), and the plan an
+// `own` toggle gives it.
+
+/**
+ * A lift's modifications as the logger has them: the list, `null` when the read failed (the toggles
+ * hide and sets log without them), or `undefined` while it runs.
+ */
+export type ModificationList = readonly LiftModificationResponse[] | null | undefined;
+
+/** `ids` with `id` toggled. Turning on one with its own max turns off any other: a set can have one. */
+export function toggleModification(
+  ids: readonly string[],
+  id: string,
+  modifications: readonly Pick<LiftModificationResponse, 'id' | 'maxMode'>[],
+): string[] {
+  if (ids.includes(id)) return ids.filter((x) => x !== id);
+  const ownMax = (x: string) => modifications.find((m) => m.id === x)?.maxMode === 'own';
+  return [...ids.filter((x) => !(ownMax(id) && ownMax(x))), id];
+}
+
+/** `byLift` with each of `lifts` set to `list(lift)`. */
+export function withLists(
+  byLift: ReadonlyMap<string, LiftModificationResponse[] | null>,
+  lifts: readonly string[],
+  list: (lift: string) => LiftModificationResponse[] | null,
+): ReadonlyMap<string, LiftModificationResponse[] | null> {
+  const next = new Map(byLift);
+  for (const lift of lifts) next.set(lift, list(lift));
+  return next;
+}
+
+/** `list` with `modification` added, in place of any copy of it a refresh already brought. */
+export function withModificationAdded(
+  list: readonly LiftModificationResponse[] | null | undefined,
+  modification: LiftModificationResponse,
+): LiftModificationResponse[] {
+  return [...(list ?? []).filter((m) => m.id !== modification.id), modification];
+}
+
+/** Two id lists hold the same ids. */
+export function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+/**
+ * The ids a lift occurrence's toggles start from when the lifter hasn't changed them: `saved`, the
+ * toggles saved on this device, then its last logged set's, then the slot's start-on list (#1155).
+ *
+ * The saved toggle comes first: logging a set clears it, so one that's left was changed after the
+ * occurrence's last log on this device. The draft is local, so a set logged since on another device
+ * doesn't clear it, and this device's toggle still wins.
+ */
+export function startingModifications(
+  lift: LiftData,
+  saved: string[] | null,
+  loggedSets: ReadonlyMap<string, LoggedSet>,
+): string[] {
+  if (saved) return saved;
+  const lastLogged = [...lift.workingSets]
+    .reverse()
+    .map((ws) => loggedSets.get(setKey(lift, ws.setNum)))
+    .find((record) => record !== undefined);
+  return lastLogged ? modificationIds(lastLogged) : lift.startOn ?? [];
+}
+
+/**
+ * The ids on for a lift occurrence's next set, from the ids `chosen`, limited to the modifications
+ * still listed. Until the list loads the toggles are hidden and can't have changed, so a set logged
+ * then takes the ids it starts from as they are, and the API checks them. That can carry an archived
+ * one the loaded list would drop (the API accepts it, as it does on an edit); the next set, once the
+ * list is in, drops it. A failed fetch sends none, and says so.
+ */
+export function activeModifications(listed: ModificationList, chosen: readonly string[]): string[] {
+  if (listed === null) return [];
+  return listed === undefined ? [...chosen] : chosen.filter((id) => listed.some((m) => m.id === id));
+}
+
+/** The modification with its own max that's on, if any (at most one is). */
+export function ownModification(
+  listed: ModificationList,
+  active: readonly string[],
+): LiftModificationResponse | undefined {
+  return listed?.find((m) => m.maxMode === 'own' && active.includes(m.id));
+}
+
+/**
+ * The own max the lift plans from, if any. Before the lift's list loads, the ids it starts from are
+ * already what a set logs, so one of them with a max plans the set: the page reads maxes only for
+ * modifications whose mode is `own`. Without this, a set logged in that window would send the
+ * modification with the lift's weight, and start its max from it. Not before mount (`mounted`),
+ * since those ids can come from the device's storage, which a server render can't read.
+ */
+export function ownMaxFor(
+  listed: ModificationList,
+  active: readonly string[],
+  ownMaxes: Readonly<Record<string, number>> | null,
+  mounted: boolean,
+): number | undefined {
+  if (listed === undefined) {
+    if (!mounted) return undefined;
+    const id = active.find((m) => ownMaxes?.[m] !== undefined);
+    return id === undefined ? undefined : ownMaxes?.[id];
+  }
+  const own = ownModification(listed, active);
+  return own ? ownMaxes?.[own.id] : undefined;
+}
+
+/** Says which max the lift planned from while an `own` toggle is on, and why when it's the lift's. */
+export function ownMaxNote(
+  lift: LiftData,
+  own: Pick<LiftModificationResponse, 'id' | 'name'> | undefined,
+  ownMaxes: Readonly<Record<string, number>> | null,
+): string | null {
+  if (!own || !lift.plan) return null;
+  if (ownMaxes === null) return `${own.name}'s own max didn't load, so this plans from ${lift.lift}'s.`;
+  if (ownMaxes[own.id] === undefined) {
+    return `${own.name} has no max of its own yet, so this plans from ${lift.lift}'s. Sets logged with it start one when maxes next move.`;
+  }
+  return `Planned from ${own.name}'s own max.`;
+}
+
+/**
+ * The lift as it plans now (#1153): from `ownMax`, an `own` modification's max, when there is one,
+ * otherwise as the page planned it, from the lift's. Only the sets not yet logged change; a logged
+ * one shows what it recorded. A lift with no spec row (focus work, an added lift) keeps its sets.
+ */
+export function replanLift(lift: LiftData, ownMax: number | undefined): LiftData {
+  if (!lift.plan || ownMax === undefined) return lift;
+  const { warmUpSets, workSets } = liftSets(
+    planLift(lift.plan.spec, lift.plan.liftMax, { ownMax, progression: lift.plan.progression }),
+  );
+  return {
+    ...lift,
+    warmUpSets,
+    // A `double` lift re-plans its reps as well as its load (#1211).
+    workingSets: lift.workingSets.map((ws) => {
+      const p = workSets.find((w) => w.setNum === ws.setNum);
+      return p ? { ...ws, totalLoad: p.totalLoad, reps: p.reps } : ws;
+    }),
+  };
+}
+
+/** A toggle offered while editing a logged set. */
+export type EditChoice = Pick<LiftModificationResponse, 'id' | 'name' | 'description' | 'maxMode'>;
+
+/**
+ * The toggles offered while editing a logged set: the lift's, plus any the set names that are no
+ * longer listed (archived), so the lifter can take them off. None when the lift's list didn't load.
+ * A ref doesn't carry its mode, so an archived one reads as `none` here; if it had its own max and
+ * the lifter turns on another, the API's `one-own-modification` message says why the save failed.
+ */
+export function editChoices(
+  modifications: ModificationList,
+  loggedRecord: LoggedSet | undefined,
+): EditChoice[] {
+  if (!modifications) return [];
+  return [
+    ...modifications,
+    ...(loggedRecord?.modifications ?? [])
+      .filter((r) => !modifications.some((m) => m.id === r.id))
+      .map((r) => ({ id: r.id, name: r.name, description: '', maxMode: 'none' as const })),
+  ];
+}
+
+/**
+ * What an edit of a logged set sends for its modifications. `before` are the set's own ids. The ids
+ * are sent only when changed (`changed`), so an edit that leaves them alone sends what it always
+ * did; an empty list clears them. They are limited to the toggles showing, so one removed elsewhere
+ * since Edit was clicked (and gone from the refreshed list) isn't sent again with no button left to
+ * turn it off. With no list there are no edit toggles, and the set's own ids stand.
+ */
+export function editedModifications(
+  modifications: ModificationList,
+  chosenIds: readonly string[],
+  choices: readonly Pick<EditChoice, 'id'>[],
+  loggedRecord: LoggedSet,
+): { before: string[]; changed: boolean; sent: string[] } {
+  const before = modificationIds(loggedRecord);
+  const chosen = modifications ? chosenIds.filter((id) => choices.some((m) => m.id === id)) : [...chosenIds];
+  const changed = !sameIds(chosen, before);
+  return { before, changed, sent: changed ? chosen : [] };
+}
