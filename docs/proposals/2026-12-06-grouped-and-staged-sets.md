@@ -72,7 +72,8 @@ a group of three or more is labelled "Circuit".
 - **Made on the spot in the logger** (owner's decision, 2026-12-06): **Superset with…** on a lift
   card pairs it with one or more other lifts of the day. The pairing applies either to **this
   workout only** or to **every Day *N* of this program**:
-  - **This workout only.** It works like the day's other edits (+ Set, Drop): it is kept on the
+  - **This workout only.** It works like the day's other edits (**+ Set**, and **Drop**, which
+    takes a planned set off the day and has nothing to do with drop sets): it is kept on the
     device until a set is logged. From then on the logged sets' `setGroup` holds it, so the day is
     grouped again on reload and on another device.
   - **Every Day *N*** (owner's decision, 2026-12-06). This is stored as a program-day group: a
