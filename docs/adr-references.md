@@ -183,6 +183,16 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 
 ---
 
+## API Versioning
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [NestJS — Versioning](https://docs.nestjs.com/techniques/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | URI versioning, `defaultVersion`, `VERSION_NEUTRAL` and per-route `@Version`, set in `configureApp` (#1658). |
+| [Google AIP-185 — API Versioning](https://google.aip.dev/185) | [ADR-052](adr/ADR-052-api-route-versioning.md) | A major version in the path, and what counts as a breaking change (#1658). |
+| [Stripe — Versioning](https://docs.stripe.com/api/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | The date-based versioning alternative, rejected (#1658). |
+
+---
+
 ## Analytics and A/B Testing
 
 | Source | Cited In | Relevance |
