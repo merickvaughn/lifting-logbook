@@ -28,6 +28,8 @@ jest.mock('@/lib/client-api', () => ({
   fetchNonCycleReference: jest.fn(),
   updateLiftRecord: jest.fn(),
 }));
+// Finish workout's server action; NonCycleWorkout.finish.test.tsx covers it (#1719).
+jest.mock('./actions', () => ({ readNonCycleMaxReset: jest.fn() }));
 
 const set = (id: string, setNum: number, weight: number, reps: number): LiftRecordResponse => ({
   id,

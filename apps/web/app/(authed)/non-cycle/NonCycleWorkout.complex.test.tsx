@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
+import { readNonCycleMaxReset } from './actions';
 import { createLiftRecord, createNonCycleWorkout, deleteLiftRecord, fetchNonCycleReference } from '@/lib/client-api';
 import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
@@ -21,6 +22,8 @@ jest.mock('@/lib/client-api', () => ({
   fetchNonCycleReference: jest.fn(),
   updateLiftRecord: jest.fn(),
 }));
+// Finish workout's server action; NonCycleWorkout.finish.test.tsx covers it (#1719).
+jest.mock('./actions', () => ({ readNonCycleMaxReset: jest.fn() }));
 // The timer's sounds and wake lock reach for browser APIs jsdom lacks.
 jest.mock('@/lib/timerAlerts', () => ({
   playSound: jest.fn(),
@@ -427,6 +430,23 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
 
     await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
     expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({ lift: 'Barbell Row', setNum: 1 });
+  });
+
+  it('stops Finish workout when a round it waited for failed to save, and says so on the page (#1719)', async () => {
+    const user = userEvent.setup();
+    let failSave: (err: Error) => void = () => {};
+    const failing = new Promise<never>((_resolve, reject) => (failSave = reject));
+    (createLiftRecord as jest.Mock).mockReturnValue(failing);
+    renderWorkout({ workoutNum: 7, date: today, macrocycleId: 'mc-non-cycle', records: [stored({ lift: 'Squat' })] });
+    await addComplex(user, COMPLEX.name);
+    await user.click(screen.getByRole('button', { name: `Add a round of ${COMPLEX.name}` }));
+    await user.click(screen.getByRole('button', { name: `Save ${COMPLEX.name} rounds` }));
+
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    failSave(new Error('API unavailable'));
+
+    expect(await screen.findByText('A set didn’t save, so Finish workout stopped. Save it again, then finish.')).toBeInTheDocument();
+    expect(readNonCycleMaxReset).not.toHaveBeenCalled();
   });
 
   it('keeps a running timer when the first round starts the workout, under the workout’s own key', async () => {
