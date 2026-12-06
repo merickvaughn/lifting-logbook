@@ -42,12 +42,12 @@ const set = (date: string, lift: string, notes: string) => ({ date: day(date), l
 describe('findWeighInsInNotes', () => {
   const options = { unit: 'lbs' as const, customLifts: [], recorded: [] };
 
-  it('merges the same weight on two bodyweight lifts into one candidate, and skips other lifts', () => {
+  it('merges the same weight on two bodyweight lifts into one candidate, sources sorted by lift, and skips other lifts', () => {
     const candidates = findWeighInsInNotes(
       [
-        set('2025-12-18', 'Chin-up', '178.6'),
-        set('2025-12-18', 'Chin-up', ''),
         set('2025-12-18', 'Dip', '178.6'),
+        set('2025-12-18', 'Chin-up', ''),
+        set('2025-12-18', 'Chin-up', '178.6'),
         set('2025-12-18', 'Bench P.', '175'),
         set('2025-12-19', 'Squat', '182.5'),
       ],

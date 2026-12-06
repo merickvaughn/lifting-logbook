@@ -396,7 +396,7 @@ export interface BodyWeightNoteCandidate {
   /** The number the notes start with, read in `unit`, the lifter's preferred unit. */
   weight: number;
   unit: WeightUnit;
-  /** Each set note it was read from, in date-then-lift order. */
+  /** Each set note it was read from, sorted by lift, then note. */
   sources: { lift: string; note: string }[];
   /** Another candidate on the same date has a different weight. */
   conflict: boolean;

@@ -35,6 +35,8 @@ import { currentMacrocycleId, injectPage } from '../testing/macrocycle-id';
 import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
 import type { InjectOptions } from 'fastify';
 import { createTestApp } from '../testing/create-test-app';
+import { addDaysUTC, toIsoDate } from '@lifting-logbook/core';
+import { MAX_BODY_WEIGHTS_PER_BATCH } from '../body-weight/record-body-weights.dto';
 
 // The main beforeAll below connects Prisma, seeds many tables, AND bootstraps a
 // full Nest app. In isolation that finishes well under Jest's 5s default hook
@@ -1515,6 +1517,25 @@ describeOrSkip('Programs HTTP (e2e, PrismaRepositoryFactory)', () => {
       ]);
       expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(2);
       expect(await prisma.bodyWeight.count({ where: { userId: bob.id } })).toBe(0);
+    });
+
+    it('saves a batch at the cap inside the request transaction, and refuses one past it (#1630)', async () => {
+      const alice = newLifter();
+      const start = new Date(Date.UTC(2023, 0, 1));
+      const entries = Array.from({ length: MAX_BODY_WEIGHTS_PER_BATCH + 1 }, (_, i) => ({
+        date: toIsoDate(addDaysUTC(start, i)),
+        weight: 170 + (i % 20),
+        unit: 'lbs',
+      }));
+
+      expect((await alice.call('POST', '/body-weight/batch', { entries })).statusCode).toBe(400);
+      expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(0);
+
+      const atCap = entries.slice(0, MAX_BODY_WEIGHTS_PER_BATCH);
+      const started = Date.now();
+      expect((await alice.call('POST', '/body-weight/batch', { entries: atCap })).statusCode).toBe(204);
+      console.log(`[#1630] a batch of ${atCap.length} weigh-ins committed in ${Date.now() - started} ms`);
+      expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(MAX_BODY_WEIGHTS_PER_BATCH);
     });
 
     it('user isolation: another user can neither see nor delete a weigh-in', async () => {

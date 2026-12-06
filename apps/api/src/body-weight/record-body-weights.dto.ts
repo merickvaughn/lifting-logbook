@@ -4,10 +4,12 @@ import { BodyWeightResponse, RecordBodyWeightsRequest } from '@lifting-logbook/t
 import { PutBodyWeightDto } from './put-body-weight.dto';
 
 /**
- * The most weigh-ins one batch saves: about 27 years of daily weigh-ins, far past the owner's 68,
- * so a scan's save never meets it while a runaway client can't send an unbounded body.
+ * The most weigh-ins one batch saves: almost three years of daily weigh-ins, against the owner's 68.
+ * Each is its own upsert inside the request's transaction, which has the default 15 s budget, so
+ * the cap is set where a batch commits well inside it; `programs.db.e2e.spec.ts` saves a batch at
+ * the cap. A runaway client can't send an unbounded body.
  */
-export const MAX_BODY_WEIGHTS_PER_BATCH = 10_000;
+export const MAX_BODY_WEIGHTS_PER_BATCH = 1_000;
 
 /** One weigh-in in a batch: a {@link PutBodyWeightDto} with its date. The controller checks the date. */
 export class BodyWeightEntryDto extends PutBodyWeightDto implements BodyWeightResponse {

@@ -4,8 +4,8 @@ import { toIsoDate } from '../utils/dates';
 import { convertWeight } from '../utils/weightUnit';
 
 /**
- * The weights a weigh-in may have in `unit`: 50 to 500 lbs, the bounds the session-start prompt
- * uses, rounded to whole kg in kg.
+ * The weights a weigh-in may have in `unit`: 50 to 500 lbs, rounded to whole kg in kg. The note
+ * scan and the workout logger's session-start prompt both use them.
  */
 export function weighInBounds(unit: WeightUnit): { min: number; max: number } {
   return {
@@ -92,7 +92,8 @@ export function findWeighInsInNotes(
         date,
         weight,
         unit: options.unit,
-        sources,
+        // Sorted here: the repository returns records in no set order.
+        sources: sources.sort((a, b) => a.lift.localeCompare(b.lift) || a.note.localeCompare(b.note)),
         conflict: weights.size > 1,
         ...(existing && { recorded: existing }),
       });

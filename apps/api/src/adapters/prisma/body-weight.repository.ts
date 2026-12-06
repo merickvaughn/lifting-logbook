@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { parseIsoDate } from '@lifting-logbook/core';
 import { BodyWeightEntry, WeightUnit } from '@lifting-logbook/types';
 import { IBodyWeightRepository } from '../../ports/IBodyWeightRepository';
+import { PrismaExecutor, runBatch } from './prisma-tx.util';
 
 type Row = { date: Date; weight: number; unit: string };
 
@@ -17,16 +18,13 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
     await this.upsert(entry);
   }
 
-  /**
-   * One after another on the request's client: `RlsInterceptor` already runs each request in a
-   * transaction, so they commit together, and its transaction client has no `$transaction`.
-   */
+  /** All or none, on the request's transaction client or in a transaction of their own. */
   async recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void> {
-    for (const entry of entries) await this.upsert(entry);
+    await runBatch(this.prisma, (db) => entries.map((entry) => this.upsert(entry, db)));
   }
 
-  private upsert({ date, weight, unit }: BodyWeightEntry) {
-    return this.prisma.bodyWeight.upsert({
+  private upsert({ date, weight, unit }: BodyWeightEntry, db: PrismaExecutor = this.prisma) {
+    return db.bodyWeight.upsert({
       where: { userId_date: { userId: this.userId, date } },
       create: { userId: this.userId, date, weight, unit },
       update: { weight, unit },
