@@ -222,6 +222,12 @@
 
 .supplementsLink { margin-left: 0.5rem; font-size: 0.85rem; }
 
+/* Which barbell complex and round a set was done in, under its workout (#1721). */
+.complexTag {
+  font-size: 0.85rem;
+  color: var(--color-text-muted, #6b7280);
+}
+
 /* Body weight tab (#1629). */
 .bodyWeightForm {
   display: flex;

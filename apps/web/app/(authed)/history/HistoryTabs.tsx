@@ -20,6 +20,7 @@ import { undoSummary } from '@/lib/importUndo';
 import { logClientError } from '@/lib/log-client-error';
 import { formatDay, supplementsOnHref } from '@/lib/supplementHistory';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
+import { complexTag } from '@/lib/complexTag';
 import type { EnrichedRecord } from './page';
 import BodyWeightTab from './BodyWeightTab';
 import styles from './history.module.css';
@@ -369,7 +370,8 @@ function LiftHistoryTab({
         );
         const matchesDate = r.date.includes(q);
         const matchesNotes = r.notes.toLowerCase().includes(q);
-        if (!matchesLift && !matchesDate && !matchesNotes) return false;
+        const matchesComplex = r.complex?.toLowerCase().includes(q) ?? false;
+        if (!matchesLift && !matchesDate && !matchesNotes && !matchesComplex) return false;
       }
       return true;
     });
@@ -380,7 +382,7 @@ function LiftHistoryTab({
       <div className={styles.filters}>
         <input
           type="text"
-          placeholder="Search lift, date, or notes…"
+          placeholder="Search lift, date, complex, or notes…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className={styles.searchInput}
@@ -438,6 +440,7 @@ function LiftHistoryTab({
                         Macrocycle {r.macrocycleNum}, Workout {r.workoutNum}
                       </>
                     )}
+                    {complexTag(r) && <div className={styles.complexTag}>{complexTag(r)}</div>}
                   </td>
                   <td>{r.notes || '—'}</td>
                   <td>
