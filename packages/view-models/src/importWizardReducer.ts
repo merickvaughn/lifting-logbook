@@ -1,4 +1,4 @@
-import type { ImportPreviewResponse, LiftClassification } from '@lifting-logbook/types';
+import type { ImportPreviewResponse } from '@lifting-logbook/types';
 import {
   confirmLift,
   initialDraft,
