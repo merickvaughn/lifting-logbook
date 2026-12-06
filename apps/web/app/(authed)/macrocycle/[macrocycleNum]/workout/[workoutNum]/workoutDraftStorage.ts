@@ -18,21 +18,10 @@
 // for a benign, expected browser condition rather than a production incident.
 
 import { liftRecordSetSegment, withOccurrence } from '@lifting-logbook/core';
-import type { AddedSet, LiftData, WorkoutDayEdits } from '@lifting-logbook/view-models';
+import type { AddedSet, LiftData, SetEntryDraft, WorkoutDayEdits } from '@lifting-logbook/view-models';
 
-export interface WorkoutSetDraft {
-  weight: string;
-  reps: string;
-  notes: string;
-  /**
-   * Whether the lifter typed `weight` (#1153). An untyped weight is the plan's, which an `own`
-   * toggle can change, so it restores at the current plan. Absent on a draft saved before this
-   * existed, which then counts as typed when it differs from the plan.
-   */
-  weightTyped?: boolean;
-  /** Whether the lifter typed `reps`, which a `double` lift's re-plan can change (#1211); as `weightTyped`. */
-  repsTyped?: boolean;
-}
+/** A set form's draft, the shape `initialSetEntry` reads (#1666). */
+export type WorkoutSetDraft = SetEntryDraft;
 
 const KEY_PREFIX = 'workout-draft';
 
@@ -149,9 +138,9 @@ export function writeModificationsDraft(key: string, ids: readonly string[]): vo
   }
 }
 
-// The day's changes to a workout's set list (#1579), defined with the logger's other data in the
-// view-model package (#1666). They write nothing to the API until a set is logged, so they live here.
-export type { AddedSet, WorkoutDayEdits } from '@lifting-logbook/view-models';
+// The day's changes to a workout's set list (#1579), whose shape is defined with the logger's other
+// data in the view-model package (#1666). They write nothing to the API until a set is logged, so
+// they are kept here.
 
 export function buildDayEditsKey(
   program: string,

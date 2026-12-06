@@ -96,12 +96,18 @@ export function parseSetEntry(weightInput: string, repsInput: string): { weight:
   return { weight, reps };
 }
 
-/** A set form's draft, as the device saved it. The typed flags are absent on a draft from before them. */
+/** A set form's draft, as the device saved it. */
 export interface SetEntryDraft {
   weight: string;
   reps: string;
   notes: string;
+  /**
+   * Whether the lifter typed `weight` (#1153). An untyped weight is the plan's, which an `own`
+   * toggle can change, so it restores at the current plan. Absent on a draft saved before this
+   * existed, which then counts as typed when it differs from the plan.
+   */
   weightTyped?: boolean;
+  /** Whether the lifter typed `reps`, which a `double` lift's re-plan can change (#1211); as `weightTyped`. */
   repsTyped?: boolean;
 }
 

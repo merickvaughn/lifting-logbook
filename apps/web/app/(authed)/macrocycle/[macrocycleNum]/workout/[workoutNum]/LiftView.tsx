@@ -17,7 +17,7 @@ import loggerStyles from './WorkoutLogger.module.css';
  * The day's changes to a lift (#1579): which of its sets are held, which are dropped, and the
  * controls that change them.
  */
-export interface LiftDayEdits {
+interface LiftDayEdits {
   isHeld: (setNum: number) => boolean;
   isDropped: (setNum: number) => boolean;
   onDrop: (setNum: number) => void;

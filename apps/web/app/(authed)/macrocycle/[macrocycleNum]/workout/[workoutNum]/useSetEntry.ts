@@ -3,7 +3,7 @@ import { initialSetEntry, type LoggedSet, type WorkingSetData } from '@lifting-l
 import { buildDraftKey, clearDraft, readDraft, writeDraft } from './workoutDraftStorage';
 
 /** Where a set's draft is kept: the set's place in the workout. */
-export interface SetDraftPlace {
+interface SetDraftPlace {
   program: string;
   macrocycleNum: number;
   macrocycleId: string | undefined;

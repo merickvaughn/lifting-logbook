@@ -17,6 +17,7 @@ import styles from './FinishDialog.module.css';
 import rowStyles from './MaxResetDialog.module.css';
 
 // A row is a proposal with the logged sets its answer holds, defined with the logger's data (#1666).
+// Re-exported so the tests written before the split import it unchanged.
 export type { MaxResetRow };
 
 /** A row's key: a complex may share a lift's name. */

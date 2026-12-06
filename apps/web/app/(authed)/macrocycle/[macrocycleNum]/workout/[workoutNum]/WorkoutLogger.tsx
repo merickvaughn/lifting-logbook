@@ -41,6 +41,7 @@ import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
 import WorkoutOverview from './WorkoutOverview';
 
+// Re-exported so the tests written before the split import it unchanged (#1666).
 export { MISSING_MAX_READ_TIMEOUT_MS } from './useFinishWorkout';
 
 // The logger's state lives in hooks of one purpose each, and the rules they apply in

@@ -3,9 +3,20 @@
 import { occurrenceKey } from '@lifting-logbook/view-models';
 import { CatalogPicker, ComplexPicker } from './DayEditPickers';
 import rowStyles from './SetRows.module.css';
-import type { useDayLiftChanges } from './useDayLiftChanges';
+import type { LiftData } from '@lifting-logbook/view-models';
+import type { DayPicker } from './useDayLiftChanges';
 import type { DraftWorkout } from './workoutDraftStorage';
 import styles from './WorkoutLogger.module.css';
+
+/** The parts of `useDayLiftChanges` the pickers read. */
+interface DayChangeControls {
+  picker: DayPicker | null;
+  refreshing: boolean;
+  open: (picker: DayPicker) => void;
+  close: () => void;
+  changed: () => void;
+  swapped: (lift: LiftData) => void;
+}
 
 /**
  * + Lift and + Complex for the day (#1579), shown on a workout still being logged, and the picker
@@ -17,7 +28,7 @@ export default function DayChanges({
   isReadOnly,
 }: {
   workout: DraftWorkout;
-  changes: ReturnType<typeof useDayLiftChanges>;
+  changes: DayChangeControls;
   isReadOnly: boolean;
 }) {
   const { picker, refreshing } = changes;

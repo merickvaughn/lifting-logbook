@@ -1,8 +1,8 @@
-import { liftIdFor, proposeMaxReset } from '@lifting-logbook/core';
+import { liftIdFor, proposeComplexMaxReset, proposeMaxReset } from '@lifting-logbook/core';
 import { NO_DAY_EDITS, withSetAdded } from './dayEdits';
 import { maxResetRows, missingMaxCandidates, missingMaxStep, type FinishState } from './finish';
 import { answeredSet, occurrenceKey, setKey } from './sets';
-import type { LiftData, LoggedSet } from './types';
+import type { ComplexSlot, LiftData, LoggedComplexSet, LoggedSet } from './types';
 
 const basis = {
   type: 'linear' as const,
@@ -77,6 +77,66 @@ describe('maxResetRows (#1580)', () => {
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ recordIds: [], readSets: ['r2|225|5'] });
+  });
+
+  it('leaves out a set stored under the slot\'s earlier lift (#1608)', () => {
+    expect(maxResetRows(state([squat], [[setKey(squat, 1), { ...heavier, storedLift: 'Front Squat' }]]))).toEqual([]);
+  });
+
+  it('reads a set logged before its planned weight was stored as planned on a fully logged visit (#1609)', () => {
+    const logged: [string, LoggedSet][] = [[setKey(squat, 1), { ...heavier, plannedWeight: undefined }]];
+    expect(maxResetRows(state([squat], logged))).toHaveLength(1);
+    expect(maxResetRows(state([squat], logged, { openedLoggable: false }))).toEqual([]);
+  });
+});
+
+describe('maxResetRows for complexes (#1594)', () => {
+  const resetBasis = {
+    complexId: 'c1',
+    trainingMax: 200,
+    loadShare: 1,
+    increment: 5,
+    added: false,
+    planned: [150],
+  };
+  const round = (id: string, weight: number, holdsMax = false): LoggedComplexSet => ({
+    id,
+    setNum: 1,
+    weight,
+    reps: 1,
+    ...(holdsMax && { holdsMax: true }),
+    lift: 'Power Clean',
+    complexRound: 1,
+  });
+  const slot = (ordinal: number, logged: LoggedComplexSet[]): ComplexSlot => ({
+    complex: { name: 'Clean complex' } as ComplexSlot['complex'],
+    tm: 200,
+    workWeights: [150],
+    ordinal,
+    logged,
+    timerAvailable: false,
+    resetBasis,
+  });
+  const proposal = proposeComplexMaxReset({ ...resetBasis, logged: [150, 180] });
+
+  it('offers one row per complex, holding a set of its heaviest round', () => {
+    expect(proposal).not.toBeNull();
+    const twice = [slot(0, [round('a', 150), round('b', 180)]), slot(1, [round('c', 180)])];
+    expect(maxResetRows(state([], [], { complexes: twice }))).toEqual([
+      { ...proposal, lift: 'Clean complex', complexId: 'c1', recordIds: ['b'], readSets: [] },
+    ]);
+  });
+
+  it('reads the sets logged on this visit over the slot\'s own', () => {
+    const visit = new Map([[0, [round('d', 150), round('e', 180)]]]);
+    const rows = maxResetRows(state([], [], { complexes: [slot(0, [])], complexLogged: visit }));
+    expect(rows.map((r) => r.recordIds)).toEqual([['e']]);
+  });
+
+  it('offers nothing for a complex already answered, or on a visit that opened fully logged', () => {
+    const sets = [round('a', 150), round('b', 180)];
+    expect(maxResetRows(state([], [], { complexes: [slot(0, sets), slot(1, [round('c', 180, true)])] }))).toEqual([]);
+    expect(maxResetRows(state([], [], { complexes: [slot(0, sets)], openedLoggable: false }))).toEqual([]);
   });
 });
 

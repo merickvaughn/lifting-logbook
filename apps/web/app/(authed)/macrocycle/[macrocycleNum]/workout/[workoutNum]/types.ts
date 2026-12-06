@@ -7,7 +7,6 @@ export type {
   LiftData,
   LoggedComplexSet,
   LoggedSet,
-  WarmUpSetData,
   WorkingSetData,
 } from '@lifting-logbook/view-models';
 
