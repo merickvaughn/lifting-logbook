@@ -22,6 +22,15 @@ re-exports every module:
 | 4 | [`glossary.ts`](src/glossary.ts) | The in-app glossary at `/glossary`; mirrors [`docs/glossary.md`](../../docs/glossary.md) |
 | 5 | [`tmAtTime.ts`](src/tmAtTime.ts) | The training max that was in effect at a given time (`buildTmAtTimeIndex`) |
 | 6 | [`progression.ts`](src/progression.ts) | Progression-type labels and the progression form's draft parsing (`PROGRESSION_LABELS`) |
+| 7 | [`importSteps.ts`](src/importSteps.ts) | The import wizard's steps, their labels, and the destinations a program can take (`ImportStep`, `visibleImportSteps`, `kindsForTarget`) |
+| 8 | [`importWizardState.ts`](src/importWizardState.ts), [`importWizardActions.ts`](src/importWizardActions.ts), [`importWizardReducer.ts`](src/importWizardReducer.ts) | The import wizard's state, every change to it, and the reducer that applies them ([#991](https://github.com/merickvaughn/lifting-logbook/issues/991)) |
+| 9 | [`importReview.ts`](src/importReview.ts), [`importReviewEdits.ts`](src/importReviewEdits.ts) | The import Review step: filters and counts, lift-name resolution, mapping unknown names, and the edits to its rows |
+| 10 | [`importColumns.ts`](src/importColumns.ts), [`columnMapping.ts`](src/columnMapping.ts) | The import Map columns step: the effective mappings and which required fields are met |
+| 11 | [`assignDraft.ts`](src/assignDraft.ts), [`suggestionDraft.ts`](src/suggestionDraft.ts) | The import Assign step's draft grouping and its suggestions |
+| 12 | [`trainingMaxCommit.ts`](src/trainingMaxCommit.ts), [`liftSuggestions.ts`](src/liftSuggestions.ts), [`liftClassifications.ts`](src/liftClassifications.ts) | A training-max import's commit rows, catalog suggestions for unknown lift names, and the lift classifications a new lift can take |
+
+The import modules are generic over the file type, since a browser `File` isn't in this package's
+lib: the web app instantiates them with `File` and its API client's commit options.
 
 ## Still in `apps/web`
 
@@ -33,7 +42,7 @@ These modules from #1633's list haven't moved yet:
 | 2 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
 | 3 | `apps/web/lib/focusWorkout.ts` | Its test fixture, `apps/web/lib/__tests__/focusPlanFixture.ts`, is shared with many web tests, so moving it means deciding where shared fixtures live |
 | 4 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
-| 5 | `apps/web/app/(authed)/import/assignDraft.ts`, `apps/web/app/(authed)/programs/programSpecMapping.ts` | Route-local to the import wizard and program builder, which mobile doesn't have yet |
+| 5 | `apps/web/app/(authed)/programs/programSpecMapping.ts` | Route-local to the program builder, which mobile doesn't have yet |
 
 Rows 3 to 5 are tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
 

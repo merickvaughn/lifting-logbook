@@ -5,7 +5,7 @@ import type { ImportDelta } from '@lifting-logbook/types';
  * `YYYY-MM-DD`; it is absent once the weight is edited, or from an API that doesn't send it,
  * and the row is then dated today.
  */
-export type EditableMax = { lift: string; label: string; weight: string; date?: string };
+export type EditableMax = { lift: string; label: string; weight: string; date?: string | undefined };
 
 // ImportDelta.key can repeat a natural key with a `#N` suffix, which identifies a row
 // only in the wizard.
