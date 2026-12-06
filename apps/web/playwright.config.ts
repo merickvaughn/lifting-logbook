@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { TIME_ZONE_COOKIE } from './lib/calendarDay';
 
 // ---------------------------------------------------------------------------
 // Per-worktree dynamic ports (#746)
@@ -71,8 +72,7 @@ process.env.PLAYWRIGHT_MOCK_API_URL = mockApiUrl;
 // That refresh lands whenever the dev server finishes re-rendering, which can be after the test
 // has changed something: the History page then replaced a weigh-in the test had just added with
 // the list it read before the save (body-weight.spec.ts). The browser runs in the same zone as
-// this process, so the cookie matches and TimeZoneCookie has nothing to do. The cookie's name is
-// TIME_ZONE_COOKIE in lib/calendarDay.ts.
+// this process, so the cookie matches and TimeZoneCookie has nothing to do.
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export default defineConfig({
@@ -108,7 +108,7 @@ export default defineConfig({
     timezoneId: timeZone,
     storageState: {
       cookies: [
-        { name: 'tz', value: timeZone, domain: '127.0.0.1', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' },
+        { name: TIME_ZONE_COOKIE, value: timeZone, domain: '127.0.0.1', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' },
       ],
       origins: [],
     },
