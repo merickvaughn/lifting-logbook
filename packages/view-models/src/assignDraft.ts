@@ -134,9 +134,9 @@ const endOf = (s: DraftStretch) => s.sessions[s.sessions.length - 1]?.date ?? ''
 
 /** The stretch a session filed `earlier` or `later` joins: the nearest one starting before or after it. */
 function neighbour(stretches: DraftStretch[], date: string, choice: 'earlier' | 'later'): DraftStretch | undefined {
-  return choice === 'earlier'
-    ? stretches.filter((s) => startOf(s) < date).at(-1)
-    : stretches.find((s) => startOf(s) > date);
+  if (choice === 'later') return stretches.find((s) => startOf(s) > date);
+  const earlier = stretches.filter((s) => startOf(s) < date);
+  return earlier[earlier.length - 1];
 }
 
 /** Whether a pending session can be filed with the stretch before or after it. */
@@ -352,9 +352,14 @@ function liftsByName(res: ImportAssignResponse): ReadonlyMap<string, AssignLift>
   return byName;
 }
 
+// `Object.hasOwn` is ES2022, past this package's ES2020 lib (it also runs on React Native).
+function hasOwn(o: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(o, key);
+}
+
 /** Whether the lifter has confirmed `name`. An own-property check: a lift's name is free text. */
 export function isConfirmed(draft: AssignDraft, name: string): boolean {
-  return Object.hasOwn(draft.confirmedLifts, name);
+  return hasOwn(draft.confirmedLifts, name);
 }
 
 /** The lift's progression as the lifter has it: confirmed or saved, else the server's preselection. */
@@ -438,7 +443,7 @@ export function defaultMaxChoice(max: AssignContinueMax): ContinueMaxChoice {
 
 /** The lift's choice as the lifter has it. */
 export function maxChoice(draft: AssignDraft, max: AssignContinueMax): ContinueMaxChoice {
-  return (draft.continued && Object.hasOwn(draft.continued.maxes, max.lift) ? draft.continued.maxes[max.lift] : undefined) ??
+  return (draft.continued && hasOwn(draft.continued.maxes, max.lift) ? draft.continued.maxes[max.lift] : undefined) ??
     defaultMaxChoice(max);
 }
 

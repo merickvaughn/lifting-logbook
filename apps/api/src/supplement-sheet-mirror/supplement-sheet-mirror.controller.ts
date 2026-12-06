@@ -12,6 +12,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { SkipRlsTransaction } from '../adapters/prisma/rls-context';
@@ -67,8 +68,11 @@ export class SheetMirrorCallerGuard implements CanActivate {
   }
 }
 
-/** The internal endpoint Cloud Tasks calls (#1443). Supplement writes and Sync now enqueue it (#1444). */
-@Controller(MIRROR_PATH.slice(1))
+/**
+ * The internal endpoint Cloud Tasks calls (#1443). Supplement writes and Sync now enqueue it (#1444).
+ * Version-neutral: queued tasks carry this URL, so it must not move with the API version (#1658).
+ */
+@Controller({ path: MIRROR_PATH.slice(1), version: VERSION_NEUTRAL })
 export class SupplementSheetMirrorController {
   constructor(private readonly service: SupplementSheetMirrorService) {}
 

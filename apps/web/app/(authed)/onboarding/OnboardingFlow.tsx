@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState, useTransition } from 'react';
+import { Wizard } from '@/components/wizard/Wizard';
 import styles from './onboarding.module.css';
 import {
   getSeedLiftsByProgramId,
@@ -122,76 +123,13 @@ export function OnboardingFlow({ catalog }: { catalog: string[] }) {
   }
 
   return (
-    <main className={styles.page}>
-      <div className={styles.shell}>
-        <header className={styles.header}>
-          <h1 className={styles.headerTitle}>Get Started</h1>
-          <p className={styles.headerSubtitle}>
-            Step {step + 1} of {STEP_LABELS.length} · {STEP_LABELS[step]}
-          </p>
-          <nav className={styles.progressDots} aria-label="Onboarding progress">
-            {STEP_LABELS.map((label, i) => {
-              const dotClass = [
-                styles.dot,
-                i === step ? styles.dotActive : '',
-                i < step ? styles.dotDone : '',
-              ]
-                .filter(Boolean)
-                .join(' ');
-              return (
-                <span
-                  key={label}
-                  className={dotClass}
-                  aria-current={i === step ? 'step' : undefined}
-                  aria-label={label}
-                />
-              );
-            })}
-          </nav>
-        </header>
-
-        <section className={styles.body}>
-          {step === STEP.METHOD && <StepMethod method={method} onSelect={setMethod} />}
-          {step === STEP.PROGRAM && (
-            <StepProgram
-              experience={experience}
-              selectedProgramId={selectedProgramId}
-              onExperienceChange={(level) => {
-                setExperience(level);
-                setSelectedProgramId(null);
-              }}
-              onSelectProgram={(id) => {
-                setSelectedProgramId(id);
-              }}
-              onClearSelection={() => setSelectedProgramId(null)}
-              onAdvance={handleProgramAdvance}
-            />
-          )}
-          {step === STEP.LIFTS &&
-            (method === 'import' ? (
-              <StepImport onImported={handleImported} />
-            ) : (
-              <StepLifts
-                method={method}
-                lifts={lifts}
-                catalog={catalog}
-                onChange={updateLift}
-                onAdd={addLift}
-                onRemove={removeLift}
-              />
-            ))}
-          {step === STEP.CONFIRM && (
-            <StepConfirm
-              maxes={computedMaxes}
-              method={method}
-              onConfirm={handleConfirm}
-              isPending={isPending}
-              macrocycleError={macrocycleError}
-            />
-          )}
-        </section>
-
-        <div className={styles.actionRow}>
+    <Wizard
+      title="Get Started"
+      progressLabel="Onboarding progress"
+      steps={STEP_LABELS}
+      current={step}
+      actions={
+        <>
           {step > STEP.METHOD && (
             <button
               type="button"
@@ -217,8 +155,47 @@ export function OnboardingFlow({ catalog }: { catalog: string[] }) {
               Next
             </button>
           )}
-        </div>
-      </div>
-    </main>
+        </>
+      }
+    >
+      {step === STEP.METHOD && <StepMethod method={method} onSelect={setMethod} />}
+      {step === STEP.PROGRAM && (
+        <StepProgram
+          experience={experience}
+          selectedProgramId={selectedProgramId}
+          onExperienceChange={(level) => {
+            setExperience(level);
+            setSelectedProgramId(null);
+          }}
+          onSelectProgram={(id) => {
+            setSelectedProgramId(id);
+          }}
+          onClearSelection={() => setSelectedProgramId(null)}
+          onAdvance={handleProgramAdvance}
+        />
+      )}
+      {step === STEP.LIFTS &&
+        (method === 'import' ? (
+          <StepImport onImported={handleImported} />
+        ) : (
+          <StepLifts
+            method={method}
+            lifts={lifts}
+            catalog={catalog}
+            onChange={updateLift}
+            onAdd={addLift}
+            onRemove={removeLift}
+          />
+        ))}
+      {step === STEP.CONFIRM && (
+        <StepConfirm
+          maxes={computedMaxes}
+          method={method}
+          onConfirm={handleConfirm}
+          isPending={isPending}
+          macrocycleError={macrocycleError}
+        />
+      )}
+    </Wizard>
   );
 }

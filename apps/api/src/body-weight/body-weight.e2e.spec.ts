@@ -1,6 +1,10 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createTestApp } from '../testing/create-test-app';
+import { LiftRecord, parseIsoDate } from '@lifting-logbook/core';
+import { BodyWeightNoteCandidate } from '@lifting-logbook/types';
+import { IRepositoryFactory } from '../ports/factory';
+import { REPOSITORY_FACTORY } from '../ports/tokens';
 
 describe('Body weight HTTP (e2e, in-memory adapters, #1627)', () => {
   let app: NestFastifyApplication;
@@ -131,6 +135,102 @@ describe('Body weight HTTP (e2e, in-memory adapters, #1627)', () => {
 
     it('rejects a from that is not an ISO date with 400', async () => {
       expect((await newLifter()('GET', '/body-weight?from=May')).statusCode).toBe(400);
+    });
+  });
+
+  describe('weigh-ins found in notes (#1630)', () => {
+    let scanned = 0;
+    const scanLifter = async () => {
+      const id = `bw-e2e-scan-${++scanned}`;
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id, email: `${id}@example.com`, provider: 'dev' });
+      return { request: as(id), repos };
+    };
+    const record = (date: string, lift: string, notes: string, setNum = 1): LiftRecord => ({
+      program: 'Imported',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      date: parseIsoDate(date),
+      lift,
+      setNum,
+      weight: 200,
+      reps: 8,
+      notes,
+    });
+
+    it('lists candidates without saving, saves them in one request, then finds nothing new', async () => {
+      const { request, repos } = await scanLifter();
+      await repos.liftRecord.appendLiftRecords('Imported', [
+        record('2025-12-18', 'Chin-up', '178.6'),
+        record('2025-12-18', 'Dip', '178.6'),
+        record('2025-12-09', 'Chin-up', '182.1, felt strong'),
+        record('2025-12-09', 'Chin-up', 'a grinder', 2),
+        record('2025-12-01', 'Squat', '175'),
+      ]);
+      await request('PUT', '/body-weight/2025-12-01', { weight: 80, unit: 'kg' });
+
+      const scan = await request('GET', '/body-weight/note-candidates');
+      expect(scan.statusCode).toBe(200);
+      const candidates = scan.json() as BodyWeightNoteCandidate[];
+      expect(candidates).toEqual([
+        { date: '2025-12-09', weight: 182.1, unit: 'lbs', sources: [{ lift: 'Chin-up', note: '182.1, felt strong' }], conflict: false },
+        {
+          date: '2025-12-18',
+          weight: 178.6,
+          unit: 'lbs',
+          sources: [
+            { lift: 'Chin-up', note: '178.6' },
+            { lift: 'Dip', note: '178.6' },
+          ],
+          conflict: false,
+        },
+      ]);
+      // The scan saved nothing.
+      expect(dates(await request('GET', '/body-weight'))).toEqual(['2025-12-01']);
+
+      const entries = candidates.map(({ date, weight, unit }) => ({ date, weight, unit }));
+      expect((await request('POST', '/body-weight/batch', { entries })).statusCode).toBe(204);
+      expect((await request('GET', '/body-weight')).json()).toEqual([
+        { date: '2025-12-01', weight: 80, unit: 'kg' },
+        { date: '2025-12-09', weight: 182.1, unit: 'lbs' },
+        { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
+      ]);
+
+      // Every candidate is now recorded, so a second scan has nothing new to add.
+      const again = (await request('GET', '/body-weight/note-candidates')).json() as BodyWeightNoteCandidate[];
+      expect(again).toHaveLength(2);
+      expect(again.every((c) => c.recorded !== undefined)).toBe(true);
+    });
+
+    it('reads the notes in the preferred unit', async () => {
+      const { request, repos } = await scanLifter();
+      await repos.userSettings.upsertSettings({ unit: 'kg' });
+      await repos.liftRecord.appendLiftRecords('Imported', [record('2025-12-18', 'Dip', '81.2'), record('2025-12-19', 'Dip', '300')]);
+
+      expect((await request('GET', '/body-weight/note-candidates')).json()).toMatchObject([
+        { date: '2025-12-18', weight: 81.2, unit: 'kg' },
+      ]);
+    });
+
+    it('rejects a batch with a date twice, or a bad entry, and saves none of it', async () => {
+      const { request } = await scanLifter();
+      const twice = await request('POST', '/body-weight/batch', {
+        entries: [
+          { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
+          { date: '2025-12-18', weight: 179, unit: 'lbs' },
+        ],
+      });
+      expect(twice.statusCode).toBe(400);
+      const bad = await request('POST', '/body-weight/batch', {
+        entries: [
+          { date: '2025-12-17', weight: 178.6, unit: 'lbs' },
+          { date: '2025-12-18', weight: -1, unit: 'lbs' },
+        ],
+      });
+      expect(bad.statusCode).toBe(400);
+      expect((await request('POST', '/body-weight/batch', { entries: ['178.6'] })).statusCode).toBe(400);
+      expect((await request('GET', '/body-weight')).json()).toEqual([]);
     });
   });
 });
