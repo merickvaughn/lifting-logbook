@@ -15,7 +15,7 @@ scripts/observability/.tempo-credentials
 # Turborepo
 .turbo/
 
-# GAS / clasp (retained from source repo — remove when GAS migration is complete)
+# clasp token files from the Apps Script predecessor — kept so a stray one is never committed
 .clasptoken*
 
 # Next.js generated — rebuilt on every dev/build run; tracking causes spurious diffs

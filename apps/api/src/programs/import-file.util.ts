@@ -1,5 +1,6 @@
 import { BadRequestException, HttpException, PayloadTooLargeException } from '@nestjs/common';
-import { CsvParseError, parseCsvText, SpreadsheetCell } from '@lifting-logbook/core';
+import { SpreadsheetCell } from '@lifting-logbook/core';
+import { CsvParseError, parseCsvText } from '@lifting-logbook/core/csv';
 import { FastifyRequest } from 'fastify';
 
 /**
@@ -8,7 +9,7 @@ import { FastifyRequest } from 'fastify';
  */
 export const MAX_IMPORT_ROWS = 5_000;
 
-/** Upload size limit for one import file; `main.ts` registers multipart with it. */
+/** Upload size limit for one import file; `configureApp` registers multipart with it. */
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 
 /**
@@ -39,7 +40,7 @@ type MultipartPart =
  * 413 (whether `@fastify/multipart` throws `FST_REQ_FILE_TOO_LARGE` or truncates).
  */
 export async function readUploadedCsv(req: FastifyRequest): Promise<string> {
-  // req.file() is provided by @fastify/multipart registered in main.ts.
+  // req.file() is provided by @fastify/multipart registered in configureApp.
   const file = await (req as FastifyRequest & {
     file(): Promise<UploadedFile | null>;
   }).file();

@@ -4,7 +4,7 @@ import { getActiveProgram } from '@/lib/active-program';
 import { datedProgramPhases, type DatedPhase } from '@/lib/focusCalendar';
 import { getPreferredUnit } from '@/lib/preferences';
 import { buildPhaseTemplate, resolveProgramPlanMeta } from '@/lib/programPlan';
-import { buildWorkoutDays, workoutDateResolver } from '@/lib/workoutPlan';
+import { buildWorkoutDays, workoutDateResolver } from '@lifting-logbook/view-models';
 import FocusCalendar from './FocusCalendar';
 
 export const metadata: Metadata = {

@@ -1,9 +1,7 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
-import { parseCsvText, parseLiftRecords, segmentLiftHistory } from '@lifting-logbook/core';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { parseLiftRecords, segmentLiftHistory } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import {
   ImportCommitResponse,
   LiftRecordResponse,
@@ -15,13 +13,10 @@ import {
   TrainingMaxHistoryResponse,
   TrainingMaxResponse,
 } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { seedTrainingMaxes } from '../adapters/in-memory/fixtures';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from './conflict.filter';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 /** Non-cycle workouts (proposal 2026-11-06, decision 23, #1184), in-memory adapters. */
 describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
@@ -31,12 +26,7 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
   let nextUser = 0;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {

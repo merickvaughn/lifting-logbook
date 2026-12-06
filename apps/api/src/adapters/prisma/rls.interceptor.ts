@@ -92,7 +92,7 @@ export class RlsInterceptor implements NestInterceptor {
         // request with no RLS GUC set (issue #649). The client-facing message stays generic —
         // the diagnostic detail (which env signal was involved) lives in `cause` instead, so it
         // reaches server-side logs/traces (via the existing Pino/OTel auto-instrumentation) without
-        // also being echoed back in the HTTP response body, since no global filter in main.ts
+        // also being echoed back in the HTTP response body, since no global filter in configureApp
         // redacts InternalServerErrorException messages before they reach the client.
         throw new InternalServerErrorException('RLS context could not be established for this request.', {
           cause: new Error(

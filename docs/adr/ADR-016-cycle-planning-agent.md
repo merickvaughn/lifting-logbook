@@ -307,12 +307,12 @@ The agent must operate on the authenticated user's data store configuration (ADR
 ## Addendum (2026-11-14): import suggestions are a second LLM port, not this agent
 
 [#1174](https://github.com/merickvaughn/lifting-logbook/issues/1174) adds a second LLM boundary,
-`IImportSuggestionProvider`, for the import wizard's Assign step. It follows this ADR's adapter
+`IImportSuggestionProvider` (since replaced by `ILlmClient`; see the 2026-12-05 addendum), for the import wizard's Assign step. It follows this ADR's adapter
 boundary (a port in `apps/api/src/ports/`, Anthropic and OpenAI-compatible adapters, the SDKs only in
 `apps/api`), and departs from it on purpose in four places. The reasons are in the proposal's
 [decisions 11 and 12](../proposals/2026-11-06-import-macrocycle-assignment.md):
 
-1. **No default provider.** `buildImportSuggestionProvider` returns null unless
+1. **No default provider.** `buildImportSuggestionProvider` (now `buildSuggestionLlmClient`) returns null unless
    `IMPORT_SUGGESTIONS_PROVIDER` names a provider and its settings are complete, where the planning
    agent's factory falls back to a local OpenAI-compatible endpoint. Suggestions send a lifter's whole
    history, so a half-set configuration must not send it somewhere unintended.
@@ -331,6 +331,33 @@ The per-lifter hourly count lives in `import_suggestion_usage`, with forced row-
 every user table ([ADR-010](ADR-010-multi-tenancy-data-isolation.md)), under a per-user transaction
 advisory lock so several API instances count together. No transaction is held during the model
 call ([#518](https://github.com/merickvaughn/lifting-logbook/issues/518)).
+
+## Addendum (2026-12-05): one `ILlmClient` port for every LLM feature
+
+[#1669](https://github.com/merickvaughn/lifting-logbook/issues/1669) replaces the four adapters (two
+providers, each written once for this agent and once for the suggestions) with one port,
+`ILlmClient` in `apps/api/src/ports/ILlmClient.ts`, and one client per provider:
+`AnthropicLlmClient` and `OpenAICompatibleLlmClient` in `apps/api/src/adapters/llm/`. Only those two
+files import a provider SDK.
+
+- **Two operations.** `complete()` makes one structured call (the suggestions); `startConversation()`
+  returns a tool-use conversation whose history the client keeps in its SDK's shape (this agent).
+  Tools are given as provider-neutral JSON Schema (`AGENT_TOOLS` in `agent-tools.ts`).
+- **The client owns the request, the SDK's retries, and a structured call's deadline and span.**
+  `LlmClientBase` runs the deadline, the caller's abort and the span for both providers; the caller
+  names the tracer, span and attribute prefix, so each feature keeps its own span
+  (`import.suggestions.provider_call`, `supplement.suggestions.provider_call`). A failed call rejects
+  with `LlmCallError`, whose `reason` is `timeout` or `error`.
+- **The features keep what is theirs.** The prompt, the allow-listed payload, validation and logs
+  stay in the services. This agent's loop, its 30-second deadline and its one retry per turn stay in
+  `agent-tools.ts`, which `LlmMacrocyclePlanningAgent` runs on any client.
+- **One instance for the suggestions, under a neutral token.** The import and supplement suggestions
+  share the client built from `IMPORT_SUGGESTIONS_*`, now injected as `SUGGESTION_LLM_CLIENT`; the
+  old `IMPORT_SUGGESTION_PROVIDER` name described only one of its two users.
+
+Rejected: keeping a port per feature and sharing only helpers. Each new provider would still need an
+adapter per feature, which is the duplication #1669 removes. Also rejected: moving the agent loop's
+per-turn retry into the client, since the loop decides what a failed turn means for a partial plan.
 
 ---
 

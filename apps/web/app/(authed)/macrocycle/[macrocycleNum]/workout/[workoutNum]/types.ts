@@ -1,6 +1,6 @@
 import type { LiftingProgramSpecResponse, LiftRecordResponse, SetResponse, WeightUnit } from '@lifting-logbook/types';
 import type { FinishedComplex, FinishedLift } from '@lifting-logbook/core';
-import type { ComplexPlan, ProgressionPlan } from '@/lib/workoutPlan';
+import type { ComplexPlan, ProgressionPlan } from '@lifting-logbook/view-models';
 
 export interface WarmUpSetData {
   /** Number of reps for this warm-up set. */

@@ -1,17 +1,21 @@
 import { PrismaClient } from '@prisma/client';
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import {
   LiftOverride,
   IWorkoutLiftOverrideRepository,
-  sameKindActions,
+  isLaterOccurrenceAdd,
+  supersededActions,
 } from '../../ports/IWorkoutLiftOverrideRepository';
+import { LiftOverrideConflictError } from '../../ports/errors';
 import { runBatch } from './prisma-tx.util';
 
 // mirrors WorkoutLiftOverride schema
-function toLiftOverride(r: { lift: string; action: string; replacedBy: string | null }): LiftOverride {
+function toLiftOverride(r: { lift: string; action: string; replacedBy: string | null; occurrence: number }): LiftOverride {
   return {
     lift: r.lift,
     action: r.action as LiftOverride['action'],
     ...(r.replacedBy !== null && { replacedBy: r.replacedBy }),
+    ...(r.occurrence > 0 && { occurrence: r.occurrence }),
   };
 }
 
@@ -68,29 +72,44 @@ export class PrismaWorkoutLiftOverrideRepository
     // the row's original `createdAt`: a swap made again after being undone would
     // then be applied before the undo, and silently change nothing (#1014).
     // Only the lift's override of the same kind goes: a replace keeps its add (#1026).
-    await runBatch(this.prisma, (db) => [
-      db.workoutLiftOverride.deleteMany({
-        where: {
-          userId: this.userId,
-          program,
-          macrocycleNum,
-          workoutNum,
-          lift: override.lift,
-          action: { in: sameKindActions(override.action) },
-        },
-      }),
-      db.workoutLiftOverride.create({
-        data: {
-          userId: this.userId,
-          program,
-          macrocycleNum,
-          workoutNum,
-          lift: override.lift,
-          action: override.action,
-          replacedBy: override.replacedBy ?? null,
-        },
-      }),
-    ]);
+    // An add of a later occurrence replaces nothing; if that occurrence is already stored, a
+    // racing add saved it first, and the unique key rejects this one rather than overwriting it.
+    const superseded = supersededActions(override);
+    try {
+      await runBatch(this.prisma, (db) => [
+        ...(superseded.length > 0
+          ? [
+              db.workoutLiftOverride.deleteMany({
+                where: {
+                  userId: this.userId,
+                  program,
+                  macrocycleNum,
+                  workoutNum,
+                  lift: override.lift,
+                  action: { in: superseded },
+                },
+              }),
+            ]
+          : []),
+        db.workoutLiftOverride.create({
+          data: {
+            userId: this.userId,
+            program,
+            macrocycleNum,
+            workoutNum,
+            lift: override.lift,
+            action: override.action,
+            replacedBy: override.replacedBy ?? null,
+            occurrence: override.occurrence ?? 0,
+          },
+        }),
+      ]);
+    } catch (e) {
+      if (isLaterOccurrenceAdd(override) && e instanceof PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new LiftOverrideConflictError(override.lift);
+      }
+      throw e;
+    }
   }
 
   async deleteOverride(

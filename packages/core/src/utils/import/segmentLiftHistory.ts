@@ -9,7 +9,7 @@ import {
   ProgramMatch,
   SetOrder,
 } from '../../presets/programMatching';
-import { toUTCMidnight } from '../jsUtil';
+import { toUTCMidnight } from '../dates';
 import { isNonCycleProgram } from './nonCycle';
 
 /**

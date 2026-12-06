@@ -125,7 +125,7 @@ export class CreateLiftRecordDto
   // it's a declared part of the validated contract). Optional because existing
   // callers are inconsistent about sending it at all; still declared (and
   // type-checked when present) so clients that do send it — matching the documented
-  // interface — aren't rejected by `forbidNonWhitelisted` (main.ts's global
+  // interface — aren't rejected by `forbidNonWhitelisted` (configureApp's global
   // ValidationPipe).
   @IsOptional()
   @IsString()
@@ -144,6 +144,14 @@ export class CreateLiftRecordDto
   @Min(0)
   @Max(MAX_WEIGHT)
   plannedWeight?: number;
+
+  // The body weight, in lbs, subtracted to log `weight` as the added load alone (#1613). The logger
+  // sends it for a bodyweight lift's set.
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(MAX_WEIGHT)
+  loggedBodyWeight?: number;
 
   // Upper bounds are generous (well beyond any realistic program length) — they exist
   // to turn an obvious client bug (a stray digit, an off-by-orders-of-magnitude loop

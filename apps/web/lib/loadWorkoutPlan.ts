@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { complexIdOf, convertWeight, lookupLift } from '@lifting-logbook/core';
+import { complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types';
 import type { BarbellComplexResponse, FocusDayPlanResponse, WeightUnit, WorkoutResponse } from '@lifting-logbook/types';
@@ -8,7 +8,7 @@ import {
   fetchBarbellComplexes,
   fetchCustomLifts,
   fetchFocusPlan,
-  fetchLatestBodyWeight,
+  fetchBodyWeights,
   fetchProgramSpec,
   fetchTrainingMaxes,
   fetchWorkout,
@@ -18,8 +18,7 @@ import { getUserToday } from '@/lib/userToday';
 import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { buildLiftDetails, liftSpecsForWorkout } from '@/lib/workoutPlan';
-import type { WorkoutLiftDetail } from '@/lib/workoutPlan';
+import { buildLiftDetails, liftSpecsForWorkout, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { effectiveDateOf, statusOf } from '@/lib/workoutStatus';
 import type { WorkoutStatus } from '@/lib/workoutStatus';
 
@@ -224,12 +223,16 @@ export async function loadWorkoutPlan(
 
   if (!workout) return null;
 
-  // Started here so it runs alongside the progression and complex reads below, not after them.
+  // The weigh-in for the workout's own date: "latest" is the latest date, so a past workout's
+  // would never be it once a later one exists. Started here so it runs alongside the progression
+  // and complex reads below, not after them.
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const latestBodyWeightPromise = fetchLatestBodyWeight(program).catch((err: unknown) => {
-    console.error(`[${caller}] body weight fetch failed, bodyweight lifts show no added weight`, err);
-    return null;
-  });
+  const dayBodyWeightPromise = fetchBodyWeights({ from: workout.date, to: workout.date })
+    .then((entries) => entries[0] ?? null)
+    .catch((err: unknown) => {
+      console.error(`[${caller}] body weight fetch failed, bodyweight lifts show no added weight`, err);
+      return null;
+    });
 
   // Each lift plans by its progression type, as on the logger, so the two agree (#1249). A
   // failed read inside plans the lift by its row and logs it under this page's name. Only a lift
@@ -248,20 +251,14 @@ export async function loadWorkoutPlan(
   // lifts are awaited unless every lift is reserved. The probe's `custom` comes back undefined
   // for a reserved name and defined for any other.
   const needsCustom = planned.some((d) => lookupLift(d.lift, [{ name: d.lift }]).custom !== undefined);
-  const [customLifts, latestBodyWeight] = await Promise.all([
+  const [customLifts, dayBodyWeight] = await Promise.all([
     needsCustom ? boundedCustomLifts() : Promise.resolve([]),
-    latestBodyWeightPromise,
+    dayBodyWeightPromise,
   ]);
-  const bodyWeight =
-    latestBodyWeight && latestBodyWeight.date === workout.date
-      ? convertWeight(latestBodyWeight.weight, latestBodyWeight.unit, 'lbs')
-      : null;
-  const liftDetails = planned.map((d) => {
-    const { builtIn, custom } = lookupLift(d.lift, customLifts);
-    return (custom?.isBodyweightComponent ?? builtIn?.isBodyweightComponent)
-      ? { ...d, bodyweight: { bodyWeight } }
-      : d;
-  });
+  const bodyWeight = dayBodyWeight ? convertWeight(dayBodyWeight.weight, dayBodyWeight.unit, 'lbs') : null;
+  const liftDetails = planned.map((d) =>
+    isBodyweightLift(d.lift, customLifts) ? { ...d, bodyweight: { bodyWeight } } : d,
+  );
 
   return {
     workout,

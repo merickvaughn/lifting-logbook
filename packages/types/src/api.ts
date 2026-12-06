@@ -166,6 +166,8 @@ export interface SetResponse {
   holdsMax?: true;
   /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
   plannedWeight?: number;
+  /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
+  loggedBodyWeight?: number;
 }
 
 /** A single lift's sets within a workout. */
@@ -239,6 +241,11 @@ export interface WorkoutResponse {
   overrideDate?: string; // ISO 8601 date string; present when the user has rescheduled
   skipped: boolean;
   lifts: WorkoutLiftResponse[];
+  /**
+   * Lifts the workout lists more than once although the program doesn't plan them so, which the
+   * lifter hasn't answered Combine or Leave as-is for (#1109). Absent when there are none.
+   */
+  duplicateLifts?: string[];
   bodyWeightEntry?: Pick<BodyWeightEntry, 'weight' | 'unit'>;
 }
 
@@ -286,6 +293,8 @@ export interface LiftRecordResponse {
   holdsMax?: true;
   /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
   plannedWeight?: number;
+  /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
+  loggedBodyWeight?: number;
 }
 
 /** Request body for logging a new lift record. */
@@ -325,6 +334,12 @@ export interface CreateLiftRecordRequest {
    * Omit for a set with no plan slot.
    */
   plannedWeight?: number;
+  /**
+   * The body weight, in lbs, subtracted to log `weight` as the added load alone (#1613): the
+   * workout logger sends it for a bodyweight lift's program set, whose total load the plan offered.
+   * Omit when `weight` is the whole load: every other lift, and a complex, non-cycle or focus set.
+   */
+  loggedBodyWeight?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -387,12 +402,15 @@ export interface UpdateLiftRecordRequest {
 // Body Weight
 // ---------------------------------------------------------------------------
 
-/** Request body for recording a body weight observation. */
+/** A weigh-in to record: the lifter has one per date, and recording a date again replaces it. */
 export interface RecordBodyWeightRequest {
-  date: string; // Bare calendar date ("YYYY-MM-DD", no time/offset — see RecordBodyWeightDto.date in apps/api)
+  date: string; // Bare calendar date ("YYYY-MM-DD", no time/offset)
   weight: number;
   unit: WeightUnit;
 }
+
+/** Body of `PUT /body-weight/:date`; the date is in the path. */
+export type PutBodyWeightRequest = Omit<RecordBodyWeightRequest, 'date'>;
 
 /** Serialized body weight entry as returned by the API. */
 export interface BodyWeightResponse {
@@ -530,7 +548,7 @@ export interface MacrocyclePlanResponse {
 // Lift Overrides (Manage Lifts)
 // ---------------------------------------------------------------------------
 
-export type LiftOverrideAction = 'add' | 'remove' | 'replace';
+export type LiftOverrideAction = 'add' | 'remove' | 'replace' | 'combine' | 'keep';
 
 /** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides. */
 export interface CreateLiftOverrideRequest {

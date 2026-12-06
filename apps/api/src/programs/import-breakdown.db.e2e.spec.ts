@@ -6,21 +6,15 @@
 // and the row counts use the owner; every request runs as lifting_app.
 import 'reflect-metadata';
 import { freemem, totalmem } from 'node:os';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
-import multipart from '@fastify/multipart';
 import { MACROCYCLE_ID_HEADER, NON_CYCLE_PROGRAM, type ImportAssignResponse, type ImportBreakdown } from '@lifting-logbook/types';
 import { LiftRecord, buildLiftRecordsPreImage, liftRecordNaturalKey } from '@lifting-logbook/core';
-import { AppModule } from '../app.module';
 import { PrismaImportBatchRepository } from '../adapters/prisma/import-batch.repository';
 import { PrismaLiftRecordRepository } from '../adapters/prisma/lift-record.repository';
 import { PrismaMacrocycleRepository } from '../adapters/prisma/macrocycle.repository';
 import { injectPage } from '../testing/macrocycle-id';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from './conflict.filter';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
 const OWNER_TC_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
@@ -128,12 +122,7 @@ describeOrSkip('import breakdown (#1254, e2e, lifting_app role)', () => {
     await cleanup(owner);
     process.env.DATABASE_URL = APP_DB_URL;
     process.env[FLAG] = 'true';
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

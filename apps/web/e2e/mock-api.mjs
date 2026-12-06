@@ -135,7 +135,7 @@ const ASSIGN_PREVIEW = {
 // A long history: 30 macrocycles of three sessions, three weeks apart, with a one-lift
 // session in each of the first 20 breaks. The first has no status, so it stays open; the
 // rest are settled, so they collapse to one line.
-const ASSIGN_DAY = (offset) => new Date(Date.UTC(2024, 0, 1) + offset * 86400000).toISOString().slice(0, 10);
+const ASSIGN_DAY = (offset) => isoDay(new Date(Date.UTC(2024, 0, 1) + offset * 86400000));
 const ASSIGN_RESPONSE = {
   importDate: '2026-11-13',
   sessions: 110,
@@ -338,6 +338,9 @@ function createInitialState() {
     focusDayStates: new Map(),
     // Non-cycle workouts (#1184): their sets, as the API's lift records under 'non-cycle'.
     nonCycleRecords: [],
+    // The lifter's weigh-ins by date (#1629). Kept, so a refresh of the page reads back what a
+    // spec saved, as the API would.
+    bodyWeights: new Map(),
   };
 }
 
@@ -437,8 +440,11 @@ let nextLiftRecordId = 1;
 // dates.ts), since this plain-Node mock cannot import the TypeScript packages.
 // ---------------------------------------------------------------------------
 
+// The UTC calendar day of `date`: a mirror of core's `toIsoDate` (packages/core/src/utils/dates.ts),
+// which slices at the `T` for the reason given there.
 function isoDay(date) {
-  return date.toISOString().slice(0, 10);
+  const iso = date.toISOString();
+  return iso.slice(0, iso.indexOf('T'));
 }
 
 function focusRange(block) {
@@ -1726,8 +1732,40 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
-  // Program-scoped routes: /programs/:program/...
+  // /body-weight — the lifter's weigh-ins (#1627). The list keeps what a spec saves, since a
+  // refresh of the History page (a dev-server recompile can trigger one) replaces the Body weight
+  // tab's list with it (#1629). `latest` stays a 404, which the workout specs rely on.
   // -------------------------------------------------------------------------
+  if (parts[0] === 'body-weight') {
+    if (method === 'GET' && parts.length === 1) {
+      const from = url.searchParams.get('from') ?? '';
+      const to = url.searchParams.get('to') ?? '9999-12-31';
+      json(
+        res,
+        [...state.bodyWeights.values()]
+          .filter((e) => e.date >= from && e.date <= to)
+          .sort((a, b) => a.date.localeCompare(b.date)),
+      );
+      return;
+    }
+    if (method === 'GET' && parts[1] === 'latest') {
+      json(res, { statusCode: 404, message: 'Not found' }, 404);
+      return;
+    }
+    if (method === 'PUT' && parts.length === 2) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      state.bodyWeights.set(parts[1], { date: parts[1], weight: body.weight, unit: body.unit });
+      noContent(res);
+      return;
+    }
+    if (method === 'DELETE' && parts.length === 2) {
+      state.bodyWeights.delete(parts[1]);
+      noContent(res);
+      return;
+    }
+  }
+
   // -------------------------------------------------------------------------
   // /non-cycle-workouts — training outside any program (#1184)
   // -------------------------------------------------------------------------
@@ -1780,6 +1818,9 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // -------------------------------------------------------------------------
+  // Program-scoped routes: /programs/:program/...
+  // -------------------------------------------------------------------------
   if (parts[0] === 'programs' && parts.length >= 3) {
     const rest = parts.slice(2);
 
@@ -1967,7 +2008,7 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
       if (Array.isArray(body.maxes)) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = isoDay(new Date());
         for (const update of body.maxes) {
           const existing = state.trainingMaxes.find((m) => m.lift === update.lift);
           if (existing) {
@@ -2096,18 +2137,6 @@ const server = createServer(async (req, res) => {
     if (method === 'DELETE' && rest[0] === 'strength-goals' && rest.length === 2) {
       const lift = decodeURIComponent(rest[1]);
       state.strengthGoals = state.strengthGoals.filter((g) => g.lift !== lift);
-      noContent(res);
-      return;
-    }
-
-    // GET /programs/:p/body-weight/latest
-    if (method === 'GET' && rest[0] === 'body-weight' && rest[1] === 'latest') {
-      json(res, { statusCode: 404, message: 'Not found' }, 404);
-      return;
-    }
-
-    // POST /programs/:p/body-weight
-    if (method === 'POST' && rest[0] === 'body-weight' && rest.length === 1) {
       noContent(res);
       return;
     }

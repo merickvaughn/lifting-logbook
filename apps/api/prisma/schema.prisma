@@ -40,6 +40,11 @@ model LiftRecord {
   // added load for a bodyweight lift) (#1609). Finish workout's max reset compares with it. Null
   // for a set with no plan slot and for rows stored before it. Not part of the natural key.
   plannedWeight Float?
+  // The body weight, in lbs, the workout logger subtracted to store `weight` as the added load
+  // alone (#1613), as it logs a bodyweight lift's sets. A bodyweight lift's max is in total load,
+  // `weight` plus this. Null when `weight` is the whole load, as an import stores it. Not part of
+  // the natural key.
+  loggedBodyWeight Float?
 
   @@unique([userId, program, macrocycleNum, workoutNum, date, lift, occurrence, setNum])
   @@index([userId, program, macrocycleNum])
@@ -159,16 +164,16 @@ model TrainingMaxHistory {
   @@map("training_max_history")
 }
 
+/// One weigh-in per lifter and date (#1627): it belongs to the lifter, not to a program.
 model BodyWeight {
   id        String   @id @default(uuid())
   userId    String
-  program   String
   date      DateTime @db.Date
   weight    Float
   unit      String
   createdAt DateTime @default(now())
 
-  @@index([userId, program])
+  @@unique([userId, date])
   @@map("body_weight")
 }
 
@@ -225,13 +230,18 @@ model WorkoutLiftOverride {
   lift          String
   action        String
   replacedBy    String?
+  // Which occurrence of the lift an add stands for, from 0 (#1109); 0 for every other action.
+  // Rows from before the column are 0, which keeps their meaning (applyLiftOverrides).
+  occurrence    Int      @default(0)
   createdAt     DateTime @default(now())
 
-  // One row per lift and action: a lift's add and its replace are kept apart, so
+  // One row per lift, action and occurrence: a lift's add and its replace are kept apart, so
   // replacing an added lift keeps the add (#1026). Saving a lift's add deletes its
-  // remove and vice versa (sameKindActions in the port); only two racing saves can
-  // leave both, and then the later write applies last.
-  @@unique([userId, program, macrocycleNum, workoutNum, lift, action])
+  // remove and vice versa, and saving combine deletes keep and vice versa (sameKindActions
+  // in the port); only two racing saves can leave both, and then the later write applies
+  // last. An add of a later occurrence deletes nothing: it is a new row, and a second save
+  // of the same occurrence fails on this key (supersededActions in the port).
+  @@unique([userId, program, macrocycleNum, workoutNum, lift, action, occurrence])
   @@index([userId, program, macrocycleNum, workoutNum])
   @@map("workout_lift_override")
 }

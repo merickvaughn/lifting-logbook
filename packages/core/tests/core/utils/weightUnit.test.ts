@@ -1,4 +1,4 @@
-import { convertWeight, formatWeight, roundToDisplay } from "@src/core";
+import { convertWeight, displayWeight, formatWeight, roundToDisplay } from "@src/core";
 
 describe("weightUnit", () => {
   describe("convertWeight", () => {
@@ -52,6 +52,18 @@ describe("weightUnit", () => {
     it("leaves a value with <=2 decimals unchanged", () => {
       expect(roundToDisplay(316.25)).toBe(316.25);
       expect(roundToDisplay(100)).toBe(100);
+    });
+  });
+
+  describe("displayWeight", () => {
+    it("keeps a weight in its own unit at full precision", () => {
+      expect(displayWeight(316.875, "lbs", "lbs")).toBe(316.875);
+      expect(displayWeight(142.881, "kg", "kg")).toBe(142.881);
+    });
+
+    it("converts and rounds to 2 dp across units, as formatWeight shows it", () => {
+      expect(displayWeight(315, "lbs", "kg")).toBe(142.88);
+      expect(displayWeight(100, "kg", "lbs")).toBe(220.46);
     });
   });
 });

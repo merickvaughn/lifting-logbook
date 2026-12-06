@@ -12,7 +12,7 @@ import {
   resolveProgramPlanMeta,
   WEEK_TYPE_LABELS,
 } from '@/lib/programPlan';
-import { buildWorkoutDays } from '@/lib/workoutPlan';
+import { buildWorkoutDays } from '@lifting-logbook/view-models';
 import styles from './plan.module.css';
 
 const STATUS_ICON: Record<keyof typeof PHASE_STATUS_LABELS, string> = {

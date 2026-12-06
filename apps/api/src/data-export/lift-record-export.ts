@@ -1,9 +1,10 @@
+import { isIsoDate, toIsoDate } from '@lifting-logbook/core';
 import { createHash } from 'node:crypto';
 import {
   LiftRecordExportRow,
   liftRecordExportFileName as coreLiftRecordExportFileName,
   splitLiftRecordsForImport,
-} from '@lifting-logbook/core';
+} from '@lifting-logbook/core/csv';
 import { LiftRecordExportPart, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import { LiftRecordExportFilter, LiftRecordGroup } from '../ports/IUserDataExportRepository';
 import { MAX_IMPORT_ROWS } from '../programs/import-file.util';
@@ -48,8 +49,6 @@ export function exportParts<R extends LiftRecordExportRow>(
 ): R[][] {
   return splitLiftRecordsForImport(withStatuses(records, macrocycles), maxRows);
 }
-
-const ymd = (date: Date) => date.toISOString().slice(0, 10);
 
 /** The per-workout counts of `records`, as `readLiftRecordGroups` reads them. */
 export function groupsOf(records: readonly LiftRecordExportRow[]): LiftRecordGroup[] {
@@ -121,7 +120,7 @@ export function planParts(groups: readonly LiftRecordGroup[], maxRows = MAX_IMPO
   let used = 0;
   const segment = (g: (typeof ordered)[number], skip: number, take: number): ExportSegment => {
     const { rows, first, ...rest } = g;
-    return { ...rest, skip, take, ...(take < rows && { cut: true as const }), from: ymd(first) };
+    return { ...rest, skip, take, ...(take < rows && { cut: true as const }), from: toIsoDate(first) };
   };
   for (const g of ordered) {
     if (used > 0 && used + g.rows > maxRows) {
@@ -186,7 +185,7 @@ export function splitFingerprint(
   groups: readonly LiftRecordGroup[],
 ): string {
   const workouts = groups
-    .map((g) => [g.program, g.macrocycleNum, g.workoutNum, g.rows, ymd(g.first)] as const)
+    .map((g) => [g.program, g.macrocycleNum, g.workoutNum, g.rows, toIsoDate(g.first)] as const)
     .sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1] || a[2] - b[2]);
   return createHash('sha256').update(JSON.stringify({ plan, workouts })).digest('hex').slice(0, 16);
 }
@@ -203,19 +202,18 @@ export function describeParts(parts: readonly (readonly LiftRecordExportRow[])[]
     return {
       part: i + 1,
       rows: rows.length,
-      from: ymd(new Date(Math.min(...times))),
-      to: ymd(new Date(Math.max(...times))),
+      from: toIsoDate(new Date(Math.min(...times))),
+      to: toIsoDate(new Date(Math.max(...times))),
     };
   });
 }
 
 /** For `Content-Disposition`. A download in parts names its part. */
 export function liftRecordExportFileName(now: Date, part: number, parts: number): string {
-  return coreLiftRecordExportFileName(ymd(now), part, parts);
+  return coreLiftRecordExportFileName(toIsoDate(now), part, parts);
 }
 
 /** A `YYYY-MM-DD` query value as UTC midnight, or null when it isn't a real calendar day. */
 export function calendarDay(text: string): Date | null {
-  const date = new Date(`${text}T00:00:00.000Z`);
-  return Number.isNaN(date.getTime()) || ymd(date) !== text ? null : date;
+  return isIsoDate(text) ? new Date(`${text}T00:00:00.000Z`) : null;
 }

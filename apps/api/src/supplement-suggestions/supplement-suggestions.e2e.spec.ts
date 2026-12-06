@@ -1,13 +1,13 @@
 import 'reflect-metadata';
 import http from 'node:http';
 import { Writable } from 'stream';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PARAMS_PROVIDER_TOKEN } from 'nestjs-pino';
 import { AppModule, pinoHttpOptions } from '../app.module';
-import { OpenAICompatibleImportSuggestionsAdapter } from '../adapters/llm/openai-compatible-import-suggestions.adapter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { OpenAICompatibleLlmClient } from '../adapters/llm/openai-compatible-llm-client';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * In-memory E2E for the supplement suggestion routes (#1381) with an AI provider configured. The
@@ -55,10 +55,7 @@ describe('Supplement suggestion routes (#1381, e2e, in-memory adapters, provider
     // logged, once.
     providerChoices = log.mock.calls.filter(([message]) => String(message).startsWith('Import suggestions use')).length;
     log.mockRestore();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp(moduleRef);
   });
 
   afterAll(async () => {
@@ -81,7 +78,7 @@ describe('Supplement suggestion routes (#1381, e2e, in-memory adapters, provider
 
   it('keeps the typed name out of the request log lines', async () => {
     const outbound = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ hits: [] }), { status: 200 }));
-    jest.spyOn(OpenAICompatibleImportSuggestionsAdapter.prototype, 'suggest').mockResolvedValue({
+    jest.spyOn(OpenAICompatibleLlmClient.prototype, 'send').mockResolvedValue({
       output: { suggestion: null },
       inputTokens: 1,
       outputTokens: 1,
@@ -113,7 +110,7 @@ describe('Supplement suggestion routes (#1381, e2e, in-memory adapters, provider
     let reached: () => void = () => undefined;
     const atProvider = new Promise<void>((resolve) => (reached = resolve));
     let providerSignal: AbortSignal | undefined;
-    jest.spyOn(OpenAICompatibleImportSuggestionsAdapter.prototype, 'suggest').mockImplementation(
+    jest.spyOn(OpenAICompatibleLlmClient.prototype, 'send').mockImplementation(
       (_call, signal) =>
         new Promise((_resolve, reject) => {
           providerSignal = signal;

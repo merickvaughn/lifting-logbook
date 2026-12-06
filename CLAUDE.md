@@ -18,7 +18,7 @@ Include in your opening brief only: the issue you are working on, current branch
 
     Downstream failures: `nest build` CJS resolution errors (`iconv-lite/lib/streams`, `minimatch/dist/commonjs/index.js`), `TS1110 Type expected` from `light-my-request`, `TS7016 Could not find a declaration file` from `@testing-library/react`/`@vercel/otel`, `spawnSync ... EFTYPE` or `"not a valid Win32 application"` from turbo/next-swc, or a plain `next dev` "Module not found" crash from `@clerk/clerk-react`. Fix: `rm -rf node_modules/<package> && npm install <package> --no-save` re-extracts a single package — but fixing packages one at a time can keep surfacing a *new* broken package on each subsequent command, since `typecheck` → `lint`/`test` → `next dev` each exercises a different subset of the dependency graph and earlier gates don't catch what a later one needs. **Past ~2 individually-fixed packages in one session, stop whack-a-moling and escalate to a full reset:** `rm -rf node_modules` in the repo root *and* every workspace under `apps/*`, `packages/*`, `tools/*`, then `npm ci` from the repo root. CI runs Node 20 on Linux and is unaffected. Original investigation: [#373](https://github.com/merickvaughn/lifting-logbook/issues/373); broadened failure-shape catalog and escalation guidance: [#721](https://github.com/merickvaughn/lifting-logbook/issues/721).
   - **Node 24 Jest worker OOM (Windows only):** Several `packages/core` CSV-fixture-heavy suites exhaust per-worker heap when run in parallel on Node 24. Codified workaround: `jest.config.base.js` applies `workerIdleMemoryLimit: '512MB'` + `maxWorkers: '50%'` when `process.platform === 'win32'`. Linux Node 20 CI is unaffected by both the failure and the setting. Investigation: [#419](https://github.com/merickvaughn/lifting-logbook/issues/419).
-  - **Windows full-suite parallel-load flakes (local only):** Under a full `npm test` (`turbo run test` runs several jest processes concurrently), Windows oversubscribes the CPU and produces isolation-only flakes — the api `*.db.e2e.spec.ts` `beforeAll` hooks (DB connect + seed + Nest bootstrap) trip Jest's 5s default hook timeout, and a slow web suite occasionally reports `1 failed`. Codified workaround: the two `apps/api/src/**/*.db.e2e.spec.ts` suites pass an explicit 30s `beforeAll` timeout (`DB_E2E_HOOK_TIMEOUT_MS`; apps/api's jest config is standalone and does not extend the win32-capped base), and `jest.config.base.js` adds `testTimeout: 15000` on win32 for the base-extending workspaces (web/core/types/api-client). Linux CI keeps the 5s default. Investigation: [#567](https://github.com/merickvaughn/lifting-logbook/issues/567). Timing budgets inside a test are asserted off win32 (that is, on CI), not on Windows: `import-breakdown.db.e2e.spec.ts`'s `ROW_LIMIT_BUDGET_MS` is 30 s on CI (183 runs took 1.8–4.0 s, medians under 3 s, and one PR run's undo took 18.7 s with no code change behind it, [#1518](https://github.com/merickvaughn/lifting-logbook/issues/1518)), and on win32 the commit and undo timings are logged as `[#1397] ...` lines, with free memory, rather than asserted. With no code change, Windows runs took 3.3 s alone, 9.8 s idle, 15.45 s under CPU load and 37.2 s with 2.7 GB of 15.3 GB memory free, so no local bound can tell a regression from a loaded machine. A 30 s win32 bound ([PR #1404](https://github.com/merickvaughn/lifting-logbook/pull/1404)) failed under memory pressure ([#1397](https://github.com/merickvaughn/lifting-logbook/issues/1397)).
+  - **Windows full-suite parallel-load flakes (local only):** Under a full `npm test` (`turbo run test` runs several jest processes concurrently), Windows oversubscribes the CPU and produces isolation-only flakes — the api `*.db.e2e.spec.ts` `beforeAll` hooks (DB connect + seed + Nest bootstrap) trip Jest's 5s default hook timeout, and a slow web suite occasionally reports `1 failed`. Codified workaround: the two `apps/api/src/**/*.db.e2e.spec.ts` suites pass an explicit 30s `beforeAll` timeout (`DB_E2E_HOOK_TIMEOUT_MS`; apps/api's jest config is standalone and does not extend the win32-capped base), and `jest.config.base.js` adds `testTimeout: 15000` on win32 for the base-extending workspaces (web/core/types/api-client). `apps/api/jest.config.js` sets the same win32 `testTimeout: 15000` itself, after an api DB e2e test timed out at 5 s under a loaded full run ([#1517](https://github.com/merickvaughn/lifting-logbook/issues/1517)). Linux CI keeps the 5s default. Investigation: [#567](https://github.com/merickvaughn/lifting-logbook/issues/567). Timing budgets inside a test are asserted off win32 (that is, on CI), not on Windows: `import-breakdown.db.e2e.spec.ts`'s `ROW_LIMIT_BUDGET_MS` is 30 s on CI (183 runs took 1.8–4.0 s, medians under 3 s, and one PR run's undo took 18.7 s with no code change behind it, [#1518](https://github.com/merickvaughn/lifting-logbook/issues/1518)), and on win32 the commit and undo timings are logged as `[#1397] ...` lines, with free memory, rather than asserted. With no code change, Windows runs took 3.3 s alone, 9.8 s idle, 15.45 s under CPU load and 37.2 s with 2.7 GB of 15.3 GB memory free, so no local bound can tell a regression from a loaded machine. A 30 s win32 bound ([PR #1404](https://github.com/merickvaughn/lifting-logbook/pull/1404)) failed under memory pressure ([#1397](https://github.com/merickvaughn/lifting-logbook/issues/1397)).
   - **Windows web test timeouts from typing long strings (local only):** `user.type` sends five key events and a timer yield per character, and in a component like `ImportWizard` each character's `input` re-renders the whole tree. Typing an 84-character Google Sheets link took 3.6 s of a 9 s test run alone, and under a parallel Windows run that pushed a test past the 15 s `testTimeout` above. Convention: enter a long string with `await user.click(field); await user.paste(text)` (one `input` event), and keep `user.type` for tests that are about typing. Don't raise `testTimeout` for this. Investigation: [#1232](https://github.com/merickvaughn/lifting-logbook/issues/1232).
   - **Windows web-suite worker OOM (local only):** A full `npm test -w @lifting-logbook/web` parallel run on Windows can OOM a Jest worker at load — most visibly the CSV-heavy onboarding suites (`StepImport`/`StepLifts`), which pull jsdom + React + the full `@lifting-logbook/core` barrel into every worker; every test that *runs* passes and the suites pass cleanly in isolation (`npx jest --config apps/web/jest.config.js --runInBand "StepImport.test|StepLifts.test"`). The [#419](https://github.com/merickvaughn/lifting-logbook/issues/419) `workerIdleMemoryLimit`/`maxWorkers` mitigation lives in `jest.config.base.js` but is gated to Node ≥ 24, so on Node 20 the web project had no memory guard (only the [#567](https://github.com/merickvaughn/lifting-logbook/issues/567) `testTimeout`). Codified workaround: `apps/web/jest.config.js` re-applies `workerIdleMemoryLimit: '512MB'` + `maxWorkers: '50%'` on *every* win32 Node (independent of the base's Node-24 gate), since web's per-worker footprint is heavier than `packages/core`'s. Linux CI is unaffected (not win32). Investigation: [#807](https://github.com/merickvaughn/lifting-logbook/issues/807).
   - **Windows api-suite worker OOM (local only):** A full `npm test -w @lifting-logbook/api` parallel run on Windows can OOM a Jest worker at load — most visibly `programs.e2e.spec.ts` and `programs.db.e2e.spec.ts` (1700+ / 1400+ lines each, both bootstrap a full NestJS + Fastify app), which crash with "Jest worker ran out of memory" while every other suite, and both files run in isolation, pass cleanly. `apps/api`'s jest config is standalone and does not extend `jest.config.base.js` (see the "Windows full-suite parallel-load flakes" bullet above), so it had no memory guard at all until now. Codified workaround: `apps/api/jest.config.js` applies the same `workerIdleMemoryLimit: '512MB'` + `maxWorkers: '50%'` pair directly, for every win32 Node. Linux CI is unaffected (not win32). Found while adding DB-e2e coverage for [#904](https://github.com/merickvaughn/lifting-logbook/issues/904); fixed in [PR #907](https://github.com/merickvaughn/lifting-logbook/pull/907).
@@ -53,7 +53,13 @@ Turborepo monorepo with npm workspaces:
 packages/core        — pure domain logic (no infrastructure dependencies)
 packages/types       — shared TypeScript interfaces and API contracts
 packages/api-client  — typed REST client with pluggable auth (shared by web server + browser)
-apps/api             — NestJS + Fastify (primary): REST + GraphQL
+packages/view-models — pure functions turning API responses into screen data, shared by web
+                       and mobile (ADR-050 decision 6; no React, no DOM)
+packages/design-tokens — design tokens as typed TypeScript objects (navy, iron); mobile imports
+                       them, and CI checks apps/web/app/globals.css against them
+apps/api             — NestJS + Fastify: REST API (no GraphQL; see ADR-006)
+apps/api/src/ports/  — the ports: repository and provider interfaces, the repository
+                       factory and the injection tokens; adapters are in apps/api/src/adapters/
 apps/web             — Next.js App Router frontend
 apps/mobile          — React Native (Expo) mobile client
 infra/kubernetes/    — GKE Autopilot manifests and Helm charts
@@ -67,12 +73,12 @@ docs/domain-model.md — Training domain model as built: the lift taxonomy, the
 docs/glossary.md     — Training vocabulary (macrocycle, mesocycle/block, microcycle, and lift —
                        app labels say "lift", not "exercise"; catalog copy keeps its authors'
                        words) and the other meanings of "cycle", "wave" and "phase"; mirrored
-                       in-app at /glossary (apps/web/lib/glossary.ts)
+                       in-app at /glossary (packages/view-models/src/glossary.ts)
 scripts/             — Repository automation scripts
 archive/             — Frozen, unbuilt code kept for reference; nothing imports it (see archive/*/README.md)
 ```
 
-Architecture follows hexagonal / Ports & Adapters. `packages/core` has zero infrastructure dependencies. See [`docs/README.md`](docs/README.md) for full context.
+Architecture follows hexagonal / Ports & Adapters. `packages/core` has zero infrastructure dependencies. See [`docs/README.md`](docs/README.md) for full context. Each workspace's `README.md` says what it is for, its entry points, its test command and what it may import.
 
 ---
 
@@ -103,6 +109,17 @@ stores its id. To move data onto the catalog lift, rename or delete the custom l
 All new issues must be added to the **Lifting Logbook** project and assigned an epic before work begins.
 
 **Board-item lookups resolve the issue's project-item ID directly via GraphQL — they never enumerate the board, so they never truncate.** See the `gh api graphql … issue(number:$number){projectItems…}` calls in Standard Issue Workflow steps 3 and 9. Do **not** replace them with `gh project item-list --limit N` + a client-side `.find()`: that pages the entire board and silently returns `undefined` for any issue past the page limit (the project passed 500 items on 2026-07-17, so `--limit 500` could not see issue #837+). Prior `--limit` bumps (300→500→1000; [#601](https://github.com/merickvaughn/lifting-logbook/issues/601), [#632](https://github.com/merickvaughn/lifting-logbook/issues/632)) were a treadmill this approach ends ([#852](https://github.com/merickvaughn/lifting-logbook/issues/852)).
+
+**The project's built-in workflows set Status.** In the project's [Workflows](https://github.com/orgs/merickvaughn/projects/2/workflows) settings:
+
+| # | Workflow | Sets Status to |
+|---|---|---|
+| 1 | Item added to project | Todo |
+| 2 | Pull request linked to issue | In Progress |
+| 3 | Item closed | Done |
+| 4 | Pull request merged | Done |
+
+So Standard Issue Workflow step 9 is a fallback for when a workflow didn't fire. Step 3 still applies: "Pull request linked to issue" only sets In Progress once a PR exists, so without step 3 an issue stays in Todo while it's being worked on. "Auto-close issue" stays off on purpose: it closes an issue whenever its card is moved to Done, so a mis-drag on the [Board view](https://github.com/orgs/merickvaughn/projects/2/views/2) would close open work. The org migration in July 2026 dropped the views and left these workflows off with no target Status. Until they were set on 2026-12-05, 65 closed issues sat outside Done and 129 open issues had no Status ([#868](https://github.com/merickvaughn/lifting-logbook/issues/868)).
 
 **Project IDs (needed for CLI commands):**
 - Project number: `2`, owner: `merickvaughn`
@@ -464,7 +481,8 @@ clean **`npm ci`** once the lockfile is back in sync — *not* another `npm inst
 leave the same partial-extract state. Motivating incident: the #570/#571 session (Windows, Node 20).
 
 **Workspace libraries build automatically for `dev` — but not for every path.** `packages/core`,
-`packages/types` and `packages/api-client` are consumed through `"main": "dist/index.js"`, so
+`packages/types`, `packages/api-client`, `packages/view-models` and `packages/design-tokens` are
+consumed through `"main": "dist/index.js"`, so
 anything importing them loads the **compiled `dist`**, never the TypeScript source. `turbo.json`'s
 `dev` task depends on `^build` ([#944](https://github.com/merickvaughn/lifting-logbook/issues/944)),
 so `npm run dev` builds those libs before starting any dev target and can no longer serve a stale
@@ -472,7 +490,7 @@ so `npm run dev` builds those libs before starting any dev target and can no lon
 validation message [#912](https://github.com/merickvaughn/lifting-logbook/pull/912) had already
 deleted. `npm run dev` is unfiltered `turbo run dev`, so this covers **all three** dev targets:
 `apps/api` (`nest start --watch`), `apps/web` (`next dev`) and `apps/mobile` (`expo start`, which
-depends on `packages/types`). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
+depends on `packages/types` and `packages/design-tokens`). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
 
 > Because `dev` now depends on `^build`, a workspace library that fails to build blocks **every**
 > dev target rather than silently serving a stale `dist` — which is the point, but it also means a
@@ -484,10 +502,10 @@ The **e2e** path is separate and still manual — build the libs explicitly befo
 Playwright in a fresh worktree (tracked in [#849](https://github.com/merickvaughn/lifting-logbook/issues/849)):
 
 ```bash
-npx turbo run build --filter=@lifting-logbook/core --filter=@lifting-logbook/types --filter=@lifting-logbook/api-client
+npx turbo run build --filter=@lifting-logbook/core --filter=@lifting-logbook/types --filter=@lifting-logbook/api-client --filter=@lifting-logbook/view-models
 ```
 
-**Purging build artifacts by hand needs `*.tsbuildinfo` too.** Those three packages set
+**Purging build artifacts by hand needs `*.tsbuildinfo` too.** Those five packages set
 `composite: true`, so deleting `dist/` alone leaves `tsconfig.tsbuildinfo` behind and `tsc` skips
 emit entirely on the next build — `packages/types/dist` comes back with `api.d.ts` and `index.js`
 but no `index.d.ts`, which then fails `api-client`'s build with a misleading `TS7016`. Remove both:
@@ -671,7 +689,8 @@ It compares the project node ID, the Epic/Status field IDs, all 10 Epic option I
 ### Turbo dev workspace-library build (`turbo.json`)
 
 `turbo.json`'s `dev` task depends on `^build`, so `turbo run dev` builds `packages/core`,
-`packages/types` and `packages/api-client` before starting any dev target. Each resolves through
+`packages/types`, `packages/api-client`, `packages/view-models` and `packages/design-tokens` before
+starting any dev target. Each resolves through
 `"main": "dist/index.js"`, so without that dependency the dev servers load whatever compiled output
 is already on disk — arbitrarily stale, with nothing surfaced to say so. A checkout once ran a
 seven-week-old `packages/core` that still emitted a lift-import validation message
@@ -791,6 +810,24 @@ node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-cu
 
 Both also run as CI steps (`ci.yml` → `lint-and-test`). A new token belongs in every theme block of
 [`apps/web/app/globals.css`](apps/web/app/globals.css), or in `:root` if it doesn't vary by theme.
+
+### Design tokens (`globals.css` ↔ `packages/design-tokens`)
+
+The tokens' source is [`packages/design-tokens/src/tokens.ts`](packages/design-tokens/src/tokens.ts),
+which `apps/mobile` imports ([ADR-050](docs/adr/ADR-050-mobile-client-architecture.md) §5). Web
+still reads the hand-written custom properties in `globals.css`, so the guards above see the same
+values mobile does only while the two files agree. The check compares `:root` with `sharedTokens`
+and each `[data-theme]` block with `themes`, both ways, and fails on any token, value or theme in
+one and not the other ([#1635](https://github.com/merickvaughn/lifting-logbook/issues/1635)).
+
+**Run before pushing whenever you change a token in either file, or add a theme:**
+
+```bash
+node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs
+```
+
+Both also run as CI steps (`ci.yml` → `lint-and-test`). Change a token in both files; a new
+theme goes in `THEME_NAMES`, `themes` and a `[data-theme]` block.
 
 ### Coverage Requirements
 
@@ -1147,7 +1184,7 @@ This repo runs a full OpenTelemetry + Grafana Cloud stack. The Plan-then-optimiz
 ### What the Observability audit dimension must verify for this repo
 
 1. **Raw SQL is NOT auto-traced.** `@prisma/instrumentation` is excluded from the OTel SDK due to an SDK v1/v2 incompatibility ([ADR-024](docs/adr/ADR-024-prisma-otel-sdk-override.md)). Prisma Client ORM calls and any `$queryRaw` / `$executeRaw` emit **no spans**. Any new raw-SQL call site must be wrapped in a **manual span** to remain observable. (There are currently zero raw-SQL usages — this is a forward-looking gate.)
-2. **LLM adapters apply NO PII scrubbing to prompts.** The macrocycle-planning adapters (`apps/api/src/adapters/llm/anthropic-macrocycle-planning.adapter.ts`, `openai-compatible-macrocycle-planning.adapter.ts`) send user context to the provider unscrubbed. New LLM call sites must consider prompt-content exposure before sending or logging. The import suggestion adapters (`*-import-suggestions.adapter.ts`, [#1174](https://github.com/merickvaughn/lifting-logbook/issues/1174)) are the exception to copy: `suggestion-payload.ts` builds an allow-listed payload, replaces custom lift and program names with placeholders, sends notes only on the lifter's opt-in, and the service logs and traces counts only. `suggestion-payload.spec.ts` and the adapter spec fail if a field outside the allow-list is sent.
+2. **LLM adapters apply NO PII scrubbing to prompts.** The macrocycle planning agent (`apps/api/src/adapters/llm/llm-macrocycle-planning.agent.ts`, on the `ILlmClient` port's Anthropic and OpenAI-compatible clients) sends user context to the provider unscrubbed. New LLM call sites must consider prompt-content exposure before sending or logging. The import suggestions ([#1174](https://github.com/merickvaughn/lifting-logbook/issues/1174)) are the exception to copy: `suggestion-payload.ts` builds an allow-listed payload, replaces custom lift and program names with placeholders, sends notes only on the lifter's opt-in, and the service logs and traces counts only. `suggestion-payload.spec.ts` and the client spec (`apps/api/src/adapters/llm/llm-clients.spec.ts`) fail if a field outside the allow-list is sent.
 3. **Header redaction is redact-by-default (allowlist), not a denylist.** Request/response headers are filtered to the `LOGGABLE_REQUEST_HEADERS` allowlist in `app.module.ts`; any header not explicitly marked safe is dropped, and `log-header-allowlist.spec.ts` fails CI if a credential-bearing name is added to the allowlist ([ADR-033](docs/adr/ADR-033-log-header-allowlist.md)). The allowlist covers **headers**, not payloads — new API boundaries must still log at appropriate levels and must never log secrets, tokens, or sensitive request/response **bodies**.
 4. **Client-side mutations must not swallow errors.** Every write invoked from a Client Component must route its caught error through [`apps/web/lib/log-client-error.ts`](apps/web/lib/log-client-error.ts) (`logClientError`) — never an empty `catch {}`, a bare `console.error`, or an uncaught rejection. Context passed to the helper carries ids/actions only, never secrets, tokens, or request bodies (the api-client throws only `Error(message)`/`ApiClientError`, so the caught error itself is safe to log). See [#783](https://github.com/merickvaughn/lifting-logbook/issues/783).
 

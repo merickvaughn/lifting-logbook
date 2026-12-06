@@ -7,17 +7,16 @@
 // per-request transaction, an error response rolls back every write the request made, so a
 // rejected callback would restore its state and a 409 would undo the needs_relink it saved.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { PrismaService } from '../adapters/prisma/prisma.service';
 import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { GoogleApiError } from './google-sheet.client';
 import { GOOGLE_SHEET_CLIENT, GOOGLE_TOKEN_CIPHER } from './google-sheet.service';
 import { TokenCipher } from './token-cipher';
 import { FAKE_CODE, FAKE_REFRESH_TOKEN, FakeGoogleSheetClient, FakeKeyWrapper } from './fakes';
+import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -80,10 +79,7 @@ describeOrSkip('Google Sheet link (e2e, real Postgres, lifting_app role)', () =>
       .overrideProvider(GOOGLE_TOKEN_CIPHER)
       .useValue(new TokenCipher(new FakeKeyWrapper()))
       .compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp(moduleRef);
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

@@ -1,4 +1,4 @@
-import { SignIn } from '@clerk/nextjs';
+import { GoogleOneTap, SignIn } from '@clerk/nextjs';
 
 // In dev-auth mode (DEV_AUTH_TOKEN set) the root layout intentionally does NOT mount
 // <ClerkProvider> (#834), so <SignIn/> — a Clerk client component that requires a
@@ -22,8 +22,13 @@ export default function Page() {
     );
   }
 
+  // Clerk's free plan fixes sessions at 7 days, so the lifter signs in weekly. Google One
+  // Tap makes that one click for a browser already signed in to Google (#1646). It needs
+  // the production instance's custom Google credentials, so it isn't expected to work on
+  // staging's development instance.
   return (
     <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}>
+      <GoogleOneTap />
       <SignIn />
     </div>
   );

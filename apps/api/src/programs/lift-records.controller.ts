@@ -35,8 +35,10 @@ import {
   withHoldsMax,
   withImportProgram,
   withPlannedWeight,
+  withLoggedBodyWeight,
   withModifications,
   withOccurrence,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import { FastifyRequest } from 'fastify';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -174,6 +176,7 @@ export class LiftRecordsController {
       ...withComplex(body.complex, body.complexRound),
       ...withHoldsMax(body.holdsMax),
       ...withPlannedWeight(body.plannedWeight),
+      ...withLoggedBodyWeight(body.loggedBodyWeight),
     };
     const written = await liftRecord.appendLiftRecords(program, [record]);
     if (written === 0) {
@@ -204,7 +207,8 @@ export class LiftRecordsController {
         existing.complex === record.complex &&
         existing.complexRound === record.complexRound &&
         Boolean(existing.holdsMax) === Boolean(record.holdsMax) &&
-        existing.plannedWeight === record.plannedWeight
+        existing.plannedWeight === record.plannedWeight &&
+        existing.loggedBodyWeight === record.loggedBodyWeight
       ) {
         return toLiftRecordResponse(existing, modificationNames);
       }
@@ -213,7 +217,7 @@ export class LiftRecordsController {
         `A lift record already exists for ${record.lift}` +
           (record.occurrence ? ` (occurrence ${record.occurrence})` : '') +
           `, macrocycle ${record.macrocycleNum}, ` +
-          `workout ${record.workoutNum}, set ${record.setNum} on ${record.date.toISOString().slice(0, 10)}` +
+          `workout ${record.workoutNum}, set ${record.setNum} on ${toIsoDate(record.date)}` +
           (existingId
             ? `. Update it with PATCH /programs/${program}/lift-records/${existingId} instead.`
             : '.'),

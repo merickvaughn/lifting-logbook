@@ -36,7 +36,7 @@ import {
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
-import { liftSets, planLift } from '@/lib/workoutPlan';
+import { liftSets, planLift } from '@lifting-logbook/view-models';
 import ComplexCard from './ComplexCard';
 import { CatalogPicker, ComplexPicker } from './DayEditPickers';
 import MaxResetDialog, { type MaxResetRow } from './MaxResetDialog';
@@ -568,6 +568,9 @@ function WorkingSetRow({
         // A planned set says what it was offered at, so Finish workout reads it against that
         // rather than a plan rebuilt later from another max or body weight (#1609).
         ...(held ? { holdsMax: true } : { plannedWeight: defaultWeight }),
+        // A bodyweight lift's set logs the added load, as `formatWorkingWeight` offers it, with the
+        // body weight subtracted, so the end-of-macrocycle pass adds that back (#1613).
+        ...(isBodyweightComponent && bodyWeight !== null && { loggedBodyWeight: bodyWeight }),
       }, macrocycleId);
       clearDraft(draftStorageKey);
       onLogged(record);
@@ -1129,7 +1132,7 @@ export default function WorkoutLogger({
     // The gate collects body weight in the preferred unit, and body-weight records
     // persist a per-record unit, so save it as entered. Keep the in-memory bodyWeight
     // in lbs, though — every added-load calculation subtracts it from an lbs plan load.
-    await recordBodyWeight(program, {
+    await recordBodyWeight({
       date: effectiveDate,
       weight,
       unit,

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { EMPTY_PROGRESSION_DRAFT, parseProgressionDraft, progressionDraft } from '@/lib/progression';
+import { EMPTY_PROGRESSION_DRAFT, parseProgressionDraft, progressionDraft } from '@lifting-logbook/view-models';
 import { canonicalMuscleGroup, type ResolvedMuscleTargets } from '@lifting-logbook/core';
 import { MUSCLE_GROUPS, type LiftMetadataResponse, type MuscleTargets } from '@lifting-logbook/types';
 import CatalogTagPicker from './CatalogTagPicker';

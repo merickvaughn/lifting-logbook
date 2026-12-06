@@ -11,7 +11,7 @@ import {
 } from '@lifting-logbook/types';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
-import { INCLUDE_LABELS } from '@/lib/focusSetup';
+import { INCLUDE_LABELS } from '@lifting-logbook/view-models';
 import styles from './focus.module.css';
 
 const { MAX_SETS, MAX_REPS, MAX_WEIGHT } = FOCUS_LIMITS;

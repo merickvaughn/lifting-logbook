@@ -19,10 +19,12 @@ import {
   withHoldsMax,
   withOccurrence,
   withPlannedWeight,
+  withLoggedBodyWeight,
   normalizeAmrap,
   noScheduleWorkoutDateUTC,
   programLengthWeeks,
   programWorkoutKeys,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import {
   MacrocycleDashboardResponse,
@@ -54,7 +56,6 @@ import { LiftOverride } from '../ports/IWorkoutLiftOverrideRepository';
 // All API date fields are emitted as `YYYY-MM-DD` in UTC. Domain `Date`
 // values must be stored as UTC midnight; adapters parsing external sources
 // (e.g. Sheets) are responsible for normalizing before the mapper runs.
-const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
 
 /** `status` is the row's status as it reads today (`statusAsRead`), not as stored. */
 export const toMacrocycleSummaryResponse = (
@@ -64,8 +65,8 @@ export const toMacrocycleSummaryResponse = (
 ): MacrocycleSummaryResponse => ({
   id: row.id,
   macrocycleNum: row.macrocycleNum,
-  startDate: isoDate(row.startDate),
-  endDate: row.endDate ? isoDate(row.endDate) : null,
+  startDate: toIsoDate(row.startDate),
+  endDate: row.endDate ? toIsoDate(row.endDate) : null,
   status,
   origin: row.origin,
   current,
@@ -78,14 +79,14 @@ export const toStrengthGoalResponse = (g: StrengthGoalEntry): StrengthGoalRespon
   ...(g.target !== undefined && { target: g.target }),
   unit: g.unit,
   ...(g.ratio !== undefined && { ratio: g.ratio }),
-  updatedAt: isoDate(g.updatedAt),
+  updatedAt: toIsoDate(g.updatedAt),
 });
 
 export const toTrainingMaxResponse = (m: TrainingMax): TrainingMaxResponse => ({
   lift: m.lift,
   weight: m.weight,
   unit: 'lbs',
-  dateUpdated: isoDate(m.dateUpdated),
+  dateUpdated: toIsoDate(m.dateUpdated),
 });
 
 /**
@@ -100,12 +101,12 @@ export const toMissingTrainingMaxResponse = (
   lift: m.lift,
   name: names.get(m.lift) ?? m.lift,
   liftId: m.liftId,
-  lastLoggedDate: isoDate(m.lastLoggedDate),
+  lastLoggedDate: toIsoDate(m.lastLoggedDate),
   setCount: m.setCount,
   estimate: m.estimate && {
     weight: m.estimate.weight,
     unit: 'lbs',
-    from: { date: isoDate(m.estimate.from.date), weight: m.estimate.from.weight, reps: m.estimate.from.reps },
+    from: { date: toIsoDate(m.estimate.from.date), weight: m.estimate.from.weight, reps: m.estimate.from.reps },
   },
   dismissed,
 });
@@ -114,7 +115,7 @@ export const toModificationMaxResponse = (m: ModificationMax): ModificationMaxRe
   modificationId: m.modificationId,
   weight: m.weight,
   unit: 'lbs',
-  dateUpdated: isoDate(m.dateUpdated),
+  dateUpdated: toIsoDate(m.dateUpdated),
 });
 
 export const toTrainingMaxHistoryEntryResponse = (
@@ -124,7 +125,7 @@ export const toTrainingMaxHistoryEntryResponse = (
   lift: e.lift,
   weight: e.weight,
   unit: 'lbs',
-  date: isoDate(e.date),
+  date: toIsoDate(e.date),
   isPR: e.isPR,
   source: e.source,
   goalMet: e.goalMet,
@@ -154,7 +155,7 @@ export const toLiftRecordResponse = (
   program: r.program,
   macrocycleNum: r.macrocycleNum,
   workoutNum: r.workoutNum,
-  date: isoDate(r.date),
+  date: toIsoDate(r.date),
   lift: r.lift,
   ...withOccurrence(r.occurrence),
   setNum: r.setNum,
@@ -165,6 +166,7 @@ export const toLiftRecordResponse = (
   ...withComplex(r.complex, r.complexRound),
   ...withHoldsMax(r.holdsMax),
   ...withPlannedWeight(r.plannedWeight),
+  ...withLoggedBodyWeight(r.loggedBodyWeight),
 });
 
 export const toLiftingProgramSpecResponse = (
@@ -207,7 +209,7 @@ export const toMacrocycleDashboardResponse = (
 ): MacrocycleDashboardResponse => ({
   program: d.program,
   macrocycleNum: d.macrocycleNum,
-  macrocycleStartDate: isoDate(d.macrocycleDate),
+  macrocycleStartDate: toIsoDate(d.macrocycleDate),
   weeks: [],
   currentWeekType,
   dateOverrides,
@@ -263,7 +265,7 @@ export function buildMacrocycleDashboardResponse(
   // (issue #740). Populated identically in both modes; only `weeks` differs.
   const dateOverrides: Record<number, string> = {};
   for (const [workoutNum, date] of overrides) {
-    dateOverrides[workoutNum] = isoDate(date);
+    dateOverrides[workoutNum] = toIsoDate(date);
   }
   const skippedList = [...skippedNums].sort((a, b) => a - b);
   const completedList = [...completedWorkoutNums].sort((a, b) => a - b);
@@ -291,7 +293,7 @@ export function buildMacrocycleDashboardResponse(
       scheduledDates.get(workoutNum) ??
       noScheduleWorkoutDateUTC(d.macrocycleDate, week, offset);
     const workouts = weekAcc.get(week) ?? [];
-    workouts.push({ workoutNum, date: isoDate(date), skipped: skippedNums.has(workoutNum) });
+    workouts.push({ workoutNum, date: toIsoDate(date), skipped: skippedNums.has(workoutNum) });
     weekAcc.set(week, workouts);
   });
 
@@ -306,7 +308,7 @@ export function buildMacrocycleDashboardResponse(
   return {
     program: d.program,
     macrocycleNum: d.macrocycleNum,
-    macrocycleStartDate: isoDate(d.macrocycleDate),
+    macrocycleStartDate: toIsoDate(d.macrocycleDate),
     weeks,
     currentWeekType,
     dateOverrides,
@@ -414,6 +416,14 @@ export interface WorkoutResponseOptions {
    * addresses that row for `PATCH /lift-records/:id` (issue #978).
    */
   renamedLifts?: ReadonlyMap<string, string> | undefined;
+  /**
+   * Lifts the lifter chose to Combine (#1109): the sets of the occurrences past the last one
+   * `plannedLifts` lists are listed under that one, after its own with their set numbers moved up
+   * past it, so each number still names one set. A set's `id` is still built from the row as stored.
+   */
+  combinedLifts?: ReadonlySet<string> | undefined;
+  /** The lifts the workout lists twice that the program doesn't plan twice, still unanswered (#1109). */
+  duplicateLifts?: readonly string[] | undefined;
   /** The names of the modifications on the records' sets, from `modificationNamesFor`. */
   modificationNames?: ReadonlyMap<string, string> | undefined;
   /**
@@ -461,6 +471,8 @@ export const toWorkoutResponse = (
     macrocycleStartDate,
     offset,
     renamedLifts,
+    combinedLifts,
+    duplicateLifts,
     modificationNames = new Map<string, string>(),
     complexNames,
   } = options;
@@ -499,7 +511,19 @@ export const toWorkoutResponse = (
   // Logged sets by the lift occurrence they belong to: a lift, and which occurrence
   // of it in this workout (#1027).
   const liftMap = new Map<string, { lift: string; occurrence: number; sets: SetResponse[] }>();
-  const addSet = (lift: string, occurrence: number, set: SetResponse): void => {
+  // A combined lift's sets from the last occurrence the plan lists onward fold into that one: the
+  // plan keeps the occurrences the spec plans, so only the extra ones fold.
+  const foldAt = new Map<string, number>();
+  for (const lift of combinedLifts ?? []) {
+    foldAt.set(lift, Math.max(0, (plannedLifts?.filter((l) => l.lift === lift).length ?? 1) - 1));
+  }
+  // A folded set → the occurrence it was stored under, for ordering the merged group.
+  const storedOccurrence = new Map<SetResponse, number>();
+  const addSet = (lift: string, storedAs: number, set: SetResponse): void => {
+    const at = foldAt.get(lift);
+    const folded = at !== undefined && storedAs >= at;
+    const occurrence = folded ? at : storedAs;
+    if (folded) storedOccurrence.set(set, storedAs);
     const group = liftMap.get(liftOccurrenceKey(lift, occurrence));
     if (group) group.sets.push(set);
     else liftMap.set(liftOccurrenceKey(lift, occurrence), { lift, occurrence, sets: [set] });
@@ -519,6 +543,7 @@ export const toWorkoutResponse = (
       ...withComplex(r.complex, r.complexRound),
       ...withHoldsMax(r.holdsMax),
       ...withPlannedWeight(r.plannedWeight),
+      ...withLoggedBodyWeight(r.loggedBodyWeight),
     };
     const complexSlot = complexSlotOf(r);
     if (complexSlot) {
@@ -539,8 +564,10 @@ export const toWorkoutResponse = (
   // there: they would be the same row.
   const slot = (lift: string, occurrence: number, setNum: number) =>
     `${liftOccurrenceKey(lift, occurrence)}|${setNum}`;
+  // A combined lift's folded sets are grouped under one occurrence but keep the numbers of the occurrence
+  // they're stored at until renumbered below, so that is the slot they hold (#1109).
   const directSlots = [...liftMap.values()].flatMap(({ lift, occurrence, sets }) =>
-    sets.map((s) => slot(lift, occurrence, s.setNum)),
+    sets.map((s) => slot(lift, storedOccurrence.get(s) ?? occurrence, s.setNum)),
   );
   const staying = new Set<(typeof joining)[number]>();
   for (let settled = false; !settled; ) {
@@ -569,6 +596,28 @@ export const toWorkoutResponse = (
   }
   // Rows arrive ordered by stored name, so a group joined from two names needs sorting.
   for (const { sets } of liftMap.values()) sets.sort((a, b) => a.setNum - b.setNum);
+  if (combinedLifts?.size) {
+    for (const { sets } of liftMap.values()) {
+      if (!sets.some((s) => storedOccurrence.has(s))) continue;
+      sets.sort(
+        (a, b) => (storedOccurrence.get(a) ?? 0) - (storedOccurrence.get(b) ?? 0) || a.setNum - b.setNum,
+      );
+      // Each stored occurrence's set numbers restart at 1, so a later one moves up past the
+      // numbers the earlier ones hold, wherever the earlier ones end.
+      let base = 0;
+      let blockOccurrence = 0;
+      let blockMax = 0;
+      for (const set of sets) {
+        const occurrence = storedOccurrence.get(set) ?? 0;
+        if (occurrence !== blockOccurrence) {
+          base = blockMax;
+          blockOccurrence = occurrence;
+        }
+        if (occurrence > 0) set.setNum += base;
+        blockMax = Math.max(blockMax, set.setNum);
+      }
+    }
+  }
 
   let lifts: WorkoutLiftResponse[];
   if (plannedLifts) {
@@ -603,12 +652,12 @@ export const toWorkoutResponse = (
   }
 
   const date = records[0]
-    ? isoDate(records[0].date)
+    ? toIsoDate(records[0].date)
     : scheduledDate
-      ? isoDate(scheduledDate)
+      ? toIsoDate(scheduledDate)
       : macrocycleStartDate !== undefined && typeof offset === 'number'
-        ? isoDate(noScheduleWorkoutDateUTC(macrocycleStartDate, week, offset))
-        : isoDate(new Date());
+        ? toIsoDate(noScheduleWorkoutDateUTC(macrocycleStartDate, week, offset))
+        : toIsoDate(new Date());
   return {
     program,
     macrocycleNum,
@@ -616,8 +665,9 @@ export const toWorkoutResponse = (
     week,
     ...(offset !== undefined && { offset }),
     date,
-    ...(overrideDate !== undefined && { overrideDate: isoDate(overrideDate) }),
+    ...(overrideDate !== undefined && { overrideDate: toIsoDate(overrideDate) }),
     skipped,
     lifts,
+    ...(duplicateLifts && duplicateLifts.length > 0 && { duplicateLifts: [...duplicateLifts] }),
   };
 };

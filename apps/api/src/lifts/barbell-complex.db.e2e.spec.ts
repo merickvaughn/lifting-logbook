@@ -5,17 +5,12 @@
 //   - `prisma` is the owner connection, used only to clean up across synthetic users.
 // The row-level-security policy itself is proven in rls.db.e2e.spec.ts.
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { MAX_SET_OCCURRENCE, complexLift } from '@lifting-logbook/core';
 import { BarbellComplexResponse, LiftRecordResponse, WorkoutResponse } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { injectPage } from '../testing/macrocycle-id';
+import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -89,11 +84,7 @@ describeOrSkip('Barbell complexes HTTP (e2e, PrismaRepositoryFactory, #1495)', (
     prisma = new PrismaClient({ datasources: { db: { url: OWNER_URL } } });
     await cleanUsers(prisma);
 
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

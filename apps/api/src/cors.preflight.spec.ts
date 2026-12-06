@@ -1,14 +1,11 @@
 import { Controller, Get, Module } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import {
-  FastifyAdapter,
-  NestFastifyApplication,
-} from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { corsOptions, resolveCorsOrigins } from './cors.config';
+import { createTestApp } from './testing/create-test-app';
 
 // Deterministic, network-free proof that `app.enableCors()` on the Fastify adapter
 // actually answers a CORS preflight with the allowlist from cors.config.ts. This
-// exercises the real wiring main.ts uses (enableCors → @fastify/cors) via Fastify's
+// exercises the real wiring configureApp applies (enableCors → @fastify/cors) via Fastify's
 // `inject()` (light-my-request), so it needs no DB, no deployment, and — unlike the
 // staging E2E — no shared, concurrently-overwritten Cloud Run service. The
 // cors.config.spec.ts sibling covers origin *resolution*; this covers that the
@@ -32,15 +29,10 @@ describe('CORS preflight wiring (enableCors + Fastify adapter)', () => {
     'https://lifting-logbook-stg-web-910635705567.us-central1.run.app';
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(
-      CorsProbeModule,
-      new FastifyAdapter(),
-      { logger: false },
-    );
-    // The options main.ts uses, with the deployed allowlist.
-    app.enableCors(corsOptions(resolveCorsOrigins(undefined, 'production')));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    // configureApp's CORS options, with the deployed allowlist.
+    app = await createTestApp(CorsProbeModule, {
+      cors: corsOptions(resolveCorsOrigins(undefined, 'production')),
+    });
   });
 
   afterAll(async () => {

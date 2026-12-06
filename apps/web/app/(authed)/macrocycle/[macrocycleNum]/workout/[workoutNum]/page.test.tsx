@@ -8,7 +8,8 @@ jest.mock('@/lib/api', () => ({
   fetchTrainingMaxes: jest.fn(),
   // No modification has a max of its own unless a test says otherwise (#1153).
   fetchModificationMaxes: jest.fn().mockResolvedValue([]),
-  fetchLatestBodyWeight: jest.fn().mockResolvedValue(null),
+  // No weigh-in on the workout's date unless a test says otherwise.
+  fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // Never read: not to recover set ids (issue #978), nor for a `double` lift's last session, which
   // the workout carries (#1252). The assertions below prove both.
   fetchLiftRecords: jest.fn().mockResolvedValue([]),
@@ -52,14 +53,17 @@ jest.mock('./WorkoutLogger', () => ({
     macrocycleId,
     ownMaxes,
     complexes,
+    initialBodyWeight,
   }: {
     lifts: LiftData[];
     isReadOnly: boolean;
     macrocycleId?: string;
     ownMaxes: Record<string, number> | null;
     complexes?: unknown[];
+    initialBodyWeight: number | null;
   }) => (
     <div
+      data-initial-body-weight={JSON.stringify(initialBodyWeight)}
       data-complexes={JSON.stringify(complexes ?? [])}
       data-lifts={JSON.stringify(lifts)}
       data-readonly={String(isReadOnly)}
@@ -86,6 +90,7 @@ import {
   fetchAllLiftMetadata,
   fetchCustomLifts,
   fetchBarbellComplexes,
+  fetchBodyWeights,
 } from '@/lib/api';
 import { getUserSettings } from '@/lib/active-program';
 import { getUserToday } from '@/lib/userToday';
@@ -102,6 +107,7 @@ const mockedLiftMetadata = fetchAllLiftMetadata as unknown as jest.Mock;
 const mockedCustomLifts = fetchCustomLifts as unknown as jest.Mock;
 const mockedUserSettings = getUserSettings as unknown as jest.Mock;
 const mockedUserToday = getUserToday as unknown as jest.Mock;
+const mockedBodyWeights = fetchBodyWeights as unknown as jest.Mock;
 
 function spec(lift: string) {
   return {
@@ -843,6 +849,45 @@ describe('WorkoutLoggingPage — bodyweight-component lifts by any of their name
       ['Chin-up', true, 'lat pulldown'],
       ['Squat', false, undefined],
     ]);
+  });
+});
+
+describe("WorkoutLoggingPage — the workout day's weigh-in (#1627)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    seedWorkout([{ lift: 'Weighted Pull-ups', planned: true, sets: [] }]);
+  });
+
+  async function initialBodyWeight(): Promise<number | null> {
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    return attrOf(renderToStaticMarkup(element), 'data-initial-body-weight');
+  }
+
+  // "Latest" is the latest date, so a past workout's weigh-in is never the latest once a later
+  // one exists; the page reads the workout's own date instead.
+  it("reads the weigh-in for the workout's own date, in lbs", async () => {
+    mockedBodyWeights.mockResolvedValueOnce([{ date: '2026-01-06', weight: 80, unit: 'kg' }]);
+
+    expect(await initialBodyWeight()).toBeCloseTo(176.37, 2);
+    expect(mockedBodyWeights).toHaveBeenCalledWith({ from: '2026-01-06', to: '2026-01-06' });
+  });
+
+  it('leaves the gate to ask when the day has no weigh-in', async () => {
+    expect(await initialBodyWeight()).toBeNull();
+  });
+
+  it('logs a failed read and leaves the gate to ask, rather than failing the page', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedBodyWeights.mockRejectedValueOnce(new Error('boom'));
+
+    expect(await initialBodyWeight()).toBeNull();
+    expect(errSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[WorkoutLoggingPage] body weight read failed'),
+      expect.any(Error),
+    );
+    errSpy.mockRestore();
   });
 });
 

@@ -1,4 +1,5 @@
-import { LiftRecord, LiftRecordExportRow } from '@lifting-logbook/core';
+import { LiftRecord } from '@lifting-logbook/core';
+import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { IBarbellComplexRepository } from '../../ports/IBarbellComplexRepository';
 import { ICustomLiftRepository } from '../../ports/ICustomLiftRepository';
 import { groupsOf } from '../../data-export/lift-record-export';

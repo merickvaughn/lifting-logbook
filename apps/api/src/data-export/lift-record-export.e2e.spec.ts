@@ -2,12 +2,11 @@
 // parts, and a round trip back through `/import`'s Assign step. Tenant isolation under row-level
 // security is proven against Postgres in data-export.db.e2e.spec.ts.
 import 'reflect-metadata';
-import { Logger, ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { Logger } from '@nestjs/common';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { InjectOptions } from 'fastify';
-import { LIFT_RECORD_EXPORT_HEADERS, LiftRecord, parseCsvText } from '@lifting-logbook/core';
+import { LiftRecord } from '@lifting-logbook/core';
+import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core/csv';
 import type {
   ImportAssignResponse,
   ImportBreakdown,
@@ -16,13 +15,10 @@ import type {
   MacrocycleStatus,
 } from '@lifting-logbook/types';
 import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
-import { AppModule } from '../app.module';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { DomainConflictFilter } from '../programs/conflict.filter';
 import { MAX_IMPORT_ROWS } from '../programs/import-file.util';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 const FLAG = 'IMPORT_ASSIGN_ENABLED';
 const DAY_MS = 86_400_000;
@@ -49,12 +45,7 @@ describe('Filtered sets download (#1308, e2e, in-memory adapters)', () => {
 
   beforeAll(async () => {
     process.env[FLAG] = 'true';
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {

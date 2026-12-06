@@ -150,13 +150,36 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 
 | Source | Cited In | Relevance |
 |---|---|---|
-| [React Native — Getting Started](https://reactnative.dev/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Official React Native documentation. |
-| [Expo — Documentation](https://docs.expo.dev) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Expo managed workflow used in Phase 1; covers project structure, native modules, and OTA updates. |
+| [React Native — Getting Started](https://reactnative.dev/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md), [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Official React Native documentation; ADR-050 cites the 0.83 version `apps/mobile` uses (#1622). |
+| [Expo — Documentation](https://docs.expo.dev) | [ADR-008](adr/ADR-008-mobile-strategy.md), [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Expo managed workflow used in Phase 1; covers project structure, native modules, and OTA updates. |
 | [Expo EAS Build](https://docs.expo.dev/build/introduction/) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Cloud build service producing Android APKs without a local native toolchain. |
-| [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Navigation library used in the React Native client. |
+| [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md), [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Navigation library ADR-008 chose; ADR-050 replaces it with Expo Router as the configured-in-code option rejected (#1622). |
+| [Expo — Introduction to Expo Router](https://docs.expo.dev/router/introduction/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | File-based routing under `app/`, with every screen deep-linkable by default (#1622). |
+| [Clerk — Expo Quickstart](https://clerk.com/docs/quickstarts/expo), [Expo SDK reference](https://clerk.com/docs/references/expo/overview), [Session object](https://clerk.com/docs/expo/reference/objects/session.md) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | `@clerk/expo`, `ClerkProvider` and the secure-store `tokenCache`; the token that `getAuthHeaders` sends (#1622). |
+| [Expo — SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Keychain or keystore storage for the Clerk session (#1622). |
+| [Expo — AsyncStorage](https://docs.expo.dev/versions/latest/sdk/async-storage/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | The async key-value store behind the storage port (#1622). |
+| [react-native-mmkv](https://github.com/margelo/react-native-mmkv), [Expo — Introduction to development builds](https://docs.expo.dev/develop/development-builds/introduction/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | The synchronous native store rejected, and the development build native modules need (#1622). |
+| [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | The likely store for an offline queue, left to the sync ADR (#1632). |
+| [React Native — Appearance](https://reactnative.dev/docs/appearance) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | `useColorScheme`, for when dark mode lands (#963). |
 | [Jetpack Compose — Documentation](https://developer.android.com/develop/ui/compose/documentation) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Native Android UI framework used in the Kotlin (Phase 2) client. |
 | [Kotlin — Documentation](https://kotlinlang.org/docs/home.html) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Official Kotlin language reference. |
 | [Google Play — Manage Tracks](https://support.google.com/googleplay/android-developer/answer/9844487) | [ADR-008](adr/ADR-008-mobile-strategy.md) | How internal, closed testing, and production tracks work; the mechanism for deploying Phase 1 and Phase 2 builds simultaneously. |
+
+---
+
+## Offline Sync and Idempotency
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [IETF HTTPAPI — The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The header the API honours on writes: UUID keys, `422` for a reused key with a different payload, `409` while the first request runs, a published expiry (#1632). |
+| [Stripe — Idempotent requests](https://docs.stripe.com/api/idempotent_requests), [Low-level error handling: idempotency](https://docs.stripe.com/error-low-level#idempotency) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | A provider's published idempotency contract: pruning after 24 hours, saved results, parameter comparison, and the `Idempotent-Replayed` header (#1632). |
+| [RFC 9562 — UUIDs](https://www.rfc-editor.org/rfc/rfc9562), [Expo — Crypto](https://docs.expo.dev/versions/latest/sdk/crypto/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The client-generated `recordId` and idempotency keys, and `randomUUID()` on the device (#1632). |
+| [RFC 9110 — Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | Why `POST` needs a key while `PUT` and `DELETE` are idempotent by definition (#1632). |
+| [RFC 8288 — Web Linking](https://www.rfc-editor.org/rfc/rfc8288) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The `Link` header with `rel="next"` that pages `lift-records` without changing its body (#1632). |
+| [Prisma — Schema reference: `@updatedAt`](https://www.prisma.io/docs/orm/reference/prisma-schema-reference#updatedat), [Customizing migrations](https://www.prisma.io/docs/orm/prisma-migrate/workflows/customizing-migrations) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `@updatedAt` is set by Prisma Client, so raw SQL skips it; the triggers go in hand-edited migration SQL (#1632). |
+| [PostgreSQL — Current date/time functions](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT), [CREATE TRIGGER](https://www.postgresql.org/docs/current/sql-createtrigger.html) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `now()` is the transaction's start, the reason for the delta's look-back; the update and delete triggers (#1632). |
+| [PowerSync — Source database setup](https://docs.powersync.com/configuration/source-db/setup.md) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The logical-replication sync service rejected (#1632). |
+| [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The device store for the outbox and the local copy of the lifter's sets, written in one transaction (#1632). |
 
 ---
 

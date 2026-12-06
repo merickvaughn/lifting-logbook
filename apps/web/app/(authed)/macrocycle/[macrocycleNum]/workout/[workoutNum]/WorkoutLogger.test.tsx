@@ -275,10 +275,7 @@ describe('WorkoutLogger — weight-unit display preference', () => {
 
     await waitFor(() => expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1));
     // Persisted in the entered (preferred) unit — body-weight records store a per-record unit.
-    expect(mockRecordBodyWeight).toHaveBeenCalledWith(
-      '5-3-1',
-      { date: '2026-07-08', weight: 80, unit: 'kg' },
-    );
+    expect(mockRecordBodyWeight).toHaveBeenCalledWith({ date: '2026-07-08', weight: 80, unit: 'kg' });
   });
 
   it('rounds the bodyweight-component added-weight default (no float-precision artifact)', () => {
@@ -302,6 +299,62 @@ describe('WorkoutLogger — weight-unit display preference', () => {
 
     // 200 - 176.3699237 = 23.6300763… -> rounded to 23.63, never a raw float like 23.630076300000013.
     expect(screen.getByLabelText('Weight in lbs')).toHaveValue(23.63);
+  });
+
+  // #1613: the set carries the body weight subtracted, so the end-of-macrocycle pass adds it back.
+  it('sends the body weight it subtracted from a bodyweight set', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, lift: 'Chin-up', weight: 30 });
+    render(
+      <WorkoutLogger
+        {...makeProps({
+          initialBodyWeight: 180,
+          hasBodyweightComponent: true,
+          lifts: [
+            makeLift({
+              lift: 'Chin-up',
+              isBodyweightComponent: true,
+              workingSets: [{ setNum: 1, totalLoad: 210, reps: 5, amrap: false }],
+            }),
+          ],
+        })}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await waitFor(() =>
+      expect(mockCreateLiftRecord).toHaveBeenCalledWith(
+        '5-3-1',
+        expect.objectContaining({ lift: 'Chin-up', weight: 30, loggedBodyWeight: 180 }),
+        undefined,
+      ),
+    );
+  });
+
+  // With a body weight in hand, a set it doesn't subtract from sends none, or the end-of-macrocycle
+  // pass would add it to a whole load. A focus lift comes in unflagged even when it's a dip
+  // (focusLifts.ts), so its total is logged whole.
+  it.each([
+    ['a non-bodyweight lift', makeLift({ lift: 'Squat', workingSets: [{ setNum: 1, totalLoad: 200, reps: 5, amrap: false }] })],
+    [
+      'a focus dip',
+      makeLift({
+        lift: 'Dips',
+        isBodyweightComponent: false,
+        workingSets: [{ setNum: 1, totalLoad: 200, reps: 10, amrap: false }],
+        focus: { area: 'Triceps', summary: '1 × 10' },
+      }),
+    ],
+  ])('sends no body weight with %s', async (_label, lift) => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, lift: lift.lift, weight: 200 });
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: 180, hasBodyweightComponent: true, lifts: [lift] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
+    const request = mockCreateLiftRecord.mock.calls[0]?.[1];
+    expect(request).toMatchObject({ lift: lift.lift, weight: 200 });
+    expect(request).not.toHaveProperty('loggedBodyWeight');
   });
 });
 

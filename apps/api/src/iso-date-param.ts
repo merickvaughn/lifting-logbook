@@ -18,12 +18,17 @@ export function parseToday(value: string | undefined): string {
  * lifter has yet: a wrong device clock or a typo, which would otherwise be stored for good.
  */
 export function parseWriteToday(value: string | undefined, now: Date = new Date()): string {
-  const today = parseToday(value);
+  return parseWriteDate('today', value, now);
+}
+
+/** An ISO date a write stores, held to the same bound as {@link parseWriteToday}, or a 400. */
+export function parseWriteDate(name: string, value: string | undefined, now: Date = new Date()): string {
+  const date = parseIsoDateParam(name, value);
   const latest = toIsoDate(new Date(now.getTime() + DAY_MS));
-  if (today > latest) {
-    throw new BadRequestException(`today (${today}) is more than a day past the server's date; the latest it can be is ${latest}`);
+  if (date > latest) {
+    throw new BadRequestException(`${name} (${date}) is more than a day past the server's date; the latest it can be is ${latest}`);
   }
-  return today;
+  return date;
 }
 
 /** An ISO date (`YYYY-MM-DD`) that exists in its month, or a 400. */

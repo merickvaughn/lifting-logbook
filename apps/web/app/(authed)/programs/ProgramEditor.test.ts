@@ -1,4 +1,4 @@
-import { TEMPLATE_BUILDERS, SEED_PROGRAM, SEED_LEANGAINS, seedProgramSpec, seedLeangainsSpec } from '@/lib/programs';
+import { TEMPLATE_BUILDERS, SEED_PROGRAM, SEED_LEANGAINS, seedProgramSpec, seedLeangainsSpec } from '@lifting-logbook/view-models';
 
 describe('TEMPLATE_BUILDERS dispatch map', () => {
   it('maps SEED_PROGRAM key to seedProgramSpec', () => {

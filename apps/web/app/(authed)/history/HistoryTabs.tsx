@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
+  BodyWeightResponse,
   ImportBatchSummary,
   MacrocycleOrigin,
   MacrocycleSummaryResponse,
@@ -20,11 +21,13 @@ import { logClientError } from '@/lib/log-client-error';
 import { formatDay, supplementsOnHref } from '@/lib/supplementHistory';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import type { EnrichedRecord } from './page';
+import BodyWeightTab from './BodyWeightTab';
 import styles from './history.module.css';
 
-type Tab = 'history' | 'timeline' | 'macrocycles';
+type Tab = 'history' | 'timeline' | 'macrocycles' | 'bodyWeight';
 
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
+const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
 
 export default function HistoryTabs({
   records,
@@ -32,6 +35,8 @@ export default function HistoryTabs({
   macrocycles,
   imports = [],
   customLifts = NO_CUSTOM_LIFTS,
+  bodyWeights = NO_BODY_WEIGHTS,
+  bodyWeightsFailed = false,
   unit,
 }: {
   records: EnrichedRecord[];
@@ -41,9 +46,23 @@ export default function HistoryTabs({
   imports?: ImportBatchSummary[];
   /** The lifter's custom lifts, to name sets stored under a custom lift's id (#1503). */
   customLifts?: CustomLiftName[];
+  /** The lifter's weigh-ins, whichever program is shown (#1629). */
+  bodyWeights?: BodyWeightResponse[];
+  /** The page couldn't read the weigh-ins, which the Body weight tab says. */
+  bodyWeightsFailed?: boolean;
   unit: WeightUnit;
 }) {
   const [tab, setTab] = useState<Tab>('history');
+  // Held here, not in the tab, which unmounts on a tab switch: a weigh-in added, edited or deleted
+  // stays that way when the lifter comes back to it.
+  const [weighIns, setWeighIns] = useState(bodyWeights);
+  // A refresh of the page (an import's Undo) sends a newer list, which already has the lifter's
+  // changes, since each was saved before it showed here.
+  const [loadedWeighIns, setLoadedWeighIns] = useState(bodyWeights);
+  if (loadedWeighIns !== bodyWeights) {
+    setLoadedWeighIns(bodyWeights);
+    setWeighIns(bodyWeights);
+  }
 
   return (
     <div>
@@ -75,12 +94,24 @@ export default function HistoryTabs({
         >
           Macrocycles
         </button>
+        <button
+          type="button"
+          role="tab"
+          className={`${styles.tab} ${tab === 'bodyWeight' ? styles.tabActive : ''}`}
+          onClick={() => setTab('bodyWeight')}
+          aria-selected={tab === 'bodyWeight'}
+        >
+          Body weight
+        </button>
       </div>
 
       <div role="tabpanel">
         {tab === 'history' && <LiftHistoryTab records={records} customLifts={customLifts} unit={unit} />}
         {tab === 'timeline' && <TmTimelineTab entries={tmEntries} customLifts={customLifts} unit={unit} />}
         {tab === 'macrocycles' && <MacrocyclesTab macrocycles={macrocycles} imports={imports} />}
+        {tab === 'bodyWeight' && (
+          <BodyWeightTab entries={weighIns} setEntries={setWeighIns} unit={unit} loadFailed={bodyWeightsFailed} />
+        )}
       </div>
     </div>
   );

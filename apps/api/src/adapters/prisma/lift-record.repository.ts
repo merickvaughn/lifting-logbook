@@ -12,6 +12,7 @@ import {
   withHoldsMax,
   withModifications,
   withPlannedWeight,
+  withLoggedBodyWeight,
   withOccurrence,
 } from '@lifting-logbook/core';
 import {
@@ -161,6 +162,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         ...complexColumns(r),
         holdsMax: r.holdsMax ?? false,
         ...withPlannedWeight(r.plannedWeight),
+        ...withLoggedBodyWeight(r.loggedBodyWeight),
       })),
       skipDuplicates: true,
     });
@@ -338,6 +340,7 @@ export function rowToLiftRecord(row: {
   complexRound?: number | null;
   holdsMax?: boolean;
   plannedWeight?: number | null;
+  loggedBodyWeight?: number | null;
 }): LiftRecord {
   return {
     program: row.program,
@@ -356,5 +359,6 @@ export function rowToLiftRecord(row: {
     ...withComplex(row.complex, row.complexRound),
     ...withHoldsMax(row.holdsMax),
     ...withPlannedWeight(row.plannedWeight),
+    ...withLoggedBodyWeight(row.loggedBodyWeight),
   };
 }

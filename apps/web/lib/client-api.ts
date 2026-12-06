@@ -77,6 +77,7 @@ export const {
   skipWorkout,
   unskipWorkout,
   recordBodyWeight,
+  deleteBodyWeight,
   upsertLiftOverride,
   patchLiftMetadata,
   deleteLiftOverride,

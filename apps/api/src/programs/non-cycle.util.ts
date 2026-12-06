@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { LiftRecord, toUTCMidnight } from '@lifting-logbook/core';
+import { LiftRecord, toUTCMidnight, toIsoDate } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
@@ -65,7 +65,7 @@ export async function assertNonCycleSet(
   const [first] = await nonCycleWorkout(repos, workoutNum);
   if (first.date.getTime() !== day.getTime()) {
     throw new BadRequestException(
-      `Non-cycle workout ${workoutNum} is on ${first.date.toISOString().slice(0, 10)}, and each of its sets takes that date.`,
+      `Non-cycle workout ${workoutNum} is on ${toIsoDate(first.date)}, and each of its sets takes that date.`,
     );
   }
 }

@@ -49,9 +49,7 @@ const BUILD_EXTENSION = /\.(?:[cm]?[jt]sx?|css|json)$/;
  * extension in a workspace that has a `build` script must be a build input.
  */
 export const NOT_BUILD_INPUTS = [
-  // Tests and their fixtures/mocks — the `test` and `typecheck` tasks read these. One known
-  // exception: packages/core's tsconfig.json still compiles its src/**/*.test.ts into dist
-  // (#1093), while build.inputs deliberately leave them out.
+  // Tests and their fixtures/mocks — the `test` and `typecheck` tasks read these.
   '**/*.test.*',
   '**/*.spec.*',
   '**/__tests__/**',
@@ -64,6 +62,8 @@ export const NOT_BUILD_INPUTS = [
   'eslint.config.*',
   'tsconfig.spec.json',
   'tsconfig.typecheck.json',
+  // packages/core's globals for the Node-free check; only tsconfig.typecheck.json includes it (#1640).
+  'platform-globals.d.ts',
   // Turborepo's own per-package config; Turborepo folds it into every task hash itself.
   'turbo.json',
   // apps/api: operator scripts outside tsconfig.build.json's src/** include, and Prisma

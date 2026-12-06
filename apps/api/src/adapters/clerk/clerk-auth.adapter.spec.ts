@@ -15,15 +15,6 @@ jest.mock('@clerk/backend', () => {
     ...actual,
     verifyToken: (token: string, options: Record<string, unknown>) =>
       actual.verifyToken(token, { ...options, secretKey: undefined, jwtKey: publicPem }),
-    createClerkClient: () => ({
-      users: {
-        getUser: async (id: string) => ({
-          id,
-          primaryEmailAddress: { emailAddress: `${id}@example.com` },
-          fullName: null,
-        }),
-      },
-    }),
   };
 });
 

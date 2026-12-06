@@ -11,6 +11,7 @@ jest.mock('@/lib/api', () => ({
   fetchCustomPrograms: jest.fn().mockResolvedValue([]),
   fetchRecordedPrograms: jest.fn().mockResolvedValue([]),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
+  fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // Read through the real lib/active-program, so these tests hold whichever of its reads the page uses.
   fetchUserSettings: jest.fn().mockResolvedValue({ activeProgram: '5-3-1' }),
 }));
@@ -19,16 +20,31 @@ jest.mock('@/lib/preferences', () => ({
 }));
 jest.mock('./HistoryTabs', () => ({
   __esModule: true,
-  default: ({ records, macrocycles, imports }: { records: unknown; macrocycles: unknown; imports: unknown }) => (
+  default: ({
+    records,
+    macrocycles,
+    imports,
+    bodyWeights,
+    bodyWeightsFailed,
+  }: {
+    records: unknown;
+    macrocycles: unknown;
+    imports: unknown;
+    bodyWeights: unknown;
+    bodyWeightsFailed: boolean;
+  }) => (
     <div
       data-records={JSON.stringify(records)}
       data-macrocycles={JSON.stringify(macrocycles)}
       data-imports={JSON.stringify(imports)}
+      data-body-weights={JSON.stringify(bodyWeights)}
+      data-body-weights-failed={String(bodyWeightsFailed)}
     />
   ),
 }));
 
 import {
+  fetchBodyWeights,
   fetchCustomPrograms,
   fetchImportBatches,
   fetchLiftRecords,
@@ -196,6 +212,37 @@ describe('HistoryPage imports', () => {
     // The history itself loaded, so its notice isn't shown.
     expect(html).not.toContain('latest history');
     expect(html).toContain('data-imports="[]"');
+  });
+});
+
+// #1629: the lifter's weigh-ins for the Body weight tab, and whether they could be loaded.
+describe('HistoryPage weigh-ins', () => {
+  const WEIGH_IN = { date: '2026-11-30', weight: 181.4, unit: 'lbs' };
+
+  beforeEach(() => {
+    (fetchLiftRecords as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleRecords as jest.Mock).mockResolvedValue([]);
+    (fetchTrainingMaxHistory as jest.Mock).mockResolvedValue({ entries: [] });
+    (fetchMacrocycles as jest.Mock).mockResolvedValue([]);
+    (fetchImportBatches as jest.Mock).mockResolvedValue([]);
+  });
+
+  it('passes them to the tabs, with no notice', async () => {
+    (fetchBodyWeights as jest.Mock).mockResolvedValueOnce([WEIGH_IN]);
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+    const encoded = html.match(/data-body-weights="([^"]*)"/)?.[1] ?? '';
+    expect(JSON.parse(encoded.replace(/&quot;/g, '"'))).toEqual([WEIGH_IN]);
+    expect(html).toContain('data-body-weights-failed="false"');
+    expect(html).not.toContain('role="status"');
+  });
+
+  it('tells the tab they couldn’t be loaded, and leaves the rest of the history without a notice', async () => {
+    (fetchBodyWeights as jest.Mock).mockRejectedValueOnce(new Error('API unavailable'));
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+    expect(html).toContain('data-body-weights="[]"');
+    expect(html).toContain('data-body-weights-failed="true"');
+    // HistoryTabs is mocked, so a status here could only be one of the page's own notices.
+    expect(html).not.toContain('role="status"');
   });
 });
 

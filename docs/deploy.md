@@ -281,6 +281,17 @@ an existing staging database.
 4. For each app, go to **Configure → API keys** and note:
    - **Publishable key** (`pk_test_...` for staging, `pk_live_...` for production)
    - **Secret key** (`sk_test_...` for staging, `sk_live_...` for production)
+5. For each app, go to **Sessions** (https://dashboard.clerk.com/~/sessions), and under
+   **Customize session token** add these claims to the **Claims** editor, keeping any already
+   there, then select **Save**:
+   ```json
+   { "email": "{{user.primary_email_address}}", "name": "{{user.full_name}}" }
+   ```
+   The API reads the user's email and display name from these claims rather than calling Clerk's
+   Backend API on every request ([#1694](https://github.com/merickvaughn/lifting-logbook/issues/1694)).
+   Without them the API still authenticates users, with an empty email and no display name.
+   Clerk refreshes session tokens every 60 seconds, so signed-in users get the claims within a
+   minute ([Clerk: Customize your session token](https://clerk.com/docs/guides/sessions/customize-session-tokens)).
 
 Store each key pair in GCP Secret Manager:
 
@@ -921,6 +932,21 @@ DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back <migration
 ```
 
 Then re-run the failed deploy jobs (`gh run rerun <run-id> --failed`) when no import is running.
+
+#### If the logged body weight migration fails
+
+`20261205120000_lift_record_logged_body_weight` (#1613) adds `lift_record.loggedBodyWeight` and
+fills it on existing bodyweight sets. It locks `macrocycle`, `import_batch`, `focus_block`,
+`custom_lift`, `body_weight` and `lift_record` first, waiting up to 40 seconds for each, and holds
+them until it commits. It runs in one transaction, so a failure changes nothing and the previous API
+revision keeps serving. Approve its production deploy while nobody is using the app. A *deadlock
+detected* or *canceling statement due to lock timeout* means a request or import held one of the
+tables; retry while the app is idle. Mark it rolled back as above, naming this migration, then
+re-run the failed deploy jobs:
+
+```bash
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261205120000_lift_record_logged_body_weight
+```
 
 #### Connecting as the migrator
 

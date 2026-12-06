@@ -5,16 +5,10 @@
 // owner; every request and every isolation assertion runs as lifting_app, so row-level security
 // is what keeps one user's non-cycle workouts from another.
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { LiftRecordResponse, MACROCYCLE_ID_HEADER, NON_CYCLE_PROGRAM, NonCycleWorkoutResponse } from '@lifting-logbook/types';
-import multipart from '@fastify/multipart';
-import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from './conflict.filter';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
 const OWNER_TC_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
@@ -71,12 +65,7 @@ describeOrSkip('non-cycle workouts (full app, lifting_app role)', () => {
     appDb = new PrismaClient({ datasources: { db: { url: APP_DB_URL } } });
     await cleanup(owner);
     process.env.DATABASE_URL = APP_DB_URL;
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
 
     const res = await injectAs(USER_ALICE, 'POST', '/non-cycle-workouts', setBody);
     expect(res.statusCode).toBe(201);

@@ -26,7 +26,7 @@ This repo has no single file you can read to learn what a workout *is*. The answ
 spread across `packages/types/src/domain.ts` (the lift taxonomy),
 `packages/types/src/api.ts` (the structural hierarchy, as transport DTOs),
 [`packages/core/src/presets/programLengths.ts`](../packages/core/src/presets/programLengths.ts)
-(program length and periodization), [`apps/web/lib/workoutPlan.ts`](../apps/web/lib/workoutPlan.ts)
+(program length and periodization), [`packages/view-models/src/workoutPlan.ts`](../packages/view-models/src/workoutPlan.ts)
 (the week/workout/set view models), and
 [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) (what is actually
 stored). This document states the model in one place and — more importantly — marks
@@ -491,7 +491,7 @@ side-tables keyed `(userId, program, macrocycleNum, workoutNum)`:
 |---|---|
 | `workout_date_override` | Rescheduled to a new date |
 | `workout_skip_override` | Explicitly skipped |
-| `workout_lift_override` | `action: add \| remove \| replace` (+ `replacedBy`) |
+| `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep` (+ `replacedBy`, and `occurrence` for an `add`: which occurrence of the lift it stands for, #1109) |
 | `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)) |
 
 This is the clearest structural evidence of the absent entity: three tables exist to
@@ -520,6 +520,15 @@ The logger writes the same overrides from inside the workout: `Swap`, `Remove`, 
 day's list, kept on the device: neither writes until a set is logged, and a dropped set is never
 stored, so the device keeps the dropped list after Finish workout. A set added past the plan is
 logged held.
+An `add` stands for one occurrence of its lift (`occurrence`) and appends the lift unless the day
+already lists that many; the API numbers a new add so it always appends, even a planned lift, while
+a row stored before the column (occurrence 0) keeps its old meaning. When the day then lists a
+lift more often than the spec plans it, the workout response reports it in `duplicateLifts` and the
+detail page asks whether to Combine the occurrences or Leave them as-is; the answer is a `combine`
+or `keep` override, and a later add or swap that lists the lift again asks again. Combine plans
+the occurrences the spec plans (at least one) and lists the extra occurrences' logged sets under
+the last of them; progression still reads only the
+first stored occurrence. A swap or remove still addresses a lift by name (#1109, #1637).
 The step from a swap to a prescription
 is `packages/core`'s `services/workout/dayPrescriptions.ts`. `plannedLiftRows` is the
 page rule: a lift takes its own row in the day, or for a replacement the row of the slot
@@ -574,6 +583,22 @@ side-effect free. While the successor is queued, an edit to the block's selectio
 progression or timer follows into it unless the successor's own value was already changed
 (Amendment 4).
 
+### Weigh-ins belong to the lifter, keyed by date
+
+A **weigh-in** is the lifter's body weight on one date. Like a focus block it sits beside the
+ladder, on dates rather than on a program, macrocycle or workout: a lifter has one body weight
+whatever program they are running, so a weigh-in recorded during one program is seen after a
+switch ([#1627](https://github.com/merickvaughn/lifting-logbook/issues/1627), proposal
+[body-weight history](proposals/2026-12-03-body-weight-history.md)).
+
+| Concept | Represented as | Stored? |
+|---|---|---|
+| **Weigh-in** | `BodyWeightEntry` (`packages/types/src/domain.ts`): date, weight, unit | One `body_weight` row, unique on `(userId, date)`. Recording a date again replaces its row (`PUT /body-weight/:date`) |
+| **Latest weigh-in** | The weigh-in with the latest **date** (`GET /body-weight/latest`) | **Derived** per request; the order rows were entered in doesn't matter |
+
+The unit is stored per row, as entered, so a lifter who changes their preferred unit keeps their
+past weigh-ins as they typed them; readers convert.
+
 ### Non-cycle workouts sit outside every program
 
 A **non-cycle workout** ([#1184](https://github.com/merickvaughn/lifting-logbook/issues/1184)) is
@@ -607,7 +632,7 @@ layers map into their own shapes rather than `packages/core` reaching outward:
 | Type | Where | Role |
 |---|---|---|
 | `LiftingProgramSpec` | `packages/core/src/models` | The prescription row (sets, reps, percentages) |
-| `PlannedSet` | `apps/web/lib/workoutPlan.ts` | Concrete weights, via `computePlannedSets(spec, trainingMax)`. Carries `type: 'warmup' \| 'work'` |
+| `PlannedSet` | `packages/view-models/src/workoutPlan.ts` | Concrete weights, via `computePlannedSets(spec, trainingMax)`. Carries `type: 'warmup' \| 'work'` |
 | `TimerSetPlan` | `packages/core/src/timer` | What the countdown needs. `type: 'warmup' \| 'work' \| 'activation'` |
 | `SetResponse` / `LiftRecord` | API / DB | The logged set |
 
@@ -717,6 +742,18 @@ against its own max, on the slot's row, and only its own sets count: a set logge
 earlier lift before the swap moves that lift's max, so the workout marks it
 (`SetResponse.storedLift`), the logger keeps the mark when the set is edited, and the reset leaves
 it alone ([#1608](https://github.com/merickvaughn/lifting-logbook/issues/1608)).
+
+A bodyweight lift's sets are stored in one of two ways, and `lift_record.loggedBodyWeight` says which
+([#1613](https://github.com/merickvaughn/lifting-logbook/issues/1613)). The logger stores the added
+load alone and sends the body weight it subtracted as `loggedBodyWeight`, in lbs, whenever it logs a
+bodyweight lift's program set with a body weight in hand. An import stores what the file holds, the
+total load, as the sheets this app grew out of recorded it, and leaves the column null; so do
+complexes, non-cycle workouts and focus sets, which the logger logs whole. The end-of-macrocycle pass (`updateMaxes`, run
+by `startNewMacrocycle` and `recalculateMaxes`) and import's continue offer (`computeContinueMaxes`)
+read each set in total load: `weight + loggedBodyWeight` when the column is set, `weight` when it is
+null. Since the body weight travels with the set, moving a workout's date or recording a later
+weigh-in doesn't change how its sets read, and marking or unmarking a custom lift as bodyweight
+doesn't either.
 
 An answer that holds no set, as for a lift added for the day, whose sets are held as logged, leaves
 nothing on the server to say it was given. The logger saves those sets in its day edits on that
@@ -843,6 +880,7 @@ classDiagram
         +string? complex
         +int? complexRound
         +bool holdsMax
+        +float? loggedBodyWeight
     }
     class LiftModification {
         <<persisted>>
@@ -939,7 +977,7 @@ classDiagram
     LiftRecord ..> Workout : no FK - string coordinate
     Workout <.. WorkoutDateOverride : reschedule
     Workout <.. WorkoutSkipOverride : skip
-    Workout <.. WorkoutLiftOverride : add/remove/replace
+    Workout <.. WorkoutLiftOverride : add/remove/replace/combine/keep
     Lift *-- MovementProfile
     CustomLift --|> Lift
     CatalogLift --|> Lift
@@ -1017,7 +1055,7 @@ through with its closing PR rather than deleted or renumbered.
 | **D3** | **Renaming a custom lift silently orphans its history.** `custom_lift.id` is the REST key, and `domain.ts` claims id is independent of name "so a lift can be renamed without breaking references" — but every training table keys lifts by name string, and `update()` writes only the `custom_lift` row. There is no `updateMany` in any repository. A rename leaves `lift_record`, `training_max`, `strength_goal`, `lift_metadata`, `workout_lift_override` and `custom_program_spec` pointing at the old name. | `apps/api/src/adapters/prisma/custom-lift.repository.ts:59` |
 | **D4** | **A `LiftRecord`'s public id is unstable.** The cuid PK is never exposed; `LiftRecordResponse.id` is the synthetic composite `program-macrocycleNum-workoutNum-YYYYMMDD-lift-setNum` (`setNum~occurrence` past a lift's first occurrence, #1027), parsed back to the compound unique index on `PATCH`. Editing a record's date therefore changes its id. `packages/core`'s `LiftRecord` model declares no `id` field at all. | `packages/core/src/utils/import/liftRecordNaturalKey.ts:108` |
 | **D5** | **`WeekType` drives progression, and no shipped preset sets it.** For built-in programs `weekType` is always `undefined` → `'training'`, so only one of `updateMaxes`' three branches runs. The `test` and `deload` branches are **not dead code**: a custom program can set `weekType`, and the create DTO accepts it as an unconstrained `@IsString()` — so an arbitrary string reaches a field the domain types as a three-value union. `apps/web/lib/programPlan.ts` notes its own `deload`/`test` phase branches are unreachable. `docs/PRD.md` lists deload as a v1.0 **non-goal**; the user guide and the in-app glossary used to describe it as routine and, since ADR-038, say no shipped program schedules one. | `packages/core/src/presets/index.ts`, `create-custom-program.dto.ts` (`weekType`) |
-| **D6** | **`body_weight` is program-scoped with no uniqueness.** A weigh-in is a per-user fact, but scoping it by `program` makes it invisible after a program switch; duplicate same-day rows are legal; and the port exposes only `recordBodyWeight` + `getLatestBodyWeight`, so the accumulated series is write-only. | `apps/api/prisma/schema.prisma`, `IBodyWeightRepository` |
+| **D6** | ~~**`body_weight` is program-scoped with no uniqueness.** A weigh-in is a per-user fact, but scoping it by `program` makes it invisible after a program switch; duplicate same-day rows are legal; and the port exposes only `recordBodyWeight` + `getLatestBodyWeight`, so the accumulated series is write-only.~~ Resolved by [#1627](https://github.com/merickvaughn/lifting-logbook/issues/1627): `program` is dropped, rows are unique on `(userId, date)`, and the port lists and deletes weigh-ins (§3, *Weigh-ins belong to the lifter*). | ~~`apps/api/prisma/schema.prisma`, `IBodyWeightRepository`~~ |
 
 ### Built but unreachable
 

@@ -3,20 +3,14 @@
 // forced row-level security, and `prisma` is the owner connection, used only to seed and clean up
 // across synthetic users. The in-memory suite covers auth, the empty account and logging.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { strFromU8, unzipSync } from 'fflate';
-import { parseCsvText } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import type { ImportCommitResponse, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
 import { PrismaService } from '../adapters/prisma/prisma.service';
-import { AppModule } from '../app.module';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -172,7 +166,9 @@ async function seedUser(
   await prisma.trainingMaxHistory.create({
     data: { userId, program, lift: mark, weight: 300, date: DAY, source: 'test' },
   });
-  await prisma.bodyWeight.create({ data: { userId, program: mark, date: DAY, weight: 180, unit: 'lbs' } });
+  // Two weigh-ins, the later date first, so the export's date order is visible (#1627).
+  await prisma.bodyWeight.create({ data: { userId, date: new Date('2026-01-06T00:00:00.000Z'), weight: 181, unit: 'lbs' } });
+  await prisma.bodyWeight.create({ data: { userId, date: DAY, weight: 180, unit: 'lbs' } });
   await prisma.strengthGoal.createMany({
     data: [
       { userId, program, lift: 'Squat', goalType: 'absolute', target: 400, unit: 'lbs' },
@@ -388,13 +384,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       data: { userId: USER_IMPORT, name: 'OWNER-MARKER ROW', classification: 'accessory', patterns: [], jointActions: [] },
     });
 
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
 
     const res = await app
       .getHttpAdapter()
@@ -546,6 +536,18 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   it('leaves the user id out of logbook.json', () => {
     expect(files['logbook.json']).not.toContain(USER_OWNER);
     expect(files['logbook.json']).not.toContain('"userId"');
+  });
+
+  it('exports weigh-ins in date order, without userId or program (#1627)', () => {
+    const rows = logbook.tables['bodyWeights'] as Record<string, unknown>[];
+    expect(rows.map((row) => [row['date'], row['weight']])).toEqual([
+      ['2026-01-05T00:00:00.000Z', 180],
+      ['2026-01-06T00:00:00.000Z', 181],
+    ]);
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('userId');
+      expect(row).not.toHaveProperty('program');
+    }
   });
 
   it('writes the second program and the custom program to their own folders', () => {

@@ -1,14 +1,7 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
 import {
-  FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
-import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainNotFoundFilter } from './not-found.filter';
 import type { GoogleSheetWorkbookResponse, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
 import { liftIdFor } from '@lifting-logbook/core';
 import { buildXlsx, dateSerial, zipFixture } from '../adapters/google-sheets/xlsx.fixture';
@@ -21,6 +14,7 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 // By path, not package name: apps/api does not depend on the client, and the
 // package resolves to a dist/ this suite should not need built.
 import { createApiClient } from '../../../../packages/api-client/src/index';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * In-memory E2E for the unified Smart Import endpoint (#477):
@@ -31,21 +25,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(
-      AppModule,
-      new FastifyAdapter(),
-      { logger: false },
-    );
-    // main.ts registers @fastify/multipart in production; NestFactory.create here
-    // bypasses that bootstrap, so register it explicitly for the upload endpoint.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter());
-    // Was `{ whitelist: true }` only — didn't match main.ts's production pipe.
-    // Sourced from the shared constant so it can't silently diverge (#893 review).
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {
@@ -363,6 +343,61 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const stored = await storedRecords('p1591-no-override');
       expect(stored).toHaveLength(2);
       for (const r of stored) expect(r.complex ?? null).toBeNull();
+    });
+  });
+
+  // The wizard now sends every mapping Map columns shows, the mapper's near matches as well as
+  // the lifter's choices, and '' for an unmapped column the parser would read anyway (#1603).
+  describe('the column mapping the wizard sends (#1603)', () => {
+    const storedRecords = async (program: string) => {
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      return repos.liftRecord.getLiftRecords(program, 1);
+    };
+    const commitWith = (program: string, csv: string, overrides: Record<string, string>) =>
+      importCsv(
+        program,
+        csv,
+        `?mode=commit&destination=lift-records&overrides=${encodeURIComponent(JSON.stringify(overrides))}`,
+      );
+
+    // The preview's suggestion, sent back as the wizard now sends it, stores the weights. The
+    // header is padded, as in a file written `a, b, c`: the mapper reports it trimmed, and the
+    // rename has to find it by that.
+    it('stores the weights of a column headed Wt, sent with the rename the mapper suggested', async () => {
+      const csv = [
+        'Program,Cycle #,Workout #,Date,Lift,Set #, Wt,Reps,Notes',
+        '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5,',
+        '5-3-1,1,1,2026-11-26,Barbell Row,2,100,5,',
+      ].join('\n');
+
+      const preview = (await importCsv('p1603-wt', csv, '?mode=preview&destination=lift-records')).json() as ImportPreviewResponse;
+      const wt = preview.columnMappings?.find((m) => m.sourceHeader === 'Wt');
+      expect(wt).toEqual(expect.objectContaining({ destinationField: 'weight' }));
+      expect(wt?.confidence).toBeLessThan(1);
+
+      const res = await commitWith('p1603-wt', csv, { Wt: 'weight' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+      expect((await storedRecords('p1603-wt')).map((r) => [r.setNum, r.weight]).sort()).toEqual([
+        [1, 95],
+        [2, 100],
+      ]);
+    });
+
+    it("reads nothing from a column sent as ''", async () => {
+      const csv = [
+        'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes,Complex,Round',
+        '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5,,Bear,1',
+      ].join('\n');
+
+      const res = await commitWith('p1603-unmapped', csv, { Complex: '', Round: '' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 1 });
+      const stored = await storedRecords('p1603-unmapped');
+      expect(stored).toHaveLength(1);
+      expect(stored.map((r) => [r.weight, r.complex, r.complexRound])).toEqual([[95, undefined, undefined]]);
     });
   });
 

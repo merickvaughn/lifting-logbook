@@ -1,0 +1,17 @@
+{
+  // ts-jest's config: the tests run in Node under Jest, so they get those types. isolatedModules
+  // makes ts-jest transpile-only (#651); the type-check of the tests is `tsc -p` on this file,
+  // which the `typecheck` script runs after tsconfig.typecheck.json.
+  "extends": "./tsconfig.typecheck.json",
+  "compilerOptions": {
+    "isolatedModules": true,
+    "types": ["jest", "node"],
+    // The tests build wire objects with explicit `undefined` fields (an absent optional value as
+    // JSON decoding can leave it), which they compiled with under apps/web's tsconfig. The source
+    // keeps the base config's exactOptionalPropertyTypes through tsconfig.typecheck.json.
+    "exactOptionalPropertyTypes": false
+  },
+  // Node's types supply core's `URL` here; core's platform-globals.d.ts would clash with them.
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

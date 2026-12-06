@@ -1,4 +1,4 @@
-import { LiftRecordExportRow } from '@lifting-logbook/core';
+import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { TrainingDataCounts } from '@lifting-logbook/types';
 import { MacrocycleRow } from './IMacrocycleRepository';
 

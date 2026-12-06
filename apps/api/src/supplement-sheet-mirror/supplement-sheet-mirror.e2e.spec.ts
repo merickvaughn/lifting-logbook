@@ -3,9 +3,9 @@ import { generateKeyPairSync, KeyObject, sign } from 'node:crypto';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { SupplementChange } from '@lifting-logbook/types';
 import { AppModule } from '../app.module';
 import { InMemoryGoogleSheetLinkRepository } from '../adapters/in-memory/google-sheet-link.adapter';
@@ -16,10 +16,10 @@ import { TokenCipher } from '../google-sheet/token-cipher';
 import { FAKE_ACCESS_TOKEN, FAKE_REFRESH_TOKEN, FakeGoogleSheetClient, FakeKeyWrapper } from '../google-sheet/fakes';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { GoogleOidcVerifier } from './oidc-verifier';
 import { ISheetMirrorQueue, SHEET_MIRROR_QUEUE, taskName } from './sheet-mirror-queue';
 import { OIDC_VERIFIER } from './supplement-sheet-mirror.controller';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * In-memory E2E for the supplement sheet mirror run (#1443, ADR-047 decisions 15-25). Google is a
@@ -97,10 +97,7 @@ describe('Supplement sheet mirror (e2e, in-memory)', () => {
       .overrideProvider(SHEET_MIRROR_QUEUE)
       .useValue(queue)
       .compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp(moduleRef);
   });
   afterEach(async () => {
     jest.restoreAllMocks();
@@ -194,9 +191,7 @@ describe('Supplement sheet mirror (e2e, in-memory)', () => {
         .overrideProvider(OIDC_VERIFIER)
         .useValue(new GoogleOidcVerifier(async () => Promise.reject(new Error('down'))))
         .compile();
-      const broken = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-      await broken.init();
-      await broken.getHttpAdapter().getInstance().ready();
+      const broken = await createTestApp(moduleRef);
       const res = await broken.getHttpAdapter().getInstance().inject({
         method: 'POST',
         url: '/internal/supplement-sheet-mirror',

@@ -1,7 +1,7 @@
 import { nextStart, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import type { FocusBlockResponse } from '@lifting-logbook/types';
 import type { ProgramPhase } from './programPlan';
-import type { WorkoutDay } from './workoutPlan';
+import type { WorkoutDay } from '@lifting-logbook/view-models';
 
 // Layout math for the calendar page (#1059): where each bar sits on the Gantt, which lanes
 // it has, and the dates of the program's phases. Dates are ISO calendar days; the arithmetic

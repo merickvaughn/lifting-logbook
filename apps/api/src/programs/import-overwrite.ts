@@ -2,10 +2,11 @@ import { BadRequestException, ConflictException, ServiceUnavailableException } f
 import {
   ImportPreImage,
   KnownProgram,
-  LiftRecordExportRow,
   liftRecordNaturalKey,
   toUTCMidnight,
+  isIsoDate,
 } from '@lifting-logbook/core';
+import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import {
   ImportOverwriteCounts,
   ImportOverwriteCountsResponse,
@@ -267,9 +268,7 @@ export async function rangeOverwriteCounts(
 
 /** A `YYYY-MM-DD` day that exists, as the breakdown's dates are checked. */
 function isCalendarDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const day = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
+  return typeof value === 'string' && isIsoDate(value);
 }
 
 /** A date range's ends, checked: both days, `from` no later than `to`. */
