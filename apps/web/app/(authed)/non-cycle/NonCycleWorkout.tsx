@@ -99,9 +99,9 @@ export default function NonCycleWorkout({
   // The page's complex cards, in the order they appeared, each at its slot (see complexesOnPage).
   const [cards, setCards] = useState<AddedComplex[]>(() => initialCards(complexes, initial?.records ?? NO_RECORDS));
   const [complexChoice, setComplexChoice] = useState('');
-  // Saves in flight, from the form or a card. Finish workout waits for them, so a set saved just
-  // before it is read too (#1719).
-  const pendingRef = useRef(new Set<Promise<unknown>>());
+  // Saves in flight, from the form, a card or a set's edit, each settling to whether it saved.
+  // Finish workout waits for them, so a set saved just before it is read too (#1719).
+  const pendingRef = useRef(new Set<Promise<boolean>>());
   // Finish workout reading the program's maxes, and the resets it asks about while its dialog is open (#1719).
   const [finishing, setFinishing] = useState(false);
   const [resets, setResets] = useState<{ program: string; rows: MaxResetRow[] } | null>(null);
@@ -206,11 +206,15 @@ export default function NonCycleWorkout({
    */
   function addSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
     const save = saveOneSet(set);
-    const pending = pendingRef.current;
-    pending.add(save);
-    const settle = () => pending.delete(save);
-    save.then(settle, settle);
+    track(save.then(() => true, () => false));
     return save;
+  }
+
+  /** Keeps a save in `pendingRef` until it settles, for Finish workout to wait for. */
+  function track(saved: Promise<boolean>) {
+    const pending = pendingRef.current;
+    pending.add(saved);
+    void saved.then(() => pending.delete(saved));
   }
 
   async function saveOneSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
@@ -301,7 +305,13 @@ export default function NonCycleWorkout({
     setComplexChoice('');
   }
 
-  async function saveEdit(record: LiftRecordResponse, changes: { weight: number; reps: number }) {
+  function saveEdit(record: LiftRecordResponse, changes: { weight: number; reps: number }): Promise<boolean> {
+    const saved = saveOneEdit(record, changes);
+    track(saved);
+    return saved;
+  }
+
+  async function saveOneEdit(record: LiftRecordResponse, changes: { weight: number; reps: number }) {
     if (!workout) return false;
     setError(null);
     try {
@@ -324,16 +334,18 @@ export default function NonCycleWorkout({
    * Asks, for each lift whose sets went past the active program's max, whether the max follows
    * them (#1719), then goes to History. With nothing to ask, or no active program, it goes at once.
    * The program and its maxes are read now, so Yes replaces the max the lifter has, and the sets
-   * are read once any save in flight has finished. A failed read stays on the page and says so, for
-   * Finish to be tried again.
+   * are read once any save in flight has finished. If one of those saves failed, Finish stops there,
+   * leaving the save's own error on the page: the set it was for isn't among the sets read. A failed
+   * read stays on the page and says so, for Finish to be tried again.
    */
   async function finishWorkout() {
     setFinishing(true);
-    setError(null);
     try {
-      await Promise.allSettled([...pendingRef.current]);
+      const saved = await Promise.all([...pendingRef.current]);
+      if (saved.includes(false)) return;
+      setError(null);
       const reset = await readNonCycleMaxReset();
-      const rows = reset ? nonCycleMaxResets(workoutRef.current?.records ?? NO_RECORDS, reset.lifts, customLifts) : [];
+      const rows = reset ? nonCycleMaxResets(workoutRef.current?.records ?? NO_RECORDS, reset.lifts, reset.customLifts) : [];
       if (reset && rows.length > 0) setResets({ program: reset.program, rows });
       else leaveWorkout();
     } catch (err) {

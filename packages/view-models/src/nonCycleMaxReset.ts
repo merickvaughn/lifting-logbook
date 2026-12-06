@@ -1,8 +1,11 @@
 import {
-  lookupByLift,
+  addDaysUTC,
+  liftIdFor,
   lookupByStoredId,
   movesLiftMax,
+  parseIsoDate,
   proposeMaxReset,
+  toIsoDate,
   type FinishedLift,
 } from '@lifting-logbook/core';
 import type { LiftModificationMaxMode, LiftRecordResponse } from '@lifting-logbook/types';
@@ -14,7 +17,10 @@ import type { MaxResetRow } from './workoutLogger/types';
  * The sets weren't planned, so the lift reads as one the day added, at its whole max.
  */
 export interface NonCycleResetBasis extends Omit<FinishedLift, 'logged'> {
-  /** The day ("YYYY-MM-DD") the lift's max was last set. A set from before it says nothing new about it. */
+  /**
+   * The day ("YYYY-MM-DD", UTC) the lift's max was last set, as the API stamps it. A set from before
+   * it says nothing new about it.
+   */
   since: string;
 }
 
@@ -22,21 +28,33 @@ export interface NonCycleResetBasis extends Omit<FinishedLift, 'logged'> {
 export interface NonCycleMaxReset {
   program: string;
   lifts: NonCycleResetBasis[];
+  /** The lifter's custom lifts, by id and name, so a set under one is read as that lift alone. */
+  customLifts: { id: string; name: string }[];
 }
 
 /** Modification modes aren't read here, so a set with a modification moves no max (`movesLiftMax`). */
 const NO_MODES: ReadonlyMap<string, LiftModificationMaxMode> = new Map();
 
 /**
+ * The first day whose sets are read against a max set on `since`. `since` is a UTC day and a set's
+ * date is the lifter's own, which can be a day either side of it, so a day before counts too: a set
+ * done the evening the max was set, west of UTC, is dated the day before `since`.
+ */
+const firstDayFor = (since: string) => toIsoDate(addDaysUTC(parseIsoDate(since), -1));
+
+/**
  * The training-max resets Finish workout offers for a non-cycle workout (#1719): one per lift the
  * active program has a basis for, read from its sets that can move a max, aren't held yet, and were
- * done on or after the day the max was last set. Complex sets and a lift's later occurrences are left
- * out, as `updateMaxes` leaves them out.
+ * done on or after the day the max was last set (a day's slack, see {@link firstDayFor}). Complex sets
+ * and a lift's later occurrences are left out, as `updateMaxes` leaves them out.
  *
- * A set finds its lift by any spelling, as the page's reference line finds its max
- * (`currentMaxLookup`): a non-cycle set fills no slot, so the reason {@link lookupByStoredId} keeps
- * two names apart (#1135) doesn't apply. A set stored under a custom lift's id (#1290) is read as that
- * lift's name.
+ * A set finds its lift as the program workout's logger does ({@link lookupByStoredId}), and failing
+ * that by another spelling of it (`Squat` for a program's `Back Squat`), as the page's reference line
+ * finds its max: a non-cycle set fills no slot, so #1135's reason for keeping names apart doesn't
+ * apply. The other spelling is taken only when one lift in the program has it, so a set never picks
+ * between two of the program's lifts. A set stored under a custom lift's id (#1290) is read as that
+ * lift's name, and a custom lift's set finds only a lift of the same name: it isn't the catalog lift
+ * its name may resemble.
  *
  * Only a raise is offered. The sets weren't done against the max, so a lighter top set says nothing
  * about it: a volume day at 70% would otherwise offer to cut the max to 70%.
@@ -46,10 +64,17 @@ export function nonCycleMaxResets(
   bases: readonly NonCycleResetBasis[],
   customLifts: readonly { id: string; name: string }[],
 ): MaxResetRow[] {
-  const entries = bases.map((basis) => [basis.lift, basis] as const);
-  const stored = lookupByStoredId(entries);
-  const anySpelling = lookupByLift(entries);
+  const stored = lookupByStoredId(bases.map((basis) => [basis.lift, basis] as const));
   const customName = new Map(customLifts.map((lift) => [lift.id, lift.name]));
+  const customNames = new Set(customLifts.map((lift) => lift.name));
+  const basisFor = (name: string): NonCycleResetBasis | undefined => {
+    if (customNames.has(name)) return bases.find((basis) => basis.lift === name);
+    const found = stored(name);
+    if (found) return found;
+    const id = liftIdFor(name);
+    const spellings = bases.filter((basis) => liftIdFor(basis.lift) === id);
+    return spellings.length === 1 ? spellings[0] : undefined;
+  };
   const setsByLift = new Map<NonCycleResetBasis, LiftRecordResponse[]>();
   for (const record of records) {
     if (record.holdsMax) continue;
@@ -57,9 +82,8 @@ export function nonCycleMaxResets(
     if (!movesLiftMax({ ...set, ...(modifications && { modifications: modifications.map((m) => m.id) }) }, NO_MODES)) {
       continue;
     }
-    const name = customName.get(record.lift) ?? record.lift;
-    const basis = stored(name) ?? anySpelling(name);
-    if (basis && record.date.slice(0, 10) >= basis.since) {
+    const basis = basisFor(customName.get(record.lift) ?? record.lift);
+    if (basis && record.date.slice(0, 10) >= firstDayFor(basis.since)) {
       setsByLift.set(basis, [...(setsByLift.get(basis) ?? []), record]);
     }
   }

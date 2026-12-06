@@ -64,6 +64,33 @@ describe('nonCycleMaxResets (#1719)', () => {
     expect(rows).toEqual([expect.objectContaining({ proposedMax: 320, recordIds: ['day'] })]);
   });
 
+  it('reads a set dated the day before the max’s UTC day, which can be the same evening west of UTC', () => {
+    const rows = nonCycleMaxResets(
+      [set('before', 'Squat', 405, 5, '2026-10-31'), set('evening', 'Squat', 315, 5, '2026-11-01')],
+      [basis('Squat', { since: '2026-11-02' })],
+      [],
+    );
+    expect(rows).toEqual([expect.objectContaining({ proposedMax: 320, recordIds: ['evening'] })]);
+  });
+
+  it('doesn’t choose between two of the program’s lifts another spelling could mean', () => {
+    const bases = [basis('C. Lat Raise', { trainingMax: 20 }), basis('Lateral Raise', { trainingMax: 20 })];
+    expect(nonCycleMaxResets([set('r1', 'Lat Raise', 30, 5)], bases, [])).toEqual([]);
+    // The program's own spelling still finds its lift.
+    expect(nonCycleMaxResets([set('r2', 'Lateral Raise', 30, 5)], bases, [])).toEqual([
+      expect.objectContaining({ lift: 'Lateral Raise', recordIds: ['r2'] }),
+    ]);
+  });
+
+  it('reads a custom lift’s set only against a lift of its own name, not the catalog lift it resembles', () => {
+    const custom = [{ id: 'custom-lift-3', name: 'Squat' }];
+    const bases = [basis('Back Squat')];
+    expect(nonCycleMaxResets([set('n1', 'Squat', 315, 5), set('i1', 'custom-lift-3', 315, 5)], bases, custom)).toEqual([]);
+    expect(nonCycleMaxResets([set('n2', 'custom-lift-3', 315, 5)], [basis('Squat')], custom)).toEqual([
+      expect.objectContaining({ lift: 'Squat', recordIds: ['n2'] }),
+    ]);
+  });
+
   it('offers nothing for a lighter top set, a held set, a complex set or a set with a modification', () => {
     const rows = nonCycleMaxResets(
       [

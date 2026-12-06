@@ -44,7 +44,11 @@ function buildReport(
     message: error instanceof Error ? error.message : String(error),
   };
   if (error instanceof Error && error.name) report.name = error.name;
-  if (context && Object.keys(context).length > 0) report.context = context;
+  // In production a server action's error reaches the browser with its message replaced and only a
+  // `digest`, which the server logged with the real error; without it the two can't be matched (#1719).
+  const digest = error instanceof Error && 'digest' in error ? error.digest : undefined;
+  const withDigest = typeof digest === 'string' ? { ...context, digest } : context;
+  if (withDigest && Object.keys(withDigest).length > 0) report.context = withDigest;
   return report;
 }
 

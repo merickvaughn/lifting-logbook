@@ -35,7 +35,7 @@ const max = (lift: string, weight: number, unit: 'lbs' | 'kg' = 'lbs'): Training
   lift,
   weight,
   unit,
-  dateUpdated: '2026-11-01T14:30:00.000Z',
+  dateUpdated: '2026-11-01',
 });
 const settings = (activeProgram: string | null): UserSettingsResponse => ({
   activeProgram,
@@ -92,6 +92,7 @@ describe('readNonCycleMaxReset (#1719)', () => {
     });
     expect(result?.lifts[1]).toMatchObject({ type: 'double', target: 10, increment: 2.5 });
     expect(result?.lifts[1].trainingMax).toBeCloseTo(220.46, 2);
+    expect(result?.customLifts).toEqual([]);
   });
 
   it('leaves out a custom lift flagged as a bodyweight lift', async () => {
@@ -109,7 +110,10 @@ describe('readNonCycleMaxReset (#1719)', () => {
 
     expect((await readNonCycleMaxReset())?.lifts.map((l) => l.lift)).toEqual(['Ring Dip']);
     jest.mocked(fetchCustomLifts).mockResolvedValue([ringDip]);
-    expect((await readNonCycleMaxReset())?.lifts).toEqual([]);
+    const withRingDip = await readNonCycleMaxReset();
+    expect(withRingDip?.lifts).toEqual([]);
+    // Only each custom lift's id and name go to the page.
+    expect(withRingDip?.customLifts).toEqual([{ id: 'custom-1', name: 'Ring Dip' }]);
     // Every row named its type, so no lift metadata was read.
     expect(fetchAllLiftMetadata).not.toHaveBeenCalled();
   });

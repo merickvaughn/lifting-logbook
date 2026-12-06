@@ -79,6 +79,18 @@ describe('logClientError', () => {
     });
   });
 
+  it("beacons a server action error's digest, the one way to find the server's log of it (#1719)", () => {
+    const err = Object.assign(new Error('An error occurred in the Server Components render.'), { digest: '2915317031' });
+    logClientError('readNonCycleMaxReset', err, { workoutNum: 4 });
+
+    expect(beaconPayload()).toEqual({
+      operation: 'readNonCycleMaxReset',
+      name: 'Error',
+      message: 'An error occurred in the Server Components render.',
+      context: { workoutNum: 4, digest: '2915317031' },
+    });
+  });
+
   it('serializes a non-Error thrown value via String() and omits name and empty context', () => {
     logClientError('undoImport', 'a string failure', {});
 

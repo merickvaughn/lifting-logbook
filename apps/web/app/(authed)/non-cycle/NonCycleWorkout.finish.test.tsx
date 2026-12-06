@@ -67,7 +67,13 @@ const SQUAT: NonCycleResetBasis = {
   planned: [],
   since: '2026-11-01',
 };
-const MAX_RESET: NonCycleMaxReset = { program: '5-3-1', lifts: [SQUAT] };
+const MAX_RESET: NonCycleMaxReset = { program: '5-3-1', lifts: [SQUAT], customLifts: [] };
+
+/** The last field with this label: a set's edit form comes after the form that adds a set. */
+const lastField = (label: string) => {
+  const fields = screen.getAllByLabelText(label);
+  return fields[fields.length - 1];
+};
 
 function renderWorkout(records: LiftRecordResponse[]) {
   render(
@@ -212,6 +218,44 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     await user.click(within(row).getByRole('button', { name: 'No, keep 300 lbs' }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
     expect(mockUpdateLiftRecord.mock.calls.map(([, id]) => id)).toEqual(['s1', 's2']);
+  });
+
+  it('stops when a set it waited for failed to save, leaving the save’s error on the page', async () => {
+    let failSave: (err: Error) => void = () => {};
+    jest.mocked(createLiftRecord).mockReturnValue(new Promise((_resolve, reject) => (failSave = reject)));
+    const user = renderWorkout([set('s1', 'Squat', 1, 225, 8)]);
+    await user.clear(screen.getByLabelText('Lift'));
+    await user.type(screen.getByLabelText('Lift'), 'Squat');
+    await user.type(screen.getByLabelText('Weight (lbs)'), '315');
+    await user.type(screen.getByLabelText('Reps'), '5');
+
+    await user.click(screen.getByRole('button', { name: 'Save set' }));
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    failSave(new Error('API unavailable'));
+
+    expect(await screen.findByRole('button', { name: 'Finish workout' })).toBeEnabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the set.');
+    expect(mockRead).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('waits for an edit still saving, and reads the set as edited', async () => {
+    let finishEdit: (record: LiftRecordResponse) => void = () => {};
+    mockUpdateLiftRecord.mockReturnValueOnce(new Promise((resolve) => (finishEdit = resolve)));
+    const user = renderWorkout([set('s1', 'Squat', 1, 225, 8)]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    await user.clear(lastField('Weight (lbs)'));
+    await user.type(lastField('Weight (lbs)'), '315');
+    await user.clear(lastField('Reps'));
+    await user.type(lastField('Reps'), '5');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    expect(mockRead).not.toHaveBeenCalled();
+
+    finishEdit(set('s1', 'Squat', 1, 315, 5));
+    const row = within(await dialog()).getByRole('listitem', { name: 'Squat' });
+    expect(row).toHaveTextContent('300 lbs → 320 lbs');
   });
 
   it('says a max changes only on a yes when you finish', () => {

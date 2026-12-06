@@ -21,7 +21,8 @@ import { fetchAllLiftMetadata, fetchCustomLifts, fetchProgramSpec, fetchTraining
  * training-week row for that moves its max, and a training max. The type and increment resolve as
  * the workout logger resolves them (`resolveProgression`), from the lift's first such row, whose reps
  * are the target. A non-cycle set has no week of its own, so the first row stands for the lift. A
- * bodyweight lift is left out: the page logs no body weight to read its total load by (#1608).
+ * bodyweight lift is left out: the page logs no body weight to read its total load by (#1608). The
+ * lifter's custom lifts come back too, by id and name, for matching sets stored under them.
  *
  * Null with no active program, so Finish goes straight to History. This reads the setting itself
  * rather than `getActiveProgram`, which falls back to the default program for the page's reference
@@ -69,9 +70,9 @@ export async function readNonCycleMaxReset(): Promise<NonCycleMaxReset | null> {
         trainingMax: convertWeight(max.weight, max.unit, 'lbs'),
         added: true,
         planned: [],
-        since: max.dateUpdated.slice(0, 10),
+        since: max.dateUpdated,
       },
     ];
   });
-  return { program, lifts };
+  return { program, lifts, customLifts: customLifts.map(({ id, name }) => ({ id, name })) };
 }
