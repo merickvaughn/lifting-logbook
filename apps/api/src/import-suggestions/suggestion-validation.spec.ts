@@ -9,6 +9,7 @@ import {
   ymdOf,
 } from '../testing/import-suggestion-fixtures';
 import { buildSuggestionPayload, type SuggestionProgram } from './suggestion-payload';
+import { SUGGESTION_RESPONSE_SCHEMA, SUGGESTION_SYSTEM_PROMPT } from './suggestion-prompt';
 import { MAX_SUGGESTIONS, MAX_SUGGESTION_TEXT, validateSuggestions } from './suggestion-validation';
 
 const CUSTOM: SuggestionProgram = { id: 'prog-abc123', name: 'My Secret Plan', workouts: 12, weeks: 6 };
@@ -155,44 +156,17 @@ describe('validateSuggestions (#1174)', () => {
   });
 
   describe('status and program', () => {
-    it('keeps a status that differs from the rules’, for a stretch named by its start', () => {
-      expect(setup()({ kind: 'status', stretchStart: ymdOf(44), status: 'in-progress', reason: 'still running' })).toEqual({
-        suggestions: [{ kind: 'status', stretchStart: ymdOf(44), status: 'in-progress', reason: 'still running' }],
-        dropped: NONE,
-      });
-    });
-
+    // The #1175 comparison found these only added corrections (#1346), so they are no longer kept.
     it.each([
-      ['the status it already has', { stretchStart: ymdOf(44), status: 'abandoned' }],
-      ['an unknown status', { stretchStart: ymdOf(44), status: 'paused' }],
-      ['a date where no stretch starts', { stretchStart: ymdOf(46), status: 'completed' }],
-    ])('drops a status naming %s as out of range', (_label, fields) => {
-      expect(setup()({ kind: 'status', reason: 'x', ...fields }).dropped).toEqual({ ...NONE, 'out-of-range': 1 });
+      ['a status', { kind: 'status', stretchStart: ymdOf(44), status: 'in-progress', reason: 'still running' }],
+      ['a program', { kind: 'program', stretchStart: ymdOf(0), program: 'rpt', reason: 'x' }],
+    ])('drops %s suggestion as malformed even when it is otherwise valid', (_label, item) => {
+      expect(setup()(item)).toEqual({ suggestions: [], dropped: { ...NONE, malformed: 1 } });
     });
 
-    it('keeps a program change, mapping a placeholder back to the program’s id', () => {
-      const result = setup()(
-        { kind: 'program', stretchStart: ymdOf(0), program: 'rpt', reason: 'x' },
-        { kind: 'program', stretchStart: ymdOf(44), program: 'custom-program-1', reason: 'like custom-program-1' },
-      );
-      expect(result).toEqual({
-        suggestions: [
-          { kind: 'program', stretchStart: ymdOf(0), program: 'rpt', reason: 'x' },
-          { kind: 'program', stretchStart: ymdOf(44), program: 'prog-abc123', reason: 'like My Secret Plan' },
-        ],
-        dropped: NONE,
-      });
-    });
-
-    it.each([
-      ['the program it already has', '5-3-1'],
-      ['a program that was not sent', 'starting-strength'],
-      ['a custom program by its real id', 'prog-abc123'],
-    ])('drops a program change naming %s as out of range', (_label, program) => {
-      expect(setup()({ kind: 'program', stretchStart: ymdOf(0), program, reason: 'x' }).dropped).toEqual({
-        ...NONE,
-        'out-of-range': 1,
-      });
+    it('does not ask for them in the prompt or the response schema', () => {
+      expect(SUGGESTION_SYSTEM_PROMPT).not.toMatch(/"kind": "(status|program)"/);
+      expect(SUGGESTION_RESPONSE_SCHEMA.properties.suggestions.items.properties.kind.enum).toEqual(['boundary', 'lone', 'note']);
     });
   });
 
