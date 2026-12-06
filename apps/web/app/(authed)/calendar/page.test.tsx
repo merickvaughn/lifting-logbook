@@ -8,6 +8,7 @@ jest.mock('@/lib/api', () => ({
 }));
 jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn() }));
 jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn() }));
+jest.mock('@/lib/userToday', () => ({ getUserToday: jest.fn() }));
 
 // Stub the client component and echo its props, so the test sees exactly what the page
 // passes down (the ImportPage test's pattern).
@@ -38,6 +39,7 @@ jest.mock('./FocusCalendar', () => ({
 import { fetchBodyWeights, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';
+import { getUserToday } from '@/lib/userToday';
 import CalendarPage from './page';
 
 const mockDashboard = fetchMacrocycleDashboard as unknown as jest.Mock;
@@ -45,6 +47,7 @@ const mockSpec = fetchProgramSpec as unknown as jest.Mock;
 const mockProgram = getActiveProgram as unknown as jest.Mock;
 const mockUnit = getPreferredUnit as unknown as jest.Mock;
 const mockBodyWeights = fetchBodyWeights as unknown as jest.Mock;
+const mockToday = getUserToday as unknown as jest.Mock;
 
 // One workout a week, as the Playwright mock's 5-3-1 spec gives.
 const SPEC = [
@@ -77,6 +80,7 @@ describe('CalendarPage', () => {
     mockSpec.mockResolvedValue(SPEC);
     mockUnit.mockResolvedValue('kg');
     mockBodyWeights.mockResolvedValue([]);
+    mockToday.mockResolvedValue('2026-11-15');
   });
 
   it('passes no phases when there is no current macrocycle', async () => {
@@ -108,7 +112,19 @@ describe('CalendarPage', () => {
       const weighIns = [{ date: '2026-11-30', weight: 180.5, unit: 'lbs' }];
       mockBodyWeights.mockResolvedValueOnce(weighIns);
       expect(await renderedProps()).toMatchObject({ bodyWeights: weighIns, bodyWeightsFailed: false });
-      expect(mockBodyWeights).toHaveBeenCalledWith();
+    });
+
+    it('reads from where the calendar window starts, not every weigh-in', async () => {
+      // Nov 15: the window starts on the first of the month before.
+      await renderedProps();
+      expect(mockBodyWeights).toHaveBeenCalledWith({ from: '2026-10-01' });
+    });
+
+    it('reads a month further back on the first of a month, for a browser a day behind', async () => {
+      // On Oct 31 the window starts Sep 1, so a browser still on Oct 31 has its whole window.
+      mockToday.mockResolvedValue('2026-11-01');
+      await renderedProps();
+      expect(mockBodyWeights).toHaveBeenCalledWith({ from: '2026-09-01' });
     });
 
     it('still renders when the read fails, and says it failed', async () => {

@@ -369,7 +369,8 @@ describe('FocusCalendar — Body weight line (#1631)', () => {
     mockFetchBlocks.mockResolvedValue([]);
   });
 
-  const points = () => screen.queryAllByTitle(/^\d{4}-\d{2}-\d{2}: /);
+  // Titled "Tue, Sep 1: 180 lbs", as the bars are dated.
+  const points = () => screen.queryAllByTitle(/^\w{3}, \w{3} \d{1,2}: /);
 
   it('draws a line with one point per weigh-in in view, on the date axis', async () => {
     render(
@@ -387,18 +388,27 @@ describe('FocusCalendar — Body weight line (#1631)', () => {
     );
 
     const line = await screen.findByRole('img', {
-      name: 'Body weight, 3 weigh-ins from 2026-09-01 to 2026-10-31, between 178.57 lbs and 182 lbs',
+      name: 'Body weight, 3 weigh-ins, Sep 1 – Oct 31, 2026, between 178.57 lbs and 182 lbs',
     });
     expect(line.querySelectorAll('polyline')).toHaveLength(1);
     expect(points().map((p) => p.getAttribute('title'))).toEqual([
-      '2026-09-01: 180 lbs',
-      '2026-10-01: 182 lbs',
-      '2026-10-31: 178.57 lbs',
+      'Tue, Sep 1: 180 lbs',
+      'Thu, Oct 1: 182 lbs',
+      'Sat, Oct 31: 178.57 lbs',
     ]);
     // Oct 1 is day 30 of the window; the point sits in the middle of the day, like the Today line.
     expect(parseFloat(points()[1].style.left)).toBeCloseTo(pct(30.5));
     // The heaviest is at the top, the lightest at the bottom: 180 is (182 − 180) / (182 − 178.57) down.
     expect(points().map((p) => parseFloat(p.style.top))).toEqual([expect.closeTo(58.4, 1), 0, 100]);
+  });
+
+  it('names a single weigh-in by its day, not as a range', async () => {
+    render(<FocusCalendar phases={PHASES} unit="kg" bodyWeights={[{ date: '2026-10-01', weight: 180, unit: 'lbs' }]} />);
+    expect(
+      await screen.findByRole('img', { name: 'Body weight, 1 weigh-in on Thu, Oct 1, 81.65 kg' }),
+    ).toBeInTheDocument();
+    // One weight sits in the middle of the row.
+    expect(points().map((p) => parseFloat(p.style.top))).toEqual([50]);
   });
 
   it('draws none when there are no weigh-ins in view, and says why', async () => {

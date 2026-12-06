@@ -337,10 +337,15 @@ function BodyWeightRow({
     x: todayOffset(e.date, view),
     // Highest at the top; a single weight, or all equal, sits in the middle.
     y: high === low ? 50 : ((high - e.shown) / (high - low)) * 100,
-    title: `${e.date}: ${e.label}`,
+    title: `${shortDate(e.date)}: ${e.label}`,
   }));
-  const first = inView[0];
-  const last = inView[inView.length - 1];
+  // Dated as the bars are, so a screen reader hears one format across the calendar.
+  const lineLabel =
+    inView.length === 0
+      ? ''
+      : inView.length === 1
+        ? `Body weight, 1 weigh-in on ${shortDate(lightest.date)}, ${lightest.label}`
+        : `Body weight, ${inView.length} weigh-ins, ${runLabel(inView[0].date, inView[inView.length - 1].date)}, between ${lightest.label} and ${heaviest.label}`;
 
   return (
     <div className={styles.row}>
@@ -360,7 +365,7 @@ function BodyWeightRow({
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
               role="img"
-              aria-label={`Body weight, ${points.length} ${points.length === 1 ? 'weigh-in' : 'weigh-ins'} from ${first.date} to ${last.date}, between ${lightest.label} and ${heaviest.label}`}
+              aria-label={lineLabel}
             >
               <polyline points={points.map((p) => `${p.x},${p.y}`).join(' ')} vectorEffect="non-scaling-stroke" />
             </svg>
