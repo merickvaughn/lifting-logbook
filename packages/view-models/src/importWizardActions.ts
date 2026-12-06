@@ -97,7 +97,6 @@ export type ImportWizardAction<F, O> =
     }
   // Assign
   | { type: 'assignCleared' }
-  | { type: 'suggestionsReset' }
   | { type: 'assignLoaded'; res: ImportAssignResponse; key: string; notice: string | null; focusYes: boolean }
   | { type: 'scopeCountsRead'; scopes: ImportOverwriteCountsResponse }
   | { type: 'rangeCountsRead'; from: string; to: string; range: ImportOverwriteCounts }

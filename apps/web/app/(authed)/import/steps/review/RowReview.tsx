@@ -1,5 +1,5 @@
 import type { ImportPreview } from '@lifting-logbook/types';
-import { writtenGoalRows, type ReviewFilter } from '@lifting-logbook/view-models';
+import { writtenGoalRows, type ReviewFilter } from '@lifting-logbook/view-models/import';
 import SpellingCollisionNotice from '../../SpellingCollisionNotice';
 import type { ImportWizardController } from '../../wizard/useImportWizard';
 import styles from '../../import.module.css';

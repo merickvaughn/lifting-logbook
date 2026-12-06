@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ImportPreviewResponse } from '@lifting-logbook/types';
-import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models';
+import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
 

@@ -113,8 +113,14 @@ function withDraft<F, O>(state: S<F, O>, rowIndex: number, draft: CreateLiftDraf
 
 export function importWizardReducer<F, O>(state: S<F, O>, action: ImportWizardAction<F, O>): S<F, O> {
   switch (action.type) {
-    case 'set':
-      return { ...state, ...action.patch };
+    // A patch that changes nothing returns the same state, so React skips the render, as it did for
+    // the `useState` setters this replaced.
+    case 'set': {
+      const changed = Object.entries(action.patch).some(
+        ([key, value]) => !Object.is(value, state[key as keyof S<F, O>]),
+      );
+      return changed ? { ...state, ...action.patch } : state;
+    }
 
     // A template can't take a program file, so moving to one unchecks any tab chosen as one.
     case 'programSelected':
@@ -340,8 +346,6 @@ export function importWizardReducer<F, O>(state: S<F, O>, action: ImportWizardAc
 
     case 'assignCleared':
       return withAssignCleared(state);
-    case 'suggestionsReset':
-      return withSuggestionsReset(state);
     case 'assignLoaded':
       return {
         ...withSuggestionsReset(state),

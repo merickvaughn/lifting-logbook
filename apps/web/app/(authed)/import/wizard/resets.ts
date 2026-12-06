@@ -21,11 +21,6 @@ export function createResets(dispatch: WizardDispatch, refs: WizardRefs) {
 
   return {
     abortSuggestions,
-    /** A fresh grouping asks again. */
-    resetSuggestions() {
-      abortSuggestions();
-      dispatch({ type: 'suggestionsReset' });
-    },
     clearAssign() {
       forgetAssignRequests();
       dispatch({ type: 'assignCleared' });

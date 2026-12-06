@@ -1,5 +1,5 @@
 import type { ImportDelta } from '@lifting-logbook/types';
-import { LIFT_CLASSIFICATIONS } from '@lifting-logbook/view-models';
+import { LIFT_CLASSIFICATIONS } from '@lifting-logbook/view-models/import';
 import type { ImportWizardController } from '../../wizard/useImportWizard';
 import styles from '../../import.module.css';
 import { RememberToggle } from './LiftMapField';

@@ -13,10 +13,9 @@ import type {
   LiftProgressionType,
   MacrocycleStatus,
 } from '@lifting-logbook/types';
+import { PROGRAMS, PROGRESSION_LABELS } from '@lifting-logbook/view-models';
 import { STATUS_LABEL, STATUS_MARK } from '@/lib/macrocycleStatus';
 import {
-  PROGRAMS,
-  PROGRESSION_LABELS,
   canFile,
   canMoveStart,
   confirmOverwrite,
@@ -58,7 +57,7 @@ import {
   type CountsRead,
   type OverwriteDraft,
   type SessionChoice,
-} from '@lifting-logbook/view-models';
+} from '@lifting-logbook/view-models/import';
 import AssignSuggestions from './AssignSuggestions';
 import styles from './AssignStep.module.css';
 

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { GoogleSheetTab, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
 import { ImportWizard } from './ImportWizard';
 import { fetchGoogleSheetWorkbook, previewImport } from '@/lib/client-api';
-import type { ImportTarget } from '@lifting-logbook/view-models';
+import type { ImportTarget } from '@lifting-logbook/view-models/import';
 
 jest.mock('@/lib/client-api', () => ({
   previewImport: jest.fn(),

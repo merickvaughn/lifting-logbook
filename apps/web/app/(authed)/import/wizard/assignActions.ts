@@ -1,6 +1,6 @@
 import type { AssignLift, ImportOverwriteCounts, LiftProgressionType } from '@lifting-logbook/types';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { ImportStep } from '@lifting-logbook/view-models';
+import { ImportStep } from '@lifting-logbook/view-models/import';
 import { assignImport, patchLiftMetadata, suggestImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';

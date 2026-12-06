@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { CommitImportOpts } from '@lifting-logbook/api-client';
 import type { CustomLiftResponse, ImportSuggestionsResponse } from '@lifting-logbook/types';
-import { ImportStep, importWizardReducer, initialImportWizardState } from '@lifting-logbook/view-models';
+import { ImportStep, importWizardReducer, initialImportWizardState } from '@lifting-logbook/view-models/import';
 import { fetchOverwriteCounts, fetchOverwriteRangeCounts } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { createAssignActions } from './assignActions';

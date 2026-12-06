@@ -11,8 +11,12 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-One entry, `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), which
-re-exports every module:
+Two entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+rows 1 to 7 below. `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
+re-exports the import wizard's modules, rows 8 to 13. They're kept apart because the package builds
+to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
+every page that imports anything from the package, including the workout pages (#991). A new
+module that only one screen uses should get its own entry the same way.
 
 | # | Module | What it holds |
 |---|---|---|

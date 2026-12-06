@@ -1,5 +1,5 @@
 import type { ImportCommitResponse } from '@lifting-logbook/types';
-import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models';
+import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
 import { MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
 import ImportMissingMaxes from '../ImportMissingMaxes';
 import type { ImportWizardController } from '../wizard/useImportWizard';

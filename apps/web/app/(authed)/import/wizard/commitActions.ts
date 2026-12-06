@@ -1,5 +1,5 @@
 import type { CommitImportOpts } from '@lifting-logbook/api-client';
-import { ImportStep, buildBreakdown } from '@lifting-logbook/view-models';
+import { ImportStep, buildBreakdown } from '@lifting-logbook/view-models/import';
 import { commitImport, dryRunImport, fetchCustomLifts, undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';

@@ -18,7 +18,7 @@ import {
   visibleDeltas,
   visibleImportSteps,
   type QueuedTab,
-} from '@lifting-logbook/view-models';
+} from '@lifting-logbook/view-models/import';
 import { localToday } from '@/lib/calendarDay';
 import type { WizardProps, WizardState } from './types';
 

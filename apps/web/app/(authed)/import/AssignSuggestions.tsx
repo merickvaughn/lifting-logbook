@@ -9,7 +9,7 @@ import {
   type AssignDraft,
   type SuggestState,
   type SuggestionAnswer,
-} from '@lifting-logbook/view-models';
+} from '@lifting-logbook/view-models/import';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import styles from './AssignStep.module.css';
 

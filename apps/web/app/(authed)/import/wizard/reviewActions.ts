@@ -4,7 +4,7 @@ import type {
   ImportSpellingCollision,
   LiftClassification,
 } from '@lifting-logbook/types';
-import { naturalKeyOf } from '@lifting-logbook/view-models';
+import { naturalKeyOf } from '@lifting-logbook/view-models/import';
 import { createCustomLift, fetchCustomLifts, previewImport } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import type { WizardContext } from './types';

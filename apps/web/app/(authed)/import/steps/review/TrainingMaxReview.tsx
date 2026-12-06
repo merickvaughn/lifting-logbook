@@ -1,6 +1,6 @@
 import type { ImportPreview } from '@lifting-logbook/types';
 import { formatWeight } from '@lifting-logbook/core';
-import { remainingCollisionRows, type EditableMax } from '@lifting-logbook/view-models';
+import { remainingCollisionRows, type EditableMax } from '@lifting-logbook/view-models/import';
 import SpellingCollisionNotice from '../../SpellingCollisionNotice';
 import type { ImportWizardController } from '../../wizard/useImportWizard';
 import styles from '../../import.module.css';

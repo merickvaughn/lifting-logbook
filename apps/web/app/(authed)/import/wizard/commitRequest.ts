@@ -1,4 +1,4 @@
-import { buildTrainingMaxesCsv, excludeKeyFor } from '@lifting-logbook/view-models';
+import { buildTrainingMaxesCsv, excludeKeyFor } from '@lifting-logbook/view-models/import';
 import { localToday } from '@/lib/calendarDay';
 import type { ImportRequest, WizardContext } from './types';
 

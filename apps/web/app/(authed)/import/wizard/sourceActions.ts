@@ -8,7 +8,7 @@ import {
   suggestedLiftNames,
   type CompletedTab,
   type QueuedTab,
-} from '@lifting-logbook/view-models';
+} from '@lifting-logbook/view-models/import';
 import { fetchGoogleSheetWorkbook, previewImport, undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';

@@ -18,7 +18,7 @@ import { naturalKeyOf, type EditableMax } from './trainingMaxCommit';
 
 export type ReviewFilter = 'all' | 'new' | 'updates' | 'skips' | 'incomplete' | 'ambiguous' | 'needs-lift';
 
-export function filterDeltas(deltas: ImportDelta[], filter: ReviewFilter): ImportDelta[] {
+function filterDeltas(deltas: ImportDelta[], filter: ReviewFilter): ImportDelta[] {
   if (filter === 'all') return deltas;
   if (filter === 'incomplete') return deltas.filter((d) => d.status === 'incomplete');
   if (filter === 'ambiguous') return deltas.filter((d) => d.status === 'ambiguous');

@@ -12,7 +12,7 @@ import {
   type SheetTabChoices,
   type TabPreview,
   type TabPreviews,
-} from '@lifting-logbook/view-models';
+} from '@lifting-logbook/view-models/import';
 import styles from './import.module.css';
 
 /** Builds the CSV `File` the Smart Import endpoints expect from a fetched tab. */

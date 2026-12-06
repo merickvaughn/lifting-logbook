@@ -1,4 +1,4 @@
-import { ImportStep, openDecisions, previousImportStep } from '@lifting-logbook/view-models';
+import { ImportStep, openDecisions, previousImportStep } from '@lifting-logbook/view-models/import';
 import type { ImportWizardController } from './wizard/useImportWizard';
 import styles from './import.module.css';
 

@@ -1,5 +1,5 @@
 import type { ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
-import { fieldLabel, fieldsForKind } from '@lifting-logbook/view-models';
+import { fieldLabel, fieldsForKind } from '@lifting-logbook/view-models/import';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
 

@@ -18,9 +18,9 @@ import { ImportStep, type ImportStepValue } from './importSteps';
 import type { EditableMax } from './trainingMaxCommit';
 
 /**
- * The import wizard's state (#991), shared by the web and mobile clients. `F` is the platform's
- * file handle and `O` the commit request options its API client takes, which this package can't
- * name: both hold platform types.
+ * The import wizard's state (#991). `F` is the client's file handle and `O` the commit request
+ * options its API client takes. This package can't name either: a browser `File` isn't in its
+ * ES2020 lib, so a client supplies both. Only the web app uses it today.
  */
 
 /** Tab name → the destination it will be imported as. A tab absent from the map is not imported. */

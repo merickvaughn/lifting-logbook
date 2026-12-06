@@ -1,7 +1,7 @@
 import type { Dispatch, MutableRefObject } from 'react';
 import type { CommitImportOpts } from '@lifting-logbook/api-client';
 import type { ImportSuggestionsResponse, WeightUnit } from '@lifting-logbook/types';
-import type { ImportTarget, ImportWizardAction, ImportWizardState } from '@lifting-logbook/view-models';
+import type { ImportTarget, ImportWizardAction, ImportWizardState } from '@lifting-logbook/view-models/import';
 import type { WizardModel } from './useWizardModel';
 
 /** The import wizard's state as the web app holds it: a browser `File`, and its API client's commit options. */

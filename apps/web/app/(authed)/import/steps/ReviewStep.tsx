@@ -1,6 +1,6 @@
 import type { ImportPreviewResponse } from '@lifting-logbook/types';
 import { ALL_SLOT_MAP_ALIASES, LIFT_CATALOG } from '@lifting-logbook/core';
-import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models';
+import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
 import { MAX_RENDERED_IMPORT_ERRORS } from '@/lib/import-constants';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
