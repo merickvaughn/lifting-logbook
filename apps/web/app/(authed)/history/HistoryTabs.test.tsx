@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
   BodyWeightResponse,
   ImportBatchSummary,
@@ -73,6 +74,40 @@ describe('HistoryTabs — unit conversion', () => {
 
     await user.click(screen.getByRole('tab', { name: 'TM Timeline' }));
     expect(screen.getByText('142.88 kg')).toBeInTheDocument();
+  });
+});
+
+describe('HistoryTabs — barbell complexes (#1721)', () => {
+  const COMPLEX = 'Row, Clean, Press, Front Squat';
+  const clean: EnrichedRecord = {
+    ...RECORD,
+    id: 'rec-clean',
+    program: NON_CYCLE_PROGRAM,
+    lift: 'Power Clean',
+    weight: 95,
+    tmAtTime: null,
+    tmUnit: null,
+    tmPercent: null,
+    complex: COMPLEX,
+    complexRound: 1,
+  };
+
+  it('names the complex and round of a complex set, and nothing on an ordinary set', () => {
+    render(<HistoryTabs records={[clean, RECORD]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    const [, cleanRow, squatRow] = screen.getAllByRole('row');
+    expect(cleanRow).toHaveTextContent('Power Clean');
+    expect(within(cleanRow as HTMLElement).getByText(`Complex: ${COMPLEX}, round 1`)).toBeInTheDocument();
+    expect(squatRow).toHaveTextContent('Back Squat');
+    expect(squatRow?.textContent).not.toContain('Complex:');
+  });
+
+  it('finds a complex set by part of the complex name', async () => {
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[clean, RECORD]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    await user.type(screen.getByRole('textbox', { name: 'Search records' }), 'front squat');
+    const [, onlyRow, ...rest] = screen.getAllByRole('row');
+    expect(onlyRow).toHaveTextContent('Power Clean');
+    expect(rest).toHaveLength(0);
   });
 });
 
