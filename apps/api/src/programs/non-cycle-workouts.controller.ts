@@ -17,6 +17,7 @@ import {
 import {
   LiftRecord,
   liftRecordNaturalKey,
+  lookupLift,
   nonCycleReference,
   withComplex,
   withModifications,
@@ -168,12 +169,24 @@ export class NonCycleReferenceController {
     const name = lift?.trim();
     if (!name || name.length > 100) throw new BadRequestException('lift is required, up to 100 characters');
     const repos = await this.factory.forUser(user);
-    const [trainingMaxes, history, sets] = await Promise.all([
+    // A custom lift's max, history and sets may be stored under its id, as import stores them,
+    // or under its name, so a custom lift is read under both and looked up by its id (#1737).
+    const { custom } = lookupLift(name, await repos.customLift.list());
+    const spellings = custom ? [custom.id, custom.name] : [name];
+    const [trainingMaxes, histories, sets] = await Promise.all([
       repos.trainingMax.getTrainingMaxes(program),
-      repos.trainingMaxHistory.getHistory(program, { lift: name }),
+      Promise.all(spellings.map((spelling) => repos.trainingMaxHistory.getHistory(program, { lift: spelling }))),
       // Sets dated up to the latest a non-cycle set can be.
-      repos.liftRecord.getRecordsForLifts([name], latestNonCycleDay()),
+      repos.liftRecord.getRecordsForLifts(spellings, latestNonCycleDay()),
     ]);
-    return { lift: name, reference: nonCycleReference({ lift: name, trainingMaxes, history, sets }) };
+    const byId = <T extends { lift: string }>(rows: readonly T[]): readonly T[] =>
+      custom ? rows.map((row) => (row.lift === custom.name ? { ...row, lift: custom.id } : row)) : rows;
+    const reference = nonCycleReference({
+      lift: custom?.id ?? name,
+      trainingMaxes: byId(trainingMaxes),
+      history: byId(histories.flat()),
+      sets: byId(sets),
+    });
+    return { lift: name, reference };
   }
 }
