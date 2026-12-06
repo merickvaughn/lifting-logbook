@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import rateLimit from '@fastify/rate-limit';
+import rateLimit, { type RateLimitPluginOptions } from '@fastify/rate-limit';
 import type { FastifyRequest } from 'fastify';
 import { bearerToken } from './auth/bearer-token';
 import type { IAuthProvider } from './ports/auth';
@@ -54,6 +54,12 @@ export function rateLimitOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): R
   };
 }
 
+/** The request's path, without the query string. */
+function pathOf(req: FastifyRequest): string {
+  const query = req.url.indexOf('?');
+  return query === -1 ? req.url : req.url.slice(0, query);
+}
+
 /**
  * The client's address. Cloud Run's front end appends the address it received the request from
  * to X-Forwarded-For, so the last entry is the one a client can't forge; earlier entries are
@@ -85,11 +91,11 @@ export async function registerRateLimit(
   }
   const logger = new Logger('RateLimit');
 
-  await app.register(rateLimit, {
+  const pluginOptions: RateLimitPluginOptions = {
     timeWindow: options.windowMs,
     max: (_req, key) => (key.startsWith('user:') ? options.userMax : options.addressMax),
     keyGenerator: async (req) => {
-      if (EXEMPT_PATHS.has(req.url.split('?')[0])) return EXEMPT_KEY;
+      if (EXEMPT_PATHS.has(pathOf(req))) return EXEMPT_KEY;
       const token = bearerToken(req.headers);
       if (token && authProvider) {
         try {
@@ -107,7 +113,7 @@ export async function registerRateLimit(
       logger.warn({
         msg: 'Rate limit exceeded',
         ...(kind === 'user' ? { userId: who } : { address: who }),
-        route: `${req.method} ${req.routeOptions.url ?? req.url.split('?')[0]}`,
+        route: `${req.method} ${req.routeOptions.url ?? pathOf(req)}`,
       });
     },
     // Thrown from the hook; Nest's error handler sends an HttpException's response as the body.
@@ -121,5 +127,10 @@ export async function registerRateLimit(
         },
         HttpStatus.TOO_MANY_REQUESTS,
       ),
-  });
+  };
+  // Nest types the instance with its own nested copy of fastify, which lacks the plugins'
+  // type augmentations, so the plugin's type doesn't match it (as with multipart in
+  // configureApp). The options above are still checked against the plugin's own type.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await app.register(rateLimit as any, pluginOptions);
 }
