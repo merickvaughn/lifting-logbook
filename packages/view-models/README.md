@@ -22,6 +22,7 @@ re-exports every module:
 | 4 | [`glossary.ts`](src/glossary.ts) | The in-app glossary at `/glossary`; mirrors [`docs/glossary.md`](../../docs/glossary.md) |
 | 5 | [`tmAtTime.ts`](src/tmAtTime.ts) | The training max that was in effect at a given time (`buildTmAtTimeIndex`) |
 | 6 | [`progression.ts`](src/progression.ts) | Progression-type labels and the progression form's draft parsing (`PROGRESSION_LABELS`) |
+| 7 | [`workoutLogger/`](src/workoutLogger/index.ts) | The workout logger's data and rules, moved out of `WorkoutLogger.tsx` ([#1666](https://github.com/merickvaughn/lifting-logbook/issues/1666)): set keys and weight display (`sets.ts`), the day's added and dropped sets (`dayEdits.ts`), modification toggles and the `own`-max re-plan (`modifications.ts`), and Finish workout's max resets (`finish.ts`) |
 
 ## Still in `apps/web`
 

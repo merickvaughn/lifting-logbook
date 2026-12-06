@@ -1,0 +1,98 @@
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import type { MissingTrainingMaxResponse } from '@lifting-logbook/types';
+import {
+  missingMaxCandidates,
+  type LiftData,
+  type LoggedSet,
+  type MaxResetRow,
+} from '@lifting-logbook/view-models';
+import { fetchMissingTrainingMaxes } from '@/lib/client-api';
+import { logClientError } from '@/lib/log-client-error';
+import { withTimeout } from '@/lib/with-timeout';
+
+/**
+ * How long Finish workout waits for the missing-max read before leaving without it (#1246).
+ * Shorter than the client's own timeout: the lifter is waiting on a disabled button.
+ */
+export const MISSING_MAX_READ_TIMEOUT_MS = 5_000;
+
+/**
+ * Finish workout's questions, then leaving the workout: the training-max resets first (#1580), then
+ * the training maxes a logged lift is missing (#1246).
+ */
+export function useFinishWorkout({
+  program,
+  macrocycleNum,
+  lifts,
+  loggedSets,
+}: {
+  program: string;
+  macrocycleNum: number;
+  lifts: readonly LiftData[];
+  loggedSets: ReadonlyMap<string, LoggedSet>;
+}) {
+  const router = useRouter();
+  // The missing-max read is in flight, then its answer (#1246).
+  const [finishing, setFinishing] = useState(false);
+  const [missingMaxes, setMissingMaxes] = useState<MissingTrainingMaxResponse[] | null>(null);
+  // The training-max reset offer, before the missing-max one (#1580).
+  const [maxResets, setMaxResets] = useState<MaxResetRow[] | null>(null);
+  // A late answer to that read, after the lifter has gone elsewhere, must not navigate them.
+  const unmounted = useRef(false);
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+    };
+  }, []);
+
+  function leave() {
+    router.push(`/macrocycle/${macrocycleNum}`);
+  }
+
+  // Offers to set up a training max for a lift this workout logged that plans from one and has none
+  // (#1246). Finishing is never held up: no such lift, or a failed or slow read, navigates at once.
+  function askForMissingMaxes() {
+    const asked = missingMaxCandidates(lifts, loggedSets);
+    if (asked.length === 0) {
+      leave();
+      return;
+    }
+    setFinishing(true);
+    const context = { program, source: 'workout' };
+    // Once the read has timed out, its late failure is the same one already logged.
+    let timedOut = false;
+    // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.test.tsx
+    const read = fetchMissingTrainingMaxes(program, asked).catch((err: unknown) => {
+      if (!timedOut) logClientError('fetchMissingTrainingMaxes', err, context);
+      return null;
+    });
+    void withTimeout(read, MISSING_MAX_READ_TIMEOUT_MS, null, () => {
+      timedOut = true;
+      logClientError('fetchMissingTrainingMaxes', new Error(`Timed out after ${MISSING_MAX_READ_TIMEOUT_MS} ms`), context);
+    }).then((list) => {
+      if (unmounted.current) return;
+      const ask = list?.filter((m) => !m.dismissed) ?? [];
+      if (ask.length > 0) setMissingMaxes(ask);
+      else leave();
+    });
+  }
+
+  return {
+    finishing,
+    maxResets,
+    missingMaxes,
+    leave,
+    /** Starts Finish workout's questions with `resets`, the training-max resets to offer. */
+    start(resets: MaxResetRow[]) {
+      if (resets.length > 0) setMaxResets(resets);
+      else askForMissingMaxes();
+    },
+    /** Every reset is answered or skipped. */
+    resetsDone() {
+      setMaxResets(null);
+      askForMissingMaxes();
+    },
+  };
+}
