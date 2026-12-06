@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import {
-  ApiErrorCode,
+  BadRequestErrorCode,
+  ConflictErrorCode,
   AssignContinueMax,
   AssignContinueOffer,
   AssignStoredPlacement,
@@ -286,7 +287,7 @@ export class ContinueRefusedException extends BadRequestException {
     readonly reason: ContinueRefusal | 'needs-agreement' | 'max-required' | 'unknown-lift' | 'bad-stretch',
     message: string,
   ) {
-    super({ statusCode: 400, code: 'continue-refused' satisfies ApiErrorCode, reason, message, error: 'Bad Request' });
+    super({ statusCode: 400, code: 'continue-refused' satisfies BadRequestErrorCode, reason, message, error: 'Bad Request' });
   }
 }
 
@@ -617,7 +618,7 @@ export class ContinuedUndoRefusedException extends ConflictException {
     readonly reason: 'deleted' | 'not-current' | 'other-import',
     message: string,
   ) {
-    super({ statusCode: 409, code: 'import-undo-refused' satisfies ApiErrorCode, message, error: 'Conflict' });
+    super({ statusCode: 409, code: 'import-undo-refused' satisfies ConflictErrorCode, message, error: 'Conflict' });
   }
 }
 

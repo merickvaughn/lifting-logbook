@@ -10,7 +10,7 @@ import {
   WEEKDAY_MAP,
   Weekday,
 } from '@lifting-logbook/core';
-import { ApiErrorCode, MacrocycleStatus, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { BadRequestErrorCode, ConflictErrorCode, NotFoundErrorCode, MacrocycleStatus, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import { KeyNumbers, preImageKeyNumber } from '../ports/IImportBatchRepository';
 import { DateRange, dateRangesByMacrocycle } from '../ports/ILiftRecordRepository';
@@ -85,7 +85,7 @@ export async function ensureCurrentRow(
 function readOnly(program: string, macrocycleNum: number): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'macrocycle-read-only' satisfies ApiErrorCode,
+    code: 'macrocycle-read-only' satisfies ConflictErrorCode,
     message: `Macrocycle ${macrocycleNum} of '${program}' is imported history and can't be changed. Undo its import to correct it.`,
     error: 'Conflict',
   });
@@ -122,7 +122,7 @@ export const IMPORT_LOCK_WAIT_MS = 5_000;
 function importInProgress(): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'import-in-progress' satisfies ApiErrorCode,
+    code: 'import-in-progress' satisfies ConflictErrorCode,
     message: 'An import is changing your macrocycles. Try again in a moment.',
     error: 'Conflict',
   });
@@ -135,7 +135,7 @@ function importInProgress(): ConflictException {
 function writesInProgress(action?: 'import' | 'undo'): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'macrocycle-busy' satisfies ApiErrorCode,
+    code: 'macrocycle-busy' satisfies ConflictErrorCode,
     message: `Your workouts are being saved. Try ${action ? `the ${action} ` : ''}again in a moment.`,
     error: 'Conflict',
   });
@@ -145,7 +145,7 @@ function writesInProgress(action?: 'import' | 'undo'): ConflictException {
 function unknownId(program: string, macrocycleId: string): NotFoundException {
   return new NotFoundException({
     statusCode: 404,
-    code: 'macrocycle-not-found' satisfies ApiErrorCode,
+    code: 'macrocycle-not-found' satisfies NotFoundErrorCode,
     message: `This page's macrocycle of '${program}' no longer exists. Reload the page to see the current one.`,
     error: 'Not Found',
     macrocycleId,
@@ -159,7 +159,7 @@ function unknownId(program: string, macrocycleId: string): NotFoundException {
 function notCurrent(program: string, currentNum: number): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'macrocycle-not-current' satisfies ApiErrorCode,
+    code: 'macrocycle-not-current' satisfies ConflictErrorCode,
     message: `This page is for an earlier macrocycle of '${program}'. Macrocycle ${currentNum} is the current one. Reload the page to see it.`,
     error: 'Conflict',
     macrocycleNum: currentNum,
@@ -173,7 +173,7 @@ function notCurrent(program: string, currentNum: number): ConflictException {
 function idRequired(program: string): BadRequestException {
   return new BadRequestException({
     statusCode: 400,
-    code: 'macrocycle-id-required' satisfies ApiErrorCode,
+    code: 'macrocycle-id-required' satisfies BadRequestErrorCode,
     message: `This page of '${program}' doesn't say which macrocycle it's for. Reload the page and try again.`,
     error: 'Bad Request',
   });
@@ -182,7 +182,7 @@ function idRequired(program: string): BadRequestException {
 function moved(program: string, macrocycleNum: number): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'macrocycle-moved' satisfies ApiErrorCode,
+    code: 'macrocycle-moved' satisfies ConflictErrorCode,
     message: `This macrocycle of '${program}' is now number ${macrocycleNum}. Reload the page.`,
     error: 'Conflict',
     macrocycleNum,

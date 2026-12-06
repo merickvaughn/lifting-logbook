@@ -39,9 +39,13 @@ reading the message. Before #1659 it couldn't rely on one shape:
    asserts the body.
 5. **The filters live in `apps/api/src/common/filters/`** and are registered once, in
    `configureApp` ([#1657](https://github.com/merickvaughn/lifting-logbook/issues/1657)).
-6. **Coded `HttpException`s check their literal.** A throw site's code is written
-   `'…' satisfies ApiErrorCode`, so a typo or an unlisted code fails to compile. [#1667](https://github.com/merickvaughn/lifting-logbook/issues/1667)
+6. **Coded `HttpException`s check their literal against their status's group.** A throw site's
+   code is written `'…' satisfies ConflictErrorCode` (or the group matching the exception), so a
+   typo, an unlisted code or a code in the wrong group fails to compile. [#1667](https://github.com/merickvaughn/lifting-logbook/issues/1667)
    replaces these throws with domain errors the filters map.
+7. **Clients read the code as an `ApiErrorCode`.** `ApiClientError.code` in `packages/api-client`
+   is typed `ApiErrorCode`, so a client comparison against a renamed or removed code fails to
+   compile too, not only the API's throw.
 
 ## Alternatives considered
 
@@ -59,6 +63,12 @@ reading the message. Before #1659 it couldn't rely on one shape:
 - Errors thrown by the framework (the validation pipe, a bare `NotFoundException('…')`) still have
   no `code` until #1667 converts them.
 - The web app and `packages/api-client` compare against the renamed import codes.
+- `deploy.yml` deploys the API and the web app one after the other, so for the minutes between
+  them one side sends the old import codes while the other reads the new ones. In that window the
+  import form's Smart Import Wizard link doesn't show for an unrecognized lift. It clears once both
+  are deployed, and nothing is stored, so the window is accepted rather than bridged.
+- The filter specs check that their cases cover every class the filter's `@Catch` names, so an
+  error added to a filter can't go untested.
 
 ## References
 

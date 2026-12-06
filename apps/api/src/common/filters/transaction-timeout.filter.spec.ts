@@ -1,6 +1,7 @@
 import { ArgumentsHost, HttpStatus } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+import { runFilter } from '../../testing/filter-host';
 import { PrismaTransactionTimeoutFilter } from './transaction-timeout.filter';
 
 function mkError(code: string): PrismaClientKnownRequestError {
@@ -15,14 +16,10 @@ function mkHost(reply: unknown): ArgumentsHost {
 
 describe('PrismaTransactionTimeoutFilter', () => {
   it('maps P2028 (transaction timeout) to HTTP 503', () => {
-    const send = jest.fn();
-    const status = jest.fn().mockReturnValue({ send });
-    const host = mkHost({ status });
-
-    new PrismaTransactionTimeoutFilter().catch(mkError('P2028'), host);
+    const { status, body } = runFilter(new PrismaTransactionTimeoutFilter(), mkError('P2028'));
 
     expect(status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);
-    expect(send).toHaveBeenCalledWith({
+    expect(body).toEqual({
       statusCode: HttpStatus.SERVICE_UNAVAILABLE,
       error: 'Service Unavailable',
       message: expect.stringContaining('rolled back'),
