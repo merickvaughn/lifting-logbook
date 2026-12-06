@@ -271,6 +271,21 @@ an existing staging database.
 
 ---
 
+### Local `terraform init`
+
+`infra/terraform/main.tf` declares a partial `backend "gcs" {}` with no bucket, so a bare
+`terraform init` fails rather than initializing against an empty state. Pass the bucket and prefix
+every time, as CI does (`.github/actions/tf-init`, bucket from the `TF_STATE_BUCKET` secret):
+
+```bash
+cd infra/terraform
+terraform init -backend-config="bucket=lifting-logbook-prod-tfstate" \
+               -backend-config="prefix=terraform/state"
+terraform workspace select staging   # or production
+```
+
+Add `-reconfigure` when switching from a previously initialized backend.
+
 ### Step 4 — Sign up for Clerk and create two apps
 
 [Clerk](https://clerk.com) is the authentication provider. It has a free tier.
@@ -953,7 +968,7 @@ proxy and removes the IP however the shell exits. From the repo root, for produc
 
 For staging, set `PROJECT=lifting-logbook-staging PREFIX=lifting-logbook-stg PORT=5434 IP_WAIT=30`
 (the wait `scripts/migrate-staging-db.sh` uses), initialize with
-`-backend-config="bucket=lifting-logbook-tfstate" -backend-config="prefix=terraform/state"` and
+`-backend-config="bucket=lifting-logbook-prod-tfstate" -backend-config="prefix=terraform/state"` and
 select the `staging` workspace, as `scripts/migrate-staging-db.sh` does. To run a command such as
 `prisma migrate resolve` instead of `psql`, put it in place of the `psql` line, after
 `cd ../../apps/api`.
@@ -1060,7 +1075,7 @@ GCS-backed remote state the pipeline uses (not a throwaway local state):
 
 ```bash
 cd infra/terraform
-terraform init -backend-config="bucket=lifting-logbook-tfstate" -backend-config="prefix=terraform/state"
+terraform init -backend-config="bucket=lifting-logbook-prod-tfstate" -backend-config="prefix=terraform/state"
 terraform workspace select staging   # then repeat for production before the prod cutover
 terraform import google_sql_user.app_rls "<project>/<instance>/lifting_app"
 ```
