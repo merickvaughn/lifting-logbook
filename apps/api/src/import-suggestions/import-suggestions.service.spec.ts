@@ -179,8 +179,8 @@ describe('ImportSuggestionsService (#1174)', () => {
         {
           suggestions: [
             { kind: 'boundary', action: 'add', date: '2025-01-01', reason: 'x' },
-            { kind: 'status', stretchStart: ymdOf(44), status: 'abandoned', reason: 'x' },
-            { kind: 'program', stretchStart: ymdOf(0), program: 'nonexistent', reason: 'x' },
+            { kind: 'boundary', action: 'add', date: '2025-01-02', reason: 'x' },
+            { kind: 'boundary', action: 'remove', date: '2025-01-03', reason: 'x' },
           ],
         },
         { malformed: 0, 'unknown-lift': 0, 'out-of-range': 3 },
