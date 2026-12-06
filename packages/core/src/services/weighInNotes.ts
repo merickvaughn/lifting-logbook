@@ -5,7 +5,7 @@ import { convertWeight } from '../utils/weightUnit';
 
 /**
  * The weights a weigh-in may have in `unit`: 50 to 500 lbs, rounded to whole kg in kg. The note
- * scan and the workout logger's session-start prompt both use them.
+ * scan and the workout's session-start prompt (`BodyWeightGate`) both use them.
  */
 export function weighInBounds(unit: WeightUnit): { min: number; max: number } {
   return {
