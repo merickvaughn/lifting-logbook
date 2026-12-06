@@ -1,6 +1,7 @@
 import { ArgumentsHost, Catch, HttpStatus } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+import type { ApiErrorBody, UnavailableErrorCode } from '@lifting-logbook/types';
 import { FastifyReply } from 'fastify';
 
 /**
@@ -25,11 +26,13 @@ export class PrismaTransactionTimeoutFilter extends BaseExceptionFilter {
       return;
     }
     const res = host.switchToHttp().getResponse<FastifyReply>();
-    res.status(HttpStatus.SERVICE_UNAVAILABLE).send({
+    const body: ApiErrorBody<UnavailableErrorCode> = {
       statusCode: HttpStatus.SERVICE_UNAVAILABLE,
       message:
         'The import took too long to process and was rolled back. Try again, or split the file into smaller batches.',
       error: 'Service Unavailable',
-    });
+      code: 'transaction-timeout',
+    };
+    res.status(HttpStatus.SERVICE_UNAVAILABLE).send(body);
   }
 }

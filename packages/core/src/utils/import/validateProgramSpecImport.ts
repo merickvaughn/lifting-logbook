@@ -11,10 +11,10 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && !isNaN(v);
 
 /** The numeric fields stored in integer columns. `week` is checked against 1 to 3 instead. */
 const INTEGER_FIELDS = [
-  ['offset', 'OFFSET_INVALID', 'Offset'],
-  ['order', 'ORDER_INVALID', 'Order'],
-  ['sets', 'SETS_INVALID', 'Sets'],
-  ['reps', 'REPS_INVALID', 'Reps'],
+  ['offset', 'offset-invalid', 'Offset'],
+  ['order', 'order-invalid', 'Order'],
+  ['sets', 'sets-invalid', 'Sets'],
+  ['reps', 'reps-invalid', 'Reps'],
 ] as const satisfies ReadonlyArray<readonly [keyof LiftingProgramSpec, ImportError['code'], string]>;
 
 /**
@@ -37,14 +37,14 @@ export function validateProgramSpecImport(
     const rowErrors: ImportError[] = [];
 
     if (r.week !== 1 && r.week !== 2 && r.week !== 3)
-      rowErrors.push({ row, field: 'week', code: 'WEEK_INVALID', message: 'Week must be 1, 2, or 3' });
-    if (!isNum(r.offset)) rowErrors.push({ row, field: 'offset', code: 'OFFSET_INVALID', message: 'Offset is not a number' });
+      rowErrors.push({ row, field: 'week', code: 'week-invalid', message: 'Week must be 1, 2, or 3' });
+    if (!isNum(r.offset)) rowErrors.push({ row, field: 'offset', code: 'offset-invalid', message: 'Offset is not a number' });
     if (!String(r.lift ?? '').trim())
-      rowErrors.push({ row, field: IMPORT_ERROR_FIELD_LIFT, code: 'LIFT_EMPTY', message: 'lift is empty' });
-    if (!isNum(r.increment)) rowErrors.push({ row, field: 'increment', code: 'INCREMENT_INVALID', message: 'Increment is not a number' });
-    if (!isNum(r.order)) rowErrors.push({ row, field: 'order', code: 'ORDER_INVALID', message: 'Order is not a number' });
-    if (!isNum(r.sets)) rowErrors.push({ row, field: 'sets', code: 'SETS_INVALID', message: 'Sets is not a number' });
-    if (!isNum(r.reps)) rowErrors.push({ row, field: 'reps', code: 'REPS_INVALID', message: 'Reps is not a number' });
+      rowErrors.push({ row, field: IMPORT_ERROR_FIELD_LIFT, code: 'lift-empty', message: 'lift is empty' });
+    if (!isNum(r.increment)) rowErrors.push({ row, field: 'increment', code: 'increment-invalid', message: 'Increment is not a number' });
+    if (!isNum(r.order)) rowErrors.push({ row, field: 'order', code: 'order-invalid', message: 'Order is not a number' });
+    if (!isNum(r.sets)) rowErrors.push({ row, field: 'sets', code: 'sets-invalid', message: 'Sets is not a number' });
+    if (!isNum(r.reps)) rowErrors.push({ row, field: 'reps', code: 'reps-invalid', message: 'Reps is not a number' });
     // Offset, Order, Sets and Reps are integer columns (#1160). A non-number already failed above.
     for (const [field, code, label] of INTEGER_FIELDS) {
       const value = r[field];
@@ -55,17 +55,17 @@ export function validateProgramSpecImport(
       rowErrors.push({
         row,
         field: 'weightPct',
-        code: 'WT_DECREMENT_PCT_INVALID',
+        code: 'wt-decrement-pct-invalid',
         message: `Weight % "${r.weightPct}" must step evenly (like 1,.95,.9) to be read as one decrement`,
       });
     else if (!isNum(r.wtDecrementPct))
-      rowErrors.push({ row, field: 'wtDecrementPct', code: 'WT_DECREMENT_PCT_INVALID', message: 'WT Decrement % is not a number' });
+      rowErrors.push({ row, field: 'wtDecrementPct', code: 'wt-decrement-pct-invalid', message: 'WT Decrement % is not a number' });
     if (r.loadPct != null && !(isNum(r.loadPct) && r.loadPct >= LOAD_PCT_MIN && r.loadPct <= LOAD_PCT_MAX))
-      rowErrors.push({ row, field: 'loadPct', code: 'LOAD_PCT_INVALID', message: 'Load % must be from 0.01 to 1 (1% to 100%), or blank' });
+      rowErrors.push({ row, field: 'loadPct', code: 'load-pct-invalid', message: 'Load % must be from 0.01 to 1 (1% to 100%), or blank' });
     if (r.holdsMax != null && typeof r.holdsMax !== 'boolean')
-      rowErrors.push({ row, field: 'holdsMax', code: 'HOLDS_MAX_INVALID', message: 'Holds Max? must be TRUE, FALSE, or blank' });
+      rowErrors.push({ row, field: 'holdsMax', code: 'holds-max-invalid', message: 'Holds Max? must be TRUE, FALSE, or blank' });
     if (r.weekType !== undefined && !['training', 'test', 'deload'].includes(r.weekType))
-      rowErrors.push({ row, field: 'weekType', code: 'WEEK_TYPE_INVALID', message: 'Week Type must be training, test, or deload' });
+      rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
 
     if (rowErrors.length > 0) errors.push(...rowErrors);
     else valid.push(r);

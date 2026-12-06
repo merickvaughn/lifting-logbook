@@ -181,6 +181,14 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [PowerSync — Source database setup](https://docs.powersync.com/configuration/source-db/setup.md) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The logical-replication sync service rejected (#1632). |
 | [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The device store for the outbox and the local copy of the lifter's sets, written in one transaction (#1632). |
 
+## API Error Contract
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [NestJS — Exception filters](https://docs.nestjs.com/exception-filters) | [ADR-052](adr/ADR-052-api-error-body-and-codes.md) | The global filters and the default error body `ApiErrorBody` keeps (#1659). |
+| [TypeScript 4.9 — `satisfies`](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator) | [ADR-052](adr/ADR-052-api-error-body-and-codes.md) | Checks each coded throw site against `ApiErrorCode` (#1659). |
+| [RFC 9457 — Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) | [ADR-052](adr/ADR-052-api-error-body-and-codes.md) | The standard error shape considered and deferred (#1659). |
+
 ---
 
 ## Analytics and A/B Testing

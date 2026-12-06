@@ -22,12 +22,12 @@ describe('PrismaTransactionTimeoutFilter', () => {
     new PrismaTransactionTimeoutFilter().catch(mkError('P2028'), host);
 
     expect(status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
-        error: 'Service Unavailable',
-      }),
-    );
+    expect(send).toHaveBeenCalledWith({
+      statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+      error: 'Service Unavailable',
+      message: expect.stringContaining('rolled back'),
+      code: 'transaction-timeout',
+    });
   });
 
   it('delegates non-P2028 Prisma errors to the base filter (preserving default 500 + logging)', () => {

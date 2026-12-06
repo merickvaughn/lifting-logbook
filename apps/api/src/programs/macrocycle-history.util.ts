@@ -10,7 +10,7 @@ import {
   WEEKDAY_MAP,
   Weekday,
 } from '@lifting-logbook/core';
-import { MacrocycleStatus, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { ApiErrorCode, MacrocycleStatus, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import { KeyNumbers, preImageKeyNumber } from '../ports/IImportBatchRepository';
 import { DateRange, dateRangesByMacrocycle } from '../ports/ILiftRecordRepository';
@@ -85,7 +85,7 @@ export async function ensureCurrentRow(
 function readOnly(program: string, macrocycleNum: number): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'macrocycle-read-only',
+    code: 'macrocycle-read-only' satisfies ApiErrorCode,
     message: `Macrocycle ${macrocycleNum} of '${program}' is imported history and can't be changed. Undo its import to correct it.`,
     error: 'Conflict',
   });
@@ -122,7 +122,7 @@ export const IMPORT_LOCK_WAIT_MS = 5_000;
 function importInProgress(): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'import-in-progress',
+    code: 'import-in-progress' satisfies ApiErrorCode,
     message: 'An import is changing your macrocycles. Try again in a moment.',
     error: 'Conflict',
   });
@@ -135,7 +135,7 @@ function importInProgress(): ConflictException {
 function writesInProgress(action?: 'import' | 'undo'): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'macrocycle-busy',
+    code: 'macrocycle-busy' satisfies ApiErrorCode,
     message: `Your workouts are being saved. Try ${action ? `the ${action} ` : ''}again in a moment.`,
     error: 'Conflict',
   });
@@ -145,7 +145,7 @@ function writesInProgress(action?: 'import' | 'undo'): ConflictException {
 function unknownId(program: string, macrocycleId: string): NotFoundException {
   return new NotFoundException({
     statusCode: 404,
-    code: 'macrocycle-not-found',
+    code: 'macrocycle-not-found' satisfies ApiErrorCode,
     message: `This page's macrocycle of '${program}' no longer exists. Reload the page to see the current one.`,
     error: 'Not Found',
     macrocycleId,
@@ -159,7 +159,7 @@ function unknownId(program: string, macrocycleId: string): NotFoundException {
 function notCurrent(program: string, currentNum: number): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'macrocycle-not-current',
+    code: 'macrocycle-not-current' satisfies ApiErrorCode,
     message: `This page is for an earlier macrocycle of '${program}'. Macrocycle ${currentNum} is the current one. Reload the page to see it.`,
     error: 'Conflict',
     macrocycleNum: currentNum,
@@ -173,7 +173,7 @@ function notCurrent(program: string, currentNum: number): ConflictException {
 function idRequired(program: string): BadRequestException {
   return new BadRequestException({
     statusCode: 400,
-    code: 'macrocycle-id-required',
+    code: 'macrocycle-id-required' satisfies ApiErrorCode,
     message: `This page of '${program}' doesn't say which macrocycle it's for. Reload the page and try again.`,
     error: 'Bad Request',
   });
@@ -182,7 +182,7 @@ function idRequired(program: string): BadRequestException {
 function moved(program: string, macrocycleNum: number): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'macrocycle-moved',
+    code: 'macrocycle-moved' satisfies ApiErrorCode,
     message: `This macrocycle of '${program}' is now number ${macrocycleNum}. Reload the page.`,
     error: 'Conflict',
     macrocycleNum,
@@ -311,7 +311,7 @@ export async function placeFileRows(
 ): Promise<{ nums: number[]; legacyNums: number[] }> {
   const ranges = dateRangesByMacrocycle(rows);
   // A backstop: row validation already rejects a file number outside 0 to
-  // MAX_FILE_MACROCYCLE_NUM (`MACROCYCLE_NUM_INVALID`) before any import path gets here.
+  // MAX_FILE_MACROCYCLE_NUM (`macrocycle-num-invalid`) before any import path gets here.
   const outOfRange = [...ranges.keys()].filter((n) => !Number.isInteger(n) || n < 0 || n > MAX_FILE_MACROCYCLE_NUM);
   if (outOfRange.length > 0) {
     throw new BadRequestException(

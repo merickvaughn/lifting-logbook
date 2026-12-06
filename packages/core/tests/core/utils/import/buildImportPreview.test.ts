@@ -136,10 +136,10 @@ describe("buildLiftRecordsPreviewSoft", () => {
               {
                 row: 7,
                 field: "date",
-                code: "DATE_INVALID",
+                code: "date-invalid",
                 message: "Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22",
               },
-              { row: 7, field: "weight", code: "WEIGHT_INVALID", message: "Weight is not a number" },
+              { row: 7, field: "weight", code: "weight-invalid", message: "Weight is not a number" },
             ],
           },
           { record: liftRecord({ setNum: 2 }), rowIndex: 8, errors: [] },

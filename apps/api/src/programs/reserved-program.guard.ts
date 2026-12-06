@@ -1,6 +1,6 @@
 import { BadRequestException, CanActivate, ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { ApiErrorCode, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 
 const ALLOWS_NON_CYCLE = 'allowsNonCycleProgram';
 
@@ -33,7 +33,7 @@ export class ReservedProgramGuard implements CanActivate {
     if (allowed) return true;
     throw new BadRequestException({
       statusCode: 400,
-      code: 'program-reserved',
+      code: 'program-reserved' satisfies ApiErrorCode,
       message: `'${NON_CYCLE_PROGRAM}' holds workouts outside any program, and can't be used here.`,
       error: 'Bad Request',
     });

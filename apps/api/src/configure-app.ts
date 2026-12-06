@@ -4,10 +4,10 @@ import { HttpAdapterHost } from '@nestjs/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import multipart from '@fastify/multipart';
 import { corsOptions } from './cors.config';
-import { DomainConflictFilter } from './programs/conflict.filter';
+import { DomainConflictFilter } from './common/filters/conflict.filter';
+import { DomainNotFoundFilter } from './common/filters/not-found.filter';
+import { PrismaTransactionTimeoutFilter } from './common/filters/transaction-timeout.filter';
 import { MAX_IMPORT_FILE_BYTES } from './programs/import-file.util';
-import { DomainNotFoundFilter } from './programs/not-found.filter';
-import { PrismaTransactionTimeoutFilter } from './programs/transaction-timeout.filter';
 import { VALIDATION_PIPE_OPTIONS } from './validation-pipe.config';
 
 export interface ConfigureAppOptions {

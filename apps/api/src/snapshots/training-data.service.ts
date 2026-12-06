@@ -6,7 +6,7 @@ import {
   programWorkoutKeys,
 } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
-import { MacrocycleStatus, NON_CYCLE_PROGRAM, TrainingDataCounts } from '@lifting-logbook/types';
+import { ApiErrorCode, MacrocycleStatus, NON_CYCLE_PROGRAM, TrainingDataCounts } from '@lifting-logbook/types';
 import { ProgramNotFoundError } from '../ports/errors';
 import { RepositoryBundle } from '../ports/factory';
 import { StoredSnapshotSummary } from '../ports/IDataSnapshotRepository';
@@ -62,7 +62,7 @@ export async function clearTrainingData(
   if (TRAINING_TABLES.some((table) => counts[table] !== confirmed[table])) {
     throw new ConflictException({
       statusCode: 409,
-      code: 'counts-changed',
+      code: 'counts-changed' satisfies ApiErrorCode,
       message: 'Your data has changed since you confirmed what to clear, so nothing was cleared. Check the counts and confirm again.',
       error: 'Conflict',
       counts,
@@ -102,7 +102,7 @@ export function countRows(data: TrainingData): TrainingDataCounts {
 }
 
 /** The 409's code, and the failure log's `reason`, for a write committed alongside (#1309). */
-export const DATA_CHANGED = 'data-changed';
+export const DATA_CHANGED = 'data-changed' satisfies ApiErrorCode;
 
 /** A write committed while clear or restore ran, which rolls it back (#1309). */
 export function dataChanged(): ConflictException {
@@ -374,7 +374,7 @@ export async function restoreSnapshot(repos: Repos, id: string, now: Date): Prom
   if (snapshot.kind === 'overwrite') {
     throw new ConflictException({
       statusCode: 409,
-      code: 'overwrite-backup',
+      code: 'overwrite-backup' satisfies ApiErrorCode,
       message: 'This backup holds the history an import replaced. Undo that import to put it back.',
       error: 'Conflict',
     });

@@ -198,7 +198,7 @@ describe('Lift aliases HTTP (e2e, in-memory adapters, #1574)', () => {
         rememberLifts: JSON.stringify({ BSq: belt.id }),
       });
       expect(res.statusCode).toBe(400);
-      expect(JSON.stringify(res.json())).toContain('UNRECOGNIZED_LIFT');
+      expect(JSON.stringify(res.json())).toContain('unrecognized-lift');
       expect(await (await repos()).liftAlias.list()).toEqual([]);
       expect(await (await repos()).liftRecord.getLiftRecords(PROGRAM, 1)).toEqual([]);
 

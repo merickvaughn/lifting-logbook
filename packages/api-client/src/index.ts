@@ -372,7 +372,7 @@ function importFailureErrors(status: number, body: { errors?: ImportError[]; cod
   if (body.errors) return body.errors;
   const shown = body.code === 'macrocycle-busy' || body.code === 'overwrite-backup-failed';
   const message = shown && typeof body.message === 'string' ? body.message : `Unexpected error (HTTP ${status})`;
-  return [{ row: 0, code: 'UNEXPECTED_ERROR', message }];
+  return [{ row: 0, code: 'unexpected-error', message }];
 }
 
 async function extractErrorMessage(res: Response, path: string): Promise<string> {

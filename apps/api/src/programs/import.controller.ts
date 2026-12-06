@@ -256,7 +256,7 @@ export class ImportController {
           errors: [
             {
               row: 0,
-              code: 'UNEXPECTED_ERROR',
+              code: 'unexpected-error',
               message: 'This page is out of date. Reload it and try the import again.',
             },
           ],
@@ -894,7 +894,7 @@ export class ImportController {
         destination,
         columnMappings,
         preview: null,
-        errors: [{ row: 0, code: 'FILE_PARSE_FAILED', message: `Could not parse file: ${(err as Error).message}` }],
+        errors: [{ row: 0, code: 'file-parse-failed', message: `Could not parse file: ${(err as Error).message}` }],
       };
     }
     if (parsed.length > MAX_IMPORT_ROWS) {
@@ -903,7 +903,7 @@ export class ImportController {
         destination,
         columnMappings,
         preview: null,
-        errors: [{ row: 0, code: 'ROW_LIMIT_EXCEEDED', message: `Import exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row limit. Split the file into smaller batches.` }],
+        errors: [{ row: 0, code: 'row-limit-exceeded', message: `Import exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row limit. Split the file into smaller batches.` }],
       };
     }
 
@@ -1679,12 +1679,12 @@ export class ImportController {
     try {
       parsed = handler.parse(table);
     } catch (err) {
-      return { valid: [], errors: [{ row: 0, code: 'FILE_PARSE_FAILED', message: `Could not parse file: ${(err as Error).message}` }] };
+      return { valid: [], errors: [{ row: 0, code: 'file-parse-failed', message: `Could not parse file: ${(err as Error).message}` }] };
     }
     if (parsed.length > MAX_IMPORT_ROWS) {
       return {
         valid: [],
-        errors: [{ row: 0, code: 'ROW_LIMIT_EXCEEDED', message: `Import exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row limit. Split the file into smaller batches.` }],
+        errors: [{ row: 0, code: 'row-limit-exceeded', message: `Import exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row limit. Split the file into smaller batches.` }],
       };
     }
     // Training-maxes and strength-goals get a custom-lift-aware slot map built
@@ -1746,7 +1746,7 @@ function unrecognizedGoalOverrides(
     .map(([row]) => ({
       row: Number(row),
       field: IMPORT_ERROR_FIELD_LIFT,
-      code: 'UNRECOGNIZED_LIFT',
+      code: 'unrecognized-lift',
       message: "The custom lift chosen for this row no longer exists. Exclude the row, or go back and keep it as a new lift.",
     }));
 }

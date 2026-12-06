@@ -1,6 +1,6 @@
 import { BadRequestException, Logger } from '@nestjs/common';
 import { LiftRecord, ModificationMax, NamedLift, lookupLift, withModifications } from '@lifting-logbook/core';
-import { LiftModificationMaxMode } from '@lifting-logbook/types';
+import { ApiErrorCode, LiftModificationMaxMode } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -59,7 +59,7 @@ export async function assertSetModifications(
     // by turning on a second one beside an archived one the toggles can't classify (#1152).
     throw new BadRequestException({
       statusCode: 400,
-      code: 'one-own-modification',
+      code: 'one-own-modification' satisfies ApiErrorCode,
       message: 'A set can have only one modification with its own max',
       error: 'Bad Request',
     });
