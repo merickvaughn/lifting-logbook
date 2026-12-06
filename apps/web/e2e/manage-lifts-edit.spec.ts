@@ -51,7 +51,7 @@ test("shows a lift's built-in default muscles and where they came from", async (
 });
 
 test("gives a lift's modification its own max (#1153)", async ({ page, request }) => {
-  await request.post(`${MOCK_API}/lifts/modifications`, { data: { lift: 'squat', name: 'Paused' } });
+  await request.post(`${MOCK_API}/v1/lifts/modifications`, { data: { lift: 'squat', name: 'Paused' } });
   await page.goto(`${EDIT}/squat`);
 
   const row = page.getByRole('group', { name: 'Paused' });
