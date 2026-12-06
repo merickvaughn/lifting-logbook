@@ -7,6 +7,7 @@ import { fetchBarbellComplexes, fetchLiftCatalog, upsertLiftOverride } from '@/l
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import LiftPicker from './detail/manage-lifts/pick/LiftPicker';
+import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
 interface WorkoutRef {
@@ -65,12 +66,12 @@ export function CatalogPicker({
     <section className={styles.dayPicker} aria-label={title}>
       <header className={styles.dayPickerHeader}>
         <h3 className={styles.dayPickerTitle}>{title}</h3>
-        <button className={styles.cancelBtn} type="button" onClick={onClose}>
+        <button className={rowStyles.cancelBtn} type="button" onClick={onClose}>
           Cancel
         </button>
       </header>
       {catalog === undefined && <p role="status">Loading lifts…</p>}
-      {catalog === null && <p className={styles.setError}>The lift list didn&apos;t load. Try again.</p>}
+      {catalog === null && <p className={rowStyles.setError}>The lift list didn&apos;t load. Try again.</p>}
       {catalog && (
         <LiftPicker
           program={workout.program}
@@ -135,15 +136,15 @@ export function ComplexPicker({
     <section className={styles.dayPicker} aria-label="Add a complex">
       <header className={styles.dayPickerHeader}>
         <h3 className={styles.dayPickerTitle}>Add a complex</h3>
-        <button className={styles.cancelBtn} type="button" onClick={onClose}>
+        <button className={rowStyles.cancelBtn} type="button" onClick={onClose}>
           Cancel
         </button>
       </header>
       {complexes === undefined && <p role="status">Loading complexes…</p>}
-      {complexes === null && <p className={styles.setError}>Your complexes didn&apos;t load. Try again.</p>}
+      {complexes === null && <p className={rowStyles.setError}>Your complexes didn&apos;t load. Try again.</p>}
       {complexes?.length === 0 && <p>You have no complexes yet. Add one in Settings → Complexes.</p>}
       {error && (
-        <p className={styles.setError} role="alert">
+        <p className={rowStyles.setError} role="alert">
           {error}
         </p>
       )}

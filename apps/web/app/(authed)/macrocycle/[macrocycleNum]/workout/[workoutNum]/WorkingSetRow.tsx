@@ -1,0 +1,312 @@
+'use client';
+
+import { useState } from 'react';
+import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
+import { formatWeight, withOccurrence } from '@lifting-logbook/core';
+import {
+  editChoices,
+  editedModifications,
+  formatLoggedWeight,
+  formatWorkingWeight,
+  modificationIds,
+  parseSetEntry,
+  toggleModification,
+  type LoggedSet,
+  type WorkingSetData,
+} from '@lifting-logbook/view-models';
+import { createLiftRecord, updateLiftRecord } from '@/lib/client-api';
+import { modificationSuffix } from '@/lib/liftModifications';
+import { logClientError } from '@/lib/log-client-error';
+import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import { ModificationToggles } from './ModificationToggles';
+import styles from './SetRows.module.css';
+import { staleModificationMessage } from './staleModification';
+import { useSetEntry } from './useSetEntry';
+
+/** One working set: logged (with Edit), or its form to log or edit it. */
+export default function WorkingSetRow({
+  lift,
+  occurrence,
+  set,
+  bodyWeight,
+  isBodyweightComponent,
+  isReadOnly,
+  loggedRecord,
+  isEditing,
+  program,
+  macrocycleNum,
+  macrocycleId,
+  workoutNum,
+  date,
+  unit,
+  modifications,
+  activeModifications,
+  onRefreshModifications,
+  onLogged,
+  onEditStart,
+  onEditSave,
+  held,
+  onDrop,
+}: {
+  lift: string;
+  /** Which occurrence of `lift` in the workout (`LiftData.occurrence`); absent means 0. */
+  occurrence: number | undefined;
+  set: WorkingSetData;
+  /** A set added past the plan, or one of a lift added for the day: it logs with `holdsMax` (#1579). */
+  held: boolean;
+  /** Drops the set from today's list (#1579). Offered on a set not yet logged. */
+  onDrop: () => void;
+  /** The lift's modifications, or `null`/absent when the fetch failed or hasn't returned (#1152). */
+  modifications: readonly LiftModificationResponse[] | null | undefined;
+  /** The ids toggled on, sent with a new set. */
+  activeModifications: readonly string[];
+  /** Fetches the lift's modifications again; `null` if that fails. */
+  onRefreshModifications: () => Promise<LiftModificationResponse[] | null>;
+  bodyWeight: number | null;
+  isBodyweightComponent: boolean;
+  isReadOnly: boolean;
+  loggedRecord?: LoggedSet;
+  isEditing: boolean;
+  program: string;
+  macrocycleNum: number;
+  /** The macrocycle's stable id, sent with each write (#1198). */
+  macrocycleId: string | undefined;
+  workoutNum: number;
+  date: string;
+  unit: WeightUnit;
+  onLogged: (record: LoggedSet) => void;
+  onEditStart: () => void;
+  onEditSave: (record: LoggedSet) => void;
+}) {
+  const { value: defaultWeight } = formatWorkingWeight(set.totalLoad, bodyWeight, isBodyweightComponent, unit);
+  // The pre-filled value is always the native lbs number — the input and everything submitted stay
+  // in lbs (lift records have no per-record unit); `unit` only drives the read-only ≈ hint below.
+  const entry = useSetEntry({
+    place: { program, macrocycleNum, macrocycleId, workoutNum, lift, occurrence, setNum: set.setNum },
+    set,
+    plannedWeight: defaultWeight,
+    loggedRecord,
+    isReadOnly,
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The modifications chosen while editing a logged set, reset from the set on each Edit.
+  const [editModifications, setEditModifications] = useState<string[]>(() => modificationIds(loggedRecord));
+
+  const isLogged = !!loggedRecord && !isEditing;
+  const choices = editChoices(modifications, loggedRecord);
+
+  function handleEditStart() {
+    setEditModifications(modificationIds(loggedRecord));
+    onEditStart();
+  }
+
+  async function handleLog(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = parseSetEntry(entry.weight, entry.reps);
+    if (!parsed) {
+      setError('Enter valid weight and reps.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    // Left out when empty, so a set with no modifications sends what it always did.
+    const sent = [...activeModifications];
+    try {
+      const record = await createLiftRecord(program, {
+        program,
+        macrocycleNum,
+        workoutNum,
+        date,
+        lift,
+        ...withOccurrence(occurrence),
+        setNum: set.setNum,
+        weight: parsed.weight,
+        reps: parsed.reps,
+        notes: entry.notes || undefined,
+        ...(sent.length > 0 && { modifications: sent }),
+        // A planned set says what it was offered at, so Finish workout reads it against that
+        // rather than a plan rebuilt later from another max or body weight (#1609).
+        ...(held ? { holdsMax: true } : { plannedWeight: defaultWeight }),
+        // A bodyweight lift's set logs the added load, as `formatWorkingWeight` offers it, with the
+        // body weight subtracted, so the end-of-macrocycle pass adds that back (#1613).
+        ...(isBodyweightComponent && bodyWeight !== null && { loggedBodyWeight: bodyWeight }),
+      }, macrocycleId);
+      entry.clearDraft();
+      onLogged(record);
+    } catch (err) {
+      logClientError('createLiftRecord', err, {
+        program,
+        macrocycleNum,
+        workoutNum,
+        lift,
+        setNum: set.setNum,
+      });
+      // A renumbered macrocycle reloads at its new number; the draft goes with it (#1198).
+      if (followMovedMacrocycle(err)) return;
+      // The draft stays, so the lifter logs the same set again once the toggles are fresh.
+      const stale = await staleModificationMessage(err, sent, onRefreshModifications);
+      setError(stale ?? writeFailureMessage(err, 'Failed to log set. Try again.'));
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!loggedRecord) return;
+    const parsed = parseSetEntry(entry.weight, entry.reps);
+    if (!parsed) {
+      setError('Enter valid weight and reps.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    const { before, changed, sent } = editedModifications(modifications, editModifications, choices, loggedRecord);
+    try {
+      const record = await updateLiftRecord(program, loggedRecord.id, {
+        weight: parsed.weight,
+        reps: parsed.reps,
+        notes: entry.notes || undefined,
+        ...(changed && { modifications: sent }),
+      }, macrocycleId);
+      onEditSave(record);
+    } catch (err) {
+      logClientError('updateLiftRecord', err, { program, id: loggedRecord.id });
+      if (followMovedMacrocycle(err)) return;
+      const stale = await staleModificationMessage(err, sent, onRefreshModifications, before);
+      setError(stale ?? writeFailureMessage(err, 'Failed to save changes. Try again.'));
+      setSubmitting(false);
+    }
+  }
+
+  if (isReadOnly || isLogged) {
+    const displayWeight = loggedRecord
+      ? formatLoggedWeight(loggedRecord, bodyWeight, isBodyweightComponent, unit)
+      : formatWorkingWeight(set.totalLoad, bodyWeight, isBodyweightComponent, unit).display;
+    return (
+      <li className={`${styles.setRow} ${styles.setRowLogged}`}>
+        <span className={styles.setNum}>Set {set.setNum}</span>
+        <span className={styles.setCheck}>✓</span>
+        <span className={styles.setSummary}>
+          {`${displayWeight} × ${loggedRecord ? loggedRecord.reps : set.reps}`}
+          {modificationSuffix(loggedRecord)}
+          {set.amrap ? ' (AMRAP)' : ''}
+        </span>
+        {loggedRecord?.notes && (
+          <span className={styles.setNotes}>{loggedRecord.notes}</span>
+        )}
+        {!isReadOnly && (
+          <button
+            className={styles.editBtn}
+            type="button"
+            onClick={handleEditStart}
+            aria-label={`Edit set ${set.setNum}`}
+          >
+            Edit
+          </button>
+        )}
+      </li>
+    );
+  }
+
+  const isEdit = isEditing && !!loggedRecord;
+  // A bodyweight set stored as total load is edited as the total, which the row shows as added
+  // weight (#1628), so the form says which it is.
+  const editsTotal = isEdit && isBodyweightComponent && loggedRecord.loggedBodyWeight === undefined;
+  return (
+    <li className={styles.setRow}>
+      <form
+        className={styles.setForm}
+        onSubmit={isEdit ? handleSave : handleLog}
+      >
+        <span className={styles.setNum}>Set {set.setNum}</span>
+        {set.amrap && <span className={styles.amrapBadge}>AMRAP</span>}
+        <label className={styles.srOnly} htmlFor={`weight-${lift}-${set.setNum}`}>
+          {editsTotal ? 'Total weight (lbs)' : 'Weight (lbs)'}
+        </label>
+        <input
+          id={`weight-${lift}-${set.setNum}`}
+          className={styles.setInput}
+          type="number"
+          min="0"
+          step="2.5"
+          value={entry.weight}
+          onChange={(e) => entry.changeWeight(e.target.value)}
+          disabled={submitting}
+          aria-label={editsTotal ? 'Total weight in lbs, body weight included' : 'Weight in lbs'}
+        />
+        <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : 'lbs ×'}</span>
+        <label className={styles.srOnly} htmlFor={`reps-${lift}-${set.setNum}`}>
+          Reps
+        </label>
+        <input
+          id={`reps-${lift}-${set.setNum}`}
+          className={styles.setInput}
+          type="number"
+          min="0"
+          step="1"
+          value={entry.reps}
+          onChange={(e) => entry.changeReps(e.target.value)}
+          disabled={submitting}
+          aria-label="Reps"
+        />
+        <label className={styles.srOnly} htmlFor={`notes-${lift}-${set.setNum}`}>
+          Notes (optional)
+        </label>
+        <input
+          id={`notes-${lift}-${set.setNum}`}
+          className={styles.notesInput}
+          type="text"
+          placeholder="Notes (optional)"
+          value={entry.notes}
+          onChange={(e) => entry.changeNotes(e.target.value)}
+          disabled={submitting}
+        />
+        {isEdit && choices.length > 0 && (
+          <ModificationToggles
+            label={`Set ${set.setNum} modifications`}
+            modifications={choices}
+            active={editModifications}
+            disabled={submitting}
+            onToggle={(id) => setEditModifications((ids) => toggleModification(ids, id, choices))}
+          />
+        )}
+        {error && <p className={styles.setError}>{error}</p>}
+        <button
+          className={styles.logBtn}
+          type="submit"
+          disabled={submitting}
+        >
+          {submitting ? '…' : isEdit ? 'Save' : 'Log'}
+        </button>
+        {isEdit && (
+          <button
+            className={styles.cancelBtn}
+            type="button"
+            onClick={() => onEditSave(loggedRecord)}
+            disabled={submitting}
+          >
+            Cancel
+          </button>
+        )}
+        {!isEdit && (
+          <button
+            className={styles.cancelBtn}
+            type="button"
+            onClick={onDrop}
+            disabled={submitting}
+            aria-label={`Drop set ${set.setNum}`}
+          >
+            Drop
+          </button>
+        )}
+        {/* Entry stays in lbs; show the preferred-unit equivalent as a read-only hint. */}
+        {unit !== 'lbs' && entry.weight !== '' && !isNaN(Number(entry.weight)) && (
+          <span className={styles.conversionHint}>
+            ≈ {formatWeight(Number(entry.weight), 'lbs', unit)}
+          </span>
+        )}
+      </form>
+    </li>
+  );
+}

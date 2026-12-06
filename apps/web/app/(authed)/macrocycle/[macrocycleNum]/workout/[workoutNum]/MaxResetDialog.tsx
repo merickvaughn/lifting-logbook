@@ -2,12 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
-import {
-  currentMaxLookup,
-  formatWeight,
-  type ComplexMaxResetProposal,
-  type MaxResetProposal,
-} from '@lifting-logbook/core';
+import { currentMaxLookup, formatWeight } from '@lifting-logbook/core';
+import type { MaxResetRow } from '@lifting-logbook/view-models';
 import {
   fetchBarbellComplexes,
   fetchTrainingMaxes,
@@ -20,16 +16,9 @@ import { useFocusTrap } from '@/lib/useFocusTrap';
 import styles from './FinishDialog.module.css';
 import rowStyles from './MaxResetDialog.module.css';
 
-/**
- * A proposal with the ids of the logged sets in this workout that its answer holds: a lift's
- * (#1580), or a complex's (#1594), whose `lift` is the complex's name. A lift row that holds no set
- * also carries the sets it read, which the logger saves once answered (#1608); a complex row always
- * holds one.
- */
-type Answered = { recordIds: readonly string[]; readSets: readonly string[] };
-export type MaxResetRow =
-  | (MaxResetProposal & Answered & { complexId?: undefined })
-  | (ComplexMaxResetProposal & Answered & { lift: string; complexId: string });
+// A row is a proposal with the logged sets its answer holds, defined with the logger's data (#1666).
+// Re-exported so the tests written before the split import it unchanged.
+export type { MaxResetRow };
 
 /** A row's key: a complex may share a lift's name. */
 const keyOf = (row: MaxResetRow) => (row.complexId === undefined ? `lift:${row.lift}` : `complex:${row.complexId}`);

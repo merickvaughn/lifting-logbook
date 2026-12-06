@@ -3,6 +3,7 @@ export * from './glossary';
 export * from './programs';
 export * from './progression';
 export * from './tmAtTime';
+export * from './workoutLogger';
 export * from './workoutPlan';
 export * from './assignDraft';
 export * from './suggestionDraft';
