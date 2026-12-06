@@ -37,6 +37,15 @@ export function phaseRemaining(phase: TimerPhase, run: TimerRunState, now: numbe
 }
 
 /**
+ * The instant, in epoch ms, at which the run's current phase reaches zero: when it
+ * ended, or will end if nothing changes. The tick that advances past a phase starts
+ * the next one from here, and the phase-end cue is stale once this is long past.
+ */
+export function phaseEndedAt(phase: TimerPhase, run: TimerRunState): number {
+  return run.startedAt + run.pausedMs + phaseDuration(phase, run) * 1000;
+}
+
+/**
  * Dial fill, `0`–`1`. Pinned to `1` on overrun so the ring reads full rather
  * than wrapping, and to `1` for a zero-length phase — which is instantly
  * complete, and would otherwise divide by zero.

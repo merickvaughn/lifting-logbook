@@ -1,8 +1,9 @@
-import { formatDuration } from '@lifting-logbook/core';
-import type { TimerPhase, TimerPhaseKind } from '@lifting-logbook/core';
+import { formatDuration } from './clock';
+import type { TimerPhase, TimerPhaseKind } from './types';
 
 /**
- * Copy shared by the timer page and the workout-detail dock.
+ * Copy shared by the timer page and the workout-detail dock, and by mobile's
+ * timer screens (#1634).
  *
  * The two are halves of one session by design — a lifter moves between them
  * mid-workout — so deriving the same four values independently in each let them
@@ -29,7 +30,7 @@ export function phaseLabel(phase: TimerPhase, paused: boolean): string {
  * the chains these replaced each ended in a fallthrough (`phaseSubLabel` treated
  * anything that wasn't `rest` or `activation` as a set; the queue badge read
  * "Set" for any unknown kind), so a new kind typechecked and rendered as the
- * wrong thing. `timerLabels.test.ts` iterates the array as the runtime check.
+ * wrong thing. `labels.test.ts` iterates the array as the runtime check.
  */
 /** `Set 2 · 5 × 225 lbs` — the prescription a prep counts down to and a set performs. */
 const setCopy = (phase: TimerPhase): string => `${phase.set.setLabel} · ${phase.set.spec}`;

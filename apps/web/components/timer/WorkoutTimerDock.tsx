@@ -8,7 +8,7 @@ import {
   phaseSubLabel,
   primaryActionLabel,
   signedTime,
-} from '@/lib/timerLabels';
+} from '@lifting-logbook/core';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
 import TimerDial from './TimerDial';
@@ -67,8 +67,8 @@ export default function WorkoutTimerDock({
 
   if (!running || !phase) return null;
 
-  // Derived in @/lib/timerLabels so this and the timer page cannot drift — they
-  // are two views of one session, and they had already diverged on two controls.
+  // Derived in @lifting-logbook/core (`timer/labels`) so this and the timer page cannot
+  // drift — they are two views of one session, and they had already diverged on two controls.
   const time = signedTime(remaining, overrun);
   const label = phaseLabel(phase, paused);
   const sub = phaseSubLabel(phase);

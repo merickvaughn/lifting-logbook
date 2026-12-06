@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import type { RenderHookOptions } from '@testing-library/react';
 import type {
   TimerLiftPlan,
   TimerPresetDurations,
@@ -6,13 +7,9 @@ import type {
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
 import { useWorkoutTimer } from '../useWorkoutTimer';
-import {
-  TIMER_RUN_SHAPE,
-  TIMER_STORAGE_KEY,
-  loadTimerRun,
-  loadTimerSettings,
-  saveTimerSettings,
-} from '../timerSettings';
+import { TIMER_RUN_SHAPE, TIMER_STORAGE_KEY, provisionalWorkoutKey } from '@lifting-logbook/core';
+import { timerStorage } from '../timerSettings';
+import { settleTimerStorage } from './support/settleTimerStorage';
 
 // The alert wrappers reach for AudioContext / navigator.vibrate / wakeLock, none of
 // which jsdom implements. Mocked at the module boundary so the tests assert on the
@@ -67,11 +64,24 @@ const LIFTS: TimerLiftPlan[] = [
  * that moves while the interval is throttled.
  */
 function advance(ms: number) {
-  jest.advanceTimersByTime(ms);
+  // In `act`, because each tick sets state.
+  act(() => {
+    jest.advanceTimersByTime(ms);
+  });
+}
+
+/** `renderHook`, then the mount's async read of storage. */
+async function mount<Result, Props>(
+  callback: (props: Props) => Result,
+  options?: RenderHookOptions<Props>,
+) {
+  const rendered = renderHook(callback, options);
+  await settleTimerStorage();
+  return rendered;
 }
 
 function render() {
-  return renderHook(() => useWorkoutTimer(LIFTS, WORKOUT));
+  return mount(() => useWorkoutTimer(LIFTS, WORKOUT));
 }
 
 /** `settings` with the active preset's durations patched. */
@@ -99,8 +109,8 @@ afterEach(() => {
 });
 
 describe('queue and startup', () => {
-  it('builds prep -> set -> rest per set, with the trailing rest dropped', () => {
-    const { result } = render();
+  it('builds prep -> set -> rest per set, with the trailing rest dropped', async () => {
+    const { result } = await render();
     expect(result.current.queue.map((p) => p.kind)).toEqual([
       'prep',
       'set',
@@ -110,14 +120,14 @@ describe('queue and startup', () => {
     ]);
   });
 
-  it('is idle until started', () => {
-    const { result } = render();
+  it('is idle until started', async () => {
+    const { result } = await render();
     expect(result.current.running).toBe(false);
     expect(result.current.phase).toBeNull();
   });
 
-  it('starts at a chosen set rather than always at the top', () => {
-    const { result } = render();
+  it('starts at a chosen set rather than always at the top', async () => {
+    const { result } = await render();
     act(() => result.current.startAtSet(1));
     expect(result.current.phase?.set.setLabel).toBe('Set 1');
   });
@@ -130,11 +140,11 @@ describe('activation', () => {
   }));
 
   function renderWithActivation() {
-    return renderHook(() => useWorkoutTimer(WITH_ACTIVATION, WORKOUT));
+    return mount(() => useWorkoutTimer(WITH_ACTIVATION, WORKOUT));
   }
 
-  it('opens the queue with the activation phase', () => {
-    const { result } = renderWithActivation();
+  it('opens the queue with the activation phase', async () => {
+    const { result } = await renderWithActivation();
     expect(result.current.queue.map((p) => p.kind)).toEqual([
       'activation',
       'prep',
@@ -145,26 +155,26 @@ describe('activation', () => {
     ]);
   });
 
-  it('starts the whole session on the activation', () => {
-    const { result } = renderWithActivation();
+  it('starts the whole session on the activation', async () => {
+    const { result } = await renderWithActivation();
     act(() => result.current.startAt(0));
     expect(result.current.phase?.kind).toBe('activation');
     expect(result.current.phase?.set.setLabel).toBe('Hip Airplane');
   });
 
-  it('starts a per-set ▶ on that set, not on the lift activation', () => {
+  it('starts a per-set ▶ on that set, not on the lift activation', async () => {
     // The activation shares setIndex 0 with the lift's first timed set (as a prep
     // does), so a plain `setIndex` match would land the ▶ labelled "Start timer at
     // Bench Press Warm-up 1" on a hip-airplane countdown instead.
-    const { result } = renderWithActivation();
+    const { result } = await renderWithActivation();
     act(() => result.current.startAtSet(0));
 
     expect(result.current.phase?.kind).toBe('prep');
     expect(result.current.phase?.set.setLabel).toBe('Warm-up 1');
   });
 
-  it('auto-advances out of the activation into the first prep', () => {
-    const { result } = renderWithActivation();
+  it('auto-advances out of the activation into the first prep', async () => {
+    const { result } = await renderWithActivation();
     act(() => result.current.startAt(0));
 
     const dur = result.current.duration;
@@ -176,8 +186,8 @@ describe('activation', () => {
 });
 
 describe('wall-clock timekeeping', () => {
-  it('counts down from the clock even when the interval never fires', () => {
-    const { result, rerender } = render();
+  it('counts down from the clock even when the interval never fires', async () => {
+    const { result, rerender } = await render();
     act(() => result.current.startAt(1)); // the 60s working... (warm-up set, 30s)
 
     const duration = result.current.duration;
@@ -192,8 +202,8 @@ describe('wall-clock timekeeping', () => {
     expect(result.current.remaining).toBeCloseTo(duration - 10, 1);
   });
 
-  it('freezes while paused and resumes without losing the paused span', () => {
-    const { result, rerender } = render();
+  it('freezes while paused and resumes without losing the paused span', async () => {
+    const { result, rerender } = await render();
     act(() => result.current.startAt(1));
     const duration = result.current.duration;
 
@@ -215,12 +225,12 @@ describe('wall-clock timekeeping', () => {
     expect(result.current.remaining).toBeCloseTo(duration - 10, 1);
   });
 
-  it('reports overrun as negative remaining rather than clamping', () => {
-    const settings = loadTimerSettings();
+  it('reports overrun as negative remaining rather than clamping', async () => {
+    const settings = await timerStorage.loadSettings();
     settings.behavior.countUp = true;
-    saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
-    const { result, rerender } = render();
+    const { result, rerender } = await render();
     // Index 2 is the rest phase, which counts up past zero.
     act(() => result.current.startAt(2));
     const duration = result.current.duration;
@@ -237,8 +247,8 @@ describe('wall-clock timekeeping', () => {
 });
 
 describe('advancing', () => {
-  it('auto-advances when a set phase ends', () => {
-    const { result } = render();
+  it('auto-advances when a set phase ends', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(1));
     expect(result.current.phase?.kind).toBe('set');
 
@@ -247,8 +257,8 @@ describe('advancing', () => {
     expect(result.current.phase?.kind).toBe('rest');
   });
 
-  it('holds on a rest phase past zero when countUp is on', () => {
-    const { result } = render();
+  it('holds on a rest phase past zero when countUp is on', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(2));
     expect(result.current.phase?.kind).toBe('rest');
 
@@ -258,7 +268,7 @@ describe('advancing', () => {
     expect(result.current.overrun).toBe(true);
   });
 
-  it('moves on from a rest between interval rounds even when countUp is on (#1556)', () => {
+  it('moves on from a rest between interval rounds even when countUp is on (#1556)', async () => {
     const lifts: TimerLiftPlan[] = [
       {
         lift: 'Bear',
@@ -270,9 +280,9 @@ describe('advancing', () => {
         ],
       },
     ];
-    expect(loadTimerSettings().behavior.countUp).toBe(true);
+    expect((await timerStorage.loadSettings()).behavior.countUp).toBe(true);
 
-    const { result } = renderHook(() => useWorkoutTimer(lifts, WORKOUT));
+    const { result } = await mount(() => useWorkoutTimer(lifts, WORKOUT));
     act(() => result.current.startAt(1));
     expect(result.current.phase?.kind).toBe('rest');
 
@@ -282,12 +292,12 @@ describe('advancing', () => {
     expect(result.current.phase?.set.setLabel).toBe('Round 2');
   });
 
-  it('auto-advances past rest when countUp is off', () => {
-    const settings = loadTimerSettings();
+  it('auto-advances past rest when countUp is off', async () => {
+    const settings = await timerStorage.loadSettings();
     settings.behavior.countUp = false;
-    saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
-    const { result } = render();
+    const { result } = await render();
     act(() => result.current.startAt(2));
     const duration = result.current.duration;
 
@@ -296,8 +306,8 @@ describe('advancing', () => {
     expect(result.current.phase?.kind).not.toBe('rest');
   });
 
-  it('ends the session past the last phase', () => {
-    const { result } = render();
+  it('ends the session past the last phase', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(result.current.queue.length - 1));
     act(() => result.current.next());
 
@@ -305,8 +315,8 @@ describe('advancing', () => {
     expect(result.current.phase).toBeNull();
   });
 
-  it('steps back, and refuses to step before the first phase', () => {
-    const { result } = render();
+  it('steps back, and refuses to step before the first phase', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(2));
     act(() => result.current.previous());
     expect(result.current.run?.idx).toBe(1);
@@ -316,8 +326,8 @@ describe('advancing', () => {
     expect(result.current.run?.idx).toBe(0);
   });
 
-  it('applies a nudge to rest only', () => {
-    const { result } = render();
+  it('applies a nudge to rest only', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(2)); // rest
     const restDuration = result.current.duration;
     act(() => result.current.nudge(30));
@@ -332,8 +342,8 @@ describe('advancing', () => {
   // `phaseDuration` floors the *result* at zero, so without clamping the bonus
   // itself it kept accumulating below the phase length: the +30s button then
   // does nothing visible until several presses have climbed back to zero.
-  it('clamps the nudge so +30s is never a no-op', () => {
-    const { result } = render();
+  it('clamps the nudge so +30s is never a no-op', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(2)); // rest, 90s
     const restDuration = result.current.duration;
 
@@ -348,8 +358,8 @@ describe('advancing', () => {
   // A hidden tab's interval is throttled or stopped. When it finally runs and
   // finds the phase over, the NEXT phase must start from the moment the previous
   // one actually ended — not from now, which would hand back a full fresh phase.
-  it('carries the overrun forward when a phase ends while the interval is stopped', () => {
-    const { result, rerender } = render();
+  it('carries the overrun forward when a phase ends while the interval is stopped', async () => {
+    const { result, rerender } = await render();
     act(() => result.current.startAt(1)); // 30s warm-up set
     const setDuration = result.current.duration;
     expect(setDuration).toBe(30);
@@ -369,8 +379,8 @@ describe('advancing', () => {
 });
 
 describe('queue rebuilt under a live run', () => {
-  it('re-anchors the run on the same set when skipWarmups renumbers the queue', () => {
-    const { result } = render();
+  it('re-anchors the run on the same set when skipWarmups renumbers the queue', async () => {
+    const { result } = await render();
     act(() => result.current.startAtSet(1)); // the working set (starts at its prep)
     expect(result.current.phase?.set.setLabel).toBe('Set 1');
     const kindBefore = result.current.phase?.kind;
@@ -391,8 +401,8 @@ describe('queue rebuilt under a live run', () => {
     expect(result.current.run?.idx).not.toBe(idxBefore);
   });
 
-  it('advances to the first surviving phase when the warm-up it was on is skipped away (#972)', () => {
-    const { result } = render();
+  it('advances to the first surviving phase when the warm-up it was on is skipped away (#972)', async () => {
+    const { result } = await render();
     act(() => result.current.startAtSet(0)); // the warm-up set
     expect(result.current.phase?.set.setLabel).toBe('Warm-up 1');
 
@@ -407,11 +417,11 @@ describe('queue rebuilt under a live run', () => {
     // wiping the persisted run.
     expect(result.current.running).toBe(true);
     expect(result.current.phase).toMatchObject({ kind: 'prep', set: { setLabel: 'Set 1' } });
-    expect(loadTimerRun(WORKOUT)).not.toBeNull();
+    expect(await timerStorage.loadRun(WORKOUT)).not.toBeNull();
   });
 
-  it('skips a prep phase whose duration is set to 0:00 while it is live (#972)', () => {
-    const { result } = render();
+  it('skips a prep phase whose duration is set to 0:00 while it is live (#972)', async () => {
+    const { result } = await render();
     act(() => result.current.startAtSet(1)); // Set 1, which starts on its prep
     expect(result.current.phase).toMatchObject({ kind: 'prep', set: { setLabel: 'Set 1' } });
 
@@ -421,11 +431,11 @@ describe('queue rebuilt under a live run', () => {
     expect(result.current.phase).toMatchObject({ kind: 'set', set: { setLabel: 'Set 1' } });
   });
 
-  it('advances past an activation whose duration is set to 0:00 while it is live (#972)', () => {
+  it('advances past an activation whose duration is set to 0:00 while it is live (#972)', async () => {
     const [bench] = LIFTS;
     if (!bench) throw new Error('LIFTS fixture must hold a lift');
     const lifts: TimerLiftPlan[] = [{ ...bench, activation: 'Band Pull-Apart' }];
-    const { result } = renderHook(() => useWorkoutTimer(lifts, WORKOUT));
+    const { result } = await mount(() => useWorkoutTimer(lifts, WORKOUT));
     act(() => result.current.startAt(0));
     expect(result.current.phase?.kind).toBe('activation');
 
@@ -435,8 +445,8 @@ describe('queue rebuilt under a live run', () => {
     expect(result.current.phase).toMatchObject({ kind: 'prep', set: { setLabel: 'Warm-up 1' } });
   });
 
-  it('keeps a paused run paused when the phase it was on is removed', () => {
-    const { result } = render();
+  it('keeps a paused run paused when the phase it was on is removed', async () => {
+    const { result } = await render();
     act(() => result.current.startAtSet(1)); // Set 1's prep
     act(() => result.current.togglePause());
     expect(result.current.paused).toBe(true);
@@ -452,11 +462,11 @@ describe('queue rebuilt under a live run', () => {
     expect(result.current.remaining).toBe(result.current.duration);
   });
 
-  it('ends only when nothing survives at or after the phase it was on', () => {
+  it('ends only when nothing survives at or after the phase it was on', async () => {
     const warmupOnly: TimerLiftPlan[] = [
       { lift: 'Bench Press', sets: [{ type: 'warmup', setLabel: 'Warm-up 1', spec: '5 × 135 lbs' }] },
     ];
-    const { result } = renderHook(() => useWorkoutTimer(warmupOnly, WORKOUT));
+    const { result } = await mount(() => useWorkoutTimer(warmupOnly, WORKOUT));
     act(() => result.current.startAtSet(0));
     expect(result.current.running).toBe(true);
 
@@ -470,16 +480,16 @@ describe('queue rebuilt under a live run', () => {
     // the end with a live interval and no surface able to stop it.
     expect(result.current.running).toBe(false);
     expect(result.current.phase).toBeNull();
-    expect(loadTimerRun(WORKOUT)).toBeNull();
+    expect(await timerStorage.loadRun(WORKOUT)).toBeNull();
   });
 
-  it('re-anchors onto the second occurrence of a repeated lift, not the first (#971)', () => {
+  it('re-anchors onto the second occurrence of a repeated lift, not the first (#971)', async () => {
     const set = { type: 'work' as const, setLabel: 'Set 1', spec: '5 × 200 lbs' };
     const twice: TimerLiftPlan[] = [
       { lift: 'Bench Press', sets: [set] },
       { lift: 'Bench Press', sets: [set] },
     ];
-    const { result } = renderHook(() => useWorkoutTimer(twice, WORKOUT));
+    const { result } = await mount(() => useWorkoutTimer(twice, WORKOUT));
     // Flat set index 1 is the second occurrence's only set; it starts on its prep.
     act(() => result.current.startAtSet(1));
     expect(result.current.phase).toMatchObject({ kind: 'prep', liftIndex: 1 });
@@ -493,13 +503,13 @@ describe('queue rebuilt under a live run', () => {
     expect(result.current.run?.on.liftIndex).toBe(1);
   });
 
-  it('restores a run recorded under persisted skipWarmups onto the same phase on a fresh mount (#980)', () => {
+  it('restores a run recorded under persisted skipWarmups onto the same phase on a fresh mount (#980)', async () => {
     // Under skipWarmups the queue is [prep, set] for Set 1; the run was on the
     // set, at index 1. A fresh mount builds its first queue from the *default*
     // settings, where index 1 is the warm-up's set — the old previous-queue
     // comparison read the persisted index against that queue and ended the
     // session on every reload with this setting on.
-    const settings = loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.skipWarmups = true;
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
@@ -518,12 +528,12 @@ describe('queue rebuilt under a live run', () => {
       }),
     );
 
-    const { result } = render();
+    const { result } = await render();
 
     expect(result.current.running).toBe(true);
     expect(result.current.phase).toMatchObject({ kind: 'set', set: { setLabel: 'Set 1' } });
     expect(result.current.run?.idx).toBe(1);
-    expect(loadTimerRun(WORKOUT)?.idx).toBe(1);
+    expect((await timerStorage.loadRun(WORKOUT))?.idx).toBe(1);
   });
 });
 
@@ -531,8 +541,8 @@ describe('alerts', () => {
   /** The cues `playSound` was asked for, in order. */
   const cues = () => jest.mocked(playSound).mock.calls.map(([cue]) => cue);
 
-  it('fires the end sound once when a phase ends, not once per tick', () => {
-    const { result } = render();
+  it('fires the end sound once when a phase ends, not once per tick', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(2)); // rest counts up, so it stays put
     jest.mocked(playSound).mockClear();
 
@@ -543,12 +553,12 @@ describe('alerts', () => {
     expect(jest.mocked(buzz)).toHaveBeenCalledTimes(1);
   });
 
-  it('ticks through rest’s own countdown with its own sounds (#1584)', () => {
-    const settings = loadTimerSettings();
+  it('ticks through rest’s own countdown with its own sounds (#1584)', async () => {
+    const settings = await timerStorage.loadSettings();
     settings.behavior.sounds.rest = { end: 'chime', tick: 'whistle', countdown: 5 };
-    saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
-    const { result } = render();
+    const { result } = await render();
     act(() => result.current.startAt(2)); // a rest phase
     act(() => advance((result.current.duration - 6) * 1000));
     jest.mocked(playSound).mockClear();
@@ -560,8 +570,8 @@ describe('alerts', () => {
     expect(cues()).toEqual(['whistle', 'whistle', 'whistle', 'whistle', 'whistle', 'chime']);
   });
 
-  it('plays the workout-done sound, not the set’s, when the last set ends', () => {
-    const { result } = render();
+  it('plays the workout-done sound, not the set’s, when the last set ends', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(result.current.queue.length - 1)); // the last set
     jest.mocked(playSound).mockClear();
 
@@ -572,12 +582,12 @@ describe('alerts', () => {
     expect(result.current.running).toBe(false);
   });
 
-  it('settles a phase that ended while the tab was hidden without a cue, then cues the next', () => {
-    const settings = loadTimerSettings();
+  it('settles a phase that ended while the tab was hidden without a cue, then cues the next', async () => {
+    const settings = await timerStorage.loadSettings();
     settings.behavior.countUp = false;
-    saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
-    const { result, rerender } = render();
+    const { result, rerender } = await render();
     act(() => result.current.startAt(1)); // a 30 s set, then rest
     const setDuration = result.current.duration;
     jest.mocked(playSound).mockClear();
@@ -598,12 +608,12 @@ describe('alerts', () => {
     expect(cues()).toContain('bell');
   });
 
-  it('plays no ticks for a phase whose countdown is off', () => {
-    const settings = loadTimerSettings();
+  it('plays no ticks for a phase whose countdown is off', async () => {
+    const settings = await timerStorage.loadSettings();
     settings.behavior.sounds.set = { end: 'buzzer', tick: 'double-beep', countdown: 0 };
-    saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
-    const { result } = render();
+    const { result } = await render();
     act(() => result.current.startAt(1)); // a set phase, followed by a long rest
     jest.mocked(playSound).mockClear();
 
@@ -612,13 +622,13 @@ describe('alerts', () => {
     expect(cues()).toEqual(['buzzer']);
   });
 
-  it('passes the volume and music setting through to every sound', () => {
-    const settings = loadTimerSettings();
+  it('passes the volume and music setting through to every sound', async () => {
+    const settings = await timerStorage.loadSettings();
     settings.behavior.volume = 40;
     settings.behavior.audioSession = 'through';
-    saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
-    const { result } = render();
+    const { result } = await render();
     act(() => result.current.startAt(2));
     act(() => advance((result.current.duration + 1) * 1000));
 
@@ -628,12 +638,12 @@ describe('alerts', () => {
     }
   });
 
-  it('honours a Silent alert setting', () => {
-    const settings = loadTimerSettings();
+  it('honours a Silent alert setting', async () => {
+    const settings = await timerStorage.loadSettings();
     settings.behavior.alert = 'Silent';
-    saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
-    const { result } = render();
+    const { result } = await render();
     act(() => result.current.startAt(2));
     act(() => advance((result.current.duration + 2) * 1000));
 
@@ -645,20 +655,20 @@ describe('alerts', () => {
 });
 
 describe('wake lock', () => {
-  it('requests a lock while running and not before', () => {
-    const { result } = render();
+  it('requests a lock while running and not before', async () => {
+    const { result } = await render();
     expect(jest.mocked(requestWakeLock)).not.toHaveBeenCalled();
 
     act(() => result.current.startAt(0));
     expect(jest.mocked(requestWakeLock)).toHaveBeenCalled();
   });
 
-  it('does not request a lock when the setting is off', () => {
-    const settings = loadTimerSettings();
+  it('does not request a lock when the setting is off', async () => {
+    const settings = await timerStorage.loadSettings();
     settings.behavior.awake = false;
-    saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
-    const { result } = render();
+    const { result } = await render();
     act(() => result.current.startAt(0));
 
     expect(jest.mocked(requestWakeLock)).not.toHaveBeenCalled();
@@ -670,7 +680,7 @@ describe('wake lock', () => {
   // lock silently stops working after the first tab switch — the exact bug the
   // visibility handling was written to avoid.
   it('re-acquires the lock after the document hides and returns', async () => {
-    const { result } = render();
+    const { result } = await render();
     await act(async () => {
       result.current.startAt(0);
     });
@@ -688,7 +698,7 @@ describe('wake lock', () => {
   });
 
   it('does not re-acquire while the held lock is still live', async () => {
-    const { result } = render();
+    const { result } = await render();
     await act(async () => {
       result.current.startAt(0);
     });
@@ -701,7 +711,7 @@ describe('wake lock', () => {
   });
 
   it('does not acquire twice when two requests interleave before either resolves', async () => {
-    const { result } = render();
+    const { result } = await render();
     await act(async () => {
       result.current.startAt(0);
     });
@@ -720,22 +730,22 @@ describe('wake lock', () => {
 });
 
 describe('persistence', () => {
-  it('persists the run so another surface can pick it up', () => {
-    const { result } = render();
+  it('persists the run so another surface can pick it up', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(1));
 
-    expect(loadTimerRun(WORKOUT)?.idx).toBe(1);
+    expect((await timerStorage.loadRun(WORKOUT))?.idx).toBe(1);
   });
 
-  it('clears the persisted run when the session ends', () => {
-    const { result } = render();
+  it('clears the persisted run when the session ends', async () => {
+    const { result } = await render();
     act(() => result.current.startAt(1));
     act(() => result.current.end());
 
-    expect(loadTimerRun(WORKOUT)).toBeNull();
+    expect(await timerStorage.loadRun(WORKOUT)).toBeNull();
   });
 
-  it('restores a run belonging to this workout on mount', () => {
+  it('restores a run belonging to this workout on mount', async () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
@@ -755,12 +765,12 @@ describe('persistence', () => {
       }),
     );
 
-    const { result } = render();
+    const { result } = await render();
     expect(result.current.run?.idx).toBe(3);
     expect(result.current.running).toBe(true);
   });
 
-  it('does not restore a run recorded against an older queue shape', () => {
+  it('does not restore a run recorded against an older queue shape', async () => {
     // The same blob as above minus the shape stamp — i.e. what a browser holds
     // from before the activation phase existed. Its `idx` addresses a phase that
     // has since moved, so resuming it would count down the wrong phase against
@@ -780,11 +790,11 @@ describe('persistence', () => {
       }),
     );
 
-    const { result } = render();
+    const { result } = await render();
     expect(result.current.running).toBe(false);
   });
 
-  it('ignores a run belonging to a different workout', () => {
+  it('ignores a run belonging to a different workout', async () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
@@ -804,19 +814,19 @@ describe('persistence', () => {
       }),
     );
 
-    const { result } = render();
+    const { result } = await render();
     expect(result.current.running).toBe(false);
   });
 
-  it('renders defaults on the first pass, before reading storage', () => {
+  it('renders defaults on the first pass, before reading storage', async () => {
     // Regression: a useState initializer that read localStorage would produce a
     // different plan on the client's first render than the server just sent,
     // tripping a React hydration mismatch (caught by the timer e2e spec, where
     // the server said "40:00 estimated" and the client said "46:00"). Persisted
     // settings must arrive via the mount effect instead.
-    const stored = loadTimerSettings();
+    const stored = await timerStorage.loadSettings();
     stored.preset = 'Heavy day';
-    saveTimerSettings(stored);
+    await timerStorage.saveSettings(stored);
 
     let firstRenderPreset: string | null = null;
     renderHook(() => {
@@ -824,30 +834,66 @@ describe('persistence', () => {
       firstRenderPreset ??= timer.settings.preset;
       return timer;
     });
+    await settleTimerStorage();
 
     expect(firstRenderPreset).toBe('Standard');
   });
 
-  it('applies persisted settings once hydrated', () => {
-    const stored = loadTimerSettings();
+  it('applies persisted settings once hydrated', async () => {
+    const stored = await timerStorage.loadSettings();
     stored.preset = 'Heavy day';
-    saveTimerSettings(stored);
+    await timerStorage.saveSettings(stored);
 
-    const { result } = render();
+    const { result } = await render();
 
     expect(result.current.hydrated).toBe(true);
     expect(result.current.settings.preset).toBe('Heavy day');
   });
 
-  it('rebuilds the queue when settings change', () => {
-    const { result } = render();
+  it('keeps a run ended before the read resolves ended, even with one stored', async () => {
+    // Started and ended while the read was in flight, the run is `null` again — the
+    // same as before the read — but the lifter ended it, so what the read found must
+    // not come back.
+    const { result: first, unmount } = await render();
+    act(() => first.current.startAt(1));
+    await settleTimerStorage();
+    unmount();
+    expect(await timerStorage.loadRun(WORKOUT)).not.toBeNull();
+
+    const { result } = renderHook(() => useWorkoutTimer(LIFTS, WORKOUT));
+    act(() => result.current.startAt(0));
+    act(() => result.current.end());
+    await settleTimerStorage();
+
+    expect(result.current.running).toBe(false);
+    expect(await timerStorage.loadRun(WORKOUT)).toBeNull();
+  });
+
+  it('moves a provisional run to the real key before the read resolves (#1571)', async () => {
+    const provisional = provisionalWorkoutKey(WORKOUT.program, WORKOUT.workoutNum);
+    const { result, rerender } = await mount(
+      ({ workout }: { workout: TimerWorkoutKey }) => useWorkoutTimer(LIFTS, workout),
+      { initialProps: { workout: provisional } },
+    );
+    act(() => result.current.startAt(1));
+
+    rerender({ workout: WORKOUT });
+    // Moved at once, so a save made before the read resolves lands under the real key.
+    expect(result.current.run?.workout).toEqual(WORKOUT);
+    act(() => result.current.togglePause());
+    await settleTimerStorage();
+
+    expect(result.current.run?.workout).toEqual(WORKOUT);
+    expect((await timerStorage.loadRun(WORKOUT))?.pausedAt).not.toBeNull();
+  });
+
+  it('rebuilds the queue when settings change', async () => {
+    const { result } = await render();
     expect(result.current.queue.some((p) => p.set.type === 'warmup')).toBe(true);
 
-    act(() => {
-      const next = loadTimerSettings();
-      next.behavior.skipWarmups = true;
-      result.current.updateSettings(next);
-    });
+    const next = await timerStorage.loadSettings();
+    next.behavior.skipWarmups = true;
+    act(() => result.current.updateSettings(next));
 
     expect(result.current.queue.some((p) => p.set.type === 'warmup')).toBe(false);
   });
@@ -877,16 +923,16 @@ describe('classification pinning across two mounts (issue #966)', () => {
   // set — the trailing rest dropped. Index 2 is the rest after the first set.
   const REST_INDEX = 2;
 
-  it('keeps a pinned rest duration even when the other mount resolves classification differently', () => {
+  it('keeps a pinned rest duration even when the other mount resolves classification differently', async () => {
     // This mount's own fetchCustomLifts() succeeded: Cable Curls is an accessory.
-    const mountA = renderHook(() => useWorkoutTimer(liftsClassifiedAs('accessory'), WORKOUT));
+    const mountA = await mount(() => useWorkoutTimer(liftsClassifiedAs('accessory'), WORKOUT));
     act(() => mountA.result.current.startAt(REST_INDEX));
     expect(mountA.result.current.duration).toBe(90); // the accessory rest, not 240
 
     // A fresh mount for the same workout — the other route, whose own fetch
     // degraded to "no opinion" for this lift. It restores the persisted run on
     // mount, the same way navigating to the other page would.
-    const mountB = renderHook(() => useWorkoutTimer(liftsClassifiedAs(undefined), WORKOUT));
+    const mountB = await mount(() => useWorkoutTimer(liftsClassifiedAs(undefined), WORKOUT));
 
     expect(mountB.result.current.running).toBe(true);
     expect(mountB.result.current.phase?.lift).toBe('Cable Curls');
@@ -904,13 +950,13 @@ describe('classification pinning across two mounts (issue #966)', () => {
   // absent pin — reopening the exact disagreement this test proves closed: the
   // pin decides, not whichever mount happens to read it, and not whichever
   // mount's fetch happened to succeed.
-  it('keeps a pinned "no opinion" even when the other mount would have resolved it', () => {
-    const mountA = renderHook(() => useWorkoutTimer(liftsClassifiedAs(undefined), WORKOUT));
+  it('keeps a pinned "no opinion" even when the other mount would have resolved it', async () => {
+    const mountA = await mount(() => useWorkoutTimer(liftsClassifiedAs(undefined), WORKOUT));
     act(() => mountA.result.current.startAt(REST_INDEX));
     expect(mountA.result.current.duration).toBe(240); // no opinion -> the preset
 
     // A fresh mount whose own fetch succeeded: Cable Curls resolves 'accessory'.
-    const mountB = renderHook(() => useWorkoutTimer(liftsClassifiedAs('accessory'), WORKOUT));
+    const mountB = await mount(() => useWorkoutTimer(liftsClassifiedAs('accessory'), WORKOUT));
     // The load-bearing assertion: mount B's own resolution would give 90s, but
     // the pin says "no opinion" — it must report mount A's pinned 240s instead.
     expect(mountB.result.current.duration).toBe(240);
@@ -920,8 +966,8 @@ describe('classification pinning across two mounts (issue #966)', () => {
   // route involved, a live run's classification must not drift if the *same*
   // page later resolves the lift differently — a settings refresh, or the user
   // reclassifying it mid-session while a rest is already counting down.
-  it('does not re-resolve classification when the lifts prop changes under a live run', () => {
-    const { result, rerender } = renderHook(
+  it('does not re-resolve classification when the lifts prop changes under a live run', async () => {
+    const { result, rerender } = await mount(
       ({ classification }: { classification: 'accessory' | undefined }) =>
         useWorkoutTimer(liftsClassifiedAs(classification), WORKOUT),
       { initialProps: { classification: 'accessory' } },
@@ -943,14 +989,14 @@ describe('classification pinning across two mounts (issue #966)', () => {
   // and `nudge`/`togglePause` both spread `run` into a new object on every
   // press, so keying on the whole object would silently reopen the per-tick
   // re-render `rowState` exists to avoid.
-  it('keeps startAt and startAtSet stable across a nudge and a pause', () => {
+  it('keeps startAt and startAtSet stable across a nudge and a pause', async () => {
     // Built once, outside the render callback: `liftsClassifiedAs` returns a
     // fresh array each call, and passing it inline would make `lifts` itself
     // churn every render — confounding the one thing this test isolates
     // (`run` vs `run.classifications` in `startAt`'s own dependency array)
     // with an unrelated instability in the test's own fixture.
     const lifts = liftsClassifiedAs('accessory');
-    const { result } = renderHook(() => useWorkoutTimer(lifts, WORKOUT));
+    const { result } = await mount(() => useWorkoutTimer(lifts, WORKOUT));
     act(() => result.current.startAt(REST_INDEX));
 
     const startAtBefore = result.current.startAt;
@@ -969,13 +1015,13 @@ describe('classification pinning across two mounts (issue #966)', () => {
   // page's Settings tab, which reads `lift.classification` to render "Rest
   // follows …") had no pinned view to read and fell back to the route's raw
   // `lifts` prop, which can disagree with the queue/dial during a live run.
-  it('exposes effectiveLifts with the pinned classification applied, for consumers other than the queue', () => {
-    const mountA = renderHook(() => useWorkoutTimer(liftsClassifiedAs('accessory'), WORKOUT));
+  it('exposes effectiveLifts with the pinned classification applied, for consumers other than the queue', async () => {
+    const mountA = await mount(() => useWorkoutTimer(liftsClassifiedAs('accessory'), WORKOUT));
     act(() => mountA.result.current.startAt(REST_INDEX));
 
     // The other route's own resolution says "no opinion" — but its
     // `effectiveLifts`, not just its `queue`, must reflect the pin.
-    const mountB = renderHook(() => useWorkoutTimer(liftsClassifiedAs(undefined), WORKOUT));
+    const mountB = await mount(() => useWorkoutTimer(liftsClassifiedAs(undefined), WORKOUT));
     expect(mountB.result.current.effectiveLifts[0]?.classification).toBe('accessory');
   });
 });

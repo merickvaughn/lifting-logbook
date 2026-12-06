@@ -2,17 +2,18 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { formatDuration, queueSummary } from '@lifting-logbook/core';
-import type { TimerLiftPlan } from '@lifting-logbook/core';
-import TimerDial from '@/components/timer/TimerDial';
 import {
   END_SESSION_LABEL,
   QUEUE_KIND_LABEL,
+  formatDuration,
   phaseSubLabel,
   primaryActionLabel,
   queueRowDetail,
+  queueSummary,
   signedTime,
-} from '@/lib/timerLabels';
+} from '@lifting-logbook/core';
+import type { TimerLiftPlan } from '@lifting-logbook/core';
+import TimerDial from '@/components/timer/TimerDial';
 import { playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
 import TimerSettingsPanel from './TimerSettingsPanel';
 import styles from './timer.module.css';
@@ -57,7 +58,7 @@ export default function WorkoutTimerView({ lifts, program, macrocycleNum, macroc
   const detailHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`;
 
   const firstPhase = queue[0] ?? null;
-  // Derived in @/lib/timerLabels so this and the detail-page dock cannot drift.
+  // Derived in @lifting-logbook/core (`timer/labels`) so this and the detail-page dock cannot drift.
   const timeLabel =
     running ? signedTime(remaining, overrun) : formatDuration(firstPhase?.dur ?? 0);
 

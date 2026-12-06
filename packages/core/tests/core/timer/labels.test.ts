@@ -1,14 +1,14 @@
-import { TIMER_PHASE_KINDS } from '@lifting-logbook/core';
-import type { TimerPhase, TimerPhaseKind } from '@lifting-logbook/core';
 import {
   END_SESSION_LABEL,
+  TIMER_PHASE_KINDS,
   QUEUE_KIND_LABEL,
   phaseLabel,
   phaseSubLabel,
   primaryActionLabel,
   queueRowDetail,
   signedTime,
-} from '@/lib/timerLabels';
+} from '@src/core';
+import type { TimerPhase, TimerPhaseKind } from '@src/core';
 
 /**
  * The per-kind copy records are exhaustive *by type* — a kind added to
