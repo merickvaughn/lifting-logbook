@@ -55,6 +55,18 @@ describe('nonCycleMaxResets (#1719)', () => {
     expect(rows).toEqual([expect.objectContaining({ lift: 'Landmine Press', proposedMax: 120, recordIds: ['c1'] })]);
   });
 
+  it.each([
+    ['its id', 'custom-lift-7'],
+    ['its name', 'Landmine Press'],
+  ])('reads a set stored under %s against a program row that stores a custom lift’s id (#1750)', (_case, stored) => {
+    const rows = nonCycleMaxResets(
+      [set('c1', stored, 115, 5)],
+      [basis('custom-lift-7', { trainingMax: 100 })],
+      [{ id: 'custom-lift-7', name: 'Landmine Press' }],
+    );
+    expect(rows).toEqual([expect.objectContaining({ lift: 'custom-lift-7', proposedMax: 120, recordIds: ['c1'] })]);
+  });
+
   it('reads no set from before the day the max was last set', () => {
     const rows = nonCycleMaxResets(
       [set('old', 'Squat', 405, 5, '2024-03-02'), set('day', 'Squat', 315, 5, '2026-11-01')],
