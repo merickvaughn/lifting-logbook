@@ -18,5 +18,8 @@ export default async function NewNonCycleWorkoutPage() {
       return [];
     }),
   ]);
-  return <NonCycleWorkout program={program} catalog={catalog} complexes={complexes} unit={unit} workout={null} />;
+  // A new workout's sets are stored under the names typed, so no custom lift ids need naming.
+  return (
+    <NonCycleWorkout program={program} catalog={catalog} complexes={complexes} customLifts={[]} unit={unit} workout={null} />
+  );
 }
