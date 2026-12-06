@@ -1,6 +1,6 @@
 import type { BodyWeightNoteCandidate, BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import { lookupLift, type NamedLift } from '../catalog/builtInLift';
-import { toIsoDate } from '../focus/dates';
+import { toIsoDate } from '../utils/dates';
 import { convertWeight } from '../utils/weightUnit';
 
 /**
