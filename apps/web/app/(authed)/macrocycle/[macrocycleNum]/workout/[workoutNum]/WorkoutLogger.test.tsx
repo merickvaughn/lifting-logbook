@@ -358,6 +358,30 @@ describe('WorkoutLogger — weight-unit display preference', () => {
   });
 });
 
+describe("WorkoutLogger — the session-start prompt asks only when the workout's date has no weigh-in (#1628)", () => {
+  // The page reads the weigh-in for the workout's own date and passes it as `initialBodyWeight`.
+  const chinUps = makeLift({
+    lift: 'Chin-up',
+    isBodyweightComponent: true,
+    workingSets: [{ setNum: 1, totalLoad: 245, reps: 5, amrap: false }],
+  });
+
+  it('asks for body weight when the date has none', () => {
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: null, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+
+    expect(screen.getByLabelText('Body weight (lbs)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log' })).not.toBeInTheDocument();
+  });
+
+  it('skips the prompt and offers added weight when the date has one', () => {
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: 178.6, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+
+    expect(screen.queryByLabelText('Body weight (lbs)')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Weight in lbs')).toHaveValue(66.4);
+    expect(mockRecordBodyWeight).not.toHaveBeenCalled();
+  });
+});
+
 describe('WorkoutLogger — mutation failure logging (#783)', () => {
   it('captures the underlying error and still shows the message when logging a set fails', async () => {
     const user = userEvent.setup();
