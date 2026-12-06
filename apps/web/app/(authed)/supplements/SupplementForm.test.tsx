@@ -57,10 +57,22 @@ const field = (name: RegExp | string) => screen.getByLabelText(name);
 const status = () => screen.getByRole('status');
 const filled = () => screen.findByText(/^Filled/);
 
+// The name lookup waits LOOKUP_DELAY_MS on a timer before it asks the catalog. On real timers a
+// `findBy` races that wait against its 1 s timeout in wall-clock time, and a loaded Windows run lost
+// the race (#1677). On fake timers, `findBy`/`waitFor` advance the clock themselves, so the wait is
+// counted in simulated time and no longer depends on how fast the machine is.
+let user: ReturnType<typeof userEvent.setup>;
+
 beforeEach(() => {
+  jest.useFakeTimers();
+  user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
   jest.clearAllMocks();
   (fetchSupplementCatalog as jest.Mock).mockResolvedValue([]);
   (fetchSupplementLabelLookup as jest.Mock).mockResolvedValue({ status: 'none' });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 describe('presets by entry point', () => {
@@ -104,7 +116,7 @@ describe('presets by entry point', () => {
   it('+ Add another time appends a workout row and focuses its amount; the first row can’t be removed alone', async () => {
     add('workout');
     expect(screen.getByRole('button', { name: 'Remove dose 1' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: '+ Add another time' }));
+    await user.click(screen.getByRole('button', { name: '+ Add another time' }));
     expect(screen.getAllByLabelText(/^Amount/)[1]).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Remove dose 1' })).toBeEnabled();
   });
@@ -119,7 +131,7 @@ describe('catalog autofill', () => {
   it('fills the empty fields, tags them SUGGESTED, shows the banner and a store-search link row', async () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([CREATINE]);
     const { dialog } = add('workout');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await waitFor(() =>
       expect(status()).toHaveTextContent(
         'Filled 6 fields from the shared catalog; label facts, uses and sources will be attached. Blue fields are suggestions; change anything.',
@@ -139,10 +151,10 @@ describe('catalog autofill', () => {
   it('keeps what the lifter typed when a catalog match arrives later', async () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([CREATINE]);
     add('workout');
-    await userEvent.type(field(/^Amount/), '2 scoops');
-    await userEvent.selectOptions(field(/^Slot/), 'post');
-    await userEvent.type(field(/^Timing/), 'with food');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field(/^Amount/), '2 scoops');
+    await user.selectOptions(field(/^Slot/), 'post');
+    await user.type(field(/^Timing/), 'with food');
+    await user.type(field('Name'), 'creatine');
     await filled();
     expect(field(/^Amount/)).toHaveValue('2 scoops');
     expect(field(/^Slot/)).toHaveValue('post');
@@ -154,18 +166,18 @@ describe('catalog autofill', () => {
   it('tracks the name in the suggested link until the lifter edits it', async () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([CREATINE]);
     add('daily');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await filled();
-    await userEvent.type(field('Name'), ' hcl');
+    await user.type(field('Name'), ' hcl');
     expect(screen.getByLabelText('Link 1 URL')).toHaveValue('https://www.amazon.com/s?k=creatine%20hcl');
-    await userEvent.type(screen.getByLabelText('Link 1 label'), '!');
-    await userEvent.type(field('Name'), ' x');
+    await user.type(screen.getByLabelText('Link 1 label'), '!');
+    await user.type(field('Name'), ' x');
     expect(screen.getByLabelText('Link 1 URL')).toHaveValue('https://www.amazon.com/s?k=creatine%20hcl');
   });
 
   it('says a name with no match is not in the shared catalog, and fills nothing', async () => {
     add('daily');
-    await userEvent.type(field('Name'), 'mag');
+    await user.type(field('Name'), 'mag');
     expect(await screen.findByText('Not in the shared catalog.')).toBeInTheDocument();
     expect(field(/^Key compound/)).toHaveValue('');
     expect(screen.queryByText('SUGGESTED')).toBeNull();
@@ -175,8 +187,8 @@ describe('catalog autofill', () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([{ ...CREATINE, suggestedSlot: 'pm' }]);
     editItem('glycine');
     // Glycine already has a key compound, timing and slot; its dose has no amount.
-    await userEvent.clear(field('Name'));
-    await userEvent.type(field('Name'), 'creatine');
+    await user.clear(field('Name'));
+    await user.type(field('Name'), 'creatine');
     await filled();
     expect(field(/^Amount/)).toHaveValue('5 g');
     expect(field(/^Slot/)).toHaveValue('am');
@@ -189,9 +201,9 @@ describe('catalog autofill', () => {
   it('drops a field’s SUGGESTED tag once the lifter changes it', async () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([CREATINE]);
     const { dialog } = add('workout');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await filled();
-    await userEvent.type(field(/^Timing/), '!');
+    await user.type(field(/^Timing/), '!');
     expect(within(dialog).getAllByText('SUGGESTED')).toHaveLength(5);
     expect(field(/^Timing/).closest('label')).not.toHaveTextContent('SUGGESTED');
   });
@@ -199,7 +211,7 @@ describe('catalog autofill', () => {
   it('re-slotting into a workout slot ticks the shown day type, so the form can still be saved', async () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([{ ...CREATINE, suggestedSlot: 'post' }]);
     add('daily');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await filled();
     expect(field(/^Slot/)).toHaveValue('post');
     expect(screen.getByRole('checkbox', { name: 'Lift day' })).toBeChecked();
@@ -209,13 +221,15 @@ describe('catalog autofill', () => {
   it('looks a name up once, however often the lifter comes back to it', async () => {
     (fetchSupplementCatalog as jest.Mock).mockImplementation(async (q: string) => (q === 'creatine' ? [CREATINE] : []));
     add('daily');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await screen.findByText(/^Filled/);
-    await userEvent.type(field('Name'), 'x');
+    await user.type(field('Name'), 'x');
     await screen.findByText('Not in the shared catalog.');
-    await userEvent.type(field('Name'), '{Backspace}');
+    await user.type(field('Name'), '{Backspace}');
     // Wait out the lookup delay, so a second request would have been made by now.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    await act(async () => {
+      jest.advanceTimersByTime(400);
+    });
     expect((fetchSupplementCatalog as jest.Mock).mock.calls.filter(([q]) => q === 'creatine')).toHaveLength(1);
   });
 
@@ -223,12 +237,12 @@ describe('catalog autofill', () => {
     (fetchSupplementCatalog as jest.Mock).mockRejectedValue(new Error('API 503'));
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     add('daily');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await waitFor(() => expect(logClientError).toHaveBeenCalledWith('supplements.catalogLookup', expect.any(Error)));
     expect(logClientError).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(status()).toHaveTextContent('Couldn’t reach the shared catalog.'));
     expect(screen.queryByText('SUGGESTED')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(createSupplementItem).toHaveBeenCalled());
     expect((createSupplementItem as jest.Mock).mock.calls[0][0]).toMatchObject({ name: 'creatine', keyCompound: '' });
     expect((createSupplementItem as jest.Mock).mock.calls[0][0]).not.toHaveProperty('catalogKey');
@@ -240,9 +254,9 @@ describe('saving', () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([CREATINE]);
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     const { onDismiss } = add('daily');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await filled();
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(createSupplementItem).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -260,10 +274,10 @@ describe('saving', () => {
   it('sends protein per serving as an ingredient, and category, on an add', async () => {
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     add('daily');
-    await userEvent.type(field('Name'), 'Whey');
-    await userEvent.type(field(/^Protein/), '24');
-    await userEvent.type(field(/^Category/), 'Recovery');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.type(field('Name'), 'Whey');
+    await user.type(field(/^Protein/), '24');
+    await user.type(field(/^Category/), 'Recovery');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(createSupplementItem).toHaveBeenCalled());
     expect(createSupplementItem).toHaveBeenCalledWith(
       expect.objectContaining({ category: 'Recovery', ingredients: [{ key: 'protein', amount: 24, unit: 'g' }] }),
@@ -275,10 +289,10 @@ describe('saving', () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([CREATINE]);
     (updateSupplementItem as jest.Mock).mockResolvedValue({});
     const { onDismiss } = editItem('glycine');
-    await userEvent.clear(field('Name'));
-    await userEvent.type(field('Name'), 'creatine');
+    await user.clear(field('Name'));
+    await user.type(field('Name'), 'creatine');
     await filled();
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect((updateSupplementItem as jest.Mock).mock.calls[0][1]).toMatchObject({ name: 'creatine' });
     expect((updateSupplementItem as jest.Mock).mock.calls[0][1]).not.toHaveProperty('catalogKey');
@@ -289,11 +303,11 @@ describe('saving', () => {
     (fetchSupplementCatalog as jest.Mock).mockImplementation((q: string) => (q === 'creatine' ? Promise.resolve([CREATINE]) : new Promise(() => {})));
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     add('daily');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await filled();
-    await userEvent.type(field('Name'), ' blend');
+    await user.type(field('Name'), ' blend');
     expect(status()).toBeEmptyDOMElement();
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(createSupplementItem).toHaveBeenCalled());
     expect((createSupplementItem as jest.Mock).mock.calls[0][0]).toMatchObject({ name: 'creatine blend' });
     expect((createSupplementItem as jest.Mock).mock.calls[0][0]).not.toHaveProperty('catalogKey');
@@ -311,9 +325,9 @@ describe('saving', () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([whey]);
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     add('daily');
-    await userEvent.type(field('Name'), 'whey');
+    await user.type(field('Name'), 'whey');
     await filled();
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(createSupplementItem).toHaveBeenCalledTimes(1));
     expect((createSupplementItem as jest.Mock).mock.calls[0][0]).not.toHaveProperty('ingredients');
   });
@@ -323,10 +337,10 @@ describe('saving', () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([whey]);
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     add('daily');
-    await userEvent.type(field('Name'), 'whey');
+    await user.type(field('Name'), 'whey');
     await filled();
-    await userEvent.type(field(/^Protein/), '0');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.type(field(/^Protein/), '0');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(createSupplementItem).toHaveBeenCalled());
     expect((createSupplementItem as jest.Mock).mock.calls[0][0]).toMatchObject({ ingredients: [] });
   });
@@ -336,10 +350,10 @@ describe('saving', () => {
     ['a space', 'https://example.com/my product'],
   ])('won’t send a product link with %s, which the API refuses', async (_what, url) => {
     add('daily');
-    await userEvent.type(field('Name'), 'X');
-    await userEvent.click(screen.getByRole('button', { name: '+ Add link' }));
-    await userEvent.type(screen.getByLabelText('Link 1 URL'), url);
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.type(field('Name'), 'X');
+    await user.click(screen.getByRole('button', { name: '+ Add link' }));
+    await user.type(screen.getByLabelText('Link 1 URL'), url);
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByRole('alert')).toHaveTextContent('A product link must be a web address');
     expect(createSupplementItem).not.toHaveBeenCalled();
   });
@@ -352,9 +366,9 @@ describe('saving', () => {
 
   it('won’t send a workout dose with no day type', async () => {
     add('workout');
-    await userEvent.type(field('Name'), 'X');
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Lift day' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.type(field('Name'), 'X');
+    await user.click(screen.getByRole('checkbox', { name: 'Lift day' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Pick at least one day type');
     expect(createSupplementItem).not.toHaveBeenCalled();
   });
@@ -362,8 +376,8 @@ describe('saving', () => {
   it('saves an edit with PATCH, then closes everything', async () => {
     (updateSupplementItem as jest.Mock).mockResolvedValue({});
     const { onDismiss } = editItem('glycine');
-    await userEvent.type(field(/^Category/), 'Sleep');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(field(/^Category/), 'Sleep');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(updateSupplementItem).toHaveBeenCalledWith('glycine', expect.objectContaining({ name: 'Glycine', category: 'Sleep' }), '2026-11-21');
     expect(refresh).toHaveBeenCalled();
@@ -372,18 +386,18 @@ describe('saving', () => {
   it('Remove asks again, then removes', async () => {
     (removeSupplementItem as jest.Mock).mockResolvedValue({});
     const { onDismiss } = editItem('glycine');
-    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
     expect(removeSupplementItem).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Tap again to remove' }));
+    await user.click(screen.getByRole('button', { name: 'Tap again to remove' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(removeSupplementItem).toHaveBeenCalledWith('glycine', '2026-11-21');
   });
 
   it('Cancel goes back, × closes everything', async () => {
     const { onCancel, onDismiss } = editItem('glycine');
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(onDismiss).toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalled();
   });
 });
@@ -394,9 +408,9 @@ describe('write failures', () => {
   it('add: logs, says so, and keeps the input', async () => {
     (createSupplementItem as jest.Mock).mockRejectedValue(boom);
     const { onDismiss } = add('daily');
-    await userEvent.type(field('Name'), 'Whey');
-    await userEvent.type(field(/^Short note/), 'in milk');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.type(field('Name'), 'Whey');
+    await user.type(field(/^Short note/), 'in milk');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t add');
     expect(logClientError).toHaveBeenCalledWith('supplements.addItem', boom, undefined);
     expect(field('Name')).toHaveValue('Whey');
@@ -408,8 +422,8 @@ describe('write failures', () => {
   it('edit: logs, says so, and keeps the input', async () => {
     (updateSupplementItem as jest.Mock).mockRejectedValue(boom);
     const { onDismiss } = editItem('glycine');
-    await userEvent.type(field(/^Category/), 'Sleep');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(field(/^Category/), 'Sleep');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save');
     expect(logClientError).toHaveBeenCalledWith('supplements.editItem', boom, { itemId: 'glycine' });
     expect(field(/^Category/)).toHaveValue('Sleep');
@@ -419,8 +433,8 @@ describe('write failures', () => {
   it('remove: logs, says so, and keeps the form', async () => {
     (removeSupplementItem as jest.Mock).mockRejectedValue(boom);
     const { onDismiss } = editItem('glycine');
-    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Tap again to remove' }));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Tap again to remove' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t remove');
     expect(logClientError).toHaveBeenCalledWith('supplements.removeItem', boom, { itemId: 'glycine' });
     expect(field('Name')).toHaveValue('Glycine');
@@ -439,8 +453,8 @@ describe('Replace with… (#1411)', () => {
   });
   const replace = (id: string) => setup({ kind: 'replace', item: STACK.items.find((i) => i.id === id) as SupplementItem });
   const typeName = async (name: string) => {
-    await userEvent.click(field('Name'));
-    await userEvent.paste(name);
+    await user.click(field('Name'));
+    await user.paste(name);
     await screen.findByText(/Filled \d+ fields? from the shared catalog/);
   };
   const group = () => screen.getByRole('group', { name: 'Replace what you already take?' });
@@ -490,8 +504,8 @@ describe('Replace with… (#1411)', () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([caffeine(400)]);
     const { onDismiss } = replace('pre-x');
     await typeName('Caffeine');
-    await userEvent.click(row('EVL Trans4orm'));
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(row('EVL Trans4orm'));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(createSupplementItem).toHaveBeenCalledTimes(1);
     expect(setSupplementStatus).toHaveBeenCalledWith(['pre-x', 'trans4orm'], 'pending', '2026-11-21');
@@ -500,10 +514,10 @@ describe('Replace with… (#1411)', () => {
 
   it('Remove them removes the ticked item instead', async () => {
     const { onDismiss } = replace('pre-x');
-    await userEvent.click(screen.getByRole('radio', { name: /Remove them/ }));
-    await userEvent.click(field('Name'));
-    await userEvent.paste('Pre-Y');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('radio', { name: /Remove them/ }));
+    await user.click(field('Name'));
+    await user.paste('Pre-Y');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(removeSupplementItems).toHaveBeenCalledWith(['pre-x'], '2026-11-21');
     expect(removeSupplementItem).not.toHaveBeenCalled();
@@ -512,10 +526,10 @@ describe('Replace with… (#1411)', () => {
 
   it('an untick keeps the item out of the replacement', async () => {
     const { onDismiss } = replace('pre-x');
-    await userEvent.click(row('Nutricost Pre-X'));
-    await userEvent.click(field('Name'));
-    await userEvent.paste('Pre-Y');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(row('Nutricost Pre-X'));
+    await user.click(field('Name'));
+    await user.paste('Pre-Y');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(setSupplementStatus).not.toHaveBeenCalled();
     expect(removeSupplementItems).not.toHaveBeenCalled();
@@ -524,9 +538,9 @@ describe('Replace with… (#1411)', () => {
   it('a failed add is logged, keeps the input, and replaces nothing', async () => {
     (createSupplementItem as jest.Mock).mockRejectedValue(new Error('down'));
     const { onDismiss } = replace('pre-x');
-    await userEvent.click(field('Name'));
-    await userEvent.paste('Pre-Y');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(field('Name'));
+    await user.paste('Pre-Y');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('What you entered is still here');
     expect(logClientError).toHaveBeenCalledWith('supplements.addItem', expect.any(Error), undefined);
     expect(field('Name')).toHaveValue('Pre-Y');
@@ -537,14 +551,14 @@ describe('Replace with… (#1411)', () => {
   it('says so when the add worked but the replacement failed, and Try again does not add twice', async () => {
     (setSupplementStatus as jest.Mock).mockRejectedValueOnce(new Error('down'));
     const { onDismiss } = replace('pre-x');
-    await userEvent.click(field('Name'));
-    await userEvent.paste('Pre-Y');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(field('Name'));
+    await user.paste('Pre-Y');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Added Pre-Y, but couldn’t move the items it replaces');
     expect(logClientError).toHaveBeenCalledWith('supplements.replaceItems', expect.any(Error), { items: 1, how: 'pending' });
     expect(onDismiss).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus();
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalledWith('Added Pre-Y; moved 1 item to Pending.'));
     expect(createSupplementItem).toHaveBeenCalledTimes(1);
     expect(setSupplementStatus).toHaveBeenCalledTimes(2);
@@ -554,9 +568,9 @@ describe('Replace with… (#1411)', () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([caffeine(400)]);
     const { onDismiss } = replace('pre-x');
     await typeName('Caffeine');
-    await userEvent.click(row('EVL Trans4orm'));
-    await userEvent.click(screen.getByRole('radio', { name: /Remove them/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(row('EVL Trans4orm'));
+    await user.click(screen.getByRole('radio', { name: /Remove them/ }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalledWith('Added Caffeine; removed 2 items.'));
     expect((removeSupplementItems as jest.Mock).mock.calls).toEqual([[['pre-x', 'trans4orm'], '2026-11-21']]);
     expect(removeSupplementItem).not.toHaveBeenCalled();
@@ -567,12 +581,12 @@ describe('Replace with… (#1411)', () => {
     (removeSupplementItems as jest.Mock).mockRejectedValueOnce(new Error('down'));
     const { onDismiss } = replace('pre-x');
     await typeName('Caffeine');
-    await userEvent.click(row('EVL Trans4orm'));
-    await userEvent.click(screen.getByRole('radio', { name: /Remove them/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(row('EVL Trans4orm'));
+    await user.click(screen.getByRole('radio', { name: /Remove them/ }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t remove the items it replaces. None of them changed');
     expect(logClientError).toHaveBeenCalledWith('supplements.replaceItems', expect.any(Error), { items: 2, how: 'remove' });
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalledWith('Added Caffeine; removed 2 items.'));
     expect((removeSupplementItems as jest.Mock).mock.calls).toEqual([
       [['pre-x', 'trans4orm'], '2026-11-21'],
@@ -586,9 +600,9 @@ describe('Replace with… (#1411)', () => {
     let finish: (v: unknown) => void = () => {};
     (createSupplementItem as jest.Mock).mockReturnValue(new Promise((r) => (finish = r)));
     const { onDismiss, onCancel, dialog } = replace('pre-x');
-    await userEvent.click(field('Name'));
-    await userEvent.paste('Pre-Y');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(field('Name'));
+    await user.paste('Pre-Y');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(dialog).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
     const esc = new Event('cancel', { cancelable: true });
@@ -611,7 +625,7 @@ describe('Replace with… (#1411)', () => {
     replace('trans4orm');
     expect(field(/^Slot/)).toHaveValue('am');
     expect(within(group()).getByText('SAME SLOT')).toBeInTheDocument();
-    await userEvent.selectOptions(field(/^Slot/), 'pm');
+    await user.selectOptions(field(/^Slot/), 'pm');
     expect(within(group()).queryByText('SAME SLOT')).not.toBeInTheDocument();
     expect(row('EVL Trans4orm')).toBeChecked();
   });
@@ -619,7 +633,7 @@ describe('Replace with… (#1411)', () => {
   it('ticks nothing for an item added as pending, though it would replace a same-slot one', async () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([caffeine(400)]);
     add('workout');
-    await userEvent.selectOptions(field(/^Status/), 'pending');
+    await user.selectOptions(field(/^Status/), 'pending');
     await typeName('Caffeine');
     expect(row('Nutricost Pre-X')).not.toBeChecked();
     expect(within(group()).getAllByText('SAME SLOT')).toHaveLength(1);
@@ -651,30 +665,30 @@ describe('what closing the form announces', () => {
   it('an add says what was added', async () => {
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     const { onDismiss } = add('daily');
-    await userEvent.click(field('Name'));
-    await userEvent.paste('Glycine 2');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(field('Name'));
+    await user.paste('Glycine 2');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalledWith('Added Glycine 2.'));
   });
 
   it('an edit says it saved', async () => {
     (updateSupplementItem as jest.Mock).mockResolvedValue({});
     const { onDismiss } = editItem('glycine');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalledWith('Saved Glycine.'));
   });
 
   it('a remove says it removed', async () => {
     (removeSupplementItem as jest.Mock).mockResolvedValue({});
     const { onDismiss } = editItem('glycine');
-    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Tap again to remove' }));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Tap again to remove' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalledWith('Removed Glycine.'));
   });
 
   it('× says nothing', async () => {
     const { onDismiss } = editItem('glycine');
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(onDismiss).toHaveBeenCalledWith();
   });
 });
@@ -697,7 +711,7 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
   it('says the shared catalog filled the form, and offers no AI button, when the catalog matches', async () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([CREATINE]);
     add('daily');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await waitFor(() => expect(status()).toHaveTextContent('from the shared catalog'));
     expect(fetchSupplementLabelLookup).not.toHaveBeenCalled();
     expect(aiButton()).toBeNull();
@@ -706,7 +720,7 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
   it('after a catalog miss, fills from a product label, says so, links the label, and offers no AI button', async () => {
     (fetchSupplementLabelLookup as jest.Mock).mockResolvedValue({ status: 'ready', suggestions: [LABEL] });
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     expect(await screen.findByText(/from a product label/)).toBeInTheDocument();
     expect(field(/^Key compound/)).toHaveValue('Zorblaxine');
     expect(field(/^Amount/)).toHaveValue('1 scoop');
@@ -719,9 +733,9 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     (fetchSupplementLabelLookup as jest.Mock).mockResolvedValue({ status: 'ready', suggestions: [LABEL] });
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     const { onDismiss } = add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     await screen.findByText(/from a product label/);
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     const body = (createSupplementItem as jest.Mock).mock.calls[0]?.[0] as Record<string, unknown>;
     expect(body.ingredients).toEqual([{ key: 'zorblaxine', amount: 5, unit: 'g' }]);
@@ -738,7 +752,7 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     (fetchSupplementLabelLookup as jest.Mock).mockResolvedValue(answer);
     add('daily');
     expect(aiButton()).toBeNull();
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     expect(await screen.findByRole('button', { name: 'Suggest with AI' })).toBeEnabled();
     expect(status()).toHaveTextContent(message);
     expect(fetchSupplementAiSuggestion).not.toHaveBeenCalled();
@@ -747,14 +761,14 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
   it('offers Suggest with AI when the label lookup request itself fails, and logs it', async () => {
     (fetchSupplementLabelLookup as jest.Mock).mockRejectedValue(new Error('network'));
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     expect(await screen.findByRole('button', { name: 'Suggest with AI' })).toBeInTheDocument();
     expect(logClientError).toHaveBeenCalledWith('supplements.labelLookup', expect.any(Error));
   });
 
   it('never offers it on an edit', async () => {
     editItem(STACK.items[0]?.id ?? '');
-    await userEvent.type(field('Name'), ' x');
+    await user.type(field('Name'), ' x');
     await screen.findByText('Not in the shared catalog.');
     expect(aiButton()).toBeNull();
     expect(fetchSupplementLabelLookup).not.toHaveBeenCalled();
@@ -764,8 +778,8 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     (fetchSupplementAiSuggestion as jest.Mock).mockResolvedValue({ status: 'ready', provider: 'Anthropic (test)', suggestion: AI });
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     const { dialog, onDismiss } = add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
-    await userEvent.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
+    await user.type(field('Name'), 'zorblax');
+    await user.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
     expect(await screen.findByText(/from an AI suggestion/)).toHaveTextContent('isn’t counted in totals until you press Confirm');
     expect(fetchSupplementAiSuggestion).toHaveBeenCalledWith('zorblax');
     expect(field(/^Key compound/)).toHaveValue('AI compound');
@@ -773,7 +787,7 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     // Only the store-search link keeps the blue tag: it's the app's own suggestion, not the AI's.
     expect(within(dialog).getAllByText('SUGGESTED')).toHaveLength(1);
     expect(aiButton()).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(createSupplementItem).toHaveBeenCalledWith(
       expect.objectContaining({ unverified: true, ingredients: [{ key: 'zorblaxine', amount: 5, unit: 'g' }] }),
@@ -789,8 +803,8 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
   ])('says what happened when the AI answers %j, and fills nothing', async (answer, message) => {
     (fetchSupplementAiSuggestion as jest.Mock).mockResolvedValue(answer);
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
-    await userEvent.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
+    await user.type(field('Name'), 'zorblax');
+    await user.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(field(/^Key compound/)).toHaveValue('');
   });
@@ -798,16 +812,16 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
   it('reports a failed AI request through logClientError', async () => {
     (fetchSupplementAiSuggestion as jest.Mock).mockRejectedValue(new Error('boom'));
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
-    await userEvent.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
+    await user.type(field('Name'), 'zorblax');
+    await user.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
     expect(await screen.findByText('AI suggestions aren’t available right now.')).toBeInTheDocument();
     expect(logClientError).toHaveBeenCalledWith('supplements.aiSuggestion', expect.any(Error));
   });
 
   const aiReady = (suggestion = AI) => ({ status: 'ready', provider: 'Anthropic (test)', suggestion });
   const askAi = async (name = 'zorblax') => {
-    await userEvent.type(field('Name'), name);
-    await userEvent.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
+    await user.type(field('Name'), name);
+    await user.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
     await screen.findByText(/from an AI suggestion/);
   };
   const sent = () => (createSupplementItem as jest.Mock).mock.calls[0]?.[0] as Record<string, unknown>;
@@ -816,7 +830,7 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
   it('doesn’t offer Suggest with AI while the product label lookup is still out', async () => {
     (fetchSupplementLabelLookup as jest.Mock).mockReturnValue(new Promise(() => {}));
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     await screen.findByText('Not in the shared catalog.');
     await waitFor(() => expect(fetchSupplementLabelLookup).toHaveBeenCalledWith('zorblax'));
     expect(aiButton()).toBeNull();
@@ -826,7 +840,7 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     (fetchSupplementCatalog as jest.Mock).mockRejectedValue(new Error('API 503'));
     (fetchSupplementLabelLookup as jest.Mock).mockResolvedValue({ status: 'ready', suggestions: [LABEL] });
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     expect(await screen.findByText(/from a product label/)).toBeInTheDocument();
     expect(field(/^Key compound/)).toHaveValue('Zorblaxine');
   });
@@ -834,18 +848,18 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
   it('offers Suggest with AI after a failed catalog lookup and no label', async () => {
     (fetchSupplementCatalog as jest.Mock).mockRejectedValue(new Error('API 503'));
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     expect(await screen.findByRole('button', { name: 'Suggest with AI' })).toBeInTheDocument();
     expect(status()).toHaveTextContent('Couldn’t reach the shared catalog.No matching product label.');
   });
 
   it('asks the label database about a name once, however often the lifter comes back to it', async () => {
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     await screen.findByRole('button', { name: 'Suggest with AI' });
-    await userEvent.type(field('Name'), 'x');
+    await user.type(field('Name'), 'x');
     await waitFor(() => expect(fetchSupplementLabelLookup).toHaveBeenCalledWith('zorblaxx'));
-    await userEvent.type(field('Name'), '{Backspace}');
+    await user.type(field('Name'), '{Backspace}');
     await screen.findByRole('button', { name: 'Suggest with AI' });
     expect((fetchSupplementLabelLookup as jest.Mock).mock.calls.filter(([q]) => q === 'zorblax')).toHaveLength(1);
   });
@@ -853,11 +867,11 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
   it('asks again about a name whose label lookup was paused, rather than keeping the pause', async () => {
     (fetchSupplementLabelLookup as jest.Mock).mockResolvedValue({ status: 'limited', retryAfterMinutes: 5 });
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     await screen.findByRole('button', { name: 'Suggest with AI' });
-    await userEvent.type(field('Name'), 'x');
+    await user.type(field('Name'), 'x');
     await waitFor(() => expect(fetchSupplementLabelLookup).toHaveBeenCalledWith('zorblaxx'));
-    await userEvent.type(field('Name'), '{Backspace}');
+    await user.type(field('Name'), '{Backspace}');
     await waitFor(() => expect((fetchSupplementLabelLookup as jest.Mock).mock.calls.filter(([q]) => q === 'zorblax')).toHaveLength(2));
   });
 
@@ -865,13 +879,13 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     let answer: (v: unknown) => void = () => {};
     (fetchSupplementAiSuggestion as jest.Mock).mockReturnValue(new Promise((r) => (answer = r)));
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     const button = await screen.findByRole('button', { name: 'Suggest with AI' });
     const region = status();
-    await userEvent.click(button);
+    await user.click(button);
     expect(region).toHaveTextContent('Asking the AI…');
     expect(button).toHaveAttribute('aria-disabled', 'true');
-    await userEvent.click(button);
+    await user.click(button);
     expect(fetchSupplementAiSuggestion).toHaveBeenCalledTimes(1);
     await act(async () => answer(aiReady()));
     expect(status()).toBe(region);
@@ -883,9 +897,9 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     let answer: (v: unknown) => void = () => {};
     (fetchSupplementAiSuggestion as jest.Mock).mockReturnValue(new Promise((r) => (answer = r)));
     add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
-    await userEvent.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
-    await userEvent.click(field(/^Short note/));
+    await user.type(field('Name'), 'zorblax');
+    await user.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
+    await user.click(field(/^Short note/));
     await act(async () => answer(aiReady()));
     await screen.findByText(/from an AI suggestion/);
     expect(field(/^Short note/)).toHaveFocus();
@@ -897,16 +911,16 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     (fetchSupplementCatalog as jest.Mock).mockImplementation(async (q: string) => (q === 'creatine' ? [CREATINE] : []));
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     const { dialog, onDismiss } = add('daily');
-    await userEvent.type(field('Name'), 'zorblax');
-    await userEvent.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
-    await userEvent.clear(field('Name'));
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'zorblax');
+    await user.click(await screen.findByRole('button', { name: 'Suggest with AI' }));
+    await user.clear(field('Name'));
+    await user.type(field('Name'), 'creatine');
     await filled();
     await act(async () => answer(aiReady()));
     expect(field(/^Key compound/)).toHaveValue('Creatine monohydrate');
     expect(within(dialog).queryByText('AI · unverified')).toBeNull();
     expect(status()).not.toHaveTextContent('an AI suggestion');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(sent()).toMatchObject({ name: 'creatine', catalogKey: 'creatine-monohydrate', keyCompound: 'Creatine monohydrate' });
     expect(sent()).not.toHaveProperty('unverified');
@@ -920,12 +934,12 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     await askAi();
     expect(field(/^Key compound/)).toHaveValue('AI compound');
     expect(field(/^Slot/)).toHaveValue('all');
-    await userEvent.type(field('Name'), 'z');
+    await user.type(field('Name'), 'z');
     expect(field(/^Key compound/)).toHaveValue('');
     expect(field(/^Amount/)).toHaveValue(amountBefore);
     expect(field(/^Slot/)).toHaveValue('am');
     expect(within(dialog).queryByText('AI · unverified')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(sent()).toMatchObject({ name: 'zorblaxz', keyCompound: '', doses: [{ slot: 'am', amount: amountBefore, servings: 1, dayTypes: [] }] });
     expect(sent()).not.toHaveProperty('unverified');
@@ -936,7 +950,7 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     (fetchSupplementCatalog as jest.Mock).mockImplementation(async (q: string) => (q === 'creatine' ? [CREATINE] : []));
     (fetchSupplementAiSuggestion as jest.Mock).mockResolvedValue(aiReady());
     add('daily');
-    await userEvent.type(field('Name'), 'creatine');
+    await user.type(field('Name'), 'creatine');
     await filled();
     await askAi(' zorb');
     // The AI suggested no timing, so the catalog's stays, still blue.
@@ -952,10 +966,10 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     (createSupplementItem as jest.Mock).mockResolvedValue({});
     const { onDismiss } = add('daily');
     await askAi();
-    await userEvent.type(field(/^Key compound/), '!');
+    await user.type(field(/^Key compound/), '!');
     expect(tag(/^Key compound/)).not.toHaveTextContent('AI · unverified');
     expect(tag(/^Amount/)).toHaveTextContent('AI · unverified');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     // The AI's ingredients and amount are still in it, so it isn't counted until confirmed.
     expect(sent()).toMatchObject({ keyCompound: 'AI compound!', unverified: true, ingredients: [{ key: 'zorblaxine', amount: 5, unit: 'g' }] });
@@ -965,8 +979,8 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     (fetchSupplementAiSuggestion as jest.Mock).mockResolvedValue(aiReady());
     add('daily');
     await askAi();
-    await userEvent.type(field(/^Key compound/), '!');
-    await userEvent.type(field('Name'), 'z');
+    await user.type(field(/^Key compound/), '!');
+    await user.type(field('Name'), 'z');
     expect(field(/^Key compound/)).toHaveValue('AI compound!');
     expect(field(/^Amount/)).toHaveValue('');
   });
@@ -976,7 +990,7 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     const preX = () => within(screen.getByRole('group', { name: 'Replace what you already take?' })).getByRole('checkbox', { name: /^Nutricost Pre-X/ });
     (fetchSupplementLabelLookup as jest.Mock).mockResolvedValueOnce({ status: 'ready', suggestions: [caffeine] });
     add('workout');
-    await userEvent.type(field('Name'), 'zorblax');
+    await user.type(field('Name'), 'zorblax');
     await screen.findByText(/from a product label/);
     expect(preX()).toBeChecked();
     cleanup();
