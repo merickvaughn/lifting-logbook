@@ -41,6 +41,12 @@ import styles from './NonCycleWorkout.module.css';
 /** The records of a workout not started yet: one array, so memos over it hold between renders. */
 const NO_RECORDS: readonly LiftRecordResponse[] = [];
 
+/** The name of the workout's last set's lift, as the set list shows it, or '' with no sets. */
+function lastLiftName(workout: NonCycleWorkoutResponse | null, customLifts: readonly CustomLiftName[]): string {
+  const last = workout?.records.at(-1)?.lift;
+  return last === undefined ? '' : liftListing(workout?.records.map((r) => r.lift) ?? [], customLifts)(last);
+}
+
 interface Props {
   /** The active program, whose training max the reference line shows. */
   program: string;
@@ -78,10 +84,11 @@ export default function NonCycleWorkout({
   const ids = useId();
   const [workout, setWorkout] = useState(initial);
   const [date, setDate] = useState(initial?.date ?? '');
-  const [lift, setLift] = useState(initial?.records.at(-1)?.lift ?? '');
+  // The last set's lift, by name: import may have stored it under an id (#1737).
+  const [lift, setLift] = useState(() => lastLiftName(initial, customLifts));
   // The lift the reference line is for: set from a catalog name or when the field is left, so
   // a partly typed name isn't looked up.
-  const [referenceLift, setReferenceLift] = useState(initial?.records.at(-1)?.lift ?? '');
+  const [referenceLift, setReferenceLift] = useState(lift);
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
   const [reference, setReference] = useState('');
@@ -180,9 +187,11 @@ export default function NonCycleWorkout({
     event.preventDefault();
     if (!canSave) return;
     const name = lift.trim();
-    // Numbered among the lift's single sets; a complex's sets are numbered on their own slot.
+    // Numbered among the lift's single sets, by name, so sets stored under its id count (#1737);
+    // a complex's sets are numbered on their own slot.
+    const listed = listing(name);
     const setNum =
-      Math.max(0, ...records.filter((r) => r.lift === name && r.complex === undefined).map((r) => r.setNum)) + 1;
+      Math.max(0, ...records.filter((r) => listing(r.lift) === listed && r.complex === undefined).map((r) => r.setNum)) + 1;
     setSaving(true);
     setError(null);
     try {
