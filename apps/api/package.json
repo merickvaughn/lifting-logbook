@@ -12,6 +12,7 @@
     "test:db": "jest --testPathPatterns=db\\.e2e",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate",
+    "export:memory": "ts-node --transpile-only scripts/export-memory.ts",
     "seed:tm-history": "ts-node scripts/seed-tm-history.ts",
     "db:seed": "turbo run build --filter=@lifting-logbook/core && prisma db seed"
   },
