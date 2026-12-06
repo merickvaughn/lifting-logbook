@@ -30,10 +30,11 @@ This document maps every critical user flow to its test coverage across the API 
 
 | File | What it covers |
 |---|---|
-| `apps/api/src/programs/programs.e2e.spec.ts` | Full API surface via in-memory adapters. Runs on every `npm test`. |
+| `apps/api/src/testing/programs-contract.ts` | The programs contract: the programs HTTP cases, written once and run by the two programs specs below, one per backend (issue #1668). It reads stored state back through the backend's repositories, so each case holds for both. |
+| `apps/api/src/programs/programs.e2e.spec.ts` | Runs the programs contract against the in-memory adapters. Runs on every `npm test`. |
 | `apps/api/src/user-settings/user-settings.e2e.spec.ts` | `GET`/`PATCH /users/me/settings` via in-memory adapters (issue #1029). Runs on every `npm test`. |
 | `apps/api/src/custom-programs/custom-programs.e2e.spec.ts` | `/programs/custom` routes with no database: empty list, 404 on `GET :id`, 503 on writes (issue #1479). Runs on every `npm test`. |
-| `apps/api/src/programs/programs.db.e2e.spec.ts` | Full API surface via Prisma adapters. Postgres is auto-provisioned by Jest globalSetup (Testcontainers locally; service container in CI). HTTP requests run through the restricted `lifting_app` role (RLS-enforced) by default; direct DB seeding/cleanup and cross-user fixture setup use the owner/superuser connection via `LIFTING_TC_OWNER_DATABASE_URL`. Runs on every `npm test -w @lifting-logbook/api` when Docker is available. |
+| `apps/api/src/programs/programs.db.e2e.spec.ts` | Runs the programs contract against the Prisma adapters, then the cases that apply to Postgres alone (CSV import columns, body weight, custom programs and lifts, stored-row ordering), each with a comment saying why. Postgres is auto-provisioned by Jest globalSetup (Testcontainers locally; service container in CI). HTTP requests run through the restricted `lifting_app` role (RLS-enforced) by default; direct DB seeding/cleanup and cross-user fixture setup use the owner/superuser connection via `LIFTING_TC_OWNER_DATABASE_URL`. Runs on every `npm test -w @lifting-logbook/api` when Docker is available. |
 | `apps/api/src/adapters/prisma/rls.db.e2e.spec.ts` | Row-Level Security enforcement and request-wiring tests (issues #511, #644). Connects as `lifting_app` for policy-enforcement assertions and full-app-boot HTTP tests; uses the owner connection only for cross-user seeding/cleanup and RLS-independent metadata checks against `pg_policy`/`pg_roles`. |
 | `apps/api/src/observability/otel.e2e.spec.ts` | OTel + nestjs-pino trace correlation smoke test. |
 
