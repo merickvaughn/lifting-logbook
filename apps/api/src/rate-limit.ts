@@ -3,6 +3,7 @@ import { ModuleRef } from '@nestjs/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import rateLimit, { type RateLimitPluginOptions } from '@fastify/rate-limit';
 import type { FastifyRequest } from 'fastify';
+import type { ApiErrorBody, RateLimitedErrorCode } from '@lifting-logbook/types';
 import { bearerToken } from './auth/bearer-token';
 import type { IAuthProvider } from './ports/auth';
 import { AUTH_PROVIDER } from './ports/tokens';
@@ -117,16 +118,15 @@ export async function registerRateLimit(
       });
     },
     // Thrown from the hook; Nest's error handler sends an HttpException's response as the body.
-    errorResponseBuilder: (_req, context) =>
-      new HttpException(
-        {
-          statusCode: HttpStatus.TOO_MANY_REQUESTS,
-          error: 'Too Many Requests',
-          message: `Too many requests. Retry in ${context.after}.`,
-          code: 'rate-limited',
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
-      ),
+    errorResponseBuilder: (_req, context) => {
+      const body: ApiErrorBody<RateLimitedErrorCode> = {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        error: 'Too Many Requests',
+        message: `Too many requests. Retry in ${context.after}.`,
+        code: 'rate-limited',
+      };
+      return new HttpException(body, HttpStatus.TOO_MANY_REQUESTS);
+    },
   };
   // Nest types the instance with its own nested copy of fastify, which lacks the plugins'
   // type augmentations, so the plugin's type doesn't match it (as with multipart in

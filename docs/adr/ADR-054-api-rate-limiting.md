@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-12-06
 **Closes:** [#1693](https://github.com/merickvaughn/lifting-logbook/issues/1693) (part of [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617), finding 17)
-**Related:** [ADR-034](ADR-034-edge-rate-limiting-client-errors.md) (the edge limit on the web app's `/api/client-errors`), [ADR-032](ADR-032-cloud-run-api-public-invoker.md) (the API is public), [ADR-050](ADR-050-mobile-client-architecture.md) (the mobile client calls the API directly), [ADR-052](ADR-052-api-error-body-and-codes.md) (the error body)
+**Related:** [ADR-034](ADR-034-edge-rate-limiting-client-errors.md) (the edge limit on the web app's `/api/client-errors`), [ADR-032](ADR-032-cloud-run-api-public-invoker.md) (the API is public), [ADR-050](ADR-050-mobile-client-architecture.md) (the mobile client calls the API directly), [ADR-053](ADR-053-api-error-body-and-codes.md) (the error body)
 
 ---
 
@@ -28,7 +28,7 @@ The API limits requests in the app, with
   allowance. Verification is a local signature check, and `AuthGuard` repeats it.
 - `/health`, `/readyz` and `/version` are never limited: the deploy pipeline and uptime checks
   probe them.
-- A request over the limit gets `429`, a `Retry-After` header and the ADR-052 body with code
+- A request over the limit gets `429`, a `Retry-After` header and the ADR-053 body with code
   `rate-limited`, and is logged at `warn` with the user id or address and the route pattern. The
   token and the body are never logged.
 - Counters live in each instance's memory.
