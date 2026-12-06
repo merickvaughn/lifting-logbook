@@ -96,6 +96,8 @@ describe('nonCycleMaxResets (#1719)', () => {
     expect(nonCycleMaxResets([set('n2', 'custom-lift-3', 315, 5)], [basis('Squat')], custom)).toEqual([
       expect.objectContaining({ lift: 'Squat', recordIds: ['n2'] }),
     ]);
+    // Nor does a catalog lift's set find the program's custom lift named like it.
+    expect(nonCycleMaxResets([set('c3', 'Back Squat', 315, 5), set('c4', 'back-squat', 315, 5)], [basis('Squat')], custom)).toEqual([]);
   });
 
   it('offers nothing for a lighter top set, a held set, a complex set or a set with a modification', () => {

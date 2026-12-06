@@ -54,8 +54,8 @@ const firstDayFor = (since: string) => (isIsoDate(since) ? toIsoDate(addDaysUTC(
  * line finds its max: a non-cycle set fills no slot, so #1135's reason for keeping names apart doesn't
  * apply. That match is taken only when one lift in the program has it, so a set never picks between
  * two of the program's lifts. A set stored under a custom lift's id (#1290) is read as that
- * lift's name, and a custom lift's set finds only a lift of the same name: it isn't the catalog lift
- * its name may resemble.
+ * lift's name. A custom lift and a catalog lift are matched only by the same name, either way round:
+ * a custom lift isn't the catalog lift its name may resemble.
  *
  * Only a raise is offered. The sets weren't done against the max, so a lighter top set says nothing
  * about it: a volume day at 70% would otherwise offer to cut the max to 70%.
@@ -73,7 +73,8 @@ export function nonCycleMaxResets(
     // A catalog id is matched this way too, so an imported `lateral-raise` set doesn't pick between
     // a program's `C. Lat Raise` and `Lateral Raise` either.
     const id = liftIdFor(name);
-    const spellings = bases.filter((basis) => liftIdFor(basis.lift) === id);
+    // Nor does a catalog lift's set find a custom lift named like it.
+    const spellings = bases.filter((basis) => !customNames.has(basis.lift) && liftIdFor(basis.lift) === id);
     return spellings.length === 1 ? spellings[0] : undefined;
   };
   const setsByLift = new Map<NonCycleResetBasis, LiftRecordResponse[]>();

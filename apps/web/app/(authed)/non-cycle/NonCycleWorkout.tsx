@@ -336,8 +336,8 @@ export default function NonCycleWorkout({
    * The program and its maxes are read now, so Yes replaces the max the lifter has, and the sets
    * are read once any save in flight has finished. If one of those saves failed, Finish stops there,
    * leaving the save's own error on the page, or saying so when that error is on a complex's card:
-   * the set it was for isn't among the sets read. A failed
-   * read stays on the page and says so, for Finish to be tried again.
+   * the set it was for isn't among the sets read. A failed read stays on the page and says so, for
+   * Finish to be tried again.
    */
   async function finishWorkout() {
     setFinishing(true);
