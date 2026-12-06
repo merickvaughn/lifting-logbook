@@ -348,7 +348,12 @@ jobs:
         if: failure()
         with:
           name: playwright-report
-          path: apps/web/playwright-report/
+          # test:e2e:ci reports with --reporter=github, which writes no HTML report, so the
+          # failure evidence is test-results/: each failed test's error context and its retry's
+          # trace (#1723).
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
 
   observability-smoke:
     name: Observability Stack Smoke Test
