@@ -1,16 +1,19 @@
-import { AsyncZipDeflate, strToU8, Zip } from 'fflate';
+import { ZipDeflate, strToU8, Zip } from 'fflate';
 import { complexIdOf, complexIntervalOf, complexLift, toIsoDate } from '@lifting-logbook/core';
 import {
+  LiftRecordExportRow,
   serializeComplexes,
   serializeCustomLifts,
   serializeLiftRecords,
   serializeProgramSpec,
   serializeStrengthGoals,
   serializeTrainingMaxes,
+  splitLiftRecordsForImport,
 } from '@lifting-logbook/core/csv';
 import type { ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
-import { exportParts } from './lift-record-export';
+import { MAX_IMPORT_ROWS } from '../programs/import-file.util';
+import { withStatuses } from './lift-record-export';
 
 /** Bumped when `logbook.json` changes shape, so a future restore path can migrate older bundles. */
 const LOGBOOK_SCHEMA_VERSION = 1;
@@ -43,8 +46,51 @@ export function rowCounts(rows: UserDataRows): Record<string, number> {
  * import it first and the others then resolve (#1531).
  */
 export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, string> {
+  return Object.fromEntries(planExportFiles(rows, now).map(([path, pieces]) => [path, [...pieces()].join('')]));
+}
+
+/** Rows serialized per piece: big enough to stay cheap, small enough that no piece stalls the loop. */
+const ROWS_PER_PIECE = 1_000;
+
+/** A file's text as pieces whose concatenation is the whole file, made one at a time. */
+type Pieces = () => Iterable<string>;
+
+/** `serializeRows` over `rows` in slices, so the file's text is never one piece. Header first. */
+function* rowPieces<R>(rows: readonly R[], serializeRows: (rows: readonly R[]) => string): Generator<string> {
+  const header = serializeRows([]);
+  yield header;
+  for (let i = 0; i < rows.length; i += ROWS_PER_PIECE) {
+    // Each slice repeats the header, and rows are joined by `\n`, so drop the header and keep that join.
+    yield serializeRows(rows.slice(i, i + ROWS_PER_PIECE)).slice(header.length);
+  }
+}
+
+/** `JSON.stringify(value)` in pieces: a table's rows are stringified a slice at a time. */
+function* jsonPieces(value: unknown): Generator<string> {
+  if (!Array.isArray(value) || value.length <= ROWS_PER_PIECE) {
+    yield JSON.stringify(value);
+    return;
+  }
+  yield '[';
+  for (let i = 0; i < value.length; i += ROWS_PER_PIECE) {
+    const body = JSON.stringify(value.slice(i, i + ROWS_PER_PIECE)).slice(1, -1);
+    yield i === 0 ? body : `,${body}`;
+  }
+  yield ']';
+}
+
+/**
+ * The archive's files as lazy pieces, so a zip can take them one piece at a time and the whole
+ * archive's text is never in memory at once (#1188). `buildExportFiles` joins them.
+ */
+export function planExportFiles(rows: UserDataRows, now: Date): [path: string, pieces: Pieces][] {
   const names = new Map(rows.customLifts.map((lift) => [lift.id, lift.name]));
-  const named = <R extends { lift: string }>(row: R): R => ({ ...row, lift: names.get(row.lift) ?? row.lift });
+  // A row whose lift isn't a custom one is kept as it is, not copied: most are, and a long history is
+  // many rows (#1188).
+  const named = <R extends { lift: string }>(row: R): R => {
+    const name = names.get(row.lift);
+    return name === undefined ? row : { ...row, lift: name };
+  };
   const complexes = storedComplexes(rows.barbellComplexes);
   // A spec row plans a complex as `complex:<id>`, an id another account doesn't have, so it is
   // written by the complex's name, which the program-spec import reads back (#1514).
@@ -59,14 +105,19 @@ export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, 
   const specsFor = (program: string) =>
     (rows.customPrograms.find((p) => p.id === program)?.specs ?? []).map(namedSpec);
 
-  const parts = exportParts(rows.liftRecords.map(named), rows.macrocycles);
-  const files: Record<string, string> = {};
+  // Split first and add each set's status as its slice is written: the split ignores status, and a
+  // copy of every set up front is what a long history can't afford (#1188).
+  const parts = splitLiftRecordsForImport(rows.liftRecords.map(named), MAX_IMPORT_ROWS);
+  const serializeWithStatus = (slice: readonly LiftRecordExportRow[]) =>
+    serializeLiftRecords(withStatuses(slice, rows.macrocycles));
+  const files: [string, Pieces][] = [];
+  const text = (path: string, make: () => string) => files.push([path, () => [make()]]);
   if (parts.length > 1) {
     parts.forEach((part, i) => {
-      files[`lift-records-part-${i + 1}.csv`] = serializeLiftRecords(part);
+      files.push([`lift-records-part-${i + 1}.csv`, () => rowPieces(part, serializeWithStatus)]);
     });
   } else {
-    files['lift-records.csv'] = serializeLiftRecords(parts[0] ?? []);
+    files.push(['lift-records.csv', () => rowPieces(parts[0] ?? [], serializeWithStatus)]);
   }
 
   const programs = [
@@ -82,32 +133,43 @@ export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, 
   const rootProgram =
     rows.userSettings?.activeProgram ?? (programs.includes(defaultProgram) ? defaultProgram : programs[0]);
 
-  files['training-maxes.csv'] = serializeTrainingMaxes(rootProgram ? maxesFor(rootProgram) : []);
-  files['strength-goals.csv'] = serializeStrengthGoals(rootProgram ? goalsFor(rootProgram) : [], now);
-  files['program-spec.csv'] = serializeProgramSpec(rootProgram ? specsFor(rootProgram) : []);
+  text('training-maxes.csv', () => serializeTrainingMaxes(rootProgram ? maxesFor(rootProgram) : []));
+  text('strength-goals.csv', () => serializeStrengthGoals(rootProgram ? goalsFor(rootProgram) : [], now));
+  text('program-spec.csv', () => serializeProgramSpec(rootProgram ? specsFor(rootProgram) : []));
 
   const folders = new Set<string>();
   for (const program of programs.filter((p) => p !== rootProgram)) {
     const folder = uniqueFolder(program, rows, folders);
     if (maxesFor(program).length > 0) {
-      files[`${folder}/training-maxes.csv`] = serializeTrainingMaxes(maxesFor(program));
+      text(`${folder}/training-maxes.csv`, () => serializeTrainingMaxes(maxesFor(program)));
     }
     if (goalsFor(program).length > 0) {
-      files[`${folder}/strength-goals.csv`] = serializeStrengthGoals(goalsFor(program), now);
+      text(`${folder}/strength-goals.csv`, () => serializeStrengthGoals(goalsFor(program), now));
     }
     if (specsFor(program).length > 0) {
-      files[`${folder}/program-spec.csv`] = serializeProgramSpec(specsFor(program));
+      text(`${folder}/program-spec.csv`, () => serializeProgramSpec(specsFor(program)));
     }
   }
 
-  files['custom-lifts.csv'] = serializeCustomLifts(rows.customLifts);
-  files['complexes.csv'] = serializeComplexes(complexes.map((c) => ({ ...c, components: c.components.map(named) })));
+  text('custom-lifts.csv', () => serializeCustomLifts(rows.customLifts));
+  text('complexes.csv', () =>
+    serializeComplexes(complexes.map((c) => ({ ...c, components: c.components.map(named) }))),
+  );
 
-  files['logbook.json'] = JSON.stringify({
-    schemaVersion: LOGBOOK_SCHEMA_VERSION,
-    exportedAt: now.toISOString(),
-    tables: rows,
-  });
+  files.push([
+    'logbook.json',
+    function* () {
+      yield `{"schemaVersion":${LOGBOOK_SCHEMA_VERSION},"exportedAt":${JSON.stringify(now.toISOString())},"tables":{`;
+      let first = true;
+      for (const [table, value] of Object.entries(rows)) {
+        if (value === undefined) continue; // as JSON.stringify drops it
+        yield `${first ? '' : ','}${JSON.stringify(table)}:`;
+        first = false;
+        yield* jsonPieces(value);
+      }
+      yield '}}';
+    },
+  ]);
   return files;
 }
 
@@ -155,12 +217,16 @@ function uniqueFolder(program: string, rows: UserDataRows, taken: Set<string>): 
   return folder;
 }
 
+/** Lets timers, and other requests, run between two pieces of serializing. */
+const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 /**
- * Compresses off the event loop, since a long history takes seconds and the API has one vCPU, and
- * one file at a time: fflate's `zip` starts a worker per file at once, which doubled peak memory on
- * a 41-file export.
+ * Compresses a file a piece at a time, on the event loop with it yielded between pieces. Workers
+ * (`AsyncZipDeflate`) cost about 100 MB at peak on a 200,000-row export, and a piece takes only a
+ * few milliseconds to compress, so the longest stall is the piece's. The archive's text is never
+ * held whole either (#1188).
  */
-export async function zipExportFiles(files: Record<string, string>): Promise<Uint8Array> {
+export async function zipExportFiles(files: Iterable<[path: string, pieces: Pieces]>): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   await new Promise<void>((resolve, reject) => {
     const archive = new Zip((err, chunk, final) => {
@@ -169,9 +235,9 @@ export async function zipExportFiles(files: Record<string, string>): Promise<Uin
       if (final) resolve();
     });
     void (async () => {
-      for (const [path, text] of Object.entries(files)) {
+      for (const [path, pieces] of files) {
         await new Promise<void>((done, fail) => {
-          const entry = new AsyncZipDeflate(path);
+          const entry = new ZipDeflate(path);
           archive.add(entry);
           const forward = entry.ondata;
           entry.ondata = (err, chunk, final) => {
@@ -179,7 +245,13 @@ export async function zipExportFiles(files: Record<string, string>): Promise<Uin
             if (err) fail(err);
             else if (final) done();
           };
-          entry.push(strToU8(text), true);
+          void (async () => {
+            for (const piece of pieces()) {
+              entry.push(strToU8(piece), false);
+              await yieldToEventLoop();
+            }
+            entry.push(new Uint8Array(0), true);
+          })().catch(fail);
         });
       }
       archive.end();

@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   HttpException,
+  HttpStatus,
   Inject,
   Logger,
   NotFoundException,
@@ -21,7 +22,7 @@ import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { LiftRecordExportFilter } from '../ports/IUserDataExportRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { buildExportFiles, exportFileName, rowCounts, zipExportFiles } from './build-data-export';
+import { exportFileName, planExportFiles, rowCounts, zipExportFiles } from './build-data-export';
 import {
   calendarDay,
   describeParts,
@@ -54,9 +55,28 @@ export class DataExportController {
     private readonly rlsContext: RlsContextService,
   ) {}
 
+  /** Users with a build running on this instance: one at a time each, so a retry can't stack (#1188). */
+  private readonly building = new Set<string>();
+
   @Get()
   @SkipRlsTransaction()
   async download(@CurrentUser() user: AuthUser): Promise<StreamableFile> {
+    if (this.building.has(user.id)) {
+      this.logger.warn('Data export refused, one is already running (#1188)');
+      throw new HttpException(
+        'Your download is still being prepared. Please wait for it to finish.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    this.building.add(user.id);
+    try {
+      return await this.build(user);
+    } finally {
+      this.building.delete(user.id);
+    }
+  }
+
+  private async build(user: AuthUser): Promise<StreamableFile> {
     const started = Date.now();
     this.logger.log('Data export started (#947)');
 
@@ -66,7 +86,7 @@ export class DataExportController {
         DATA_EXPORT_TX_TIMEOUT_MS,
       );
       const now = new Date();
-      const zip = await zipExportFiles(buildExportFiles(rows, now));
+      const zip = await zipExportFiles(planExportFiles(rows, now));
 
       this.logger.log(
         { rowCounts: rowCounts(rows), bytes: zip.length, durationMs: Date.now() - started },
