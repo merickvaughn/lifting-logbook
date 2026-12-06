@@ -36,7 +36,7 @@ import {
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
-import { liftSets, planLift } from '@lifting-logbook/view-models';
+import { BODY_WEIGHT_UNKNOWN, liftSets, planLift } from '@lifting-logbook/view-models';
 import ComplexCard from './ComplexCard';
 import { CatalogPicker, ComplexPicker } from './DayEditPickers';
 import MaxResetDialog, { type MaxResetRow } from './MaxResetDialog';
@@ -122,6 +122,24 @@ function formatWorkingWeight(
   // corrupt the stored weight. Finish workout reads a planned set the same way (#1608).
   const added = offeredAddedLoad(totalLoad, bodyWeight);
   return { display: `+${formatWeight(added, 'lbs', unit)}`, value: added };
+}
+
+/**
+ * A logged bodyweight set as added weight, as its planned set was offered (#1628). The logger
+ * stores the added load and the body weight it took off (`loggedBodyWeight`, #1613); an import
+ * stores the total load, so the weigh-in on the workout's own date comes off it here. A date with
+ * no weigh-in shows the total and says so, rather than borrow another date's.
+ */
+function formatLoggedWeight(
+  record: LoggedSet,
+  bodyWeight: number | null,
+  isBodyweightComponent: boolean,
+  unit: WeightUnit,
+): string {
+  if (!isBodyweightComponent) return formatWeight(record.weight, 'lbs', unit);
+  if (record.loggedBodyWeight !== undefined) return `+${formatWeight(record.weight, 'lbs', unit)}`;
+  if (bodyWeight === null) return `${formatWeight(record.weight, 'lbs', unit)} total, ${BODY_WEIGHT_UNKNOWN}`;
+  return `+${formatWeight(offeredAddedLoad(record.weight, bodyWeight), 'lbs', unit)}`;
 }
 
 /**
@@ -645,16 +663,14 @@ function WorkingSetRow({
 
   if (isReadOnly || isLogged) {
     const displayWeight = loggedRecord
-      ? formatWorkingWeight(loggedRecord.weight, null, false, unit).display
+      ? formatLoggedWeight(loggedRecord, bodyWeight, isBodyweightComponent, unit)
       : formatWorkingWeight(set.totalLoad, bodyWeight, isBodyweightComponent, unit).display;
     return (
       <li className={`${styles.setRow} ${styles.setRowLogged}`}>
         <span className={styles.setNum}>Set {set.setNum}</span>
         <span className={styles.setCheck}>✓</span>
         <span className={styles.setSummary}>
-          {loggedRecord
-            ? `${formatWeight(loggedRecord.weight, 'lbs', unit)} × ${loggedRecord.reps}`
-            : `${displayWeight} × ${set.reps}`}
+          {`${displayWeight} × ${loggedRecord ? loggedRecord.reps : set.reps}`}
           {modificationSuffix(loggedRecord)}
           {set.amrap ? ' (AMRAP)' : ''}
         </span>
@@ -676,6 +692,9 @@ function WorkingSetRow({
   }
 
   const isEdit = isEditing && !!loggedRecord;
+  // A bodyweight set stored as total load is edited as the total, which the row shows as added
+  // weight (#1628), so the form says which it is.
+  const editsTotal = isEdit && isBodyweightComponent && loggedRecord.loggedBodyWeight === undefined;
   return (
     <li className={styles.setRow}>
       <form
@@ -685,7 +704,7 @@ function WorkingSetRow({
         <span className={styles.setNum}>Set {set.setNum}</span>
         {set.amrap && <span className={styles.amrapBadge}>AMRAP</span>}
         <label className={styles.srOnly} htmlFor={`weight-${lift}-${set.setNum}`}>
-          Weight (lbs)
+          {editsTotal ? 'Total weight (lbs)' : 'Weight (lbs)'}
         </label>
         <input
           id={`weight-${lift}-${set.setNum}`}
@@ -696,9 +715,9 @@ function WorkingSetRow({
           value={weightInput}
           onChange={(e) => handleWeightInputChange(e.target.value)}
           disabled={submitting}
-          aria-label="Weight in lbs"
+          aria-label={editsTotal ? 'Total weight in lbs, body weight included' : 'Weight in lbs'}
         />
-        <span className={styles.inputSep}>lbs ×</span>
+        <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : 'lbs ×'}</span>
         <label className={styles.srOnly} htmlFor={`reps-${lift}-${set.setNum}`}>
           Reps
         </label>
