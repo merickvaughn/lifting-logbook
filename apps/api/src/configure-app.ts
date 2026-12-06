@@ -6,6 +6,7 @@ import multipart from '@fastify/multipart';
 import { corsOptions } from './cors.config';
 import { DomainConflictFilter } from './common/filters/conflict.filter';
 import { DomainNotFoundFilter } from './common/filters/not-found.filter';
+import { RequestErrorFilter } from './common/filters/request-error.filter';
 import { PrismaTransactionTimeoutFilter } from './common/filters/transaction-timeout.filter';
 import { MAX_IMPORT_FILE_BYTES } from './programs/import-file.util';
 import { VALIDATION_PIPE_OPTIONS } from './validation-pipe.config';
@@ -40,6 +41,7 @@ export async function configureApp(
   app.useGlobalFilters(
     new DomainNotFoundFilter(),
     new DomainConflictFilter(),
+    new RequestErrorFilter(),
     new PrismaTransactionTimeoutFilter(httpAdapter),
   );
   app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));

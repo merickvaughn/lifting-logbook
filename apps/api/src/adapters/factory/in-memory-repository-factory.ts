@@ -5,6 +5,7 @@ import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { InMemoryBarbellComplexRepository } from '../in-memory/barbell-complex.adapter';
 import { InMemoryBodyWeightRepository } from '../in-memory/body-weight.adapter';
 import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
+import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
 import { InMemoryFocusRepository } from '../in-memory/focus.adapter';
 import { InMemorySupplementRepository } from '../in-memory/supplement.adapter';
 import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-link.adapter';
@@ -64,6 +65,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         barbellComplex,
         bodyWeight: new InMemoryBodyWeightRepository(),
         customLift,
+        customProgram: new InMemoryCustomProgramRepository(),
         focus: new InMemoryFocusRepository(),
         googleSheetLink,
         macrocycle,

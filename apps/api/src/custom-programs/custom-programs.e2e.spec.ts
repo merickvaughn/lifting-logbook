@@ -6,9 +6,8 @@ import { createTestApp } from '../testing/create-test-app';
 
 // Regression coverage for #1479: /programs/custom 500'd with no DATABASE_URL because the
 // controller called this.prisma.clientForRequest() on a null PrismaService (null in this
-// in-memory jest environment — see jest.env.setup.js). Custom programs are Prisma-only
-// (docs/domain-model.md D17), so with no database there are none to list, and writes
-// can't be stored.
+// in-memory jest environment — see jest.env.setup.js). Since #1667 the controller reads custom
+// programs through the repository factory, so this environment uses the in-memory adapter.
 describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
 
@@ -52,24 +51,51 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
       ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
     });
 
-  it('GET /programs/custom returns an empty list without a database', async () => {
+  it('GET /programs/custom returns an empty list before any is created', async () => {
     const res = await request('GET', '/programs/custom');
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual([]);
   });
 
-  it('GET /programs/custom/:id returns 404 without a database', async () => {
-    const res = await request('GET', `/programs/custom/${ID}`);
-    expect(res.statusCode).toBe(404);
-  });
-
   it.each([
-    ['POST', '/programs/custom'],
+    ['GET', `/programs/custom/${ID}`],
     ['PUT', `/programs/custom/${ID}`],
     ['DELETE', `/programs/custom/${ID}`],
-  ] as const)('%s %s returns 503 with a clear message without a database', async (method, url) => {
-    const res = await request(method, url, method === 'DELETE' ? undefined : BODY);
-    expect(res.statusCode).toBe(503);
-    expect(res.json().message).toBe('Custom programs need a database');
+  ] as const)('%s %s returns 404 for an unknown id', async (method, url) => {
+    const res = await request(method, url, method === 'PUT' ? BODY : undefined);
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ statusCode: 404, error: 'Not Found', message: `Custom program ${ID} not found` });
+  });
+
+  // #1667: custom programs have an in-memory adapter, so they're stored without a database too.
+  it('creates, reads, updates and deletes a custom program', async () => {
+    const created = await request('POST', '/programs/custom', BODY);
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json();
+    expect(created.json()).toMatchObject({ name: BODY.name, lengthWeeks: null, specs: BODY.specs });
+
+    expect((await request('GET', '/programs/custom')).json()).toEqual([expect.objectContaining({ id, name: BODY.name })]);
+    expect((await request('GET', `/programs/custom/${id}`)).json()).toMatchObject({ id, specs: BODY.specs });
+
+    const updated = await request('PUT', `/programs/custom/${id}`, { name: 'Renamed' });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json()).toMatchObject({ id, name: 'Renamed', specs: BODY.specs });
+
+    expect((await request('DELETE', `/programs/custom/${id}`)).statusCode).toBe(204);
+    expect((await request('GET', `/programs/custom/${id}`)).statusCode).toBe(404);
+  });
+
+  it('refuses a length shorter than the block with a 400', async () => {
+    const res = await request('POST', '/programs/custom', {
+      ...BODY,
+      lengthWeeks: 1,
+      specs: [BODY.specs[0], { ...BODY.specs[0], week: 2 }],
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({
+      statusCode: 400,
+      error: 'Bad Request',
+      message: "Macrocycle length 1 is shorter than the program's 2-week block.",
+    });
   });
 });

@@ -4,7 +4,6 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { PrismaService } from '../adapters/prisma/prisma.service';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
 import { ParseProgramPipe } from './program.pipe';
 import { ProgramNotFoundError } from '../ports/errors';
@@ -17,7 +16,6 @@ export class SwitchProgramController {
   constructor(
     private readonly macrocycleGenerationService: MacrocycleGenerationService,
     @Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory,
-    @Inject(PrismaService) private readonly prisma: PrismaService | null,
   ) {}
 
   @Post('switch')
@@ -31,18 +29,10 @@ export class SwitchProgramController {
     // Custom program IDs are UUIDs. Verify ownership before using the spec —
     // HybridLiftingProgramSpecRepository queries CustomProgramSpec by programId
     // without a userId filter, so we must gate here. Use ForbiddenException
-    // rather than NotFoundException to avoid confirming UUID existence.
-    // Custom programs are Prisma-only today (no in-memory twin — docs/domain-model.md D17,
-    // first half), so no database means no custom program can exist; treat that the same as
-    // an unowned UUID rather than special-casing it. clientForRequest() yields the per-request
-    // RLS transaction client (GUC set) when active, so this ownership check is RLS-scoped under
-    // lifting_app. See prisma.service.ts (#511).
-    if (UUID_PATTERN.test(program)) {
-      const db = this.prisma?.clientForRequest();
-      const owned = db
-        ? await db.customProgram.findFirst({ where: { id: program, userId: user.id } })
-        : null;
-      if (!owned) throw new ForbiddenException('Program not found');
+    // rather than NotFoundException to avoid confirming UUID existence. The repository is
+    // RLS-scoped under lifting_app, as every repository the factory builds is (#511).
+    if (UUID_PATTERN.test(program) && !(await repos.customProgram.exists(program))) {
+      throw new ForbiddenException('Program not found');
     }
 
     // Ensure a MacrocycleDashboard exists for this program; create if not.

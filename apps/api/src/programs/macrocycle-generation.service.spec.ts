@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { PRESET_BASE_SPECS, Weekday, distributeWorkouts, programWorkoutKeys } from '@lifting-logbook/core';
 import { DAY_INDEX, UserWorkoutSchedule } from '@lifting-logbook/types';
 
@@ -19,7 +19,7 @@ import {
 import { IWorkoutLiftOverrideRepository } from '../ports/IWorkoutLiftOverrideRepository';
 import { IMacrocycleScheduledWorkoutRepository } from '../ports/IMacrocycleScheduledWorkoutRepository';
 import { IUserSettingsRepository } from '../ports/IUserSettingsRepository';
-import { HistoryEntryNotFoundError, ProgramNotFoundError } from '../ports/errors';
+import { HistoryEntryNotFoundError, ProgramNotFoundError, InvalidRequestError, RequestConflictError } from '../ports/errors';
 import { InMemoryTrainingMaxHistoryRepository } from '../adapters/in-memory/training-max-history.adapter';
 import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/in-memory/macrocycle.adapter';
 import { InMemoryImportBatchRepository } from '../adapters/in-memory/import-batch.adapter';
@@ -363,7 +363,7 @@ describe('MacrocycleGenerationService', () => {
       expect(await macrocycleRepo.findByNumber(PROGRAM, 1)).toMatchObject({ status: 'overran' });
     });
 
-    it('throws BadRequestException when fromMacrocycleNum has no records', async () => {
+    it('throws InvalidRequestError when fromMacrocycleNum has no records', async () => {
       macrocycleRepo.seed(macrocycleRow(5));
       macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
       programSpecRepo.getProgramSpec.mockResolvedValue(stubProgramSpec());
@@ -372,7 +372,7 @@ describe('MacrocycleGenerationService', () => {
 
       await expect(
         service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 5 }, 'm-5'),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(InvalidRequestError);
     });
 
     it('pins macrocycleDate when macrocycleDate override is provided', async () => {
@@ -566,24 +566,24 @@ describe('MacrocycleGenerationService', () => {
       expect(result.macrocycleDate.getTime()).toBeLessThanOrEqual(after.getTime() + 1000);
     });
 
-    it('throws ConflictException when a macrocycle already exists', async () => {
+    it('throws RequestConflictError when a macrocycle already exists', async () => {
       macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
 
       await expect(
         service.initializeFirstMacrocycle(repos, PROGRAM),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toThrow(RequestConflictError);
 
       expect(macrocycleDashboardRepo.saveMacrocycleDashboard).not.toHaveBeenCalled();
     });
 
-    it('throws BadRequestException for an unrecognized program', async () => {
+    it('throws InvalidRequestError for an unrecognized program', async () => {
       macrocycleDashboardRepo.getMacrocycleDashboard.mockRejectedValue(
         new ProgramNotFoundError('unknown-program'),
       );
 
       await expect(
         service.initializeFirstMacrocycle(repos, 'unknown-program'),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(InvalidRequestError);
 
       expect(macrocycleDashboardRepo.saveMacrocycleDashboard).not.toHaveBeenCalled();
     });

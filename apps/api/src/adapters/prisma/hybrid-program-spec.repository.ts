@@ -1,4 +1,3 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   LiftingProgramSpec,
   classifyAndCount,
@@ -16,6 +15,7 @@ import { PrismaClient } from '@prisma/client';
 import { isLiftProgressionType } from '@lifting-logbook/types';
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
 import { IMPORT_BATCH_TX_OPTIONS, runInteractive } from './prisma-tx.util';
+import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -42,7 +42,7 @@ type SpecRow = {
 /** The 400 for a built-in program: its spec is immutable seed data. */
 function assertCustomProgram(program: string): void {
   if (!UUID_PATTERN.test(program)) {
-    throw new BadRequestException('Program spec import requires a custom program');
+    throw new InvalidRequestError('Program spec import requires a custom program');
   }
 }
 
@@ -109,7 +109,7 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
       where: { id: program, userId: this.userId },
       select: { id: true },
     });
-    if (!owner) throw new NotFoundException(`Custom program ${program} not found`);
+    if (!owner) throw new RecordNotFoundError(`Custom program ${program} not found`);
   }
 
   /**

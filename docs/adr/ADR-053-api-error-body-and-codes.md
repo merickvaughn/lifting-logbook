@@ -70,6 +70,33 @@ reading the message. Before #1659 it couldn't rely on one shape:
 - The filter specs check that their cases cover every class the filter's `@Catch` names, so an
   error added to a filter can't go untested.
 
+## Amendment 1: request errors from utils and services (#1667)
+
+**Date:** 2026-12-06
+
+Utils and services threw Nest's `BadRequestException`, `NotFoundException`, `ConflictException`
+and `ServiceUnavailableException`, so those rules depended on Nest and couldn't move into
+`packages/core`. They now throw one of four domain errors in `apps/api/src/ports/errors.ts`:
+`InvalidRequestError` (400), `RecordNotFoundError` (404), `RequestConflictError` (409) and
+`RequestUnavailableError` (503). Each extends `RequestError`, whose `kind` names the status.
+
+- **One filter maps all four.** `RequestErrorFilter` in `common/filters/` sends
+  `{ statusCode, error, message }`, the body the Nest exception sent, and is registered in
+  `configureApp` beside the other filters.
+- **The code is optional.** A refusal a client branches on passes `code`, typed to its status's
+  group (`InvalidRequestError` takes a `BadRequestErrorCode`), plus any `fields` its body adds
+  (`reason`, `counts`, `macrocycleNum`). Most of these errors are validation messages that never had
+  a code, and giving each one would change bodies the e2e specs and clients read, so they stay
+  uncoded. Decision 4's rule that every mapped error carries a code still holds for the named
+  errors the not-found and conflict filters map.
+- **Controllers, pipes and guards keep Nest's exceptions.** They are the HTTP layer already. So do
+  `import-file.util.ts`, which reads the multipart request. The Google Sheets and sheet-mirror
+  services still build an `HttpException` themselves; moving them is follow-up work.
+
+**Alternative considered:** a named class per error, as decision 4 has for not-found and conflict
+errors. About seventy throw sites, most of them one-off validation messages, would each need a
+class and a code, for no client that branches on them.
+
 ## References
 
 - [NestJS — Exception filters](https://docs.nestjs.com/exception-filters) — global filters, `@Catch`, and the default error body this keeps.

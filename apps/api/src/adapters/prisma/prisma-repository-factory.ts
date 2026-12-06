@@ -8,6 +8,7 @@ import { RLS_TX_CLIENT } from './rls-context';
 import { PrismaBarbellComplexRepository } from './barbell-complex.repository';
 import { PrismaBodyWeightRepository } from './body-weight.repository';
 import { PrismaCustomLiftRepository } from './custom-lift.repository';
+import { PrismaCustomProgramRepository } from './custom-program.repository';
 import { PrismaDataSnapshotRepository } from './data-snapshot.repository';
 import { PrismaTrainingDataRepository } from './training-data.repository';
 import { PrismaFocusRepository } from './focus.repository';
@@ -66,6 +67,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       barbellComplex: new PrismaBarbellComplexRepository(db, user.id),
       bodyWeight: new PrismaBodyWeightRepository(db, user.id),
       customLift: new PrismaCustomLiftRepository(db, user.id),
+      customProgram: new PrismaCustomProgramRepository(db, user.id),
       dataSnapshot: new PrismaDataSnapshotRepository(db, user.id),
       focus: new PrismaFocusRepository(db, user.id),
       googleSheetLink: new PrismaGoogleSheetLinkRepository(db, user.id),

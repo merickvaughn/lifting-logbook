@@ -1,4 +1,3 @@
-import { ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
   ImportPreImage,
   classifyLiftRecordRows,
@@ -7,7 +6,7 @@ import {
 } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { ConflictErrorCode, MacrocycleStatus, NON_CYCLE_PROGRAM, TrainingDataCounts } from '@lifting-logbook/types';
-import { ProgramNotFoundError } from '../ports/errors';
+import { ProgramNotFoundError, RecordNotFoundError, RequestConflictError, RequestUnavailableError } from '../ports/errors';
 import { RepositoryBundle } from '../ports/factory';
 import { StoredSnapshotSummary } from '../ports/IDataSnapshotRepository';
 import { preImageKeyNumber } from '../ports/IImportBatchRepository';
@@ -60,13 +59,10 @@ export async function clearTrainingData(
   await lockForAssignedImport(repos);
   const counts = await repos.trainingData.lockRows();
   if (TRAINING_TABLES.some((table) => counts[table] !== confirmed[table])) {
-    throw new ConflictException({
-      statusCode: 409,
-      code: 'counts-changed' satisfies ConflictErrorCode,
-      message: 'Your data has changed since you confirmed what to clear, so nothing was cleared. Check the counts and confirm again.',
-      error: 'Conflict',
-      counts,
-    });
+    throw new RequestConflictError(
+      'Your data has changed since you confirmed what to clear, so nothing was cleared. Check the counts and confirm again.',
+      { code: 'counts-changed', fields: { counts } },
+    );
   }
   const data = await repos.trainingData.read();
   // A row added between the lock and the read would be saved without being locked, so another
@@ -83,7 +79,7 @@ export async function clearTrainingData(
       expiresAt: new Date(now.getTime() + SNAPSHOT_RETENTION_DAYS * DAY_MS),
     });
   } catch (err) {
-    throw new ServiceUnavailableException(
+    throw new RequestUnavailableError(
       'Your data couldn’t be backed up, so nothing was cleared. Please try again in a moment.',
       { cause: err },
     );
@@ -105,12 +101,9 @@ export function countRows(data: TrainingData): TrainingDataCounts {
 export const DATA_CHANGED = 'data-changed' satisfies ConflictErrorCode;
 
 /** A write committed while clear or restore ran, which rolls it back (#1309). */
-export function dataChanged(): ConflictException {
-  return new ConflictException({
-    statusCode: 409,
+export function dataChanged(): RequestConflictError {
+  return new RequestConflictError('Your data changed while this ran, so nothing changed. Please try again.', {
     code: DATA_CHANGED,
-    message: 'Your data changed while this ran, so nothing changed. Please try again.',
-    error: 'Conflict',
   });
 }
 
@@ -369,14 +362,11 @@ async function programWorkouts(repos: Repos, program: string): Promise<number> {
 export async function restoreSnapshot(repos: Repos, id: string, now: Date): Promise<TrainingDataCounts> {
   await lockForAssignedImport(repos);
   const snapshot = await repos.dataSnapshot.get(id, now);
-  if (!snapshot) throw new NotFoundException('This backup has expired or was deleted, so it can’t be restored.');
+  if (!snapshot) throw new RecordNotFoundError('This backup has expired or was deleted, so it can’t be restored.');
   // Restoring it here would put the replaced history back beside the import that replaced it.
   if (snapshot.kind === 'overwrite') {
-    throw new ConflictException({
-      statusCode: 409,
-      code: 'overwrite-backup' satisfies ConflictErrorCode,
-      message: 'This backup holds the history an import replaced. Undo that import to put it back.',
-      error: 'Conflict',
+    throw new RequestConflictError('This backup holds the history an import replaced. Undo that import to put it back.', {
+      code: 'overwrite-backup',
     });
   }
   const data = snapshot.data;

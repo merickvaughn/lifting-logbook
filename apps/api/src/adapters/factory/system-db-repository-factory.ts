@@ -7,6 +7,7 @@ import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { PrismaBarbellComplexRepository } from '../prisma/barbell-complex.repository';
 import { PrismaBodyWeightRepository } from '../prisma/body-weight.repository';
 import { PrismaCustomLiftRepository } from '../prisma/custom-lift.repository';
+import { PrismaCustomProgramRepository } from '../prisma/custom-program.repository';
 import { PrismaFocusRepository } from '../prisma/focus.repository';
 import { PrismaGoogleSheetLinkRepository } from '../prisma/google-sheet-link.repository';
 import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-link.adapter';
@@ -28,6 +29,7 @@ import { PrismaWorkoutRepository } from '../prisma/workout.repository';
 import { InMemoryBarbellComplexRepository } from '../in-memory/barbell-complex.adapter';
 import { InMemoryBodyWeightRepository } from '../in-memory/body-weight.adapter';
 import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
+import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
 import { InMemoryFocusRepository } from '../in-memory/focus.adapter';
 import { InMemoryMacrocycleDashboardRepository } from '../in-memory/macrocycle-dashboard.adapter';
 import { InMemoryMacrocycleRepository } from '../in-memory/macrocycle.adapter';
@@ -115,6 +117,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         barbellComplex: new PrismaBarbellComplexRepository(prisma, userId),
         bodyWeight: new PrismaBodyWeightRepository(prisma, userId),
         customLift: new PrismaCustomLiftRepository(prisma, userId),
+        customProgram: new PrismaCustomProgramRepository(prisma, userId),
         focus: new PrismaFocusRepository(prisma, userId),
         googleSheetLink: new PrismaGoogleSheetLinkRepository(prisma, userId),
         supplement: new PrismaSupplementRepository(prisma, userId),
@@ -161,6 +164,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       barbellComplex,
       bodyWeight: new InMemoryBodyWeightRepository(),
       customLift,
+      customProgram: new InMemoryCustomProgramRepository(),
       focus: new InMemoryFocusRepository(),
       googleSheetLink,
       supplement,

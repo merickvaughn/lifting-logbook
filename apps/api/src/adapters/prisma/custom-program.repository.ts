@@ -1,73 +1,21 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { CustomProgramResponse, CustomProgramSummaryResponse } from '@lifting-logbook/types';
+import { knownProgramFromSpec, programWorkoutKeys, withLengthWeeks, type KnownProgram } from '@lifting-logbook/core';
+import { PrismaExecutor, runInteractive } from './prisma-tx.util';
+import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 import {
-  CustomProgramResponse,
-  CustomProgramSummaryResponse,
-  CustomProgramSpecRow,
-  isLiftProgressionType,
-} from '@lifting-logbook/types';
+  CreateCustomProgramInput,
+  ICustomProgramRepository,
+  UpdateCustomProgramPatch,
+} from '../../ports/ICustomProgramRepository';
 import {
-  baseSpecMesocycleWeeks,
-  knownProgramFromSpec,
-  programWorkoutKeys,
-  withLengthWeeks,
-  type KnownProgram,
-} from '@lifting-logbook/core';
-import { PrismaExecutor, runInteractive } from '../adapters/prisma/prisma-tx.util';
-
-type ProgressionColumns = { progression: string | null; repsLow: number | null; modifications: string[] };
-type StoredColumns = ProgressionColumns & { loadPct: number | null; holdsMax: boolean | null };
-
-/** The natural key of a spec row, `@@unique([programId, week, offset, lift, order])`. */
-const specKey = (s: { week: number; offset: number; lift: string; order: number }): string =>
-  `${s.week}|${s.offset}|${s.lift}|${s.order}`;
-
-/**
- * The progression columns as written (#1210). A field the row leaves out keeps the stored
- * row's value, and null clears it, so a client that predates the fields (an older web bundle,
- * during a deploy) can't undo the `amrap_gated` backfill. With no stored row, a field left
- * out is stored as null. A kept `repsLow` the row's new `reps` falls below is cleared, since
- * the bottom of a range can't be above its top; a sent one the DTO has already checked.
- */
-function progressionColumns(s: CustomProgramSpecRow, stored?: ProgressionColumns): ProgressionColumns {
-  const keptRepsLow = stored?.repsLow ?? null;
-  return {
-    progression: s.progression === undefined ? stored?.progression ?? null : s.progression,
-    modifications: s.modifications ?? stored?.modifications ?? [],
-    repsLow:
-      s.repsLow !== undefined ? s.repsLow : keptRepsLow !== null && keptRepsLow <= s.reps ? keptRepsLow : null,
-  };
-}
-
-/**
- * The load percentage as written (#1526): like the progression columns, a row that leaves it out
- * keeps the stored row's value and null clears it, so a client that predates the field can't
- * reset every row to the whole max. With no stored row, left out is null.
- */
-function loadPctColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number | null {
-  return s.loadPct === undefined ? stored?.loadPct ?? null : s.loadPct;
-}
-
-/**
- * Whether the row holds the max (#1527), kept and cleared the way {@link loadPctColumn} is. Stored
- * as true or null, so false and null are one stored meaning, "moves the max".
- */
-function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns): true | null {
-  const value = s.holdsMax === undefined ? stored?.holdsMax : s.holdsMax;
-  return value === true ? true : null;
-}
-
-/**
- * A set length shorter than the block would be ignored (the block always runs whole), so it is
- * refused rather than stored and silently overridden (#1552).
- */
-function assertLengthCoversBlock(lengthWeeks: number | null, specs: ReadonlyArray<{ week: number }>): void {
-  const block = baseSpecMesocycleWeeks(specs);
-  if (lengthWeeks !== null && lengthWeeks < block) {
-    throw new BadRequestException(
-      `Macrocycle length ${lengthWeeks} is shorter than the program's ${block}-week block.`,
-    );
-  }
-}
+  StoredColumns,
+  assertLengthCoversBlock,
+  holdsMaxColumn,
+  loadPctColumn,
+  progressionColumns,
+  specKey,
+  toSpecRow,
+} from '../../custom-programs/custom-program-rows';
 
 /**
  * Refuses a length or spec change that would leave a logged or skipped workout of the program's
@@ -95,53 +43,13 @@ async function assertKeepsCurrentWorkouts(
   });
   const last = Math.max(logged?.workoutNum ?? 0, skipped?.workoutNum ?? 0);
   if (last > 0) {
-    throw new BadRequestException(
+    throw new InvalidRequestError(
       `This change ends the current macrocycle at workout ${workoutCount}, but workout ${last} is already logged or skipped.`,
     );
   }
 }
 
-function toSpecRow(s: {
-  week: number;
-  offset: number;
-  lift: string;
-  increment: number;
-  order: number;
-  sets: number;
-  reps: number;
-  amrap: boolean;
-  warmUpPct: string;
-  wtDecrementPct: number;
-  activation: string;
-  weekType: string | null;
-  progression: string | null;
-  repsLow: number | null;
-  loadPct: number | null;
-  holdsMax: boolean | null;
-  modifications: string[];
-}): CustomProgramSpecRow {
-  return {
-    week: s.week,
-    offset: s.offset,
-    lift: s.lift,
-    increment: s.increment,
-    order: s.order,
-    sets: s.sets,
-    reps: s.reps,
-    amrap: s.amrap,
-    warmUpPct: s.warmUpPct,
-    wtDecrementPct: s.wtDecrementPct,
-    activation: s.activation,
-    ...(s.weekType !== null && { weekType: s.weekType }),
-    ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
-    ...(s.repsLow !== null && { repsLow: s.repsLow }),
-    ...(s.loadPct !== null && { loadPct: s.loadPct }),
-    ...(s.holdsMax === true && { holdsMax: true }),
-    ...(s.modifications.length > 0 && { modifications: s.modifications }),
-  };
-}
-
-export class CustomProgramsRepository {
+export class PrismaCustomProgramRepository implements ICustomProgramRepository {
   constructor(
     private readonly prisma: PrismaExecutor,
     private readonly userId: string,
@@ -194,7 +102,7 @@ export class CustomProgramsRepository {
       where: { id, userId: this.userId },
       include: { specs: { orderBy: [{ week: 'asc' }, { order: 'asc' }] } },
     });
-    if (!row) throw new NotFoundException(`Custom program ${id} not found`);
+    if (!row) throw new RecordNotFoundError(`Custom program ${id} not found`);
     return {
       id: row.id,
       name: row.name,
@@ -206,13 +114,12 @@ export class CustomProgramsRepository {
     };
   }
 
-  async create(data: {
-    name: string;
-    description?: string;
-    baseTemplate?: string;
-    lengthWeeks?: number | null;
-    specs: CustomProgramSpecRow[];
-  }): Promise<CustomProgramResponse> {
+  async exists(id: string): Promise<boolean> {
+    const row = await this.prisma.customProgram.findFirst({ where: { id, userId: this.userId }, select: { id: true } });
+    return row !== null;
+  }
+
+  async create(data: CreateCustomProgramInput): Promise<CustomProgramResponse> {
     assertLengthCoversBlock(data.lengthWeeks ?? null, data.specs);
     const row = await this.prisma.customProgram.create({
       data: {
@@ -256,7 +163,7 @@ export class CustomProgramsRepository {
 
   async update(
     id: string,
-    data: { name?: string; description?: string; lengthWeeks?: number | null; specs?: CustomProgramSpecRow[] },
+    data: UpdateCustomProgramPatch,
   ): Promise<CustomProgramResponse> {
     const specPayload = (stored: Map<string, StoredColumns>) => data.specs !== undefined
       ? {
@@ -285,7 +192,7 @@ export class CustomProgramsRepository {
       const existing = await tx.customProgram.findFirst({
         where: { id, userId: this.userId },
       });
-      if (!existing) throw new NotFoundException(`Custom program ${id} not found`);
+      if (!existing) throw new RecordNotFoundError(`Custom program ${id} not found`);
       if (data.lengthWeeks !== undefined || data.specs !== undefined) {
         const lengthWeeks = data.lengthWeeks !== undefined ? data.lengthWeeks : existing.lengthWeeks;
         const keys =
@@ -351,6 +258,6 @@ export class CustomProgramsRepository {
     const result = await this.prisma.customProgram.deleteMany({
       where: { id, userId: this.userId },
     });
-    if (result.count === 0) throw new NotFoundException(`Custom program ${id} not found`);
+    if (result.count === 0) throw new RecordNotFoundError(`Custom program ${id} not found`);
   }
 }

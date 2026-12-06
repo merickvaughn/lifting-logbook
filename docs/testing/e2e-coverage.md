@@ -24,7 +24,7 @@ This document maps every critical user flow to its test coverage across the API 
 
 **†** Body weight has no Prisma adapter. `BODY_WEIGHT_REPOSITORY` is always wired to `InMemoryBodyWeightRepository` — even when `DATABASE_URL` is set. The DB-spec test exercises the HTTP contract but cannot make DB-level persistence assertions.
 
-**‡** Custom programs are backed exclusively by Prisma (no in-memory variant exists for `CustomProgramsRepository` — see `docs/domain-model.md` D17, still open), so the in-memory spec covers only the no-database contract: the list is empty, `GET :id` is 404, and writes return 503 (#1479). User settings and switch program got their in-memory coverage in #1029/#1030.
+**‡** Custom programs have an in-memory adapter since #1667 (`docs/domain-model.md` D17), so the in-memory spec covers create, read, update and delete, an unknown id's 404 and a too-short length's 400. It doesn't cover the check that a change keeps the current macrocycle's logged workouts, which only the Prisma adapter makes. User settings and switch program got their in-memory coverage in #1029/#1030.
 
 ## Test Files
 

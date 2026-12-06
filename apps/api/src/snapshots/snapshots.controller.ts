@@ -34,6 +34,7 @@ import { IRepositoryFactory } from '../ports/factory';
 import { StoredSnapshotSummary } from '../ports/IDataSnapshotRepository';
 import { TRAINING_TABLES, liftRecordRows, macrocycleRows } from '../ports/ITrainingDataRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { RequestError } from '../ports/errors';
 import { ClearTrainingDataDto, SnapshotLiftRecordsQueryDto } from './training-data.dto';
 import { DATA_CHANGED, clearTrainingData, dataChanged, restoreSnapshot } from './training-data.service';
 
@@ -187,14 +188,16 @@ export class SnapshotsController {
     try {
       return await this.rlsContext.withUserContext(fn, TRAINING_DATA_TX_TIMEOUT_MS);
     } catch (err) {
-      if (err instanceof HttpException && err.getStatus() < 500) {
+      if ((err instanceof HttpException && err.getStatus() < 500) || (err instanceof RequestError && err.kind !== 'unavailable')) {
         // A collision the service found itself, logged as the ones Postgres reports below are.
-        if (isDataChanged(err)) {
+        if (err instanceof RequestError && err.code === DATA_CHANGED) {
           this.logger.error({ action, reason: DATA_CHANGED, durationMs: Date.now() - started }, FAILURE_LOG);
         }
         throw err;
       }
-      const failure = describeFailure(err instanceof HttpException && err.cause !== undefined ? err.cause : err);
+      const failure = describeFailure(
+        (err instanceof HttpException || err instanceof RequestError) && err.cause !== undefined ? err.cause : err,
+      );
       const collided = isConcurrentWrite(failure);
       this.logger.error(
         { action, ...failure, ...(collided ? { reason: DATA_CHANGED } : {}), durationMs: Date.now() - started },
@@ -219,9 +222,4 @@ const CONCURRENT_WRITE_DB_CODES = new Set(['40001', '40P01']);
 function isConcurrentWrite(failure: Failure): boolean {
   if (failure.code === 'P2034' || failure.code === 'P2003') return true;
   return failure.code === 'P2010' && failure.dbCode !== undefined && CONCURRENT_WRITE_DB_CODES.has(failure.dbCode);
-}
-
-function isDataChanged(err: HttpException): boolean {
-  const response = err.getResponse();
-  return typeof response === 'object' && 'code' in response && response.code === DATA_CHANGED;
 }

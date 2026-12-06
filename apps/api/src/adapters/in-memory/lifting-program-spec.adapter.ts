@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import {
   LiftingProgramSpec,
   PRESET_BASE_SPECS,
@@ -10,6 +9,7 @@ import {
   ILiftingProgramSpecRepository,
   SaveProgramSpecResult,
 } from '../../ports/ILiftingProgramSpecRepository';
+import { InvalidRequestError } from '../../ports/errors';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,7 +39,7 @@ export class InMemoryLiftingProgramSpecRepository
   // Custom programs have no owners here: they're Prisma-only, so only the built-in check applies.
   async assertWritable(program: string): Promise<void> {
     if (!UUID_PATTERN.test(program)) {
-      throw new BadRequestException('Program spec import requires a custom program');
+      throw new InvalidRequestError('Program spec import requires a custom program');
     }
   }
 
