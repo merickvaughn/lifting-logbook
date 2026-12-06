@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, VERSION_NEUTRAL, VersioningType } from '@nestjs/common';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -9,6 +9,9 @@ import { DomainNotFoundFilter } from './common/filters/not-found.filter';
 import { PrismaTransactionTimeoutFilter } from './common/filters/transaction-timeout.filter';
 import { MAX_IMPORT_FILE_BYTES } from './programs/import-file.util';
 import { VALIDATION_PIPE_OPTIONS } from './validation-pipe.config';
+
+/** The current API version: routes are served under `/v1/`. `packages/api-client` matches it. */
+export const API_VERSION = '1';
 
 export interface ConfigureAppOptions {
   /**
@@ -40,6 +43,16 @@ export async function configureApp(
     new PrismaTransactionTimeoutFilter(httpAdapter),
   );
   app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
+  // Every route is served under /v<API_VERSION>/ (ADR-052, #1658), so a mobile build that can't
+  // be made to upgrade keeps the shapes it was built against. VERSION_NEUTRAL also serves each
+  // route at its old unversioned path, for browser tabs still running a web bundle from before
+  // the deploy; #1709 removes it. Controllers that stay unversioned, by `version: VERSION_NEUTRAL`:
+  //   - health/health.controller.ts: /health, /readyz, /version (probes and deploy smoke tests)
+  //   - supplement-sheet-mirror.controller.ts: /internal/supplement-sheet-mirror (Cloud Tasks)
+  app.enableVersioning({
+    type: VersioningType.URI,
+    defaultVersion: [API_VERSION, VERSION_NEUTRAL],
+  });
   // Browser → API calls are cross-origin (ADR-028/ADR-032): the web app calls the API's
   // external URL directly from the browser, so without these CORS headers the browser blocks
   // every client-side write. enableCors registers @fastify/cors, which also answers the

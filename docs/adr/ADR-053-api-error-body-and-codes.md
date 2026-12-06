@@ -1,4 +1,4 @@
-# ADR-052: One API Error Body and One Kebab-Case Code Union
+# ADR-053: One API Error Body and One Kebab-Case Code Union
 
 **Status:** Accepted
 **Date:** 2026-12-06

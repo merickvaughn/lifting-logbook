@@ -185,9 +185,19 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 
 | Source | Cited In | Relevance |
 |---|---|---|
-| [NestJS — Exception filters](https://docs.nestjs.com/exception-filters) | [ADR-052](adr/ADR-052-api-error-body-and-codes.md) | The global filters and the default error body `ApiErrorBody` keeps (#1659). |
-| [TypeScript 4.9 — `satisfies`](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator) | [ADR-052](adr/ADR-052-api-error-body-and-codes.md) | Checks each coded throw site against `ApiErrorCode` (#1659). |
-| [RFC 9457 — Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) | [ADR-052](adr/ADR-052-api-error-body-and-codes.md) | The standard error shape considered and deferred (#1659). |
+| [NestJS — Exception filters](https://docs.nestjs.com/exception-filters) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | The global filters and the default error body `ApiErrorBody` keeps (#1659). |
+| [TypeScript 4.9 — `satisfies`](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | Checks each coded throw site against `ApiErrorCode` (#1659). |
+| [RFC 9457 — Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | The standard error shape considered and deferred (#1659). |
+
+---
+
+## API Versioning
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [NestJS — Versioning](https://docs.nestjs.com/techniques/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | URI versioning, `defaultVersion`, `VERSION_NEUTRAL` and per-route `@Version`, set in `configureApp` (#1658). |
+| [Google AIP-185 — API Versioning](https://google.aip.dev/185) | [ADR-052](adr/ADR-052-api-route-versioning.md) | A major version in the path, and what counts as a breaking change (#1658). |
+| [Stripe — Versioning](https://docs.stripe.com/api/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | The date-based versioning alternative, rejected (#1658). |
 
 ---
 

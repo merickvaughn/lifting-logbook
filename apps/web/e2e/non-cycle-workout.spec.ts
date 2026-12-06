@@ -133,7 +133,7 @@ test('logs a complex at its own max, tags its sets with the complex and round, a
 }) => {
   await request.get(`${MOCK_API}/__reset?withComplex=true`);
   // The mock's Bear, given a max of its own and interval timing.
-  await request.patch(`${MOCK_API}/lifts/complexes/complex-bear`, {
+  await request.patch(`${MOCK_API}/v1/lifts/complexes/complex-bear`, {
     data: { trainingMax: 67.5, interval: { workSeconds: 60, restSeconds: 30, rounds: 10 } },
   });
   await page.goto('/non-cycle/new');
@@ -151,7 +151,7 @@ test('logs a complex at its own max, tags its sets with the complex and round, a
   await expect(card.getByText(/Round 1: deadlift × 1, squat × 2 at 67\.5 lbs/)).toBeVisible();
   // The first set started the workout.
   await expect(page).toHaveURL(/\/non-cycle\/1$/);
-  const records = (await (await request.get(`${MOCK_API}/non-cycle-workouts`)).json()) as {
+  const records = (await (await request.get(`${MOCK_API}/v1/non-cycle-workouts`)).json()) as {
     lift: string;
     setNum: number;
     complex?: string;
