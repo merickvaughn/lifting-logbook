@@ -12,6 +12,10 @@ export class InMemoryBodyWeightRepository implements IBodyWeightRepository {
     this.entries.set(toIsoDate(entry.date), entry);
   }
 
+  async recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void> {
+    for (const entry of entries) this.entries.set(toIsoDate(entry.date), entry);
+  }
+
   async listBodyWeights(range: { from?: string; to?: string } = {}): Promise<BodyWeightEntry[]> {
     return [...this.entries.entries()]
       .filter(([date]) => (range.from === undefined || date >= range.from) && (range.to === undefined || date <= range.to))

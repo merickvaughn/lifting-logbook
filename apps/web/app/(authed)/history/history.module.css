@@ -259,6 +259,21 @@
   color: var(--color-error-text, #c0392b);
 }
 
+/* Find weigh-ins in my notes (#1630). */
+.noteScan {
+  margin-bottom: 1.5rem;
+}
+
+.noteScanResult {
+  margin: 0.75rem 0;
+}
+
+.noteScanActions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
 .bodyWeightChart {
   display: block;
   width: 100%;
