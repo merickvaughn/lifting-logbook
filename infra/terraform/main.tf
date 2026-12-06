@@ -20,11 +20,13 @@ terraform {
     }
   }
 
-  # Remote state in GCS — bucket is created during bootstrap (see docs/deploy.md)
-  backend "gcs" {
-    bucket = "lifting-logbook-tfstate"
-    prefix = "terraform/state"
-  }
+  # Remote state in GCS — bucket is created during bootstrap (see docs/deploy.md).
+  # Partial backend configuration: bucket and prefix are deliberately NOT set here.
+  # Every `terraform init` must pass them with -backend-config (CI does, from the
+  # TF_STATE_BUCKET secret), so a bare `terraform init` fails instead of silently
+  # targeting a bucket with empty state. Exact invocation: docs/deploy.md,
+  # "Local terraform init".
+  backend "gcs" {}
 }
 
 provider "google" {
