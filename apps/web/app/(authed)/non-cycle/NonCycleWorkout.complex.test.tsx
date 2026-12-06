@@ -71,7 +71,7 @@ function stored(fields: Partial<LiftRecordResponse>): LiftRecordResponse {
 
 function renderWorkout(workout: NonCycleWorkoutResponse | null, complexes = [COMPLEX, UNTIMED]) {
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} unit="lbs" workout={workout} />,
+    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} maxReset={null} unit="lbs" workout={workout} />,
   );
 }
 

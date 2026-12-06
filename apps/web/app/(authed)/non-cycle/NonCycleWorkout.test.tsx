@@ -60,6 +60,7 @@ function renderWorkout(
       catalog={['Squat', 'Bench Press']}
       complexes={[]}
       customLifts={customLifts}
+      maxReset={null}
       unit={unit}
       workout={workout}
     />,

@@ -604,8 +604,9 @@ past weigh-ins as they typed them; readers convert.
 
 A **non-cycle workout** ([#1184](https://github.com/merickvaughn/lifting-logbook/issues/1184)) is
 training done outside any program, such as a session on vacation, with lifts picked as it goes.
-It has no plan, so nothing is prescribed and no training max reads it: its sets count toward
-personal records in History, and nowhere else. Decision 23 of the
+It has no plan, so nothing is prescribed and no max pass reads it: its sets count toward personal
+records in History, and change a training max only when the lifter says yes at **Finish workout**
+([#1719](https://github.com/merickvaughn/lifting-logbook/issues/1719)). Decision 23 of the
 [import macrocycle assignment proposal](proposals/2026-11-06-import-macrocycle-assignment.md) sets
 how it is stored.
 
@@ -615,6 +616,7 @@ how it is stored.
 | **Non-cycle workout** | The sets sharing one `workoutNum`, on one date | **No row of its own.** Starting one (`POST /non-cycle-workouts`) takes the next number under the macrocycle lock held exclusively, so two on one date stay apart. `workoutNum` isn't capped at 1000 here, as it is in a program |
 | **Non-cycle macrocycle** | One `macrocycle` row: number 1, origin `non-cycle`, status `unknown` | Created on first use. Its id is what later sets, edits and the delete send, as on any page |
 | **Reference line** | `nonCycleReference` (`packages/core/src/services/maxes/nonCycleReference.ts`): the active program's training max for the lift, and the reps last done at the previous max | **Derived** per request (`GET /programs/:program/non-cycle-reference`) |
+| **Finish workout reset** | `nonCycleMaxResets` (`apps/web/app/(authed)/non-cycle/nonCycleMaxReset.ts`): `proposeMaxReset` per lift, read against the active program's first training-week row that moves the lift's max and its training max, as a lift the day added at its whole max. Only sets that move a max (`movesLiftMax`: no complex sets or later occurrences) and aren't held count, and only a raise is offered. Bodyweight lifts are left out | **Derived** in the browser. **Yes** writes the active program's max (`PATCH /programs/:program/training-maxes`); either answer sets `holdsMax` on the sets read, so they aren't asked about again |
 
 `non-cycle` is a reserved program id, so no catalog slug may take it
 (`apps/api/src/programs/reserved-program.registry.spec.ts`), and `ReservedProgramGuard` refuses it

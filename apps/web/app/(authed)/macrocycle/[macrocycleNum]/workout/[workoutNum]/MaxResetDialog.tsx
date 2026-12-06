@@ -68,19 +68,28 @@ function maxOpsOf(row: MaxResetRow, program: string) {
  *
  * An answer saves all or nothing: if a hold or the max write fails, the holds it made are undone,
  * so an unanswered lift's sets still move its max at the macrocycle's end.
+ *
+ * A non-cycle workout (#1719) holds its sets under `setsProgram`, writes the max in `program`, the
+ * active one, and says why it asks in its own `intro`.
  */
 export default function MaxResetDialog({
   program,
+  setsProgram = program,
   macrocycleId,
   proposals,
   unit,
+  intro,
   onAnswered,
   onDone,
 }: {
   program: string;
+  /** The program the sets are stored under, when it isn't `program`. */
+  setsProgram?: string;
   macrocycleId?: string;
   proposals: readonly MaxResetRow[];
   unit: WeightUnit;
+  /** Replaces the intro, which speaks of a program workout's changes and its macrocycle. */
+  intro?: string;
   onAnswered?: (row: MaxResetRow) => void;
   onDone: () => void;
 }) {
@@ -142,7 +151,7 @@ export default function MaxResetDialog({
   /** Undoes holds this answer made, best effort: a failure here is logged, and the row stays to retry. */
   async function release(recordIds: readonly string[], context: ReturnType<typeof maxOpsOf>['context']) {
     const undone = await Promise.allSettled(
-      recordIds.map((recordId) => updateLiftRecord(program, recordId, { holdsMax: false }, macrocycleId)),
+      recordIds.map((recordId) => updateLiftRecord(setsProgram, recordId, { holdsMax: false }, macrocycleId)),
     );
     for (const result of undone) {
       if (result.status === 'rejected') {
@@ -169,7 +178,7 @@ export default function MaxResetDialog({
       // The sets are held before the max is written: a max written over sets still read at the
       // macrocycle's end could move twice.
       const held = await Promise.allSettled(
-        row.recordIds.map((recordId) => updateLiftRecord(program, recordId, { holdsMax: true }, macrocycleId)),
+        row.recordIds.map((recordId) => updateLiftRecord(setsProgram, recordId, { holdsMax: true }, macrocycleId)),
       );
       const holds = row.recordIds.filter((_, i) => held[i].status === 'fulfilled');
       const failed = held.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -219,11 +228,15 @@ export default function MaxResetDialog({
           Reset training maxes?
         </h2>
         <p id={`${id}-intro`} className={styles.intro}>
-          {proposals.some((p) => p.complexId !== undefined)
-            ? 'You changed these lifts and complexes today.'
-            : 'You changed these lifts today.'}{' '}
-          Choose whether each one&apos;s training max follows what you lifted. Either way, today&apos;s sets
-          won&apos;t move the max again at the end of the macrocycle.
+          {intro ?? (
+            <>
+              {proposals.some((p) => p.complexId !== undefined)
+                ? 'You changed these lifts and complexes today.'
+                : 'You changed these lifts today.'}{' '}
+              Choose whether each one&apos;s training max follows what you lifted. Either way, today&apos;s sets
+              won&apos;t move the max again at the end of the macrocycle.
+            </>
+          )}
         </p>
         <p role="status" className={styles.notice}>
           {notice}

@@ -167,6 +167,35 @@ test('logs a complex at its own max, tags its sets with the complex and round, a
   await expect(page.getByRole('timer').first()).toBeVisible();
 });
 
+test('Finish workout offers to raise the program’s max, and Yes writes it and holds the set (#1719)', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/non-cycle/new');
+  // The date fills in once the page has hydrated; a set saved before then has none.
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+  await main(page).getByLabel('Lift').fill('squat');
+  await main(page).getByLabel('Weight (lbs)').fill('315');
+  await main(page).getByLabel('Reps').fill('5');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(main(page).getByText('Squat set 1: 315 lbs × 5')).toBeVisible();
+
+  await main(page).getByRole('button', { name: 'Finish workout' }).click();
+  // The mock's 5-3-1 plans squat at 5 reps, 5 lb steps, from a 300 lb max: 315 × 5 hits the target.
+  const dialog = page.getByRole('dialog', { name: 'Reset training maxes?' });
+  await expect(dialog.getByRole('listitem', { name: 'squat' })).toContainText('300 lbs → 320 lbs');
+  await dialog.getByRole('button', { name: 'Yes, set 320 lbs' }).click();
+  await expect(page).toHaveURL(/\/history$/);
+
+  const maxes = (await (await request.get(`${MOCK_API}/v1/programs/5-3-1/training-maxes`)).json()) as {
+    lift: string;
+    weight: number;
+  }[];
+  expect(maxes.find((m) => m.lift === 'squat')?.weight).toBe(320);
+  const records = (await (await request.get(`${MOCK_API}/v1/non-cycle-workouts`)).json()) as { holdsMax?: boolean }[];
+  expect(records.map((r) => r.holdsMax)).toEqual([true]);
+});
+
 test('deletes a workout and returns to History', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
   await page.goto('/non-cycle/1');

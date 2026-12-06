@@ -19,8 +19,10 @@ jest.mock('next/navigation', () => ({
   }),
 }));
 jest.mock('./NonCycleWorkout', () => ({ __esModule: true, default: () => null }));
+jest.mock('./loadNonCycleResetBases', () => ({ loadNonCycleResetBases: jest.fn() }));
 
 import { fetchBarbellComplexes, fetchCustomLifts, fetchLiftCatalog, fetchNonCycleWorkout } from '@/lib/api';
+import { loadNonCycleResetBases } from './loadNonCycleResetBases';
 import NewNonCycleWorkoutPage from './new/page';
 import NonCycleWorkoutPage from './[workoutNum]/page';
 
@@ -32,6 +34,7 @@ describe('non-cycle workout pages (#1184)', () => {
     jest.clearAllMocks();
     (fetchBarbellComplexes as jest.Mock).mockResolvedValue([]);
     (fetchCustomLifts as jest.Mock).mockResolvedValue([]);
+    jest.mocked(loadNonCycleResetBases).mockResolvedValue(null);
   });
 
   it('passes the active program’s lifts and the preferred unit to a new workout', async () => {
@@ -41,10 +44,32 @@ describe('non-cycle workout pages (#1184)', () => {
       catalog: ['Squat'],
       complexes: [],
       customLifts: [],
+      maxReset: null,
       unit: 'kg',
       workout: null,
     });
     expect(fetchLiftCatalog).toHaveBeenCalledWith('5-3-1');
+  });
+
+  it('passes what Finish workout reads, from the custom lifts, to both pages (#1719)', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const maxReset = { program: '5-3-1', lifts: [] };
+    const dips = { id: 'custom-dips', name: 'Ring Dip', isBodyweightComponent: true };
+    jest.mocked(loadNonCycleResetBases).mockResolvedValue(maxReset);
+    (fetchLiftCatalog as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);
+    (fetchCustomLifts as jest.Mock).mockResolvedValue([dips]);
+
+    expect(props(await NewNonCycleWorkoutPage())).toMatchObject({ maxReset });
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({ maxReset });
+    expect(jest.mocked(loadNonCycleResetBases).mock.calls).toEqual([[[dips]], [[dips]]]);
+
+    // Without the custom lifts, it reads the built-ins only.
+    (fetchCustomLifts as jest.Mock).mockRejectedValue(new Error('API unavailable'));
+    await NewNonCycleWorkoutPage();
+    expect(loadNonCycleResetBases).toHaveBeenLastCalledWith([]);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('custom lifts fetch failed'), expect.any(Error));
+    errorSpy.mockRestore();
   });
 
   it('passes the custom lifts’ names, and opens with none when they can’t be loaded (#1718)', async () => {

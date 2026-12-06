@@ -25,6 +25,8 @@ import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
+import MaxResetDialog, { type MaxResetRow } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
+import { nonCycleMaxResets, type NonCycleMaxReset } from './nonCycleMaxReset';
 import {
   complexesOnPage,
   freeComplexSlot,
@@ -47,6 +49,8 @@ interface Props {
   complexes: BarbellComplexResponse[];
   /** The lifter's custom lifts, whose ids an imported set may be stored under (#1290). */
   customLifts: readonly CustomLiftName[];
+  /** The active program and what Finish workout reads each lift against (#1719); none with no active program. */
+  maxReset: NonCycleMaxReset | null;
   unit: WeightUnit;
   /** The workout being added to; none on a new one, which its first set starts. */
   workout: NonCycleWorkoutResponse | null;
@@ -54,13 +58,23 @@ interface Props {
 
 /**
  * A non-cycle workout (proposal 2026-11-06, decision 23, #1184): sets done outside any
- * program, each saved as it's entered. Nothing here changes a training max.
+ * program, each saved as it's entered. Saving a set changes no training max. **Finish workout**
+ * offers to raise the active program's max for each lift whose sets went past it, and changes one
+ * only on a yes (#1719).
  *
  * A barbell complex can be added too (#1571), and logged on the card a program's workout uses,
  * with its rounds tagged with the complex. A timed complex's rounds are timed on this page: there
  * is no details page to time them on. The first set saved, single or complex, starts the workout.
  */
-export default function NonCycleWorkout({ program, catalog, complexes, customLifts, unit, workout: initial }: Props) {
+export default function NonCycleWorkout({
+  program,
+  catalog,
+  complexes,
+  customLifts,
+  maxReset,
+  unit,
+  workout: initial,
+}: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const ids = useId();
@@ -87,6 +101,8 @@ export default function NonCycleWorkout({ program, catalog, complexes, customLif
   // The page's complex cards, in the order they appeared, each at its slot (see complexesOnPage).
   const [cards, setCards] = useState<AddedComplex[]>(() => initialCards(complexes, initial?.records ?? NO_RECORDS));
   const [complexChoice, setComplexChoice] = useState('');
+  // The resets Finish workout asks about (#1719), while its dialog is open.
+  const [resets, setResets] = useState<MaxResetRow[] | null>(null);
   // The timer's run is kept under the workout it's for. A new workout has no number until its
   // first set, which can be saved part way through a timed round, so a new page keys its run
   // provisionally, by a token no other new page shares. When the workout starts, the key becomes
@@ -293,6 +309,21 @@ export default function NonCycleWorkout({ program, catalog, complexes, customLif
     }
   }
 
+  /**
+   * Asks, for each lift whose sets went past the active program's max, whether the max follows
+   * them (#1719), then goes to History. With nothing to ask, it goes at once.
+   */
+  function finishWorkout() {
+    const rows = maxReset ? nonCycleMaxResets(records, maxReset.lifts) : [];
+    if (rows.length > 0) setResets(rows);
+    else leaveWorkout();
+  }
+
+  function leaveWorkout() {
+    router.push('/history');
+    router.refresh();
+  }
+
   async function deleteWorkout() {
     if (!workout || !window.confirm(`Delete non-cycle workout ${workout.workoutNum} and all its sets?`)) return;
     setError(null);
@@ -313,7 +344,7 @@ export default function NonCycleWorkout({ program, catalog, complexes, customLif
       </h1>
       <p className={styles.intro}>
         Training outside your program. These sets are kept in your history and count toward
-        PRs, but they never change a training max.
+        PRs, and they change a training max only if you say yes when you finish.
       </p>
 
       {error && <p className={styles.error} role="alert">{error}</p>}
@@ -445,10 +476,26 @@ export default function NonCycleWorkout({ program, catalog, complexes, customLif
               <SetRow key={record.id} record={record} name={listing(record.lift)} unit={unit} onSave={saveEdit} />
             ))}
           </ul>
-          <button type="button" className={styles.danger} onClick={() => void deleteWorkout()}>
-            Delete workout
-          </button>
+          <div className={styles.actions}>
+            <button type="button" className={styles.primary} onClick={finishWorkout}>
+              Finish workout
+            </button>
+            <button type="button" className={styles.danger} onClick={() => void deleteWorkout()}>
+              Delete workout
+            </button>
+          </div>
         </section>
+      )}
+      {resets && maxReset && (
+        <MaxResetDialog
+          program={maxReset.program}
+          setsProgram={NON_CYCLE_PROGRAM}
+          {...(workout && { macrocycleId: workout.macrocycleId })}
+          proposals={resets}
+          unit={unit}
+          intro="You lifted past these lifts' training maxes in your program. Choose whether each one's max follows what you lifted. Either way, you won't be asked about these sets again."
+          onDone={leaveWorkout}
+        />
       )}
     </main>
   );
