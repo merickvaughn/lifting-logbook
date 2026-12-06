@@ -6653,3 +6653,75 @@ describe('ImportWizard: names a program, complex or goal file uses that the app 
     expect(screen.getByText(/lift choices and weight edits were cleared/)).toBeInTheDocument();
   });
 });
+
+describe('ImportWizard Assign step: stored placement (#1294)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPreview.mockResolvedValue(ASSIGN_PREVIEW);
+    mockDryRun.mockResolvedValue(DRY_RUN_OK);
+  });
+
+  const withStored = (stored: AssignStretch['stored']) =>
+    mockAssign.mockResolvedValue(
+      assignRes({
+        stretches: [
+          stretch(['2026-01-01', '2026-01-03'], { stored }),
+          stretch(['2026-02-01', '2026-02-03']),
+        ],
+      }),
+    );
+
+  it('says how many new workouts join which stored macrocycle', async () => {
+    const user = userEvent.setup();
+    withStored({ kind: 'joins', macrocycleNum: 3, newWorkouts: 4 });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await toAssign(user);
+    expect(screen.getAllByTestId('assign-settled')[0]).toHaveTextContent('4 new workouts join macrocycle 3');
+    await user.click(screen.getAllByTestId('assign-settled')[0]!);
+    expect(screen.getByRole('region', { name: /RPT/ })).toHaveTextContent('4 new workouts join macrocycle 3');
+  });
+
+  it('says a stretch is already imported and counts no decision for it', async () => {
+    const user = userEvent.setup();
+    withStored({ kind: 'already-imported' });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await toAssign(user);
+    expect(screen.getAllByTestId('assign-settled')[0]).toHaveTextContent('Already imported');
+    expect(screen.getByTestId('assign-decisions')).toHaveTextContent('Nothing left to decide');
+  });
+
+  it('names each overlapped macrocycle by program and number', async () => {
+    const user = userEvent.setup();
+    withStored({
+      kind: 'overlaps',
+      macrocycles: [
+        { program: 'rpt', macrocycleNum: 2 },
+        { program: 'rpt', macrocycleNum: 4 },
+      ],
+    });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await toAssign(user);
+    const row = screen.getAllByTestId('assign-settled')[0]!;
+    expect(row).toHaveTextContent('RPT macrocycle 2, RPT macrocycle 4');
+  });
+
+  it('drops the joins text once the lifter moves the stretch start', async () => {
+    const user = userEvent.setup();
+    mockAssign.mockResolvedValue(
+      assignRes({
+        stretches: [
+          stretch(['2026-01-01', '2026-01-03']),
+          stretch(['2026-02-01', '2026-02-03', '2026-02-05'], {
+            stored: { kind: 'joins', macrocycleNum: 3, newWorkouts: 3 },
+          }),
+        ],
+      }),
+    );
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await toAssign(user);
+    expect(screen.getByText(/3 new workouts join macrocycle 3/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Start RPT from Feb 1, 2026 one workout later/ }));
+    expect(screen.queryByText(/join macrocycle 3/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/known once you preview/).length).toBeGreaterThan(0);
+  });
+});

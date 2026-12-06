@@ -53,6 +53,7 @@ import {
   withMember,
   withoutWithdrawnContinue,
   type AssignDraft,
+  type DraftStretch,
   type ContinueMaxChoice,
   type CountsRead,
   type OverwriteDraft,
@@ -115,6 +116,30 @@ function statusWhy(reason: AssignStatusReason): string {
 
 const statusClass = (status: MacrocycleStatus | null) => styles[`status-${status ?? 'unset'}`];
 const statusText = (status: MacrocycleStatus | null) => (status ? STATUS_LABEL[status] : 'Status needed');
+
+/**
+ * How a stretch, as the server suggested it, meets stored macrocycles (#1294, decision 14). Null
+ * when it forms a macrocycle of its own, and once the lifter edits it: the placement is the
+ * server's for the suggested grouping only.
+ */
+function storedNote(s: DraftStretch, name: (id: string) => string): string | null {
+  if (s.source === null) return null;
+  const stored = s.source.stored;
+  switch (stored.kind) {
+    case 'new':
+      return null;
+    case 'already-imported':
+      return 'Already imported: every row is already stored, so this writes nothing.';
+    case 'joins': {
+      const n = stored.newWorkouts;
+      return `${n} new workout${n === 1 ? '' : 's'} join${n === 1 ? 's' : ''} macrocycle ${stored.macrocycleNum}.`;
+    }
+    case 'overlaps':
+      return `Overlaps stored macrocycles it can't join: ${stored.macrocycles
+        .map((m) => `${name(m.program)} macrocycle ${m.macrocycleNum}`)
+        .join(', ')}. It forms its own.`;
+  }
+}
 
 function Badge({ status }: { status: MacrocycleStatus | null }) {
   return (
@@ -694,6 +719,7 @@ export default function AssignStep({
           const expanded = !settled || open.has(s.id);
           const span = `${fmtDay(startOf(s))} to ${fmtDay(endOf(s))}`;
           const workouts = `${s.sessions.length}${s.source?.expectedWorkouts ? ` of ${s.source.expectedWorkouts}` : ''} workouts`;
+          const note = storedNote(s, name);
           const placed = s.source === null || startOf(s) !== s.source.startDate;
           return (
             <li key={s.id} className={styles.step}>
@@ -746,6 +772,7 @@ export default function AssignStep({
                 >
                   <span className={styles.rowText}>
                     {name(s.program)} · {span} · {s.sessions.length} workouts
+                    {note && ` · ${note}`}
                   </span>
                   <Badge status={s.status} />
                 </button>
@@ -761,6 +788,12 @@ export default function AssignStep({
                     {name(s.program)} · {span}
                   </p>
                   <Badge status={s.status} />
+                  {note && <p className={styles.reason}>{note}</p>}
+                  {s.source === null && (
+                    <p className={styles.reason}>
+                      You changed this stretch, so where it meets stored macrocycles is known once you preview.
+                    </p>
+                  )}
                   <p className={styles.reason}>
                     {workouts}.
                     {s.source && !s.statusChosen && s.status === s.source.status && ` ${statusWhy(s.source.reasons.status)}`}
