@@ -10,10 +10,11 @@ One entry, `@lifting-logbook/api-client`, built from [`src/index.ts`](src/index.
 | # | Export | What it is |
 |---|---|---|
 | 1 | `createApiClient(config)` | Returns an object with one method per API endpoint. Its type is exported as `ApiClient` |
-| 2 | `ApiClientConfig` | `baseUrl` (a string, or a function read per request), `getAuthHeaders()` (merged into every request; the auth headers win over any a call site sets) and an optional `requestTimeoutMs` |
+| 2 | `ApiClientConfig` | `baseUrl` (the API's origin with no version, as a string or a function read per request), `getAuthHeaders()` (merged into every request; the auth headers win over any a call site sets) and an optional `requestTimeoutMs` |
 | 3 | `ApiClientError` | Thrown for a non-2xx response; carries the status |
 | 4 | `DEFAULT_REQUEST_TIMEOUT_MS` | 30 s. Every request without its own `signal` is aborted after this; a few slow endpoints use longer limits |
 | 5 | `UploadFile` | A file to upload: a `Blob` in the browser, or `{ uri, name, type }` on React Native |
+| 6 | `API_PATH_PREFIX` | `/v1`, the API version this client speaks. It's added between `baseUrl` and every request path, so don't put a version in `baseUrl` ([ADR-052](../../docs/adr/ADR-052-api-route-versioning.md)) |
 
 The web app wraps it in `apps/web/lib/api.ts` (server) and `apps/web/lib/client-api.ts`
 (browser), which show how auth headers differ by caller.
