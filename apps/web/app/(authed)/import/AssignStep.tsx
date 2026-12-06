@@ -13,9 +13,10 @@ import type {
   LiftProgressionType,
   MacrocycleStatus,
 } from '@lifting-logbook/types';
-import { PROGRAMS, PROGRESSION_LABELS } from '@lifting-logbook/view-models';
 import { STATUS_LABEL, STATUS_MARK } from '@/lib/macrocycleStatus';
 import {
+  PROGRAMS,
+  PROGRESSION_LABELS,
   canFile,
   canMoveStart,
   confirmOverwrite,
@@ -54,9 +55,10 @@ import {
   withoutWithdrawnContinue,
   type AssignDraft,
   type ContinueMaxChoice,
+  type CountsRead,
   type OverwriteDraft,
   type SessionChoice,
-} from './assignDraft';
+} from '@lifting-logbook/view-models';
 import AssignSuggestions from './AssignSuggestions';
 import styles from './AssignStep.module.css';
 
@@ -300,9 +302,6 @@ const SCOPES: Array<{ kind: OverwriteDraft['kind']; label: string; detail: strin
     detail: 'The sets between two days. A macrocycle that runs past either day is shortened, not removed.',
   },
 ];
-
-/** Where a read of counts stands: under way, failed, or neither (not started, or done). */
-export type CountsRead = 'reading' | 'failed' | null;
 
 /** Reading what the scopes hold from the server, which the wizard does. */
 export interface OverwriteCountsLoader {

@@ -1,37 +1,23 @@
 'use client';
 
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
-import type { GoogleSheetTab, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
+import type { GoogleSheetTab, ImportKind } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
 import { previewImport } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { ALL_KINDS, KIND_LABEL } from './steps';
+import {
+  ALL_IMPORT_KINDS,
+  IMPORT_KIND_LABEL,
+  previewKey,
+  type SheetTabChoices,
+  type TabPreview,
+  type TabPreviews,
+} from '@lifting-logbook/view-models';
 import styles from './import.module.css';
-
-/** Tab name → the destination it will be imported as. A tab absent from the map is not imported. */
-export type SheetTabChoices = Record<string, ImportKind>;
-
-/**
- * Kinds pre-selected when a workbook loads. Strength goals and program spec
- * are listed but start unchecked: a program-spec import rewrites the program.
- */
-const DEFAULT_KINDS: readonly ImportKind[] = ['lift-records', 'training-maxes'];
 
 /** Builds the CSV `File` the Smart Import endpoints expect from a fetched tab. */
 export function tabFile(tab: Pick<GoogleSheetTab, 'name' | 'csv'>): File {
   return new File([tab.csv ?? ''], `${tab.name}.csv`, { type: 'text/csv' });
-}
-
-/** Pre-selects the most confident tab for each default kind. */
-export function defaultTabChoices(tabs: GoogleSheetTab[]): SheetTabChoices {
-  const choices: SheetTabChoices = {};
-  for (const kind of DEFAULT_KINDS) {
-    const best = tabs
-      .filter((t) => t.csv !== null && t.classification.type === kind)
-      .sort((a, b) => b.classification.confidence - a.classification.confidence)[0];
-    if (best) choices[best.name] = kind;
-  }
-  return choices;
 }
 
 /**
@@ -41,19 +27,6 @@ export function defaultTabChoices(tabs: GoogleSheetTab[]): SheetTabChoices {
 function suggestedKind(tab: GoogleSheetTab): ImportKind {
   return tab.suggestedKind ?? 'lift-records';
 }
-
-/** Identifies one preview: which workbook fetch, program, tab and kind it was taken for. */
-export function previewKey(workbookId: number, programId: string, tabName: string, kind: ImportKind): string {
-  return [workbookId, programId, tabName, kind].join('\u0000');
-}
-
-export type TabPreview =
-  | { status: 'loading' }
-  | { status: 'ready'; res: ImportPreviewResponse }
-  | { status: 'error'; message: string };
-
-/** Overview previews by `previewKey`. Owned by the wizard so a started tab can reuse its preview. */
-export type TabPreviews = Record<string, TabPreview>;
 
 /**
  * Workbook overview for a Google Sheets import (#1111): every importable tab
@@ -127,7 +100,7 @@ export function SheetTabsStep({
   function clearFailedPreviews(tabName: string) {
     setPreviews((prev) => {
       const next = { ...prev };
-      for (const kind of ALL_KINDS) {
+      for (const kind of ALL_IMPORT_KINDS) {
         const key = keyFor(tabName, kind);
         if (next[key]?.status === 'error') delete next[key];
       }
@@ -194,7 +167,7 @@ export function SheetTabsStep({
                     <td>
                       {unavailableKind ? (
                         <span className={styles.stepHint}>
-                          {KIND_LABEL[unavailableKind]}: needs a custom program
+                          {IMPORT_KIND_LABEL[unavailableKind]}: needs a custom program
                         </span>
                       ) : (
                         <select
@@ -211,7 +184,7 @@ export function SheetTabsStep({
                         >
                           {kinds.map((k) => (
                             <option key={k} value={k}>
-                              {KIND_LABEL[k]}
+                              {IMPORT_KIND_LABEL[k]}
                               {k === tab.suggestedKind
                                 ? ` (${tab.classification.type ? 'detected' : 'best guess'}, ${Math.round(tab.classification.confidence * 100)}%)`
                                 : ''}

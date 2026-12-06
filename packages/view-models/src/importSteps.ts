@@ -1,6 +1,6 @@
 import type { ImportKind } from '@lifting-logbook/types';
 
-export const KIND_LABEL: Record<ImportKind, string> = {
+export const IMPORT_KIND_LABEL: Record<ImportKind, string> = {
   'lift-records': 'Lift History',
   'training-maxes': 'Training Maxes',
   'strength-goals': 'Strength Goals',
@@ -9,7 +9,7 @@ export const KIND_LABEL: Record<ImportKind, string> = {
   'custom-lifts': 'Custom Lifts',
 };
 
-export const ALL_KINDS: ImportKind[] = [
+export const ALL_IMPORT_KINDS: ImportKind[] = [
   'lift-records',
   'training-maxes',
   'strength-goals',
@@ -32,14 +32,14 @@ export type ImportTarget = {
  * built in, so the API rejects a program-spec commit to one.
  */
 export function kindsForTarget(target: ImportTarget | undefined): ImportKind[] {
-  return target?.isTemplate ? ALL_KINDS.filter((kind) => kind !== 'program-spec') : ALL_KINDS;
+  return target?.isTemplate ? ALL_IMPORT_KINDS.filter((kind) => kind !== 'program-spec') : ALL_IMPORT_KINDS;
 }
 
 /**
  * Smart Import wizard step constants.
  * Use these instead of bare integers when reading or setting the step state.
  */
-export const Step = {
+export const ImportStep = {
   SOURCE: 0,
   ANALYZING: 1,
   CLASSIFY: 2,
@@ -50,9 +50,9 @@ export const Step = {
   DONE: 7,
 } as const;
 
-export type StepValue = (typeof Step)[keyof typeof Step];
+export type ImportStepValue = (typeof ImportStep)[keyof typeof ImportStep];
 
-export const STEP_LABELS = [
+export const IMPORT_STEP_LABELS = [
   'Source',
   'Analyzing',
   'Classify',
@@ -64,18 +64,18 @@ export const STEP_LABELS = [
 ] as const;
 
 /** The steps a run shows: Assign only for a lift-records import with the step on (#1256). */
-export function visibleSteps(assign: boolean): StepValue[] {
-  return Object.values(Step).filter((s) => assign || s !== Step.ASSIGN);
+export function visibleImportSteps(assign: boolean): ImportStepValue[] {
+  return Object.values(ImportStep).filter((s) => assign || s !== ImportStep.ASSIGN);
 }
 
 /** The step Back goes to: the visible step before, except Classify, which goes back to Source past Analyzing. */
-export function previousStep(step: StepValue, assign: boolean): StepValue {
-  if (step === Step.CLASSIFY) return Step.SOURCE;
-  const steps = visibleSteps(assign);
-  return steps[steps.indexOf(step) - 1] ?? Step.SOURCE;
+export function previousImportStep(step: ImportStepValue, assign: boolean): ImportStepValue {
+  if (step === ImportStep.CLASSIFY) return ImportStep.SOURCE;
+  const steps = visibleImportSteps(assign);
+  return steps[steps.indexOf(step) - 1] ?? ImportStep.SOURCE;
 }
 
-// Sanity check: ensure Step values match STEP_LABELS indices
-if (Object.values(Step).some((v) => typeof v === 'number' && v >= STEP_LABELS.length)) {
-  throw new Error('Step constant exceeds STEP_LABELS length');
+// Sanity check: ensure ImportStep values match IMPORT_STEP_LABELS indices
+if (Object.values(ImportStep).some((v) => typeof v === 'number' && v >= IMPORT_STEP_LABELS.length)) {
+  throw new Error('ImportStep constant exceeds IMPORT_STEP_LABELS length');
 }

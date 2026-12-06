@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { LiftClassification } from '@lifting-logbook/types';
-import { LIFT_CLASSIFICATIONS } from './liftClassifications';
+import { LIFT_CLASSIFICATIONS } from '@lifting-logbook/view-models';
 import styles from './import.module.css';
 
 interface CollisionRow {
