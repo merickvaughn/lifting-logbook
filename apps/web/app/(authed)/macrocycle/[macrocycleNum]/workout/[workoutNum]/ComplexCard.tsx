@@ -10,6 +10,7 @@ import { createLiftRecord, deleteLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import type { ComplexSlot, LoggedComplexSet } from './types';
+import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
 /**
@@ -249,7 +250,7 @@ export default function ComplexCard({
             {workWeights[0] !== undefined && <>Rounds at {formatWeight(workWeights[0], 'lbs', unit)}. </>}
             {slot.timerAvailable &&
               (timer ?
-                <button type="button" className={styles.editBtn} onClick={startTimer}>
+                <button type="button" className={rowStyles.editBtn} onClick={startTimer}>
                   ▶ Time the rounds
                 </button>
               : <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>)}
@@ -265,7 +266,7 @@ export default function ComplexCard({
           <label className={styles.complexNote}>
             Weight (lbs){' '}
             <input
-              className={styles.setInput}
+              className={rowStyles.setInput}
               type="number"
               inputMode="decimal"
               min={0}
@@ -278,16 +279,16 @@ export default function ComplexCard({
           </label>
 
           {rounds.length > 0 && (
-            <ol className={styles.setList} aria-label={`${name} logged rounds`}>
+            <ol className={rowStyles.setList} aria-label={`${name} logged rounds`}>
               {rounds.map(([round, sets]) => (
-                <li key={round} className={styles.setRowLogged}>
-                  <span className={styles.setSummary}>
+                <li key={round} className={rowStyles.setRowLogged}>
+                  <span className={rowStyles.setSummary}>
                     Round {round}: {sets.map((s) => `${nameOf(s.lift)} × ${s.reps}`).join(', ')} at{' '}
                     {formatWeight(sets[0]?.weight ?? 0, 'lbs', unit)}
                   </span>{' '}
                   <button
                     type="button"
-                    className={styles.cancelBtn}
+                    className={rowStyles.cancelBtn}
                     disabled={busy}
                     aria-label={`Remove ${name} round ${round}`}
                     onClick={() => void removeRound(round, sets)}
@@ -300,13 +301,13 @@ export default function ComplexCard({
           )}
 
           {pending.map((p) => (
-            <fieldset key={p.round} className={styles.setForm}>
+            <fieldset key={p.round} className={rowStyles.setForm}>
               <legend>Round {p.round}</legend>
               {components.map((c, j) => (
                 <label key={j} className={styles.complexNote}>
                   {c.name}{' '}
                   <input
-                    className={styles.setInput}
+                    className={rowStyles.setInput}
                     type="number"
                     inputMode="numeric"
                     min={1}
@@ -320,7 +321,7 @@ export default function ComplexCard({
               ))}
               <button
                 type="button"
-                className={styles.cancelBtn}
+                className={rowStyles.cancelBtn}
                 disabled={busy}
                 aria-label={`Discard ${name} round ${p.round}`}
                 onClick={() => discardRound(p.round)}
@@ -333,19 +334,19 @@ export default function ComplexCard({
           <button
             type="button"
             ref={addRef}
-            className={styles.editBtn}
+            className={rowStyles.editBtn}
             disabled={busy || !canAddRound}
             onClick={addRound}
           >
             Add a round of {name}
           </button>{' '}
           {pending.length > 0 && (
-            <button type="button" className={styles.logBtn} disabled={busy} onClick={() => void save()}>
+            <button type="button" className={rowStyles.logBtn} disabled={busy} onClick={() => void save()}>
               {busy ? 'Saving…' : `Save ${name} rounds`}
             </button>
           )}
           {error && (
-            <p className={styles.setError} role="alert">
+            <p className={rowStyles.setError} role="alert">
               {error}
             </p>
           )}
