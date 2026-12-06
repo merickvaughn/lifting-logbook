@@ -692,6 +692,9 @@ function WorkingSetRow({
   }
 
   const isEdit = isEditing && !!loggedRecord;
+  // A bodyweight set stored as total load is edited as the total, which the row shows as added
+  // weight (#1628), so the form says which it is.
+  const editsTotal = isEdit && isBodyweightComponent && loggedRecord.loggedBodyWeight === undefined;
   return (
     <li className={styles.setRow}>
       <form
@@ -701,7 +704,7 @@ function WorkingSetRow({
         <span className={styles.setNum}>Set {set.setNum}</span>
         {set.amrap && <span className={styles.amrapBadge}>AMRAP</span>}
         <label className={styles.srOnly} htmlFor={`weight-${lift}-${set.setNum}`}>
-          Weight (lbs)
+          {editsTotal ? 'Total weight (lbs)' : 'Weight (lbs)'}
         </label>
         <input
           id={`weight-${lift}-${set.setNum}`}
@@ -712,9 +715,9 @@ function WorkingSetRow({
           value={weightInput}
           onChange={(e) => handleWeightInputChange(e.target.value)}
           disabled={submitting}
-          aria-label="Weight in lbs"
+          aria-label={editsTotal ? 'Total weight in lbs, body weight included' : 'Weight in lbs'}
         />
-        <span className={styles.inputSep}>lbs ×</span>
+        <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : 'lbs ×'}</span>
         <label className={styles.srOnly} htmlFor={`reps-${lift}-${set.setNum}`}>
           Reps
         </label>
