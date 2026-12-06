@@ -1,4 +1,4 @@
-import type { LiftModificationMaxMode, ProgressionType, WeekType } from "@lifting-logbook/types";
+import type { LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
 import { floorToIncrement } from "@src/core/constants";
 import { LiftingProgramSpec, LiftOverride, LiftRecord, ModificationMax, TrainingMax } from "@src/core/models";
 import { lookupLift, NamedLift } from "../../catalog/builtInLift";
@@ -26,14 +26,7 @@ function isAbnormal(notes: string): boolean {
   return ABNORMAL_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
-/** A computed TM update that would reduce the current max — requires explicit user review. */
-export interface MaxReductionFlag {
-  lift: string;
-  currentWeight: number;
-  proposedWeight: number;
-  /** Set when the max is a modification's own (#1153); `lift` is then the set's lift. */
-  modificationId?: string;
-}
+export type { MaxReductionFlag };
 
 /**
  * A lift whose records `updateMaxes` left out (#1150): it has no training max; it has no spec

@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
 import { DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -6,21 +6,10 @@ import { DefaultProgressionSetting, LiftProgressionType } from './progression';
 // ---------------------------------------------------------------------------
 
 /** Serialized training max as returned by the API. */
-export interface TrainingMaxResponse {
-  lift: LiftName;
-  weight: number;
-  unit: WeightUnit;
-  dateUpdated: string; // ISO 8601 date string
-}
+export type TrainingMaxResponse = Serialized<TrainingMax> & { unit: WeightUnit };
 
-/** A TM reduction that was blocked and requires explicit user review (mirrors core's MaxReductionFlag). */
-export interface MaxReductionFlagResponse {
-  lift: LiftName;
-  currentWeight: number;
-  proposedWeight: number;
-  /** Set when the max is a modification's own (#1153); `lift` is then the set's lift. */
-  modificationId?: string;
-}
+/** A TM reduction that was blocked and requires explicit user review. */
+export type MaxReductionFlagResponse = Serialized<MaxReductionFlag>;
 
 /** A lift recalculation left alone (mirrors core's SkippedLift, #1150). */
 export interface SkippedLiftResponse {
@@ -101,19 +90,14 @@ export interface UpdateTrainingMaxesRequest {
 // Training Max History
 // ---------------------------------------------------------------------------
 
-export type TrainingMaxHistorySource = 'test' | 'program';
-
-/** A single entry in the training max history timeline. */
-export interface TrainingMaxHistoryEntryResponse {
-  id: string;
-  lift: LiftName;
-  weight: number;
-  unit: WeightUnit;
-  date: string; // ISO 8601 date string
-  isPR: boolean;
-  source: TrainingMaxHistorySource;
-  goalMet: boolean;
-}
+/**
+ * A single entry in the training max history timeline. The history reads leave out a
+ * modification's own maxes, so `modificationId` never appears, and the set's `reps` isn't sent.
+ */
+export type TrainingMaxHistoryEntryResponse = Omit<
+  Serialized<TrainingMaxHistoryEntry>,
+  'reps' | 'modificationId'
+> & { unit: WeightUnit };
 
 /** Response from GET /training-maxes/history. */
 export interface TrainingMaxHistoryResponse {
@@ -269,33 +253,17 @@ export interface RescheduleRequest {
 // Lift Records
 // ---------------------------------------------------------------------------
 
-/** Serialized lift record as returned by the API. */
-export interface LiftRecordResponse {
+/**
+ * Serialized lift record as returned by the API. `occurrence` is present only above 0 (#1027),
+ * `modifications` only when there are any, and `holdsMax` only when true (#1578).
+ */
+export type LiftRecordResponse = Omit<Serialized<LiftRecord>, 'modifications' | 'holdsMax'> & {
   id: string;
-  program: string;
-  macrocycleNum: MacrocycleNumber;
-  workoutNum: number;
-  date: string; // ISO 8601 date string
-  lift: LiftName;
-  /** Which occurrence of `lift` in its workout, from 0; present only above 0 (#1027). */
-  occurrence?: number;
-  setNum: number;
-  weight: number;
-  reps: number;
-  notes: string;
   /** The modifications on for this set, present only when there are any. */
   modifications?: LiftModificationRef[];
-  /** The barbell complex this set was done in, present only for a complex set (#1494). */
-  complex?: string;
-  /** Which round of {@link complex}, from 1, when known. */
-  complexRound?: number;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
-  /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
-  plannedWeight?: number;
-  /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
-  loggedBodyWeight?: number;
-}
+};
 
 /** Request body for logging a new lift record. */
 export interface CreateLiftRecordRequest {
@@ -424,14 +392,7 @@ export interface BodyWeightResponse {
 // ---------------------------------------------------------------------------
 
 /** Serialized strength goal as returned by the API. */
-export interface StrengthGoalResponse {
-  lift: string;
-  goalType: 'absolute' | 'relative';
-  target?: number;
-  unit: 'lbs' | 'kg';
-  ratio?: number;
-  updatedAt: string; // ISO 8601 date string
-}
+export type StrengthGoalResponse = Serialized<StrengthGoalEntry>;
 
 /** Request body for PUT /programs/:program/strength-goals/:lift. */
 export interface UpsertStrengthGoalRequest {
@@ -778,6 +739,11 @@ export interface CustomProgramSpecRow {
   warmUpPct: string;
   wtDecrementPct: number;
   activation: string;
+  /**
+   * One of `WEEK_TYPES` in a request: the create and update DTOs refuse any other value (#1187).
+   * It stays `string` because this type is also the response row, and a row stored before #1187
+   * reads back with whatever value it was saved with (#1685).
+   */
   weekType?: string;
   /**
    * The row's progression override (#1210). Unset means the lift's own value applies. A

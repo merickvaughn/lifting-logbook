@@ -8,36 +8,9 @@ import {
   TRAINING_MAX_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
 } from '../../constants';
-import { ImportKind } from '@lifting-logbook/types';
+import { ImportKind, type ColumnMapping } from '@lifting-logbook/types';
 
-/**
- * A single column mapping with confidence score and transformation notes.
- * Returned by fuzzyColumnMapper to guide the frontend UI.
- */
-export interface ColumnMapping {
-  /** Original CSV column header from the uploaded file. */
-  sourceHeader: string;
-  /** Canonical destination field name (e.g., "lift", "weight", "date"). */
-  destinationField: string;
-  /** Confidence score (0–1) that this mapping is correct. */
-  confidence: number;
-  /** True if this field must be mapped before progression. */
-  required: boolean;
-  /** Transformation description (e.g., "Split 'Weight x Reps' into fields"). */
-  transformationNote?: string;
-  /**
-   * The other destination fields that satisfy this requirement in place of
-   * `destinationField` — its one-of group (`EITHER_FIELDS`) less itself. Set only on a
-   * required field the file has no column for, so the Map columns gate accepts a column
-   * pointed at any one of them (#1442).
-   */
-  satisfiedBy?: string[];
-  /** Up to 2 alternative field matches with lower confidence. */
-  alternatives?: Array<{
-    field: string;
-    confidence: number;
-  }>;
-}
+export type { ColumnMapping };
 
 /**
  * Normalize a string for comparison: lowercase, trim, single spaces.
