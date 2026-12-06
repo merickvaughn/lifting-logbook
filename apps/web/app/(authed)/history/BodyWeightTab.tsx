@@ -11,26 +11,17 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { ApiClientError } from '@lifting-logbook/api-client';
 import { displayWeight, formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import { deleteBodyWeight, recordBodyWeight } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
+import { bodyWeightError } from './bodyWeightError';
 import styles from './history.module.css';
+import WeighInNoteScan from './WeighInNoteScan';
 
 /** Where focus goes after an action removes the button that had it. */
 type FocusTarget = { kind: 'edit' | 'delete' | 'confirm' | 'weight'; date: string } | 'add';
-
-/**
- * A rejected request (400 or 422) whose body gives the API's own reason, such as a weight out of
- * range or a bad date, shows that reason; anything else, including an expired session or a rate
- * limit, gets `fallback`.
- */
-function errorMessage(e: unknown, fallback: string): string {
-  const rejected = e instanceof ApiClientError && (e.status === 400 || e.status === 422);
-  return rejected && e.body?.message !== undefined ? e.message : fallback;
-}
 
 /**
  * The lifter's weigh-ins (#1629): weight over time as a line, and a list, newest first, to add,
@@ -93,7 +84,7 @@ export default function BodyWeightTab({
       return true;
     } catch (e) {
       logClientError('recordBodyWeight', e, { date: day });
-      setError(errorMessage(e, 'Saving the weigh-in failed. Try again in a moment.'));
+      setError(bodyWeightError(e, 'Saving the weigh-in failed. Try again in a moment.'));
       return false;
     } finally {
       setBusy(false);
@@ -158,7 +149,7 @@ export default function BodyWeightTab({
       setFocusTarget(next ? { kind: 'edit', date: next.date } : 'add');
     } catch (e) {
       logClientError('deleteBodyWeight', e, { date: day });
-      setError(errorMessage(e, 'Deleting the weigh-in failed. Try again in a moment.'));
+      setError(bodyWeightError(e, 'Deleting the weigh-in failed. Try again in a moment.'));
       setFocusTarget({ kind: 'confirm', date: day });
     } finally {
       setBusy(false);
@@ -188,6 +179,13 @@ export default function BodyWeightTab({
           We couldn’t load your weigh-ins just now. Refresh the page in a moment to try again.
         </p>
       )}
+      <WeighInNoteScan
+        unit={unit}
+        onSaved={(saved) => {
+          const dates = new Set(saved.map((e) => e.date));
+          setEntries((list) => [...list.filter((e) => !dates.has(e.date)), ...saved]);
+        }}
+      />
 
       {newestFirst.length === 0 ? (
         !loadFailed && <p className={styles.empty}>No weigh-ins yet.</p>

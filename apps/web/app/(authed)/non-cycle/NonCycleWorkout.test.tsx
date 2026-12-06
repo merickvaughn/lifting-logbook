@@ -49,9 +49,20 @@ const WORKOUT: NonCycleWorkoutResponse = {
   records: [set('s1', 1, 225, 5)],
 };
 
-function renderWorkout(workout: NonCycleWorkoutResponse | null, unit: 'lbs' | 'kg' = 'lbs') {
+function renderWorkout(
+  workout: NonCycleWorkoutResponse | null,
+  unit: 'lbs' | 'kg' = 'lbs',
+  customLifts: { id: string; name: string }[] = [],
+) {
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat', 'Bench Press']} complexes={[]} unit={unit} workout={workout} />,
+    <NonCycleWorkout
+      program="5-3-1"
+      catalog={['Squat', 'Bench Press']}
+      complexes={[]}
+      customLifts={customLifts}
+      unit={unit}
+      workout={workout}
+    />,
   );
 }
 
@@ -256,5 +267,26 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(errorSpy).toHaveBeenCalledWith('[client-mutation] deleteNonCycleWorkout failed', failure, { workoutNum: 3 });
     expect(mockPush).not.toHaveBeenCalled();
     confirm.mockRestore();
+  });
+
+  it('labels a set stored under a catalog or custom lift id by the lift’s name (#1718)', () => {
+    renderWorkout(
+      {
+        ...WORKOUT,
+        records: [
+          { ...set('r1', 1, 65, 8), lift: 'barbell-row' },
+          { ...set('c1', 1, 40, 12), lift: 'custom-lift-7' },
+          { ...set('q1', 1, 225, 5), lift: 'Zercher Squat' },
+        ],
+      },
+      'lbs',
+      [{ id: 'custom-lift-7', name: 'Banded Pull-Apart' }],
+    );
+
+    expect(screen.getByText(/Barbell Row set 1:/)).toHaveTextContent('Barbell Row set 1: 65 lbs × 8');
+    expect(screen.getByRole('button', { name: 'Edit Barbell Row set 1' })).toBeInTheDocument();
+    expect(screen.getByText(/Banded Pull-Apart set 1:/)).toHaveTextContent('Banded Pull-Apart set 1: 40 lbs × 12');
+    expect(screen.getByRole('button', { name: 'Edit Zercher Squat set 1' })).toBeInTheDocument();
+    expect(screen.queryByText(/barbell-row|custom-lift-7/)).not.toBeInTheDocument();
   });
 });

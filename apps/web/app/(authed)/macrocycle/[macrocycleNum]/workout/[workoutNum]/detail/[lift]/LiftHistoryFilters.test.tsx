@@ -33,3 +33,21 @@ describe('LiftHistoryFilters — modifications (#1152)', () => {
     expect(plain?.textContent).not.toContain('·');
   });
 });
+
+describe('LiftHistoryFilters — barbell complexes (#1721)', () => {
+  it('names the complex and round of a complex set beside its set number, and nothing on an ordinary set', () => {
+    render(
+      <LiftHistoryFilters
+        unit="lbs"
+        records={[
+          record('in-complex', { lift: 'Power Clean', complex: 'Row, Clean, Press, Front Squat', complexRound: 3 }),
+          record('plain', { setNum: 2 }),
+        ]}
+      />,
+    );
+
+    const [, inComplex, plain] = screen.getAllByRole('row');
+    expect(inComplex).toHaveTextContent('Complex: Row, Clean, Press, Front Squat, round 3');
+    expect(plain?.textContent).not.toContain('Complex:');
+  });
+});

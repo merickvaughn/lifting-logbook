@@ -201,7 +201,7 @@ export class CreateLiftRecordDto
    *
    * The `@Transform` maps an empty string to `undefined` before validation runs, so
    * `date: ''` — what `<input type="date">` sends when cleared, per
-   * WorkoutLogger.tsx — is treated as "not provided" (falls back to the scheduled
+   * the web logger's WorkoutDateRow.tsx, sent with each set by WorkingSetRow.tsx — is treated as "not provided" (falls back to the scheduled
    * date) rather than rejected, matching the controller's own `if (body.date)`
    * truthiness check, which already treated `''` that way before this DTO existed.
    */

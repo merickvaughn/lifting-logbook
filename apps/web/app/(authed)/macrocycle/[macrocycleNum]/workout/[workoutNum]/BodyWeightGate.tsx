@@ -1,0 +1,75 @@
+'use client';
+
+import { useState } from 'react';
+import type { WeightUnit } from '@lifting-logbook/types';
+import { weighInBounds } from '@lifting-logbook/core';
+import { logClientError } from '@/lib/log-client-error';
+import styles from './WorkoutLogger.module.css';
+
+/** Asks for the day's body weight before a workout with a bodyweight lift can log (#1608). */
+export default function BodyWeightGate({
+  onSubmit,
+  unit,
+}: {
+  onSubmit: (weight: number) => Promise<void>;
+  unit: WeightUnit;
+}) {
+  const [input, setInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // The same bounds the note scan reads weigh-ins within, in the preferred unit.
+  const { min: minWeight, max: maxWeight } = weighInBounds(unit);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const weight = Number(input);
+    if (!weight || weight <= 0) {
+      setError('Enter a valid body weight.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onSubmit(weight);
+    } catch (err) {
+      logClientError('recordBodyWeight', err);
+      setError('Failed to save body weight. Try again.');
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className={styles.gate}>
+      <h2 className={styles.gateHeading}>Body Weight</h2>
+      <p className={styles.gateHint}>
+        This workout includes bodyweight lifts. Enter your weight to
+        calculate added load.
+      </p>
+      <form className={styles.gateForm} onSubmit={handleSubmit}>
+        <label className={styles.gateLabel} htmlFor="bw-input">
+          Body weight ({unit})
+        </label>
+        <input
+          id="bw-input"
+          className={styles.gateInput}
+          type="number"
+          min={minWeight}
+          max={maxWeight}
+          step="0.5"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          autoFocus
+        />
+        {error && <p className={styles.gateError}>{error}</p>}
+        <button
+          className={styles.gateSubmit}
+          type="submit"
+          disabled={submitting}
+        >
+          {submitting ? 'Saving…' : 'Continue'}
+        </button>
+      </form>
+    </div>
+  );
+}

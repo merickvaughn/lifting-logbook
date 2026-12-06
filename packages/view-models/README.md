@@ -11,8 +11,12 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-One entry, `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), which
-re-exports every module:
+Two entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+rows 1 to 7 below. `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
+re-exports the import wizard's modules, rows 8 to 13. They're kept apart because the package builds
+to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
+every page that imports anything from the package, including the workout pages (#991). A new
+module that only one screen uses should get its own entry the same way.
 
 | # | Module | What it holds |
 |---|---|---|
@@ -22,6 +26,16 @@ re-exports every module:
 | 4 | [`glossary.ts`](src/glossary.ts) | The in-app glossary at `/glossary`; mirrors [`docs/glossary.md`](../../docs/glossary.md) |
 | 5 | [`tmAtTime.ts`](src/tmAtTime.ts) | The training max that was in effect at a given time (`buildTmAtTimeIndex`) |
 | 6 | [`progression.ts`](src/progression.ts) | Progression-type labels and the progression form's draft parsing (`PROGRESSION_LABELS`) |
+| 7 | [`workoutLogger/`](src/workoutLogger/index.ts) | The workout logger's data and rules, moved out of `WorkoutLogger.tsx` ([#1666](https://github.com/merickvaughn/lifting-logbook/issues/1666)): set keys and weight display (`sets.ts`), the day's added and dropped sets (`dayEdits.ts`), modification toggles and the `own`-max re-plan (`modifications.ts`), and Finish workout's max resets (`finish.ts`) |
+| 8 | [`importSteps.ts`](src/importSteps.ts) | The import wizard's steps, their labels, and the destinations a program can take (`ImportStep`, `visibleImportSteps`, `kindsForTarget`) |
+| 9 | [`importWizardState.ts`](src/importWizardState.ts), [`importWizardActions.ts`](src/importWizardActions.ts), [`importWizardReducer.ts`](src/importWizardReducer.ts) | The import wizard's state, every change to it, and the reducer that applies them ([#991](https://github.com/merickvaughn/lifting-logbook/issues/991)) |
+| 10 | [`importReview.ts`](src/importReview.ts), [`importReviewEdits.ts`](src/importReviewEdits.ts) | The import Review step: filters and counts, lift-name resolution, mapping unknown names, and the edits to its rows |
+| 11 | [`importColumns.ts`](src/importColumns.ts), [`columnMapping.ts`](src/columnMapping.ts) | The import Map columns step: the effective mappings and which required fields are met |
+| 12 | [`assignDraft.ts`](src/assignDraft.ts), [`suggestionDraft.ts`](src/suggestionDraft.ts) | The import Assign step's draft grouping and its suggestions |
+| 13 | [`trainingMaxCommit.ts`](src/trainingMaxCommit.ts), [`liftSuggestions.ts`](src/liftSuggestions.ts), [`liftClassifications.ts`](src/liftClassifications.ts) | A training-max import's commit rows, catalog suggestions for unknown lift names, and the lift classifications a new lift can take |
+
+The import modules are generic over the file type, since a browser `File` isn't in this package's
+lib: the web app instantiates them with `File` and its API client's commit options.
 
 ## Still in `apps/web`
 
@@ -33,7 +47,7 @@ These modules from #1633's list haven't moved yet:
 | 2 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
 | 3 | `apps/web/lib/focusWorkout.ts` | Its test fixture, `apps/web/lib/__tests__/focusPlanFixture.ts`, is shared with many web tests, so moving it means deciding where shared fixtures live |
 | 4 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
-| 5 | `apps/web/app/(authed)/import/assignDraft.ts`, `apps/web/app/(authed)/programs/programSpecMapping.ts` | Route-local to the import wizard and program builder, which mobile doesn't have yet |
+| 5 | `apps/web/app/(authed)/programs/programSpecMapping.ts` | Route-local to the program builder, which mobile doesn't have yet |
 
 Rows 3 to 5 are tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
 

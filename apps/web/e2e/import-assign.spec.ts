@@ -23,13 +23,17 @@ test.beforeEach(async ({ request }) => {
 async function toAssign(page: Page, program?: string) {
   await page.goto('/import');
   await expect(page.getByRole('heading', { name: 'Import a file' })).toBeVisible({ timeout: 15_000 });
-  if (program) await page.getByLabel('Program').selectOption({ label: program });
   await page.getByLabel('CSV file').setInputFiles({
     name: 'history.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('Date,Lift,Set #,Weight,Reps\n2024-01-01,Squat,1,200,5'),
   });
-  await page.getByRole('button', { name: 'Analyze' }).click();
+  // Analyze enables once the wizard holds the file, so the page has hydrated. A program chosen
+  // before then can be lost, and the import would go to the preselected program (#991).
+  const analyze = page.getByRole('button', { name: 'Analyze' });
+  await expect(analyze).toBeEnabled();
+  if (program) await page.getByLabel('Program').selectOption({ label: program });
+  await analyze.click();
   await expect(page.getByText('Lift History')).toBeVisible();
   const next = page.getByRole('button', { name: 'Next', exact: true });
   await next.click(); // → Map columns
