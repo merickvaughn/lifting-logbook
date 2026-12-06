@@ -1,7 +1,9 @@
-import { ConflictException, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaClientKnownRequestError, PrismaClientValidationError } from '@prisma/client/runtime/library';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
+import { requestErrorBody } from '../common/filters/request-error.filter';
 import { AuthUser } from '../ports/auth';
+import { RequestConflictError, RequestUnavailableError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { SnapshotsController, TRAINING_DATA_TX_TIMEOUT_MS } from './snapshots.controller';
 import { DATA_CHANGED, dataChanged } from './training-data.service';
@@ -29,9 +31,9 @@ describe('SnapshotsController failures (#1309)', () => {
   it('runs clear, restore and a download at the default level, READ COMMITTED, with the long timeout', async () => {
     const { controller, withUserContext } = failingWith(prismaError('P2034'));
 
-    await expect(controller.clear(USER, { counts: {} as never })).rejects.toBeInstanceOf(ConflictException);
-    await expect(controller.restore(USER, 'id')).rejects.toBeInstanceOf(ConflictException);
-    await expect(controller.liftRecordParts(USER, 'id')).rejects.toBeInstanceOf(ConflictException);
+    await expect(controller.clear(USER, { counts: {} as never })).rejects.toBeInstanceOf(RequestConflictError);
+    await expect(controller.restore(USER, 'id')).rejects.toBeInstanceOf(RequestConflictError);
+    await expect(controller.liftRecordParts(USER, 'id')).rejects.toBeInstanceOf(RequestConflictError);
 
     // A REPEATABLE READ snapshot would be fixed before the macrocycle lock's wait, and miss what
     // the writes it waited for added.
@@ -52,8 +54,8 @@ describe('SnapshotsController failures (#1309)', () => {
 
     const err = await controller.restore(USER, 'id').catch((e: unknown) => e);
 
-    expect(err).toBeInstanceOf(ConflictException);
-    expect((err as ConflictException).getResponse()).toMatchObject({ statusCode: 409, code: DATA_CHANGED });
+    expect(err).toBeInstanceOf(RequestConflictError);
+    expect(requestErrorBody(err as RequestConflictError)).toMatchObject({ statusCode: 409, code: DATA_CHANGED });
     expect(logged).toHaveBeenCalledWith(
       expect.objectContaining({ code, reason: DATA_CHANGED, ...(dbCode ? { dbCode } : {}) }),
       FAILURE_LOG,
@@ -78,7 +80,7 @@ describe('SnapshotsController failures (#1309)', () => {
     expect(logged).toHaveBeenCalledWith(expect.objectContaining({ action: 'clear', reason: DATA_CHANGED }), FAILURE_LOG);
 
     logged.mockClear();
-    const countsChanged = new ConflictException({ statusCode: 409, code: 'counts-changed' });
+    const countsChanged = new RequestConflictError('The counts changed', { code: 'counts-changed' });
     await expect(failingWith(countsChanged).controller.clear(USER, { counts: {} as never })).rejects.toBe(countsChanged);
     expect(logged).not.toHaveBeenCalled();
   });
@@ -92,7 +94,7 @@ describe('SnapshotsController failures (#1309)', () => {
   });
 
   it('logs a failed save’s cause with its Prisma code, and never a Prisma message, which can quote rows', async () => {
-    const wrapped = new ServiceUnavailableException('Your data couldn’t be backed up', { cause: prismaError('P2002') });
+    const wrapped = new RequestUnavailableError('Your data couldn’t be backed up', { cause: prismaError('P2002') });
     const { controller, logged } = failingWith(wrapped);
 
     await expect(controller.clear(USER, { counts: {} as never })).rejects.toBe(wrapped);

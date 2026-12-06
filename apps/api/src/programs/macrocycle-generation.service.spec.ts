@@ -28,6 +28,7 @@ import { InMemoryLiftMetadataRepository } from '../adapters/in-memory/lift-metad
 import { InMemoryCustomLiftRepository } from '../adapters/in-memory/custom-lift.adapter';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { buildHistoryEntries, MacrocycleGenerationService, redatedScheduledWorkouts } from './macrocycle-generation.service';
+import { rejectionBody } from '../testing/request-error-body';
 
 const PROGRAM = '5-3-1';
 
@@ -309,10 +310,7 @@ describe('MacrocycleGenerationService', () => {
       trainingMaxRepo.getTrainingMaxes.mockResolvedValue(stubTrainingMaxes());
       macrocycleRepo.seed(macrocycleRow(4, { origin: 'imported', status: 'completed' }));
 
-      await expect(service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 4 }, 'm-4')).rejects.toMatchObject({
-        status: 409,
-        response: { code: 'macrocycle-read-only' },
-      });
+      await expect(rejectionBody(service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 4 }, 'm-4'))).resolves.toMatchObject({ statusCode: 409, code: 'macrocycle-read-only' });
       expect(trainingMaxRepo.saveTrainingMaxes).not.toHaveBeenCalled();
       expect(macrocycleDashboardRepo.saveMacrocycleDashboard).not.toHaveBeenCalled();
     });
@@ -320,10 +318,7 @@ describe('MacrocycleGenerationService', () => {
     it('rejects a source macrocycle id the program does not list with 404', async () => {
       macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
 
-      await expect(service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 9 }, 'm-9')).rejects.toMatchObject({
-        status: 404,
-        response: { code: 'macrocycle-not-found' },
-      });
+      await expect(rejectionBody(service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 9 }, 'm-9'))).resolves.toMatchObject({ statusCode: 404, code: 'macrocycle-not-found' });
       expect(trainingMaxRepo.saveTrainingMaxes).not.toHaveBeenCalled();
     });
 

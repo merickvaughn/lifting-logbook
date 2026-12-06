@@ -10,6 +10,7 @@ import { IRepositoryFactory } from '../ports/factory';
 import { ProgramNotFoundError } from '../ports/errors';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { ManageLiftsController } from './manage-lifts.controller';
+import { rejectionBody } from '../testing/request-error-body';
 
 const MOCK_USER_A = { id: 'user-a', email: 'a@example.com', provider: 'dev' };
 
@@ -169,7 +170,7 @@ describe('ManageLiftsController', () => {
       ['upsert', () => controller.upsertOverride('5-3-1', '2', '1', { action: 'add', lift: 'Squat' }, MOCK_USER_A, 'm-2')],
       ['delete', () => controller.deleteOverride('5-3-1', '2', '1', 'Squat', MOCK_USER_A, 'm-2')],
     ])('rejects an override %s on an imported macrocycle with 409', async (_label, call) => {
-      await expect(call()).rejects.toMatchObject({ status: 409, response: { code: 'macrocycle-read-only' } });
+      await expect(rejectionBody(call())).resolves.toMatchObject({ statusCode: 409, code: 'macrocycle-read-only' });
       expect(liftOverrideRepoA.upsertOverride).not.toHaveBeenCalled();
       expect(liftOverrideRepoA.deleteOverride).not.toHaveBeenCalled();
     });
@@ -178,7 +179,7 @@ describe('ManageLiftsController', () => {
       ['upsert', () => controller.upsertOverride('5-3-1', '9', '1', { action: 'add', lift: 'Squat' }, MOCK_USER_A, 'm-9')],
       ['delete', () => controller.deleteOverride('5-3-1', '9', '1', 'Squat', MOCK_USER_A, 'm-9')],
     ])('rejects an override %s on an unknown macrocycle with 404', async (_label, call) => {
-      await expect(call()).rejects.toMatchObject({ status: 404, response: { code: 'macrocycle-not-found' } });
+      await expect(rejectionBody(call())).resolves.toMatchObject({ statusCode: 404, code: 'macrocycle-not-found' });
       expect(liftOverrideRepoA.upsertOverride).not.toHaveBeenCalled();
       expect(liftOverrideRepoA.deleteOverride).not.toHaveBeenCalled();
     });
