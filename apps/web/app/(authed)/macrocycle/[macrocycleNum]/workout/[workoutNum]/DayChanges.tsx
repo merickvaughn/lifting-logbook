@@ -1,9 +1,8 @@
 'use client';
 
-import { occurrenceKey } from '@lifting-logbook/view-models';
+import { occurrenceKey, type LiftData } from '@lifting-logbook/view-models';
 import { CatalogPicker, ComplexPicker } from './DayEditPickers';
 import rowStyles from './SetRows.module.css';
-import type { LiftData } from '@lifting-logbook/view-models';
 import type { DayPicker } from './useDayLiftChanges';
 import type { DraftWorkout } from './workoutDraftStorage';
 import styles from './WorkoutLogger.module.css';
