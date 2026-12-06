@@ -56,31 +56,26 @@ const OWNER_DATABASE_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
 // and not running in CI). Normal local / CI runs always have both sentinels set.
 const describeOrSkip = APP_ROLE_URL && OWNER_DATABASE_URL ? describe : describe.skip;
 
-/** Every user id this file writes starts with this, so cleanup can find them all. */
-const USER_PREFIX = 'db-e2e-';
-/** The contract's users, apart from the Postgres-only part's. */
-const CONTRACT_PREFIX = `${USER_PREFIX}contract-`;
+/** The contract's users. Other db e2e specs use other `db-e2e-` prefixes. */
+const CONTRACT_PREFIX = 'db-e2e-programs-contract-';
+/** The Postgres-only part's users. */
+const ONLY_PREFIX = 'db-e2e-programs-only-';
 
 /**
  * Deletes the rows of every user whose id starts with `prefix`, from each table with a
- * `userId` column. A table whose rows another table still references fails until that
- * table is emptied, so it is retried in the next pass.
+ * `userId` column. Every relation in schema.prisma cascades on delete, so one pass in any
+ * order empties them. Each Jest worker has a database of its own (#1510), so no other spec's
+ * rows are in it while this runs.
  */
 async function deleteUserRows(prisma: PrismaClient, prefix: string): Promise<void> {
   const tables = await prisma.$queryRaw<{ table_name: string }[]>`
-    SELECT table_name FROM information_schema.columns
-    WHERE table_schema = current_schema() AND column_name = 'userId'`;
-  let pending = tables.map((t) => t.table_name);
-  while (pending.length > 0) {
-    const failed: string[] = [];
-    for (const table of pending) {
-      // The table name comes from the catalog, not from input.
-      await prisma
-        .$executeRawUnsafe(`DELETE FROM "${table}" WHERE "userId" LIKE $1`, `${prefix}%`)
-        .catch(() => failed.push(table));
-    }
-    if (failed.length === pending.length) throw new Error(`deleteUserRows: could not empty ${failed.join(', ')}`);
-    pending = failed;
+    SELECT c.table_name FROM information_schema.columns c
+    JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+    WHERE c.table_schema = current_schema() AND c.column_name = 'userId' AND t.table_type = 'BASE TABLE'`;
+  for (const { table_name: table } of tables) {
+    // The table name comes from the catalog, not from input. starts_with, not LIKE, so a
+    // `_` in the prefix is not a wildcard.
+    await prisma.$executeRawUnsafe(`DELETE FROM "${table}" WHERE starts_with("userId", $1)`, prefix);
   }
 }
 
@@ -144,8 +139,11 @@ describeOrSkip('Postgres backend', () => {
     close: async (app) => {
       await app?.close();
       if (owner) {
-        await deleteUserRows(owner, CONTRACT_PREFIX);
-        await owner.$disconnect();
+        try {
+          await deleteUserRows(owner, CONTRACT_PREFIX);
+        } finally {
+          await owner.$disconnect();
+        }
       }
     },
     // The repositories the app builds, on the owner connection. Outside a request the
@@ -165,13 +163,13 @@ describeOrSkip('Postgres backend', () => {
   // ---------------------------------------------------------------------------
 
   describe('Programs HTTP (e2e, Postgres only)', () => {
-    const TEST_USER = `${USER_PREFIX}primary`;
-    const USER_CUST = `${USER_PREFIX}custom`;
-    const USER_CUST_OTHER = `${USER_PREFIX}custom-other`;
-    const USER_CLIFT = `${USER_PREFIX}custom-lift`;
-    const USER_CLIFT_OTHER = `${USER_PREFIX}custom-lift-other`;
-    const USER_BW = `${USER_PREFIX}body-weight`;
-    const USER_SW = `${USER_PREFIX}switch`;
+    const TEST_USER = `${ONLY_PREFIX}primary`;
+    const USER_CUST = `${ONLY_PREFIX}custom`;
+    const USER_CUST_OTHER = `${ONLY_PREFIX}custom-other`;
+    const USER_CLIFT = `${ONLY_PREFIX}custom-lift`;
+    const USER_CLIFT_OTHER = `${ONLY_PREFIX}custom-lift-other`;
+    const USER_BW = `${ONLY_PREFIX}body-weight`;
+    const USER_SW = `${ONLY_PREFIX}switch`;
 
     let app: NestFastifyApplication;
     let prisma: PrismaClient;
@@ -221,7 +219,7 @@ describeOrSkip('Postgres backend', () => {
       // asserting across synthetic users bypasses RLS on purpose. `app` boots against the
       // restricted lifting_app role.
       prisma = new PrismaClient({ datasources: { db: { url: OWNER_DATABASE_URL } } });
-      await deleteUserRows(prisma, USER_PREFIX);
+      await deleteUserRows(prisma, ONLY_PREFIX);
       await seedFixtures(prisma, TEST_USER);
       app = await createTestApp();
     }, DB_E2E_HOOK_TIMEOUT_MS);
@@ -229,8 +227,11 @@ describeOrSkip('Postgres backend', () => {
     afterAll(async () => {
       await app?.close();
       if (prisma) {
-        await deleteUserRows(prisma, USER_PREFIX);
-        await prisma.$disconnect();
+        try {
+          await deleteUserRows(prisma, ONLY_PREFIX);
+        } finally {
+          await prisma.$disconnect();
+        }
       }
     }, DB_E2E_HOOK_TIMEOUT_MS);
 

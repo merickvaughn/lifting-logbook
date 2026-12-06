@@ -34,6 +34,8 @@ export interface ProgramsBackend {
   /**
    * The user's repositories, used outside a request: to arrange state no route writes, and to
    * read back what a route stored. On Postgres they run as the table owner, not through RLS.
+   * A read-back checks the repository's view of the stored rows, not the raw columns: a bug
+   * shared by a repository's read and write mapping passes it.
    */
   repositories(app: NestFastifyApplication, userId: string): Promise<RepositoryBundle>;
   /** Timeout for creating and closing the app, when Jest's default is too short (#567). */
@@ -97,6 +99,15 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
 
     const deleteReq = (url: string) =>
       injectPage(app, { method: 'DELETE', url, headers: AUTH });
+
+    /** Requests as `userId`, for a test with a user of its own. */
+    const sendAs = (userId: string) => (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
+      injectPage(app, {
+        method,
+        url,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${userId}` },
+        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+      });
 
     it('GET /health returns ok without auth', async () => {
       const res = await app
@@ -1215,13 +1226,16 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           const chinUps = async () =>
             (await (await repositoriesOf(userId)).workoutLiftOverride.getOverrides(PROGRAM, macrocycleNum, 3))
               .filter((o) => o.lift === 'Chin-up')
-              .map((o) => o.action);
+              .map((o) => o.action)
+              // Which kinds are stored, not their order: Postgres orders by createdAt, which two
+              // writes in one millisecond share.
+              .sort();
           await send('POST', OVERRIDE_URL(macrocycleNum, 3), { action: 'add', lift: 'Chin-up' });
           await send('POST', OVERRIDE_URL(macrocycleNum, 3), { action: 'replace', lift: 'Chin-up', replacedBy: 'Pull-up' });
           expect(await chinUps()).toEqual(['add', 'replace']);
 
           await send('POST', OVERRIDE_URL(macrocycleNum, 3), { action: 'remove', lift: 'Chin-up' });
-          expect(await chinUps()).toEqual(['replace', 'remove']);
+          expect(await chinUps()).toEqual(['remove', 'replace']);
         });
       });
 
@@ -1238,34 +1252,31 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       });
 
       it('isolates lift overrides between users', async () => {
-        const injectRaw = (opts: InjectOptions) => injectPage(app, opts);
-        // Alice is the seeded user (has a macrocycle dashboard); Bob is a fresh user.
-        const AS_ALICE = AUTH;
+        // Two fresh users, both on macrocycle 1, so Bob's request reads the same program,
+        // macrocycle and workout Alice wrote; only the user scoping keeps her override out.
+        const aliceId = backend.user('user-alice-lifts');
         const bobId = backend.user('user-bob-lifts');
-        const AS_BOB   = { authorization: `Bearer ${bobId}` };
+        const sendAlice = sendAs(aliceId);
+        const sendBob = sendAs(bobId);
+        for (const send of [sendAlice, sendBob]) {
+          expect((await send('POST', `${API}/programs/${PROGRAM}/macrocycles/initialize`, { macrocycleDate: '2026-05-19' })).statusCode).toBe(201);
+        }
+        expect((await sendAlice('POST', OVERRIDE_URL(1, 1), { action: 'add', lift: 'Cable Curls' })).statusCode).toBe(201);
 
-        // Alice adds a Cable Curls override for the current macrocycle, workout 1.
-        const dashRes = await injectRaw({ method: 'GET', url: `${API}/programs/${PROGRAM}/macrocycles/current`, headers: AS_ALICE });
-        const { macrocycleNum } = dashRes.json() as { macrocycleNum: number };
-        await injectRaw({
-          method: 'POST',
-          url: OVERRIDE_URL(macrocycleNum, 1),
-          headers: { 'content-type': 'application/json', ...AS_ALICE },
-          payload: JSON.stringify({ action: 'add', lift: 'Cable Curls' }),
-        });
-
-        // Bob GETs workout 1 — should NOT see Cable Curls (Alice's override is isolated).
-        const bobWorkout = await injectRaw({ method: 'GET', url: `${API}/programs/${PROGRAM}/workouts/1`, headers: AS_BOB });
-        expect(bobWorkout.statusCode).toBe(200);
-        const bobLifts = (bobWorkout.json() as { lifts: { lift: string }[] }).lifts;
-        expect(bobLifts.some((l) => l.lift === 'Cable Curls')).toBe(false);
+        const liftsOf = async (send: typeof sendAlice) => {
+          const res = await send('GET', `${API}/programs/${PROGRAM}/workouts/1`);
+          expect(res.statusCode).toBe(200);
+          return (res.json() as { lifts: { lift: string }[] }).lifts.map((l) => l.lift);
+        };
+        expect(await liftsOf(sendAlice)).toContain('Cable Curls');
+        expect(await liftsOf(sendBob)).not.toContain('Cable Curls');
 
         // Stored for Alice only.
         const curlsOf = async (userId: string) =>
-          (await (await repositoriesOf(userId)).workoutLiftOverride.getOverrides(PROGRAM, macrocycleNum, 1)).some(
+          (await (await repositoriesOf(userId)).workoutLiftOverride.getOverrides(PROGRAM, 1, 1)).some(
             (o) => o.lift === 'Cable Curls',
           );
-        expect(await curlsOf(backend.seededUser)).toBe(true);
+        expect(await curlsOf(aliceId)).toBe(true);
         expect(await curlsOf(bobId)).toBe(false);
       });
     });
@@ -2635,14 +2646,6 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
     });
 
     // Each describe below has a user of its own, so its writes disturb no other test.
-    const sendAs = (userId: string) => (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
-      injectPage(app, {
-        method,
-        url,
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${userId}` },
-        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
-      });
-
     describe('POST /programs/:program/macrocycles/initialize', () => {
       const userId = backend.user('initialize');
       const send = sendAs(userId);
