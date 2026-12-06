@@ -595,6 +595,7 @@ switch ([#1627](https://github.com/merickvaughn/lifting-logbook/issues/1627), pr
 |---|---|---|
 | **Weigh-in** | `BodyWeightEntry` (`packages/types/src/domain.ts`): date, weight, unit | One `body_weight` row, unique on `(userId, date)`. Recording a date again replaces its row (`PUT /body-weight/:date`) |
 | **Latest weigh-in** | The weigh-in with the latest **date** (`GET /body-weight/latest`) | **Derived** per request; the order rows were entered in doesn't matter |
+| **Weigh-in found in a note** | `BodyWeightNoteCandidate` (`packages/types/src/api.ts`): a weight the note on a bodyweight lift's set starts with ([#1630](https://github.com/merickvaughn/lifting-logbook/issues/1630), `GET /body-weight/note-candidates`) | **Derived** per request from lift-record notes; nothing is stored until the lifter saves it, through `POST /body-weight/batch`. The notes stay as they are |
 
 The unit is stored per row, as entered, so a lifter who changes their preferred unit keeps their
 past weigh-ins as they typed them; readers convert.

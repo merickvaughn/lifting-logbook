@@ -9,6 +9,9 @@ export interface IBodyWeightRepository {
   /** Records the weigh-in for `entry.date`, replacing any the lifter already has for that date. */
   recordBodyWeight(entry: BodyWeightEntry): Promise<void>;
 
+  /** Records each entry as {@link recordBodyWeight} does, all or none (#1630). */
+  recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void>;
+
   /** Weigh-ins in date order, limited to `from`..`to` (inclusive) when given. */
   listBodyWeights(range?: { from?: string; to?: string }): Promise<BodyWeightEntry[]>;
 

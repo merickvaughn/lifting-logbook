@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
-import { convertWeight } from '@lifting-logbook/core';
+import { weighInBounds } from '@lifting-logbook/core';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './WorkoutLogger.module.css';
 
@@ -18,10 +18,8 @@ export default function BodyWeightGate({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Realistic body-weight bounds are defined in lbs; convert them so the input's
-  // min/max stay sensible when the preferred unit is kg.
-  const minWeight = Math.round(convertWeight(50, 'lbs', unit));
-  const maxWeight = Math.round(convertWeight(500, 'lbs', unit));
+  // The same bounds the note scan reads weigh-ins within, in the preferred unit.
+  const { min: minWeight, max: maxWeight } = weighInBounds(unit);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

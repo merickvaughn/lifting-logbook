@@ -78,6 +78,9 @@ export const {
   unskipWorkout,
   recordBodyWeight,
   deleteBodyWeight,
+  // A read the lifter starts from the Body weight tab, of notes the page didn't load (#1630).
+  fetchBodyWeightNoteCandidates,
+  recordBodyWeights,
   upsertLiftOverride,
   patchLiftMetadata,
   deleteLiftOverride,
