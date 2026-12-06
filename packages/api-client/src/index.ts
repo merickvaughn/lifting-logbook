@@ -387,6 +387,13 @@ function macrocycleHeaders(macrocycleId: string | undefined, json = true): Recor
   };
 }
 
+/**
+ * The API version this client speaks, prefixed to every request path (ADR-052, #1658). It must
+ * match `API_VERSION` in `apps/api/src/configure-app.ts`. A shipped mobile build keeps the
+ * version it was built with, so change it only when moving the client onto a new API version.
+ */
+export const API_PATH_PREFIX = '/v1';
+
 export function createApiClient(config: ApiClientConfig) {
   const { baseUrl, getAuthHeaders, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = config;
   // Resolve per request so a thunk baseUrl picks up a runtime-injected value
@@ -405,7 +412,7 @@ export function createApiClient(config: ApiClientConfig) {
       // downloads, clear and restore pass a longer timeout of their own.
       signal: init.signal ?? timeoutSignal(requestTimeoutMs),
     };
-    return fetch(`${resolveBaseUrl()}${path}`, finalInit as RequestInit);
+    return fetch(`${resolveBaseUrl()}${API_PATH_PREFIX}${path}`, finalInit as RequestInit);
   }
 
   // Throws a rich error on !ok; returns undefined on 204; otherwise parses JSON.

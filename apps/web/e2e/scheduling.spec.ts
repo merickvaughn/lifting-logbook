@@ -36,7 +36,7 @@ test('skip a workout from detail page — Skipped badge shown', async ({ page })
 
 test('skip a workout — macrocycle dashboard card shows Skipped status', async ({ page, request }) => {
   // Pre-skip workout 1 via API so the dashboard reflects it
-  await request.post(`${MOCK_API}/programs/5-3-1/macrocycles/1/workouts/1/skip`);
+  await request.post(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/1/skip`);
 
   await page.goto('/macrocycle/1');
   await expect(page).toHaveURL(/\/macrocycle\/1/);
@@ -50,7 +50,7 @@ test('skip a workout — macrocycle dashboard card shows Skipped status', async 
 
 test('undo skip — workout reverts to Upcoming/Missed status', async ({ page, request }) => {
   // Pre-skip workout 1
-  await request.post(`${MOCK_API}/programs/5-3-1/macrocycles/1/workouts/1/skip`);
+  await request.post(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/1/skip`);
 
   await page.goto('/macrocycle/1/workout/1/detail');
 

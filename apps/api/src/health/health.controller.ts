@@ -2,12 +2,15 @@ import {
   Controller,
   Get,
   ServiceUnavailableException,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import { Public } from '../auth/public.decorator';
 import { PrismaService } from '../adapters/prisma/prisma.service';
 import { resolveDeploymentEnvironment } from '../otel';
 
-@Controller()
+// Version-neutral: deploy smoke tests, Cloud Run and GKE probes, and the web app's /api/health
+// call these paths, which stay the same whatever the API version is (#1658).
+@Controller({ version: VERSION_NEUTRAL })
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
