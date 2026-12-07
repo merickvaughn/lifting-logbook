@@ -1,5 +1,6 @@
 import type { WeightUnit } from '@lifting-logbook/types';
 import type { ComplexSlot, LiftData } from '@lifting-logbook/view-models';
+import type { CustomLiftName } from '@/lib/liftNames';
 
 // The logger's data shapes live in the view-model package, shared with mobile (#1666).
 export type {
@@ -22,6 +23,8 @@ export interface WorkoutLoggerProps {
   /** ISO date string for this workout (used when creating lift records). */
   date: string;
   lifts: LiftData[];
+  /** The lifter's custom lifts, so the Finish dialog names a lift stored under its id (#1758). */
+  customLifts?: readonly CustomLiftName[];
   hasBodyweightComponent: boolean;
   isReadOnly: boolean;
   /**

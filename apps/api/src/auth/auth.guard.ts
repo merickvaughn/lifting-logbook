@@ -10,9 +10,12 @@ import { IAuthProvider } from '../ports/auth';
 import { AUTH_PROVIDER } from '../ports/tokens';
 import { bearerToken } from './bearer-token';
 import { IS_PUBLIC_KEY } from './public.decorator';
+import { tagRequestUser, userTagKeyFromEnv } from './user-tag';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
+  private readonly userTagKey = userTagKeyFromEnv();
+
   constructor(
     private readonly reflector: Reflector,
     @Inject(AUTH_PROVIDER) private readonly authProvider: IAuthProvider,
@@ -31,6 +34,7 @@ export class AuthGuard implements CanActivate {
     if (!token) throw new UnauthorizedException();
 
     request.user = await this.authProvider.verifyToken(token);
+    tagRequestUser(request, request.user.id, this.userTagKey);
     return true;
   }
 }

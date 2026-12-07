@@ -54,6 +54,7 @@ export default function WorkoutLogger({
   workoutNum,
   date,
   lifts,
+  customLifts,
   hasBodyweightComponent,
   isReadOnly: everySetLogged,
   initialBodyWeight,
@@ -146,6 +147,7 @@ export default function WorkoutLogger({
       program={program}
       macrocycleId={macrocycleId}
       proposals={finish.maxResets}
+      {...(customLifts && { customLifts })}
       unit={unit}
       onAnswered={(row) => day.rememberAnswer(row.readSets)}
       onDone={finish.resetsDone}

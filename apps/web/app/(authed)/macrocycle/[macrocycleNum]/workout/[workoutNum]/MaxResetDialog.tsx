@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { currentMaxLookup, formatWeight } from '@lifting-logbook/core';
 import type { MaxResetRow } from '@lifting-logbook/view-models';
@@ -11,6 +11,7 @@ import {
   updateLiftRecord,
   updateTrainingMaxes,
 } from '@/lib/client-api';
+import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import styles from './FinishDialog.module.css';
@@ -19,6 +20,8 @@ import rowStyles from './MaxResetDialog.module.css';
 // A row is a proposal with the logged sets its answer holds, defined with the logger's data (#1666).
 // Re-exported so the tests written before the split import it unchanged.
 export type { MaxResetRow };
+
+const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
 
 /** A row's key: a complex may share a lift's name. */
 const keyOf = (row: MaxResetRow) => (row.complexId === undefined ? `lift:${row.lift}` : `complex:${row.complexId}`);
@@ -71,12 +74,16 @@ function maxOpsOf(row: MaxResetRow, program: string) {
  *
  * A non-cycle workout (#1719) holds its sets under `setsProgram`, writes the max in `program`, the
  * active one, and says why it asks in its own `intro`.
+ *
+ * A lift is shown by name, as the set list shows it (#1503), and its max is written under the
+ * `lift` the row stores, which may be a catalog or custom lift id (#1750).
  */
 export default function MaxResetDialog({
   program,
   setsProgram = program,
   macrocycleId,
   proposals,
+  customLifts = NO_CUSTOM_LIFTS,
   unit,
   intro,
   onAnswered,
@@ -87,6 +94,8 @@ export default function MaxResetDialog({
   setsProgram?: string;
   macrocycleId?: string;
   proposals: readonly MaxResetRow[];
+  /** Names for the rows stored under a custom lift's id. */
+  customLifts?: readonly CustomLiftName[];
   unit: WeightUnit;
   /** Replaces the intro, which speaks of a program workout's changes and its macrocycle. */
   intro?: string;
@@ -94,6 +103,9 @@ export default function MaxResetDialog({
   onDone: () => void;
 }) {
   const id = useId();
+  const listing = useMemo(() => liftListing(proposals.map((p) => p.lift), customLifts), [proposals, customLifts]);
+  // A complex's row carries the complex's own name.
+  const shownName = (row: MaxResetRow) => (row.complexId === undefined ? listing(row.lift) : row.lift);
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [rows, setRows] = useState(proposals);
@@ -177,7 +189,7 @@ export default function MaxResetDialog({
       setError({
         key,
         accept,
-        message: `Couldn't save your answer for ${row.lift}. Try again, or choose Not now.`,
+        message: `Couldn't save your answer for ${shownName(row)}. Try again, or choose Not now.`,
       });
     };
     try {
@@ -211,8 +223,8 @@ export default function MaxResetDialog({
       onAnswered?.(row);
       setNotice(
         accept
-          ? `${row.lift}'s training max is now ${weight(row.proposedMax)}.`
-          : `${row.lift}'s training max stays ${weight(row.currentMax)}.`,
+          ? `${shownName(row)}'s training max is now ${weight(row.proposedMax)}.`
+          : `${shownName(row)}'s training max stays ${weight(row.currentMax)}.`,
       );
     } finally {
       busyRef.current = false;
@@ -249,9 +261,9 @@ export default function MaxResetDialog({
         </p>
         <ul className={rowStyles.list}>
           {rows.map((row) => (
-            <li key={keyOf(row)} data-row={keyOf(row)} className={rowStyles.row} aria-label={row.lift}>
+            <li key={keyOf(row)} data-row={keyOf(row)} className={rowStyles.row} aria-label={shownName(row)}>
               <p className={rowStyles.text}>
-                <strong>{row.lift}</strong>: {weight(row.currentMax)} → {weight(row.proposedMax)}.{' '}
+                <strong>{shownName(row)}</strong>: {weight(row.currentMax)} → {weight(row.proposedMax)}.{' '}
                 <span className={rowStyles.reason}>
                   {row.complexId !== undefined ? (
                     `Your heaviest round was at ${weight(row.topWeight)}.`
