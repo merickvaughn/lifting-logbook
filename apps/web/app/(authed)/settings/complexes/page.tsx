@@ -1,6 +1,9 @@
-import { redirect } from 'next/navigation';
+import { permanentRedirect } from 'next/navigation';
 
-/** Settings → Complexes became Settings → Groups (#1742); an old link or bookmark still lands. */
+/**
+ * Settings → Complexes became Settings → Groups (#1742) for good, so an old link or bookmark lands
+ * with a permanent redirect.
+ */
 export default function ComplexesPage() {
-  redirect('/settings/groups');
+  permanentRedirect('/settings/groups');
 }

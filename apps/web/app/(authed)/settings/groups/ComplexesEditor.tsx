@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { LIFT_CATALOG, lookupLift, maxComplexRounds } from '@lifting-logbook/core';
+import { maxComplexRounds } from '@lifting-logbook/core';
 import { COMPLEX_LIMITS } from '@lifting-logbook/types';
 import type {
   BarbellComplexResponse,
@@ -14,13 +14,8 @@ import { describeInterval } from '@lifting-logbook/view-models';
 import { createBarbellComplex, deleteBarbellComplex, updateBarbellComplex } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
-import styles from './ComplexesEditor.module.css';
-
-/** A custom lift as the editor offers it: stored by id, shown by name. */
-export interface ComplexLiftOption {
-  id: string;
-  name: string;
-}
+import styles from './GroupsEditor.module.css';
+import LiftSelect, { type CustomLiftOption } from './LiftSelect';
 
 /** The complex being written: a new one, or an existing one by id. */
 interface Draft {
@@ -152,15 +147,15 @@ function toRequest(draft: Draft): ComplexRequest | { message: string; field: Fie
  * with one bar. A program row can then plan a complex like a lift.
  *
  * Focus is moved by hand wherever a control it was on goes away: to the confirm button when Delete
- * asks, to the name when the form opens, and back to **New complex** when the form closes or a
- * complex is deleted.
+ * asks, to the name when the form opens, to the lift beside one removed and to one added, and back
+ * to **New complex** when the form closes or a complex is deleted.
  */
 export default function ComplexesEditor({
   initialComplexes,
   customLifts,
 }: {
   initialComplexes: BarbellComplexResponse[];
-  customLifts: ComplexLiftOption[];
+  customLifts: CustomLiftOption[];
 }) {
   const [complexes, setComplexes] = useState(initialComplexes);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -179,16 +174,6 @@ export default function ComplexesEditor({
     Array.from(targets).find((el) => el.dataset.focus === focusTarget)?.focus();
     setFocusTarget(null);
   }, [focusTarget]);
-
-  const options = [
-    ...LIFT_CATALOG.map((l) => ({ value: l.name as string, label: l.name as string })),
-    ...customLifts.map((l) => ({ value: l.id, label: l.name })),
-  ];
-  /** A stored lift that is no longer a lift: its custom lift was deleted. */
-  const isStale = (lift: string) => {
-    const { builtIn, custom } = lookupLift(lift, customLifts);
-    return builtIn === undefined && custom === undefined;
-  };
 
   function edit(next: Draft | null) {
     setDraft(next);
@@ -209,6 +194,21 @@ export default function ComplexesEditor({
   function setComponent(index: number, patch: Partial<Draft['components'][number]>) {
     if (!draft) return;
     edit({ ...draft, components: draft.components.map((c, i) => (i === index ? { ...c, ...patch } : c)) });
+  }
+
+  /** Removes lift `index`; focus goes to the lift now in its place, or the last one. */
+  function removeComponent(index: number) {
+    if (!draft) return;
+    const components = draft.components.filter((_, j) => j !== index);
+    edit({ ...draft, components });
+    setFocusTarget(`lift-${Math.min(index, components.length - 1)}`);
+  }
+
+  /** Adds an unchosen lift at the end, and focuses it. */
+  function addComponent() {
+    if (!draft) return;
+    edit({ ...draft, components: [...draft.components, { lift: '', name: '', reps: '5' }] });
+    setFocusTarget(`lift-${draft.components.length}`);
   }
 
   /** Props tying a field to the message about it. */
@@ -241,6 +241,14 @@ export default function ComplexesEditor({
       logClientError(draft.id === null ? 'createBarbellComplex' : 'updateBarbellComplex', err, {
         ...(draft.id !== null && { complexId: draft.id }),
       });
+      if (draft.id !== null && err instanceof ApiClientError && err.status === 404) {
+        // Deleted elsewhere, such as another tab: a retry can't succeed, so it leaves the list.
+        const gone = draft.id;
+        setComplexes((list) => list.filter((c) => c.id !== gone));
+        close();
+        setError({ message: 'That complex was deleted elsewhere, so it wasn’t saved.' });
+        return;
+      }
       setError({
         message:
           err instanceof ApiClientError && err.status === 400 ? err.message : 'Couldn’t save the complex. Try again.',
@@ -257,7 +265,11 @@ export default function ComplexesEditor({
       await deleteBarbellComplex(complex.id);
       setComplexes((list) => list.filter((c) => c.id !== complex.id));
       setConfirmingDelete(null);
-      setFocusTarget('new');
+      // The form can't stay open on a complex that no longer exists. New complex is only there while
+      // the form is closed, so with another complex's form open, focus goes back to that form.
+      const formStays = draft !== null && draft.id !== complex.id;
+      if (!formStays) setDraft(null);
+      setFocusTarget(formStays ? 'name' : 'new');
     } catch (err) {
       logClientError('deleteBarbellComplex', err, { complexId: complex.id });
       setError({ message: 'Couldn’t delete the complex. Try again.' });
@@ -363,26 +375,15 @@ export default function ComplexesEditor({
           <ol className={styles.components}>
             {draft.components.map((c, i) => (
               <li key={i} className={styles.row}>
-                <select
-                  aria-label={`Lift ${i + 1}`}
-                  data-focus={`lift-${i}`}
+                <LiftSelect
+                  label={`Lift ${i + 1}`}
+                  focusKey={`lift-${i}`}
                   value={c.lift}
-                  onChange={(e) => setComponent(i, { lift: e.target.value })}
+                  storedName={c.name}
+                  customLifts={customLifts}
+                  onChange={(lift) => setComponent(i, { lift })}
                   {...invalidProps(`lift-${i}`)}
-                >
-                  <option value="" disabled>
-                    Choose a lift…
-                  </option>
-                  {/* A stored lift not offered (a deleted custom lift, another spelling) is kept. */}
-                  {c.lift !== '' && !options.some((o) => o.value === c.lift) && (
-                    <option value={c.lift}>{isStale(c.lift) ? `${c.name} (no longer a lift)` : c.name}</option>
-                  )}
-                  {options.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>{' '}
+                />{' '}
                 <input
                   type="number"
                   className={styles.number}
@@ -400,7 +401,7 @@ export default function ComplexesEditor({
                   className={buttons.button}
                   aria-label={`Remove lift ${i + 1}`}
                   disabled={draft.components.length <= COMPLEX_LIMITS.MIN_COMPONENTS}
-                  onClick={() => edit({ ...draft, components: draft.components.filter((_, j) => j !== i) })}
+                  onClick={() => removeComponent(i)}
                 >
                   Remove
                 </button>
@@ -412,9 +413,7 @@ export default function ComplexesEditor({
               type="button"
               className={buttons.button}
               disabled={draft.components.length >= COMPLEX_LIMITS.MAX_COMPONENTS}
-              onClick={() =>
-                edit({ ...draft, components: [...draft.components, { lift: '', name: '', reps: '5' }] })
-              }
+              onClick={addComponent}
             >
               Add lift
             </button>

@@ -2,14 +2,14 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { GROUP_KIND_LABELS, LIFT_CATALOG, groupKindOf, lookupLift, savedGroupLiftsProblem } from '@lifting-logbook/core';
+import { GROUP_KIND_LABELS, groupKindOf, lookupLift, savedGroupLiftsProblem } from '@lifting-logbook/core';
 import { SAVED_GROUP_LIMITS } from '@lifting-logbook/types';
 import type { SavedGroupResponse } from '@lifting-logbook/types';
 import { createSavedGroup, deleteSavedGroup, updateSavedGroup } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
-import type { ComplexLiftOption } from './ComplexesEditor';
-import styles from './ComplexesEditor.module.css';
+import styles from './GroupsEditor.module.css';
+import LiftSelect, { type CustomLiftOption } from './LiftSelect';
 
 /** The group being written: a new one, or an existing one by id. */
 interface Draft {
@@ -41,14 +41,15 @@ type Field = 'name' | `lift-${number}`;
  * lifter's complexes. Unlike a complex, each lift keeps its own weight.
  *
  * Focus moves as in {@link ComplexesEditor}: to the name when the form opens, to the confirm button
- * when Delete asks, and back to **New group** when the form closes or a group is deleted.
+ * when Delete asks, to the lift beside one removed and to one added, and back to **New group** when
+ * the form closes or a group is deleted.
  */
 export default function SavedGroupsEditor({
   initialGroups,
   customLifts,
 }: {
   initialGroups: SavedGroupResponse[];
-  customLifts: ComplexLiftOption[];
+  customLifts: CustomLiftOption[];
 }) {
   const [groups, setGroups] = useState(initialGroups);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -65,16 +66,6 @@ export default function SavedGroupsEditor({
     Array.from(targets).find((el) => el.dataset.focus === focusTarget)?.focus();
     setFocusTarget(null);
   }, [focusTarget]);
-
-  const options = [
-    ...LIFT_CATALOG.map((l) => ({ value: l.name as string, label: l.name as string })),
-    ...customLifts.map((l) => ({ value: l.id, label: l.name })),
-  ];
-  /** A stored lift that is no longer a lift: its custom lift was deleted. */
-  const isStale = (lift: string) => {
-    const { builtIn, custom } = lookupLift(lift, customLifts);
-    return builtIn === undefined && custom === undefined;
-  };
 
   function edit(next: Draft | null) {
     setDraft(next);
@@ -97,6 +88,21 @@ export default function SavedGroupsEditor({
     edit({ ...draft, lifts: draft.lifts.map((l, i) => (i === index ? { ...l, lift } : l)) });
   }
 
+  /** Removes lift `index`; focus goes to the lift now in its place, or the last one. */
+  function removeLift(index: number) {
+    if (!draft) return;
+    const lifts = draft.lifts.filter((_, j) => j !== index);
+    edit({ ...draft, lifts });
+    setFocusTarget(`lift-${Math.min(index, lifts.length - 1)}`);
+  }
+
+  /** Adds an unchosen lift at the end, and focuses it. */
+  function addLift() {
+    if (!draft) return;
+    edit({ ...draft, lifts: [...draft.lifts, { lift: '', name: '' }] });
+    setFocusTarget(`lift-${draft.lifts.length}`);
+  }
+
   const invalidProps = (field: Field) =>
     error?.field === field ? { 'aria-invalid': true as const, 'aria-describedby': errorId } : {};
 
@@ -107,7 +113,11 @@ export default function SavedGroupsEditor({
     const unchosen = d.lifts.findIndex((l) => l.lift === '');
     if (unchosen !== -1) return { message: `Choose lift ${unchosen + 1}.`, field: `lift-${unchosen}` };
     const lifts = d.lifts.map((l) => l.lift);
-    const label = (lift: string) => options.find((o) => o.value === lift)?.label ?? d.lifts.find((l) => l.lift === lift)?.name ?? lift;
+    // A custom lift by its name, a catalog lift as chosen, and a stale stored lift as the API showed it.
+    const label = (lift: string) => {
+      const { builtIn, custom } = lookupLift(lift, customLifts);
+      return custom?.name ?? (builtIn ? lift : d.lifts.find((l) => l.lift === lift)?.name || lift);
+    };
     const problem = savedGroupLiftsProblem(lifts, label);
     if (problem === undefined) return { name, lifts };
     const repeat = lifts.findIndex((lift, i) => lifts.indexOf(lift) !== i);
@@ -138,6 +148,14 @@ export default function SavedGroupsEditor({
       logClientError(draft.id === null ? 'createSavedGroup' : 'updateSavedGroup', err, {
         ...(draft.id !== null && { groupId: draft.id }),
       });
+      if (draft.id !== null && err instanceof ApiClientError && err.status === 404) {
+        // Deleted elsewhere, such as another tab: a retry can't succeed, so it leaves the list.
+        const gone = draft.id;
+        setGroups((list) => list.filter((g) => g.id !== gone));
+        close();
+        setError({ message: 'That group was deleted elsewhere, so it wasn’t saved.' });
+        return;
+      }
       setError({
         message: err instanceof ApiClientError && err.status === 400 ? err.message : 'Couldn’t save the group. Try again.',
       });
@@ -153,7 +171,11 @@ export default function SavedGroupsEditor({
       await deleteSavedGroup(group.id);
       setGroups((list) => list.filter((g) => g.id !== group.id));
       setConfirmingDelete(null);
-      setFocusTarget('new');
+      // The form can't stay open on a group that no longer exists. New group is only there while the
+      // form is closed, so with another group's form open, focus goes back to that form.
+      const formStays = draft !== null && draft.id !== group.id;
+      if (!formStays) setDraft(null);
+      setFocusTarget(formStays ? 'name' : 'new');
     } catch (err) {
       logClientError('deleteSavedGroup', err, { groupId: group.id });
       setError({ message: 'Couldn’t delete the group. Try again.' });
@@ -171,8 +193,8 @@ export default function SavedGroupsEditor({
       </p>
 
       {groups.length === 0 ?
-        <p>No saved groups yet.</p>
-      : <ul aria-label="Your saved groups" className={styles.list}>
+        <p>No supersets or circuits yet.</p>
+      : <ul aria-label="Your supersets and circuits" className={styles.list}>
           {groups.map((g) => (
             <li key={g.id} className={styles.item}>
               <span className={styles.summary}>
@@ -246,36 +268,28 @@ export default function SavedGroupsEditor({
             onChange={(e) => edit({ ...draft, name: e.target.value })}
             {...invalidProps('name')}
           />
-          <p className={styles.hint}>{kindOf(draft.lifts.length)}</p>
+          {/* Announced as lifts are added or removed, since it changes with no other cue. */}
+          <p className={styles.hint} aria-live="polite">
+            {kindOf(draft.lifts.length)}
+          </p>
           <ol className={styles.components}>
             {draft.lifts.map((l, i) => (
               <li key={i} className={styles.row}>
-                <select
-                  aria-label={`Group lift ${i + 1}`}
-                  data-focus={`lift-${i}`}
+                <LiftSelect
+                  label={`Group lift ${i + 1}`}
+                  focusKey={`lift-${i}`}
                   value={l.lift}
-                  onChange={(e) => setLift(i, e.target.value)}
+                  storedName={l.name}
+                  customLifts={customLifts}
+                  onChange={(lift) => setLift(i, lift)}
                   {...invalidProps(`lift-${i}`)}
-                >
-                  <option value="" disabled>
-                    Choose a lift…
-                  </option>
-                  {/* A stored lift not offered (a deleted custom lift, another spelling) is kept. */}
-                  {l.lift !== '' && !options.some((o) => o.value === l.lift) && (
-                    <option value={l.lift}>{isStale(l.lift) ? `${l.name} (no longer a lift)` : l.name}</option>
-                  )}
-                  {options.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>{' '}
+                />{' '}
                 <button
                   type="button"
                   className={buttons.button}
                   aria-label={`Remove group lift ${i + 1}`}
                   disabled={draft.lifts.length <= SAVED_GROUP_LIMITS.MIN_LIFTS}
-                  onClick={() => edit({ ...draft, lifts: draft.lifts.filter((_, j) => j !== i) })}
+                  onClick={() => removeLift(i)}
                 >
                   Remove
                 </button>
@@ -287,7 +301,7 @@ export default function SavedGroupsEditor({
               type="button"
               className={buttons.button}
               disabled={draft.lifts.length >= SAVED_GROUP_LIMITS.MAX_LIFTS}
-              onClick={() => edit({ ...draft, lifts: [...draft.lifts, { lift: '', name: '' }] })}
+              onClick={addLift}
             >
               Add lift to group
             </button>

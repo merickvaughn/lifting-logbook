@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import type { BarbellComplexResponse } from '@lifting-logbook/types';
 import { createBarbellComplex, deleteBarbellComplex, updateBarbellComplex } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -379,6 +380,77 @@ describe('ComplexesEditor (#1495)', () => {
       await user.click(screen.getByRole('button', { name: 'Delete Bear' }));
       await user.click(screen.getByRole('button', { name: 'Yes, delete Bear' }));
       await waitFor(() => expect(screen.getByRole('button', { name: 'New complex' })).toHaveFocus());
+    });
+
+    it('moves to the lift now in the removed one’s place, or the last lift', async () => {
+      const user = userEvent.setup();
+      const three: BarbellComplexResponse = {
+        ...BEAR,
+        components: [...BEAR.components, { lift: 'Push Press', reps: 3, name: 'Push Press' }],
+      };
+      render(<ComplexesEditor initialComplexes={[three]} customLifts={[]} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+
+      await user.click(screen.getByRole('button', { name: 'Remove lift 1' }));
+      expect(screen.getByLabelText('Lift 1')).toHaveFocus();
+      expect(screen.getByLabelText('Lift 1')).toHaveDisplayValue('Front Squat');
+      await user.click(screen.getByRole('button', { name: 'Add lift' }));
+      await user.click(screen.getByRole('button', { name: 'Remove lift 3' }));
+      expect(screen.getByLabelText('Lift 2')).toHaveFocus();
+    });
+
+    it('moves to the lift added', async () => {
+      const user = userEvent.setup();
+      render(<ComplexesEditor initialComplexes={[]} customLifts={[]} />);
+      await user.click(screen.getByRole('button', { name: 'New complex' }));
+
+      await user.click(screen.getByRole('button', { name: 'Add lift' }));
+      expect(screen.getByLabelText('Lift 3')).toHaveFocus();
+    });
+  });
+
+  describe('a complex deleted while its form is open', () => {
+    const PRESS: BarbellComplexResponse = { ...BEAR, id: 'c-press', name: 'Press flow' };
+
+    it('closes the form when the open complex is deleted, and focuses New complex', async () => {
+      const user = userEvent.setup();
+      jest.mocked(deleteBarbellComplex).mockResolvedValue(undefined);
+      render(<ComplexesEditor initialComplexes={[BEAR, PRESS]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      await user.click(screen.getByRole('button', { name: 'Delete Bear' }));
+      await user.click(screen.getByRole('button', { name: 'Yes, delete Bear' }));
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'New complex' })).toHaveFocus());
+      expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    });
+
+    it('keeps another complex’s form open, and focuses its name', async () => {
+      const user = userEvent.setup();
+      jest.mocked(deleteBarbellComplex).mockResolvedValue(undefined);
+      render(<ComplexesEditor initialComplexes={[BEAR, PRESS]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Press flow' }));
+      await user.click(screen.getByRole('button', { name: 'Delete Bear' }));
+      await user.click(screen.getByRole('button', { name: 'Yes, delete Bear' }));
+
+      await waitFor(() => expect(screen.getByLabelText('Complex name')).toHaveFocus());
+      expect(screen.getByLabelText('Complex name')).toHaveValue('Press flow');
+    });
+
+    it('drops a complex deleted elsewhere when its save gets a 404, closing the form and saying why', async () => {
+      const user = userEvent.setup();
+      jest.mocked(updateBarbellComplex).mockRejectedValue(new ApiClientError("Complex 'c-bear' not found", 404));
+      render(<ComplexesEditor initialComplexes={[BEAR, PRESS]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Bear' }));
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('That complex was deleted elsewhere, so it wasn’t saved.');
+      expect(screen.queryByRole('form')).not.toBeInTheDocument();
+      expect(screen.queryByText('Bear', { exact: true })).not.toBeInTheDocument();
+      expect(screen.getByText('Press flow')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'New complex' })).toHaveFocus();
     });
   });
 });

@@ -42,7 +42,7 @@ describe('SavedGroupsEditor (#1742)', () => {
   it('shows two lifts as a superset and three or more as a circuit', () => {
     render(<SavedGroupsEditor initialGroups={[PUSH_PULL, ARMS]} customLifts={[]} />);
 
-    const list = within(screen.getByRole('list', { name: 'Your saved groups' }));
+    const list = within(screen.getByRole('list', { name: 'Your supersets and circuits' }));
     expect(list.getByText('Superset: Bench Press, Barbell Row')).toBeInTheDocument();
     expect(list.getByText('Circuit: Dip, Face Pull, Hammer Curl')).toBeInTheDocument();
   });
@@ -62,7 +62,7 @@ describe('SavedGroupsEditor (#1742)', () => {
     jest.mocked(createSavedGroup).mockResolvedValue({ ok: true, data: created });
     render(<SavedGroupsEditor initialGroups={[]} customLifts={[HANG_CLEAN]} />);
 
-    expect(screen.getByText('No saved groups yet.')).toBeInTheDocument();
+    expect(screen.getByText('No supersets or circuits yet.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'New group' }));
     await user.type(screen.getByLabelText('Group name'), 'Morning');
     await user.selectOptions(screen.getByLabelText('Group lift 1'), 'Hang Clean');
@@ -76,7 +76,7 @@ describe('SavedGroupsEditor (#1742)', () => {
     await waitFor(() =>
       expect(createSavedGroup).toHaveBeenCalledWith({ name: 'Morning', lifts: ['custom-1', 'Front Squat', 'Push Press'] }),
     );
-    const list = within(await screen.findByRole('list', { name: 'Your saved groups' }));
+    const list = within(await screen.findByRole('list', { name: 'Your supersets and circuits' }));
     expect(list.getByText('Circuit: Hang Clean, Front Squat, Push Press')).toBeInTheDocument();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
   });
@@ -108,7 +108,7 @@ describe('SavedGroupsEditor (#1742)', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, delete Push Pull' }));
 
     await waitFor(() => expect(deleteSavedGroup).toHaveBeenCalledWith('g-push-pull'));
-    expect(await screen.findByText('No saved groups yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No supersets or circuits yet.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New group' })).toHaveFocus();
   });
 
@@ -189,5 +189,101 @@ describe('SavedGroupsEditor (#1742)', () => {
     render(<SavedGroupsEditor initialGroups={[PUSH_PULL]} customLifts={[]} />);
     await user.click(screen.getByRole('button', { name: 'Edit Push Pull' }));
     for (const button of screen.getAllByRole('button')) expect(button.className).not.toBe('');
+  });
+
+  it('announces Superset or Circuit as the form’s lifts change', async () => {
+    const user = userEvent.setup();
+    render(<SavedGroupsEditor initialGroups={[]} customLifts={[]} />);
+    await user.click(screen.getByRole('button', { name: 'New group' }));
+
+    expect(screen.getByText('Superset')).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('flags a lift that is no longer a lift, and still sends it as stored', async () => {
+    const user = userEvent.setup();
+    const stale: SavedGroupResponse = {
+      ...PUSH_PULL,
+      lifts: [
+        { lift: 'custom-gone', name: 'Deleted lift' },
+        { lift: 'Barbell Row', name: 'Barbell Row' },
+      ],
+    };
+    jest.mocked(updateSavedGroup).mockResolvedValue({ ok: true, data: stale });
+    render(<SavedGroupsEditor initialGroups={[stale]} customLifts={[]} />);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Push Pull' }));
+    expect(screen.getByLabelText('Group lift 1')).toHaveDisplayValue('Deleted lift (no longer a lift)');
+    await user.click(screen.getByRole('button', { name: 'Save group' }));
+
+    await waitFor(() =>
+      expect(updateSavedGroup).toHaveBeenCalledWith('g-push-pull', { name: 'Push Pull', lifts: ['custom-gone', 'Barbell Row'] }),
+    );
+  });
+
+  describe('a group deleted while its form is open', () => {
+    it('closes the form when the open group is deleted, and focuses New group', async () => {
+      const user = userEvent.setup();
+      jest.mocked(deleteSavedGroup).mockResolvedValue(undefined);
+      render(<SavedGroupsEditor initialGroups={[PUSH_PULL, ARMS]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Push Pull' }));
+      await user.click(screen.getByRole('button', { name: 'Delete Push Pull' }));
+      await user.click(screen.getByRole('button', { name: 'Yes, delete Push Pull' }));
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'New group' })).toHaveFocus());
+      expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    });
+
+    it('keeps another group’s form open, and focuses its name', async () => {
+      const user = userEvent.setup();
+      jest.mocked(deleteSavedGroup).mockResolvedValue(undefined);
+      render(<SavedGroupsEditor initialGroups={[PUSH_PULL, ARMS]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Arms' }));
+      await user.click(screen.getByRole('button', { name: 'Delete Push Pull' }));
+      await user.click(screen.getByRole('button', { name: 'Yes, delete Push Pull' }));
+
+      await waitFor(() => expect(screen.getByLabelText('Group name')).toHaveFocus());
+      expect(screen.getByLabelText('Group name')).toHaveValue('Arms');
+    });
+
+    it('drops a group deleted elsewhere when its save gets a 404, closing the form and saying why', async () => {
+      const user = userEvent.setup();
+      jest.mocked(updateSavedGroup).mockRejectedValue(new ApiClientError("Group 'g-push-pull' not found", 404));
+      render(<SavedGroupsEditor initialGroups={[PUSH_PULL, ARMS]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Edit Push Pull' }));
+      await user.click(screen.getByRole('button', { name: 'Save group' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('That group was deleted elsewhere, so it wasn’t saved.');
+      expect(screen.queryByRole('form')).not.toBeInTheDocument();
+      expect(screen.queryByText('Push Pull')).not.toBeInTheDocument();
+      expect(screen.getByText('Arms')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'New group' })).toHaveFocus();
+    });
+  });
+
+  describe('focus as lifts are removed and added', () => {
+    it('moves to the lift now in the removed one’s place, or the last lift', async () => {
+      const user = userEvent.setup();
+      const four: SavedGroupResponse = { ...ARMS, lifts: [...ARMS.lifts, { lift: 'Dip', name: 'Dip' }] };
+      render(<SavedGroupsEditor initialGroups={[four]} customLifts={[]} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Arms' }));
+
+      await user.click(screen.getByRole('button', { name: 'Remove group lift 2' }));
+      expect(screen.getByLabelText('Group lift 2')).toHaveFocus();
+      expect(screen.getByLabelText('Group lift 2')).toHaveDisplayValue('Hammer Curl');
+      await user.click(screen.getByRole('button', { name: 'Remove group lift 3' }));
+      expect(screen.getByLabelText('Group lift 2')).toHaveFocus();
+    });
+
+    it('moves to the lift added', async () => {
+      const user = userEvent.setup();
+      render(<SavedGroupsEditor initialGroups={[]} customLifts={[]} />);
+      await user.click(screen.getByRole('button', { name: 'New group' }));
+
+      await user.click(screen.getByRole('button', { name: 'Add lift to group' }));
+      expect(screen.getByLabelText('Group lift 3')).toHaveFocus();
+    });
   });
 });
