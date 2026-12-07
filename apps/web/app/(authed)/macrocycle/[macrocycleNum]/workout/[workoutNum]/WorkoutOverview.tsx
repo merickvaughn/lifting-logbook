@@ -12,12 +12,14 @@ import styles from './WorkoutLogger.module.css';
 
 function OverviewRow({
   lift,
+  name,
   bodyWeight,
   loggedSets,
   unit,
   onGoTo,
 }: {
   lift: LiftData;
+  name: string;
   bodyWeight: number | null;
   loggedSets: ReadonlyMap<string, LoggedSet>;
   unit: WeightUnit;
@@ -31,7 +33,7 @@ function OverviewRow({
   return (
     <li className={styles.overviewRow}>
       <div className={styles.overviewRowHeader}>
-        <strong className={styles.overviewLiftName}>{lift.lift}</strong>
+        <strong className={styles.overviewLiftName}>{name}</strong>
         {lift.focus && <span className={styles.focusTag}>Focus · {lift.focus.area}</span>}
         <span className={styles.overviewProgress}>
           {logged}/{total} sets
@@ -64,6 +66,7 @@ function OverviewRow({
 export default function WorkoutOverview({
   workoutNum,
   lifts,
+  liftName,
   bodyWeight,
   loggedSets,
   unit,
@@ -73,6 +76,8 @@ export default function WorkoutOverview({
 }: {
   workoutNum: number;
   lifts: readonly LiftData[];
+  /** What to show a stored `lift` as, which can be an id (#1760). */
+  liftName: (lift: string) => string;
   bodyWeight: number | null;
   loggedSets: ReadonlyMap<string, LoggedSet>;
   unit: WeightUnit;
@@ -98,6 +103,7 @@ export default function WorkoutOverview({
           <OverviewRow
             key={occurrenceKey(lift)}
             lift={lift}
+            name={liftName(lift.lift)}
             bodyWeight={bodyWeight}
             loggedSets={loggedSets}
             unit={unit}
