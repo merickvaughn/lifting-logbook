@@ -571,6 +571,53 @@ describe('HistoryTabs — Body weight', () => {
     expect(rows()).toHaveLength(3);
   });
 
+  // #1732: a refresh that read the list before a save (the time zone cookie's first-visit refresh)
+  // lands after it, without the change.
+  it('keeps the lifter’s changes when a refresh that read before them lands', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={WEIGH_INS} unit="lbs" />,
+    );
+    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
+    await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
+    await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-11-25' }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+
+    rerender(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[...WEIGH_INS]} unit="lbs" />);
+
+    expect(rows()).toEqual([
+      ['2026-12-01', '179.8 lbs'],
+      ['2026-11-30', '180.5 lbs'],
+      ['2026-11-20', '182 lbs'],
+    ]);
+  });
+
+  it('takes a refresh newer than the lifter’s changes as it is', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={WEIGH_INS} unit="lbs" />,
+    );
+    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
+    await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
+    await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+
+    // A refresh that read after the save has the new weigh-in.
+    const saved: BodyWeightResponse = { date: '2026-12-01', weight: 179.8, unit: 'lbs' };
+    rerender(
+      <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[...WEIGH_INS, saved]} unit="lbs" />,
+    );
+    // A later one without it (an import's Undo took it, say) is newer still, so the row goes.
+    rerender(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[WEIGH_INS[0]]} unit="lbs" />);
+
+    expect(rows()).toEqual([['2026-11-20', '182 lbs']]);
+  });
+
   it('says the weigh-ins couldn’t be loaded instead of that there are none', async () => {
     const user = userEvent.setup();
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeightsFailed unit="lbs" />);
