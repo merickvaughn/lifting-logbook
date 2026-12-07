@@ -4,10 +4,9 @@
 // owner, neither superuser nor BYPASSRLS, which FORCE ROW LEVEL SECURITY binds (#1236, as
 // progression.db.e2e.spec.ts does). Everything runs in one transaction that always rolls back.
 import 'reflect-metadata';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { PrismaClient } from '@prisma/client';
 import { liftRecordNaturalKey } from '@lifting-logbook/core';
+import { migrationStatements } from '../testing/migration-statements';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -21,26 +20,13 @@ const SHADOW_USER = 'db-e2e-logged-bw-shadow';
 const OWNER_DATABASE_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
 const describeOrSkip = OWNER_DATABASE_URL ? describe : describe.skip;
 
-const MIGRATION_SQL = join(
-  __dirname,
-  '../../prisma/migrations/20261205120000_lift_record_logged_body_weight/migration.sql',
-);
 const PROBE = 'logged_body_weight_migrator_probe';
 
-/**
- * The file's statements after its ADD COLUMN, which the test database already ran. Each Jest worker
- * has its own database (#1510), so nothing else holds these tables; the file's 40s lock timeout is
- * only cut to stay under the transaction's own timeout.
- */
+/** The file's statements after its ADD COLUMN, which the test database already ran. */
 const backfillStatements = (): string[] =>
-  readFileSync(MIGRATION_SQL, 'utf8')
-    .split('\n')
-    .filter((line) => !line.trimStart().startsWith('--'))
-    .join('\n')
-    .split(';')
-    .map((s) => s.trim())
-    .filter((s) => s && !/^ALTER TABLE "lift_record" ADD COLUMN/.test(s))
-    .map((s) => (/^SET LOCAL lock_timeout/i.test(s) ? "SET LOCAL lock_timeout = '20s'" : s));
+  migrationStatements('20261205120000_lift_record_logged_body_weight').filter(
+    (s) => !/^ALTER TABLE "lift_record" ADD COLUMN/.test(s),
+  );
 
 class Rollback extends Error {}
 
