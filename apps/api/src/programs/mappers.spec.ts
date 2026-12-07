@@ -398,6 +398,29 @@ describe('toWorkoutResponse with plannedLifts', () => {
       // Each set still answers to its stored row.
       expect(sets.map((s) => s.id)).toEqual(records.map((r) => buildLiftRecordId(program, r)));
     });
+
+    it('keeps both blocks apart, in slot order, when the slot Combine keeps is not the first (#1661)', () => {
+      // Planned Bear, Pig, Bear; Combine kept the second Bear, so the plan's ordinals moved and
+      // neither Bear block is stored at the remaining slot's occurrence.
+      const combined = [{ lift: 'complex:c-pig' }, { lift: 'complex:c-bear' }];
+      const names = new Map([...complexNames, ['c-pig', 'Pig']]);
+      const records = [
+        tagged('Squat', 1, 1),
+        tagged('Deadlift', 2, 1),
+        { ...tagged('Squat', 1, 1, 'Pig'), occurrence: 19 },
+        { ...tagged('Squat', 1, 1), occurrence: 18, reps: 3 },
+        { ...tagged('Deadlift', 2, 1), occurrence: 18, reps: 3 },
+      ];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: combined,
+        complexNames: names,
+        combinedLifts: new Set(['complex:c-bear']),
+      });
+      expect(result.lifts.map((l) => [l.lift, l.sets.map((s) => [s.complexRound, s.lift, s.setNum, s.reps])])).toEqual([
+        ['complex:c-pig', [[1, 'Squat', 1, 5]]],
+        ['complex:c-bear', [[1, 'Squat', 1, 5], [1, 'Deadlift', 2, 5], [2, 'Squat', 3, 3], [2, 'Deadlift', 4, 3]]],
+      ]);
+    });
   });
 
   it('marks logged lifts as planned:false', () => {
