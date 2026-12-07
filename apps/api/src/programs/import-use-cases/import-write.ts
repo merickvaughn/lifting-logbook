@@ -4,7 +4,7 @@ import type { SpreadsheetCell } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../../ports/factory';
 import { InvalidRequestError } from '../../ports/errors';
 import { assignImportDate } from '../import-assign';
-import { BreakdownChoices } from './breakdown-import';
+import type { BreakdownChoices } from './breakdown-import';
 import { CommitRows, RowChoices, resolveImportRows } from './import-rows';
 
 /** What `mode=commit` and `mode=dry-run` are asked to write: the same request, so the same rows (#1123). */

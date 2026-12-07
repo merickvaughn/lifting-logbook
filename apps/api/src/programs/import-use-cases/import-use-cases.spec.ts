@@ -5,6 +5,7 @@ import { InMemoryRepositoryFactory } from '../../adapters/factory/in-memory-repo
 import { GoogleSheetFetchError } from '../../adapters/google-sheets/google-sheet-export.client';
 import { RepositoryBundle } from '../../ports/factory';
 import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
+import { BreakdownMismatchError } from '../import-breakdown';
 import { toHttpException } from '../import-error.filter';
 import { assignImport } from './assign-import';
 import { commitImport } from './commit-import';
@@ -63,7 +64,7 @@ describe('previewImport', () => {
       destination: null,
       columnOverrides: null,
       assignEnabled: false,
-      readLiftOverrides: () => ({}),
+      liftOverridesField: undefined,
       today: undefined,
     });
     expect(result.destination).toBe('training-maxes');
@@ -72,19 +73,30 @@ describe('previewImport', () => {
     expect(await repos.trainingMax.getTrainingMaxes(PROGRAM)).toEqual([]);
   });
 
-  it('returns no preview for a file it can’t classify, without reading the lift overrides', async () => {
-    const readLiftOverrides = jest.fn(() => ({}));
+  it('returns no preview for a file it can’t classify, without parsing the lift overrides', async () => {
     const result = await previewImport(await repositories(), {
       program: PROGRAM,
       table: table('Colour,Size', 'red,4'),
       destination: null,
       columnOverrides: null,
       assignEnabled: true,
-      readLiftOverrides,
+      liftOverridesField: 'not json',
       today: undefined,
     });
     expect(result).toMatchObject({ destination: null, preview: null, errors: [], assignEnabled: true });
-    expect(readLiftOverrides).not.toHaveBeenCalled();
+  });
+
+  it('refuses malformed lift overrides once the file has a kind', async () => {
+    const preview = previewImport(await repositories(), {
+      program: PROGRAM,
+      table: TM_FILE,
+      destination: null,
+      columnOverrides: null,
+      assignEnabled: false,
+      liftOverridesField: 'not json',
+      today: undefined,
+    });
+    await expect(preview).rejects.toThrow(new InvalidRequestError('Invalid JSON in form field: liftOverrides'));
   });
 
   it('previews lift records with soft validation', async () => {
@@ -94,7 +106,7 @@ describe('previewImport', () => {
       destination: 'lift-records',
       columnOverrides: null,
       assignEnabled: false,
-      readLiftOverrides: () => ({}),
+      liftOverridesField: undefined,
       today: undefined,
     });
     expect(result.errors).toEqual([]);
@@ -198,6 +210,97 @@ describe('commitImport and undoImport', () => {
       undoImport(repos, { program: 'other-program', batchId: batchOf(committed), userId: USER.id, today: undefined }),
     ).rejects.toThrow(new RecordNotFoundError(`Import batch ${committed.batchId} not found`));
   });
+
+  it('undoes a strength-goals import', async () => {
+    const repos = await repositories();
+    const goals = table(
+      'Weight,175,,,',
+      'Start Date,10/24/2022,,,',
+      "Today's Date,6/9/2026,,,",
+      'Lift,Current TM,Intermediate,Advanced,Elite',
+      'Squat,250,280,350,420',
+    );
+    const committed = await commitImport(repos, {
+      ...writeInput({ destination: 'strength-goals', table: goals }),
+      userId: USER.id,
+      rememberLifts: {},
+    });
+    expect(committed.created).toBe(1);
+    expect(await repos.strengthGoal.getGoals(PROGRAM)).toHaveLength(1);
+
+    await undoImport(repos, { program: PROGRAM, batchId: batchOf(committed), userId: USER.id, today: undefined });
+    expect(await repos.strengthGoal.getGoals(PROGRAM)).toEqual([]);
+  });
+
+  it('saves the spellings Review asked it to remember', async () => {
+    const repos = await repositories();
+    await commitImport(repos, {
+      ...writeInput({ destination: 'lift-records', table: LIFT_FILE }),
+      userId: USER.id,
+      rememberLifts: { 'Bnch Prss': 'Bench Press' },
+    });
+    expect(await repos.liftAlias.list()).toEqual([expect.objectContaining({ name: 'Bnch Prss' })]);
+  });
+});
+
+describe('importBreakdown, through dryRunImport and commitImport', () => {
+  const DAY_MS = 86_400_000;
+  const START = Math.floor(Date.now() / DAY_MS) * DAY_MS - 200 * DAY_MS;
+  const day = (n: number) => new Date(START + n * DAY_MS).toISOString().slice(0, 10);
+  // Bench Press on days 0 and 2 for RPT, Squat on days 10 and 12 for 5/3/1: no number columns.
+  const FILE = table(
+    'Date,Lift,Set #,Weight,Reps,Notes',
+    `${day(0)},Bench Press,1,100,5,`,
+    `${day(2)},Bench Press,1,100,5,`,
+    `${day(10)},Squat,1,100,5,`,
+    `${day(12)},Squat,1,100,5,`,
+  );
+  const stretch = (program: string, dates: string[]) => ({ program, dates, status: 'completed' as const, statusChosen: false });
+  const BREAKDOWN: ImportBreakdown = {
+    stretches: [stretch('rpt', [day(0), day(2)]), stretch('5-3-1', [day(10), day(12)])],
+    excludedDates: [],
+    nonCycleDates: [],
+  };
+  const input = (breakdown: ImportBreakdown = BREAKDOWN): ImportWriteInput =>
+    writeInput({ program: 'rpt', destination: 'lift-records', table: FILE, assignEnabled: true, breakdown, today: TODAY });
+
+  it('counts a dry run without writing anything', async () => {
+    const repos = await repositories();
+    const result = await dryRunImport(repos, input());
+    expect(result.created).toBe(4);
+    expect(result.assigned).toMatchObject({ macrocycles: 2 });
+    expect(await repos.macrocycle.list('rpt')).toEqual([]);
+    expect(await repos.macrocycle.list('5-3-1')).toEqual([]);
+    expect(await repos.importBatch.listSummaries('rpt', 'lift-records')).toEqual([]);
+  });
+
+  it('commits one macrocycle per stretch as one import, undone only through its Source batch', async () => {
+    const repos = await repositories();
+    const committed = await commitImport(repos, { ...input(), userId: USER.id, rememberLifts: {} });
+    expect(committed.created).toBe(4);
+    expect(await repos.macrocycle.list('rpt')).toHaveLength(1);
+    expect(await repos.macrocycle.list('5-3-1')).toHaveLength(1);
+
+    const [part] = await repos.importBatch.listSummaries('5-3-1', 'lift-records');
+    if (!part) throw new Error('The commit saved no 5/3/1 batch');
+    expect(part.id).not.toBe(committed.batchId);
+    await expect(
+      undoImport(repos, { program: '5-3-1', batchId: part.id, userId: USER.id, today: undefined }),
+    ).rejects.toThrow(new InvalidRequestError(`Import batch ${part.id} is part of import ${committed.batchId}. Undo that one.`));
+
+    await undoImport(repos, { program: 'rpt', batchId: batchOf(committed), userId: USER.id, today: undefined });
+    expect(await repos.macrocycle.list('rpt')).toEqual([]);
+    expect(await repos.macrocycle.list('5-3-1')).toEqual([]);
+  });
+
+  it('refuses a breakdown that leaves a session out, writing nothing', async () => {
+    const repos = await repositories();
+    const partial: ImportBreakdown = { ...BREAKDOWN, stretches: [stretch('rpt', [day(0), day(2)])] };
+    const err = await commitImport(repos, { ...input(partial), userId: USER.id, rememberLifts: {} }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BreakdownMismatchError);
+    expect(err).toMatchObject({ reason: 'sessions-left-out' });
+    expect(await repos.macrocycle.list('rpt')).toEqual([]);
+  });
 });
 
 describe('assignImport', () => {
@@ -212,7 +315,8 @@ describe('assignImport', () => {
     expect(result.undatedRows).toBe(0);
     expect(result.suggestions).toBeNull();
     expect(result.stretches.length + result.lone.length + result.nonCycle.length + result.unnumbered.length).toBeGreaterThan(0);
-    expect(await repos.liftRecord.findStoredSets([])).toEqual([]);
+    expect(await repos.macrocycle.list(PROGRAM)).toEqual([]);
+    expect(await repos.importBatch.listSummaries(PROGRAM, 'lift-records')).toEqual([]);
   });
 });
 
@@ -243,11 +347,16 @@ describe('readGoogleSheetWorkbook', () => {
     expect(err).toMatchObject({ kind: 'unavailable', message: 'Google Sheets returned a workbook that could not be read.' });
   });
 
-  it('offers a tab the classifier missed as its top-scoring kind', () => {
-    expect(
-      suggestedKindFor({ type: null, confidence: 0.6, bucket: 'medium', reasons: [], alternatives: [] }),
-    ).not.toBeNull();
-    expect(suggestedKindFor({ type: null, confidence: 0.2, bucket: 'low', reasons: [], alternatives: [] })).toBeNull();
+  it('offers a tab the classifier missed as the one kind its alternatives leave out', () => {
+    const others = (['lift-records', 'training-maxes', 'program-spec'] as const).map((type) => ({
+      type,
+      confidence: 0.4,
+      closeCall: false,
+    }));
+    const missed = { type: null, confidence: 0.6, bucket: 'medium', reasons: [], alternatives: others } as const;
+    expect(suggestedKindFor({ ...missed, alternatives: [...others] })).toBe('strength-goals');
+    expect(suggestedKindFor({ ...missed, alternatives: [...others], bucket: 'low' })).toBeNull();
+    expect(suggestedKindFor({ ...missed, alternatives: [], type: 'training-maxes' })).toBe('training-maxes');
   });
 });
 

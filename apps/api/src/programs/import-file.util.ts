@@ -1,4 +1,5 @@
 import { BadRequestException, HttpException, PayloadTooLargeException } from '@nestjs/common';
+import { InvalidRequestError } from '../ports/errors';
 import { SpreadsheetCell } from '@lifting-logbook/core';
 import { CsvParseError, parseCsvText } from '@lifting-logbook/core/csv';
 import { FastifyRequest } from 'fastify';
@@ -103,7 +104,7 @@ export function parseJsonField(name: string, field: string): unknown {
   try {
     return JSON.parse(field);
   } catch {
-    throw new BadRequestException(`Invalid JSON in form field: ${name}`);
+    throw new InvalidRequestError(`Invalid JSON in form field: ${name}`);
   }
 }
 
@@ -126,10 +127,10 @@ export function parseStringRecordField(
     Array.isArray(parsed) ||
     !Object.values(parsed).every((value) => typeof value === 'string')
   ) {
-    throw new BadRequestException(`\`${name}\` must be a JSON object of ${what}`);
+    throw new InvalidRequestError(`\`${name}\` must be a JSON object of ${what}`);
   }
   if (max !== undefined && Object.keys(parsed).length > max) {
-    throw new BadRequestException(`\`${name}\` may hold at most ${max} entries`);
+    throw new InvalidRequestError(`\`${name}\` may hold at most ${max} entries`);
   }
   return parsed as Record<string, string>;
 }

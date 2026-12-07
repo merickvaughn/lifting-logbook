@@ -11,7 +11,6 @@ import {
   Post,
   Query,
   Req,
-  UseFilters,
 } from '@nestjs/common';
 import {
   GoogleSheetWorkbookResponse,
@@ -36,7 +35,7 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { RlsTxTimeout, SkipRlsTransaction } from '../adapters/prisma/rls-context';
 import { IMPORT_REPLACE_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
-import { parseJsonField, parseStringRecordField, parseUploadedCsv, readImportForm } from './import-file.util';
+import { parseJsonField, parseUploadedCsv, readImportForm } from './import-file.util';
 import { IMPORT_HANDLERS } from './import-handlers';
 import { assignProgramOptions, importAssignEnabled } from './import-assign';
 import { parseBreakdown } from './import-breakdown';
@@ -46,16 +45,14 @@ import { parseRememberLifts } from '../lifts/lift-alias.util';
 import { parseLiftNames } from './unknown-lifts';
 import { GoogleSheetImportDto } from './google-sheet-import.dto';
 import { downloadGoogleSheetXlsx } from '../adapters/google-sheets/google-sheet-export.client';
-import { ImportErrorFilter } from './import-error.filter';
 import { assignImport, segmentForAssign } from './import-use-cases/assign-import';
 import { commitImport } from './import-use-cases/commit-import';
 import { dryRunImport } from './import-use-cases/dry-run-import';
 import { readGoogleSheetWorkbook } from './import-use-cases/google-sheet-workbook';
 import { listLiftRecordImportBatches, listTrainingMaxImportBatches } from './import-use-cases/list-import-batches';
+import { parseLiftOverrides } from './import-use-cases/import-rows';
 import { previewImport } from './import-use-cases/preview-import';
 import { undoImport } from './import-use-cases/undo-import';
-
-export { suggestedKindFor } from './import-use-cases/google-sheet-workbook';
 
 /**
  * Unified Smart Import endpoint (#477, #615).
@@ -70,7 +67,6 @@ export { suggestedKindFor } from './import-use-cases/google-sheet-workbook';
  * the use case's input and returns its result.
  */
 @Controller('programs/:program')
-@UseFilters(ImportErrorFilter)
 export class ImportController {
   constructor(
     @Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory,
@@ -173,7 +169,7 @@ export class ImportController {
       destination: override,
       columnOverrides,
       assignEnabled,
-      readLiftOverrides: () => parseLiftOverrides(fields.get('liftOverrides')),
+      liftOverridesField: fields.get('liftOverrides'),
       today: fields.get('today'),
     });
   }
@@ -327,8 +323,4 @@ function parseExcludeKeys(field: string | undefined): Set<string> {
     throw new BadRequestException('`excludeKeys` must be a JSON array of strings');
   }
   return new Set(parsed);
-}
-
-function parseLiftOverrides(field: string | undefined): Record<string, string> {
-  return parseStringRecordField('liftOverrides', field, 'row index to lift');
 }

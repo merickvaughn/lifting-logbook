@@ -26,7 +26,7 @@ import { IMPORT_HANDLERS } from '../import-handlers';
 import { assignImportDate } from '../import-assign';
 import { liftNamesFor, effectiveSlotMapFor } from '../effective-slot-map.util';
 import { liftNameContext, unknownLiftsOf, withAliasedProgramLifts } from '../unknown-lifts';
-import { unrecognizedGoalOverrides, withLiftOverrides } from './import-rows';
+import { parseLiftOverrides, unrecognizedGoalOverrides, withLiftOverrides } from './import-rows';
 
 export interface PreviewImportInput {
   program: string;
@@ -39,10 +39,11 @@ export interface PreviewImportInput {
   /** Whether the Assign step is on (`IMPORT_ASSIGN_ENABLED`). */
   assignEnabled: boolean;
   /**
-   * Review's lift for each row, by 1-based position. Only a strength-goal preview applies these
-   * (#1169), and they're read only once the file has a kind, as before the split (#1665).
+   * The `liftOverrides` form field as sent: Review's lift for each row, by 1-based position. Only
+   * a strength-goal preview applies these (#1169), and the field is parsed only once the file has
+   * a kind, so a malformed field on a file that can't be classified isn't a 400.
    */
-  readLiftOverrides: () => Record<string, string>;
+  liftOverridesField: string | undefined;
   /** The lifter's day, `YYYY-MM-DD`, which bounds a lift record's date (#1427). */
   today: string | undefined;
 }
@@ -67,7 +68,7 @@ export async function previewImport(repos: RepositoryBundle, input: PreviewImpor
   const assign = assignEnabled && destination === 'lift-records';
   const columnMappings = fuzzyColumnMapper(table[0] ?? [], destination, { assign });
   // Only a strength-goal preview applies these (#1169).
-  const liftOverrides = input.readLiftOverrides();
+  const liftOverrides = parseLiftOverrides(input.liftOverridesField);
 
   // For lift-records, use soft validation so incomplete/ambiguous rows appear in REVIEW
   if (destination === 'lift-records') {

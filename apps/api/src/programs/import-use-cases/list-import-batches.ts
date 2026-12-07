@@ -1,6 +1,6 @@
 import { ImportBatchSummary, TrainingMaxImportBatchSummary } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../../ports/factory';
-import { touchedMacrocycleNums } from './undo-import';
+import { touchedMacrocycleNums } from './batch-macrocycles';
 
 /**
  * The lifter's lift-records imports that touched this program's past macrocycles, newest first,

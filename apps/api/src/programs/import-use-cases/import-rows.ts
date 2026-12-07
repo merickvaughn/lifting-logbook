@@ -18,7 +18,7 @@ import {
 import type { LiftImportOptions, SpreadsheetCell } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../../ports/factory';
 import { keepSetModifications } from '../../lifts/lift-modification.util';
-import { MAX_IMPORT_ROWS } from '../import-file.util';
+import { MAX_IMPORT_ROWS, parseStringRecordField } from '../import-file.util';
 import { customLiftImportKey } from '../custom-lift-import';
 import { IMPORT_HANDLERS } from '../import-handlers';
 import { effectiveSlotMapFor } from '../effective-slot-map.util';
@@ -36,7 +36,9 @@ import {
 /**
  * A file the import refuses as it stands: a 400 whose body is exactly {@link body}, a `message`
  * and, for a validation failure, the rows' `errors`. Unlike a `RequestError` it carries no
- * `statusCode` or `error`, as the `BadRequestException` it replaced didn't (#1665).
+ * `statusCode` or `error`, as the `BadRequestException` it replaced didn't (#1665). The app-wide
+ * `ImportErrorFilter` sends it; `isClientError` doesn't count it, so a catch site that asks that
+ * must test for this class too.
  */
 export class ImportFileRejectedError extends Error {
   override readonly name = 'ImportFileRejectedError';
@@ -275,6 +277,11 @@ export async function resolveImportRows(
     return { rows: liftRecords, splitMaxes: trainingMaxes, undated, droppedModifications };
   }
   return { rows: valid, splitMaxes: [], undated, droppedModifications };
+}
+
+/** Parses Review's `liftOverrides` form field (row position to lift); absent is empty. */
+export function parseLiftOverrides(field: string | undefined): Record<string, string> {
+  return parseStringRecordField('liftOverrides', field, 'row index to lift');
 }
 
 /** Replaces the lift of each overridden row. `liftOverrides` keys are 1-based positions in `rows`. */

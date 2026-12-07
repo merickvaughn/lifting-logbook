@@ -1,7 +1,7 @@
 import { ImportUndoResponse, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import { BUILT_IN_KNOWN_PROGRAMS, KnownProgram, TrainingMax, type PreImageEntry } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../../ports/factory';
-import { BatchMacrocycles, preImageKeyNumber } from '../../ports/IImportBatchRepository';
+import { preImageKeyNumber } from '../../ports/IImportBatchRepository';
 import { MacrocycleRow } from '../../ports/IMacrocycleRepository';
 import { StoredSnapshot } from '../../ports/IDataSnapshotRepository';
 import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
@@ -25,6 +25,7 @@ import {
 } from '../macrocycle-history.util';
 import { renumberProgram } from '../macrocycle-renumbering';
 import { OverwriteUndoRefusedError, overwriteToUndo, restoreOverwrite } from '../import-overwrite';
+import { touchedMacrocycleNums } from './batch-macrocycles';
 import { importLogger as logger } from './import-logger';
 
 export interface UndoImportInput {
@@ -341,20 +342,4 @@ async function undoTrainingMax(
     ]);
   }
   return null;
-}
-
-/**
- * The numbers of `rows`, its program's macrocycles, that a lift-records batch touched: those it
- * created or extended, and `createdNums`, the numbers of its created sets and `legacy` rows
- * ({@link preImageKeyNumber}), which is all a batch from before #1255 records.
- */
-export function touchedMacrocycleNums(
-  createdNums: readonly number[],
-  macrocycles: BatchMacrocycles | null | undefined,
-  rows: readonly MacrocycleRow[],
-): Set<number> {
-  const nums = new Set(createdNums);
-  const recorded = new Set([...(macrocycles?.created ?? []), ...(macrocycles?.extended ?? [])]);
-  for (const m of rows) if (recorded.has(m.id)) nums.add(m.macrocycleNum);
-  return nums;
 }

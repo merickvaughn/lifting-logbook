@@ -17,6 +17,7 @@ import { GoogleSheetWorkbookError } from './import-use-cases/google-sheet-workbo
  * Sends the response for the two import errors whose status or body no `RequestError` kind gives
  * (#1665): a rejected file's 400, whose body is the error's own, and a Google Sheets workbook that
  * couldn't be read. Each response is the one the Nest exception the use case threw before sent.
+ * `configureApp` registers it app-wide, so the mapping holds wherever an import use case runs.
  */
 @Catch(ImportFileRejectedError, GoogleSheetWorkbookError)
 export class ImportErrorFilter implements ExceptionFilter {

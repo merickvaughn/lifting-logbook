@@ -16,7 +16,8 @@ import { importLogger as logger } from './import-logger';
 /**
  * Why a Google Sheets workbook couldn't be read (#1111): it isn't link-shared (`not-shared`), there
  * is no such sheet (`not-found`), it's past a size limit (`too-large`), or Google failed or sent a
- * workbook that can't be read (`unavailable`). The controller gives each its status.
+ * workbook that can't be read (`unavailable`). The app-wide `ImportErrorFilter` gives each its
+ * status; `isClientError` doesn't count it, so a catch site that asks that must test for it too.
  */
 export class GoogleSheetWorkbookError extends Error {
   override readonly name = 'GoogleSheetWorkbookError';
