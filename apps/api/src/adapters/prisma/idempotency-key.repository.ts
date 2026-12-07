@@ -1,6 +1,10 @@
 import { Prisma } from '@prisma/client';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
-import { IIdempotencyKeyRepository, StoredIdempotentResponse } from '../../ports/IIdempotencyKeyRepository';
+import {
+  IDEMPOTENCY_KEY_TTL_MS,
+  IIdempotencyKeyRepository,
+  StoredIdempotentResponse,
+} from '../../ports/IIdempotencyKeyRepository';
 import { IdempotencyKeyInUseError } from '../../ports/errors';
 import { PrismaExecutor, canStartTransaction } from './prisma-tx.util';
 
@@ -73,6 +77,12 @@ export class PrismaIdempotencyKeyRepository implements IIdempotencyKeyRepository
         span.end();
       }
     });
+    // Pruning on write (#1697): the user's expired keys go in this transaction, so an expired key
+    // is never replayed and its row is gone before save() stores the key again. A concurrent keyed
+    // request deleting the same rows scans them in the same order, so it waits rather than deadlocks.
+    await this.prisma.idempotencyKey.deleteMany({
+      where: { userId: this.userId, createdAt: { lt: new Date(Date.now() - IDEMPOTENCY_KEY_TTL_MS) } },
+    });
     const row = await this.prisma.idempotencyKey.findUnique({
       where: { userId_key: { userId: this.userId, key } },
     });
@@ -86,6 +96,8 @@ export class PrismaIdempotencyKeyRepository implements IIdempotencyKeyRepository
         key,
         fingerprint: response.fingerprint,
         status: response.status,
+        // The API's clock, which claim()'s cutoff uses, rather than the database's default.
+        createdAt: new Date(),
         // A handler that returns nothing (a 204) stores SQL NULL.
         body: response.body === undefined ? Prisma.DbNull : (response.body as Prisma.InputJsonValue),
       },
