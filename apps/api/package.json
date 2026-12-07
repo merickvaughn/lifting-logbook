@@ -21,6 +21,7 @@
     "@anthropic-ai/sdk": "^0.92.0",
     "@clerk/backend": "3.8.1",
     "@fastify/multipart": "8.3.1",
+    "@fastify/rate-limit": "9.1.0",
     "@lifting-logbook/core": "*",
     "@lifting-logbook/types": "*",
     "@nestjs/common": "^10.0.0",

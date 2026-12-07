@@ -180,6 +180,9 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [PostgreSQL — Current date/time functions](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT), [CREATE TRIGGER](https://www.postgresql.org/docs/current/sql-createtrigger.html) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `now()` is the transaction's start, the reason for the delta's look-back; the update and delete triggers (#1632). |
 | [PowerSync — Source database setup](https://docs.powersync.com/configuration/source-db/setup.md) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The logical-replication sync service rejected (#1632). |
 | [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The device store for the outbox and the local copy of the lifter's sets, written in one transaction (#1632). |
+| [`@fastify/rate-limit` — README](https://github.com/fastify/fastify-rate-limit#readme), [Fastify — Hooks](https://fastify.dev/docs/latest/Reference/Hooks/) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The plugin, its key and response options, and the `onRequest` hook that runs before Nest's guards (#1693). |
+| [RFC 6585 §4 — 429 Too Many Requests](https://www.rfc-editor.org/rfc/rfc6585#section-4), [RFC 9110 §10.2.3 — Retry-After](https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The status and header a limited request gets (#1693). |
+| [Google Cloud Armor — Rate limiting overview](https://cloud.google.com/armor/docs/rate-limiting-overview), [Cloud Run — Request headers](https://cloud.google.com/run/docs/container-contract#request-headers) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The edge option rejected, and the `X-Forwarded-For` entry the address key reads (#1693). |
 
 ## API Error Contract
 
