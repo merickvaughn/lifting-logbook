@@ -240,8 +240,10 @@ describeOrSkip('renumber-override-occurrences (e2e, real Postgres, owner connect
     const before = await rows();
 
     // The dry run makes the writes it would make: a row already holding the id it would add makes
-    // it fail, as the apply would.
-    const clash = await prisma.workoutLiftOverride.create({ data: { ...WORKOUT, id: `${chained.id}~01`, lift: 'Row', action: 'remove' } });
+    // it fail, as the apply would. The row is a keep on another workout, so it changes no plan.
+    const clash = await prisma.workoutLiftOverride.create({
+      data: { ...WORKOUT, workoutNum: WORKOUT.workoutNum + 1, id: `${chained.id}~01`, lift: 'Row', action: 'keep' },
+    });
     await expect(run(prisma, { dryRun: true, backupDir, deployedOn: DEPLOYED_ON, userId: USER })).rejects.toThrow();
     await prisma.workoutLiftOverride.delete({ where: { id: clash.id } });
     expect(await run(prisma, { dryRun: true, backupDir, deployedOn: DEPLOYED_ON, userId: USER })).toMatchObject({ workouts: 1, created: 1 });
