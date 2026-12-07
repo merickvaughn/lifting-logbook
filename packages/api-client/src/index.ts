@@ -100,7 +100,7 @@ import type {
   SkipWorkoutRequest,
   InitializeMacrocycleRequest,
 } from '@lifting-logbook/types';
-import { IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
 import type { ApiErrorCode } from '@lifting-logbook/types';
 import {
   findResponseMismatch,
@@ -1234,10 +1234,19 @@ export function createApiClient(config: ApiClientConfig) {
       workoutNum: number,
       body: CreateLiftOverrideRequest,
       macrocycleId?: string,
+      /**
+       * Sent as the `Idempotency-Key` header (#1662): a retry of this write with the same key gets
+       * the first response instead of storing the override again. A new write needs a new key.
+       */
+      idempotencyKey?: string,
     ): Promise<LiftOverrideResponse> {
+      const headers = {
+        ...macrocycleHeaders(macrocycleId),
+        ...(idempotencyKey ? { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey } : {}),
+      };
       return request(
         `/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/lift-overrides`,
-        { method: 'POST', headers: macrocycleHeaders(macrocycleId), body: JSON.stringify(body), cache: 'no-store' },
+        { method: 'POST', headers, body: JSON.stringify(body), cache: 'no-store' },
       );
     },
     deleteLiftOverride(

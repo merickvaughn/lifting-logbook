@@ -406,6 +406,10 @@ const _repositoryBundle: RepositoryBundle = {
     lastRemoved: () => Promise.resolve(undefined),
     write: () => Promise.reject(new Error('not implemented')),
   },
+  idempotencyKey: {
+    claim: () => Promise.resolve(null),
+    save: (): Promise<void> => Promise.resolve(),
+  },
   googleSheetLink: {
     getLink: () => Promise.resolve(null),
     saveLink: (): Promise<void> => Promise.resolve(),

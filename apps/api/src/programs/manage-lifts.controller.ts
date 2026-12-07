@@ -11,6 +11,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  UseInterceptors,
 } from '@nestjs/common';
 import { LIFT_NAMES, LiftOverrideResponse, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -23,6 +24,7 @@ import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
 import { workoutDayRows } from './workout-day.util';
 import { LiftOverrideDto } from './lift-override.dto';
 import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
+import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 
 @Controller('programs/:program')
 export class ManageLiftsController {
@@ -44,6 +46,9 @@ export class ManageLiftsController {
 
   @Post('macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides')
   @HttpCode(HttpStatus.CREATED)
+  // A retried add after a lost response sends its key again and gets the first response, so it
+  // doesn't list the lift once more (#1662).
+  @UseInterceptors(IdempotencyInterceptor)
   async upsertOverride(
     @Param('program') program: string,
     @Param('macrocycleNum') macrocycleNumParam: string,

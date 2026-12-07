@@ -98,6 +98,19 @@ export class LiftOverrideLimitError extends Error {
   }
 }
 
+/**
+ * Another request with the same idempotency key was still running when the wait for it ran out
+ * (#1662). Nothing was written; the client retries with the same key.
+ */
+export class IdempotencyKeyInUseError extends Error {
+  readonly code = 'idempotency-key-in-use';
+
+  constructor() {
+    super('A request with this Idempotency-Key is still being processed; try again');
+    this.name = 'IdempotencyKeyInUseError';
+  }
+}
+
 export class CustomLiftConflictError extends Error {
   readonly code = 'custom-lift-exists';
 

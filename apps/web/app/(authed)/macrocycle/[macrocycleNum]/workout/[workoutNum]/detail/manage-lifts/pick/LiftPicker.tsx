@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { useIdempotencyKeys } from '@/lib/useIdempotencyKeys';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import styles from './LiftPicker.module.css';
 
@@ -32,6 +33,8 @@ export default function LiftPicker(props: Props) {
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Picking a lift again after a failed save retries that save (#1662).
+  const { keyFor, done } = useIdempotencyKeys();
 
   const filtered = catalog.filter((lift) =>
     lift.toLowerCase().includes(query.toLowerCase()),
@@ -47,10 +50,11 @@ export default function LiftPicker(props: Props) {
           lift: replacing,
           replacedBy: lift,
           ...(replacingOccurrence ? { occurrence: replacingOccurrence } : {}),
-        }, macrocycleId);
+        }, macrocycleId, keyFor(lift));
       } else {
-        await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'add', lift }, macrocycleId);
+        await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'add', lift }, macrocycleId, keyFor(lift));
       }
+      done(lift);
       if ('backHref' in props) {
         router.push(props.backHref);
         router.refresh();

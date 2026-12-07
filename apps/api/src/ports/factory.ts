@@ -6,6 +6,7 @@ import { ICustomProgramRepository } from './ICustomProgramRepository';
 import { IDataSnapshotRepository } from './IDataSnapshotRepository';
 import { IFocusRepository } from './IFocusRepository';
 import { IGoogleSheetLinkRepository } from './IGoogleSheetLinkRepository';
+import { IIdempotencyKeyRepository } from './IIdempotencyKeyRepository';
 import { IMacrocycleDashboardRepository } from './IMacrocycleDashboardRepository';
 import { IMacrocycleRepository } from './IMacrocycleRepository';
 import { IMacrocycleScheduledWorkoutRepository } from './IMacrocycleScheduledWorkoutRepository';
@@ -36,6 +37,7 @@ export interface RepositoryBundle {
   dataSnapshot: IDataSnapshotRepository;
   focus: IFocusRepository;
   googleSheetLink: IGoogleSheetLinkRepository;
+  idempotencyKey: IIdempotencyKeyRepository;
   macrocycle: IMacrocycleRepository;
   macrocycleDashboard: IMacrocycleDashboardRepository;
   macrocycleScheduledWorkout: IMacrocycleScheduledWorkoutRepository;

@@ -14,7 +14,7 @@
  * decides which web origins may issue browser calls to the API at all.
  */
 
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAYED_HEADER, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
 
 /**
  * Deployed web origins, allowed in every environment.
@@ -103,11 +103,12 @@ export function corsOptions(origin: string[] = resolveCorsOrigins()) {
   return {
     origin,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    // Workout pages send their macrocycle's stable id with each write (#1198).
-    allowedHeaders: ['Authorization', 'Content-Type', MACROCYCLE_ID_HEADER],
+    // Workout pages send their macrocycle's stable id with each write (#1198), and a retryable
+    // write its idempotency key (#1662).
+    allowedHeaders: ['Authorization', 'Content-Type', MACROCYCLE_ID_HEADER, IDEMPOTENCY_KEY_HEADER],
     // A 429's Retry-After isn't a CORS-safelisted header, so browser code can't read it unless
-    // it's exposed (#1693).
-    exposedHeaders: ['Retry-After'],
+    // it's exposed (#1693); nor is Idempotent-Replayed (#1662).
+    exposedHeaders: ['Retry-After', IDEMPOTENT_REPLAYED_HEADER],
     maxAge: 3600,
   };
 }
