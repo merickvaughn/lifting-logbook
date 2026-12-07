@@ -151,7 +151,19 @@ export interface ILiftRecordRepository {
    */
   findStoredSets(slots: readonly SetSlot[]): Promise<LiftRecord[]>;
 
-  updateLiftRecord(program: string, id: string, updates: LiftRecordUpdates): Promise<LiftRecord | null>;
+  /**
+   * Applies `updates` to the set `id` names, or returns null when there is no such set. With
+   * `check`, the check runs against the set as stored and the write happens only if it returns,
+   * as one step: no other update of the set lands between the two, so two overlapping updates
+   * can't each pass against the old set and together store one the check refuses (#1779). A check
+   * that throws stops the write, and its error reaches the caller.
+   */
+  updateLiftRecord(
+    program: string,
+    id: string,
+    updates: LiftRecordUpdates,
+    check?: (stored: LiftRecord) => Promise<void>,
+  ): Promise<LiftRecord | null>;
 
   /**
    * Deletes lift records by natural key for undo support.

@@ -18,6 +18,8 @@ import {
   withSetStructure,
 } from '@lifting-logbook/core';
 import type { SetStage } from '@lifting-logbook/types';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import { PrismaExecutor, runInteractive } from './prisma-tx.util';
 import {
   DateRange,
   ILiftRecordRepository,
@@ -26,6 +28,8 @@ import {
   latestWorkoutByLift,
   setsByLift,
 } from '../../ports/ILiftRecordRepository';
+
+const tracer = trace.getTracer('prisma-lift-record-repository');
 
 export class PrismaLiftRecordRepository implements ILiftRecordRepository {
   constructor(
@@ -228,38 +232,63 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
     program: string,
     id: string,
     updates: LiftRecordUpdates,
+    check?: (stored: LiftRecord) => Promise<void>,
   ): Promise<LiftRecord | null> {
     const parsed = parseLiftRecordId(program, id);
     if (!parsed) return null;
+    const where = {
+      userId_program_macrocycleNum_workoutNum_date_lift_occurrence_setNum: {
+        userId: this.userId,
+        program,
+        ...parsed,
+        occurrence: parsed.occurrence ?? 0,
+      },
+    };
+    const data = updateData(updates);
 
-    try {
-      const updated = await this.prisma.liftRecord.update({
-        where: {
-          userId_program_macrocycleNum_workoutNum_date_lift_occurrence_setNum: {
-            userId: this.userId,
-            program,
-            ...parsed,
-            occurrence: parsed.occurrence ?? 0,
-          },
-        },
-        data: {
-          ...(updates.weight !== undefined && { weight: updates.weight }),
-          ...(updates.reps !== undefined && { reps: updates.reps }),
-          ...(updates.notes !== undefined && { notes: updates.notes }),
-          ...(updates.modifications !== undefined && { modifications: updates.modifications }),
-          ...(updates.holdsMax !== undefined && { holdsMax: updates.holdsMax }),
-          ...(updates.setGroup !== undefined && { setGroup: updates.setGroup }),
-          ...(updates.setStyle !== undefined && { setStyle: updates.setStyle }),
-          ...(updates.stages !== undefined && { stages: updates.stages ? stagesJson(updates.stages) : Prisma.DbNull }),
-        },
-      });
-      return rowToLiftRecord(updated);
-    } catch (e) {
-      if (e instanceof PrismaClientKnownRequestError && e.code === 'P2025') {
-        return null;
+    if (!check) {
+      try {
+        return rowToLiftRecord(await this.prisma.liftRecord.update({ where, data }));
+      } catch (e) {
+        if (e instanceof PrismaClientKnownRequestError && e.code === 'P2025') {
+          return null;
+        }
+        throw e;
       }
-      throw e;
     }
+
+    // The check reads the row locked, so an overlapping update waits for this one's transaction
+    // and then checks against what it wrote (#1779). In a request that is the RLS transaction.
+    return runInteractive(this.prisma, async (tx) => {
+      const found = await tx.liftRecord.findUnique({ where, select: { id: true } });
+      if (!found) return null;
+      const stored = await this.lockRecord(tx, found.id);
+      if (!stored) return null;
+      await check(stored);
+      return rowToLiftRecord(await tx.liftRecord.update({ where: { id: found.id }, data }));
+    });
+  }
+
+  /** Locks the set with row id `id` until the transaction ends, and reads it once locked. */
+  private lockRecord(tx: PrismaExecutor, id: string): Promise<LiftRecord | null> {
+    // Raw SQL isn't auto-traced (ADR-024), hence the manual span. The userId guard keeps the lock
+    // to the caller's own row wherever RLS is not in force.
+    return tracer.startActiveSpan('lift_record.lock', async (span) => {
+      try {
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "lift_record" WHERE "id" = ${id} AND "userId" = ${this.userId} FOR UPDATE`;
+        span.setAttribute('lock.acquired', locked.length);
+        if (locked.length === 0) return null;
+        // A new statement, so under READ COMMITTED it reads what the lock waited for.
+        const row = await tx.liftRecord.findUnique({ where: { id } });
+        return row ? rowToLiftRecord(row) : null;
+      } catch (e) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: e instanceof Error ? e.message : String(e) });
+        throw e;
+      } finally {
+        span.end();
+      }
+    });
   }
 
   async deleteLiftRecordsByNaturalKeys(program: string, naturalKeys: string[]): Promise<number> {
@@ -323,6 +352,20 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
     }
     return ranges;
   }
+}
+
+/** The columns an update writes: only the fields it gives. */
+function updateData(updates: LiftRecordUpdates): Prisma.LiftRecordUpdateInput {
+  return {
+    ...(updates.weight !== undefined && { weight: updates.weight }),
+    ...(updates.reps !== undefined && { reps: updates.reps }),
+    ...(updates.notes !== undefined && { notes: updates.notes }),
+    ...(updates.modifications !== undefined && { modifications: updates.modifications }),
+    ...(updates.holdsMax !== undefined && { holdsMax: updates.holdsMax }),
+    ...(updates.setGroup !== undefined && { setGroup: updates.setGroup }),
+    ...(updates.setStyle !== undefined && { setStyle: updates.setStyle }),
+    ...(updates.stages !== undefined && { stages: updates.stages ? stagesJson(updates.stages) : Prisma.DbNull }),
+  };
 }
 
 /** A set's stages as the `stages` JSON column stores them: only the fields a stage has (#1738). */
