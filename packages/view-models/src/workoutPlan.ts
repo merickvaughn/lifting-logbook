@@ -336,9 +336,16 @@ export function liftDisplayName(lift: string, complexes: readonly Pick<BarbellCo
   return complexes.find((c) => c.id === id)?.name ?? UNKNOWN_COMPLEX;
 }
 
-/** The name a plan shows for a slot: the complex's, for a slot that names one. */
-export function slotName(detail: { lift: string; complex?: Pick<ComplexPlan, 'name'> }): string {
-  return detail.complex?.name ?? detail.lift;
+/**
+ * The name a plan shows for a slot: the complex's, for a slot that names one, otherwise its lift
+ * as `name` shows it. `name` names a lift stored under an id (#1780); without it the lift shows as
+ * stored, which the timer keys its plan by.
+ */
+export function slotName(
+  detail: { lift: string; complex?: Pick<ComplexPlan, 'name'> },
+  name: (lift: string) => string = (lift) => lift,
+): string {
+  return detail.complex?.name ?? name(detail.lift);
 }
 
 /**

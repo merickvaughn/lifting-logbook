@@ -105,6 +105,29 @@ describe('LiftPickerPage and a lift stored under an id (#1780)', () => {
     expect(mockedCustomLifts).not.toHaveBeenCalled();
   });
 
+  it('reads no custom lifts to replace a reserved name, which can’t be a custom lift’s', async () => {
+    expect(await renderPicker('1', { action: 'replace', replacing: 'Squat', macrocycleId: 'mc-a' })).toContain(
+      '<h1 class="title">Replace Squat</h1>',
+    );
+    expect(mockedCustomLifts).not.toHaveBeenCalled();
+  });
+
+  it('shows the stored lift, and warns, when the custom lifts are slow', async () => {
+    jest.useFakeTimers();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockedCustomLifts.mockReturnValue(new Promise(() => undefined));
+    try {
+      const rendered = renderPicker('1', { action: 'replace', replacing: CUSTOM_ID, macrocycleId: 'mc-a' });
+      await jest.advanceTimersByTimeAsync(1500);
+
+      expect(await rendered).toContain(`<h1 class="title">Replace ${CUSTOM_ID}</h1>`);
+      expect(warnSpy).toHaveBeenCalledWith('[LiftPickerPage] custom lifts fetch slow, showing the replaced lift as stored');
+    } finally {
+      warnSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it('shows the stored lift, and logs, when the custom lifts can’t be read', async () => {
     const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     mockedCustomLifts.mockRejectedValue(new Error('API down'));

@@ -122,7 +122,7 @@ export function plannedSeconds(sets: readonly Pick<PlannedSet, 'type'>[]): numbe
 export function skipReason(
   skip: FocusPlanGroupResponse['skipped'][number],
   area: string,
-  name: (lift: string) => string = (lift) => lift,
+  name: (lift: string) => string,
 ): string {
   switch (skip.reason) {
     case 'rule':
@@ -147,7 +147,7 @@ export function skipReason(
 export function overlapNote(
   item: FocusPlanItemResponse,
   group: FocusPlanGroupResponse,
-  name: (lift: string) => string = (lift) => lift,
+  name: (lift: string) => string,
 ): string | null {
   if (!group.overlap) return null;
   const why = `${group.overlap.lifts.map(name).join(' & ')} trains ${group.block.area.toLowerCase()} today`;

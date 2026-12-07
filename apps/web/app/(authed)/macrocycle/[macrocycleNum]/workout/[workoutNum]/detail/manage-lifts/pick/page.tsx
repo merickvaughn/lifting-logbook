@@ -1,9 +1,13 @@
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
+import { lookupLift } from '@lifting-logbook/core';
+import type { CustomLiftResponse } from '@lifting-logbook/types';
 import { fetchCustomLifts, fetchLiftCatalog, fetchWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { liftListing } from '@/lib/liftNames';
 import { MACROCYCLE_ID_PARAM, movedWorkoutPath, withMacrocycleId } from '@/lib/macrocycleUrl';
+import { CUSTOM_LIFTS_TIMEOUT_MS } from '@/lib/timerPlan';
+import { withTimeout } from '@/lib/with-timeout';
 import LiftPicker from './LiftPicker';
 import styles from './pick.module.css';
 
@@ -67,15 +71,21 @@ export default async function LiftPickerPage({
 
 /**
  * What to show the replaced lift as: a program row can store a custom lift's id or a catalog id
- * (#1780). The replace request keeps the stored `lift`. Without the custom lifts, a custom lift's
- * id shows as itself.
+ * (#1780). The replace request keeps the stored `lift`. A reserved name can't be a custom lift's,
+ * so it reads no custom lifts, as `loadWorkoutPlan` decides. The read is bounded like that
+ * loader's, since it only names the title; failed or slow, a custom lift's id shows as itself.
  */
 async function nameOf(lift: string): Promise<string> {
+  if (lookupLift(lift, [{ name: lift }]).custom === undefined) return liftListing([lift], [])(lift);
   // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/manage-lifts/pick/page.test.tsx
-  const customLifts = await fetchCustomLifts().catch((err: unknown) => {
+  const read = fetchCustomLifts().catch((err: unknown): CustomLiftResponse[] => {
     console.error('[LiftPickerPage] custom lifts fetch failed, showing the replaced lift as stored', err);
     return [];
   });
+  // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/manage-lifts/pick/page.test.tsx
+  const customLifts = await withTimeout(read, CUSTOM_LIFTS_TIMEOUT_MS, [], () =>
+    console.warn('[LiftPickerPage] custom lifts fetch slow, showing the replaced lift as stored'),
+  );
   return liftListing([lift], customLifts)(lift);
 }
 

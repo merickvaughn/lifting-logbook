@@ -218,7 +218,7 @@ describe('WorkoutDetailPage — accessory classification', () => {
     expect(html).toContain('Planned Lifts');
 
     expect(errSpy).toHaveBeenCalledWith(
-      '[WorkoutDetailPage] custom lifts fetch failed, classifying built-ins only',
+      '[WorkoutDetailPage] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id',
       expect.any(Error),
     );
     errSpy.mockRestore();

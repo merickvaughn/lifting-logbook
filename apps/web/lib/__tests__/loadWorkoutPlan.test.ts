@@ -224,7 +224,7 @@ describe('loadWorkoutPlan', () => {
       ['Sissy Squat', undefined],
     ]);
     expect(errSpy).toHaveBeenCalledWith(
-      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only',
+      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id',
       expect.any(Error),
     );
     errSpy.mockRestore();
@@ -246,7 +246,7 @@ describe('loadWorkoutPlan', () => {
 
       expect((await lifts).map((l) => [l.lift, l.classification])).toEqual([['Squat', 'compound']]);
       expect(warnSpy).toHaveBeenCalledWith(
-        '[WorkoutTimerPage] custom lifts fetch slow, classifying built-ins only',
+        '[WorkoutTimerPage] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id',
       );
       expect(errSpy).not.toHaveBeenCalled();
     } finally {
@@ -413,7 +413,7 @@ describe('loadWorkoutPlan — the plan follows the lift’s progression type (#1
       const plan = await loading;
 
       expect(plan?.liftDetails[0]?.plannedSets).toEqual(planLift(row, 200));
-      expect(warnSpy).toHaveBeenCalledWith('[WorkoutDetailPage] custom lifts fetch slow, classifying built-ins only');
+      expect(warnSpy).toHaveBeenCalledWith('[WorkoutDetailPage] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id');
       expect((await plan?.timerLifts(null))?.map((l) => l.lift)).toEqual(['Squat']);
       expect(mockedCustomLifts).toHaveBeenCalledTimes(1);
     } finally {

@@ -199,7 +199,7 @@ export async function loadWorkoutPlan(
   // rendered output.
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
   const customLiftsPromise = fetchCustomLifts().catch((err: unknown) => {
-    console.error(`[${caller}] custom lifts fetch failed, classifying built-ins only`, err);
+    console.error(`[${caller}] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id`, err);
     return [];
   });
 
@@ -217,7 +217,7 @@ export async function loadWorkoutPlan(
       customLiftsPromise,
       CUSTOM_LIFTS_TIMEOUT_MS,
       [],
-      () => console.warn(`[${caller}] custom lifts fetch slow, classifying built-ins only`),
+      () => console.warn(`[${caller}] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id`),
     ));
 
   const [workout, specs, maxes, unit, today] = await Promise.all([

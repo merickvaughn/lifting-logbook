@@ -32,7 +32,7 @@ import {
   toMinutes,
   workoutOrder,
 } from '@/lib/focusWorkout';
-import { liftListing, type CustomLiftName } from '@/lib/liftNames';
+import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList, { type FocusLiftRow, type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
 import styles from './detail.module.css';
@@ -50,8 +50,6 @@ interface Props {
   customLifts?: readonly CustomLiftName[] | undefined;
   plan: FocusDayPlanResponse;
 }
-
-const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
 
 const PLACEMENTS: readonly [FocusPlacement, string][] = [
   ['before', 'Before'],
@@ -174,10 +172,7 @@ export default function FocusWorkout({
 
   // What to show a stored `lift` as (#1780), as `CollapsibleLiftList` lists it. Saves keep the
   // stored `lift`, which the plan matches picks and trims on.
-  const liftName = useMemo(
-    () => liftListing(liftDetails.map((d) => d.lift), customLifts ?? NO_CUSTOM_LIFTS),
-    [liftDetails, customLifts],
-  );
+  const liftName = useMemo(() => plannedLiftName(liftDetails, customLifts), [liftDetails, customLifts]);
 
   const allPlannedSets = liftDetails.flatMap((d) => d.plannedSets);
   const plannedSetCount = allPlannedSets.length;

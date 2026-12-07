@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { plannedRowIds } from '@/lib/focusWorkout';
-import { liftListing, type CustomLiftName } from '@/lib/liftNames';
-import { formatPlannedWeight, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
+import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
+import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import type { TimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { ComplexMissingMaxes, ComplexSummary } from '@/components/complex/ComplexPlanView';
@@ -17,8 +17,6 @@ import styles from './detail.module.css';
  * this page and the timer route, with the activation movement already narrowed.
  */
 export type LiftDetail = WorkoutLiftDetail;
-
-const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
 
 /** A planned lift, by its position in `liftDetails`. */
 export interface PlannedLiftRow {
@@ -255,12 +253,8 @@ export default function CollapsibleLiftList({
     rows ??
     plannedRowIds(liftDetails.map((d) => d.lift)).map((id, liftIndex) => ({ kind: 'planned', id, liftIndex }));
   // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
-  // (#1780). The History link keeps the stored `lift`. Listed against the planned lifts alone, so
-  // every list on the page names a lift the same way.
-  const liftName = useMemo(
-    () => liftListing(liftDetails.map((d) => d.lift), customLifts ?? NO_CUSTOM_LIFTS),
-    [liftDetails, customLifts],
-  );
+  // (#1780). The History link keeps the stored `lift`.
+  const liftName = useMemo(() => plannedLiftName(liftDetails, customLifts), [liftDetails, customLifts]);
   // Keyed by row id, not lift name: the same lift can appear twice in one
   // workout, so ids count occurrences, and a planned row also carries its
   // position, which is the identity the timer uses for it (issue #971).
@@ -335,7 +329,7 @@ export default function CollapsibleLiftList({
           const detail = liftDetails[row.liftIndex];
           if (detail === undefined) return null;
           lift = detail.lift;
-          name = detail.complex?.name ?? liftName(detail.lift);
+          name = slotName(detail, liftName);
           historyLink = detail.complex === undefined;
           label = detail.tm > 0 ? <span className={styles.liftTM}>TM: {formatWeight(detail.tm, 'lbs', unit)}</span> : null;
           summary = `${detail.warmUpCount > 0 ? `${detail.warmUpCount} warm-up • ` : ''}${detail.workCount} working`;
