@@ -312,6 +312,30 @@ macrocycle's new number replays rather than running again. Web keeps a failing s
 `sessionStorage` per whole request for 10 minutes, naming the macrocycle by its id in the same way,
 so a retry from a reopened picker or the renumbered page sends it again.
 
+## Amendment 2 (2026-12-07): lift-record writes, and keys are kept 7 days (#1697)
+
+`POST`, `PATCH` and `DELETE` on `programs/:program/lift-records` honour the `Idempotency-Key`
+header under Amendment 1's contract. Each has one success status (`201`, `200`, `204`), and a
+replayed `DELETE` answers `204` with no body even though the set is already gone. `POST
+lift-records` keeps comparing payloads for a client that sends no key. The CSV import
+(`POST lift-records/import`) doesn't take a key: it is a multipart upload, which the fingerprint
+doesn't cover.
+
+**The expiry policy the draft asks a server to publish: a key is kept for 7 days.** After that it is
+never replayed, and the same key with any request runs as new. The decision named a pruning job;
+pruning is instead a delete on write. Once a keyed request holds its key's lock, it deletes the
+user's keys older than 7 days in its own transaction, then reads its key. A daily job would have
+to see every user's rows, which row-level security hides from the migrator, so it would need the
+owner-only policies and Cloud Run job that [ADR-044](ADR-044-data-snapshots-and-expiry-job.md)
+built for snapshots. The delete on write runs under the user's own policy, and a failed write rolls
+it back with everything else. The cost is that a user who stops sending keys keeps their last
+week of keys until their next keyed write. `createdAt` is set from the API's clock, the clock the
+cutoff uses.
+
+A stored body is replayed as it was saved, so a replay inside the 7 days returns the response
+shape the first request got, even if the route's shape has changed since. No version is stored with
+the key: lift-record responses only gain optional fields, and the window is short.
+
 ## References
 
 - [IETF HTTPAPI — The Idempotency-Key HTTP Header Field (draft-ietf-httpapi-idempotency-key-header)](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) — the header, UUID keys, `422` for a reused key with a different payload, `409` while the first request runs, and a published expiry policy (decision 3).
