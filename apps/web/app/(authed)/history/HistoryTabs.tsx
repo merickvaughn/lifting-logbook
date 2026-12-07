@@ -54,16 +54,24 @@ export default function HistoryTabs({
   unit: WeightUnit;
 }) {
   const [tab, setTab] = useState<Tab>('history');
-  // Held here, not in the tab, which unmounts on a tab switch: a weigh-in added, edited or deleted
-  // stays that way when the lifter comes back to it.
-  const [weighIns, setWeighIns] = useState(bodyWeights);
-  // A refresh of the page (an import's Undo) sends a newer list, which already has the lifter's
-  // changes, since each was saved before it showed here.
+  // The lifter's saved changes by date (null for a delete), held here, not in the tab, which
+  // unmounts on a tab switch, and laid over the page's list. A refresh of the page can have read its
+  // list before a save (the time zone cookie's first-visit refresh, #1732), so a change stays until a
+  // list shows it; a list that does is newer than the change, and is taken as it is (an import's Undo).
+  const [changes, setChanges] = useState<ReadonlyMap<string, BodyWeightResponse | null>>(new Map());
   const [loadedWeighIns, setLoadedWeighIns] = useState(bodyWeights);
   if (loadedWeighIns !== bodyWeights) {
     setLoadedWeighIns(bodyWeights);
-    setWeighIns(bodyWeights);
+    setChanges((held) => withoutShown(held, bodyWeights));
   }
+  const weighIns = useMemo(() => {
+    if (changes.size === 0) return bodyWeights;
+    const saved = [...changes.values()].filter((e): e is BodyWeightResponse => e !== null);
+    return [...bodyWeights.filter((e) => !changes.has(e.date)), ...saved];
+  }, [bodyWeights, changes]);
+  const onSaved = (saved: BodyWeightResponse[]) =>
+    setChanges((held) => new Map([...held, ...saved.map((e) => [e.date, e] as const)]));
+  const onDeleted = (date: string) => setChanges((held) => new Map([...held, [date, null]]));
 
   return (
     <div>
@@ -111,11 +119,33 @@ export default function HistoryTabs({
         {tab === 'timeline' && <TmTimelineTab entries={tmEntries} customLifts={customLifts} unit={unit} />}
         {tab === 'macrocycles' && <MacrocyclesTab macrocycles={macrocycles} imports={imports} />}
         {tab === 'bodyWeight' && (
-          <BodyWeightTab entries={weighIns} setEntries={setWeighIns} unit={unit} loadFailed={bodyWeightsFailed} />
+          <BodyWeightTab
+            entries={weighIns}
+            onSaved={onSaved}
+            onDeleted={onDeleted}
+            unit={unit}
+            loadFailed={bodyWeightsFailed}
+          />
         )}
       </div>
     </div>
   );
+}
+
+/** The changes `list` doesn't show yet: a saved weigh-in it lacks, or a deleted one it still has. */
+function withoutShown(
+  changes: ReadonlyMap<string, BodyWeightResponse | null>,
+  list: BodyWeightResponse[],
+): ReadonlyMap<string, BodyWeightResponse | null> {
+  const byDate = new Map(list.map((e) => [e.date, e]));
+  const held = new Map(changes);
+  for (const [date, change] of changes) {
+    const listed = byDate.get(date);
+    const shown =
+      change === null ? listed === undefined : listed?.weight === change.weight && listed.unit === change.unit;
+    if (shown) held.delete(date);
+  }
+  return held.size === changes.size ? changes : held;
 }
 
 const ORIGIN_LABEL: Record<MacrocycleOrigin, string> = {
