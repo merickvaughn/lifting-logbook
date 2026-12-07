@@ -45,6 +45,11 @@ A spec that needs a running app builds it with `createTestApp()` from
 `TestingModule` to override providers). It calls `configureApp`, so the spec runs with the same
 filters, pipes and parsers as production. Don't register them by hand in a spec.
 
+A DB test that runs a migration's statements one at a time gets them from
+`migrationStatements('<migration name>')` in
+[`src/testing/migration-statements.ts`](src/testing/migration-statements.ts). It splits the file
+outside comments and quotes and sets the test lock timeout, so don't split a migration by hand.
+
 The programs HTTP cases are written once, in
 [`src/testing/programs-contract.ts`](src/testing/programs-contract.ts), and run against both
 backends: `programs.e2e.spec.ts` (in-memory) and `programs.db.e2e.spec.ts` (Postgres). A new
@@ -52,6 +57,24 @@ programs case goes in the contract. It goes in one spec only when it can hold fo
 alone, with a comment saying why.
 
 A new endpoint needs an in-memory e2e test in the same PR.
+
+## OpenAPI spec
+
+[`openapi/v1.json`](openapi/v1.json) is the API's contract for clients outside the monorepo, the
+mobile app among them: every `/v1` route with its parameters, request body, response and error
+schemas, in OpenAPI 3.0.3 JSON. It is generated, never edited by hand
+([ADR-055](../../docs/adr/ADR-055-generated-openapi-spec.md)):
+
+```bash
+npm run openapi -w @lifting-logbook/api         # regenerate after changing a route, DTO or contract type
+npm run openapi:check -w @lifting-logbook/api   # what CI runs: fails if the committed file is stale
+```
+
+The generator in [`scripts/openapi/`](scripts/openapi/) builds the app with `configureApp` for the
+routes and reads the schemas from the TypeScript types each handler takes and returns. Its path and
+format are stable: tools that consume it (such as response validation, #1695) can rely on them.
+A request DTO `implements` its request type from `@lifting-logbook/types`, so the DTO, the shared
+type and `api-client`'s request body are checked against each other.
 
 ## Import rules
 

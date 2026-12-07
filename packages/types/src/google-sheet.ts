@@ -12,6 +12,12 @@ export interface GoogleSheetLinkView {
   syncFailed: boolean;
 }
 
+/** Request body for POST /integrations/google-sheet/callback: what Google redirected back with. */
+export interface GoogleSheetCallbackRequest {
+  code: string;
+  state: string;
+}
+
 export interface GoogleSheetUnlinkResult {
   revoked: boolean;
   /** Set when the revoke failed, so the lifter can remove access there. */

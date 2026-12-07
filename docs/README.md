@@ -190,6 +190,7 @@ monorepo/
 | [ADR-052](adr/ADR-052-api-route-versioning.md) | API Route Versioning — `/v1/` URI Versions Set in `configureApp` | Accepted |
 | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | One API Error Body and One Kebab-Case Code Union | Accepted |
 | [ADR-054](adr/ADR-054-api-rate-limiting.md) | Rate-Limit the API in the App, per User and per Address | Accepted |
+| [ADR-055](adr/ADR-055-generated-openapi-spec.md) | An OpenAPI Spec Generated From the TypeScript Contract | Accepted |
 
 ---
 

@@ -1,5 +1,5 @@
 import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
-import { LiftRecordExportQuery } from '@lifting-logbook/types';
+import { LiftRecordExportDownloadQuery, LiftRecordExportQuery } from '@lifting-logbook/types';
 
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -26,7 +26,7 @@ export class LiftRecordExportQueryDto implements LiftRecordExportQuery {
 }
 
 /** A download names one part, from 1. */
-export class LiftRecordExportDownloadQueryDto extends LiftRecordExportQueryDto {
+export class LiftRecordExportDownloadQueryDto extends LiftRecordExportQueryDto implements LiftRecordExportDownloadQuery {
   @IsOptional()
   @Matches(/^[1-9]\d{0,4}$/, { message: 'part must be a whole number from 1' })
   part?: string;

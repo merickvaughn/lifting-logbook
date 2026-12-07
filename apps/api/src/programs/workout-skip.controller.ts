@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { programLengthWeeks } from '@lifting-logbook/core';
 import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import type { SkipWorkoutRequest } from '@lifting-logbook/types';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
@@ -21,7 +22,7 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
 import { isValidWorkoutNum, workoutKeyForWorkoutNum } from './mappers';
 
-class SkipWorkoutDto {
+class SkipWorkoutDto implements SkipWorkoutRequest {
   @IsOptional()
   @IsString()
   @MaxLength(500)

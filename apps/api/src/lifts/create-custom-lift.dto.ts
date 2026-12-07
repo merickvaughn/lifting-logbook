@@ -1,10 +1,10 @@
 import { IsBoolean, IsIn, IsObject, IsString, MaxLength, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { CUSTOM_LIFT_MAX_NAME_LENGTH, LIFT_CLASSIFICATIONS } from '@lifting-logbook/core';
-import { LiftClassification } from '@lifting-logbook/types';
+import { CreateCustomLiftRequest, LiftClassification } from '@lifting-logbook/types';
 import { MovementProfileDto } from './movement-profile.dto';
 
-export class CreateCustomLiftDto {
+export class CreateCustomLiftDto implements CreateCustomLiftRequest {
   // Untrimmed whitespace would defeat the controller's canonicalAliasFor
   // collision guard (" Squat" case-insensitively differs from "squat") and
   // register as live, whitespace-padded key in buildEffectiveSlotMap — a CSV

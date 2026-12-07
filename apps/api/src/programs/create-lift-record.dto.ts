@@ -23,6 +23,7 @@ import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
 import {
   COMPLEX_LIMITS,
   CreateLiftRecordRequest,
+  CreateNonCycleWorkoutRequest,
   SET_STRUCTURE_LIMITS,
   SET_STYLES,
   SetStage,
@@ -271,7 +272,7 @@ export class CreateLiftRecordDto
  * workouts on one date stay separate. `date` is required, because a non-cycle workout has no
  * schedule to fall back on, and validated like `CreateLiftRecordDto.date`.
  */
-export class CreateNonCycleWorkoutDto extends LiftRecordSetDto {
+export class CreateNonCycleWorkoutDto extends LiftRecordSetDto implements CreateNonCycleWorkoutRequest {
   @Matches(BARE_DATE_PATTERN, { message: BARE_DATE_MESSAGE })
   @IsDateString(BARE_DATE_STRING_OPTIONS)
   date!: string;
