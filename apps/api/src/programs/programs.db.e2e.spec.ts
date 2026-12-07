@@ -292,13 +292,17 @@ describeOrSkip('Postgres backend', () => {
     // from outside the app makes both requests reach their write before either finishes, so the
     // outcome doesn't depend on timing: without the atomic check, both pass against the old set.
     describe('PATCH lift-records: overlapping updates', () => {
-      /** Waits until `count` other sessions are waiting on a lock in this database. */
+      /**
+       * Waits until `count` sessions in this database are blocked by another. `pg_blocking_pids`,
+       * not `pg_stat_activity`'s wait columns, which hide other roles' sessions from a connection
+       * that isn't a superuser.
+       */
       async function waitForLockWaiters(client: Client, count: number): Promise<void> {
         const deadline = Date.now() + 10_000;
         for (;;) {
           const { rows } = await client.query<{ n: number }>(
             `SELECT count(*)::int AS n FROM pg_stat_activity
-             WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`,
+             WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
           );
           if ((rows[0]?.n ?? 0) >= count) return;
           if (Date.now() > deadline) throw new Error(`fewer than ${count} sessions waited on the lock`);
@@ -349,7 +353,7 @@ describeOrSkip('Postgres backend', () => {
         expect(codes).toEqual([200, 400]);
         const stored = rowToLiftRecord(await prisma.liftRecord.findUniqueOrThrow({ where: { id } }));
         expect(setStructureProblem(stored)).toBeUndefined();
-      });
+      }, DB_E2E_HOOK_TIMEOUT_MS);
     });
 
     // CSV import, asserting the columns Postgres stores: canonical lift ids, the complex and
