@@ -120,6 +120,27 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec holds max (#1527)
   });
 });
 
+// The same for a row's group and the `Group` column (#1739).
+describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec group (#1739)', () => {
+  it('keeps a stored group for a file without the column, and sets or clears it for one with it', async () => {
+    const repo = new SeededRepository();
+    repo.seed(PROGRAM, [spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5), spec('Deadlift', 5, { group: 'A' })]);
+
+    await repo.saveProgramSpec(PROGRAM, [
+      spec('Squat', 4),
+      spec('Bench Press', 4, { group: 'B' }),
+      spec('Deadlift', 4, { group: null }),
+    ]);
+
+    const rows = await repo.getProgramSpec(PROGRAM);
+    expect(rows.map((r) => [r.lift, r.group])).toEqual([
+      ['Squat', 'A'],
+      ['Bench Press', 'B'],
+      ['Deadlift', undefined],
+    ]);
+  });
+});
+
 // #1667: with the bundle's custom-program store, a custom program's rows are that store's, as the
 // Prisma adapters share the CustomProgramSpec table.
 describe('InMemoryLiftingProgramSpecRepository with a custom-program store (#1667)', () => {

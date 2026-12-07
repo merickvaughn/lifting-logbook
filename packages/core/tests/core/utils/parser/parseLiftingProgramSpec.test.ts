@@ -160,3 +160,49 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Holds Max? colu
     expect(valid.map((r) => r.holdsMax)).toEqual([true]);
   });
 });
+
+// A superset or circuit planned in a program: rows of one day with one group letter (#1739).
+describe("parseLiftingProgramSpec + validateProgramSpecImport: a Group column", () => {
+  const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
+  const row: SpreadsheetCell[] = [1, 0, "Squat", 5, 1, 3, 5, "FALSE", "0.5", "0", ""];
+  const withGroup = (...cells: SpreadsheetCell[]): SpreadsheetCell[][] => [
+    [...header, "Group"],
+    ...cells.map((cell, i) => [...row.slice(0, 4), i + 1, ...row.slice(5), cell]),
+  ];
+
+  it("reads one letter in either case, trimmed, as uppercase, and a blank as none", () => {
+    const rows = parseLiftingProgramSpec(withGroup(" a ", "A", "", "b", "B"));
+    expect(rows.map((r) => r.group)).toEqual(["A", "A", null, "B", "B"]);
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+  });
+
+  it("leaves it out for a sheet with no Group column, so an import keeps the stored value", () => {
+    const [parsed] = parseLiftingProgramSpec([header, row]);
+    expect(parsed).not.toHaveProperty("group");
+  });
+
+  it("rejects anything but one letter, naming the row and field", () => {
+    const rows = parseLiftingProgramSpec(withGroup("AB", "1", "A", "a"));
+    const { errors, valid } = validateProgramSpecImport(rows);
+    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
+      [1, "group", "group-invalid"],
+      [2, "group", "group-invalid"],
+    ]);
+    expect(valid.map((r) => r.group)).toEqual(["A", "A"]);
+  });
+
+  it("rejects a group with one row on its day, naming the day", () => {
+    const rows = parseLiftingProgramSpec(withGroup("A", "A", "B"));
+    const { errors, valid } = validateProgramSpecImport(rows);
+    expect(errors).toEqual([
+      {
+        row: 3,
+        field: "group",
+        code: "group-too-small",
+        message:
+          "Week 1, Day 1 (offset 0): group B has only one lift. A group needs two or more: two make a superset, three or more a circuit.",
+      },
+    ]);
+    expect(valid.map((r) => r.group)).toEqual(["A", "A"]);
+  });
+});

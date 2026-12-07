@@ -113,6 +113,15 @@ function NumberField({ value, min, max, onCommit, ...inputProps }: NumberFieldPr
 const percentOf = (share: number | null | undefined): string =>
   share == null ? '' : String(Number((share * 100).toFixed(4)));
 
+/**
+ * The group letters a day's slot can pick (#1739). A group needs two lifts, so a day of n lifts has
+ * room for n / 2 groups, from A. A stored letter past them, such as one an import wrote, stays listed.
+ */
+function groupLetters(lifts: number, current: string | undefined): string[] {
+  const letters = Array.from({ length: Math.floor(lifts / 2) }, (_, i) => String.fromCharCode(65 + i));
+  return current !== undefined && !letters.includes(current) ? [...letters, current] : letters;
+}
+
 type LoadPctFieldProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
   'type' | 'value' | 'min' | 'max' | 'onChange' | 'onBlur'
@@ -265,6 +274,24 @@ export default function ProgramEditor({
                         : [...inst.modifications, modificationId],
                     },
               ),
+            },
+      ),
+    );
+  }
+
+  // A slot's group on its day (#1739): one letter, or none.
+  function setInstanceGroup(dayId: string, instId: string, group: string) {
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id !== dayId
+          ? d
+          : {
+              ...d,
+              instances: d.instances.map((inst) => {
+                if (inst.id !== instId) return inst;
+                const { group: _old, ...rest } = inst;
+                return group === '' ? rest : { ...rest, group };
+              }),
             },
       ),
     );
@@ -476,6 +503,22 @@ export default function ProgramEditor({
                         Remove
                       </button>
                     </div>
+                    <label className={styles.groupField}>
+                      Group{' '}
+                      <select
+                        value={inst.group ?? ''}
+                        title="Lifts of this day with the same letter are done together: two make a superset, three or more a circuit"
+                        aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} group`}
+                        onChange={(e) => setInstanceGroup(day.id, inst.id, e.target.value)}
+                      >
+                        <option value="">None</option>
+                        {groupLetters(day.instances.length, inst.group).map((letter) => (
+                          <option key={letter} value={letter}>
+                            {letter}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     {(modificationsByLift.get(inst.lift) ?? []).length > 0 && (
                       <fieldset className={styles.startOn}>
                         <legend>Starts with on</legend>

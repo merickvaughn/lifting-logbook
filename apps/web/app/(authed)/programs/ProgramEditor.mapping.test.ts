@@ -200,6 +200,23 @@ describe('daysFromSpecs', () => {
     ]);
   });
 
+  // #1739: a save replaces every row, so a dropped group would split the superset.
+  it('carries each slot’s group through an edit round-trip, null for a slot in none', () => {
+    const rows: CustomProgramSpecRow[] = [1, 2, 3].flatMap((week) => [
+      { ...legacyRow(week, 'Bench Press', 1), group: 'A' },
+      { ...legacyRow(week, 'Barbell Row', 2), group: 'A' },
+      legacyRow(week, 'Squat', 3),
+    ]);
+    const days = daysFromSpecs(rows);
+    expect(days[0]?.instances.map((inst) => inst.group)).toEqual(['A', 'A', undefined]);
+    const saved = specsFromDays(days);
+    expect(saved.filter((s) => s.week === 1).map((s) => [s.lift, s.group])).toEqual([
+      ['Bench Press', 'A'],
+      ['Barbell Row', 'A'],
+      ['Squat', null],
+    ]);
+  });
+
   it('collapses a legacy all-offset-0 program to a single populated day', () => {
     const legacy: CustomProgramSpecRow[] = [1, 2, 3].flatMap((week) => [
       legacyRow(week, 'Squat', 1),

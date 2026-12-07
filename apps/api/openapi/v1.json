@@ -7478,6 +7478,10 @@
             "type": "boolean",
             "nullable": true
           },
+          "group": {
+            "type": "string",
+            "nullable": true
+          },
           "modifications": {
             "type": "array",
             "items": {
@@ -7565,6 +7569,10 @@
           },
           "holdsMax": {
             "type": "boolean",
+            "nullable": true
+          },
+          "group": {
+            "type": "string",
             "nullable": true
           },
           "modifications": {
@@ -9256,6 +9264,8 @@
           "file-parse-failed",
           "goal-lift-duplicate",
           "goal-type-invalid",
+          "group-invalid",
+          "group-too-small",
           "holds-max-invalid",
           "increment-invalid",
           "lift-empty",
@@ -10459,6 +10469,9 @@
           },
           "holdsMax": {
             "type": "boolean"
+          },
+          "group": {
+            "type": "string"
           },
           "weekType": {
             "type": "string",
@@ -13337,6 +13350,9 @@
             "enum": [
               true
             ]
+          },
+          "group": {
+            "type": "string"
           },
           "occurrence": {
             "type": "number"

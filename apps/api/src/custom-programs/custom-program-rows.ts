@@ -1,5 +1,5 @@
 import { CustomProgramSpecRow, WeekNumber, WeekType, isLiftProgressionType } from '@lifting-logbook/types';
-import { LiftingProgramSpec, baseSpecMesocycleWeeks } from '@lifting-logbook/core';
+import { LiftingProgramSpec, baseSpecMesocycleWeeks, singletonGroups } from '@lifting-logbook/core';
 import { InvalidRequestError } from '../ports/errors';
 
 /**
@@ -8,7 +8,11 @@ import { InvalidRequestError } from '../ports/errors';
  */
 
 type ProgressionColumns = { progression: string | null; repsLow: number | null; modifications: string[] };
-export type StoredColumns = ProgressionColumns & { loadPct: number | null; holdsMax: boolean | null };
+export type StoredColumns = ProgressionColumns & {
+  loadPct: number | null;
+  holdsMax: boolean | null;
+  group: string | null;
+};
 
 /** A spec row as stored: every optional field is a column, null when unset. */
 export interface StoredSpecRow extends StoredColumns {
@@ -65,6 +69,20 @@ export function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns):
   return value === true ? true : null;
 }
 
+/** The row's group letter (#1739), kept and cleared the way {@link loadPctColumn} is. */
+export function groupColumn(s: CustomProgramSpecRow, stored?: StoredColumns): string | null {
+  return s.group === undefined ? stored?.group ?? null : s.group;
+}
+
+/**
+ * A group with one row on its day is refused (#1739): a group needs two or more, and the spec
+ * import refuses the same. `rows` are the rows as stored, so a group an update keeps counts.
+ */
+export function assertGroupsHaveMembers(rows: ReadonlyArray<StoredSpecRow>): void {
+  const [lone] = singletonGroups(rows);
+  if (lone) throw new InvalidRequestError(lone.message);
+}
+
 /**
  * A set length shorter than the block would be ignored (the block always runs whole), so it is
  * refused rather than stored and silently overridden (#1552).
@@ -95,6 +113,7 @@ export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): Stor
     weekType: s.weekType ?? null,
     loadPct: loadPctColumn(s, stored),
     holdsMax: holdsMaxColumn(s, stored),
+    group: groupColumn(s, stored),
     ...progressionColumns(s, stored),
   };
 }
@@ -118,6 +137,7 @@ export function toLiftingSpec(s: StoredSpecRow): LiftingProgramSpec {
     ...(s.repsLow !== null && { repsLow: s.repsLow }),
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.group !== null && { group: s.group }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
   };
 }
@@ -140,6 +160,7 @@ export function toSpecRow(s: StoredSpecRow): CustomProgramSpecRow {
     ...(s.repsLow !== null && { repsLow: s.repsLow }),
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.group !== null && { group: s.group }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
   };
 }

@@ -212,6 +212,13 @@ export interface WorkoutLiftResponse {
    */
   added?: true;
   /**
+   * The group the program day plans this lift in (#1739), one letter: the day's lifts with the same
+   * letter are done together, in list order, two as a superset and three or more as a circuit. A
+   * swapped-in lift keeps its slot's group; an added or logged-only lift has none. Absent for a
+   * lift in no group, and for every member of a group the day's overrides left with one.
+   */
+  group?: string;
+  /**
    * Which occurrence of `lift` in this workout, from 0, present only above 0: a
    * program can plan one lift twice in a day, and each occurrence lists its own
    * sets (#1027). Log a set against an occurrence by sending this value back in
@@ -692,6 +699,11 @@ export interface LiftingProgramSpecResponse {
   /** True for a row whose logged sets don't move the lift's max (#1527). Absent moves it. */
   holdsMax?: boolean;
   /**
+   * The row's group on its day, one letter from `A` to `Z` (#1739): rows of one day with the same
+   * letter are done together, in row order. Absent for a row in no group.
+   */
+  group?: string;
+  /**
    * A test or deload week's row, whose sets `updateMaxes` reads its own way (#1580). Absent for a
    * training week.
    */
@@ -865,6 +877,14 @@ export interface CustomProgramSpecRow {
    */
   holdsMax?: boolean | null;
   /**
+   * The row's group on its day, one letter from `A` to `Z` (#1739). Rows of one day (the same
+   * `week` and `offset`) with the same letter are done together, in row order: two make a
+   * superset, three or more a circuit, and one alone is refused. A response leaves it out when
+   * unset. In a request, null sets it unset; an update that leaves it out keeps the stored value,
+   * as `holdsMax` does.
+   */
+  group?: string | null;
+  /**
    * Ids of the modifications this slot starts with on (#1155). Left out keeps the stored row's
    * list, so a client that predates the field can't clear it; `[]` clears it.
    */
@@ -955,6 +975,10 @@ export type ImportErrorCode =
   | 'week-type-invalid'
   | 'load-pct-invalid'
   | 'holds-max-invalid'
+  /** A program row's `Group` that isn't one letter, `A` to `Z` (#1739). */
+  | 'group-invalid'
+  /** A program row alone in its group on its day: a group needs two or more rows (#1739). */
+  | 'group-too-small'
   | 'logged-body-weight-invalid'
   | 'file-parse-failed'
   | 'row-limit-exceeded'

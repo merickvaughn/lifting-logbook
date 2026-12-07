@@ -56,6 +56,11 @@ export type LiftInstance = {
    * on all three weeks' rows.
    */
   modifications: string[];
+  /**
+   * The slot's group on its day, one letter (#1739): the day's slots with the same letter are a
+   * superset or circuit. One value for the slot, the same on all three weeks' rows. Unset is none.
+   */
+  group?: string;
 };
 
 export type WorkoutDayModel = {
@@ -165,6 +170,9 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
             // And null for a row that moves the max (#1527), so a save can't keep a stored value
             // the editor no longer shows.
             holdsMax: params.holdsMax === true ? true : null,
+            // The slot's group on every week's row, null for none, so a save clears a group the
+            // editor no longer shows (#1739).
+            group: inst.group ?? null,
             // Sent even when empty, so clearing the last one clears it in the store (#1155).
             modifications: inst.modifications,
           });
@@ -233,6 +241,8 @@ export function daysFromSpecs(specs: CustomProgramSpecRow[]): WorkoutDayModel[] 
             lift,
             weeks: { 1: pick(1), 2: pick(2), 3: pick(3) },
             modifications: first.modifications ?? [],
+            // The editor edits one group per slot, so it takes the week-1 row's (#1739).
+            ...(first.group != null && { group: first.group }),
           };
         });
 

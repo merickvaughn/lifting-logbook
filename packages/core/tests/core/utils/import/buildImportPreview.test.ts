@@ -396,6 +396,15 @@ describe("buildProgramSpecPreview", () => {
     expect(buildProgramSpecPreview([spec({ holdsMax: true })], stored)).toMatchObject({ updates: 0, skips: 1 });
     expect(buildProgramSpecPreview([spec({ holdsMax: null })], [spec({ holdsMax: false })])).toMatchObject({ skips: 1 });
   });
+
+  // #1739: the same for a row's group, which a file without the `Group` column keeps.
+  it("updates on a changed or cleared group, and skips a file without the column", () => {
+    const stored = [spec({ group: "A" })];
+    expect(buildProgramSpecPreview([spec({ group: "B" })], stored)).toMatchObject({ updates: 1, skips: 0 });
+    expect(buildProgramSpecPreview([spec({ group: null })], stored)).toMatchObject({ updates: 1, skips: 0 });
+    expect(buildProgramSpecPreview([spec()], stored)).toMatchObject({ updates: 0, skips: 1 });
+    expect(buildProgramSpecPreview([spec({ group: "A" })], stored)).toMatchObject({ updates: 0, skips: 1 });
+  });
 });
 
 // The shared create/update/skip decision used by BOTH the preview builders above

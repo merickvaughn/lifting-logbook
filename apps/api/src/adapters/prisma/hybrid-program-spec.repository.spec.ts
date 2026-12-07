@@ -31,6 +31,7 @@ const storedRow = (week: number) => ({
   repsLow: null,
   loadPct: null,
   holdsMax: null,
+  group: null,
   modifications: [],
 });
 
@@ -248,6 +249,26 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
     expect(args('Squat').create).not.toHaveProperty('holdsMax');
     expect(args('Bench').update).toMatchObject({ holdsMax: null });
     expect(args('Deadlift').update).toMatchObject({ holdsMax: null });
+  });
+
+  // #1739: the same for `group` and the `Group` column.
+  it('writes group only when the imported row carries it', async () => {
+    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, group: 'A', modifications: [] });
+    const { prisma, upsert } = makeSavePrisma([stored('Squat'), stored('Bench'), stored('Deadlift')]);
+    const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
+
+    await repo.saveProgramSpec(CUSTOM_PROGRAM_ID, [
+      spec('Squat', 4), // no column → kept
+      { ...spec('Bench', 5), group: 'B' }, // a letter → set
+      { ...spec('Deadlift', 5), group: null }, // blank cell → cleared
+    ]);
+
+    const args = (lift: string) =>
+      upsert.mock.calls.map((c) => c[0]).find((a) => a.where.programId_week_offset_lift_order.lift === lift);
+    expect(args('Squat').update).not.toHaveProperty('group');
+    expect(args('Squat').create).not.toHaveProperty('group');
+    expect(args('Bench').update).toMatchObject({ group: 'B' });
+    expect(args('Deadlift').update).toMatchObject({ group: null });
   });
 
   it('classifies create/update/skip from one snapshot read and counts an in-batch duplicate as skipped', async () => {
