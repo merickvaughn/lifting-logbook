@@ -104,7 +104,7 @@ export default function NonCycleWorkout({
   const pendingRef = useRef(new Set<Promise<boolean>>());
   // Finish workout reading the program's maxes, and the resets it asks about while its dialog is open (#1719).
   const [finishing, setFinishing] = useState(false);
-  const [resets, setResets] = useState<{ program: string; rows: MaxResetRow[] } | null>(null);
+  const [resets, setResets] = useState<{ program: string; rows: MaxResetRow[]; customLifts: CustomLiftName[] } | null>(null);
   // The timer's run is kept under the workout it's for. A new workout has no number until its
   // first set, which can be saved part way through a timed round, so a new page keys its run
   // provisionally, by a token no other new page shares. When the workout starts, the key becomes
@@ -351,7 +351,7 @@ export default function NonCycleWorkout({
       setError(null);
       const reset = await readNonCycleMaxReset();
       const rows = reset ? nonCycleMaxResets(workoutRef.current?.records ?? NO_RECORDS, reset.lifts, reset.customLifts) : [];
-      if (reset && rows.length > 0) setResets({ program: reset.program, rows });
+      if (reset && rows.length > 0) setResets({ program: reset.program, rows, customLifts: reset.customLifts });
       else leaveWorkout();
     } catch (err) {
       logClientError('readNonCycleMaxReset', err, { workoutNum: workoutRef.current?.workoutNum });
@@ -534,6 +534,7 @@ export default function NonCycleWorkout({
           setsProgram={NON_CYCLE_PROGRAM}
           {...(workout && { macrocycleId: workout.macrocycleId })}
           proposals={resets.rows}
+          customLifts={resets.customLifts}
           unit={unit}
           intro="You lifted past these lifts' training maxes in your program. Choose whether each one's max follows what you lifted. Either way, you won't be asked about these sets again."
           onDone={leaveWorkout}
