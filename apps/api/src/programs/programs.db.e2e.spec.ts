@@ -293,18 +293,17 @@ describeOrSkip('Postgres backend', () => {
     // outcome doesn't depend on timing: without the atomic check, both pass against the old set.
     describe('PATCH lift-records: overlapping updates', () => {
       /**
-       * Waits until `count` sessions in this database are blocked by another. `pg_blocking_pids`,
-       * not `pg_stat_activity`'s wait columns, which hide other roles' sessions from a connection
-       * that isn't a superuser.
+       * Waits until `count` sessions in this database are blocked by another. Asked on the owner
+       * client, a statement at a time: inside a transaction, such as the lock holder's,
+       * `pg_stat_activity` keeps the snapshot it took first and never sees the waiters arrive.
        */
-      async function waitForLockWaiters(client: Client, count: number): Promise<void> {
+      async function waitForLockWaiters(count: number): Promise<void> {
         const deadline = Date.now() + 10_000;
         for (;;) {
-          const { rows } = await client.query<{ n: number }>(
-            `SELECT count(*)::int AS n FROM pg_stat_activity
-             WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
-          );
-          if ((rows[0]?.n ?? 0) >= count) return;
+          const [row] = await prisma.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+          if ((row?.n ?? 0) >= count) return;
           if (Date.now() > deadline) throw new Error(`fewer than ${count} sessions waited on the lock`);
           await new Promise((resolve) => setTimeout(resolve, 25));
         }
@@ -342,7 +341,7 @@ describeOrSkip('Postgres backend', () => {
             patchJson(url, { weight: 160 }),
             patchJson(url, { stages: [{ weight: 170, reps: 5 }] }),
           ]);
-          await waitForLockWaiters(holder, 2);
+          await waitForLockWaiters(2);
           await holder.query('COMMIT');
           codes = (await pending).map((res) => res.statusCode).sort();
         } finally {
