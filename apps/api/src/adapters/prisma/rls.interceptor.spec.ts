@@ -206,4 +206,25 @@ describe('RlsInterceptor', () => {
       warn.mockRestore();
     });
   });
+
+  // Users appear in traces only as the keyed tag AuthGuard sets on the request span (#1759).
+  describe('rls.transaction span', () => {
+    it('does not carry the raw user id', async () => {
+      const interceptor = new RlsInterceptor(makeCls(), makeReflector(), makeModuleRef(null));
+      const span = { setAttribute: jest.fn(), recordException: jest.fn(), setStatus: jest.fn(), end: jest.fn() };
+      const { tracer } = interceptor as unknown as { tracer: { startActiveSpan: (...args: unknown[]) => unknown } };
+      jest
+        .spyOn(tracer, 'startActiveSpan')
+        .mockImplementation((_name: unknown, fn: unknown) => (fn as (s: typeof span) => unknown)(span));
+      const prisma = { $transaction: jest.fn(async () => 'handled') } as unknown as PrismaService;
+      const { runWithRlsContext } = interceptor as unknown as {
+        runWithRlsContext(...args: unknown[]): Promise<unknown>;
+      };
+
+      await runWithRlsContext.call(interceptor, prisma, 'user_secret_id', 1000, 'GET /probe', passthroughHandler);
+
+      expect(span.setAttribute).toHaveBeenCalledWith('rls.route', 'GET /probe');
+      expect(JSON.stringify(span.setAttribute.mock.calls)).not.toContain('user_secret_id');
+    });
+  });
 });

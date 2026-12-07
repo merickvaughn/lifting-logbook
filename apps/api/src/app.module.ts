@@ -7,6 +7,7 @@ import pino from 'pino';
 import type { Options as PinoHttpOptions } from 'pino-http';
 import { RepositoryFactoryModule } from './adapters/factory/repository-factory.module';
 import { AuthModule } from './auth/auth.module';
+import type { RequestWithUserTag } from './auth/user-tag';
 import { BodyWeightModule } from './body-weight/body-weight.module';
 import { CustomProgramsModule } from './custom-programs/custom-programs.module';
 import { DataExportModule } from './data-export/data-export.module';
@@ -115,6 +116,13 @@ export const pinoHttpOptions: PinoHttpOptions = {
   // without adding signal.
   autoLogging: {
     ignore: (req) => req.url === '/health',
+  },
+  // The authenticated user's pseudonymous tag (#1759), never the raw id. pino-http calls this
+  // when the request starts (before AuthGuard, so no tag) and again for the `request completed`
+  // line, which is the one that carries it.
+  customProps(req) {
+    const tag = (req as RequestWithUserTag).userTag;
+    return tag ? { user_tag: tag } : {};
   },
   mixin() {
     const span = trace.getSpan(context.active());

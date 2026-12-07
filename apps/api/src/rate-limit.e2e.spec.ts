@@ -2,6 +2,7 @@ import { Controller, Get, Logger, Module, UnauthorizedException } from '@nestjs/
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AuthModule } from './auth/auth.module';
 import { Public } from './auth/public.decorator';
+import * as userTagModule from './auth/user-tag';
 import { corsOptions, resolveCorsOrigins } from './cors.config';
 import type { IAuthProvider } from './ports/auth';
 import { AUTH_PROVIDER } from './ports/tokens';
@@ -48,6 +49,8 @@ class RateLimitProbeModule {}
 const USER_MAX = 3;
 const ADDRESS_MAX = 2;
 const ORIGIN = 'https://liftinglogbook.com';
+// jest.env.setup.js freezes CLERK_SECRET_KEY at '', so the user-tag key is stubbed (#1759).
+const USER_TAG_KEY = 'a'.repeat(64);
 
 describe('API rate limit (#1693)', () => {
   let app: NestFastifyApplication;
@@ -55,6 +58,7 @@ describe('API rate limit (#1693)', () => {
 
   beforeEach(async () => {
     warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(userTagModule, 'userTagKeyFromEnv').mockReturnValue(USER_TAG_KEY);
     app = await createTestApp(RateLimitProbeModule, {
       rateLimit: { userMax: USER_MAX, addressMax: ADDRESS_MAX, windowMs: 60_000 },
       cors: corsOptions(resolveCorsOrigins(undefined, 'production')),
@@ -63,7 +67,7 @@ describe('API rate limit (#1693)', () => {
 
   afterEach(async () => {
     await app.close();
-    warn.mockRestore();
+    jest.restoreAllMocks();
   });
 
   function get(url: string, headers: Record<string, string> = {}) {
@@ -101,12 +105,18 @@ describe('API rate limit (#1693)', () => {
     }
   });
 
-  it('logs a limited user once per window at warn, with the user id and route, and no token', async () => {
+  it('logs a limited user once per window at warn, with the user tag and route, and no id or token', async () => {
     for (let i = 0; i < USER_MAX + 4; i++) await get('/probe?x=1', asUser('lifter-a'));
 
     expect(warn).toHaveBeenCalledTimes(1);
     const [entry] = warn.mock.calls[0];
-    expect(entry).toEqual({ msg: 'Rate limit exceeded', userId: 'lifter-a', route: 'GET /probe' });
+    expect(entry).toEqual({
+      msg: 'Rate limit exceeded',
+      limited: 'user',
+      user_tag: userTagModule.userTag('lifter-a', USER_TAG_KEY),
+      route: 'GET /probe',
+    });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('lifter-a');
     expect(JSON.stringify(warn.mock.calls)).not.toContain('Bearer');
   });
 
