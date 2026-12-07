@@ -208,13 +208,36 @@ describe('daysFromSpecs', () => {
       legacyRow(week, 'Squat', 3),
     ]);
     const days = daysFromSpecs(rows);
-    expect(days[0]?.instances.map((inst) => inst.group)).toEqual(['A', 'A', undefined]);
+    expect(days[0]?.instances.map((inst) => inst.weeks[1].group)).toEqual(['A', 'A', undefined]);
     const saved = specsFromDays(days);
     expect(saved.filter((s) => s.week === 1).map((s) => [s.lift, s.group])).toEqual([
       ['Bench Press', 'A'],
       ['Barbell Row', 'A'],
       ['Squat', null],
     ]);
+  });
+
+  // A spec file can group a slot on some weeks only, such as a week-3 superset. The editor keeps
+  // each week's, so saving the program doesn't move them to every week or drop them.
+  it('carries groups that differ by week through an edit round-trip unchanged', () => {
+    const groups: Record<number, [string | null, string | null, string | null]> = {
+      1: [null, null, null],
+      2: ['B', 'B', null],
+      3: ['A', 'A', 'A'],
+    };
+    const rows: CustomProgramSpecRow[] = [1, 2, 3].flatMap((week) =>
+      ['Bench Press', 'Barbell Row', 'Squat'].map((lift, i) => ({
+        ...legacyRow(week, lift, i + 1),
+        group: groups[week]?.[i] ?? null,
+      })),
+    );
+
+    const saved = specsFromDays(daysFromSpecs(rows));
+
+    const byKey = (s: CustomProgramSpecRow) => `${s.week} ${s.order}`;
+    expect(Object.fromEntries(saved.map((s) => [byKey(s), s.group]))).toEqual(
+      Object.fromEntries(rows.map((s) => [byKey(s), s.group])),
+    );
   });
 
   it('collapses a legacy all-offset-0 program to a single populated day', () => {

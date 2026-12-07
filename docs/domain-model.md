@@ -588,7 +588,7 @@ two make a **superset** and three or more a **circuit**. One row alone in a grou
 the spec import and the custom-program API alike (`singletonGroups`). Each member is still its
 own slot, with its own prescription, training max and set numbers, so a grouped row progresses
 its max exactly as it would alone; a program that wants a member to leave the max alone sets
-`Holds Max?`. The column is `custom_program_spec.group`; built-in programs are code and plan no
+`Holds Max?`. The column is `custom_program_spec."specGroup"`; built-in programs are code and plan no
 groups. `resolveDayPrescriptions` gives each planned lift its row's group by the page rule, so a
 swapped-in lift keeps its slot's group and an added lift has none, and it drops a group the day's
 overrides (a remove, or a Combine) leave with one member. The workout response carries the result

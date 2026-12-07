@@ -1,5 +1,11 @@
 import { CustomProgramSpecRow, WeekNumber, WeekType, isLiftProgressionType } from '@lifting-logbook/types';
-import { LiftingProgramSpec, baseSpecMesocycleWeeks, singletonGroups } from '@lifting-logbook/core';
+import {
+  GroupedRow,
+  LiftingProgramSpec,
+  baseSpecMesocycleWeeks,
+  programSpecNaturalKey,
+  singletonGroups,
+} from '@lifting-logbook/core';
 import { InvalidRequestError } from '../ports/errors';
 
 /**
@@ -78,9 +84,31 @@ export function groupColumn(s: CustomProgramSpecRow, stored?: StoredColumns): st
  * A group with one row on its day is refused (#1739): a group needs two or more, and the spec
  * import refuses the same. `rows` are the rows as stored, so a group an update keeps counts.
  */
-export function assertGroupsHaveMembers(rows: ReadonlyArray<StoredSpecRow>): void {
+export function assertGroupsHaveMembers(rows: ReadonlyArray<GroupedRow>): void {
   const [lone] = singletonGroups(rows);
   if (lone) throw new InvalidRequestError(lone.message);
+}
+
+/**
+ * A program's rows after a spec import, for {@link assertGroupsHaveMembers} (#1739): the stored
+ * rows, each with the first imported row of its key over it, as the import's dedupe keeps the
+ * first. An imported row from a file with no `Group` column keeps its stored group, as the import
+ * stores it. A file checks its own groups, but only the program's rows show a stored group the
+ * file leaves with one row.
+ */
+export function rowsAfterImport(
+  existingByKey: ReadonlyMap<string, GroupedRow>,
+  rows: ReadonlyArray<LiftingProgramSpec>,
+): GroupedRow[] {
+  const after = new Map(existingByKey);
+  const imported = new Set<string>();
+  for (const r of rows) {
+    const key = programSpecNaturalKey(r);
+    if (imported.has(key)) continue;
+    imported.add(key);
+    after.set(key, { week: r.week, offset: r.offset, group: r.group === undefined ? existingByKey.get(key)?.group : r.group });
+  }
+  return [...after.values()];
 }
 
 /**

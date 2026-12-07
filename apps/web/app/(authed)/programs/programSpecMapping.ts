@@ -44,6 +44,12 @@ export type WeekParams = {
   loadPct?: CustomProgramSpecRow['loadPct'];
   /** True for a row whose logged sets don't move the lift's max (#1527). Unset moves it. */
   holdsMax?: CustomProgramSpecRow['holdsMax'];
+  /**
+   * The row's group on its day, one letter (#1739): the day's rows of a week with the same letter
+   * are a superset or circuit. Unset is none. Kept per week, as a spec file can group a slot on
+   * some weeks only; the editor sets one letter on all three.
+   */
+  group?: string;
 };
 
 export type LiftInstance = {
@@ -56,11 +62,6 @@ export type LiftInstance = {
    * on all three weeks' rows.
    */
   modifications: string[];
-  /**
-   * The slot's group on its day, one letter (#1739): the day's slots with the same letter are a
-   * superset or circuit. One value for the slot, the same on all three weeks' rows. Unset is none.
-   */
-  group?: string;
 };
 
 export type WorkoutDayModel = {
@@ -124,6 +125,7 @@ function pickWeekParams(row: CustomProgramSpecRow): WeekParams {
   if (row.repsLow !== undefined) params.repsLow = row.repsLow;
   if (row.loadPct != null) params.loadPct = row.loadPct;
   if (row.holdsMax === true) params.holdsMax = true;
+  if (row.group != null) params.group = row.group;
   return params;
 }
 
@@ -170,9 +172,9 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
             // And null for a row that moves the max (#1527), so a save can't keep a stored value
             // the editor no longer shows.
             holdsMax: params.holdsMax === true ? true : null,
-            // The slot's group on every week's row, null for none, so a save clears a group the
-            // editor no longer shows (#1739).
-            group: inst.group ?? null,
+            // The week's group, null for none, so a save clears a group the editor no longer
+            // shows (#1739).
+            group: params.group ?? null,
             // Sent even when empty, so clearing the last one clears it in the store (#1155).
             modifications: inst.modifications,
           });
@@ -241,8 +243,6 @@ export function daysFromSpecs(specs: CustomProgramSpecRow[]): WorkoutDayModel[] 
             lift,
             weeks: { 1: pick(1), 2: pick(2), 3: pick(3) },
             modifications: first.modifications ?? [],
-            // The editor edits one group per slot, so it takes the week-1 row's (#1739).
-            ...(first.group != null && { group: first.group }),
           };
         });
 

@@ -133,7 +133,7 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
 
     it('refuses a group with one row on its day with a 400 naming the day, on create and update', async () => {
       const message =
-        'Week 1, Day 1 (offset 0): group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.';
+        'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.';
       const lone = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, group: 'A' }] });
       expect(lone.statusCode).toBe(400);
       expect(lone.json()).toEqual({ statusCode: 400, error: 'Bad Request', message });

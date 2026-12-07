@@ -96,7 +96,7 @@ describe('custom-program-rows', () => {
     it('refuses a group with one row on its day, naming the day', () => {
       expect(() => assertGroupsHaveMembers([at(1, 'A'), at(2, 'A', 1)])).toThrow(
         new InvalidRequestError(
-          'Week 1, Day 1 (offset 0): group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+          'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
         ),
       );
     });

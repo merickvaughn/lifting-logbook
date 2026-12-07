@@ -278,6 +278,23 @@ describe('fuzzyColumnMapper', () => {
       expect(result.find((m) => m.sourceHeader === 'Activation')?.required).toBe(false);
     });
 
+    // A program row's group maps only from its own header, in any case (#1739): a `Muscle Group`
+    // column read as one would fail every row, and `Groups` group the day's lifts.
+    it.each(['Muscle Group', 'Groups', 'Grouping', 'Superset Group'])(
+      'suggests no group field for %s',
+      (header) => {
+        const [mapping] = fuzzyColumnMapper([header], 'program-spec').filter((m) => m.sourceHeader === header);
+        expect(mapping?.destinationField).not.toBe('group');
+        expect(mapping?.alternatives?.map((a) => a.field) ?? []).not.toContain('group');
+      },
+    );
+
+    it.each(['Group', 'group', ' GROUP '])('maps %j to group in any case', (header) => {
+      expect(fuzzyColumnMapper([header], 'program-spec')).toContainEqual(
+        expect.objectContaining({ destinationField: 'group', confidence: 1 }),
+      );
+    });
+
     describe('the yearly workbooks\' real header rows (#1401)', () => {
       const unmappedRequired = (result: ReturnType<typeof fuzzyColumnMapper>): string[] =>
         result.filter((m) => m.required && !m.sourceHeader).map((m) => m.destinationField);

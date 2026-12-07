@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { LiftingProgramSpec, PRESET_BASE_SPECS } from '@lifting-logbook/core';
+import { InvalidRequestError } from '../../ports/errors';
 import { HybridLiftingProgramSpecRepository } from './hybrid-program-spec.repository';
 
 const CUSTOM_PROGRAM_ID = '11111111-1111-4111-8111-111111111111';
@@ -253,13 +254,18 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
 
   // #1739: the same for `group` and the `Group` column.
   it('writes group only when the imported row carries it', async () => {
-    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, group: 'A', modifications: [] });
-    const { prisma, upsert } = makeSavePrisma([stored('Squat'), stored('Bench'), stored('Deadlift')]);
+    const stored = (lift: string, group: string | null) => ({ ...spec(lift, 5), weekType: null, group, modifications: [] });
+    const { prisma, upsert } = makeSavePrisma([
+      stored('Squat', 'A'),
+      stored('Bench', 'A'),
+      stored('Deadlift', 'A'),
+      stored('Press', null),
+    ]);
     const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
 
     await repo.saveProgramSpec(CUSTOM_PROGRAM_ID, [
       spec('Squat', 4), // no column → kept
-      { ...spec('Bench', 5), group: 'B' }, // a letter → set
+      { ...spec('Press', 5), group: 'A' }, // a letter → set
       { ...spec('Deadlift', 5), group: null }, // blank cell → cleared
     ]);
 
@@ -267,8 +273,23 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
       upsert.mock.calls.map((c) => c[0]).find((a) => a.where.programId_week_offset_lift_order.lift === lift);
     expect(args('Squat').update).not.toHaveProperty('group');
     expect(args('Squat').create).not.toHaveProperty('group');
-    expect(args('Bench').update).toMatchObject({ group: 'B' });
+    expect(args('Press').update).toMatchObject({ group: 'A' });
     expect(args('Deadlift').update).toMatchObject({ group: null });
+  });
+
+  // The file's own groups are whole, but clearing Squat's would leave the stored Bench alone in
+  // group A. Refused in the transaction, before any write.
+  it('refuses an import that leaves a stored group with one row, writing nothing', async () => {
+    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, group: 'A', modifications: [] });
+    const { prisma, upsert } = makeSavePrisma([stored('Squat'), stored('Bench')]);
+    const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
+
+    await expect(repo.saveProgramSpec(CUSTOM_PROGRAM_ID, [{ ...spec('Squat', 4), group: null }])).rejects.toThrow(
+      new InvalidRequestError(
+        'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+      ),
+    );
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it('classifies create/update/skip from one snapshot read and counts an in-batch duplicate as skipped', async () => {

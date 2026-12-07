@@ -30,6 +30,7 @@ import {
   WeekType,
 } from '@lifting-logbook/types';
 import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
+import { PROGRAM_GROUP_PATTERN } from '@lifting-logbook/core';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -87,7 +88,7 @@ export class CustomProgramSpecRowDto {
   // The row's group on its day, one letter from A to Z (#1739). Null is no group; on an update,
   // leaving it out keeps the stored value. A group with one row on its day is refused by the
   // repository, which sees the rows an update keeps.
-  @IsOptional() @Matches(/^[A-Z]$/, { message: '$property must be one letter, A to Z' })
+  @IsOptional() @Matches(PROGRAM_GROUP_PATTERN, { message: '$property must be one letter, A to Z' })
   group?: string | null;
   // The modification ids this slot starts with on (#1155). Left out keeps the stored list on an
   // update; [] clears it. The logger drops an id that is no longer listed, so a foreign or

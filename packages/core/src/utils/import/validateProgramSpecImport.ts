@@ -1,6 +1,6 @@
 import { ImportError, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
 import { LiftingProgramSpec } from '../../models';
-import { singletonGroups } from '../../services/sets/programGroups';
+import { PROGRAM_GROUP_PATTERN, singletonGroups } from '../../services/sets/programGroups';
 import { integerColumnError } from './validateLiftImport';
 
 export interface ProgramSpecImportValidationResult {
@@ -69,7 +69,7 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'holdsMax', code: 'holds-max-invalid', message: 'Holds Max? must be TRUE, FALSE, or blank' });
     if (r.weekType !== undefined && !['training', 'test', 'deload'].includes(r.weekType))
       rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
-    if (r.group != null && !/^[A-Z]$/.test(r.group))
+    if (r.group != null && !PROGRAM_GROUP_PATTERN.test(r.group))
       rowErrors.push({ row, field: 'group', code: 'group-invalid', message: 'Group must be one letter, A to Z, or blank' });
 
     if (rowErrors.length > 0) {

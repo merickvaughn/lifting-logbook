@@ -1,6 +1,7 @@
 import { WeekType } from "@lifting-logbook/types";
 import { LIFTING_PROGRAM_SPEC_HEADER_MAP } from "@src/core/constants";
 import { LiftingProgramSpec, SpreadsheetCell } from "@src/core/models";
+import { PROGRAM_GROUP_PATTERN } from "../../services/sets/programGroups";
 import { unescapeCsvFormula } from "../export/serializeExportCsv";
 import { tableToObjects } from "./tableToObjects";
 
@@ -88,7 +89,8 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
     // validator to name.
     if (hasGroupColumn) {
       const raw = String(obj["Group"] ?? "").trim();
-      result.group = raw === "" ? null : /^[a-z]$/i.test(raw) ? raw.toUpperCase() : raw;
+      const upper = raw.toUpperCase();
+      result.group = raw === "" ? null : PROGRAM_GROUP_PATTERN.test(upper) ? upper : raw;
     }
     if (useWeightPct) {
       result.weightPct = String(obj["Weight %"] ?? "");

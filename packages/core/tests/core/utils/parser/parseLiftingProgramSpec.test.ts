@@ -200,7 +200,7 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Group column", 
         field: "group",
         code: "group-too-small",
         message:
-          "Week 1, Day 1 (offset 0): group B has only one lift. A group needs two or more: two make a superset, three or more a circuit.",
+          "Week 1, offset 0: group B has only one lift. A group needs two or more: two make a superset, three or more a circuit.",
       },
     ]);
     expect(valid.map((r) => r.group)).toEqual(["A", "A"]);

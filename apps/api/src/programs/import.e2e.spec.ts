@@ -1691,6 +1691,31 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(reCommit.created).toBe(1);
     });
 
+    // #1739: undo deletes the rows it created, which can leave a row it can't restore alone in its
+    // group. The row is flagged, as the update it can't undo is.
+    it('flags a program-spec row an undo leaves alone in its group', async () => {
+      const program = '44444444-4444-4444-4444-444444441739';
+      const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
+      const commit = async (...rows: string[]) =>
+        (await importCsv(program, [header, ...rows].join('\n'), '?mode=commit&destination=program-spec')).json();
+      await commit('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,');
+      const grouped = await commit('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,A', '1,0,Bench P.,2.5,2,3,8,TRUE,.6,0.05,Band Flye,A');
+      expect(grouped).toMatchObject({ created: 1, updated: 1 });
+
+      const undo = (await undoImport(program, grouped.batchId)).json();
+
+      expect(undo).toMatchObject({ restored: 1, skipped: 1 });
+      const [updated, alone] = undo.flagged;
+      expect(updated.reason).toBe('program-spec row updates cannot be undone automatically');
+      expect(alone).toEqual({
+        key: updated.key,
+        reason:
+          'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit. ' +
+          'Undo deleted the rows grouped with it: edit the program to group it again or clear its group.',
+      });
+      expect(undo.flagged).toHaveLength(2);
+    });
+
     it('undoes an updated training max by restoring the prior weight', async () => {
       const program = 'p3-undo-tm';
       await importCsv(program, TM_CSV, '?mode=commit&destination=training-maxes');

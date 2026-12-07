@@ -1,4 +1,10 @@
-import { singletonGroups } from '@src/core';
+import { PROGRAM_GROUP_PATTERN, singletonGroups } from '@src/core';
+
+// The one rule for a group letter, shared by the spec import, the API's DTO and the parser (#1739).
+describe('PROGRAM_GROUP_PATTERN (#1739)', () => {
+  it.each(['A', 'M', 'Z'])('accepts %j', (group) => expect(PROGRAM_GROUP_PATTERN.test(group)).toBe(true));
+  it.each(['a', 'AA', '', ' A', '1', 'Ä'])('refuses %j', (group) => expect(PROGRAM_GROUP_PATTERN.test(group)).toBe(false));
+});
 
 // A program day's rows with one group letter form a superset or circuit, so one row alone is none (#1739).
 describe('singletonGroups (#1739)', () => {
@@ -18,7 +24,7 @@ describe('singletonGroups (#1739)', () => {
         group: 'A',
         index: 2,
         message:
-          'Week 2, Day 3 (offset 2): group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+          'Week 2, offset 2: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
       },
     ]);
   });

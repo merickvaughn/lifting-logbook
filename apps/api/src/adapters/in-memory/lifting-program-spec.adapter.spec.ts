@@ -1,4 +1,5 @@
 import { programSpecNaturalKey, type LiftingProgramSpec } from '@lifting-logbook/core';
+import { InvalidRequestError } from '../../ports/errors';
 import { InMemoryCustomProgramRepository } from './custom-program.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
 
@@ -128,16 +129,43 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec group (#1739)', (
 
     await repo.saveProgramSpec(PROGRAM, [
       spec('Squat', 4),
-      spec('Bench Press', 4, { group: 'B' }),
+      spec('Bench Press', 4, { group: 'A' }),
       spec('Deadlift', 4, { group: null }),
     ]);
 
     const rows = await repo.getProgramSpec(PROGRAM);
     expect(rows.map((r) => [r.lift, r.group])).toEqual([
       ['Squat', 'A'],
-      ['Bench Press', 'B'],
+      ['Bench Press', 'A'],
       ['Deadlift', undefined],
     ]);
+  });
+
+  // The file's own groups are whole, but the program's aren't: the stored Bench Press would be
+  // left alone in group A. Refused before anything is written.
+  it.each([
+    ['clears', { group: null }],
+    ['moves', { group: 'B' }],
+  ])('refuses a file that %s a stored group member, leaving its partner alone', async (_how, extra) => {
+    const repo = new SeededRepository();
+    const stored = [spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5, { group: 'A' }), spec('Deadlift', 5, { group: 'B' })];
+    repo.seed(PROGRAM, stored);
+
+    await expect(repo.saveProgramSpec(PROGRAM, [spec('Squat', 4, extra)])).rejects.toThrow(
+      new InvalidRequestError(
+        'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+      ),
+    );
+    expect(await repo.getProgramSpec(PROGRAM)).toEqual(stored);
+  });
+
+  it('accepts a file that leaves every group of the program with two or more rows', async () => {
+    const repo = new SeededRepository();
+    repo.seed(PROGRAM, [spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5, { group: 'A' }), spec('Deadlift', 5)]);
+
+    await repo.saveProgramSpec(PROGRAM, [spec('Deadlift', 4, { group: 'A' })]);
+
+    expect((await repo.getProgramSpec(PROGRAM)).map((r) => r.group)).toEqual(['A', 'A', 'A']);
   });
 });
 

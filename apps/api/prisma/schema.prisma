@@ -543,8 +543,9 @@ model CustomProgramSpec {
   // True for a row whose logged sets don't move the lift's max (#1527). Null moves it.
   holdsMax       Boolean?
   // The row's group on its day, one letter from A to Z (#1739): rows of one day with the same
-  // letter are a superset (two) or a circuit (three or more). Null for a row in no group.
-  group          String?
+  // letter are a superset (two) or a circuit (three or more). Null for a row in no group. The
+  // column is "specGroup", as GROUP is an SQL reserved word.
+  group          String?       @map("specGroup")
   // The lift modifications this slot starts with on (#1155). Ids, like lift_record.modifications.
   modifications  String[]      @default([])
   program        CustomProgram @relation(fields: [programId], references: [id], onDelete: Cascade)

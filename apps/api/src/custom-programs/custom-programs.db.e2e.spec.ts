@@ -197,7 +197,7 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
       const res = await send('POST', '/programs/custom', { name: 'lone group', specs: [{ ...SPEC_ROW, group: 'A' }] });
       expect(res.statusCode).toBe(400);
       expect((res.json() as { message: string }).message).toBe(
-        'Week 1, Day 1 (offset 0): group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+        'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
       );
       expect(await owner.customProgram.count({ where: { userId: USER, name: 'lone group' } })).toBe(0);
     });
