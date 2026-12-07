@@ -1149,6 +1149,11 @@ const server = createServer(async (req, res) => {
       json(res, { statusCode: 409, message: `You already have a complex named "${body.name}"` }, 409);
       return;
     }
+    // As the API: a complex can't take a saved superset's or circuit's name (#1742).
+    if (state.savedGroups.some((g) => g.name === body.name)) {
+      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
+      return;
+    }
     state.complexSeq += 1;
     const created = {
       id: `complex-${state.complexSeq}`,
@@ -1183,6 +1188,10 @@ const server = createServer(async (req, res) => {
       json(res, { statusCode: 409, message: `You already have a complex named "${body.name}"` }, 409);
       return;
     }
+    if (body.name !== undefined && state.savedGroups.some((g) => g.name === body.name)) {
+      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
+      return;
+    }
     Object.assign(existing, body);
     json(res, complexResponse(existing));
     return;
@@ -1196,9 +1205,14 @@ const server = createServer(async (req, res) => {
     ...g,
     lifts: g.lifts.map((lift) => ({ lift, name: state.customLifts.find((l) => l.id === lift)?.name ?? lift })),
   });
-  const groupNameTaken = (name, exceptId) =>
-    state.savedGroups.some((g) => g.id !== exceptId && g.name === name) ||
-    state.barbellComplexes.some((c) => c.name === name);
+  // The API's two messages: a saved group's name, or a complex's (saved-group.controller.ts).
+  const groupNameConflict = (name, exceptId) => {
+    if (state.savedGroups.some((g) => g.id !== exceptId && g.name === name)) {
+      return `A superset or circuit named '${name}' already exists`;
+    }
+    if (state.barbellComplexes.some((c) => c.name === name)) return `A complex named '${name}' already exists`;
+    return null;
+  };
   if (method === 'GET' && url.pathname === '/lifts/groups') {
     json(res, state.savedGroups.map(groupResponse));
     return;
@@ -1206,8 +1220,9 @@ const server = createServer(async (req, res) => {
   if (method === 'POST' && url.pathname === '/lifts/groups') {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
-    if (groupNameTaken(body.name)) {
-      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
+    const conflict = groupNameConflict(body.name);
+    if (conflict) {
+      json(res, { statusCode: 409, message: conflict }, 409);
       return;
     }
     state.groupSeq += 1;
@@ -1231,8 +1246,9 @@ const server = createServer(async (req, res) => {
     }
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
-    if (body.name !== undefined && groupNameTaken(body.name, id)) {
-      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
+    const conflict = body.name === undefined ? null : groupNameConflict(body.name, id);
+    if (conflict) {
+      json(res, { statusCode: 409, message: conflict }, 409);
       return;
     }
     Object.assign(existing, body);

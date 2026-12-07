@@ -106,7 +106,7 @@ describe('groups import (e2e, in-memory adapters)', () => {
     expect(body.classification.type).toBe('groups');
     expect(body.errors).toEqual([]);
     const byLabel = Object.fromEntries((body.preview?.deltas ?? []).map((d) => [d.label, d]));
-    expect(byLabel['ARMS']).toMatchObject({ kind: 'skip', message: expect.stringContaining('already have a group named "Arms"') });
+    expect(byLabel['ARMS']).toMatchObject({ kind: 'skip', message: expect.stringContaining('already have a superset or circuit named "Arms"') });
     // The same lifts under the same name: already imported, so skipped with nothing to say.
     expect(byLabel['Push pull']).toMatchObject({ kind: 'skip' });
     expect(byLabel['Push pull']?.message).toBeUndefined();

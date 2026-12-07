@@ -79,11 +79,11 @@ async function planSavedGroups(rows: readonly SavedGroupImportRow[], repos: Repo
         delta:
           unknown.length === 0 && sameLifts(existing.lifts, known)
             ? { ...base, kind: 'skip', before }
-            : { ...base, kind: 'skip', before, message: `You already have a group named "${existing.name}", which is kept as it is` },
+            : { ...base, kind: 'skip', before, message: `You already have a superset or circuit named "${existing.name}", which is kept as it is` },
       };
     }
     if (earlier !== undefined) {
-      return { delta: { ...base, kind: 'skip', message: `This file also has a group named "${earlier}", which is imported instead` } };
+      return { delta: { ...base, kind: 'skip', message: `This file also has a superset or circuit named "${earlier}", which is imported instead` } };
     }
     const complex = complexes.find((c) => c.name.toLowerCase() === name.toLowerCase());
     if (complex) {
