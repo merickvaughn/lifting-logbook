@@ -36,12 +36,15 @@ export function useLiftModifications({
   isReadOnly,
   loggedSets,
   ownMaxes,
+  bodyWeight,
 }: {
   workout: DraftWorkout;
   lifts: readonly LiftData[];
   isReadOnly: boolean;
   loggedSets: ReadonlyMap<string, LoggedSet>;
   ownMaxes: Readonly<Record<string, number>> | null;
+  /** The day's body weight in lbs, which a bodyweight lift's re-planned drop stages keep (#1741). */
+  bodyWeight: number | null;
 }) {
   const { program } = workout;
   // Each lift's modifications by lift name, read client-side so a stale toggle can refresh
@@ -96,7 +99,7 @@ export function useLiftModifications({
     ownMaxNote: (lift: LiftData, name: string) => ownMaxNote(lift, own(lift), ownMaxes, name),
     /** The lift as it plans now, from an `own` toggle's max when one is on (#1153). */
     planned: (lift: LiftData) =>
-      replanLift(lift, ownMaxFor(modificationsByLift.get(lift.lift), active(lift), ownMaxes, mounted)),
+      replanLift(lift, ownMaxFor(modificationsByLift.get(lift.lift), active(lift), ownMaxes, mounted), bodyWeight),
 
     /** Fetches a lift's modifications again; `null` if that fails. */
     async refresh(lift: string): Promise<LiftModificationResponse[] | null> {

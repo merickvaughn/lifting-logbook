@@ -1,4 +1,5 @@
-import type { LiftClassification } from '@lifting-logbook/types';
+import { SET_STRUCTURE_LIMITS, type LiftClassification } from '@lifting-logbook/types';
+import { stageNumber } from '../services/sets/setStages';
 import { resolveDuration } from './settings';
 import type {
   TimerDurationField,
@@ -111,6 +112,10 @@ function setLabelFor(set: TimerSetPlan): string {
  * a set rather than leaving the lifter counting down after the last rep; a
  * `prep` of zero is omitted rather than emitted as an instant phase.
  *
+ * A rest-pause set (#1741) adds, before its `rest`, a stage rest and a `set` phase for each of its
+ * mini-sets. Those phases carry `stage`, and the queue's set count and progress don't count them:
+ * a staged set is one set.
+ *
  * A lift carrying an {@link TimerLiftPlan.activation} movement additionally opens
  * with one `activation` phase, before its first timed set's `prep`. Emitting it
  * from inside the *flattened* loop is what makes it inherit the flattening rules
@@ -163,8 +168,36 @@ export function buildTimerQueue(
         dur: resolve(set.type === 'warmup' ? 'warmupSet' : 'workSet'),
       });
 
+      // A rest-pause set's mini-sets (#1741): each a set of its own after its stage rest, which is
+      // the plan's, not the lifter's presets, and moves on by itself as an interval's rest does. The
+      // rest after a mini-set carries its stage, so the set's phases keep their order by key. A
+      // stage rest is marked `stageRest`, since the set isn't finished until its own rest. A drop
+      // set's drops have no rest between them, so they stay inside the one set phase above.
+      const stages = set.setStyle === 'rest_pause' ? (set.stages ?? []) : [];
+      stages.forEach((stage, i) => {
+        const before = i === 0 ? {} : { stage: i };
+        queue.push({
+          ...common,
+          ...before,
+          kind: 'rest',
+          label: 'Rest',
+          dur: stage.restSeconds ?? SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS,
+          autoAdvance: true,
+          stageRest: true,
+        });
+        queue.push({
+          ...common,
+          stage: i + 1,
+          kind: 'set',
+          label: setLabelFor(set),
+          dur: resolve('workSet'),
+          set: { type: set.type, setLabel: `${set.setLabel}, stage ${stageNumber(i)}`, spec: stage.spec },
+        });
+      });
+
       queue.push({
         ...common,
+        ...(stages.length > 0 && { stage: stages.length }),
         kind: 'rest',
         label: 'Rest',
         dur: resolve(set.type === 'warmup' ? 'restWarmup' : 'restWork'),
@@ -274,6 +307,21 @@ export function applyClassifications(
   );
 }
 
+/** A set's own `set` phase: not a rest-pause set's mini-set (#1741), which is part of its set. */
+function isWholeSet(phase: TimerPhase): boolean {
+  return phase.kind === 'set' && phase.stage === undefined;
+}
+
+/**
+ * The flat index of the last set `phase` has finished, -1 before any. A set's own rest finishes it,
+ * so the set reads as done while the rest counts down; a rest-pause set's stage rest doesn't, since
+ * the set goes on after it (#1741), so the set stays not done through its mini-sets.
+ */
+export function doneThroughIndex(phase: TimerPhase | null | undefined): number {
+  if (!phase) return -1;
+  return phase.kind === 'rest' && phase.stageRest !== true ? phase.setIndex : phase.setIndex - 1;
+}
+
 /** Headline numbers for the "Timed plan: N sets · M:SS including rest" hint. */
 export interface TimerQueueSummary {
   sets: number;
@@ -284,7 +332,7 @@ export function queueSummary(queue: readonly TimerPhase[]): TimerQueueSummary {
   let sets = 0;
   let totalSeconds = 0;
   for (const phase of queue) {
-    if (phase.kind === 'set') sets++;
+    if (isWholeSet(phase)) sets++;
     totalSeconds += phase.dur;
   }
   return { sets, totalSeconds };
@@ -296,7 +344,7 @@ export function setProgress(
   idx: number,
 ): { current: number; total: number } {
   let total = 0;
-  for (const phase of queue) if (phase.kind === 'set') total++;
+  for (const phase of queue) if (isWholeSet(phase)) total++;
 
   // Read the ordinal off the phase itself. Every phase carries the flat index of
   // the set it belongs to — a prep counts down to that set, a rest follows it —

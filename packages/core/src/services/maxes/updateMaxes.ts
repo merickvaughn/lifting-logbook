@@ -169,9 +169,11 @@ interface Rule {
    * moves the max only with its last working set (set number `sets`) logged and every planned stage
    * done ({@link sessionMeetsLastSetPlan}). Undefined for no plan, and for a record its day doesn't
    * plan (an added lift), which falls back to the lift's first row for everything else but has no
-   * plan of its own, as the workout response gives it none.
+   * plan of its own, as the workout response gives it none. With it, the row's own `increment`
+   * (not the progression's {@link increment}), which the plan's drops round to, so the stages the
+   * set owes are the ones its plan could give it.
    */
-  lastSet: LastSetPlan | undefined;
+  lastSet: { plan: LastSetPlan; increment: number } | undefined;
 }
 
 /** The types a session's sets move, by reading a rep target. Finish workout's reset reads the same (#1580). */
@@ -320,7 +322,7 @@ export function updateMaxes(
       loadShare: spec?.loadPct ?? 1,
       holdsMax: spec?.holdsMax === true,
       // Only the day's own row plans its last set (#1740): a fallback row's plan is another day's.
-      lastSet: ownDay ? spec?.lastSet ?? undefined : undefined,
+      lastSet: ownDay && spec?.lastSet ? { plan: spec.lastSet, increment: spec.increment } : undefined,
     };
   };
   // Resolved once per spec row, lift name and whether the row is the record's own day's, not once
@@ -547,7 +549,9 @@ function proposedMax(
   }
   // Under a stage rule of `all`, for every type above, the row's last working set must also have
   // been logged with its planned stages done (#1740).
-  if (!sessionMeetsLastSetPlan(sessionSets(), rule.lastSet, rule.sets)) return undefined;
+  if (rule.lastSet && !sessionMeetsLastSetPlan(sessionSets(), rule.lastSet.plan, rule.sets, rule.lastSet.increment)) {
+    return undefined;
+  }
   const updatedWeight = asMax(totalLoadOf(record)) + rule.increment;
   if (typeof updatedWeight !== "number" || isNaN(updatedWeight)) {
     throw new Error(`Updated weight for ${record.lift} is not a valid number: ${updatedWeight}`);

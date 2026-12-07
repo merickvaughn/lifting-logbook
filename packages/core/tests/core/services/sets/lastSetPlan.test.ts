@@ -124,8 +124,15 @@ describe('plannedStages (#1740)', () => {
   });
 
   it('keeps every drop lighter than the stage before it, and none below 0', () => {
-    // 20 × 0.95 = 19 → 20 by rounding, so 15; then 15 × 0.95 → 15, so 10; then 5; then 0; then 0.
-    expect(plannedStages({ ...DROP, dropPct: 5, stages: 5 }, 20, 5).map((s) => s.weight)).toEqual([15, 10, 5, 0, 0]);
+    // 20 × 0.95 = 19 → 20 by rounding, so 15; then 15 × 0.95 → 15, so 10; then 5; then 0, where it stops.
+    expect(plannedStages({ ...DROP, dropPct: 5, stages: 5 }, 20, 5).map((s) => s.weight)).toEqual([15, 10, 5, 0]);
+  });
+
+  // A drop no lighter than the stage before it is one the API refuses, so the plan stops at 0.
+  it('stops planning drops once one would be no lighter, at 0', () => {
+    // 20 × 0.5 = 10; 10 × 0.5 = 5; 5 × 0.5 = 2.5 → 5 by rounding, so 0; 0 can't drop again.
+    expect(plannedStages({ ...DROP, dropPct: 50, stages: 4 }, 20, 5).map((s) => s.weight)).toEqual([10, 5, 0]);
+    expect(plannedStages({ ...DROP, stages: 3 }, 0, 5)).toEqual([]);
   });
 
   // A bodyweight lift plans in total load (#1608): the drop cuts the added load, not the body weight.
@@ -137,10 +144,14 @@ describe('plannedStages (#1740)', () => {
   });
 
   it('never takes a bodyweight lift below its body weight', () => {
-    // 20 added drops 20% to 15, then 10, 5, and the body weight alone, where it stays.
+    // 20 added drops 20% to 15, then 10, 5, and the body weight alone, where the plan stops.
     expect(plannedStages({ ...DROP, dropPct: 20, stages: 5 }, 200, 5, 180).map((s) => s.weight)).toEqual([
-      195, 190, 185, 180, 180,
+      195, 190, 185, 180,
     ]);
+  });
+
+  it('plans no drops for a bodyweight lift with no added load', () => {
+    expect(plannedStages({ ...DROP, stages: 3 }, 180, 5, 180)).toEqual([]);
   });
 
   it("keeps a rest-pause stage at the set's weight, with the plan's rest and reps", () => {
@@ -153,27 +164,68 @@ describe('plannedStages (#1740)', () => {
 });
 
 describe('stagesMeetPlan (#1740)', () => {
-  const stage = (reps: number) => ({ weight: 100, reps });
+  const stage = (reps: number, weight = 100) => ({ weight, reps });
 
   it('passes a set logged in the style with every planned stage at its reps', () => {
-    expect(stagesMeetPlan({ setStyle: 'drop', stages: [stage(8), stage(9)] }, DROP)).toBe(true);
+    expect(stagesMeetPlan({ weight: 120, setStyle: 'drop', stages: [stage(8), stage(9)] }, DROP, 5)).toBe(true);
   });
 
   it('ignores stages past the plan', () => {
-    expect(stagesMeetPlan({ setStyle: 'drop', stages: [stage(8), stage(8), stage(1)] }, DROP)).toBe(true);
+    expect(stagesMeetPlan({ weight: 120, setStyle: 'drop', stages: [stage(8), stage(8), stage(1)] }, DROP, 5)).toBe(true);
   });
 
   it.each([
-    ['a stage short of its reps', { setStyle: 'drop' as const, stages: [stage(8), stage(7)] }],
-    ['a missing stage', { setStyle: 'drop' as const, stages: [stage(8)] }],
-    ['no stages at all', {}],
-    ['the other style', { setStyle: 'rest_pause' as const, stages: [stage(8), stage(8)] }],
+    ['a stage short of its reps', { weight: 120, setStyle: 'drop' as const, stages: [stage(8), stage(7)] }],
+    ['a missing stage', { weight: 120, setStyle: 'drop' as const, stages: [stage(8)] }],
+    ['no stages at all', { weight: 120 }],
+    ['the other style', { weight: 120, setStyle: 'rest_pause' as const, stages: [stage(8), stage(8)] }],
   ])('fails %s', (_label, set) => {
-    expect(stagesMeetPlan(set, DROP)).toBe(false);
+    expect(stagesMeetPlan(set, DROP, 5)).toBe(false);
   });
 
   it('takes any reps when the plan leaves them blank', () => {
-    expect(stagesMeetPlan({ setStyle: 'rest_pause', stages: [stage(1), stage(1), stage(1)] }, REST_PAUSE)).toBe(true);
+    expect(
+      stagesMeetPlan({ weight: 120, setStyle: 'rest_pause', stages: [stage(1), stage(1), stage(1)] }, REST_PAUSE, 5),
+    ).toBe(true);
+  });
+
+  // A drop set owes the drops its plan could give the weight it was planned at (plannedStages), and
+  // what it was logged at can't lower that.
+  describe('the drops a set owes', () => {
+    const threeDrops = { ...DROP, stages: 3, dropPct: 25, reps: null };
+
+    it('fails a single drop to 0 when three were plannable', () => {
+      // 200 plans 150, 115 and 85.
+      const set = { weight: 200, plannedWeight: 200, setStyle: 'drop' as const, stages: [stage(8, 0)] };
+      expect(stagesMeetPlan(set, threeDrops, 5)).toBe(false);
+    });
+
+    it('fails a set planned at 200 but logged at 0 with no stages', () => {
+      expect(stagesMeetPlan({ weight: 0, plannedWeight: 200 }, threeDrops, 5)).toBe(false);
+    });
+
+    it('passes a bodyweight set planned at no added load with no stages: its plan gives none', () => {
+      expect(stagesMeetPlan({ weight: 0, plannedWeight: 0 }, threeDrops, 5)).toBe(true);
+      // A rest-pause plan keeps the set's weight, so it owes its stages at any weight.
+      expect(stagesMeetPlan({ weight: 0, plannedWeight: 0 }, REST_PAUSE, 5)).toBe(false);
+    });
+
+    it('needs 3 of 4 planned drops from +20 at 50%, as 10, 5 and 0 are all its plan gives', () => {
+      const fourHalves = { ...DROP, stages: 4, dropPct: 50, reps: null };
+      const drops = (...weights: number[]) => ({
+        weight: 20,
+        plannedWeight: 20,
+        setStyle: 'drop' as const,
+        stages: weights.map((w) => stage(8, w)),
+      });
+      expect(stagesMeetPlan(drops(10, 5, 0), fourHalves, 5)).toBe(true);
+      expect(stagesMeetPlan(drops(10, 0), fourHalves, 5)).toBe(false);
+    });
+
+    it("reads a set with no planned weight at the weight it was logged at", () => {
+      expect(stagesMeetPlan({ weight: 0 }, threeDrops, 5)).toBe(true);
+      expect(stagesMeetPlan({ weight: 200 }, threeDrops, 5)).toBe(false);
+    });
   });
 });
 
@@ -181,10 +233,14 @@ describe('stagesMeetPlan (#1740)', () => {
 describe('sessionMeetsLastSetPlan (#1740)', () => {
   const stage = (reps: number) => ({ weight: 100, reps });
   const done = { setStyle: 'drop' as const, stages: [stage(8), stage(8)] };
-  const sets = (last: object) => [{ setNum: 1 }, { setNum: 2 }, { setNum: 3, ...last }];
+  const sets = (last: object) => [
+    { setNum: 1, weight: 120 },
+    { setNum: 2, weight: 120 },
+    { setNum: 3, weight: 120, ...last },
+  ];
 
   it('is met with the last set numbered as the row plans it, with its stages done', () => {
-    expect(sessionMeetsLastSetPlan(sets(done), DROP, 3)).toBe(true);
+    expect(sessionMeetsLastSetPlan(sets(done), DROP, 3, 5)).toBe(true);
   });
 
   it.each([
@@ -194,17 +250,30 @@ describe('sessionMeetsLastSetPlan (#1740)', () => {
     ['the stages on another set than the last', sets(done), 2],
     ['no last set number known', sets(done), undefined],
   ])('is not met under rule all with %s', (_label, logged, lastSetNum) => {
-    expect(sessionMeetsLastSetPlan(logged, DROP, lastSetNum)).toBe(false);
+    expect(sessionMeetsLastSetPlan(logged, DROP, lastSetNum, 5)).toBe(false);
   });
 
   it('fails when any set logged under the last number missed its stages', () => {
-    expect(sessionMeetsLastSetPlan([...sets(done), { setNum: 3 }], DROP, 3)).toBe(false);
+    expect(sessionMeetsLastSetPlan([...sets(done), { setNum: 3, weight: 120 }], DROP, 3, 5)).toBe(false);
   });
 
   it('is met whatever was logged under rule first, or with no plan', () => {
-    expect(sessionMeetsLastSetPlan([], { ...DROP, rule: 'first' }, 3)).toBe(true);
-    expect(sessionMeetsLastSetPlan([], undefined, 3)).toBe(true);
-    expect(sessionMeetsLastSetPlan([], null, undefined)).toBe(true);
+    expect(sessionMeetsLastSetPlan([], { ...DROP, rule: 'first' }, 3, 5)).toBe(true);
+    expect(sessionMeetsLastSetPlan([], undefined, 3, 5)).toBe(true);
+    expect(sessionMeetsLastSetPlan([], null, undefined, 5)).toBe(true);
+  });
+
+  // The row's increment decides which drops were plannable: from +20 at 50%, an increment of 5 plans
+  // 10, 5 and 0, while 10 would plan only 10 and 0.
+  it("reads the drops the set owes with the increment it is given", () => {
+    const plan = { ...DROP, stages: 4, dropPct: 50, reps: null };
+    const stages = [
+      { weight: 10, reps: 8 },
+      { weight: 0, reps: 8 },
+    ];
+    const last = [{ setNum: 1, weight: 20, plannedWeight: 20, setStyle: 'drop' as const, stages }];
+    expect(sessionMeetsLastSetPlan(last, plan, 1, 5)).toBe(false);
+    expect(sessionMeetsLastSetPlan(last, plan, 1, 10)).toBe(true);
   });
 });
 

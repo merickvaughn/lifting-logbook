@@ -34,6 +34,12 @@ export interface FinishedLift {
    */
   lastSet?: LastSetPlan;
   /**
+   * The row's own increment (`spec.increment`), which {@link lastSet}'s drops round to, so the
+   * stages its last set owes are the ones its plan could give it (#1741). The progression's
+   * {@link increment} stands in only when the page had no row for the lift.
+   */
+  lastSetIncrement?: number;
+  /**
    * Each set logged today, at the weight logged (the added load, for a bodyweight lift), with the
    * weight the plan offered it at when it was logged, in the same terms, if that is known (#1609),
    * and its style and later stages, if it was staged (#1740).
@@ -112,7 +118,7 @@ export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
   const lastPlanned = lift.planned.length > 0 ? Math.max(...lift.planned.map((p) => p.setNum)) : undefined;
   const targetHit =
     lift.logged.filter((s) => sameWeight(s.weight, topLogged)).every((s) => s.reps >= target) &&
-    sessionMeetsLastSetPlan(lift.logged, lift.lastSet, lastPlanned);
+    sessionMeetsLastSetPlan(lift.logged, lift.lastSet, lastPlanned, lift.lastSetIncrement ?? lift.increment);
   // A body weight entered in kg converts with float noise, which rounding for display drops.
   const topWeight = bodyWeight === undefined ? topLogged : roundToDisplay(topLogged + bodyWeight);
   const asMax = setWeightAsMax(topWeight, lift.loadShare, lift.increment);

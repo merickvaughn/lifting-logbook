@@ -1010,6 +1010,8 @@ describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)
       type: lifts[0]?.progressionRule?.type,
       target: 5,
       increment: 5,
+      // The row's own increment, which its last-set plan's drops round to (#1741).
+      lastSetIncrement: 5,
       loadShare: 1,
       trainingMax: 200,
       planned: [1, 2, 3].map((setNum) => ({ setNum, weight: 200 })),
@@ -1042,6 +1044,8 @@ describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)
     const { lifts } = await renderPage();
 
     expect(lifts[1]?.resetBasis).toMatchObject({ type: 'linear', target: 10, increment: 2.5, trainingMax: 30 });
+    // With no row there is no row increment: the reset falls back to the progression's (#1741).
+    expect(lifts[1]?.resetBasis).not.toHaveProperty('lastSetIncrement');
   });
 
   it('gives one to a bodyweight lift and a swap, but none to a second occurrence or a row that holds the max', async () => {

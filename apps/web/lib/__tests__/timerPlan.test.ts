@@ -48,6 +48,53 @@ describe('toTimerLiftPlans', () => {
     ]);
   });
 
+  // #1741: a planned rest-pause set's mini-sets reach the queue, which times them on their stage rest.
+  it("hands the queue a planned staged set's style and stages", () => {
+    const plannedSets: TimerPlanInput['plannedSets'] = [
+      {
+        type: 'work',
+        setLabel: 'Set 1',
+        weight: 185,
+        reps: 8,
+        stagePlan: {
+          setStyle: 'rest_pause',
+          stages: [
+            { weight: 185, reps: 3, restSeconds: 20 },
+            { weight: 185, reps: null, restSeconds: 20 },
+          ],
+        },
+      },
+    ];
+    const plans = toTimerLiftPlans([detail('Bench Press', { plannedSets })], 'lbs', [], null);
+    expect(plans[0]?.sets[0]).toEqual({
+      type: 'work',
+      setLabel: 'Set 1',
+      spec: '8 × 185 lbs',
+      setStyle: 'rest_pause',
+      stages: [
+        { spec: '3 × 185 lbs', restSeconds: 20 },
+        { spec: 'AMRAP × 185 lbs', restSeconds: 20 },
+      ],
+    });
+    const queue = buildTimerQueue(plans, defaultTimerSettings());
+    expect(queue.filter((p) => p.kind === 'rest' && p.autoAdvance).map((p) => p.dur)).toEqual([20, 20]);
+  });
+
+  // A drop set's drops follow with no rest, so the queue times it as one set and needs no stages.
+  it("hands the queue none of a planned drop set's stages", () => {
+    const plannedSets: TimerPlanInput['plannedSets'] = [
+      {
+        type: 'work',
+        setLabel: 'Set 1',
+        weight: 185,
+        reps: 8,
+        stagePlan: { setStyle: 'drop', stages: [{ weight: 145, reps: null }] },
+      },
+    ];
+    const plans = toTimerLiftPlans([detail('Bench Press', { plannedSets })], 'lbs', [], null);
+    expect(plans[0]?.sets[0]).toEqual({ type: 'work', setLabel: 'Set 1', spec: '8 × 185 lbs' });
+  });
+
   it('omits the training-max caption when there is no training max', () => {
     const [plan] = toTimerLiftPlans([detail('Bench Press', { tm: 0 })], 'lbs', [], null);
     expect(plan?.tm).toBeUndefined();

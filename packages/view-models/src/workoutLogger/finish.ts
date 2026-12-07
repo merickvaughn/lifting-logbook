@@ -145,7 +145,11 @@ export function missingMaxCandidates(
   ];
 }
 
-/** The step of a missing-max row's weight input: the lift's own increment, as its plan uses. */
+/**
+ * The step of a missing-max row's weight input: the lift's own increment, as its plan uses. Only
+ * the progression's, which steps a training max; a drop in the logger's set form steps by the row's
+ * first (`LiftView`), as planned drops do, so the two don't share one fallback.
+ */
 export function missingMaxStep(lifts: readonly LiftData[], liftId: string): number {
   return lifts.find((l) => liftIdFor(l.lift) === liftId)?.progressionRule?.increment ?? DEFAULT_WEIGHT_INCREMENT;
 }

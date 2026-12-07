@@ -83,14 +83,19 @@ describe('ProgramEditor — last set', () => {
     expect(createCustomProgram).not.toHaveBeenCalled();
   });
 
-  // No client logs a set's stages until #1741, so a new plan can't pick All stages, which would
-  // never let the lift's max move.
-  it('offers only the First stage rule on a new plan', async () => {
+  // The logger logs a set's stages since #1741, so a new plan can pick All stages again.
+  it('offers both stage rules on a new plan, and saves All stages', async () => {
     const user = userEvent.setup();
     await renderNew(user);
     await user.selectOptions(screen.getByLabelText(FIELD(1, 'last set')), 'Drop');
     const rule = screen.getByLabelText(FIELD(1, 'stage rule'));
-    expect([...rule.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['First stage']);
+    expect([...rule.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['First stage', 'All stages']);
+    await user.type(screen.getByLabelText(FIELD(1, 'stages')), '2');
+    await user.type(screen.getByLabelText(FIELD(1, 'drop percent')), '20');
+    await user.selectOptions(rule, 'All stages');
+
+    const specs = await savedSpecs(user);
+    expect(specs[0]?.lastSet).toEqual({ style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'all' });
   });
 
   // The Drop % and Stage rest boxes sit in one place; switching style must not carry one's text

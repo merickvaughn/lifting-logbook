@@ -26,6 +26,7 @@ import type {
   MacrocycleDashboardResponse,
   LiftingProgramSpecResponse,
   PlannedStage,
+  SetStyle,
   TrainingMaxResponse,
   WorkoutResponse,
 } from '@lifting-logbook/types';
@@ -36,10 +37,20 @@ export interface PlannedSet {
   weight: number;
   reps: number;
   /**
-   * The stages after the set's first, on the last working set of a row with a last-set plan
-   * (#1740): core's `plannedStages` from the set's weight. Absent on every other set.
+   * The plan's style and the stages after the set's first, on the last working set of a row with a
+   * last-set plan (#1740, #1741): core's `plannedStages` from the set's weight. Absent on every
+   * other set, and when the plan gives the set no stage (a drop plan on a set already at 0).
    */
-  stages?: PlannedStage[];
+  stagePlan?: StagePlan;
+}
+
+/**
+ * A working set's planned stages (#1741): its style, which the logger logs the set as, and the
+ * stages, at least one, in total load.
+ */
+export interface StagePlan {
+  setStyle: SetStyle;
+  stages: PlannedStage[];
 }
 
 /**
@@ -56,7 +67,11 @@ function withLastSetStages(
   const last = sets.map((s) => s.type).lastIndexOf('work');
   if (!spec?.lastSet || complexIdOf(spec.lift) !== undefined || last < 0) return sets;
   const { lastSet, increment } = spec;
-  return sets.map((s, i) => (i === last ? { ...s, stages: plannedStages(lastSet, s.weight, increment, bodyWeight) } : s));
+  return sets.map((s, i) => {
+    if (i !== last) return s;
+    const stages = plannedStages(lastSet, s.weight, increment, bodyWeight);
+    return stages.length > 0 ? { ...s, stagePlan: { setStyle: lastSet.style, stages } } : s;
+  });
 }
 
 export interface WorkoutDay {
@@ -284,17 +299,22 @@ export function planLift(
 /**
  * A plan as the logger lays it out: the warm-ups, then the working sets numbered from 1. The page
  * builds a lift's sets with it and the logger re-plans with it, so a re-planned set lines up with
- * the slot it replaces (#1153).
+ * the slot it replaces (#1153). A working set the plan stages keeps its style and stages (#1741).
  */
 export function liftSets(planned: readonly PlannedSet[]): {
   warmUpSets: { reps: number; totalLoad: number }[];
-  workSets: { setNum: number; reps: number; totalLoad: number }[];
+  workSets: { setNum: number; reps: number; totalLoad: number; stagePlan?: StagePlan }[];
 } {
   return {
     warmUpSets: planned.filter((s) => s.type === 'warmup').map((s) => ({ reps: s.reps, totalLoad: s.weight })),
     workSets: planned
       .filter((s) => s.type === 'work')
-      .map((s, i) => ({ setNum: i + 1, reps: s.reps, totalLoad: s.weight })),
+      .map((s, i) => ({
+        setNum: i + 1,
+        reps: s.reps,
+        totalLoad: s.weight,
+        ...(s.stagePlan && { stagePlan: s.stagePlan }),
+      })),
   };
 }
 
