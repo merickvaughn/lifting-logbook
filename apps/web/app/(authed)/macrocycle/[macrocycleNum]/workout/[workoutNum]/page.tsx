@@ -133,6 +133,12 @@ export default async function WorkoutLoggingPage({
   const moved = movedWorkoutPath(`/macrocycle/${macrocycleNum}/workout/${workoutNum}`, macrocycleNum, workout.macrocycleNum);
   if (moved) redirect(moved);
 
+  // Re-use the workout day's body weight so the gate doesn't re-fire mid-session.
+  // If the day has none, pass null → gate fires again.
+  // Body weight may be stored in kg, but WorkoutLogger's added-load math runs in
+  // lbs, so normalize to lbs here (the per-record unit is preserved server-side).
+  const initialBodyWeight = dayBodyWeight ? convertWeight(dayBodyWeight.weight, dayBodyWeight.unit, 'lbs') : null;
+
   const maxFor = currentMaxLookup(maxes);
   const liftSpecs = liftSpecsForWorkout(workout, specs);
   // What each lift plans by besides its row: its progression type and last session (#1211).
@@ -199,7 +205,14 @@ export default async function WorkoutLoggingPage({
     // Its progression type shapes it here too: a `double` lift plans its range, and a lift
     // with no row on `linear` or `amrap_gated` plans its `repsHigh` (#1211).
     const progression = progressions[liftIndex];
-    const { warmUpSets, workSets } = liftSets(planLift(spec, tm, { progression }));
+    const bodyweight = bodyweightLift(wl.lift, customLifts);
+    // A bodyweight lift's planned drops cut the added load and keep the day's body weight (#1741).
+    const { warmUpSets, workSets } = liftSets(
+      planLift(spec, tm, {
+        progression,
+        ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
+      }),
+    );
 
     // `planned: false` is the API's contract for "these sets are logged records".
     // Each brings its own record id and notes (issue #978), so the page no longer
@@ -238,6 +251,8 @@ export default async function WorkoutLoggingPage({
         reps: p.reps,
         amrap: Boolean(spec?.amrap) && i === amrapIndex,
         ...(record && { existing: toExisting(record) }),
+        // The last set's planned stages, which its form opens with (#1741).
+        ...(p.stagePlan && { stagePlan: p.stagePlan }),
       };
     });
     // A logged set the plan has no slot for (an extra set, or a lift with no
@@ -245,8 +260,6 @@ export default async function WorkoutLoggingPage({
     for (const s of [...logged.values()].sort((a, b) => a.setNum - b.setNum)) {
       workingSets.push({ setNum: s.setNum, totalLoad: s.weight, reps: s.reps, amrap: s.amrap, existing: toExisting(s) });
     }
-
-    const bodyweight = bodyweightLift(wl.lift, customLifts);
 
     // What Finish workout's training-max reset reads (#1580), for a lift whose sets the
     // end-of-macrocycle pass would read as it does: a lift's first occurrence (#1027), on a row that
@@ -303,12 +316,6 @@ export default async function WorkoutLoggingPage({
   const hasBodyweightComponent = lifts.some((l) => l.isBodyweightComponent);
 
   const isReadOnly = allSetsLogged(lifts);
-
-  // Re-use the workout day's body weight so the gate doesn't re-fire mid-session.
-  // If the day has none, pass null → gate fires again.
-  // Body weight may be stored in kg, but WorkoutLogger's added-load math runs in
-  // lbs, so normalize to lbs here (the per-record unit is preserved server-side).
-  const initialBodyWeight = dayBodyWeight ? convertWeight(dayBodyWeight.weight, dayBodyWeight.unit, 'lbs') : null;
 
   const props: WorkoutLoggerProps = {
     program,

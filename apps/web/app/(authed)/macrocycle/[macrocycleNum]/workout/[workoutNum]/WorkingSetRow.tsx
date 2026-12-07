@@ -8,10 +8,14 @@ import {
   editedModifications,
   formatLoggedWeight,
   formatWorkingWeight,
+  initialStageEntries,
   modificationIds,
   parseSetEntry,
+  parseStageEntries,
+  stagesSummary,
   toggleModification,
   type LoggedSet,
+  type StageEntries,
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
 import { createLiftRecord, updateLiftRecord } from '@/lib/client-api';
@@ -20,6 +24,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import { ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
+import StageRows from './StageRows';
 import { staleModificationMessage } from './staleModification';
 import { useSetEntry } from './useSetEntry';
 
@@ -47,8 +52,11 @@ export default function WorkingSetRow({
   onEditSave,
   held,
   onDrop,
+  increment,
 }: {
   lift: string;
+  /** The lift's weight increment: a drop added in the form starts this far under the stage before it (#1741). */
+  increment: number;
   /** Which occurrence of `lift` in the workout (`LiftData.occurrence`); absent means 0. */
   occurrence: number | undefined;
   set: WorkingSetData;
@@ -93,21 +101,50 @@ export default function WorkingSetRow({
   // The modifications chosen while editing a logged set, reset from the set on each Edit.
   const [editModifications, setEditModifications] = useState<string[]>(() => modificationIds(loggedRecord));
 
+  // The set's later stages (#1741): a logged set's, else the plan's, with each planned weight in
+  // the terms the set's weight input takes. Untouched, they follow a re-plan, as the weight does.
+  const stageInput = (totalLoad: number) =>
+    formatWorkingWeight(totalLoad, bodyWeight, isBodyweightComponent, unit).value;
+  const [stageEntries, setStageEntries] = useState<StageEntries>(() =>
+    initialStageEntries(loggedRecord, set.stagePlan, stageInput),
+  );
+  const [stagesTyped, setStagesTyped] = useState(false);
+  const stagePlanKey = `${JSON.stringify(set.stagePlan)}|${bodyWeight}`;
+  const [lastStagePlanKey, setLastStagePlanKey] = useState(stagePlanKey);
+  if (lastStagePlanKey !== stagePlanKey) {
+    setLastStagePlanKey(stagePlanKey);
+    if (!stagesTyped && !loggedRecord) setStageEntries(initialStageEntries(undefined, set.stagePlan, stageInput));
+  }
+
   const isLogged = !!loggedRecord && !isEditing;
   const choices = editChoices(modifications, loggedRecord);
 
   function handleEditStart() {
     setEditModifications(modificationIds(loggedRecord));
+    setStageEntries(initialStageEntries(loggedRecord, undefined, stageInput));
     onEditStart();
+  }
+
+  /** The set's weight and reps and its stages, or `null` once the error saying why not is shown. */
+  function parseForm() {
+    const parsed = parseSetEntry(entry.weight, entry.reps);
+    if (!parsed) {
+      setError('Enter valid weight and reps.');
+      return null;
+    }
+    const staged = parseStageEntries(stageEntries, parsed.weight);
+    if ('message' in staged) {
+      setError(staged.message);
+      return null;
+    }
+    return { ...parsed, staged };
   }
 
   async function handleLog(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = parseSetEntry(entry.weight, entry.reps);
-    if (!parsed) {
-      setError('Enter valid weight and reps.');
-      return;
-    }
+    const parsed = parseForm();
+    if (!parsed) return;
+    const { staged } = parsed;
     setError(null);
     setSubmitting(true);
     // Left out when empty, so a set with no modifications sends what it always did.
@@ -131,6 +168,8 @@ export default function WorkingSetRow({
         // A bodyweight lift's set logs the added load, as `formatWorkingWeight` offers it, with the
         // body weight subtracted, so the end-of-macrocycle pass adds that back (#1613).
         ...(isBodyweightComponent && bodyWeight !== null && { loggedBodyWeight: bodyWeight }),
+        // A drop or rest-pause set is one set, its later stages on it (#1741).
+        ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
       }, macrocycleId);
       entry.clearDraft();
       onLogged(record);
@@ -154,11 +193,9 @@ export default function WorkingSetRow({
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!loggedRecord) return;
-    const parsed = parseSetEntry(entry.weight, entry.reps);
-    if (!parsed) {
-      setError('Enter valid weight and reps.');
-      return;
-    }
+    const parsed = parseForm();
+    if (!parsed) return;
+    const { staged } = parsed;
     setError(null);
     setSubmitting(true);
     const { before, changed, sent } = editedModifications(modifications, editModifications, choices, loggedRecord);
@@ -168,6 +205,10 @@ export default function WorkingSetRow({
         reps: parsed.reps,
         notes: entry.notes || undefined,
         ...(changed && { modifications: sent }),
+        // The stages as edited; every stage removed makes it a set of one stage again (#1741).
+        ...(staged.setStyle !== null
+          ? { setStyle: staged.setStyle, stages: staged.stages }
+          : loggedRecord.setStyle && { setStyle: null, stages: null }),
       }, macrocycleId);
       onEditSave(record);
     } catch (err) {
@@ -189,6 +230,10 @@ export default function WorkingSetRow({
         <span className={styles.setCheck}>✓</span>
         <span className={styles.setSummary}>
           {`${displayWeight} × ${loggedRecord ? loggedRecord.reps : set.reps}`}
+          {loggedRecord &&
+            stagesSummary(loggedRecord, (weight) =>
+              formatLoggedWeight({ ...loggedRecord, weight }, bodyWeight, isBodyweightComponent, unit),
+            )}
           {modificationSuffix(loggedRecord)}
           {set.amrap ? ' (AMRAP)' : ''}
         </span>
@@ -261,6 +306,17 @@ export default function WorkingSetRow({
           value={entry.notes}
           onChange={(e) => entry.changeNotes(e.target.value)}
           disabled={submitting}
+        />
+        <StageRows
+          setNum={set.setNum}
+          entries={stageEntries}
+          setWeight={entry.weight}
+          increment={increment}
+          disabled={submitting}
+          onChange={(entries) => {
+            setStageEntries(entries);
+            setStagesTyped(true);
+          }}
         />
         {isEdit && choices.length > 0 && (
           <ModificationToggles

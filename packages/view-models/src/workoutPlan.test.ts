@@ -5,6 +5,7 @@ import {
   buildWorkoutDays,
   computeMacrocycleProgress,
   computePlannedSets,
+  liftSets,
   planLift,
   workoutDateResolver,
 } from './workoutPlan';
@@ -334,6 +335,16 @@ describe('planLift — a row’s last-set plan (#1740)', () => {
     expect(planLift(row, 200, { bodyWeight: 180 })[0]?.stages).toEqual([
       { weight: 195, reps: null },
       { weight: 190, reps: null },
+    ]);
+  });
+
+  // #1741: the logger's working sets carry the plan's style and stages, which a set's form opens with.
+  it('hands the logger the last set’s style and stages through liftSets', () => {
+    const row = makeSpec({ lift: 'Dip', warmUpPct: '', sets: 2, increment: 5, lastSet: drop });
+    const { workSets } = liftSets(planLift(row, 200, { bodyWeight: 180 }));
+    expect(workSets.map((s) => s.stagePlan)).toEqual([
+      undefined,
+      { setStyle: 'drop', stages: [{ weight: 195, reps: null }, { weight: 190, reps: null }] },
     ]);
   });
 

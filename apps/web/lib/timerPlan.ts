@@ -99,6 +99,15 @@ export function toTimerLiftPlans(
         type: set.type,
         setLabel: set.setLabel,
         spec: `${set.reps} × ${formatPlannedWeight(set, detail, unit)}`,
+        // A planned staged set (#1741): the queue times a rest-pause set's mini-sets on its stage rests.
+        ...(set.setStyle !== undefined &&
+          set.stages !== undefined && {
+            setStyle: set.setStyle,
+            stages: set.stages.map((stage) => ({
+              spec: `${stage.reps ?? 'AMRAP'} × ${formatPlannedWeight({ type: set.type, weight: stage.weight }, detail, unit)}`,
+              ...(stage.restSeconds !== undefined && { restSeconds: stage.restSeconds }),
+            })),
+          }),
       })),
       // A timed complex's rounds run on its own work and rest, back to back with no "Get set",
       // ahead of the lifter's preset and overrides, as a focus block's do. The durations are the

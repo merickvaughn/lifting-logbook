@@ -2,9 +2,12 @@ import {
   STANDARD_DURATIONS,
   applyClassifications,
   buildTimerQueue,
+  comparePhaseKeys,
   defaultTimerSettings,
   flattenSets,
+  phaseKey,
   queueSummary,
+  reanchorIndex,
   setProgress,
   snapshotClassifications,
 } from '@src/core';
@@ -283,6 +286,72 @@ describe('buildTimerQueue — intervals (#1556)', () => {
 
   it('marks no rest of a lift that is not done as intervals', () => {
     expect(buildTimerQueue(plan(), settings()).some((phase) => phase.autoAdvance)).toBe(false);
+  });
+});
+
+describe('buildTimerQueue — staged sets (#1741)', () => {
+  /** Bench Press whose last set is staged as `setStyle`, then a set of rows. */
+  function stagedPlan(setStyle: 'drop' | 'rest_pause', stages: TimerLiftPlan['sets'][number]['stages']): TimerLiftPlan[] {
+    return [
+      {
+        lift: 'Bench Press',
+        sets: [
+          { type: 'work', setLabel: 'Set 1', spec: '5 × 200 lbs' },
+          { type: 'work', setLabel: 'Set 2', spec: '8 × 185 lbs', setStyle, stages },
+        ],
+      },
+      { lift: 'Barbell Rows', sets: [{ type: 'work', setLabel: 'Set 1', spec: '5 × 185 lbs' }] },
+    ];
+  }
+
+  function phasesOf(queue: readonly TimerPhase[]): [string, string, number, boolean][] {
+    return queue.map((p) => [p.kind, p.set.setLabel, p.dur, p.autoAdvance === true]);
+  }
+
+  it("queues a rest-pause set's mini-sets as sets after their stage rest, which moves on by itself", () => {
+    const queue = buildTimerQueue(
+      stagedPlan('rest_pause', [{ spec: '3 × 185 lbs', restSeconds: 20 }, { spec: '2 × 185 lbs' }]),
+      settings(),
+    );
+    const { prep, workSet, restWork } = STANDARD_DURATIONS;
+    expect(phasesOf(queue)).toEqual([
+      ['prep', 'Set 1', prep, false],
+      ['set', 'Set 1', workSet, false],
+      ['rest', 'Set 1', restWork, false],
+      ['prep', 'Set 2', prep, false],
+      ['set', 'Set 2', workSet, false],
+      // The plan's stage rest, not the preset's, with the default for a stage that names none.
+      ['rest', 'Set 2', 20, true],
+      ['set', 'Set 2, stage 2', workSet, false],
+      ['rest', 'Set 2', 15, true],
+      ['set', 'Set 2, stage 3', workSet, false],
+      // The set's own rest, into the next lift, counts up as any other.
+      ['rest', 'Set 2', restWork, false],
+      ['prep', 'Set 1', prep, false],
+      ['set', 'Set 1', workSet, false],
+    ]);
+    expect(at(queue, 6).set.spec).toBe('3 × 185 lbs');
+    // "Up next" from a stage rest names the mini-set it leads to.
+    expect(at(queue, 5).next).toEqual({ lift: 'Bench Press', setLabel: 'Set 2, stage 2', spec: '3 × 185 lbs' });
+  });
+
+  it("keeps a drop set's drops inside its one set phase", () => {
+    const staged = buildTimerQueue(stagedPlan('drop', [{ spec: '6 × 145 lbs' }, { spec: '8 × 115 lbs' }]), settings());
+    const plain = buildTimerQueue(stagedPlan('drop', undefined), settings());
+    expect(phasesOf(staged)).toEqual(phasesOf(plain));
+    expect(staged.some((p) => p.stage !== undefined)).toBe(false);
+  });
+
+  it('counts a rest-pause set once in the summary and progress, and keeps its phases in key order', () => {
+    const queue = buildTimerQueue(stagedPlan('rest_pause', [{ spec: '3 × 185 lbs', restSeconds: 15 }]), settings());
+    expect(queueSummary(queue).sets).toBe(3);
+    const mini = queue.findIndex((p) => p.stage === 1 && p.kind === 'set');
+    expect(setProgress(queue, mini)).toEqual({ current: 2, total: 3 });
+    const keys = queue.map(phaseKey);
+    expect(new Set(keys.map((k) => JSON.stringify(k))).size).toBe(keys.length);
+    for (let i = 1; i < keys.length; i++) expect(comparePhaseKeys(at(keys, i - 1), at(keys, i))).toBeLessThan(0);
+    // A run anchored on the mini-set resumes on it.
+    expect(reanchorIndex(queue, at(keys, mini))).toEqual({ index: mini, exact: true });
   });
 });
 

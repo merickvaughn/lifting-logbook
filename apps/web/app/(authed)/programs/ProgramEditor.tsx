@@ -874,10 +874,7 @@ export default function ProgramEditor({
                                           onChange={(e) => editPlan({ rule: e.target.value })}
                                         >
                                           <option value="first">First stage</option>
-                                          {/* No client logs a set's stages until #1741, so a new plan
-                                              can't pick All stages, which would hold the max for good.
-                                              #1741 offers it again; a stored `all` stays shown. */}
-                                          {plan.rule === 'all' && <option value="all">All stages</option>}
+                                          <option value="all">All stages</option>
                                         </select>
                                       </label>
                                     </div>

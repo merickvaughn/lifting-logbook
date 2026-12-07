@@ -1,6 +1,6 @@
 'use client';
 
-import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT, type LiftModificationResponse, type WeightUnit } from '@lifting-logbook/types';
 import {
   formatWarmUpWeight,
   occurrenceKey,
@@ -111,6 +111,8 @@ export default function LiftView({
   onEditStart: (key: string) => void;
   onEditSave: (key: string, record: LoggedSet) => void;
 }) {
+  // What a drop added in a set's form steps down by (#1741): the lift's row's, else its progression's.
+  const increment = lift.plan?.spec.increment ?? lift.progressionRule?.increment ?? DEFAULT_WEIGHT_INCREMENT;
   return (
     <div className={styles.liftView}>
       <h2 className={styles.liftName}>{name}</h2>
@@ -214,6 +216,7 @@ export default function LiftView({
                 set={ws}
                 held={edits?.isHeld(ws.setNum) ?? false}
                 onDrop={() => edits?.onDrop(ws.setNum)}
+                increment={increment}
                 bodyWeight={bodyWeight}
                 isBodyweightComponent={lift.isBodyweightComponent}
                 isReadOnly={isReadOnly}

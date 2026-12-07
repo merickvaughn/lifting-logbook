@@ -139,6 +139,36 @@ describe('own max (#1153)', () => {
     expect(replanned.workingSets.map((ws) => ws.totalLoad)).toEqual(workSets.map((w) => w.totalLoad));
     expect(replanned.workingSets[0]?.totalLoad).not.toBe(200);
   });
+
+  // #1741: the logger's day body weight reaches `plannedStages`, so a bodyweight lift's drop cuts
+  // the added load and keeps the body weight.
+  it("re-plans a bodyweight lift's drop stages from the day's body weight", () => {
+    const spec: LiftingProgramSpecResponse = {
+      week: 1, lift: 'Dip', order: 1, offset: 0, increment: 5, sets: 1, reps: 8, amrap: false,
+      warmUpPct: '', wtDecrementPct: 0, activation: '',
+      lastSet: { style: 'drop', stages: 2, reps: null, dropPct: 25, rule: 'first' },
+    };
+    const dip: LiftData = {
+      lift: 'Dip',
+      isBodyweightComponent: true,
+      warmUpSets: [],
+      workingSets: [{ setNum: 1, totalLoad: 210, reps: 8, amrap: false }],
+      plan: { spec, liftMax: 210 },
+    };
+    // The own max of 200 is 180 of body and 20 added: 20 × 0.75 = 15, then 11.25 → 10.
+    const replanned = replanLift(dip, 200, 180);
+    expect(replanned.workingSets[0]?.stagePlan).toEqual({
+      setStyle: 'drop',
+      stages: [
+        { weight: 195, reps: null },
+        { weight: 190, reps: null },
+      ],
+    });
+    // Without the body weight the drop would cut the whole 200: 150, then 112.5 → 115.
+    expect(replanLift(dip, 200, null).workingSets[0]?.stagePlan?.stages.map((s) => s.weight)).toEqual([150, 115]);
+    // A lift that isn't a bodyweight lift ignores the body weight.
+    expect(replanLift({ ...dip, isBodyweightComponent: false }, 200, 180).workingSets[0]?.stagePlan?.stages[0]?.weight).toBe(150);
+  });
 });
 
 describe('editing a logged set\'s toggles', () => {

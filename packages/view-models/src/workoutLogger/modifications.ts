@@ -133,18 +133,24 @@ export function ownMaxNote(
  * otherwise as the page planned it, from the lift's. Only the sets not yet logged change; a logged
  * one shows what it recorded. A lift with no spec row (focus work, an added lift) keeps its sets.
  */
-export function replanLift(lift: LiftData, ownMax: number | undefined): LiftData {
+export function replanLift(lift: LiftData, ownMax: number | undefined, bodyWeight?: number | null): LiftData {
   if (!lift.plan || ownMax === undefined) return lift;
   const { warmUpSets, workSets } = liftSets(
-    planLift(lift.plan.spec, lift.plan.liftMax, { ownMax, progression: lift.plan.progression }),
+    planLift(lift.plan.spec, lift.plan.liftMax, {
+      ownMax,
+      progression: lift.plan.progression,
+      // A bodyweight lift's drop stages cut the added load and keep the day's body weight (#1741).
+      ...(lift.isBodyweightComponent && bodyWeight != null && { bodyWeight }),
+    }),
   );
   return {
     ...lift,
     warmUpSets,
-    // A `double` lift re-plans its reps as well as its load (#1211).
+    // A `double` lift re-plans its reps as well as its load (#1211), and a staged set its stages (#1741).
     workingSets: lift.workingSets.map((ws) => {
       const p = workSets.find((w) => w.setNum === ws.setNum);
-      return p ? { ...ws, totalLoad: p.totalLoad, reps: p.reps } : ws;
+      // The same row plans the same last set, so a set with stages before has them after.
+      return p ? { ...ws, totalLoad: p.totalLoad, reps: p.reps, ...(p.stagePlan && { stagePlan: p.stagePlan }) } : ws;
     }),
   };
 }
