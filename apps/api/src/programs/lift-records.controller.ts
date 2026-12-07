@@ -374,29 +374,28 @@ export class LiftRecordsController {
     // change to them is checked against the set as it will be stored (#1738).
     const structureChange =
       body.weight !== undefined || body.setGroup !== undefined || body.setStyle !== undefined || body.stages !== undefined;
-    if (body.modifications !== undefined || structureChange) {
-      // These rules need what the set already has, so this reads the record first: its workout only.
-      // The read and the write below aren't one transaction, so two overlapping PATCHes can each
-      // pass against the old row (#1779).
-      const stored = (await liftRecord.getLiftRecords(program, key.macrocycleNum, key.workoutNum)).find(
-        (r) => buildLiftRecordId(program, r) === id,
-      );
-      if (!stored) throw notFound();
-      if (body.modifications !== undefined) {
-        checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
-      }
-      const merged = {
-        weight: body.weight ?? stored.weight,
-        complex: stored.complex,
-        setGroup: body.setGroup === undefined ? stored.setGroup : body.setGroup,
-        setStyle: body.setStyle === undefined ? stored.setStyle : body.setStyle,
-        stages: body.stages === undefined ? stored.stages : body.stages,
-      };
-      const structureProblem = setStructureProblem(merged);
-      if (structureProblem) throw new BadRequestException(structureProblem.message);
-    }
+    // These rules need what the set already has, so the repository runs them against the stored
+    // set and writes only if they pass, as one step: two overlapping PATCHes can't each pass
+    // against the old set and together store one these rules refuse (#1779).
+    const check =
+      body.modifications !== undefined || structureChange
+        ? async (stored: LiftRecord) => {
+            if (body.modifications !== undefined) {
+              checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
+            }
+            const merged = {
+              weight: body.weight ?? stored.weight,
+              complex: stored.complex,
+              setGroup: body.setGroup === undefined ? stored.setGroup : body.setGroup,
+              setStyle: body.setStyle === undefined ? stored.setStyle : body.setStyle,
+              stages: body.stages === undefined ? stored.stages : body.stages,
+            };
+            const structureProblem = setStructureProblem(merged);
+            if (structureProblem) throw new BadRequestException(structureProblem.message);
+          }
+        : undefined;
 
-    const updated = await liftRecord.updateLiftRecord(program, id, body);
+    const updated = await liftRecord.updateLiftRecord(program, id, body, check);
     if (!updated) throw notFound();
     return toLiftRecordResponse(updated, checkedNames ?? (await modificationNamesFor(repos, [updated])));
   }

@@ -473,8 +473,6 @@ describe('LiftRecordsController', () => {
   describe('PATCH lift-records/:id', () => {
     it('returns the updated record when found', async () => {
       const updated = { ...SEED_RECORD, weight: 185, reps: 4 };
-      // A new weight is checked against the set's stages, so the stored set is read first (#1738).
-      liftRecordRepo.getLiftRecords.mockResolvedValue([SEED_RECORD]);
       liftRecordRepo.updateLiftRecord.mockResolvedValue(updated);
 
       const result = await controller.updateLiftRecord(
@@ -484,13 +482,41 @@ describe('LiftRecordsController', () => {
         MOCK_USER, 'm-4',
       );
 
+      // A new weight is checked against the set's stages, by the repository against the stored
+      // set as it writes (#1738, #1779), so the controller doesn't read the set itself.
       expect(liftRecordRepo.updateLiftRecord).toHaveBeenCalledWith(
         '5-3-1',
         '5-3-1-4-1-20260420-Bench Press-1',
         { weight: 185, reps: 4 },
+        expect.any(Function),
       );
+      expect(liftRecordRepo.getLiftRecords).not.toHaveBeenCalled();
       expect(result.weight).toBe(185);
       expect(result.reps).toBe(4);
+    });
+
+    // #1779: the check handed to the repository is what refuses a set; it judges the stored set.
+    it('hands the repository a check that refuses a set the update would break', async () => {
+      liftRecordRepo.updateLiftRecord.mockResolvedValue(null);
+      await expect(
+        controller.updateLiftRecord('5-3-1', '5-3-1-4-1-20260420-Bench Press-1', { weight: 160 }, MOCK_USER, 'm-4'),
+      ).rejects.toThrow(NotFoundException);
+      const check = liftRecordRepo.updateLiftRecord.mock.calls[0]?.[3];
+      if (!check) throw new Error('no check was passed');
+      const dropSet = { ...SEED_RECORD, weight: 200, setStyle: 'drop' as const, stages: [{ weight: 170, reps: 5 }] };
+      await expect(check(dropSet)).rejects.toThrow(BadRequestException);
+      await expect(check({ ...dropSet, stages: [{ weight: 150, reps: 5 }] })).resolves.toBeUndefined();
+    });
+
+    it('passes no check when the update changes nothing a rule reads', async () => {
+      liftRecordRepo.updateLiftRecord.mockResolvedValue({ ...SEED_RECORD, notes: 'easy' });
+      await controller.updateLiftRecord('5-3-1', '5-3-1-4-1-20260420-Bench Press-1', { notes: 'easy' }, MOCK_USER, 'm-4');
+      expect(liftRecordRepo.updateLiftRecord).toHaveBeenCalledWith(
+        '5-3-1',
+        '5-3-1-4-1-20260420-Bench Press-1',
+        { notes: 'easy' },
+        undefined,
+      );
     });
 
     it('throws NotFoundException when record does not exist', async () => {
