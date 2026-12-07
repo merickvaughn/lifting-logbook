@@ -1,0 +1,145 @@
+import { CustomProgramSpecRow, WeekNumber, WeekType, isLiftProgressionType } from '@lifting-logbook/types';
+import { LiftingProgramSpec, baseSpecMesocycleWeeks } from '@lifting-logbook/core';
+import { InvalidRequestError } from '../ports/errors';
+
+/**
+ * How a custom program's spec rows are stored and read back, shared by its Prisma and in-memory
+ * adapters (#1667), so both store a row the same way.
+ */
+
+type ProgressionColumns = { progression: string | null; repsLow: number | null; modifications: string[] };
+export type StoredColumns = ProgressionColumns & { loadPct: number | null; holdsMax: boolean | null };
+
+/** A spec row as stored: every optional field is a column, null when unset. */
+export interface StoredSpecRow extends StoredColumns {
+  week: number;
+  offset: number;
+  lift: string;
+  increment: number;
+  order: number;
+  sets: number;
+  reps: number;
+  amrap: boolean;
+  warmUpPct: string;
+  wtDecrementPct: number;
+  activation: string;
+  weekType: string | null;
+}
+
+/** The natural key of a spec row, `@@unique([programId, week, offset, lift, order])`. */
+export const specKey = (s: { week: number; offset: number; lift: string; order: number }): string =>
+  `${s.week}|${s.offset}|${s.lift}|${s.order}`;
+
+/**
+ * The progression columns as written (#1210). A field the row leaves out keeps the stored
+ * row's value, and null clears it, so a client that predates the fields (an older web bundle,
+ * during a deploy) can't undo the `amrap_gated` backfill. With no stored row, a field left
+ * out is stored as null. A kept `repsLow` the row's new `reps` falls below is cleared, since
+ * the bottom of a range can't be above its top; a sent one the DTO has already checked.
+ */
+export function progressionColumns(s: CustomProgramSpecRow, stored?: ProgressionColumns): ProgressionColumns {
+  const keptRepsLow = stored?.repsLow ?? null;
+  return {
+    progression: s.progression === undefined ? stored?.progression ?? null : s.progression,
+    modifications: [...(s.modifications ?? stored?.modifications ?? [])],
+    repsLow:
+      s.repsLow !== undefined ? s.repsLow : keptRepsLow !== null && keptRepsLow <= s.reps ? keptRepsLow : null,
+  };
+}
+
+/**
+ * The load percentage as written (#1526): like the progression columns, a row that leaves it out
+ * keeps the stored row's value and null clears it, so a client that predates the field can't
+ * reset every row to the whole max. With no stored row, left out is null.
+ */
+export function loadPctColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number | null {
+  return s.loadPct === undefined ? stored?.loadPct ?? null : s.loadPct;
+}
+
+/**
+ * Whether the row holds the max (#1527), kept and cleared the way {@link loadPctColumn} is. Stored
+ * as true or null, so false and null are one stored meaning, "moves the max".
+ */
+export function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns): true | null {
+  const value = s.holdsMax === undefined ? stored?.holdsMax : s.holdsMax;
+  return value === true ? true : null;
+}
+
+/**
+ * A set length shorter than the block would be ignored (the block always runs whole), so it is
+ * refused rather than stored and silently overridden (#1552).
+ */
+export function assertLengthCoversBlock(lengthWeeks: number | null, specs: ReadonlyArray<{ week: number }>): void {
+  const block = baseSpecMesocycleWeeks(specs);
+  if (lengthWeeks !== null && lengthWeeks < block) {
+    throw new InvalidRequestError(
+      `Macrocycle length ${lengthWeeks} is shorter than the program's ${block}-week block.`,
+    );
+  }
+}
+
+/** A spec row's stored columns, keeping `stored`'s values for the fields the row leaves out. */
+export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): StoredSpecRow {
+  return {
+    week: s.week,
+    offset: s.offset,
+    lift: s.lift,
+    increment: s.increment,
+    order: s.order,
+    sets: s.sets,
+    reps: s.reps,
+    amrap: s.amrap,
+    warmUpPct: s.warmUpPct,
+    wtDecrementPct: s.wtDecrementPct,
+    activation: s.activation,
+    weekType: s.weekType ?? null,
+    loadPct: loadPctColumn(s, stored),
+    holdsMax: holdsMaxColumn(s, stored),
+    ...progressionColumns(s, stored),
+  };
+}
+
+/** A stored row as the workout code reads it, through `ILiftingProgramSpecRepository`. */
+export function toLiftingSpec(s: StoredSpecRow): LiftingProgramSpec {
+  return {
+    week: s.week as WeekNumber,
+    offset: s.offset,
+    lift: s.lift,
+    increment: s.increment,
+    order: s.order,
+    sets: s.sets,
+    reps: s.reps,
+    amrap: s.amrap,
+    warmUpPct: s.warmUpPct,
+    wtDecrementPct: s.wtDecrementPct,
+    activation: s.activation,
+    ...(s.weekType !== null && { weekType: s.weekType as WeekType }),
+    ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
+    ...(s.repsLow !== null && { repsLow: s.repsLow }),
+    ...(s.loadPct !== null && { loadPct: s.loadPct }),
+    ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
+  };
+}
+
+export function toSpecRow(s: StoredSpecRow): CustomProgramSpecRow {
+  return {
+    week: s.week,
+    offset: s.offset,
+    lift: s.lift,
+    increment: s.increment,
+    order: s.order,
+    sets: s.sets,
+    reps: s.reps,
+    amrap: s.amrap,
+    warmUpPct: s.warmUpPct,
+    wtDecrementPct: s.wtDecrementPct,
+    activation: s.activation,
+    ...(s.weekType !== null && { weekType: s.weekType }),
+    ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
+    ...(s.repsLow !== null && { repsLow: s.repsLow }),
+    ...(s.loadPct !== null && { loadPct: s.loadPct }),
+    ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
+  };
+}

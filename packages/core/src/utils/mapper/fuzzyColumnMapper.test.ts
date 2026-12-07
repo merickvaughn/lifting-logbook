@@ -1,3 +1,4 @@
+import { LIFT_RECORD_EXPORT_HEADERS } from '../export/serializeExportCsv';
 import { fuzzyColumnMapper } from './fuzzyColumnMapper';
 
 describe('fuzzyColumnMapper', () => {
@@ -157,6 +158,24 @@ describe('fuzzyColumnMapper', () => {
         expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(
           expect.objectContaining({ sourceHeader: header, destinationField: field, required: false }),
         );
+      });
+
+      // #1643: the export's body weight column maps to its field, beside `Weight`, which keeps its own.
+      it('maps the export header set, Logged Body Weight included, each to its own field', () => {
+        const result = fuzzyColumnMapper([...LIFT_RECORD_EXPORT_HEADERS], 'lift-records', { assign: true });
+        expect(result.find((m) => m.sourceHeader === 'Logged Body Weight')).toEqual(expect.objectContaining({
+          destinationField: 'loggedBodyWeight', confidence: 1, required: false,
+        }));
+        expect(result.find((m) => m.sourceHeader === 'Weight')?.destinationField).toBe('weight');
+      });
+
+      // A lifter's own body weight column is a weigh-in beside a whole-load `Weight`. Read as
+      // Logged Body Weight, it would add the weigh-in to every set.
+      it.each(['Body Weight', 'Bodyweight', 'BW'])('suggests no logged body weight for %s', (header) => {
+        for (const m of fuzzyColumnMapper(['Weight', header], 'lift-records')) {
+          expect(m.destinationField).not.toBe('loggedBodyWeight');
+          for (const alt of m.alternatives ?? []) expect(alt.field).not.toBe('loggedBodyWeight');
+        }
       });
 
       // A `Max` column of weights read as Holds Max? would fail every row.

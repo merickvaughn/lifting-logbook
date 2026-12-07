@@ -15,7 +15,7 @@ import { PROGRAM_DEFAULTS } from './macrocycle-generation.service';
  * A preset present in PRESET_BASE_SPECS but missing from PROGRAM_DEFAULTS cannot
  * bootstrap a macrocycle: initializeFirstMacrocycle's `PROGRAM_DEFAULTS[program] ?? ...`
  * fallback only recognizes UUID custom-program ids, so a non-UUID preset id falls
- * through to BadRequestException('Unknown program') for every first-time user of
+ * through to InvalidRequestError('Unknown program') for every first-time user of
  * that program.
  *
  * The invariant is intentionally ONE-DIRECTIONAL. PROGRAM_DEFAULTS is a deliberate
@@ -35,7 +35,7 @@ describe('PRESET_BASE_SPECS ↔ PROGRAM_DEFAULTS registry sync (issue #747)', ()
     (presetId) => {
       const defaults = PROGRAM_DEFAULTS[presetId];
       // A missing entry sends first-time users of this preset to
-      // BadRequestException('Unknown program') in initializeFirstMacrocycle.
+      // InvalidRequestError('Unknown program') in initializeFirstMacrocycle.
       expect(defaults).toBeDefined();
       // A present-but-empty entry degrades the same way: macrocycleUnit and programType
       // are written straight onto the bootstrap MacrocycleDashboard.

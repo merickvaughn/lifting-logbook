@@ -1,7 +1,5 @@
-import { BadRequestException, ConflictException, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import {
-  BadRequestErrorCode,
-  ConflictErrorCode,
   AssignContinueMax,
   AssignContinueOffer,
   AssignStoredPlacement,
@@ -39,6 +37,7 @@ import { closingEnd, dashboardOrNull, macrocycleIdFor, moveUnstartedRows, weekda
 import { PROGRAM_DEFAULTS, redatedScheduledWorkouts } from './macrocycle-generation.service';
 import { placeNonCycleRows } from './import-handlers';
 import { placeSuggestedStretches, storedSpans } from './import-stored';
+import { InvalidRequestError, RequestConflictError } from '../ports/errors';
 
 /**
  * Continuing the file's latest run as the current macrocycle (#1180, proposal decisions 2 and 10).
@@ -282,19 +281,19 @@ export async function continueOffer(
 // ---------------------------------------------------------------------------
 
 /** A continue the commit refused. The wizard returns to Assign for a fresh offer. */
-export class ContinueRefusedException extends BadRequestException {
+export class ContinueRefusedError extends InvalidRequestError {
   constructor(
     readonly reason: ContinueRefusal | 'needs-agreement' | 'max-required' | 'unknown-lift' | 'bad-stretch',
     message: string,
   ) {
-    super({ statusCode: 400, code: 'continue-refused' satisfies BadRequestErrorCode, reason, message, error: 'Bad Request' });
+    super(message, { code: 'continue-refused', fields: { reason } });
   }
 }
 
 /** Reads the breakdown's `continue`, or undefined with none. This checks its shape only. */
 export function parseContinue(value: unknown): ImportBreakdownContinue | undefined {
   if (value === undefined) return undefined;
-  const bad = (what: string) => new BadRequestException(`breakdown.continue ${what}`);
+  const bad = (what: string) => new InvalidRequestError(`breakdown.continue ${what}`);
   if (typeof value !== 'object' || value === null) throw bad('must be an object');
   const { stretch, endLive, removeLive, maxes } = value as Record<string, unknown>;
   if (typeof stretch !== 'number' || !Number.isInteger(stretch) || stretch < 0) throw bad('must name a stretch by index');
@@ -364,19 +363,19 @@ export async function planContinue(
   live: AssignContinueOffer['live'],
   context: { programs: readonly KnownProgram[]; importDate: Date },
 ): Promise<ContinuePlan> {
-  if (!run) throw new ContinueRefusedException('bad-stretch', `Stretch ${choice.stretch + 1} isn't one of the breakdown's.`);
+  if (!run) throw new ContinueRefusedError('bad-stretch', `Stretch ${choice.stretch + 1} isn't one of the breakdown's.`);
   const refusal = continueRefusal(
     { ...run, completedWorkouts: new Set(run.workoutNums).size },
     others,
     await storedEnds(repos, run.program, removableId(live)),
     context,
   );
-  if (refusal) throw new ContinueRefusedException(refusal, refusalMessage(refusal));
+  if (refusal) throw new ContinueRefusedError(refusal, refusalMessage(refusal));
 
   // The agreement names what the lifter was shown: ending one with sets, or removing an empty one.
   // Its sets can change after the offer, and then the other agreement is needed.
   if (live && (live.sets === 0 ? choice.removeLive : choice.endLive) !== live.id) {
-    throw new ContinueRefusedException(
+    throw new ContinueRefusedError(
       'needs-agreement',
       live.sets === 0
         ? `Continuing removes macrocycle ${live.macrocycleNum}, your current one in this program, which holds no sets. Agree to remove it to continue.`
@@ -390,12 +389,12 @@ export async function planContinue(
   const chosen = new Map(choice.maxes.map((m) => [liftIdFor(m.lift), m.weight]));
   for (const lift of choice.maxes) {
     if (!planned.some((p) => liftIdFor(p) === liftIdFor(lift.lift))) {
-      throw new ContinueRefusedException('unknown-lift', `${lift.lift} isn't a lift this program plans.`);
+      throw new ContinueRefusedError('unknown-lift', `${lift.lift} isn't a lift this program plans.`);
     }
   }
   const missing = planned.filter((lift) => !current.some((m) => liftIdFor(m.lift) === liftIdFor(lift)) && !chosen.has(liftIdFor(lift)));
   if (missing.length > 0) {
-    throw new ContinueRefusedException(
+    throw new ContinueRefusedError(
       'max-required',
       `${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} no training max. Choose the computed value or enter one.`,
     );
@@ -613,12 +612,12 @@ export async function applyContinue(
 // ---------------------------------------------------------------------------
 
 /** An undo refused because of the run the import continued, with the reason for the log. */
-export class ContinuedUndoRefusedException extends ConflictException {
+export class ContinuedUndoRefusedError extends RequestConflictError {
   constructor(
     readonly reason: 'deleted' | 'not-current' | 'other-import',
     message: string,
   ) {
-    super({ statusCode: 409, code: 'import-undo-refused' satisfies ConflictErrorCode, message, error: 'Conflict' });
+    super(message, { code: 'import-undo-refused' });
   }
 }
 
@@ -636,21 +635,21 @@ export async function continuedRunToUndo(
 ): Promise<MacrocycleRow> {
   const run = continued.id === '' ? null : await repos.macrocycle.findById(continued.id);
   if (!run) {
-    throw new ContinuedUndoRefusedException(
+    throw new ContinuedUndoRefusedError(
       'deleted',
       "The macrocycle this import continued as current has been deleted, so the import can't be undone.",
     );
   }
   const dashboard = await dashboardOrNull(repos, program);
   if (dashboard?.macrocycleNum !== run.macrocycleNum) {
-    throw new ContinuedUndoRefusedException(
+    throw new ContinuedUndoRefusedError(
       'not-current',
       `Macrocycle ${run.macrocycleNum}, which this import continued, is no longer your current one, so the import can't be undone.`,
     );
   }
   const others = await repos.importBatch.listWithKeysOn(program, 'lift-records', { on: [run.macrocycleNum] });
   if (others.some((b) => b.id !== batchId)) {
-    throw new ContinuedUndoRefusedException(
+    throw new ContinuedUndoRefusedError(
       'other-import',
       `Another import added sets to macrocycle ${run.macrocycleNum}, which this import continued. Undo that import first.`,
     );

@@ -5,6 +5,7 @@ import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { InMemoryBarbellComplexRepository } from '../in-memory/barbell-complex.adapter';
 import { InMemoryBodyWeightRepository } from '../in-memory/body-weight.adapter';
 import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
+import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
 import { InMemoryFocusRepository } from '../in-memory/focus.adapter';
 import { InMemorySupplementRepository } from '../in-memory/supplement.adapter';
 import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-link.adapter';
@@ -57,13 +58,16 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       const trainingData = new InMemoryTrainingDataRepository();
       const supplement = new InMemorySupplementRepository();
       const googleSheetLink = new InMemoryGoogleSheetLinkRepository();
-      const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed);
+      // One store for custom programs and their spec rows, as Prisma has one table (#1667).
+      const customProgram = new InMemoryCustomProgramRepository();
+      const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed, customProgram);
       const bundle: RepositoryBundle = {
         dataSnapshot: new InMemoryDataSnapshotRepository(),
         trainingData,
         barbellComplex,
         bodyWeight: new InMemoryBodyWeightRepository(),
         customLift,
+        customProgram,
         focus: new InMemoryFocusRepository(),
         googleSheetLink,
         macrocycle,

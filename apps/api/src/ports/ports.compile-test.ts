@@ -12,6 +12,7 @@ import { IBarbellComplexRepository } from './IBarbellComplexRepository';
 import { IBodyWeightRepository } from './IBodyWeightRepository';
 import { IRepositoryFactory, RepositoryBundle } from './factory';
 import { ICustomLiftRepository } from './ICustomLiftRepository';
+import { ICustomProgramRepository } from './ICustomProgramRepository';
 import { IFocusRepository } from './IFocusRepository';
 import { IMacrocycleDashboardRepository } from './IMacrocycleDashboardRepository';
 import { IMacrocycleRepository } from './IMacrocycleRepository';
@@ -244,6 +245,17 @@ const _userSettingsRepo: IUserSettingsRepository = {
     }),
 };
 
+const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };
+const _customProgramRepo: ICustomProgramRepository = {
+  list: () => Promise.resolve([]),
+  listKnownPrograms: () => Promise.resolve([]),
+  get: () => Promise.resolve(_customProgram),
+  exists: () => Promise.resolve(false),
+  create: () => Promise.resolve(_customProgram),
+  update: () => Promise.resolve(_customProgram),
+  delete: () => Promise.resolve(),
+};
+
 const _customLiftRepo: ICustomLiftRepository = {
   list: () => Promise.resolve([]),
   create: (input) =>
@@ -370,6 +382,7 @@ const _repositoryBundle: RepositoryBundle = {
   barbellComplex: _barbellComplexRepo,
   bodyWeight: _bodyWeightRepo,
   customLift: _customLiftRepo,
+  customProgram: _customProgramRepo,
   focus: _focusRepo,
   macrocycle: _macrocycleRepo,
   macrocycleDashboard: _macrocycleDashboardRepo,

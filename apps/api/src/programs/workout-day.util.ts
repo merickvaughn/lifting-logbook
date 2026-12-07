@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import {
   AppliedLiftOverrides,
   LiftingProgramSpec,
@@ -12,6 +11,7 @@ import { RepositoryBundle } from '../ports/factory';
 import { ScheduledWorkout } from '../ports/IMacrocycleScheduledWorkoutRepository';
 import { dashboardOrNull, nextMacrocycleNumber } from './macrocycle-history.util';
 import { workoutKeyForWorkoutNum } from './mappers';
+import { InvalidRequestError } from '../ports/errors';
 
 /**
  * The program's current macrocycle dashboard or, before one exists, the number the first
@@ -77,7 +77,7 @@ export function resolveWorkoutDay(
   const { workoutKey, dayRows } = workoutDayRows(program, workoutNum, spec);
   const week = workoutKey?.week ?? scheduledWorkouts.find((s) => s.workoutNum === workoutNum)?.weekNum;
   if (week === undefined) {
-    throw new BadRequestException(
+    throw new InvalidRequestError(
       `workoutNum ${workoutNum} exceeds the program's ${programLengthWeeks(program, spec)}-week schedule`,
     );
   }

@@ -291,4 +291,36 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(screen.getByRole('button', { name: 'Edit Zercher Squat set 1' })).toBeInTheDocument();
     expect(screen.queryByText(/barbell-row|custom-lift-7/)).not.toBeInTheDocument();
   });
+
+  it('fills the Lift field with the last set’s lift by name, not its stored id (#1737)', async () => {
+    const { unmount } = renderWorkout({ ...WORKOUT, records: [{ ...set('r1', 1, 65, 8), lift: 'barbell-row' }] });
+    expect(screen.getByLabelText('Lift')).toHaveValue('Barbell Row');
+    await waitFor(() => expect(fetchNonCycleReference).toHaveBeenCalledWith('5-3-1', 'Barbell Row'));
+    unmount();
+
+    renderWorkout({ ...WORKOUT, records: [{ ...set('c1', 1, 40, 12), lift: 'custom-lift-7' }] }, 'lbs', [
+      { id: 'custom-lift-7', name: 'Banded Pull-Apart' },
+    ]);
+    expect(screen.getByLabelText('Lift')).toHaveValue('Banded Pull-Apart');
+  });
+
+  it('numbers a set after the lift’s sets stored under its id (#1737)', async () => {
+    const user = userEvent.setup();
+    (createLiftRecord as jest.Mock).mockResolvedValue({ ...set('r3', 3, 75, 8), lift: 'Barbell Row' });
+    renderWorkout({
+      ...WORKOUT,
+      records: [
+        { ...set('r1', 1, 65, 8), lift: 'barbell-row' },
+        { ...set('r2', 2, 70, 8), lift: 'barbell-row' },
+      ],
+    });
+
+    await enterSet(user, '75', '8');
+
+    expect(createLiftRecord).toHaveBeenCalledWith(
+      'non-cycle',
+      expect.objectContaining({ lift: 'Barbell Row', setNum: 3 }),
+      'mc-non-cycle',
+    );
+  });
 });
