@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { LiftModificationResponse, LiftRecordResponse } from '@lifting-logbook/types';
+import type { LiftingProgramSpecResponse, LiftModificationResponse, LiftRecordResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
 import type { LiftData, WorkoutLoggerProps } from './types';
 import {
@@ -102,6 +102,42 @@ describe.each([
     const overview = within(screen.getByRole('list'));
     expect(overview.getByText(name)).toBeInTheDocument();
     expect(overview.queryByText(stored)).not.toBeInTheDocument();
+  });
+
+  it('names it in the note an own-max modification shows', async () => {
+    const user = userEvent.setup();
+    const own = { ...modification(stored), id: 'm-wide', name: 'Wide grip', maxMode: 'own' as const };
+    jest.mocked(fetchLiftModificationsByLift).mockResolvedValue({ [stored]: [own] });
+    const spec = {
+      week: 1,
+      lift: stored,
+      order: 1,
+      offset: 0,
+      increment: 5,
+      sets: 1,
+      reps: 5,
+      amrap: false,
+      warmUpPct: '0.5',
+      wtDecrementPct: 0,
+      activation: '',
+    } satisfies LiftingProgramSpecResponse;
+    const lift = { ...makeLift(stored), plan: { spec, liftMax: 135 } };
+    render(<WorkoutLogger {...makeProps({ lifts: [lift], ownMaxes: {} })} customLifts={CUSTOM_LIFTS} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Wide grip', pressed: false }));
+
+    expect(screen.getByText(new RegExp(`so this plans from ${name}'s\\.`))).toBeInTheDocument();
+  });
+
+  it('names it when removing it fails', async () => {
+    const user = userEvent.setup();
+    jest.mocked(upsertLiftOverride).mockRejectedValue(new Error('network'));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(stored)] })} customLifts={CUSTOM_LIFTS} />);
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Failed to remove ${name}. Try again.`);
+    expect(upsertLiftOverride).toHaveBeenCalledWith('5-3-1', 1, 1, { action: 'remove', lift: stored }, undefined);
   });
 
   it('logs its sets, swaps it and adds a modification under the stored lift', async () => {

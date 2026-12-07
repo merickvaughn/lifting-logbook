@@ -105,21 +105,21 @@ export default function WorkoutLogger({
     setBodyWeight(convertWeight(weight, unit, 'lbs'));
   }
 
-  const mods = useLiftModifications({ workout, lifts, isReadOnly, loggedSets, ownMaxes });
-  const finish = useFinishWorkout({ program, macrocycleNum, lifts, loggedSets });
-  /** The set and toggle drafts of a lift, with today's added sets. */
-  const clearDrafts = (lift: LiftData) => clearLiftDrafts(workout, withAddedSets(lift, dayEdits));
-  const changes = useDayLiftChanges(workout, clearDrafts);
-
-  /** The lift as the logger shows it: today's added sets, planned as it plans now. */
-  const shown = (lift: LiftData) => mods.planned(withAddedSets(lift, dayEdits));
-
   // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
   // (#1760). Writes keep the stored `lift`, which the API matches on.
   const liftName = useMemo(
     () => liftListing(lifts.map((lift) => lift.lift), customLifts ?? NO_CUSTOM_LIFTS),
     [lifts, customLifts],
   );
+
+  const mods = useLiftModifications({ workout, lifts, isReadOnly, loggedSets, ownMaxes });
+  const finish = useFinishWorkout({ program, macrocycleNum, lifts, loggedSets });
+  /** The set and toggle drafts of a lift, with today's added sets. */
+  const clearDrafts = (lift: LiftData) => clearLiftDrafts(workout, withAddedSets(lift, dayEdits));
+  const changes = useDayLiftChanges(workout, clearDrafts, liftName);
+
+  /** The lift as the logger shows it: today's added sets, planned as it plans now. */
+  const shown = (lift: LiftData) => mods.planned(withAddedSets(lift, dayEdits));
 
   function handleLogged(lift: LiftData, key: string, record: LoggedSet) {
     mods.logged(lift, record);
@@ -281,7 +281,7 @@ export default function WorkoutLogger({
           unit={unit}
           modifications={mods.listFor(currentLift)}
           activeModifications={mods.active(currentLift)}
-          ownMaxNote={mods.ownMaxNote(currentLift)}
+          ownMaxNote={mods.ownMaxNote(currentLift, liftName(currentLift.lift))}
           onToggleModification={(id) => mods.toggle(currentLift, id)}
           onModificationAdded={(modification) => mods.added(currentLift, modification)}
           onRefreshModifications={() => mods.refresh(currentLift.lift)}

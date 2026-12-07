@@ -110,16 +110,20 @@ export function ownMaxFor(
   return own ? ownMaxes?.[own.id] : undefined;
 }
 
-/** Says which max the lift planned from while an `own` toggle is on, and why when it's the lift's. */
+/**
+ * Says which max the lift planned from while an `own` toggle is on, and why when it's the lift's.
+ * `name` is what to call the lift, since `lift.lift` can be a stored id (#1760).
+ */
 export function ownMaxNote(
   lift: LiftData,
   own: Pick<LiftModificationResponse, 'id' | 'name'> | undefined,
   ownMaxes: Readonly<Record<string, number>> | null,
+  name: string,
 ): string | null {
   if (!own || !lift.plan) return null;
-  if (ownMaxes === null) return `${own.name}'s own max didn't load, so this plans from ${lift.lift}'s.`;
+  if (ownMaxes === null) return `${own.name}'s own max didn't load, so this plans from ${name}'s.`;
   if (ownMaxes[own.id] === undefined) {
-    return `${own.name} has no max of its own yet, so this plans from ${lift.lift}'s. Sets logged with it start one when maxes next move.`;
+    return `${own.name} has no max of its own yet, so this plans from ${name}'s. Sets logged with it start one when maxes next move.`;
   }
   return `Planned from ${own.name}'s own max.`;
 }
