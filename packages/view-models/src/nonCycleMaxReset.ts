@@ -53,9 +53,10 @@ const firstDayFor = (since: string) => (isIsoDate(since) ? toIsoDate(addDaysUTC(
  * by its catalog id (`Squat` or `back-squat` for a program's `Back Squat`), as the page's reference
  * line finds its max: a non-cycle set fills no slot, so #1135's reason for keeping names apart doesn't
  * apply. That match is taken only when one lift in the program has it, so a set never picks between
- * two of the program's lifts. A set stored under a custom lift's id (#1290) is read as that
- * lift's name. A custom lift and a catalog lift are matched only by the same name, either way round:
- * a custom lift isn't the catalog lift its name may resemble.
+ * two of the program's lifts. A custom lift's set, under its id (#1290) or its name, finds a program
+ * row naming the same custom lift either way (#1750), again only when one row does. A custom lift and
+ * a catalog lift are matched only by the same name, either way round: a custom lift isn't the catalog
+ * lift its name may resemble.
  *
  * Only a raise is offered. The sets weren't done against the max, so a lighter top set says nothing
  * about it: a volume day at 70% would otherwise offer to cut the max to 70%.
@@ -65,16 +66,22 @@ export function nonCycleMaxResets(
   bases: readonly NonCycleResetBasis[],
   customLifts: readonly { id: string; name: string }[],
 ): MaxResetRow[] {
-  const customName = new Map(customLifts.map((lift) => [lift.id, lift.name]));
-  const customNames = new Set(customLifts.map((lift) => lift.name));
+  // A custom lift is stored under its id (as import stores it) or its name, by a set and by a
+  // program row alike (#1750).
+  const customOf = (lift: string) => customLifts.find((custom) => custom.id === lift || custom.name === lift);
   const basisFor = (name: string): NonCycleResetBasis | undefined => {
     const exact = bases.find((basis) => basis.lift === name);
-    if (exact || customNames.has(name)) return exact;
+    if (exact) return exact;
+    const custom = customOf(name);
+    if (custom) {
+      const same = bases.filter((basis) => customOf(basis.lift)?.id === custom.id);
+      return same.length === 1 ? same[0] : undefined;
+    }
     // A catalog id is matched this way too, so an imported `lateral-raise` set doesn't pick between
     // a program's `C. Lat Raise` and `Lateral Raise` either.
     const id = liftIdFor(name);
     // Nor does a catalog lift's set find a custom lift named like it.
-    const spellings = bases.filter((basis) => !customNames.has(basis.lift) && liftIdFor(basis.lift) === id);
+    const spellings = bases.filter((basis) => !customOf(basis.lift) && liftIdFor(basis.lift) === id);
     return spellings.length === 1 ? spellings[0] : undefined;
   };
   const setsByLift = new Map<NonCycleResetBasis, LiftRecordResponse[]>();
@@ -84,7 +91,7 @@ export function nonCycleMaxResets(
     if (!movesLiftMax({ ...set, ...(modifications && { modifications: modifications.map((m) => m.id) }) }, NO_MODES)) {
       continue;
     }
-    const basis = basisFor(customName.get(record.lift) ?? record.lift);
+    const basis = basisFor(record.lift);
     if (basis && record.date.slice(0, 10) >= firstDayFor(basis.since)) {
       setsByLift.set(basis, [...(setsByLift.get(basis) ?? []), record]);
     }

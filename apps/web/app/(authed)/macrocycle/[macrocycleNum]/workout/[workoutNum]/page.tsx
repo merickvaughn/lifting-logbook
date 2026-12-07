@@ -312,6 +312,8 @@ export default async function WorkoutLoggingPage({
     workoutNum,
     date: workout.date,
     lifts,
+    // Names only: the Finish dialog shows a lift stored under a custom lift's id by name (#1758).
+    ...(customLifts.length > 0 && { customLifts: customLifts.map(({ id, name }) => ({ id, name })) }),
     hasBodyweightComponent,
     isReadOnly,
     initialBodyWeight,
