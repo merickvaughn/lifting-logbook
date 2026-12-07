@@ -5795,6 +5795,7 @@
           "overwrite-undo-later-overwrite",
           "program-not-found",
           "program-reserved",
+          "rate-limited",
           "reserved-lift-name",
           "strength-goal-not-found",
           "supplement-not-removed",
