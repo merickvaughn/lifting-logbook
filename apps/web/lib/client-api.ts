@@ -2,6 +2,7 @@
 // Auth token is provided by ClerkApiInitializer via setAuthTokenGetter.
 
 import { createApiClient } from '@lifting-logbook/api-client';
+import { logClientError } from './log-client-error';
 import { getClientPublicConfig } from './public-config';
 import { CLERK_TOKEN_TIMEOUT_MS, withTimeout } from './with-timeout';
 
@@ -195,4 +196,11 @@ export const {
   undismissMissingTrainingMax,
   // /macrocycle starts the next macrocycle from the stored maxes when none is current (#1550).
   initializeMacrocycle,
-} = createApiClient({ baseUrl: getApiUrl, getAuthHeaders: getClientAuthHeaders });
+} = createApiClient({
+  baseUrl: getApiUrl,
+  getAuthHeaders: getClientAuthHeaders,
+  // A response that breaks its schema is reported here once, by route and field, whichever form
+  // made the call (#1695). Never the response itself: it can carry the lifter's notes.
+  onInvalidResponse: (error) =>
+    logClientError('invalidApiResponse', error, { route: error.route, field: error.field }),
+});

@@ -93,8 +93,18 @@ import type {
   SupplementStackResponse,
   SupplementStatus,
 } from '@lifting-logbook/types';
-import { IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
-import type { ApiErrorCode } from '@lifting-logbook/types';
+import {
+  IMPORT_SUGGESTION_DEADLINE_MS,
+  MACROCYCLE_ID_HEADER,
+  findResponseMismatch,
+  liftRecordResponseSchema,
+  liftRecordsResponseSchema,
+  trainingMaxesResponseSchema,
+  trainingMaxHistoryEntryResponseSchema,
+  trainingMaxHistoryResponseSchema,
+  workoutResponseSchema,
+} from '@lifting-logbook/types';
+import type { ApiErrorCode, ResponseSchema } from '@lifting-logbook/types';
 
 // ---------------------------------------------------------------------------
 // @lifting-logbook/api-client
@@ -168,6 +178,11 @@ export interface ApiClientConfig {
    * of waiting out the production default — see {@link rawFetch}.
    */
   requestTimeoutMs?: number;
+  /**
+   * Called with each {@link ApiResponseError} before it's thrown, so a consumer can report it
+   * once wherever the call came from. The browser client sends it to `logClientError` (#1695).
+   */
+  onInvalidResponse?: (error: ApiResponseError) => void;
 }
 
 // RequestInit augmented with Next.js's ISR `next` extension. The package does not
@@ -347,6 +362,44 @@ export class ApiClientError extends Error {
   }
 }
 
+/**
+ * A successful response that doesn't match its route's schema (#1695): a field is missing or of
+ * another type, so the server and this client disagree about the contract. `route` is the route's
+ * template, such as `GET /programs/:program/lift-records`, and `field` the path of the first
+ * failing field, such as `[3].weight`. The message names types, never the response's values.
+ */
+export class ApiResponseError extends Error {
+  constructor(
+    public readonly route: string,
+    public readonly field: string,
+    public readonly problem: string,
+  ) {
+    super(`Unexpected response from ${route}: ${field} ${problem}`);
+    this.name = 'ApiResponseError';
+  }
+}
+
+/** The route a response comes from and the schema it must match. */
+interface ResponseCheck {
+  route: string;
+  schema: ResponseSchema;
+}
+
+const LIFT_RECORDS: ResponseCheck = { route: 'GET /programs/:program/lift-records', schema: liftRecordsResponseSchema };
+const CREATE_LIFT_RECORD: ResponseCheck = { route: 'POST /programs/:program/lift-records', schema: liftRecordResponseSchema };
+const UPDATE_LIFT_RECORD: ResponseCheck = { route: 'PATCH /programs/:program/lift-records/:id', schema: liftRecordResponseSchema };
+const WORKOUT: ResponseCheck = { route: 'GET /programs/:program/workouts/:workoutNum', schema: workoutResponseSchema };
+const TRAINING_MAXES: ResponseCheck = { route: 'GET /programs/:program/training-maxes', schema: trainingMaxesResponseSchema };
+const UPDATE_TRAINING_MAXES: ResponseCheck = { route: 'PATCH /programs/:program/training-maxes', schema: trainingMaxesResponseSchema };
+const TRAINING_MAX_HISTORY: ResponseCheck = {
+  route: 'GET /programs/:program/training-maxes/history',
+  schema: trainingMaxHistoryResponseSchema,
+};
+const UPDATE_TRAINING_MAX_HISTORY_ENTRY: ResponseCheck = {
+  route: 'PATCH /programs/:program/training-maxes/history/:id',
+  schema: trainingMaxHistoryEntryResponseSchema,
+};
+
 // NestJS ValidationPipe returns { statusCode, message: string | string[], error }.
 // Surface that detail so error UIs can show actionable text instead of just
 // "Request failed: 400".
@@ -401,7 +454,7 @@ function macrocycleHeaders(macrocycleId: string | undefined, json = true): Recor
 export const API_PATH_PREFIX = '/v1';
 
 export function createApiClient(config: ApiClientConfig) {
-  const { baseUrl, getAuthHeaders, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = config;
+  const { baseUrl, getAuthHeaders, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, onInvalidResponse } = config;
   // Resolve per request so a thunk baseUrl picks up a runtime-injected value
   // (e.g. window.__PUBLIC_CONFIG__) that was not available at construction (#396).
   const resolveBaseUrl = (): string => (typeof baseUrl === 'function' ? baseUrl() : baseUrl);
@@ -421,20 +474,36 @@ export function createApiClient(config: ApiClientConfig) {
     return fetch(`${resolveBaseUrl()}${API_PATH_PREFIX}${path}`, finalInit as RequestInit);
   }
 
+  // Parses the body, and with a `check`, throws an ApiResponseError when it doesn't match the
+  // route's schema (#1695). A matching body is returned as sent: fields the schema doesn't name
+  // are kept. Without a `check` the body is trusted as `T`.
+  async function readJson<T>(res: Response, check?: ResponseCheck): Promise<T> {
+    const body: unknown = await res.json();
+    if (check) {
+      const mismatch = findResponseMismatch(check.schema, body);
+      if (mismatch) {
+        const error = new ApiResponseError(check.route, mismatch.field, mismatch.problem);
+        onInvalidResponse?.(error);
+        throw error;
+      }
+    }
+    return body as T;
+  }
+
   // Throws a rich error on !ok; returns undefined on 204; otherwise parses JSON.
-  async function request<T>(path: string, init?: FetchInit): Promise<T> {
+  async function request<T>(path: string, init?: FetchInit, check?: ResponseCheck): Promise<T> {
     const res = await rawFetch(path, init);
     if (!res.ok) throw await readError(res, path);
     if (res.status === 204) return undefined as T;
-    return (await res.json()) as T;
+    return readJson<T>(res, check);
   }
 
   // Like request but returns null on 404 (and 204) instead of throwing.
-  async function requestNullable<T>(path: string, init?: FetchInit): Promise<T | null> {
+  async function requestNullable<T>(path: string, init?: FetchInit, check?: ResponseCheck): Promise<T | null> {
     const res = await rawFetch(path, init);
     if (res.status === 404 || res.status === 204) return null;
     if (!res.ok) throw await readError(res, path);
-    return (await res.json()) as T;
+    return readJson<T>(res, check);
   }
 
   // Like request but returns null on 409 Conflict instead of throwing.
@@ -576,10 +645,10 @@ export function createApiClient(config: ApiClientConfig) {
 
     // -- Training maxes ----------------------------------------------------
     fetchTrainingMaxes(program: string): Promise<TrainingMaxResponse[]> {
-      return request(`/programs/${enc(program)}/training-maxes`, { cache: 'no-store' });
+      return request(`/programs/${enc(program)}/training-maxes`, { cache: 'no-store' }, TRAINING_MAXES);
     },
     fetchTrainingMaxHistory(program: string): Promise<TrainingMaxHistoryResponse> {
-      return request(`/programs/${enc(program)}/training-maxes/history`, { cache: 'no-store' });
+      return request(`/programs/${enc(program)}/training-maxes/history`, { cache: 'no-store' }, TRAINING_MAX_HISTORY);
     },
     updateTrainingMaxHistoryEntry(
       program: string,
@@ -589,18 +658,18 @@ export function createApiClient(config: ApiClientConfig) {
       return request(
         `/programs/${enc(program)}/training-maxes/history/${enc(id)}`,
         { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(body), cache: 'no-store' },
+        UPDATE_TRAINING_MAX_HISTORY_ENTRY,
       );
     },
     updateTrainingMaxes(
       program: string,
       body: UpdateTrainingMaxesRequest,
     ): Promise<TrainingMaxResponse[]> {
-      return request(`/programs/${enc(program)}/training-maxes`, {
-        method: 'PATCH',
-        headers: JSON_HEADERS,
-        body: JSON.stringify(body),
-        cache: 'no-store',
-      });
+      return request(
+        `/programs/${enc(program)}/training-maxes`,
+        { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(body), cache: 'no-store' },
+        UPDATE_TRAINING_MAXES,
+      );
     },
     /**
      * Lifts with logged sets and no training max, each with an estimate (#1246). `lifts` narrows
@@ -632,9 +701,7 @@ export function createApiClient(config: ApiClientConfig) {
 
     // -- Workouts ----------------------------------------------------------
     fetchWorkout(program: string, workoutNum: number): Promise<WorkoutResponse | null> {
-      return requestNullable(`/programs/${enc(program)}/workouts/${workoutNum}`, {
-        cache: 'no-store',
-      });
+      return requestNullable(`/programs/${enc(program)}/workouts/${workoutNum}`, { cache: 'no-store' }, WORKOUT);
     },
     rescheduleWorkout(
       program: string,
@@ -677,15 +744,14 @@ export function createApiClient(config: ApiClientConfig) {
 
     // -- Lift records ------------------------------------------------------
     fetchLiftRecords(program: string): Promise<LiftRecordResponse[]> {
-      return request(`/programs/${enc(program)}/lift-records`, { cache: 'no-store' });
+      return request(`/programs/${enc(program)}/lift-records`, { cache: 'no-store' }, LIFT_RECORDS);
     },
     createLiftRecord(program: string, body: CreateLiftRecordRequest, macrocycleId?: string): Promise<LiftRecordResponse> {
-      return request(`/programs/${enc(program)}/lift-records`, {
-        method: 'POST',
-        headers: macrocycleHeaders(macrocycleId),
-        body: JSON.stringify(body),
-        cache: 'no-store',
-      });
+      return request(
+        `/programs/${enc(program)}/lift-records`,
+        { method: 'POST', headers: macrocycleHeaders(macrocycleId), body: JSON.stringify(body), cache: 'no-store' },
+        CREATE_LIFT_RECORD,
+      );
     },
     updateLiftRecord(
       program: string,
@@ -693,12 +759,11 @@ export function createApiClient(config: ApiClientConfig) {
       body: UpdateLiftRecordRequest,
       macrocycleId?: string,
     ): Promise<LiftRecordResponse> {
-      return request(`/programs/${enc(program)}/lift-records/${enc(id)}`, {
-        method: 'PATCH',
-        headers: macrocycleHeaders(macrocycleId),
-        body: JSON.stringify(body),
-        cache: 'no-store',
-      });
+      return request(
+        `/programs/${enc(program)}/lift-records/${enc(id)}`,
+        { method: 'PATCH', headers: macrocycleHeaders(macrocycleId), body: JSON.stringify(body), cache: 'no-store' },
+        UPDATE_LIFT_RECORD,
+      );
     },
     /** Deletes one logged set by its id (#1496): how a complex round is removed. */
     // A 404 for the set means it's already gone, as when a retry follows a delete whose answer was

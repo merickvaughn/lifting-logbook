@@ -1,7 +1,18 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
-import { MACROCYCLE_ID_HEADER, type UserWorkoutSchedule } from '@lifting-logbook/types';
+import {
+  MACROCYCLE_ID_HEADER,
+  findResponseMismatch,
+  liftRecordResponseSchema,
+  liftRecordsResponseSchema,
+  trainingMaxesResponseSchema,
+  trainingMaxHistoryEntryResponseSchema,
+  trainingMaxHistoryResponseSchema,
+  workoutResponseSchema,
+  type ResponseSchema,
+  type UserWorkoutSchedule,
+} from '@lifting-logbook/types';
 import type { InjectOptions } from 'fastify';
 import { SEED_PROGRAM } from '../adapters/in-memory/fixtures';
 import type { RepositoryBundle } from '../ports/factory';
@@ -11,6 +22,14 @@ import { currentMacrocycleId, injectPage } from './macrocycle-id';
 const API = '';
 /** The error-body code for a write naming a macrocycle the program no longer has. */
 const MACROCYCLE_MOVED = 'macrocycle-moved';
+
+/**
+ * Asserts a response matches the schema api-client checks it against (#1695), so a server change
+ * that would fail in the client fails here first.
+ */
+function expectMatchesSchema(schema: ResponseSchema, body: unknown): void {
+  expect(findResponseMismatch(schema, body)).toBeUndefined();
+}
 
 /**
  * One backend the programs contract runs against (#1668). `programs.e2e.spec.ts` supplies the
@@ -140,6 +159,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       const body = res.json();
       expect(body.workoutNum).toBe(1);
       expect(body.lifts.length).toBeGreaterThan(0);
+      expectMatchesSchema(workoutResponseSchema, body);
       // Every logged set carries its record id and notes (issue #978) — the id is the
       // natural key, the same value LiftRecordResponse.id carries, so the logging page can
       // PATCH it without a second fetch.
@@ -164,6 +184,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       // …and it plans block week 2's first day, not the whole week (issue #1014).
       expect(body.offset).toBe(0);
       expect(body.lifts.map((l: { lift: string }) => l.lift)).toEqual(['Squat', 'Bench Press']);
+      expectMatchesSchema(workoutResponseSchema, body);
     });
 
     it('GET /programs/:program/workouts/:workoutNum plans only its own day’s lifts (issue #1014)', async () => {
@@ -180,6 +201,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       const res = await get(`${API}/programs/${SEED_PROGRAM}/training-maxes`);
       expect(res.statusCode).toBe(200);
       expect(res.json().length).toBeGreaterThan(0);
+      expectMatchesSchema(trainingMaxesResponseSchema, res.json());
     });
 
     it('GET /programs/:program/lift-records returns records for current macrocycle', async () => {
@@ -188,6 +210,8 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       const body = res.json();
       expect(Array.isArray(body)).toBe(true);
       expect(body.every((r: { macrocycleNum: number }) => r.macrocycleNum === 1)).toBe(true);
+      expect(body.length).toBeGreaterThan(0);
+      expectMatchesSchema(liftRecordsResponseSchema, body);
     });
 
     // Issue #1027: a day can plan one lift twice, and each occurrence logs its own set 1.
@@ -206,6 +230,8 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       expect(first.json()).not.toHaveProperty('occurrence');
       expect(second.json()).toMatchObject({ occurrence: 1, weight: 135 });
       expect(second.json().id).not.toBe(first.json().id);
+      expectMatchesSchema(liftRecordResponseSchema, first.json());
+      expectMatchesSchema(liftRecordResponseSchema, second.json());
 
       const patched = await injectPage(app, {
         method: 'PATCH',
@@ -214,6 +240,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         payload: JSON.stringify({ weight: 140 }),
       });
       expect(patched.statusCode).toBe(200);
+      expectMatchesSchema(liftRecordResponseSchema, patched.json());
       const stored = await (await repositoriesOf(userId)).liftRecord.getLiftRecords(SEED_PROGRAM, 1, 1);
       expect(stored.map((r) => [r.occurrence ?? 0, r.weight]).sort()).toEqual([
         [0, 200],
@@ -385,6 +412,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           unit: 'lbs',
           dateUpdated: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         });
+        expectMatchesSchema(trainingMaxesResponseSchema, body);
       });
 
       it('POST /programs/:program/training-maxes/recalculate flags reductions and returns { maxes, flagged }', async () => {
@@ -832,6 +860,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
             goalMet: expect.any(Boolean),
           });
         }
+        expectMatchesSchema(trainingMaxHistoryResponseSchema, body);
       });
 
       it('GET /training-maxes/history?lift=Bench+Press filters to that lift', async () => {
@@ -861,6 +890,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         });
         expect(patchRes.statusCode).toBe(200);
         expect(patchRes.json()).toMatchObject({ id: firstId, isPR: true });
+        expectMatchesSchema(trainingMaxHistoryEntryResponseSchema, patchRes.json());
 
         // Verify persistence: GET ?isPR=true now includes the entry, and only PR entries
         const prRes = await get(`${API}/programs/${SEED_PROGRAM}/training-maxes/history?isPR=true`);
