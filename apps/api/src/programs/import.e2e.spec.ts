@@ -1716,6 +1716,36 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(undo.flagged).toHaveLength(2);
     });
 
+    // #1739: a partial file can re-letter one of a stored pair. The file's own groups are whole,
+    // but the stored partner is left alone, which the commit refuses; the preview and the dry run
+    // say so first, against the program's stored rows.
+    it('reports at preview and dry run a stored group a partial program-spec file leaves with one row', async () => {
+      const program = '55555555-5555-4555-8555-555555551739';
+      const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
+      const csv = (...rows: string[]) => [header, ...rows].join('\n');
+      const stored = await importCsv(
+        program,
+        csv('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,A', '1,0,Bench P.,2.5,2,3,8,TRUE,.6,0.05,Band Flye,A'),
+        '?mode=commit&destination=program-spec',
+      );
+      expect(stored.statusCode).toBe(200);
+      const partial = csv('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,B', '1,0,Deadlift,5,3,3,8,TRUE,.6,0.05,Band Flye,B');
+      const error = {
+        row: 1,
+        field: 'group',
+        code: 'group-too-small',
+        message: 'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+      };
+
+      const preview = (await importCsv(program, partial, '?mode=preview&destination=program-spec')).json();
+      expect(preview.errors).toEqual([error]);
+      expect(preview.preview).toBeNull();
+
+      const dryRun = await importCsv(program, partial, '?mode=dry-run&destination=program-spec');
+      expect(dryRun.statusCode).toBe(400);
+      expect(dryRun.json().errors).toEqual([error]);
+    });
+
     it('undoes an updated training max by restoring the prior weight', async () => {
       const program = 'p3-undo-tm';
       await importCsv(program, TM_CSV, '?mode=commit&destination=training-maxes');

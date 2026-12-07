@@ -1,4 +1,4 @@
-import { CustomProgramSpecRow, WeekNumber, WeekType, isLiftProgressionType } from '@lifting-logbook/types';
+import { CustomProgramSpecRow, ImportError, WeekNumber, WeekType, isLiftProgressionType } from '@lifting-logbook/types';
 import {
   GroupedRow,
   LiftingProgramSpec,
@@ -109,6 +109,26 @@ export function rowsAfterImport(
     after.set(key, { week: r.week, offset: r.offset, group: r.group === undefined ? existingByKey.get(key)?.group : r.group });
   }
   return [...after.values()];
+}
+
+/**
+ * The import errors for the groups a spec import would leave with one row, against the program's
+ * stored rows (#1739), so the preview and dry run report what `saveProgramSpec` refuses at commit.
+ * In the form the validator's `group-too-small` takes. Each names the file's row with the lone
+ * letter on that day, or its first row on that day when the lone row is a stored one the file
+ * left behind; the message names the day, as a stored row has no row in the file.
+ */
+export function storedGroupErrors(
+  stored: ReadonlyArray<LiftingProgramSpec>,
+  rows: ReadonlyArray<LiftingProgramSpec>,
+): ImportError[] {
+  const existingByKey = new Map(stored.map((r) => [programSpecNaturalKey(r), r]));
+  return singletonGroups(rowsAfterImport(existingByKey, rows)).map(({ week, offset, group, message }) => {
+    const onDay = (r: LiftingProgramSpec) => r.week === week && r.offset === offset;
+    const lone = rows.findIndex((r) => onDay(r) && r.group === group);
+    const index = lone >= 0 ? lone : rows.findIndex(onDay);
+    return { row: Math.max(index, 0) + 1, field: 'group', code: 'group-too-small', message };
+  });
 }
 
 /**
