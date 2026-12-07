@@ -89,6 +89,9 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
 
+      # CLERK_JWT_KEY (#1753) is set only by the deploy pipeline's ingress_secret_env, which also
+      # creates its secret (see main.tf); the secret may not exist when Terraform creates the service.
+
       env {
         name  = "KMS_KEY_NAME"
         value = google_kms_crypto_key.user_data_source.id
