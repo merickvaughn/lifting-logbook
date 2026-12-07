@@ -281,6 +281,9 @@ export default async function WorkoutLoggingPage({
             planned: workSets.map((p) => ({ setNum: p.setNum, weight: p.totalLoad })),
             // The slot's last-set plan, which a swapped-in lift keeps (#1740).
             ...(wl.lastSet && { lastSet: wl.lastSet }),
+            // The row's increment, which the plan's drops round to, so the reset reads the drops
+            // the set's plan could give it (#1741).
+            ...(spec && { lastSetIncrement: spec.increment }),
           }
         : undefined;
 

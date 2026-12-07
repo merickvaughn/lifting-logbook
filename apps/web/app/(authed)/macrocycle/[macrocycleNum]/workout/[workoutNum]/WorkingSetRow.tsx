@@ -322,6 +322,10 @@ export default function WorkingSetRow({
           onChange={(entries) => {
             setStageEntries(entries);
             setStagesTyped(true);
+            // The error and its marker were about the stages as they were: the marker is by position,
+            // so after a remove it would point at another stage.
+            setError(null);
+            setInvalidStage(undefined);
           }}
         />
         {isEdit && choices.length > 0 && (

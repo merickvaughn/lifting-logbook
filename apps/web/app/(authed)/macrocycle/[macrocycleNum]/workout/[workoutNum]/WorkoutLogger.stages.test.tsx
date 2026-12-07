@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import userEvent from '@testing-library/user-event';
 import type { LiftingProgramSpecResponse, LiftRecordResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
@@ -202,6 +203,24 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     expect(mockCreateLiftRecord).not.toHaveBeenCalled();
   });
 
+  // The marker is by position: once the stage it was about is removed, it would mark the stage after.
+  it('clears the alert and the invalid mark once the stage it was about is removed', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+    const stages = stagesOf(1);
+
+    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
+    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
+    await user.type(stages.getByLabelText('Stage 3 reps'), '8');
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    expect(stages.getByLabelText('Stage 2 reps')).toHaveAttribute('aria-invalid', 'true');
+
+    await user.click(stages.getByRole('button', { name: 'Remove stage 2' }));
+    expect(within(setRow(1)).queryByRole('alert')).not.toBeInTheDocument();
+    expect(stages.getByLabelText('Stage 2 reps')).toHaveValue(8);
+    expect(stages.getByLabelText('Stage 2 reps')).not.toHaveAttribute('aria-invalid');
+  });
+
   // The browser refuses a weight off the input's step on submit, with only a tooltip; a drop from
   // 200 at a 1.25 increment is 198.75. The parser checks the weight instead.
   it('takes any weight in the set and stage weight inputs', async () => {
@@ -358,6 +377,36 @@ describe('WorkoutLogger — a planned staged set (#1741)', () => {
     expect(await within(setRow(1)).findByLabelText('Weight in lbs')).toHaveValue(20);
     expect(stagesOf(1).getByLabelText('Stage 2 weight in lbs')).toHaveValue(15);
     expect(stagesOf(1).getByLabelText('Stage 3 weight in lbs')).toHaveValue(10);
+  });
+
+  // A page loaded directly is rendered on the server and hydrated in the browser, which numbers the
+  // planned stages again: the browser's stage ids aren't the server's, so they must stay out of the HTML.
+  it('moves focus after removing a planned stage on a server-rendered page, with no hydration mismatch', async () => {
+    const workingSets: WorkingSetData[] = [
+      {
+        setNum: 1,
+        totalLoad: 200,
+        reps: 5,
+        amrap: false,
+        stagePlan: { setStyle: 'drop', stages: [{ weight: 190, reps: 6 }, { weight: 180, reps: null }] },
+      },
+    ];
+    const props = makeProps({ lifts: [makeLift({ workingSets })] });
+    const container = document.body.appendChild(document.createElement('div'));
+    container.innerHTML = renderToString(<WorkoutLogger {...props} />);
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(<WorkoutLogger {...props} />, { container, hydrate: true });
+      const user = userEvent.setup();
+      const stages = stagesOf(1);
+
+      await user.click(stages.getByRole('button', { name: 'Remove stage 3' }));
+      expect(document.activeElement).toBe(stages.getByLabelText('Stage 2 reps'));
+      const hydrationErrors = consoleError.mock.calls.filter((args) => /hydrat/i.test(args.map(String).join(' ')));
+      expect(hydrationErrors).toEqual([]);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });
 

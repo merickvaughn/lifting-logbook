@@ -348,6 +348,24 @@ describe('proposeMaxReset — a planned last set and its stage rule (#1740)', ()
     });
   });
 
+  // #1741: the last set owes the drops its plan could give the weight it was planned at, priced with
+  // the row's increment, not the progression's. From 20 at 50%, an increment of 5 plans 10, 5 and 0,
+  // and 10 plans 10 and 0.
+  it("reads the drops the last set owes with the row's increment", () => {
+    const halves: LastSetPlan = { style: 'drop', stages: 4, reps: null, dropPct: 50, rule: 'all' };
+    const sets = logged([210, 5], [210, 5], [20, 5]).map((s) =>
+      s.setNum === 3
+        ? { ...s, plannedWeight: 20, setStyle: 'drop' as const, stages: [{ weight: 10, reps: 6 }, { weight: 0, reps: 6 }] }
+        : s,
+    );
+    const hit = (fields: Partial<FinishedLift>) =>
+      proposeMaxReset(squat({ lastSet: halves, logged: sets, ...fields }))?.targetHit;
+    expect(hit({ increment: 10, lastSetIncrement: 5 })).toBe(false);
+    expect(hit({ increment: 5, lastSetIncrement: 10 })).toBe(true);
+    // With no row, the progression's increment stands in.
+    expect(hit({ increment: 10 })).toBe(true);
+  });
+
   it("reads the stages of the plan's last set only", () => {
     // The drops were logged on set 2, which isn't the plan's last set; set 3 has none.
     const sets = at210([8, 8]).map((s) => ({ ...s, setNum: s.setNum === 3 ? 2 : s.setNum === 2 ? 3 : s.setNum }));

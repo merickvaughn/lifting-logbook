@@ -47,7 +47,10 @@ export default function StageRows({
   onChange: (entries: StageEntries) => void;
 }) {
   const { setStyle, stages } = entries;
-  const groupRef = useRef<HTMLDivElement>(null);
+  // Held by ref, not found through an attribute: a stage's id is from the module's counter, so it
+  // must stay out of the HTML, where the server's ids wouldn't match the browser's.
+  const repsInputs = useRef(new Map<number, HTMLInputElement>());
+  const addButtons = useRef(new Map<SetStyle, HTMLButtonElement>());
   const focusNext = useRef<FocusTarget | null>(null);
 
   // Once the stages an add or remove made are on screen: a render before then leaves `stages` as it was.
@@ -55,9 +58,7 @@ export default function StageRows({
     const target = focusNext.current;
     if (target === null) return;
     focusNext.current = null;
-    const selector =
-      'stageId' in target ? `[data-stage-reps="${target.stageId}"]` : `[data-add-style="${target.add}"]`;
-    groupRef.current?.querySelector<HTMLElement>(selector)?.focus();
+    ('stageId' in target ? repsInputs.current.get(target.stageId) : addButtons.current.get(target.add))?.focus();
   }, [stages]);
 
   function add(style: SetStyle) {
@@ -82,7 +83,7 @@ export default function StageRows({
     { style: 'rest_pause', label: 'Add a rest-pause' },
   ];
   return (
-    <div ref={groupRef} className={styles.stages} role="group" aria-label={`Set ${setNum} stages`}>
+    <div className={styles.stages} role="group" aria-label={`Set ${setNum} stages`}>
       {stages.map((stage, i) => {
         const n = stageNumber(i);
         const isInvalid = (field: InvalidStageInput['field']) => invalid?.index === i && invalid.field === field;
@@ -118,7 +119,10 @@ export default function StageRows({
               disabled={disabled}
               aria-label={`Stage ${n} reps`}
               aria-invalid={isInvalid('reps') || undefined}
-              data-stage-reps={stage.id}
+              ref={(el) => {
+                if (el) repsInputs.current.set(stage.id, el);
+                else repsInputs.current.delete(stage.id);
+              }}
             />
             {setStyle === 'rest_pause' && stage.restSeconds !== undefined && (
               <span className={styles.inputSep}>{stageRestText(stage.restSeconds)}</span>
@@ -139,7 +143,10 @@ export default function StageRows({
               type="button"
               onClick={() => add(o.style)}
               disabled={disabled}
-              data-add-style={o.style}
+              ref={(el) => {
+                if (el) addButtons.current.set(o.style, el);
+                else addButtons.current.delete(o.style);
+              }}
             >
               {o.label}
             </button>
