@@ -44,6 +44,14 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a spec with no We
       expect.objectContaining({ row: 1, field: "week", message: "Week must be 1, 2, or 3" }),
     ]);
   });
+
+  // A file written `a, b, c` pads its headers; each still reads as its field (#1656).
+  it("reads padded headers, Week among them, as the fields they name", () => {
+    const padded = ["Week", ...header].map((h, i) => (i === 0 ? h : ` ${h}`));
+    const rows = parseLiftingProgramSpec([[" Week ", ...padded.slice(1)], ["2", ...data[1]!]]);
+    expect(rows[0]).toMatchObject({ week: 2, offset: -1, lift: "Squat", sets: 3, reps: 5, wtDecrementPct: 0.05 });
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+  });
 });
 
 describe("parseLiftingProgramSpec: a Weight % column in place of WT Decrement %", () => {
@@ -117,9 +125,9 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Load % column",
     const rows = parseLiftingProgramSpec(withLoad("0.005", "85", "heavy", "1"));
     const { errors, valid } = validateProgramSpecImport(rows);
     expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
-      [1, "loadPct", "LOAD_PCT_INVALID"],
-      [2, "loadPct", "LOAD_PCT_INVALID"],
-      [3, "loadPct", "LOAD_PCT_INVALID"],
+      [1, "loadPct", "load-pct-invalid"],
+      [2, "loadPct", "load-pct-invalid"],
+      [3, "loadPct", "load-pct-invalid"],
     ]);
     expect(valid.map((r) => r.loadPct)).toEqual([1]);
   });
@@ -148,7 +156,7 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Holds Max? colu
   it("rejects anything else, naming the row and field", () => {
     const rows = parseLiftingProgramSpec(withHolds("yes", "TRUE"));
     const { errors, valid } = validateProgramSpecImport(rows);
-    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([[1, "holdsMax", "HOLDS_MAX_INVALID"]]);
+    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([[1, "holdsMax", "holds-max-invalid"]]);
     expect(valid.map((r) => r.holdsMax)).toEqual([true]);
   });
 });

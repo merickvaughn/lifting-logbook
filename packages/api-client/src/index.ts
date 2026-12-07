@@ -2,6 +2,7 @@ import type {
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
+  BodyWeightNoteCandidate,
   BodyWeightResponse,
   CreateBarbellComplexRequest,
   CreateCustomLiftRequest,
@@ -56,6 +57,7 @@ import type {
   PatchLiftMetadataRequest,
   PutModificationMaxRequest,
   RecordBodyWeightRequest,
+  RecordBodyWeightsRequest,
   RedateMacrocycleResponse,
   RescheduleRequest,
   RestoreSnapshotResponse,
@@ -82,16 +84,24 @@ import type {
   SupplementLabelLookupResponse,
   SupplementChange,
   SupplementCreatedResponse,
-  SupplementDayType,
-  SupplementDose,
   SupplementImportBody,
-  SupplementItemDetails,
+  SupplementItemBody,
+  SupplementNameBody,
+  SupplementSettingsBody,
+  SupplementSheetBody,
   SupplementSheetResponse,
-  SupplementSlot,
   SupplementStackResponse,
   SupplementStatus,
+  SupplementStatusBody,
+  MoveSupplementDosesBody,
+  RemoveSupplementItemsBody,
+  CreateSupplementMixBody,
+  GoogleSheetCallbackRequest,
+  SkipWorkoutRequest,
+  InitializeMacrocycleRequest,
 } from '@lifting-logbook/types';
 import { IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import type { ApiErrorCode } from '@lifting-logbook/types';
 
 // ---------------------------------------------------------------------------
 // @lifting-logbook/api-client
@@ -106,35 +116,6 @@ import { IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-lo
 // Consolidates apps/web/lib/api.ts (server) and lib/client-api.ts (browser).
 // See issue #466 / flag 3 of the 2026-06-08 architecture review (#464).
 // ---------------------------------------------------------------------------
-
-/**
- * The body of `POST /supplements/doses/move` (#1410): moves the items' doses in `from` to `to`, or
- * exactly the doses `doses` names. A named dose no longer where the client saw it is a 400.
- */
-export interface MoveSupplementDosesBody {
-  itemIds: string[];
-  from?: SupplementSlot;
-  doses?: { itemId: string; index: number; slot: SupplementSlot }[];
-  to: SupplementSlot;
-  /** Replaces the moved doses' day types when given; `[]` means every day. */
-  dayTypes?: string[];
-}
-
-/** The body of `PUT /supplements/settings` (#1411): the day types, and/or the caffeine cutoff, both 24-hour `HH:MM`. */
-export interface SupplementSettingsBody {
-  dayTypes?: SupplementDayType[];
-  caffeineCutoff?: string;
-}
-
-/** The body of `POST /supplements/items` and `PATCH /supplements/items/:id` (#1409). */
-export type SupplementItemBody = Partial<SupplementItemDetails> & {
-  status?: SupplementStatus;
-  doses?: SupplementDose[];
-  /** Create only: the catalog entry to copy blanks and reference content from. */
-  catalogKey?: string;
-  /** Create only: save the item unverified, as an AI-suggested one is (#1381). Confirm it with `false`. */
-  unverified?: boolean;
-};
 
 export interface ApiClientConfig {
   /**
@@ -336,7 +317,7 @@ export class ApiClientError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly code?: string,
+    public readonly code?: ApiErrorCode,
     public readonly body?: Readonly<Record<string, unknown>>,
   ) {
     super(message);
@@ -361,18 +342,21 @@ async function readError(res: Response, path: string): Promise<ApiClientError> {
     : typeof raw === 'string'
       ? raw
       : `API ${res.status} ${res.statusText} for ${path}`;
-  return new ApiClientError(message, res.status, typeof body?.code === 'string' ? body.code : undefined, body);
+  // The API sends only `ApiErrorCode`s (#1659), so a string code is trusted as one: typing it lets
+  // every comparison below and in the web app fail to compile when a code is renamed.
+  const code = typeof body?.code === 'string' ? (body.code as ApiErrorCode) : undefined;
+  return new ApiClientError(message, res.status, code, body);
 }
 
 /**
  * The errors a failed import shows. A 409 `macrocycle-busy` (#1198) has no `errors`, but its
  * message asks the importer to try again, so it's shown rather than a bare HTTP status.
  */
-function importFailureErrors(status: number, body: { errors?: ImportError[]; code?: unknown; message?: unknown }): ImportError[] {
+function importFailureErrors(status: number, body: { errors?: ImportError[]; code?: ApiErrorCode; message?: unknown }): ImportError[] {
   if (body.errors) return body.errors;
   const shown = body.code === 'macrocycle-busy' || body.code === 'overwrite-backup-failed';
   const message = shown && typeof body.message === 'string' ? body.message : `Unexpected error (HTTP ${status})`;
-  return [{ row: 0, code: 'UNEXPECTED_ERROR', message }];
+  return [{ row: 0, code: 'unexpected-error', message }];
 }
 
 async function extractErrorMessage(res: Response, path: string): Promise<string> {
@@ -386,6 +370,13 @@ function macrocycleHeaders(macrocycleId: string | undefined, json = true): Recor
     ...(macrocycleId ? { [MACROCYCLE_ID_HEADER]: macrocycleId } : {}),
   };
 }
+
+/**
+ * The API version this client speaks, prefixed to every request path (ADR-052, #1658). It must
+ * match `API_VERSION` in `apps/api/src/configure-app.ts`. A shipped mobile build keeps the
+ * version it was built with, so change it only when moving the client onto a new API version.
+ */
+export const API_PATH_PREFIX = '/v1';
 
 export function createApiClient(config: ApiClientConfig) {
   const { baseUrl, getAuthHeaders, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = config;
@@ -405,7 +396,7 @@ export function createApiClient(config: ApiClientConfig) {
       // downloads, clear and restore pass a longer timeout of their own.
       signal: init.signal ?? timeoutSignal(requestTimeoutMs),
     };
-    return fetch(`${resolveBaseUrl()}${path}`, finalInit as RequestInit);
+    return fetch(`${resolveBaseUrl()}${API_PATH_PREFIX}${path}`, finalInit as RequestInit);
   }
 
   // Throws a rich error on !ok; returns undefined on 204; otherwise parses JSON.
@@ -497,7 +488,7 @@ export function createApiClient(config: ApiClientConfig) {
     // null as "already initialized" and redirect rather than error.
     initializeMacrocycle(
       programId: string,
-      options: { macrocycleDate?: string } = {},
+      options: InitializeMacrocycleRequest = {},
     ): Promise<MacrocycleDashboardResponse | null> {
       return requestOrConflict(`/programs/${enc(programId)}/macrocycles/initialize`, {
         method: 'POST',
@@ -650,7 +641,7 @@ export function createApiClient(config: ApiClientConfig) {
         {
           method: 'POST',
           headers: macrocycleHeaders(macrocycleId),
-          body: JSON.stringify(reason !== undefined ? { reason } : {}),
+          body: JSON.stringify((reason !== undefined ? { reason } : {}) satisfies SkipWorkoutRequest),
           cache: 'no-store',
         },
       );
@@ -752,7 +743,7 @@ export function createApiClient(config: ApiClientConfig) {
       if (res.status === 201) {
         return { ok: true, data: (await res.json()) as ImportLiftRecordsResponse };
       }
-      const body = (await res.json()) as { errors?: ImportError[]; code?: unknown; message?: unknown };
+      const body = (await res.json()) as { errors?: ImportError[]; code?: ApiErrorCode; message?: unknown };
       return { ok: false, errors: importFailureErrors(res.status, body) };
     },
 
@@ -803,7 +794,7 @@ export function createApiClient(config: ApiClientConfig) {
       if (res.ok) {
         return { ok: true, data: (await res.json()) as ImportCommitResponse };
       }
-      const body = (await res.clone().json().catch(() => ({}))) as { errors?: ImportError[]; code?: unknown; message?: unknown };
+      const body = (await res.clone().json().catch(() => ({}))) as { errors?: ImportError[]; code?: ApiErrorCode; message?: unknown };
       // A request the server refused with a code, such as a breakdown that no longer matches the
       // file (#1256), or overwrite counts the stored history no longer matches (#1182), isn't a
       // problem with the file: it's thrown with its code, as `dryRunImport` throws it.
@@ -938,7 +929,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request('/integrations/google-sheet/callback', {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ code, state }),
+        body: JSON.stringify({ code, state } satisfies GoogleSheetCallbackRequest),
         cache: 'no-store',
       });
     },
@@ -969,7 +960,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request('/supplements/import/google-sheet', {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url } satisfies SupplementSheetBody),
         cache: 'no-store',
       });
     },
@@ -990,7 +981,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/catalog`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ name: q }),
+        body: JSON.stringify({ name: q } satisfies SupplementNameBody),
         cache: 'no-store',
       });
     },
@@ -1002,7 +993,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/label-lookup`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ name: q }),
+        body: JSON.stringify({ name: q } satisfies SupplementNameBody),
         cache: 'no-store',
       });
     },
@@ -1011,7 +1002,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/ai-suggestion`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name } satisfies SupplementNameBody),
         cache: 'no-store',
       });
     },
@@ -1033,7 +1024,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/items/remove?today=${enc(today)}`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ itemIds }),
+        body: JSON.stringify({ itemIds } satisfies RemoveSupplementItemsBody),
         cache: 'no-store',
       });
     },
@@ -1061,7 +1052,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/items/status?today=${enc(today)}`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ itemIds, status }),
+        body: JSON.stringify({ itemIds, status } satisfies SupplementStatusBody),
         cache: 'no-store',
       });
     },
@@ -1070,7 +1061,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/mixes?today=${enc(today)}`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ name, itemIds }),
+        body: JSON.stringify({ name, itemIds } satisfies CreateSupplementMixBody),
         cache: 'no-store',
       });
     },
@@ -1128,6 +1119,20 @@ export function createApiClient(config: ApiClientConfig) {
     /** Deletes the weigh-in for `date`; one that is already gone counts as deleted. */
     deleteBodyWeight(date: string): Promise<void> {
       return requestVoidIdempotent(`/body-weight/${enc(date)}`, { method: 'DELETE', cache: 'no-store' });
+    },
+    /** The weigh-ins the notes on bodyweight-lift sets record (#1630); nothing is saved. */
+    fetchBodyWeightNoteCandidates(): Promise<BodyWeightNoteCandidate[]> {
+      return request('/body-weight/note-candidates', { cache: 'no-store' });
+    },
+    /** Records each weigh-in, replacing any already recorded for its date; all or none. */
+    recordBodyWeights(entries: BodyWeightResponse[]): Promise<void> {
+      const body: RecordBodyWeightsRequest = { entries };
+      return request('/body-weight/batch', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
     },
 
     // -- Strength goals ----------------------------------------------------

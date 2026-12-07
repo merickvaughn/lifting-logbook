@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import {
   LiftRecord,
+  NotedSet,
   SetSlot,
   complexColumns,
   liftSpellings,
@@ -106,6 +107,18 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
       },
     });
     return rows.map(rowToLiftRecord);
+  }
+
+  async getNotedSets(lifts: readonly string[]): Promise<NotedSet[]> {
+    if (lifts.length === 0) return [];
+    return this.prisma.liftRecord.findMany({
+      where: {
+        userId: this.userId,
+        lift: { in: [...new Set(lifts.flatMap(liftSpellings))] },
+        notes: { not: '' },
+      },
+      select: { date: true, lift: true, notes: true },
+    });
   }
 
   async getRecordedPrograms(): Promise<string[]> {

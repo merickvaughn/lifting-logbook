@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
-import { loadTimerSettings, saveTimerSettings } from '@/lib/timerSettings';
+import { timerStorage } from '@/lib/timerSettings';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import type { LiftDetail } from './CollapsibleLiftList';
 
@@ -172,9 +172,9 @@ describe('CollapsibleLiftList with the timer', () => {
   it('omits the play control for sets the timer does not queue', async () => {
     // Warm-ups run untimed under this setting, so their rows must not offer a
     // control that would silently start somewhere else.
-    const settings = loadTimerSettings();
+    const settings = await timerStorage.loadSettings();
     settings.behavior.skipWarmups = true;
-    saveTimerSettings(settings);
+    await timerStorage.saveSettings(settings);
 
     const user = userEvent.setup();
     renderList({ withTimer: true });

@@ -80,7 +80,7 @@ export const GLOSSARY = [
         id: 'non-cycle-workout',
         term: 'Non-cycle workout',
         definition:
-          'A workout done outside any program, such as a session on vacation. You pick the lifts as you go. Its sets stay in your history whichever program you switch to and count toward personal records, but they never change a training max.',
+          'A workout done outside any program, such as a session on vacation. You pick the lifts as you go. Its sets stay in your history whichever program you switch to and count toward personal records. They change your program\'s training max for a lift only if you say yes when you finish the workout.',
       },
       {
         id: 'deload',

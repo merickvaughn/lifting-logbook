@@ -19,6 +19,17 @@ re-exports:
 | 5 | [`src/progression.ts`](src/progression.ts) | Progression types |
 | 6 | [`src/supplements.ts`](src/supplements.ts) | Supplement types |
 | 7 | [`src/google-sheet.ts`](src/google-sheet.ts) | Google Sheets link and import types |
+| 8 | [`src/errors.ts`](src/errors.ts) | The API error contract: `ApiErrorBody` and the `ApiErrorCode` union, grouped by status (ADR-053) |
+
+A response type with a domain counterpart is derived from it rather than written out again:
+`LiftRecordResponse` is `Serialized<LiftRecord>` (each `Date` becomes its ISO string) with the
+fields the wire adds or reshapes (#987). The domain type lives here, not in `@lifting-logbook/core`,
+because core depends on this package; core re-exports each one where it used to declare it
+(`models/`, `services/maxes/updateMaxes.ts` for `MaxReductionFlag`, and
+`utils/mapper/fuzzyColumnMapper.ts` for `ColumnMapping`). Change a field in one place, and
+`packages/core/tests/core/models/wireTypes.test.ts` fails the root `npm run typecheck` if that
+changes a response *type*. It pins each one to a snapshot interface, so a deliberate wire change
+means updating that snapshot too.
 
 Most of the package is types only, but a few files export runtime constants, so consumers load
 `dist/index.js` as well as the declarations.

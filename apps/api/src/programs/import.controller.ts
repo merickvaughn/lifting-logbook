@@ -2,11 +2,9 @@ import {
   BadGatewayException,
   BadRequestException,
   Body,
-  ConflictException,
   Get,
   Controller,
   HttpCode,
-  HttpException,
   HttpStatus,
   Inject,
   Logger,
@@ -88,8 +86,9 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { BatchMacrocycles, preImageKeyNumber } from '../ports/IImportBatchRepository';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { StoredSnapshot } from '../ports/IDataSnapshotRepository';
+import { RequestConflictError, RequestError, RequestUnavailableError } from '../ports/errors';
+import { requestErrorStatus } from '../common/filters/request-error.filter';
 import { RlsTxTimeout, SkipRlsTransaction } from '../adapters/prisma/rls-context';
-import { PrismaService } from '../adapters/prisma/prisma.service';
 import { IMPORT_REPLACE_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
 import {
@@ -100,7 +99,6 @@ import {
   parseUploadedCsv,
   readImportForm,
 } from './import-file.util';
-import { CustomProgramsRepository } from '../custom-programs/custom-programs.repository';
 import { complexIdsInUse, complexUndoBlocker } from './complex-import';
 import { customLiftIdsInUse, customLiftImportKey, customLiftUndoBlocker } from './custom-lift-import';
 import { IMPORT_HANDLERS, liftsOf } from './import-handlers';
@@ -116,9 +114,9 @@ import {
 import { placeSuggestedStretches, recomputeMacrocycles, releaseStatusChoices } from './import-stored';
 import {
   ContinuePlan,
-  ContinueRefusedException,
+  ContinueRefusedError,
   ContinueRun,
-  ContinuedUndoRefusedException,
+  ContinuedUndoRefusedError,
   applyContinue,
   continueOffer,
   continuedRunToUndo,
@@ -132,7 +130,7 @@ import {
 } from './import-continue';
 import {
   BreakdownBatch,
-  BreakdownMismatchException,
+  BreakdownMismatchError,
   PlacedBreakdown,
   parseBreakdown,
   placeBreakdown,
@@ -149,7 +147,7 @@ import {
 } from './macrocycle-history.util';
 import { renumberProgram } from './macrocycle-renumbering';
 import {
-  OverwriteUndoRefusedException,
+  OverwriteUndoRefusedError,
   overwriteCounts,
   rangeOverwriteCounts,
   overwriteToUndo,
@@ -199,8 +197,6 @@ export class ImportController {
 
   constructor(
     @Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory,
-    // Custom programs are Prisma-only, so with no database there are none (see SwitchProgramController).
-    @Inject(PrismaService) private readonly prisma: PrismaService | null,
     private readonly suggestions: ImportSuggestionsService,
   ) {}
 
@@ -256,7 +252,7 @@ export class ImportController {
           errors: [
             {
               row: 0,
-              code: 'UNEXPECTED_ERROR',
+              code: 'unexpected-error',
               message: 'This page is out of date. Reload it and try the import again.',
             },
           ],
@@ -640,7 +636,7 @@ export class ImportController {
         try {
           replaced = await overwriteToUndo(repos, current, overwriteOf.snapshotId, new Date());
         } catch (err) {
-          if (err instanceof OverwriteUndoRefusedException) {
+          if (err instanceof OverwriteUndoRefusedError) {
             this.logger.warn({ reason: err.reason }, 'Import undo refused: overwrite (#1182)');
           }
           throw err;
@@ -669,7 +665,7 @@ export class ImportController {
         try {
           continuedRuns.set(part.id, await continuedRunToUndo(repos, part.id, part.program, continued));
         } catch (err) {
-          if (err instanceof ContinuedUndoRefusedException) {
+          if (err instanceof ContinuedUndoRefusedError) {
             this.logger.warn({ parts: parts.length, reason: err.reason }, 'Import undo refused: continued run (#1180)');
           }
           throw err;
@@ -730,7 +726,7 @@ export class ImportController {
       // Read once, and only when something needs it.
       let knownProgramsRead: Promise<KnownProgram[]> | undefined;
       const knownPrograms = () => {
-        knownProgramsRead ??= this.customPrograms(user.id).then((custom) => [...BUILT_IN_KNOWN_PROGRAMS, ...custom]);
+        knownProgramsRead ??= repos.customProgram.listKnownPrograms().then((custom) => [...BUILT_IN_KNOWN_PROGRAMS, ...custom]);
         return knownProgramsRead;
       };
       const recomputed = ids.length > 0 ? await recomputeMacrocycles(repos, ids, await knownPrograms(), asOf) : 0;
@@ -894,7 +890,7 @@ export class ImportController {
         destination,
         columnMappings,
         preview: null,
-        errors: [{ row: 0, code: 'FILE_PARSE_FAILED', message: `Could not parse file: ${(err as Error).message}` }],
+        errors: [{ row: 0, code: 'file-parse-failed', message: `Could not parse file: ${(err as Error).message}` }],
       };
     }
     if (parsed.length > MAX_IMPORT_ROWS) {
@@ -903,7 +899,7 @@ export class ImportController {
         destination,
         columnMappings,
         preview: null,
-        errors: [{ row: 0, code: 'ROW_LIMIT_EXCEEDED', message: `Import exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row limit. Split the file into smaller batches.` }],
+        errors: [{ row: 0, code: 'row-limit-exceeded', message: `Import exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row limit. Split the file into smaller batches.` }],
       };
     }
 
@@ -1304,7 +1300,7 @@ export class ImportController {
       { assign: true, importDate },
     );
     const liftRecords = rows as LiftRecord[];
-    const customPrograms = await this.customPrograms(userId);
+    const customPrograms = await repos.customProgram.listKnownPrograms();
     const segmented = segmentLiftHistory(liftRecords.map(toLiftHistoryRecord), {
       importDate,
       sourceProgram: program,
@@ -1313,11 +1309,6 @@ export class ImportController {
       placeByDate: !exported,
     });
     return { importDate, exported, split, liftRecords, splitMaxes, undated, customPrograms, segmented };
-  }
-
-  /** The lifter's custom programs. They're Prisma-only, so with no database there are none. */
-  private async customPrograms(userId: string): Promise<KnownProgram[]> {
-    return this.prisma ? new CustomProgramsRepository(this.prisma.clientForRequest(), userId).listKnownPrograms() : [];
   }
 
   /**
@@ -1365,7 +1356,7 @@ export class ImportController {
       choices.splitDest,
       { assign: true, importDate: choices.importDate },
     );
-    const customPrograms = await this.customPrograms(userId);
+    const customPrograms = await repos.customProgram.listKnownPrograms();
     const programs = [...BUILT_IN_KNOWN_PROGRAMS, ...customPrograms];
     let placed: PlacedBreakdown;
     try {
@@ -1388,7 +1379,7 @@ export class ImportController {
       );
     } catch (err) {
       // The reason only: the message names the lifter's dates and programs.
-      if (err instanceof BreakdownMismatchException) {
+      if (err instanceof BreakdownMismatchError) {
         this.logger.warn(
           { mode, reason: err.reason, stretches: choices.breakdown.stretches.length },
           'Import breakdown mismatch (#1254)',
@@ -1404,7 +1395,7 @@ export class ImportController {
       try {
         await lockForAssignedImport(repos);
       } catch (err) {
-        if (err instanceof ConflictException) this.logger.warn({ mode }, 'Import breakdown refused: another import is running (#1254)');
+        if (err instanceof RequestConflictError) this.logger.warn({ mode }, 'Import breakdown refused: another import is running (#1254)');
         throw err;
       }
     }
@@ -1422,15 +1413,15 @@ export class ImportController {
         });
       } catch (err) {
         // Counts only: what was stored is the lifter's data (proposal Observability).
-        if (err instanceof HttpException && err.getStatus() >= 500) {
-          // Nest doesn't log an HttpException, so why the backup failed is logged here, without
+        if (err instanceof RequestUnavailableError) {
+          // Nest doesn't log a request error, so why the backup failed is logged here, without
           // a Prisma error's message, which can quote the lifter's rows.
           this.logger.error(
-            { mode, scope: overwrite.scope.kind, status: err.getStatus(), ...describeFailure(err.cause) },
+            { mode, scope: overwrite.scope.kind, status: requestErrorStatus(err), ...describeFailure(err.cause) },
             'Import overwrite failed (#1182)',
           );
-        } else if (err instanceof HttpException) {
-          this.logger.warn({ mode, scope: overwrite.scope.kind, status: err.getStatus() }, 'Import overwrite refused (#1182)');
+        } else if (err instanceof RequestError) {
+          this.logger.warn({ mode, scope: overwrite.scope.kind, status: requestErrorStatus(err) }, 'Import overwrite refused (#1182)');
         }
         throw err;
       }
@@ -1462,7 +1453,7 @@ export class ImportController {
       try {
         continuePlan = await planContinue(repos, continueChoice, run, others, live, { programs, importDate: choices.importDate });
       } catch (err) {
-        if (err instanceof ContinueRefusedException) {
+        if (err instanceof ContinueRefusedError) {
           this.logger.warn({ mode, reason: err.reason }, 'Import breakdown continue refused (#1180)');
         }
         throw err;
@@ -1679,12 +1670,12 @@ export class ImportController {
     try {
       parsed = handler.parse(table);
     } catch (err) {
-      return { valid: [], errors: [{ row: 0, code: 'FILE_PARSE_FAILED', message: `Could not parse file: ${(err as Error).message}` }] };
+      return { valid: [], errors: [{ row: 0, code: 'file-parse-failed', message: `Could not parse file: ${(err as Error).message}` }] };
     }
     if (parsed.length > MAX_IMPORT_ROWS) {
       return {
         valid: [],
-        errors: [{ row: 0, code: 'ROW_LIMIT_EXCEEDED', message: `Import exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row limit. Split the file into smaller batches.` }],
+        errors: [{ row: 0, code: 'row-limit-exceeded', message: `Import exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row limit. Split the file into smaller batches.` }],
       };
     }
     // Training-maxes and strength-goals get a custom-lift-aware slot map built
@@ -1746,7 +1737,7 @@ function unrecognizedGoalOverrides(
     .map(([row]) => ({
       row: Number(row),
       field: IMPORT_ERROR_FIELD_LIFT,
-      code: 'UNRECOGNIZED_LIFT',
+      code: 'unrecognized-lift',
       message: "The custom lift chosen for this row no longer exists. Exclude the row, or go back and keep it as a new lift.",
     }));
 }

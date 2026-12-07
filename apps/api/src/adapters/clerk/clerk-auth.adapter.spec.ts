@@ -61,6 +61,22 @@ describe('ClerkAuthProvider authorized parties (#1620)', () => {
     );
   });
 
+  it('applies the list on the networkless CLERK_JWT_KEY path too (#1753)', async () => {
+    const savedKey = process.env.CLERK_JWT_KEY;
+    process.env.CLERK_JWT_KEY = publicPem;
+    process.env.CLERK_AUTHORIZED_PARTY = `${WEB},${MOBILE}`;
+    try {
+      const provider = new ClerkAuthProvider();
+      await expect(provider.verifyToken(signToken(MOBILE))).resolves.toMatchObject({ id: 'user_1' });
+      await expect(provider.verifyToken(signToken('https://evil.example.com'))).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+    } finally {
+      if (savedKey === undefined) delete process.env.CLERK_JWT_KEY;
+      else process.env.CLERK_JWT_KEY = savedKey;
+    }
+  });
+
   it('leaves the check off when CLERK_AUTHORIZED_PARTY is unset', async () => {
     delete process.env.CLERK_AUTHORIZED_PARTY;
     const provider = new ClerkAuthProvider();

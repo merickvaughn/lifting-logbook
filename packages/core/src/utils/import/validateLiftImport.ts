@@ -21,7 +21,7 @@ export function fileMacrocycleNumError(row: number, macrocycleNum: number): Impo
   return {
     row,
     field: 'macrocycleNum',
-    code: 'MACROCYCLE_NUM_INVALID',
+    code: 'macrocycle-num-invalid',
     message: `Macrocycle # must be a whole number from 0 to ${MAX_FILE_MACROCYCLE_NUM}`,
   };
 }
@@ -50,9 +50,9 @@ export function integerColumnError(
 /** The row errors for a lift record's Workout #, Set # and Reps that their integer columns can't hold. */
 export function liftRecordIntegerErrors(r: ParsedLiftRecord, row: number): ImportError[] {
   return [
-    integerColumnError(row, 'workoutNum', 'WORKOUT_NUM_INVALID', 'Workout #', r.workoutNum),
-    integerColumnError(row, 'setNum', 'SET_NUM_INVALID', 'Set #', r.setNum),
-    integerColumnError(row, 'reps', 'REPS_INVALID', 'Reps', r.reps),
+    integerColumnError(row, 'workoutNum', 'workout-num-invalid', 'Workout #', r.workoutNum),
+    integerColumnError(row, 'setNum', 'set-num-invalid', 'Set #', r.setNum),
+    integerColumnError(row, 'reps', 'reps-invalid', 'Reps', r.reps),
   ].filter((e): e is ImportError => e !== null);
 }
 
@@ -91,7 +91,7 @@ export function liftDateRangeError(row: number, date: Date, importDate: Date): I
   return {
     row,
     field: 'date',
-    code: 'DATE_INVALID',
+    code: 'date-invalid',
     message: `Date ${toIsoDate(date)} must be after 1970-01-01 and no later than ${toIsoDate(new Date(latest))}`,
   };
 }
@@ -109,25 +109,33 @@ export function assignBlank(r: ParsedLiftRecord, field: AssignBlankField, option
  * assign parse reads them: an occurrence must be a whole number from 0, and a status one of the
  * macrocycle statuses. Also a `Round` beside a `Complex` (#1494), which any file may carry: a whole
  * number from 1 that fits the database column. And a `Holds Max?` cell (#1578), which any file may
- * carry: TRUE, FALSE, or blank. Absent cells are fine. The commit and the Review
+ * carry: TRUE, FALSE, or blank. And a `Logged Body Weight` cell (#1643), which any file may carry:
+ * a number from 0, as the logger may send. Absent cells are fine. The commit and the Review
  * preview both call this, so a row the commit would reject is flagged at Review (#1402).
  */
 export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportError[] {
   const errors: ImportError[] = [];
   if (r.occurrence !== undefined && !(Number.isInteger(r.occurrence) && r.occurrence >= 0))
-    errors.push({ row, field: 'occurrence', code: 'OCCURRENCE_INVALID', message: 'Occurrence must be a whole number from 0' });
+    errors.push({ row, field: 'occurrence', code: 'occurrence-invalid', message: 'Occurrence must be a whole number from 0' });
   if (r.status !== undefined && !(MACROCYCLE_STATUSES as readonly string[]).includes(r.status))
     errors.push({
       row,
       field: 'status',
-      code: 'STATUS_INVALID',
+      code: 'status-invalid',
       message: `Status must be one of ${MACROCYCLE_STATUSES.join(', ')}`,
     });
   if (r.complexRound !== undefined && !(Number.isInteger(r.complexRound) && r.complexRound >= 1 && r.complexRound <= INT_COLUMN_MAX))
-    errors.push({ row, field: 'complexRound', code: 'COMPLEX_ROUND_INVALID', message: 'Round must be a whole number from 1' });
+    errors.push({ row, field: 'complexRound', code: 'complex-round-invalid', message: 'Round must be a whole number from 1' });
   // The parser keeps a `Holds Max?` cell it can't read as text (#1578), worded as the spec's column.
   if (r.holdsMax !== undefined && typeof r.holdsMax !== 'boolean')
-    errors.push({ row, field: 'holdsMax', code: 'HOLDS_MAX_INVALID', message: 'Holds Max? must be TRUE, FALSE, or blank' });
+    errors.push({ row, field: 'holdsMax', code: 'holds-max-invalid', message: 'Holds Max? must be TRUE, FALSE, or blank' });
+  if (r.loggedBodyWeight !== undefined && !(Number.isFinite(r.loggedBodyWeight) && r.loggedBodyWeight >= 0))
+    errors.push({
+      row,
+      field: 'loggedBodyWeight',
+      code: 'logged-body-weight-invalid',
+      message: 'Logged Body Weight must be a number from 0, or blank',
+    });
   return errors;
 }
 
@@ -161,20 +169,20 @@ export function validateLiftImport(
       return;
     }
     if (isNaN(r.macrocycleNum) && !assignBlank(r, 'macrocycleNum', options))
-      rowErrors.push({ row, field: 'macrocycleNum', code: 'MACROCYCLE_NUM_INVALID', message: 'Macrocycle # is not a number' });
+      rowErrors.push({ row, field: 'macrocycleNum', code: 'macrocycle-num-invalid', message: 'Macrocycle # is not a number' });
     const outOfRange = fileMacrocycleNumError(row, r.macrocycleNum);
     if (outOfRange) rowErrors.push(outOfRange);
     if (isNaN(r.workoutNum) && !assignBlank(r, 'workoutNum', options))
-      rowErrors.push({ row, field: 'workoutNum', code: 'WORKOUT_NUM_INVALID', message: 'Workout # is not a number' });
+      rowErrors.push({ row, field: 'workoutNum', code: 'workout-num-invalid', message: 'Workout # is not a number' });
     if (isNaN(r.setNum))
-      rowErrors.push({ row, field: 'setNum', code: 'SET_NUM_INVALID', message: 'Set # is not a number' });
+      rowErrors.push({ row, field: 'setNum', code: 'set-num-invalid', message: 'Set # is not a number' });
     if (isNaN(r.weight))
-      rowErrors.push({ row, field: 'weight', code: 'WEIGHT_INVALID', message: 'Weight is not a number' });
+      rowErrors.push({ row, field: 'weight', code: 'weight-invalid', message: 'Weight is not a number' });
     if (isNaN(r.reps))
-      rowErrors.push({ row, field: 'reps', code: 'REPS_INVALID', message: 'Reps is not a number' });
+      rowErrors.push({ row, field: 'reps', code: 'reps-invalid', message: 'Reps is not a number' });
     rowErrors.push(...liftRecordIntegerErrors(r, row));
     if (!r.date || isNaN(r.date.getTime()))
-      rowErrors.push({ row, field: 'date', code: 'DATE_INVALID', message: 'date is invalid' });
+      rowErrors.push({ row, field: 'date', code: 'date-invalid', message: 'date is invalid' });
     else {
       const outOfDateRange = liftDateRangeError(row, r.date, importDate);
       if (outOfDateRange) rowErrors.push(outOfDateRange);
@@ -201,13 +209,13 @@ export function validateLiftImport(
       // to map/create an exercise literally named "undefined" (#911 review,
       // second pass). A missing column produces this on every row, so the
       // wrong message would be the dominant experience for that failure mode.
-      // code: LIFT_EMPTY (not UNRECOGNIZED_LIFT) — same code as the "lift is
+      // code: `lift-empty` (not `unrecognized-lift`) — same code as the "lift is
       // empty" case in the other three validators (#913): this is a missing
       // value, not an unrecognized one.
       rowErrors.push({
         row,
         field: IMPORT_ERROR_FIELD_LIFT,
-        code: 'LIFT_EMPTY',
+        code: 'lift-empty',
         message: 'Row has no lift name — check that your file has a "Lift" column.',
       });
     } else if (!Object.prototype.hasOwnProperty.call(slotMap, liftStr)) {
@@ -226,7 +234,7 @@ export function validateLiftImport(
       rowErrors.push({
         row,
         field: IMPORT_ERROR_FIELD_LIFT,
-        code: 'UNRECOGNIZED_LIFT',
+        code: 'unrecognized-lift',
         message: `'${liftStr}' isn't a recognized lift. Map it to an existing lift or create a new one before importing.`,
       });
     }

@@ -24,16 +24,17 @@ This document maps every critical user flow to its test coverage across the API 
 
 **†** Body weight has no Prisma adapter. `BODY_WEIGHT_REPOSITORY` is always wired to `InMemoryBodyWeightRepository` — even when `DATABASE_URL` is set. The DB-spec test exercises the HTTP contract but cannot make DB-level persistence assertions.
 
-**‡** Custom programs are backed exclusively by Prisma (no in-memory variant exists for `CustomProgramsRepository` — see `docs/domain-model.md` D17, still open), so the in-memory spec covers only the no-database contract: the list is empty, `GET :id` is 404, and writes return 503 (#1479). User settings and switch program got their in-memory coverage in #1029/#1030.
+**‡** Custom programs have an in-memory adapter since #1667 (`docs/domain-model.md` D17), so the in-memory spec covers create, read, update and delete, an unknown id's 404 and a too-short length's 400, and that a created program's spec can be read and switched to. It doesn't cover the check that a change keeps the current macrocycle's logged workouts, which only the Prisma adapter makes. User settings and switch program got their in-memory coverage in #1029/#1030.
 
 ## Test Files
 
 | File | What it covers |
 |---|---|
-| `apps/api/src/programs/programs.e2e.spec.ts` | Full API surface via in-memory adapters. Runs on every `npm test`. |
+| `apps/api/src/testing/programs-contract.ts` | The programs contract: the programs HTTP cases, written once and run by the two programs specs below, one per backend (issue #1668). It reads stored state back through the backend's repositories, so each case holds for both. |
+| `apps/api/src/programs/programs.e2e.spec.ts` | Runs the programs contract against the in-memory adapters. Runs on every `npm test`. |
 | `apps/api/src/user-settings/user-settings.e2e.spec.ts` | `GET`/`PATCH /users/me/settings` via in-memory adapters (issue #1029). Runs on every `npm test`. |
 | `apps/api/src/custom-programs/custom-programs.e2e.spec.ts` | `/programs/custom` routes with no database: empty list, 404 on `GET :id`, 503 on writes (issue #1479). Runs on every `npm test`. |
-| `apps/api/src/programs/programs.db.e2e.spec.ts` | Full API surface via Prisma adapters. Postgres is auto-provisioned by Jest globalSetup (Testcontainers locally; service container in CI). HTTP requests run through the restricted `lifting_app` role (RLS-enforced) by default; direct DB seeding/cleanup and cross-user fixture setup use the owner/superuser connection via `LIFTING_TC_OWNER_DATABASE_URL`. Runs on every `npm test -w @lifting-logbook/api` when Docker is available. |
+| `apps/api/src/programs/programs.db.e2e.spec.ts` | Runs the programs contract against the Prisma adapters, then the cases that apply to Postgres alone (CSV import columns, body weight, custom programs and lifts, stored-row ordering), each with a comment saying why. Postgres is auto-provisioned by Jest globalSetup (Testcontainers locally; service container in CI). HTTP requests run through the restricted `lifting_app` role (RLS-enforced) by default; direct DB seeding/cleanup and cross-user fixture setup use the owner/superuser connection via `LIFTING_TC_OWNER_DATABASE_URL`. Runs on every `npm test -w @lifting-logbook/api` when Docker is available. |
 | `apps/api/src/adapters/prisma/rls.db.e2e.spec.ts` | Row-Level Security enforcement and request-wiring tests (issues #511, #644). Connects as `lifting_app` for policy-enforcement assertions and full-app-boot HTTP tests; uses the owner connection only for cross-user seeding/cleanup and RLS-independent metadata checks against `pg_policy`/`pg_roles`. |
 | `apps/api/src/observability/otel.e2e.spec.ts` | OTel + nestjs-pino trace correlation smoke test. |
 
@@ -124,10 +125,24 @@ besides `rls.db.e2e.spec.ts` ran with RLS actually capable of rejecting anything
 ## Each Jest worker has its own database
 
 Jest runs the DB E2E suites in parallel workers on one Postgres server. `jest.global-setup.js`
-clones the migrated database once per worker (`<name>_w1`, `<name>_w2`, …), and
+clones the migrated database once per worker (`<name>_<hash>_w1`, `<name>_<hash>_w2`, …), and
 `jest.env.setup.js` points each worker's `LIFTING_TC_*` URLs at its own copy
 ([`jest.worker-db.js`](../../apps/api/jest.worker-db.js)). Suites in one worker run one at a
 time, so no two suites share a database while they run.
+
+`<hash>` is the first 8 hex characters of a SHA-256 of the checkout's `apps/api` path, so two
+worktrees pointed at the same `DATABASE_URL` (the `docker-compose.test.yml` Postgres) never drop
+each other's databases ([#1671](https://github.com/merickvaughn/lifting-logbook/issues/1671)).
+Setup drops and recreates only its own checkout's names. On a server it didn't start,
+`jest.global-teardown.js` drops them after the run. A run that crashes before teardown leaves
+them until the next run in that checkout; to clear every leftover clone on the compose server
+when no run is in progress:
+
+```bash
+docker-compose -f docker-compose.test.yml exec -T db psql -U lifting -d postgres -Atc \
+  "SELECT format('DROP DATABASE %I WITH (FORCE);', datname) FROM pg_database WHERE datname ~ '^lifting_test_[0-9a-f]{8}_w[0-9]+$'" \
+  | docker-compose -f docker-compose.test.yml exec -T db psql -U lifting -d postgres
+```
 
 Before [#1510](https://github.com/merickvaughn/lifting-logbook/issues/1510) every worker used the
 same database. A migration test's `ALTER TABLE` in a rolled-back transaction then deadlocked

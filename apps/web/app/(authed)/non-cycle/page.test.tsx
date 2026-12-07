@@ -3,6 +3,7 @@ import type { NonCycleWorkoutResponse } from '@lifting-logbook/types';
 
 jest.mock('@/lib/api', () => ({
   fetchBarbellComplexes: jest.fn(),
+  fetchCustomLifts: jest.fn(),
   fetchLiftCatalog: jest.fn(),
   fetchNonCycleWorkout: jest.fn(),
 }));
@@ -19,7 +20,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('./NonCycleWorkout', () => ({ __esModule: true, default: () => null }));
 
-import { fetchBarbellComplexes, fetchLiftCatalog, fetchNonCycleWorkout } from '@/lib/api';
+import { fetchBarbellComplexes, fetchCustomLifts, fetchLiftCatalog, fetchNonCycleWorkout } from '@/lib/api';
 import NewNonCycleWorkoutPage from './new/page';
 import NonCycleWorkoutPage from './[workoutNum]/page';
 
@@ -30,6 +31,7 @@ describe('non-cycle workout pages (#1184)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (fetchBarbellComplexes as jest.Mock).mockResolvedValue([]);
+    (fetchCustomLifts as jest.Mock).mockResolvedValue([]);
   });
 
   it('passes the active program’s lifts and the preferred unit to a new workout', async () => {
@@ -38,10 +40,31 @@ describe('non-cycle workout pages (#1184)', () => {
       program: '5-3-1',
       catalog: ['Squat'],
       complexes: [],
+      customLifts: [],
       unit: 'kg',
       workout: null,
     });
     expect(fetchLiftCatalog).toHaveBeenCalledWith('5-3-1');
+  });
+
+  it('passes the custom lifts’ names, and opens with none when they can’t be loaded (#1718)', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    (fetchLiftCatalog as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);
+    (fetchCustomLifts as jest.Mock).mockResolvedValue([
+      { id: 'custom-lift-7', name: 'Banded Pull-Apart', classification: 'accessory', isCustom: true },
+    ]);
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      customLifts: [{ id: 'custom-lift-7', name: 'Banded Pull-Apart' }],
+    });
+
+    (fetchCustomLifts as jest.Mock).mockRejectedValue(new Error('API unavailable'));
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      customLifts: [],
+      workout: WORKOUT,
+    });
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('custom lifts fetch failed'), expect.any(Error));
+    errorSpy.mockRestore();
   });
 
   it('still opens with no suggestions when the lift list can’t be loaded', async () => {

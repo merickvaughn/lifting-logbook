@@ -401,6 +401,51 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // A file written `a, b, c` pads every header after the first. Map columns shows each trimmed,
+  // as its field's own name, so the wizard sends no override, and the parsers must read the
+  // padded header as that name (#1656).
+  describe('headers with spaces around a field’s own name (#1656)', () => {
+    it('commits a padded lift-records file with every weight and reps', async () => {
+      const program = 'p1656-lr';
+      const csv = [
+        'Program, Cycle #, Workout #, Date, Lift, Set #, Weight, Reps',
+        '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5',
+        '5-3-1,1,1,2026-11-26,Barbell Row,2,100,4',
+      ].join('\n');
+
+      const res = await importCsv(program, csv, '?mode=commit&destination=lift-records');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      const stored = await repos.liftRecord.getLiftRecords(program, 1);
+      expect(stored.map((r) => [r.setNum, r.weight, r.reps]).sort()).toEqual([
+        [1, 95, 5],
+        [2, 100, 4],
+      ]);
+    });
+
+    it('commits a padded training-maxes file with its weight', async () => {
+      const program = 'p1656-tm';
+      const res = await importCsv(
+        program,
+        ['Date Updated, Lift, Weight', '12/29/2025,Bench P.,182.5'].join('\n'),
+        '?mode=commit&destination=training-maxes',
+      );
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 1 });
+      const maxes = (
+        await app.getHttpAdapter().getInstance().inject({
+          method: 'GET',
+          url: `/programs/${program}/training-maxes`,
+          headers: AUTH,
+        })
+      ).json() as Array<{ lift: string; weight: number }>;
+      expect(maxes.map((m) => [m.lift, m.weight])).toEqual([['bench-press', 182.5]]);
+    });
+  });
+
   // A lifter ahead of UTC is already on the server's tomorrow. Their `today` bounds a row's date,
   // in Review and at the commit, not the server's day (#1427).
   describe("the date bound uses the lifter's today (#1427)", () => {
@@ -434,7 +479,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
 
       const commit = await importCsv('tz-none', rowOn(tomorrow), COMMIT);
       expect(commit.statusCode).toBe(400);
-      expect(commit.json().errors).toEqual([expect.objectContaining({ row: 1, field: 'date', code: 'DATE_INVALID' })]);
+      expect(commit.json().errors).toEqual([expect.objectContaining({ row: 1, field: 'date', code: 'date-invalid' })]);
     });
 
     it("rejects a row dated after the lifter's today, naming the row", async () => {
@@ -445,7 +490,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const commit = await importCsv('tz-later', rowOn(dayAfter), COMMIT, { today: tomorrow });
       expect(commit.statusCode).toBe(400);
       const [error] = commit.json().errors;
-      expect(error).toMatchObject({ row: 1, field: 'date', code: 'DATE_INVALID' });
+      expect(error).toMatchObject({ row: 1, field: 'date', code: 'date-invalid' });
       expect(error.message).toContain(dayAfter);
     });
   });
@@ -1317,12 +1362,12 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
 
         const preview = (await importCsv(program, SQUATS, '?mode=preview&destination=strength-goals', fields)).json();
         expect(preview.preview).toBeNull();
-        expect(preview.errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+        expect(preview.errors).toEqual([expect.objectContaining({ row: 1, code: 'unrecognized-lift' })]);
 
         for (const mode of ['dry-run', 'commit']) {
           const res = await importCsv(program, SQUATS, `?mode=${mode}&destination=strength-goals`, fields);
           expect(res.statusCode).toBe(400);
-          expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+          expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'unrecognized-lift' })]);
         }
         expect(await storedGoals(program)).toEqual([]);
       });

@@ -172,7 +172,7 @@ export function withLiftNames<R extends { lift: unknown }>(
       errors.push({
         row: i + 1,
         field: IMPORT_ERROR_FIELD_LIFT,
-        code: 'UNRECOGNIZED_LIFT',
+        code: 'unrecognized-lift',
         message: `The lift picked for "${spelling}" isn't on this account any more. Pick it again at Review.`,
       });
       return r;
@@ -212,7 +212,7 @@ export function unknownLiftsOf(
  * The commit's row check for a program-spec or strength-goal file (#1575): each row naming a lift
  * the account doesn't know, which Review maps or excludes. Before #1575 such a row was stored as
  * written, under a name no training max or history reaches. `row` is the row's position in `rows`.
- * A row with no lift is the validator's `LIFT_EMPTY`.
+ * A row with no lift is the validator's `lift-empty`.
  */
 export function unknownLiftErrors(
   kind: Exclude<LiftNameKind, 'complexes'>,
@@ -227,7 +227,7 @@ export function unknownLiftErrors(
           {
             row: i + 1,
             field: IMPORT_ERROR_FIELD_LIFT,
-            code: 'UNRECOGNIZED_LIFT',
+            code: 'unrecognized-lift',
             message: `No lift is named "${lift}". Pick the lift it is at Review, or exclude the row.`,
           },
         ];
@@ -256,7 +256,7 @@ export function mappedGoalClashes(
       {
         row: i + 1,
         field: IMPORT_ERROR_FIELD_LIFT,
-        code: 'GOAL_LIFT_DUPLICATE',
+        code: 'goal-lift-duplicate',
         message: `The lift picked for "${spellings[i]}" already has a goal in this file, as "${spellings[other]}". Pick another lift at Review, or exclude one of the rows.`,
       },
     ];

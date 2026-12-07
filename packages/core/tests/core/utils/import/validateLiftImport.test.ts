@@ -47,7 +47,7 @@ describe("validateLiftImport", () => {
       TEST_SLOT_MAP,
     );
     expect(valid.map((r) => [r.complex, r.complexRound])).toEqual([["Complex 1A", 2], ["Complex 1A", undefined]]);
-    expect(errors.map((e) => [e.row, e.code])).toEqual([[3, "COMPLEX_ROUND_INVALID"], [4, "COMPLEX_ROUND_INVALID"]]);
+    expect(errors.map((e) => [e.row, e.code])).toEqual([[3, "complex-round-invalid"], [4, "complex-round-invalid"]]);
   });
 
   it("keeps a held set, and rejects a Holds Max? cell that isn't TRUE, FALSE or blank (#1578)", () => {
@@ -55,16 +55,16 @@ describe("validateLiftImport", () => {
     const { valid, errors } = validateLiftImport([makeRecord({ holdsMax: true }), unreadable], TEST_SLOT_MAP);
     expect(valid.map((r) => r.holdsMax)).toEqual([true]);
     expect(errors.map((e) => [e.row, e.code, e.message])).toEqual([
-      [2, "HOLDS_MAX_INVALID", "Holds Max? must be TRUE, FALSE, or blank"],
+      [2, "holds-max-invalid", "Holds Max? must be TRUE, FALSE, or blank"],
     ]);
   });
 
   // Workout #, Set # and Reps are integers in the database, so a fraction must fail the row in
   // the dry run and the preview as it would the commit, not reach the query (#1160).
   describe.each([
-    ["workoutNum", "WORKOUT_NUM_INVALID"],
-    ["setNum", "SET_NUM_INVALID"],
-    ["reps", "REPS_INVALID"],
+    ["workoutNum", "workout-num-invalid"],
+    ["setNum", "set-num-invalid"],
+    ["reps", "reps-invalid"],
   ] as const)("a fractional %s (#1160)", (field, code) => {
     const records = () => [makeRecord(), makeRecord({ setNum: 2, [field]: 5.5 })];
     const expected = [{ row: 2, field, code, message: expect.stringMatching(/whole number/) }];
@@ -84,7 +84,7 @@ describe("validateLiftImport", () => {
 
   it("flags a whole number too large for its column (#1160)", () => {
     const { errors } = validateLiftImport([makeRecord({ reps: 2 ** 31 })], TEST_SLOT_MAP);
-    expect(errors).toMatchObject([{ row: 1, field: "reps", code: "REPS_INVALID" }]);
+    expect(errors).toMatchObject([{ row: 1, field: "reps", code: "reps-invalid" }]);
   });
 
   it("flags an unknown lift abbreviation", () => {
@@ -92,7 +92,7 @@ describe("validateLiftImport", () => {
     const { valid, errors } = validateLiftImport(records, TEST_SLOT_MAP);
     expect(valid).toHaveLength(0);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "UNRECOGNIZED_LIFT" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "unrecognized-lift" });
     expect(errors[0]!.message).toMatch(/Cable Curls/);
     // Regression guard (#911): the message must never leak internal jargon —
     // it's rendered verbatim by a caller with no interactive remap UI of its own.
@@ -109,7 +109,7 @@ describe("validateLiftImport", () => {
     const { valid, errors } = validateLiftImport(records, TEST_SLOT_MAP);
     expect(valid).toHaveLength(0);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "LIFT_EMPTY" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "lift-empty" });
     expect(errors[0]!.message).not.toMatch(/undefined/);
     expect(errors[0]!.message).not.toMatch(/isn't a recognized lift/);
     expect(errors[0]!.message).toMatch(/no lift name/i);
@@ -120,13 +120,13 @@ describe("validateLiftImport", () => {
     const { valid, errors } = validateLiftImport(records, TEST_SLOT_MAP);
     expect(valid).toHaveLength(0);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject({ row: 1, field: "weight", code: "WEIGHT_INVALID" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "weight", code: "weight-invalid" });
   });
 
   it("flags a NaN reps", () => {
     const records = [makeRecord({ reps: NaN })];
     const { valid, errors } = validateLiftImport(records, TEST_SLOT_MAP);
-    expect(errors.some((e) => e.field === "reps" && e.code === "REPS_INVALID")).toBe(true);
+    expect(errors.some((e) => e.field === "reps" && e.code === "reps-invalid")).toBe(true);
   });
 
   it("flags an invalid date", () => {
@@ -134,7 +134,7 @@ describe("validateLiftImport", () => {
     const { valid, errors } = validateLiftImport(records, TEST_SLOT_MAP);
     expect(valid).toHaveLength(0);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject({ row: 1, field: "date", code: "DATE_INVALID" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "date", code: "date-invalid" });
   });
 
   describe("date range (#1316)", () => {
@@ -145,7 +145,7 @@ describe("validateLiftImport", () => {
       const { valid, errors } = validateLiftImport(records, TEST_SLOT_MAP, { importDate });
       expect(valid).toHaveLength(1);
       expect(errors).toHaveLength(1);
-      expect(errors[0]).toMatchObject({ row: 2, field: "date", code: "DATE_INVALID" });
+      expect(errors[0]).toMatchObject({ row: 2, field: "date", code: "date-invalid" });
       expect(errors[0]!.message).toMatch(/1969-12-31/);
     });
 
@@ -154,7 +154,7 @@ describe("validateLiftImport", () => {
       const { valid, errors } = validateLiftImport(records, TEST_SLOT_MAP, { importDate });
       expect(valid).toHaveLength(0);
       expect(errors).toHaveLength(1);
-      expect(errors[0]).toMatchObject({ row: 1, field: "date", code: "DATE_INVALID" });
+      expect(errors[0]).toMatchObject({ row: 1, field: "date", code: "date-invalid" });
       expect(errors[0]!.message).toMatch(/2026-11-18/);
     });
 
@@ -202,7 +202,7 @@ describe("validateLiftImport", () => {
       [1, 4, 5].map((row) => ({
         row,
         field: "macrocycleNum",
-        code: "MACROCYCLE_NUM_INVALID",
+        code: "macrocycle-num-invalid",
         message: "Macrocycle # must be a whole number from 0 to 1000",
       })),
     );
@@ -216,9 +216,9 @@ describe("validateLiftImport", () => {
     ];
     const { errors } = validateLiftImport(records, TEST_SLOT_MAP);
     expect(errors).toMatchObject([
-      { row: 1, field: "macrocycleNum", code: "MACROCYCLE_NUM_INVALID" },
-      { row: 2, field: "workoutNum", code: "WORKOUT_NUM_INVALID" },
-      { row: 3, field: "setNum", code: "SET_NUM_INVALID" },
+      { row: 1, field: "macrocycleNum", code: "macrocycle-num-invalid" },
+      { row: 2, field: "workoutNum", code: "workout-num-invalid" },
+      { row: 3, field: "setNum", code: "set-num-invalid" },
     ]);
   });
 
@@ -298,7 +298,7 @@ describe("validateLiftImport", () => {
         const { valid, errors } = validateLiftImport(records, TEST_SLOT_MAP);
         expect(valid).toHaveLength(0);
         expect(errors).toHaveLength(1);
-        expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "UNRECOGNIZED_LIFT" });
+        expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "unrecognized-lift" });
       },
     );
   });

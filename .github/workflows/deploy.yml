@@ -567,6 +567,10 @@ jobs:
           ingress_secret_env: |
             GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-stg-google-oauth-client-secret
             DATABASE_URL=lifting-logbook-stg-database-url
+            CLERK_JWT_KEY=lifting-logbook-stg-clerk-jwt-key
+          # The Clerk JWT public key (#1753): created with a placeholder if missing; the owner
+          # sets the real key (docs/deploy.md Step 4).
+          ensure_placeholder_secrets: lifting-logbook-stg-clerk-jwt-key
 
       # web sidecar via the shared composite action (see the api step above). web_sa
       # triggers the least-privilege grant of the three otel secrets to the web workload
@@ -1189,7 +1193,12 @@ jobs:
             SHEET_MIRROR_TASKS_SA_EMAIL=sheet-mirror-tasks@${{ vars.GCP_PROD_PROJECT_ID }}.iam.gserviceaccount.com
             SHEET_MIRROR_API_URL=${{ steps.tf-prod.outputs.cloud_run_api_url }}
             DEPLOYMENT_ENVIRONMENT=production
-          ingress_secret_env: GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-prod-google-oauth-client-secret
+          ingress_secret_env: |
+            GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-prod-google-oauth-client-secret
+            CLERK_JWT_KEY=lifting-logbook-prod-clerk-jwt-key
+          # The Clerk JWT public key (#1753): created with a placeholder if missing; the owner
+          # sets the real key (docs/deploy.md Step 4).
+          ensure_placeholder_secrets: lifting-logbook-prod-clerk-jwt-key
 
       # ── Production DB-backed smoke test (#460) ─────────────────────────────
       # The migrate guard above prevents shipping against an unmigrated schema;

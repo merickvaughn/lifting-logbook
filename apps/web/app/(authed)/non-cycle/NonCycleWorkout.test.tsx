@@ -28,6 +28,8 @@ jest.mock('@/lib/client-api', () => ({
   fetchNonCycleReference: jest.fn(),
   updateLiftRecord: jest.fn(),
 }));
+// Finish workout's server action; NonCycleWorkout.finish.test.tsx covers it (#1719).
+jest.mock('./actions', () => ({ readNonCycleMaxReset: jest.fn() }));
 
 const set = (id: string, setNum: number, weight: number, reps: number): LiftRecordResponse => ({
   id,
@@ -49,9 +51,20 @@ const WORKOUT: NonCycleWorkoutResponse = {
   records: [set('s1', 1, 225, 5)],
 };
 
-function renderWorkout(workout: NonCycleWorkoutResponse | null, unit: 'lbs' | 'kg' = 'lbs') {
+function renderWorkout(
+  workout: NonCycleWorkoutResponse | null,
+  unit: 'lbs' | 'kg' = 'lbs',
+  customLifts: { id: string; name: string }[] = [],
+) {
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat', 'Bench Press']} complexes={[]} unit={unit} workout={workout} />,
+    <NonCycleWorkout
+      program="5-3-1"
+      catalog={['Squat', 'Bench Press']}
+      complexes={[]}
+      customLifts={customLifts}
+      unit={unit}
+      workout={workout}
+    />,
   );
 }
 
@@ -256,5 +269,58 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(errorSpy).toHaveBeenCalledWith('[client-mutation] deleteNonCycleWorkout failed', failure, { workoutNum: 3 });
     expect(mockPush).not.toHaveBeenCalled();
     confirm.mockRestore();
+  });
+
+  it('labels a set stored under a catalog or custom lift id by the lift’s name (#1718)', () => {
+    renderWorkout(
+      {
+        ...WORKOUT,
+        records: [
+          { ...set('r1', 1, 65, 8), lift: 'barbell-row' },
+          { ...set('c1', 1, 40, 12), lift: 'custom-lift-7' },
+          { ...set('q1', 1, 225, 5), lift: 'Zercher Squat' },
+        ],
+      },
+      'lbs',
+      [{ id: 'custom-lift-7', name: 'Banded Pull-Apart' }],
+    );
+
+    expect(screen.getByText(/Barbell Row set 1:/)).toHaveTextContent('Barbell Row set 1: 65 lbs × 8');
+    expect(screen.getByRole('button', { name: 'Edit Barbell Row set 1' })).toBeInTheDocument();
+    expect(screen.getByText(/Banded Pull-Apart set 1:/)).toHaveTextContent('Banded Pull-Apart set 1: 40 lbs × 12');
+    expect(screen.getByRole('button', { name: 'Edit Zercher Squat set 1' })).toBeInTheDocument();
+    expect(screen.queryByText(/barbell-row|custom-lift-7/)).not.toBeInTheDocument();
+  });
+
+  it('fills the Lift field with the last set’s lift by name, not its stored id (#1737)', async () => {
+    const { unmount } = renderWorkout({ ...WORKOUT, records: [{ ...set('r1', 1, 65, 8), lift: 'barbell-row' }] });
+    expect(screen.getByLabelText('Lift')).toHaveValue('Barbell Row');
+    await waitFor(() => expect(fetchNonCycleReference).toHaveBeenCalledWith('5-3-1', 'Barbell Row'));
+    unmount();
+
+    renderWorkout({ ...WORKOUT, records: [{ ...set('c1', 1, 40, 12), lift: 'custom-lift-7' }] }, 'lbs', [
+      { id: 'custom-lift-7', name: 'Banded Pull-Apart' },
+    ]);
+    expect(screen.getByLabelText('Lift')).toHaveValue('Banded Pull-Apart');
+  });
+
+  it('numbers a set after the lift’s sets stored under its id (#1737)', async () => {
+    const user = userEvent.setup();
+    (createLiftRecord as jest.Mock).mockResolvedValue({ ...set('r3', 3, 75, 8), lift: 'Barbell Row' });
+    renderWorkout({
+      ...WORKOUT,
+      records: [
+        { ...set('r1', 1, 65, 8), lift: 'barbell-row' },
+        { ...set('r2', 2, 70, 8), lift: 'barbell-row' },
+      ],
+    });
+
+    await enterSet(user, '75', '8');
+
+    expect(createLiftRecord).toHaveBeenCalledWith(
+      'non-cycle',
+      expect.objectContaining({ lift: 'Barbell Row', setNum: 3 }),
+      'mc-non-cycle',
+    );
   });
 });

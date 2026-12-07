@@ -216,6 +216,8 @@ export default async function WorkoutLoggingPage({
       ...(s.holdsMax && { holdsMax: true }),
       ...(s.storedLift !== undefined && { storedLift: s.storedLift }),
       ...(s.plannedWeight !== undefined && { plannedWeight: s.plannedWeight }),
+      // Whether a bodyweight set was stored as added load or as the total (#1628).
+      ...(s.loggedBodyWeight !== undefined && { loggedBodyWeight: s.loggedBodyWeight }),
     });
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
@@ -310,6 +312,8 @@ export default async function WorkoutLoggingPage({
     workoutNum,
     date: workout.date,
     lifts,
+    // Names only: the Finish dialog shows a lift stored under a custom lift's id by name (#1758).
+    ...(customLifts.length > 0 && { customLifts: customLifts.map(({ id, name }) => ({ id, name })) }),
     hasBodyweightComponent,
     isReadOnly,
     initialBodyWeight,

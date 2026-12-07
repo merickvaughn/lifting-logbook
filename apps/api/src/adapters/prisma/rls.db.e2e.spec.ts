@@ -602,8 +602,7 @@ describeOrSkip('RLS request wiring (interceptor + factory)', () => {
         Reflector,
         {
           provide: PrismaService,
-          useFactory: (clsService: ClsService) => new PrismaService(clsService),
-          inject: [ClsService],
+          useFactory: () => new PrismaService(),
         },
       ],
     }).compile();
@@ -658,25 +657,6 @@ describeOrSkip('RLS request wiring (interceptor + factory)', () => {
     const result = await lastValueFrom(interceptor.intercept(httpContextFor(USER_ALICE), handler));
     expect(result).toBe('ok');
     expect(observed.uid).toBe(USER_ALICE);
-  });
-
-  it('clientForRequest() returns the request tx client inside a request and the base client outside', async () => {
-    // Guards the path used by controllers that build repositories, or query user-scoped tables
-    // directly, OUTSIDE the factory (CustomProgramsController; SwitchProgramController's
-    // custom-program ownership check). If this routing regresses, those controllers' queries run
-    // on the base connection with no GUC and fail closed under lifting_app. Outside any CLS
-    // request, the base client must be returned.
-    expect(prisma.clientForRequest()).toBe(prisma);
-
-    // Inside a CLS context with the interceptor's tx stashed, the tx client must be returned.
-    await cls.run(async () => {
-      const sentinelTx = { marker: 'request-tx' } as unknown as PrismaClient;
-      cls.set(RLS_TX_CLIENT, sentinelTx);
-      expect(prisma.clientForRequest()).toBe(sentinelTx);
-    });
-
-    // After the request scope ends, it falls back to the base client again.
-    expect(prisma.clientForRequest()).toBe(prisma);
   });
 });
 
@@ -770,8 +750,8 @@ describeOrSkip('RLS request wiring (interceptor + factory, full app boot)', () =
   // got in #645 — otherwise this endpoint carries the same class of blind spot that let #644 ship
   // undetected. It has an existing create-new-macrocycle test in programs.db.e2e.spec.ts, but that
   // suite (like every DB E2E suite except this file) connects as the bootstrap superuser, which
-  // bypasses RLS. (The one branch still calling clientForRequest() directly — the custom-program
-  // ownership check — only runs for UUID program ids; 'leangains' below isn't one.)
+  // bypasses RLS. (The custom-program ownership check, which reads repos.customProgram through the
+  // same factory, only runs for UUID program ids; 'leangains' below isn't one.)
   it('switchProgram creates a first-time macrocycle and sets activeProgram under the restricted role', async () => {
     const userId = `rls-e2e-fullapp-switch-${Date.now()}`;
     const res = await inject({

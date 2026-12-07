@@ -1,26 +1,15 @@
-import { BodyWeightEntry, ComplexComponent, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
-import { DefaultProgressionSetting, LiftProgressionType } from './progression';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
+import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
 // Training Maxes
 // ---------------------------------------------------------------------------
 
 /** Serialized training max as returned by the API. */
-export interface TrainingMaxResponse {
-  lift: LiftName;
-  weight: number;
-  unit: WeightUnit;
-  dateUpdated: string; // ISO 8601 date string
-}
+export type TrainingMaxResponse = Serialized<TrainingMax> & { unit: WeightUnit };
 
-/** A TM reduction that was blocked and requires explicit user review (mirrors core's MaxReductionFlag). */
-export interface MaxReductionFlagResponse {
-  lift: LiftName;
-  currentWeight: number;
-  proposedWeight: number;
-  /** Set when the max is a modification's own (#1153); `lift` is then the set's lift. */
-  modificationId?: string;
-}
+/** A TM reduction that was blocked and requires explicit user review. */
+export type MaxReductionFlagResponse = Serialized<MaxReductionFlag>;
 
 /** A lift recalculation left alone (mirrors core's SkippedLift, #1150). */
 export interface SkippedLiftResponse {
@@ -65,6 +54,32 @@ export interface RecalculateMaxesResponse {
   skipped: SkippedLiftResponse[];
 }
 
+/** Request body for POST /programs/:program/macrocycles/initialize. */
+export interface InitializeMacrocycleRequest {
+  /** The first workout's date (YYYY-MM-DD). Defaults to today. */
+  macrocycleDate?: string;
+}
+
+/** Request body for POST /programs/:program/macrocycles: starts the next macrocycle. */
+export interface StartNewMacrocycleRequest {
+  /** The macrocycle to carry training maxes forward from. Defaults to the current one. */
+  fromMacrocycleNum?: number;
+  /** The first workout's date (YYYY-MM-DD). */
+  macrocycleDate?: string;
+}
+
+/** Request body for POST /macrocycle-plan: asks the planning agent for a macrocycle plan. */
+export interface MacrocyclePlanRequest {
+  program: string;
+  goal: string;
+  macrocycleNum: number;
+}
+
+/** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/skip. */
+export interface SkipWorkoutRequest {
+  reason?: string;
+}
+
 /** Request body for POST /programs/:program/macrocycles/current/redate (#1032). */
 export interface RedateMacrocycleRequest {
   /** The lifter's local date (YYYY-MM-DD). The re-dated workouts start on or after it. */
@@ -101,19 +116,14 @@ export interface UpdateTrainingMaxesRequest {
 // Training Max History
 // ---------------------------------------------------------------------------
 
-export type TrainingMaxHistorySource = 'test' | 'program';
-
-/** A single entry in the training max history timeline. */
-export interface TrainingMaxHistoryEntryResponse {
-  id: string;
-  lift: LiftName;
-  weight: number;
-  unit: WeightUnit;
-  date: string; // ISO 8601 date string
-  isPR: boolean;
-  source: TrainingMaxHistorySource;
-  goalMet: boolean;
-}
+/**
+ * A single entry in the training max history timeline. The history reads leave out a
+ * modification's own maxes, so `modificationId` never appears, and the set's `reps` isn't sent.
+ */
+export type TrainingMaxHistoryEntryResponse = Omit<
+  Serialized<TrainingMaxHistoryEntry>,
+  'reps' | 'modificationId'
+> & { unit: WeightUnit };
 
 /** Response from GET /training-maxes/history. */
 export interface TrainingMaxHistoryResponse {
@@ -269,33 +279,17 @@ export interface RescheduleRequest {
 // Lift Records
 // ---------------------------------------------------------------------------
 
-/** Serialized lift record as returned by the API. */
-export interface LiftRecordResponse {
+/**
+ * Serialized lift record as returned by the API. `occurrence` is present only above 0 (#1027),
+ * `modifications` only when there are any, and `holdsMax` only when true (#1578).
+ */
+export type LiftRecordResponse = Omit<Serialized<LiftRecord>, 'modifications' | 'holdsMax'> & {
   id: string;
-  program: string;
-  macrocycleNum: MacrocycleNumber;
-  workoutNum: number;
-  date: string; // ISO 8601 date string
-  lift: LiftName;
-  /** Which occurrence of `lift` in its workout, from 0; present only above 0 (#1027). */
-  occurrence?: number;
-  setNum: number;
-  weight: number;
-  reps: number;
-  notes: string;
   /** The modifications on for this set, present only when there are any. */
   modifications?: LiftModificationRef[];
-  /** The barbell complex this set was done in, present only for a complex set (#1494). */
-  complex?: string;
-  /** Which round of {@link complex}, from 1, when known. */
-  complexRound?: number;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
-  /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
-  plannedWeight?: number;
-  /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
-  loggedBodyWeight?: number;
-}
+};
 
 /** Request body for logging a new lift record. */
 export interface CreateLiftRecordRequest {
@@ -419,19 +413,34 @@ export interface BodyWeightResponse {
   unit: WeightUnit;
 }
 
+/**
+ * A weigh-in found in the notes of a bodyweight lift's sets (#1630), returned by
+ * `GET /body-weight/note-candidates`. Nothing is saved until the lifter saves it.
+ */
+export interface BodyWeightNoteCandidate {
+  date: string; // "YYYY-MM-DD"
+  /** The number the notes start with, read in `unit`, the lifter's preferred unit. */
+  weight: number;
+  unit: WeightUnit;
+  /** Each set note it was read from, sorted by lift, then note. */
+  sources: { lift: string; note: string }[];
+  /** Another candidate on the same date has a different weight. */
+  conflict: boolean;
+  /** The weigh-in already recorded for the date, if there is one. */
+  recorded?: BodyWeightResponse;
+}
+
+/** `POST /body-weight/batch`: records each weigh-in, replacing any already recorded for its date. */
+export interface RecordBodyWeightsRequest {
+  entries: BodyWeightResponse[];
+}
+
 // ---------------------------------------------------------------------------
 // Strength Goals
 // ---------------------------------------------------------------------------
 
 /** Serialized strength goal as returned by the API. */
-export interface StrengthGoalResponse {
-  lift: string;
-  goalType: 'absolute' | 'relative';
-  target?: number;
-  unit: 'lbs' | 'kg';
-  ratio?: number;
-  updatedAt: string; // ISO 8601 date string
-}
+export type StrengthGoalResponse = Serialized<StrengthGoalEntry>;
 
 /** Request body for PUT /programs/:program/strength-goals/:lift. */
 export interface UpsertStrengthGoalRequest {
@@ -742,7 +751,7 @@ export interface UpdateUserSettingsRequest {
   defaultWeightIncrement?: number | null;
   unit?: WeightUnit | null;
   /** Replaces the whole default; `null` clears it so the catalog applies again. */
-  defaultProgression?: DefaultProgressionSetting | null;
+  defaultProgression?: DefaultProgressionRequest | null;
 }
 
 /** The only values `defaultWeightIncrement` may take, matching plate sizes users actually have. */
@@ -778,6 +787,11 @@ export interface CustomProgramSpecRow {
   warmUpPct: string;
   wtDecrementPct: number;
   activation: string;
+  /**
+   * One of `WEEK_TYPES` in a request: the create and update DTOs refuse any other value (#1187).
+   * It stays `string` because this type is also the response row, and a row stored before #1187
+   * reads back with whatever value it was saved with (#1685).
+   */
   weekType?: string;
   /**
    * The row's progression override (#1210). Unset means the lift's own value applies. A
@@ -869,45 +883,46 @@ export interface SwitchProgramResponse {
  * omitting `field` altogether on a new error site, silently breaking any branch keyed
  * off it. `code` is required on every `ImportError`, closing that gap: a UI branch
  * that needs to react to a specific failure (e.g. gating an affordance) should key off
- * `code`, not `field`. See #913.
+ * `code`, not `field`. See #913. Kebab-case, like the response-level `ApiErrorCode` (#1659).
  */
 export type ImportErrorCode =
-  | 'MACROCYCLE_NUM_INVALID'
-  | 'WORKOUT_NUM_INVALID'
-  | 'SET_NUM_INVALID'
-  | 'WEIGHT_INVALID'
-  | 'REPS_INVALID'
-  | 'DATE_INVALID'
-  | 'UNRECOGNIZED_LIFT'
-  | 'LIFT_EMPTY'
-  | 'GOAL_TYPE_INVALID'
-  | 'TARGET_INVALID'
-  | 'RATIO_INVALID'
-  | 'UNIT_INVALID'
-  | 'WEEK_INVALID'
-  | 'OFFSET_INVALID'
-  | 'INCREMENT_INVALID'
-  | 'ORDER_INVALID'
-  | 'SETS_INVALID'
-  | 'WT_DECREMENT_PCT_INVALID'
-  | 'WEEK_TYPE_INVALID'
-  | 'LOAD_PCT_INVALID'
-  | 'HOLDS_MAX_INVALID'
-  | 'FILE_PARSE_FAILED'
-  | 'ROW_LIMIT_EXCEEDED'
-  | 'OCCURRENCE_INVALID'
-  | 'STATUS_INVALID'
-  | 'COMPLEX_ROUND_INVALID'
-  | 'COMPLEX_NAME_INVALID'
-  | 'COMPONENT_INVALID'
-  | 'COMPLEX_INTERVAL_INVALID'
-  | 'LIFT_NAME_INVALID'
-  | 'CLASSIFICATION_INVALID'
-  | 'MOVEMENT_PROFILE_INVALID'
-  | 'BODYWEIGHT_INVALID'
+  | 'macrocycle-num-invalid'
+  | 'workout-num-invalid'
+  | 'set-num-invalid'
+  | 'weight-invalid'
+  | 'reps-invalid'
+  | 'date-invalid'
+  | 'unrecognized-lift'
+  | 'lift-empty'
+  | 'goal-type-invalid'
+  | 'target-invalid'
+  | 'ratio-invalid'
+  | 'unit-invalid'
+  | 'week-invalid'
+  | 'offset-invalid'
+  | 'increment-invalid'
+  | 'order-invalid'
+  | 'sets-invalid'
+  | 'wt-decrement-pct-invalid'
+  | 'week-type-invalid'
+  | 'load-pct-invalid'
+  | 'holds-max-invalid'
+  | 'logged-body-weight-invalid'
+  | 'file-parse-failed'
+  | 'row-limit-exceeded'
+  | 'occurrence-invalid'
+  | 'status-invalid'
+  | 'complex-round-invalid'
+  | 'complex-name-invalid'
+  | 'component-invalid'
+  | 'complex-interval-invalid'
+  | 'lift-name-invalid'
+  | 'classification-invalid'
+  | 'movement-profile-invalid'
+  | 'bodyweight-invalid'
   /** A goal Review mapped onto a lift another row of the file sets a goal for (#1575). */
-  | 'GOAL_LIFT_DUPLICATE'
-  | 'UNEXPECTED_ERROR';
+  | 'goal-lift-duplicate'
+  | 'unexpected-error';
 
 /** A single validation error from a CSV import attempt. */
 export interface ImportError {
@@ -1301,6 +1316,18 @@ export interface LiftRecordExportQuery {
   from?: string;
   to?: string;
 }
+
+/**
+ * Which part of a split sets download to send, as query-string values: `part` counts from 1, and
+ * `split` is the value the parts listing returned. A `split` that has changed since is a 409.
+ */
+export interface LiftRecordPartQuery {
+  part?: string;
+  split?: string;
+}
+
+/** Query for GET /users/me/export/lift-records: the filter and the part. */
+export interface LiftRecordExportDownloadQuery extends LiftRecordExportQuery, LiftRecordPartQuery {}
 
 /** One file of a filtered sets download: at most the importer's row limit, cut between macrocycles. */
 export interface LiftRecordExportPart {

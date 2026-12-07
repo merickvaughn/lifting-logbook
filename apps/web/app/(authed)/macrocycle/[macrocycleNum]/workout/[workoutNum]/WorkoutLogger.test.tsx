@@ -358,6 +358,64 @@ describe('WorkoutLogger — weight-unit display preference', () => {
   });
 });
 
+describe("WorkoutLogger — the session-start prompt asks only when the workout's date has no weigh-in (#1628)", () => {
+  // The page reads the weigh-in for the workout's own date and passes it as `initialBodyWeight`.
+  const chinUps = makeLift({
+    lift: 'Chin-up',
+    isBodyweightComponent: true,
+    workingSets: [{ setNum: 1, totalLoad: 245, reps: 5, amrap: false }],
+  });
+
+  it('asks for body weight when the date has none', () => {
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: null, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+
+    expect(screen.getByLabelText('Body weight (lbs)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log' })).not.toBeInTheDocument();
+  });
+
+  it('skips the prompt and offers added weight when the date has one', () => {
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: 178.6, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+
+    expect(screen.queryByLabelText('Body weight (lbs)')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Weight in lbs')).toHaveValue(66.4);
+    expect(mockRecordBodyWeight).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkoutLogger — a logged bodyweight set (#1628)', () => {
+  // An imported set stores the total; the row shows it as added weight, so editing it says it's the total.
+  it.each([
+    ['stored as total load', { ...LOGGED, lift: 'Chin-up', weight: 245 }, '+66.4 lbs × 5', 'Total weight in lbs, body weight included', 245],
+    ['stored as added load', { ...LOGGED, lift: 'Chin-up', weight: 66.4, loggedBodyWeight: 178.6 }, '+66.4 lbs × 5', 'Weight in lbs', 66.4],
+  ])('edits a set %s in the weight it was stored in', async (_label, existing, summary, field, value) => {
+    const user = userEvent.setup();
+    render(
+      <WorkoutLogger
+        {...makeProps({
+          initialBodyWeight: 178.6,
+          hasBodyweightComponent: true,
+          lifts: [
+            makeLift({
+              lift: 'Chin-up',
+              isBodyweightComponent: true,
+              workingSets: [
+                { setNum: 1, totalLoad: 245, reps: 5, amrap: false, existing: { ...existing, reps: 5 } },
+                { setNum: 2, totalLoad: 245, reps: 5, amrap: false },
+              ],
+            }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByText(summary)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    // Set 1's field comes first; set 2 is still to log.
+    expect(screen.getAllByLabelText(field)[0]).toHaveValue(value);
+    expect(screen.queryAllByText('lbs total ×')).toHaveLength(field.startsWith('Total') ? 1 : 0);
+  });
+});
+
 describe('WorkoutLogger — mutation failure logging (#783)', () => {
   it('captures the underlying error and still shows the message when logging a set fails', async () => {
     const user = userEvent.setup();

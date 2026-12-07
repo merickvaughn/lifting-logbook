@@ -54,6 +54,7 @@ jest.mock('./WorkoutLogger', () => ({
     ownMaxes,
     complexes,
     initialBodyWeight,
+    customLifts,
   }: {
     lifts: LiftData[];
     isReadOnly: boolean;
@@ -61,8 +62,10 @@ jest.mock('./WorkoutLogger', () => ({
     ownMaxes: Record<string, number> | null;
     complexes?: unknown[];
     initialBodyWeight: number | null;
+    customLifts?: unknown[];
   }) => (
     <div
+      data-custom-lifts={JSON.stringify(customLifts ?? [])}
       data-initial-body-weight={JSON.stringify(initialBodyWeight)}
       data-complexes={JSON.stringify(complexes ?? [])}
       data-lifts={JSON.stringify(lifts)}
@@ -955,6 +958,19 @@ describe("WorkoutLoggingPage — a custom lift's own bodyweight flag (#1319)", (
       expect.any(Error),
     );
     errSpy.mockRestore();
+  });
+
+  it("hands the logger each custom lift's id and name, so Finish names a lift stored under its id (#1758)", async () => {
+    seedWorkout([{ lift: 'id-Landmine Press', planned: true, sets: [] }]);
+    mockedCustomLifts.mockResolvedValueOnce([customLift('Landmine Press', false)]);
+
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+
+    expect(attrOf(renderToStaticMarkup(element), 'data-custom-lifts')).toEqual([
+      { id: 'id-Landmine Press', name: 'Landmine Press' },
+    ]);
   });
 });
 

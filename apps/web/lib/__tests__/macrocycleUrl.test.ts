@@ -108,7 +108,7 @@ describe('followMovedMacrocycle', () => {
   });
 
   it('leaves any other error to the caller, without reloading', () => {
-    expect(followMovedMacrocycle(new ApiClientError('bad', 400, 'validation'))).toBe(false);
+    expect(followMovedMacrocycle(new ApiClientError('bad', 400, 'program-reserved'))).toBe(false);
     expect(followMovedMacrocycle(new ApiClientError('busy', 409, 'import-in-progress'))).toBe(false);
     expect(followMovedMacrocycle(new Error('network'))).toBe(false);
     expect(assign).not.toHaveBeenCalled();

@@ -17,7 +17,7 @@ import {
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
-import { COMPLEX_LIMITS, CreateLiftRecordRequest } from '@lifting-logbook/types';
+import { COMPLEX_LIMITS, CreateLiftRecordRequest, CreateNonCycleWorkoutRequest } from '@lifting-logbook/types';
 import {
   BARE_DATE_MESSAGE,
   BARE_DATE_PATTERN,
@@ -201,7 +201,7 @@ export class CreateLiftRecordDto
    *
    * The `@Transform` maps an empty string to `undefined` before validation runs, so
    * `date: ''` — what `<input type="date">` sends when cleared, per
-   * WorkoutLogger.tsx — is treated as "not provided" (falls back to the scheduled
+   * the web logger's WorkoutDateRow.tsx, sent with each set by WorkingSetRow.tsx — is treated as "not provided" (falls back to the scheduled
    * date) rather than rejected, matching the controller's own `if (body.date)`
    * truthiness check, which already treated `''` that way before this DTO existed.
    */
@@ -218,7 +218,7 @@ export class CreateLiftRecordDto
  * workouts on one date stay separate. `date` is required, because a non-cycle workout has no
  * schedule to fall back on, and validated like `CreateLiftRecordDto.date`.
  */
-export class CreateNonCycleWorkoutDto extends LiftRecordSetDto {
+export class CreateNonCycleWorkoutDto extends LiftRecordSetDto implements CreateNonCycleWorkoutRequest {
   @Matches(BARE_DATE_PATTERN, { message: BARE_DATE_MESSAGE })
   @IsDateString(BARE_DATE_STRING_OPTIONS)
   date!: string;

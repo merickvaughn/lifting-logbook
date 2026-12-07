@@ -122,7 +122,7 @@ point a hosted provider at real data to test.
    IMPORT_SUGGESTIONS_BASE_URL=http://127.0.0.1:11434/v1
    ```
 
-   Use `127.0.0.1`, not `localhost`, for the reason the Playwright section of `CLAUDE.md` gives.
+   Use `127.0.0.1`, not `localhost`, for the reason [the Playwright `ECONNREFUSED` troubleshooting](playwright-e2e.md#troubleshooting--econnrefused-on-windows-all-e2e-tests-fail-at-once) gives.
 4. Start the API and web app (`npm run dev`) and import a file. The first request after the model
    loads is slow; warm it with any request first.
 

@@ -170,6 +170,32 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
     expect(mockFetchMissingTrainingMaxes).toHaveBeenCalled();
   });
 
+  it('names a lift the program stores under a custom lift’s id, and writes its max under the id (#1758)', async () => {
+    const user = userEvent.setup();
+    const custom = { lift: 'custom-lift-7' };
+    const base = squat(record(1, 210, 5, custom));
+    const lift: LiftData = {
+      ...base,
+      lift: 'custom-lift-7',
+      workingSets: base.workingSets.map((ws) => (ws.existing ? { ...ws, existing: { ...ws.existing, ...custom } } : ws)),
+    };
+    render(<WorkoutLogger {...makeProps(lift)} customLifts={[{ id: 'custom-lift-7', name: 'Landmine Press' }]} />);
+    mockCreateLiftRecord.mockResolvedValueOnce(record(3, 200, 5, custom));
+    const setRow = screen.getByText('Set 3').closest('li');
+    if (!setRow) throw new Error('no row for set 3');
+    await user.click(within(setRow).getByRole('button', { name: 'Log' }));
+    await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    const row = within(dialog).getByRole('listitem', { name: 'Landmine Press' });
+    expect(row).toHaveTextContent('Landmine Press: 200 lbs → 215 lbs.');
+    await user.click(within(row).getByRole('button', { name: 'Yes, set 215 lbs' }));
+
+    await waitFor(() => expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', {
+      maxes: [{ lift: 'custom-lift-7', weight: 215, unit: 'lbs' }],
+    }));
+  });
+
   it('No holds every set of the lift and leaves the max alone', async () => {
     // Set 1 at 210 missed: the offer is 210 itself.
     const user = await finish(squat(record(1, 210, 3)));

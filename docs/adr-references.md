@@ -180,6 +180,36 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [PostgreSQL — Current date/time functions](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT), [CREATE TRIGGER](https://www.postgresql.org/docs/current/sql-createtrigger.html) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `now()` is the transaction's start, the reason for the delta's look-back; the update and delete triggers (#1632). |
 | [PowerSync — Source database setup](https://docs.powersync.com/configuration/source-db/setup.md) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The logical-replication sync service rejected (#1632). |
 | [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The device store for the outbox and the local copy of the lifter's sets, written in one transaction (#1632). |
+| [`@fastify/rate-limit` — README](https://github.com/fastify/fastify-rate-limit#readme), [Fastify — Hooks](https://fastify.dev/docs/latest/Reference/Hooks/) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The plugin, its key and response options, and the `onRequest` hook that runs before Nest's guards (#1693). |
+| [RFC 6585 §4 — 429 Too Many Requests](https://www.rfc-editor.org/rfc/rfc6585#section-4), [RFC 9110 §10.2.3 — Retry-After](https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The status and header a limited request gets (#1693). |
+| [Google Cloud Armor — Rate limiting overview](https://cloud.google.com/armor/docs/rate-limiting-overview), [Cloud Run — Request headers](https://cloud.google.com/run/docs/container-contract#request-headers) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The edge option rejected, and the `X-Forwarded-For` entry the address key reads (#1693). |
+
+## API Error Contract
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [NestJS — Exception filters](https://docs.nestjs.com/exception-filters) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | The global filters and the default error body `ApiErrorBody` keeps (#1659). |
+| [TypeScript 4.9 — `satisfies`](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | Checks each coded throw site against `ApiErrorCode` (#1659). |
+| [RFC 9457 — Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | The standard error shape considered and deferred (#1659). |
+
+## OpenAPI Spec
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [OpenAPI Specification 3.0.3](https://spec.openapis.org/oas/v3.0.3) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | The format of `apps/api/openapi/v1.json` (#1660). |
+| [NestJS — OpenAPI introduction](https://docs.nestjs.com/openapi/introduction) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | `SwaggerModule.createDocument`, which lists the routes (#1660). |
+| [NestJS — OpenAPI CLI plugin](https://docs.nestjs.com/openapi/cli-plugin) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | The build-time schema alternative considered (#1660). |
+| [TypeScript Compiler API](https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | The type checker the schemas are read from (#1660). |
+
+---
+
+## API Versioning
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [NestJS — Versioning](https://docs.nestjs.com/techniques/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | URI versioning, `defaultVersion`, `VERSION_NEUTRAL` and per-route `@Version`, set in `configureApp` (#1658). |
+| [Google AIP-185 — API Versioning](https://google.aip.dev/185) | [ADR-052](adr/ADR-052-api-route-versioning.md) | A major version in the path, and what counts as a breaking change (#1658). |
+| [Stripe — Versioning](https://docs.stripe.com/api/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | The date-based versioning alternative, rejected (#1658). |
 
 ---
 
@@ -363,6 +393,9 @@ References from [`docs/security-review-checklist.md`](security-review-checklist.
 | [Pino — `serializers` option](https://getpino.io/#/docs/api?id=serializers-object) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | The serializer hook used to filter `req` / `res` headers down to an allowlist before serialization. |
 | [pino-std-serializers — README](https://github.com/pinojs/pino-std-serializers#readme) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | `pino.stdSerializers.req` / `.res`, the standard serializers the config runs first and then post-processes to replace `headers` while preserving method / url / statusCode. |
 | [pino-http — Custom serializers](https://github.com/pinojs/pino-http#custom-serializers) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | Default wrapping of custom serializers around the standard ones, and the `wrapSerializers: false` option the config sets (#1127). |
+| [pino-http — `customProps` option](https://github.com/pinojs/pino-http#pinohttpopts-stream) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | The hook that adds `user_tag` to the request log line, called again when the response finishes, after `AuthGuard` has run (#1759). |
+| [OpenTelemetry semantic conventions — End user](https://opentelemetry.io/docs/specs/semconv/registry/attributes/enduser/) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | Defines `enduser.pseudo.id`, the span attribute for a pseudonymous user identifier (#1759). |
+| [RFC 2104 — HMAC](https://www.rfc-editor.org/rfc/rfc2104) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | The keyed hash that makes the user tag stable per user but irreversible without the key (#1759). |
 | [OWASP — Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | Normative guidance that access tokens, session identifiers, and authorization headers must never be written to logs — the rule ADR-033 enforces by default. |
 | [Terraform provider `grafana/grafana`](https://registry.terraform.io/providers/grafana/grafana/latest/docs), [Grafana Cloud — Infrastructure as code with Terraform](https://grafana.com/docs/grafana-cloud/developer-resources/infrastructure-as-code/terraform/) | [ADR-045](adr/ADR-045-monitoring-source-of-truth.md) | The chosen single writer of Grafana Cloud alert rules, Alertmanager config and dashboards (#843). |
 | [Grafana Mimir — `mimirtool`](https://grafana.com/docs/mimir/latest/manage/tools/mimirtool/) | [ADR-045](adr/ADR-045-monitoring-source-of-truth.md) | `rules load` / `alertmanager load`: the interim manual procedure, and the rejected deploy-step option (#843). |

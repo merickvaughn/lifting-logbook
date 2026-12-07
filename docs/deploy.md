@@ -315,6 +315,28 @@ echo -n "pk_live_YOUR_KEY" | gcloud secrets versions add \
   --project=lifting-logbook-prod
 ```
 
+Then store each app's **JWT public key**, so the API verifies session tokens without calling
+Clerk ([#1753](https://github.com/merickvaughn/lifting-logbook/issues/1753),
+[Clerk: `verifyToken`](https://clerk.com/docs/references/backend/verify-token)). In each app, open
+[**API keys**](https://dashboard.clerk.com/last-active?path=api-keys), select **Show JWT public
+key**, and copy the **PEM Public Key**, from `-----BEGIN PUBLIC KEY-----` to
+`-----END PUBLIC KEY-----`. Save it to a file and add it as a version. The API deploy creates the
+secrets, `lifting-logbook-stg-clerk-jwt-key` and `lifting-logbook-prod-clerk-jwt-key`, with a
+`REPLACE_ME` placeholder; they are not in Terraform, because staging applies each pull request's
+own Terraform and a branch without the resource would delete it:
+
+```bash
+gcloud secrets versions add lifting-logbook-stg-clerk-jwt-key \
+  --data-file=staging-jwt-key.pem --project=lifting-logbook-staging
+
+gcloud secrets versions add lifting-logbook-prod-clerk-jwt-key \
+  --data-file=production-jwt-key.pem --project=lifting-logbook-prod
+```
+
+Each deploy reads the latest version. Until a key is set, the API logs `CLERK_JWT_KEY is not a
+PEM public key` at startup and fetches Clerk's signing keys as before, so a token with an unknown
+key id still costs a call to Clerk.
+
 **The API refuses to start without Clerk** ([#1620](https://github.com/merickvaughn/lifting-logbook/issues/1620)).
 With `CLERK_SECRET_KEY` unset, the API would use `DevAuthProvider`, which treats any bearer token
 as a user id. It now does so only with the explicit opt-in `AUTH_PROVIDER=dev`, and never under

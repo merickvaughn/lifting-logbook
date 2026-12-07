@@ -15,6 +15,7 @@
       "@src/core": ["../core/src/index.ts"],
       "@src/core/*": ["../core/src/*"],
       "@lifting-logbook/core": ["../core/src/index.ts"],
+      "@lifting-logbook/core/csv": ["../core/src/csv.ts"],
       "@lifting-logbook/types": ["../types/src/index.ts"]
     }
   },

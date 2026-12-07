@@ -7,6 +7,7 @@ import {
   LIFT_RECORD_COMPLEX_HEADER,
   LIFT_RECORD_EXPORT_TOKEN,
   LIFT_RECORD_HOLDS_MAX_HEADER,
+  LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER,
   LIFT_RECORD_MODIFICATION_SEPARATOR,
   LIFT_RECORD_ROUND_HEADER,
   unescapeCsvFormula,
@@ -33,7 +34,10 @@ export type AssignBlankField = "macrocycleNum" | "workoutNum" | "date";
  * In any file, optional `Complex` and `Round` columns are read into `complex` and `complexRound`
  * (#1494), matched trimmed and in any case. A blank `Complex` cell leaves both absent. An
  * optional `Holds Max?` column reads `true`, in any case, as `holdsMax` (#1578), and `false` or a
- * blank cell leaves it absent. Any other cell is kept as its text, which validation rejects.
+ * blank cell leaves it absent. Any other cell is kept as its text, which validation rejects. An
+ * optional `Logged Body Weight` column is read as `loggedBodyWeight` (#1643), saying `Weight` is
+ * the added load; a blank cell, or a file without the column, leaves it absent, so `Weight` is
+ * the whole load. A cell that isn't a number reads as `NaN`, which validation rejects.
  *
  * In any exported file, `Program`, `Lift` and `Notes` lose the apostrophe the export put in front
  * of a formula character (decision 22, `unescapeCsvFormula`).
@@ -69,7 +73,8 @@ export function parseLiftRecords(
 ): ParsedLiftRecord[] {
   const headerMap = LIFT_RECORD_HEADER_MAP;
   const rawObjects = tableToObjects(data, undefined);
-  const headers = (data[0] ?? []).map((h) => String(h));
+  // Trimmed, as tableToObjects keys each row (#1656).
+  const headers = (data[0] ?? []).map((h) => String(h).trim());
   const isExport = isLiftRecordExport(headers);
   const exported = options.assign === true && isExport;
   const exportHeader = (name: string) =>
@@ -81,6 +86,7 @@ export function parseLiftRecords(
   const complexHeader = anyHeader(LIFT_RECORD_COMPLEX_HEADER);
   const roundHeader = anyHeader(LIFT_RECORD_ROUND_HEADER);
   const holdsMaxHeader = anyHeader(LIFT_RECORD_HOLDS_MAX_HEADER);
+  const loggedBodyWeightHeader = anyHeader(LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER);
   return rawObjects.map((obj) => {
     const result: Record<string, unknown> = {};
     const blankFields: AssignBlankField[] = [];
@@ -146,6 +152,9 @@ export function parseLiftRecords(
     const holdsMax = cell(holdsMaxHeader);
     if (holdsMax.toLowerCase() === "true") result.holdsMax = true;
     else if (holdsMax !== "" && holdsMax.toLowerCase() !== "false") result.holdsMax = holdsMax;
+    // A number says `Weight` is the added load; blank says it is the whole load (#1643).
+    const loggedBodyWeight = cell(loggedBodyWeightHeader);
+    if (loggedBodyWeight !== "") result.loggedBodyWeight = Number(loggedBodyWeight);
     return result as unknown as ParsedLiftRecord;
   });
 }

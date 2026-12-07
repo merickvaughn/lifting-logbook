@@ -76,13 +76,13 @@ describe("validateTrainingMaxImport", () => {
       TEST_SLOT_MAP,
     );
     expect(valid).toHaveLength(0);
-    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "LIFT_EMPTY" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "lift-empty" });
   });
 
   it("flags a non-numeric weight", () => {
     const { valid, errors } = validateTrainingMaxImport([makeMax({ weight: NaN })], TEST_SLOT_MAP);
     expect(valid).toHaveLength(0);
-    expect(errors[0]).toMatchObject({ row: 1, field: "weight", code: "WEIGHT_INVALID" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "weight", code: "weight-invalid" });
   });
 
   // Regression guard (#911 review): membership must be Object.hasOwnProperty,

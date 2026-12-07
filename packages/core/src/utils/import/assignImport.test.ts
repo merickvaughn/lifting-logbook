@@ -108,24 +108,24 @@ describe('validateLiftImport with assign', () => {
     );
     expect(undated).toEqual([undatedRow]);
     expect(valid).toEqual([]);
-    expect(errors.map((e) => [e.row, e.code])).toEqual([[2, 'WEIGHT_INVALID']]);
+    expect(errors.map((e) => [e.row, e.code])).toEqual([[2, 'weight-invalid']]);
   });
 
   it('still rejects a number or date it could not read', () => {
     const unreadable = record({ macrocycleNum: NaN, workoutNum: NaN, date: new Date(NaN) });
     const { errors, undated } = validateLiftImport([unreadable], DEFAULT_SLOT_MAP, { assign: true });
-    expect(errors.map((e) => e.code).sort()).toEqual(['DATE_INVALID', 'MACROCYCLE_NUM_INVALID', 'WORKOUT_NUM_INVALID']);
+    expect(errors.map((e) => e.code).sort()).toEqual(['date-invalid', 'macrocycle-num-invalid', 'workout-num-invalid']);
     expect(undated).toEqual([]);
   });
 
   it('still rejects a macrocycle number out of range', () => {
     const { errors } = validateLiftImport([record({ macrocycleNum: 5000 })], DEFAULT_SLOT_MAP, { assign: true });
-    expect(errors.map((e) => e.code)).toEqual(['MACROCYCLE_NUM_INVALID']);
+    expect(errors.map((e) => e.code)).toEqual(['macrocycle-num-invalid']);
   });
 
   it('without it, a missing number or date is still an error', () => {
     const { errors, undated } = validateLiftImport([record({ ...noNumbers, ...noDate })], DEFAULT_SLOT_MAP);
-    expect(errors.map((e) => e.code).sort()).toEqual(['DATE_INVALID', 'MACROCYCLE_NUM_INVALID', 'WORKOUT_NUM_INVALID']);
+    expect(errors.map((e) => e.code).sort()).toEqual(['date-invalid', 'macrocycle-num-invalid', 'workout-num-invalid']);
     expect(undated).toEqual([]);
   });
 });
@@ -148,7 +148,7 @@ describe('validateLiftImportSoft and the preview with assign', () => {
   it('holds an unreadable number or date at the incomplete-row gate', () => {
     const unreadable = record({ workoutNum: NaN, date: new Date(NaN) });
     const result = validateLiftImportSoft([unreadable], DEFAULT_SLOT_MAP, { assign: true });
-    expect(result.incomplete.map((r) => r.errors.map((e) => e.code).sort())).toEqual([['DATE_INVALID', 'WORKOUT_NUM_INVALID']]);
+    expect(result.incomplete.map((r) => r.errors.map((e) => e.code).sort())).toEqual([['date-invalid', 'workout-num-invalid']]);
     expect(result.undated).toEqual([]);
   });
 
@@ -208,19 +208,19 @@ describe("an exported file's Occurrence and Status columns (#1254)", () => {
     const rows = parseLiftRecords(table, { assign: true });
     const { errors } = validateLiftImport(rows, DEFAULT_SLOT_MAP, { assign: true });
     expect(errors.map((e) => [e.row, e.code])).toEqual([
-      [3, 'OCCURRENCE_INVALID'],
-      [3, 'STATUS_INVALID'],
+      [3, 'occurrence-invalid'],
+      [3, 'status-invalid'],
     ]);
     expect(
       validateLiftImport([record({ occurrence: -1 })], DEFAULT_SLOT_MAP, { assign: true }).errors.map((e) => e.code),
-    ).toEqual(['OCCURRENCE_INVALID']);
+    ).toEqual(['occurrence-invalid']);
   });
 
   it('holds such a row at the preview’s incomplete-row gate', () => {
     const result = validateLiftImportSoft(parseLiftRecords(table, { assign: true }), DEFAULT_SLOT_MAP, { assign: true });
     expect(result.validRows.map((r) => r.rowIndex)).toEqual([1, 2]);
     expect(result.incomplete.map((r) => [r.rowIndex, r.errors.map((e) => e.code).sort()])).toEqual([
-      [3, ['OCCURRENCE_INVALID', 'STATUS_INVALID']],
+      [3, ['occurrence-invalid', 'status-invalid']],
     ]);
   });
 
