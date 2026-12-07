@@ -82,6 +82,7 @@ const _liftRecordRepo: ILiftRecordRepository = {
   getMacrocycleDateRanges: () => Promise.resolve(new Map()),
   getRecordsForLifts: (): Promise<LiftRecord[]> =>
     Promise.resolve([]),
+  getNotedSets: () => Promise.resolve([]),
   getLoggedLifts: (): Promise<string[]> =>
     Promise.resolve([]),
   getAllLiftRecords: (): Promise<LiftRecord[]> =>

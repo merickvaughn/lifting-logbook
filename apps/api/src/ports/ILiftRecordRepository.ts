@@ -1,4 +1,4 @@
-import { LiftRecord, SetSlot, liftIdFor } from '@lifting-logbook/core';
+import { LiftRecord, NotedSet, SetSlot, liftIdFor } from '@lifting-logbook/core';
 
 /**
  * Each lift's latest session among `sets`, keyed by `liftIdFor`: the `workoutNum` of the latest
@@ -103,6 +103,14 @@ export interface ILiftRecordRepository {
    * plan read needs only the active blocks' ranges (#1221).
    */
   getRecordsForLifts(lifts: readonly string[], through: Date, from?: Date): Promise<LiftRecord[]>;
+
+  /**
+   * The `date`, `lift` and `notes` of every set of the given lifts with a non-empty note, across
+   * all of the user's programs and macrocycles: what the weigh-in note scan reads (#1630). Finds a
+   * lift under any stored spelling, like {@link getRecordsForLifts}, but leaves out unnoted sets and
+   * every other column, since a bodyweight lift can hold years of sets (#1722).
+   */
+  getNotedSets(lifts: readonly string[]): Promise<NotedSet[]>;
 
   /**
    * The distinct lift names the program's records are stored under, in any macrocycle: where

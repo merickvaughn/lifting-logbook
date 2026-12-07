@@ -35,12 +35,19 @@ import {
   seedLiftRecords,
   seedTrainingMaxes,
 } from '../adapters/in-memory/fixtures';
+import { PrismaLiftRecordRepository } from '../adapters/prisma/lift-record.repository';
 import { PrismaRepositoryFactory } from '../adapters/prisma/prisma-repository-factory';
 import { PrismaService } from '../adapters/prisma/prisma.service';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
 import { describeProgramsContract } from '../testing/programs-contract';
-import { addDaysUTC, toIsoDate } from '@lifting-logbook/core';
+import {
+  addDaysUTC,
+  findWeighInsInNotes,
+  getBodyweightComponentLifts,
+  LIFT_CATALOG,
+  toIsoDate,
+} from '@lifting-logbook/core';
 import { MAX_BODY_WEIGHTS_PER_BATCH } from '../body-weight/record-body-weights.dto';
 
 // Each part's beforeAll connects Prisma, seeds tables, AND bootstraps a full Nest app.
@@ -669,6 +676,54 @@ describeOrSkip('Postgres backend', () => {
         ]);
         expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(2);
         expect(await prisma.bodyWeight.count({ where: { userId: bob.id } })).toBe(0);
+      });
+
+      it('getNotedSets reads only the date, lift and note of the lifter’s noted sets of the lifts asked for (#1722)', async () => {
+        const alice = newLifter();
+        const bob = newLifter();
+        const set = (userId: string, date: string, lift: string, notes: string, setNum = 1) => ({
+          userId,
+          program: 'Imported',
+          macrocycleNum: 1,
+          workoutNum: 1,
+          date: new Date(`${date}T00:00:00Z`),
+          lift,
+          setNum,
+          weight: 200,
+          reps: 8,
+          notes,
+        });
+        await prisma.liftRecord.createMany({
+          data: [
+            set(alice.id, '2025-12-18', 'Chin-up', '178.6'),
+            set(alice.id, '2025-12-18', 'Chin-up', '', 2),
+            set(alice.id, '2025-12-19', 'chin-up', '179, felt strong'),
+            set(alice.id, '2025-12-19', 'Dip', '  ', 1),
+            set(alice.id, '2025-12-20', 'Squat', '180'),
+            set(bob.id, '2025-12-20', 'Chin-up', '200'),
+          ],
+        });
+        const repository = new PrismaLiftRecordRepository(prisma, alice.id);
+        const lifts = getBodyweightComponentLifts(LIFT_CATALOG).map((lift) => lift.id);
+
+        const noted = await repository.getNotedSets(lifts);
+        // Exactly these three keys: no other column is read.
+        expect(noted.map((s) => Object.keys(s).sort())).toEqual(noted.map(() => ['date', 'lift', 'notes']));
+        expect(noted.map((s) => [toIsoDate(s.date), s.lift, s.notes]).sort()).toEqual([
+          ['2025-12-18', 'Chin-up', '178.6'],
+          ['2025-12-19', 'Dip', '  '],
+          ['2025-12-19', 'chin-up', '179, felt strong'],
+        ]);
+
+        // The scan finds the same weigh-ins as it did over every set (getRecordsForLifts, #1717).
+        const options = { unit: 'lbs' as const, customLifts: [], recorded: [] };
+        const everySet = await repository.getRecordsForLifts(lifts, new Date(Date.UTC(9999, 11, 31)));
+        expect(everySet).toHaveLength(4);
+        expect(findWeighInsInNotes(noted, options)).toEqual(findWeighInsInNotes(everySet, options));
+        expect(findWeighInsInNotes(noted, options).map(({ date, weight }) => [date, weight])).toEqual([
+          ['2025-12-18', 178.6],
+          ['2025-12-19', 179],
+        ]);
       });
 
       it('saves a batch at the cap inside the request transaction, and refuses one past it (#1630)', async () => {

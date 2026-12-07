@@ -30,6 +30,29 @@ describe('a query by lift, across stored spellings', () => {
     expect(records.map((r) => r.lift).sort()).toEqual(['Bench P.', 'Bench Press', 'bench-press']);
   });
 
+  it('getNotedSets reads the date, lift and note of noted sets only, under every spelling (#1722)', async () => {
+    const repository = new InMemoryLiftRecordRepository(new Map());
+    const record = (program: string, lift: string, notes: string, setNum = 1) => ({
+      program,
+      macrocycleNum: 1,
+      workoutNum: 1,
+      date: JAN,
+      lift,
+      setNum,
+      weight: 0,
+      reps: 8,
+      notes,
+    });
+    await repository.appendLiftRecords('p', [record('p', 'Chin-up', '178.6'), record('p', 'Chin-up', '', 2)]);
+    await repository.appendLiftRecords('q', [record('q', 'chin-up', '179'), record('q', 'Squat', '180')]);
+
+    const noted = await repository.getNotedSets(['chin-up']);
+    expect(noted.sort((a, b) => a.notes.localeCompare(b.notes))).toEqual([
+      { date: JAN, lift: 'Chin-up', notes: '178.6' },
+      { date: JAN, lift: 'chin-up', notes: '179' },
+    ]);
+  });
+
   it('findStoredSets finds every set on the dates and lifts asked for, under any spelling and program', async () => {
     const repository = new InMemoryLiftRecordRepository(new Map());
     const record = (program: string, lift: string, date = JAN) => ({
