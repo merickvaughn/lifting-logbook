@@ -33,8 +33,9 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
   // Convert using tableToObjects, then cast/convert types
   const rawObjects = tableToObjects(data, undefined);
   // A one-week program repeats a single block, so its sheet has no Week column: every row is week 1.
-  const hasWeekColumn = (data[0] ?? []).some((h) => String(h) === "Week");
-  const headers = (data[0] ?? []).map((h) => String(h));
+  // Trimmed, as tableToObjects keys each row (#1656).
+  const headers = (data[0] ?? []).map((h) => String(h).trim());
+  const hasWeekColumn = headers.includes("Week");
   const hasLoadPctColumn = headers.includes("Load %");
   const hasHoldsMaxColumn = headers.includes("Holds Max?");
   const useWeightPct = !headers.includes("WT Decrement %") && headers.includes("Weight %");

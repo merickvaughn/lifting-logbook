@@ -81,7 +81,8 @@ export function parseLiftRecords(
 ): ParsedLiftRecord[] {
   const headerMap = LIFT_RECORD_HEADER_MAP;
   const rawObjects = tableToObjects(data, undefined);
-  const headers = (data[0] ?? []).map((h) => String(h));
+  // Trimmed, as tableToObjects keys each row (#1656).
+  const headers = (data[0] ?? []).map((h) => String(h).trim());
   const isExport = isLiftRecordExport(headers);
   const exported = options.assign === true && isExport;
   const exportHeader = (name: string) =>
