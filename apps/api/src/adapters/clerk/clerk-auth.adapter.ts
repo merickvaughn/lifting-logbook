@@ -1,15 +1,33 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { verifyToken } from '@clerk/backend';
 import { AuthUser, IAuthProvider } from '../../ports/auth';
 
+/**
+ * The instance's PEM public key from `CLERK_JWT_KEY`, or undefined to fetch Clerk's signing keys
+ * as before. With the key, Clerk verifies a token without a network call, so a token with an
+ * unknown key id can't make the API call Clerk (#1753). A value that isn't a PEM public key, such
+ * as Terraform's `REPLACE_ME` placeholder before the owner sets the secret, is ignored with a
+ * warning: passed on, it would fail every token.
+ */
+function jwtKeyFromEnv(logger: Logger): string | undefined {
+  const value = process.env.CLERK_JWT_KEY?.trim();
+  if (!value) return undefined;
+  if (value.startsWith('-----BEGIN PUBLIC KEY-----')) return value;
+  logger.warn('CLERK_JWT_KEY is not a PEM public key; verifying tokens with keys fetched from Clerk');
+  return undefined;
+}
+
 @Injectable()
 export class ClerkAuthProvider implements IAuthProvider {
+  private readonly jwtKey = jwtKeyFromEnv(new Logger(ClerkAuthProvider.name));
+
   async verifyToken(token: string): Promise<AuthUser> {
     // Step 1: verify the JWT — throws UnauthorizedException on invalid/expired token
     let payload: Awaited<ReturnType<typeof verifyToken>>;
     try {
       payload = await verifyToken(token, {
         secretKey: process.env.CLERK_SECRET_KEY!,
+        ...(this.jwtKey ? { jwtKey: this.jwtKey } : {}),
         ...(process.env.CLERK_AUTHORIZED_PARTY
           ? { authorizedParties: [process.env.CLERK_AUTHORIZED_PARTY] }
           : {}),

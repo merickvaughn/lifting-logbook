@@ -361,6 +361,26 @@ resource "google_secret_manager_secret_version" "clerk_secret_key" {
   }
 }
 
+# The Clerk instance's PEM public key, so the API verifies session tokens without a network call
+# (#1753). Placeholder — value populated manually from the Clerk dashboard (see docs/deploy.md).
+# Until it is, the API ignores the placeholder and fetches Clerk's signing keys as before.
+resource "google_secret_manager_secret" "clerk_jwt_key" {
+  secret_id = "${local.name_prefix}-clerk-jwt-key"
+  replication {
+    auto {}
+  }
+  depends_on = [google_project_service.required_apis]
+}
+
+resource "google_secret_manager_secret_version" "clerk_jwt_key" {
+  secret      = google_secret_manager_secret.clerk_jwt_key.id
+  secret_data = "REPLACE_ME"
+
+  lifecycle {
+    ignore_changes = [secret_data]
+  }
+}
+
 resource "google_secret_manager_secret" "clerk_publishable_key" {
   secret_id = "${local.name_prefix}-clerk-publishable-key"
   replication {

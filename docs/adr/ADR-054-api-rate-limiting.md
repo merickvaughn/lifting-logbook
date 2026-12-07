@@ -28,10 +28,10 @@ The API limits requests in the app, with
 - The plugin runs as a Fastify `onRequest` hook, before Nest's `AuthGuard`, so it verifies the
   token itself. Keying on an unverified `sub` claim would let anyone spend another lifter's
   allowance. `AuthGuard` repeats the verify.
-- A verify can call Clerk. With only a secret key, Clerk fetches its signing keys whenever a
-  token's key id isn't in its cache, so a token with a made-up key id costs a call to Clerk
-  ([#1753](https://github.com/merickvaughn/lifting-logbook/issues/1753) makes verification
-  local). So the limiter skips the verify for a Google-signed identity token (`iss` is Google's),
+- A verify is local: Clerk checks the signature with the instance's PEM public key
+  (`CLERK_JWT_KEY`, [#1753](https://github.com/merickvaughn/lifting-logbook/issues/1753)) and
+  makes no network call, so a token with a made-up key id costs a signature check, not a call to
+  Clerk. The limiter skips the verify for a Google-signed identity token (`iss` is Google's),
   which the sheet-mirror task and the web server send and which never names a lifter. And once an
   address has had `addressMax` failed verifies in a window, the limiter stops verifying its
   tokens; its requests count against the address, already over its limit.
@@ -102,8 +102,8 @@ infrastructure the app doesn't otherwise need.
   small limits through the `rateLimit` option.
 - The limits apply per instance, so a client spread across instances can exceed them by up to the
   instance count.
-- A token is verified twice per request. Once #1753 makes verification local this costs a
-  signature check; until then, a token whose key id isn't cached costs a call to Clerk in each.
+- A token is verified twice per request, which costs two signature checks and no call to Clerk
+  (#1753).
 - Behind a load balancer added later, the last `X-Forwarded-For` entry would no longer be the
   client: Google's external Application Load Balancer appends `<client>, <balancer>`, so every
   unauthenticated request would share the balancer's one bucket. Adding one (for Cloud Armor,
