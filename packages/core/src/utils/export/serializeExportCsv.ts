@@ -152,17 +152,17 @@ export function unescapeCsvFormula(text: string): string {
   return text.startsWith("'") && FORMULA_TRIGGER.test(text.slice(1)) ? text.slice(1) : text;
 }
 
-/**
- * `Status` holds each set's macrocycle status where the lifter chose it (#1308). Import reads it as
- * chosen (decision 22), so a round trip keeps it. An inferred status or a non-cycle workout's is
- * empty, and the rules suggest it again on import.
- */
 /** A set's `Set Style` and `Stages` cells (#1738): both empty unless it has a style and stages. */
 function stageCells(r: LiftRecordExportRow): [string, string] {
   const { setStyle, stages } = withSetStructure(undefined, r.setStyle, r.stages);
   return setStyle && stages ? [styleLabel(setStyle), formatStages(stages)] : ['', ''];
 }
 
+/**
+ * `Status` holds each set's macrocycle status where the lifter chose it (#1308). Import reads it as
+ * chosen (decision 22), so a round trip keeps it. An inferred status or a non-cycle workout's is
+ * empty, and the rules suggest it again on import.
+ */
 export function serializeLiftRecords(records: readonly LiftRecordExportRow[]): string {
   return serializeCsvText([
     LIFT_RECORD_EXPORT_HEADERS,

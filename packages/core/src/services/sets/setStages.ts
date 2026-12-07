@@ -13,34 +13,41 @@ export interface SetStructureFields {
   stages?: readonly SetStage[] | null | undefined;
 }
 
+/** What {@link setStructureProblem} found: the field it is in, and why. */
+export interface SetStructureProblem {
+  field: "setGroup" | "stages";
+  message: string;
+}
+
 /**
  * Why a set's group and stages don't hold together, or `undefined` when they do (#1738). A complex
  * set is in no superset or circuit. A style needs at least one stage and stages need a style. A
  * drop stage is lighter than the stage before it and has no rest. A rest-pause stage is at the
- * set's own weight. The API refuses a set this returns a message for, and the lift-record import
- * reports it against the row.
+ * set's own weight. The API refuses a set this returns a problem for, and the lift-record import
+ * reports it against the row, in the field the problem names.
  */
-export function setStructureProblem(set: SetStructureFields): string | undefined {
+export function setStructureProblem(set: SetStructureFields): SetStructureProblem | undefined {
   if (set.complex && set.setGroup) {
-    return "A complex set can't also be in a superset or circuit: the complex is its group.";
+    return { field: "setGroup", message: "A complex set can't also be in a superset or circuit: the complex is its group." };
   }
+  const inStages = (message: string): SetStructureProblem => ({ field: "stages", message });
   const { setStyle, stages } = set;
   const hasStages = stages !== null && stages !== undefined && stages.length > 0;
   if (!setStyle && !hasStages) return undefined;
-  if (!setStyle) return "Stages need a set style: drop or rest-pause.";
-  if (!hasStages) return `A ${styleLabel(setStyle)} set needs at least one stage after its first.`;
-  if (set.complex) return "A complex set can't have stages: a complex round is one weight for every lift.";
+  if (!setStyle) return inStages("Stages need a set style: drop or rest-pause.");
+  if (!hasStages) return inStages(`A ${styleLabel(setStyle)} set needs at least one stage after its first.`);
+  if (set.complex) return inStages("A complex set can't have stages: a complex round is one weight for every lift.");
   if (stages.length > SET_STRUCTURE_LIMITS.MAX_STAGES) {
-    return `A set can have at most ${SET_STRUCTURE_LIMITS.MAX_STAGES} stages after its first.`;
+    return inStages(`A set can have at most ${SET_STRUCTURE_LIMITS.MAX_STAGES} stages after its first.`);
   }
   let previous = set.weight;
   for (const [i, stage] of stages.entries()) {
     const n = i + 2;
     if (setStyle === "drop") {
-      if (stage.restSeconds !== undefined) return `Stage ${n} of a drop set has a rest, and a drop set has none.`;
-      if (!(stage.weight < previous)) return `Stage ${n} of a drop set must be lighter than the stage before it.`;
+      if (stage.restSeconds !== undefined) return inStages(`Stage ${n} of a drop set has a rest, and a drop set has none.`);
+      if (!(stage.weight < previous)) return inStages(`Stage ${n} of a drop set must be lighter than the stage before it.`);
     } else if (stage.weight !== set.weight) {
-      return `Stage ${n} of a rest-pause set must be at the set's weight, ${set.weight}.`;
+      return inStages(`Stage ${n} of a rest-pause set must be at the set's weight, ${set.weight}.`);
     }
     previous = stage.weight;
   }
@@ -70,7 +77,10 @@ export function formatStages(stages: readonly SetStage[]): string {
     .join("; ");
 }
 
-const STAGE_PATTERN = /^(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+)\s*(?:@\s*(\d+)\s*s)?$/;
+// A number as `String(n)` writes it, so every stage `formatStages` writes reads back: `1e-7` and
+// `1e+22` included.
+const NUMBER = String.raw`\d+(?:\.\d+)?(?:[eE][+-]?\d+)?`;
+const STAGE_PATTERN = new RegExp(String.raw`^(${NUMBER})\s*[xX×]\s*(${NUMBER})\s*(?:@\s*(\d+)\s*s)?$`);
 
 /**
  * Inverse of {@link formatStages}: the stages a `Stages` cell lists, or `undefined` when any part of
@@ -84,7 +94,7 @@ export function parseStages(cell: string): SetStage[] | undefined {
     const match = STAGE_PATTERN.exec(part);
     if (!match) return undefined;
     const reps = Number(match[2]);
-    if (reps < 1) return undefined;
+    if (!Number.isInteger(reps) || reps < 1) return undefined;
     const stage: SetStage = { weight: Number(match[1]), reps };
     if (match[3] !== undefined) {
       const rest = Number(match[3]);

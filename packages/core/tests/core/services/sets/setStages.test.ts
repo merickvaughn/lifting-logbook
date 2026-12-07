@@ -10,17 +10,20 @@ import {
 
 // A set continued in stages is one record whose weight and reps are the first stage (#1738).
 describe('setStructureProblem (#1738)', () => {
+  // The message alone, which is what the API sends back.
+  const problemIn = (set: Parameters<typeof setStructureProblem>[0]) => setStructureProblem(set)?.message;
+
   it('accepts a set of one stage, in a group or not', () => {
-    expect(setStructureProblem({ weight: 185 })).toBeUndefined();
-    expect(setStructureProblem({ weight: 185, setGroup: 'A' })).toBeUndefined();
+    expect(problemIn({ weight: 185 })).toBeUndefined();
+    expect(problemIn({ weight: 185, setGroup: 'A' })).toBeUndefined();
   });
 
   it('accepts a drop set whose stages get lighter, and a rest-pause set at its own weight', () => {
     expect(
-      setStructureProblem({ weight: 225, setStyle: 'drop', stages: [{ weight: 185, reps: 6 }, { weight: 135, reps: 8 }] }),
+      problemIn({ weight: 225, setStyle: 'drop', stages: [{ weight: 185, reps: 6 }, { weight: 135, reps: 8 }] }),
     ).toBeUndefined();
     expect(
-      setStructureProblem({
+      problemIn({
         weight: 185,
         setStyle: 'rest_pause',
         stages: [{ weight: 185, reps: 3, restSeconds: 15 }, { weight: 185, reps: 2 }],
@@ -29,39 +32,46 @@ describe('setStructureProblem (#1738)', () => {
   });
 
   it('refuses stages without a style, and a style without stages', () => {
-    expect(setStructureProblem({ weight: 185, stages: [{ weight: 135, reps: 8 }] })).toMatch(/need a set style/);
-    expect(setStructureProblem({ weight: 185, setStyle: 'drop' })).toMatch(/at least one stage/);
-    expect(setStructureProblem({ weight: 185, setStyle: 'drop', stages: [] })).toMatch(/at least one stage/);
+    expect(problemIn({ weight: 185, stages: [{ weight: 135, reps: 8 }] })).toMatch(/need a set style/);
+    expect(problemIn({ weight: 185, setStyle: 'drop' })).toMatch(/at least one stage/);
+    expect(problemIn({ weight: 185, setStyle: 'drop', stages: [] })).toMatch(/at least one stage/);
   });
 
   it('refuses stages on a complex set, and a complex set in a group', () => {
     expect(
-      setStructureProblem({ weight: 95, complex: 'Bear', setStyle: 'drop', stages: [{ weight: 65, reps: 5 }] }),
+      problemIn({ weight: 95, complex: 'Bear', setStyle: 'drop', stages: [{ weight: 65, reps: 5 }] }),
     ).toMatch(/complex set can't have stages/);
-    expect(setStructureProblem({ weight: 95, complex: 'Bear', setGroup: 'A' })).toMatch(/complex set can't also be/);
+    expect(problemIn({ weight: 95, complex: 'Bear', setGroup: 'A' })).toMatch(/complex set can't also be/);
+  });
+
+  // The import reports a problem in the field it names, so a complex set's group is the group's.
+  it('names the field each problem is in', () => {
+    expect(setStructureProblem({ weight: 95, complex: 'Bear', setGroup: 'A' })?.field).toBe('setGroup');
+    expect(setStructureProblem({ weight: 95, complex: 'Bear', setStyle: 'drop', stages: [{ weight: 65, reps: 5 }] })?.field).toBe('stages');
+    expect(setStructureProblem({ weight: 185, setGroup: 'A', setStyle: 'drop' })?.field).toBe('stages');
   });
 
   it("refuses a drop stage that isn't lighter than the one before it, or that has a rest", () => {
-    expect(setStructureProblem({ weight: 185, setStyle: 'drop', stages: [{ weight: 185, reps: 6 }] })).toMatch(
+    expect(problemIn({ weight: 185, setStyle: 'drop', stages: [{ weight: 185, reps: 6 }] })).toMatch(
       /Stage 2 .* lighter/,
     );
     expect(
-      setStructureProblem({ weight: 225, setStyle: 'drop', stages: [{ weight: 185, reps: 6 }, { weight: 195, reps: 4 }] }),
+      problemIn({ weight: 225, setStyle: 'drop', stages: [{ weight: 185, reps: 6 }, { weight: 195, reps: 4 }] }),
     ).toMatch(/Stage 3 .* lighter/);
     expect(
-      setStructureProblem({ weight: 225, setStyle: 'drop', stages: [{ weight: 185, reps: 6, restSeconds: 10 }] }),
+      problemIn({ weight: 225, setStyle: 'drop', stages: [{ weight: 185, reps: 6, restSeconds: 10 }] }),
     ).toMatch(/has a rest/);
   });
 
   it('refuses a rest-pause stage at another weight', () => {
-    expect(setStructureProblem({ weight: 185, setStyle: 'rest_pause', stages: [{ weight: 175, reps: 3 }] })).toMatch(
+    expect(problemIn({ weight: 185, setStyle: 'rest_pause', stages: [{ weight: 175, reps: 3 }] })).toMatch(
       /must be at the set's weight, 185/,
     );
   });
 
   it('refuses more than ten stages after the first', () => {
     const stages = Array.from({ length: 11 }, () => ({ weight: 185, reps: 1 }));
-    expect(setStructureProblem({ weight: 185, setStyle: 'rest_pause', stages })).toMatch(/at most 10/);
+    expect(problemIn({ weight: 185, setStyle: 'rest_pause', stages })).toMatch(/at most 10/);
   });
 });
 
@@ -81,8 +91,15 @@ describe('set style and stage cells (#1738)', () => {
     expect(parseStages('185 × 6 ; 135X8')).toEqual([{ weight: 185, reps: 6 }, { weight: 135, reps: 8 }]);
   });
 
+  // Any stage the API stores exports in a form import reads back, however small or large.
+  it('reads back a stage whose numbers are written with an exponent', () => {
+    const stages = [{ weight: 1e-7, reps: 5 }, { weight: 1e22, reps: 1e21 }];
+    expect(formatStages(stages)).toBe('1e-7x5; 1e+22x1e+21');
+    expect(parseStages(formatStages(stages))).toEqual(stages);
+  });
+
   it('reads no stages from a cell any part of which it can not read', () => {
-    for (const cell of ['185', '185x', '185x0', 'x6', '185x6; heavy', '185x3@0s', '185x3@601s', ';']) {
+    for (const cell of ['185', '185x', '185x0', 'x6', '185x6; heavy', '185x3@0s', '185x3@601s', ';', '185x2.5', '185x1e-1']) {
       expect(parseStages(cell)).toBeUndefined();
     }
   });

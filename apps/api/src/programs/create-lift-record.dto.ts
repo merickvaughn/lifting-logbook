@@ -52,8 +52,10 @@ export class SetStageDto implements SetStage {
   @Max(MAX_REPS)
   reps!: number;
 
-  // The rest before this stage, in seconds: a rest-pause stage's pause.
-  @IsOptional()
+  // The rest before this stage, in seconds: a rest-pause stage's pause. @ValidateIf, not
+  // @IsOptional(): a null rest is refused, where it would otherwise pass and leave a stage the
+  // stored set can't be read back with.
+  @ValidateIf((o: SetStageDto) => o.restSeconds !== undefined)
   @IsInt()
   @Min(1)
   @Max(SET_STRUCTURE_LIMITS.MAX_STAGE_REST_SECONDS)

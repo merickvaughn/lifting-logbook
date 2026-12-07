@@ -321,19 +321,6 @@ export function withSetStructure(
 }
 
 /**
- * A record's `setGroup`, `setStyle` and `stages` as a database row stores them (#1738), the write
- * side of {@link withSetStructure}: null for none.
- */
-export function setStructureColumns(r: {
-  setGroup?: string | null;
-  setStyle?: SetStyle | null;
-  stages?: SetStage[] | null;
-}): { setGroup: string | null; setStyle: SetStyle | null; stages: SetStage[] | null } {
-  const { setGroup = null, setStyle = null, stages = null } = withSetStructure(r.setGroup, r.setStyle, r.stages);
-  return { setGroup, setStyle, stages };
-}
-
-/**
  * `{ holdsMax: true }` for a set that never moves a training max, else `{}` (#1578), so a set that
  * moves one keeps the shape it had before the flag existed. Spread it into the object.
  */

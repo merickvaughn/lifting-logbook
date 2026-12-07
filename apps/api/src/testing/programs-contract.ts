@@ -2567,6 +2567,8 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           ['an unknown style', { setStyle: 'cluster', stages: [{ weight: 180, reps: 3 }] }],
           ['eleven stages', { setStyle: 'rest_pause', stages: Array.from({ length: 11 }, () => ({ weight: 180, reps: 1 })) }],
           ['a stage with no reps', { setStyle: 'drop', stages: [{ weight: 135 }] }],
+          // Null passed @IsOptional(), and the set was then stored or read back without its stages.
+          ['a stage with a null rest', { setStyle: 'rest_pause', stages: [{ weight: 180, reps: 3, restSeconds: null }] }],
           ['a group label over 20 characters', { setGroup: 'G'.repeat(21) }],
         ])('POST rejects %s with 400', async (_label, overrides) => {
           expect((await postValidation(validBody({ setNum: 22, ...overrides }))).statusCode).toBe(400);

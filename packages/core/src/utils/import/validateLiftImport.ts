@@ -163,13 +163,12 @@ export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportErro
     });
   else {
     const problem = setStructureProblem(r);
-    const grouped = Boolean(r.complex && r.setGroup);
     if (problem)
       errors.push({
         row,
-        field: grouped ? 'setGroup' : 'stages',
-        code: grouped ? 'set-group-invalid' : 'stages-invalid',
-        message: problem,
+        field: problem.field,
+        code: problem.field === 'setGroup' ? 'set-group-invalid' : 'stages-invalid',
+        message: problem.message,
       });
   }
   return errors;

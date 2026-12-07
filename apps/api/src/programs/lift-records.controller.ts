@@ -128,7 +128,7 @@ export class LiftRecordsController {
       throw new BadRequestException('complexRound needs complex');
     }
     const structureProblem = setStructureProblem(body);
-    if (structureProblem) throw new BadRequestException(structureProblem);
+    if (structureProblem) throw new BadRequestException(structureProblem.message);
 
     const repos = await this.factory.forUser(user);
     const { liftRecord, macrocycleScheduledWorkout } = repos;
@@ -368,6 +368,8 @@ export class LiftRecordsController {
       body.weight !== undefined || body.setGroup !== undefined || body.setStyle !== undefined || body.stages !== undefined;
     if (body.modifications !== undefined || structureChange) {
       // These rules need what the set already has, so this reads the record first: its workout only.
+      // The read and the write below aren't one transaction, so two overlapping PATCHes can each
+      // pass against the old row (#1779).
       const stored = (await liftRecord.getLiftRecords(program, key.macrocycleNum, key.workoutNum)).find(
         (r) => buildLiftRecordId(program, r) === id,
       );
@@ -383,7 +385,7 @@ export class LiftRecordsController {
         stages: body.stages === undefined ? stored.stages : body.stages,
       };
       const structureProblem = setStructureProblem(merged);
-      if (structureProblem) throw new BadRequestException(structureProblem);
+      if (structureProblem) throw new BadRequestException(structureProblem.message);
     }
 
     const updated = await liftRecord.updateLiftRecord(program, id, body);

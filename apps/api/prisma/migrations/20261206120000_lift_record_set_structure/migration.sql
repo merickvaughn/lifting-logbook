@@ -7,3 +7,14 @@
 ALTER TABLE "lift_record" ADD COLUMN "setGroup" TEXT;
 ALTER TABLE "lift_record" ADD COLUMN "setStyle" TEXT;
 ALTER TABLE "lift_record" ADD COLUMN "stages" JSONB;
+
+-- A style and its stages are stored together or not at all, the style is one the app knows, and the
+-- stages are a non-empty list. The app reads a row breaking any of these as an ordinary set, so a
+-- write that broke one would otherwise be hidden on every read but a snapshot's.
+ALTER TABLE "lift_record"
+  ADD CONSTRAINT "lift_record_set_style_check" CHECK ("setStyle" IN ('drop', 'rest_pause'));
+ALTER TABLE "lift_record"
+  ADD CONSTRAINT "lift_record_set_style_stages_check" CHECK (("setStyle" IS NULL) = ("stages" IS NULL));
+ALTER TABLE "lift_record"
+  ADD CONSTRAINT "lift_record_stages_list_check"
+  CHECK (jsonb_typeof("stages") = 'array' AND jsonb_array_length("stages") > 0);

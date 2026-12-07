@@ -106,7 +106,7 @@ export class NonCycleWorkoutsController {
       throw new BadRequestException('complexRound needs complex');
     }
     const structureProblem = setStructureProblem(body);
-    if (structureProblem) throw new BadRequestException(structureProblem);
+    if (structureProblem) throw new BadRequestException(structureProblem.message);
     const repos = await this.factory.forUser(user);
     await lockForRenumbering(repos);
     const modificationNames = await assertSetModifications(repos, body.lift, body.modifications ?? []);

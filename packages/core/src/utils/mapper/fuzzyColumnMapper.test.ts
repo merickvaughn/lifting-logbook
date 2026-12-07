@@ -164,6 +164,26 @@ describe('fuzzyColumnMapper', () => {
         );
       });
 
+      // A set's group and stages map only from their own header, in any case (#1738): a lifter's
+      // `Muscle Group` or `Stage` column means something else, and read as one would store "Chest"
+      // as a superset or fail every row.
+      it.each(['Muscle Group', 'Groups', 'Stage', 'Training Stage', 'Style', 'Set'])(
+        'suggests no group or stage field for %s',
+        (header) => {
+          const [mapping] = fuzzyColumnMapper([header], 'lift-records').filter((m) => m.sourceHeader === header);
+          expect(['setGroup', 'setStyle', 'stages']).not.toContain(mapping?.destinationField);
+        },
+      );
+
+      it.each([['group', 'setGroup'], ['SET STYLE', 'setStyle'], [' stages ', 'stages']])(
+        'maps %j to %s in any case',
+        (header, field) => {
+          expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(
+            expect.objectContaining({ destinationField: field, confidence: 1 }),
+          );
+        },
+      );
+
       // #1643: the export's body weight column maps to its field, beside `Weight`, which keeps its own.
       it('maps the export header set, Logged Body Weight included, each to its own field', () => {
         const result = fuzzyColumnMapper([...LIFT_RECORD_EXPORT_HEADERS], 'lift-records', { assign: true });
