@@ -5,6 +5,7 @@ import {
   LiftingProgramSpec,
   Weekday,
   applyLiftOverrides,
+  buildLiftRecordId,
   liftOccurrenceKey,
 } from '@lifting-logbook/core';
 import {
@@ -372,6 +373,30 @@ describe('toWorkoutResponse with plannedLifts', () => {
         ['Squat', []],
         ['complex:c-bear', [['Squat', 3]]],
       ]);
+    });
+
+    it('lists both slots’ rounds once each when a complex planned twice is combined (#1661)', () => {
+      // Combine leaves one slot; the second slot's sets, stored at occurrence 19, fold into it.
+      const combined = [{ lift: 'complex:c-bear' }, { lift: 'Squat' }];
+      const first = [tagged('Squat', 1, 1), tagged('Deadlift', 2, 1), tagged('Squat', 3, 2), tagged('Deadlift', 4, 2)];
+      const second = [{ ...tagged('Squat', 1, 1), occurrence: 19, reps: 3 }, { ...tagged('Deadlift', 2, 1), occurrence: 19, reps: 3 }];
+      const records = [...first, ...second];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: combined,
+        complexNames,
+        combinedLifts: new Set(['complex:c-bear']),
+      });
+      const sets = result.lifts.find((l) => l.lift === 'complex:c-bear')?.sets ?? [];
+      expect(sets.map((s) => [s.complexRound, s.lift, s.setNum, s.reps])).toEqual([
+        [1, 'Squat', 1, 5],
+        [1, 'Deadlift', 2, 5],
+        [2, 'Squat', 3, 5],
+        [2, 'Deadlift', 4, 5],
+        [3, 'Squat', 5, 3],
+        [3, 'Deadlift', 6, 3],
+      ]);
+      // Each set still answers to its stored row.
+      expect(sets.map((s) => s.id)).toEqual(records.map((r) => buildLiftRecordId(program, r)));
     });
   });
 
