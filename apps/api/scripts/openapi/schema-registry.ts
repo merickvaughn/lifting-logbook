@@ -42,7 +42,8 @@ export class SchemaRegistry {
       return { type: 'array', items: { anyOf: items.map((t) => this.schemaOf(t)) }, minItems: items.length, maxItems: items.length };
     }
     if (this.checker.isArrayType(type)) {
-      return { type: 'array', items: this.schemaOf(this.checker.getTypeArguments(type as ts.TypeReference)[0]) };
+      const [item] = this.checker.getTypeArguments(type as ts.TypeReference);
+      return { type: 'array', items: item ? this.schemaOf(item) : {} };
     }
     if (f & (ts.TypeFlags.Object | ts.TypeFlags.Intersection | ts.TypeFlags.NonPrimitive)) {
       const name = this.nameOf(type);
@@ -126,7 +127,8 @@ export class SchemaRegistry {
         .map((part) => [JSON.stringify(part), part] as const)
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([, part]) => part);
-      schema = parts.length === 1 ? parts[0] : parts.length === 0 ? {} : { anyOf: parts };
+      const [only] = parts;
+      schema = parts.length > 1 ? { anyOf: parts } : only ?? {};
     }
     if (!nullable) return schema;
     // OpenAPI 3.0 ignores keywords next to a $ref, so a nullable reference wraps it.

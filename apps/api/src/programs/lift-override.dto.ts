@@ -1,7 +1,7 @@
 import { IsIn, IsString, ValidateIf } from 'class-validator';
-import { LiftOverrideAction } from '@lifting-logbook/types';
+import { CreateLiftOverrideRequest, LiftOverrideAction } from '@lifting-logbook/types';
 
-export class LiftOverrideDto {
+export class LiftOverrideDto implements CreateLiftOverrideRequest {
   @IsIn(['add', 'remove', 'replace', 'combine', 'keep'])
   action!: LiftOverrideAction;
 

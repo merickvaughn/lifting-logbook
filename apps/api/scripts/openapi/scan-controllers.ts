@@ -134,21 +134,21 @@ function scanRoute(
   }
 
   if (takesRequest && !body) {
-    const reader = Object.keys(MULTIPART_READERS).find((fn) => callsFunction(method, fn));
+    const reader = Object.entries(MULTIPART_READERS).find(([fn]) => callsFunction(method, fn));
     if (reader) {
       const schema: JsonSchema = {
         type: 'object',
         properties: { file: { type: 'string', format: 'binary' } },
         required: ['file'],
       };
-      if (MULTIPART_READERS[reader].fields) schema.additionalProperties = { type: 'string' };
+      if (reader[1].fields) schema.additionalProperties = { type: 'string' };
       body = { contentType: 'multipart/form-data', schema };
     }
   }
 
   return {
     params,
-    body,
+    ...(body && { body }),
     response: scanResponse(method, checker, registry),
     isPublic: classPublic || !!findDecorator(method, 'Public'),
   };
@@ -176,7 +176,7 @@ function streamedContentType(method: ts.MethodDeclaration): string {
       if (options && ts.isObjectLiteralExpression(options)) {
         for (const prop of options.properties) {
           if (ts.isPropertyAssignment(prop) && prop.name.getText() === 'type' && ts.isStringLiteralLike(prop.initializer)) {
-            found = prop.initializer.text.split(';')[0].trim();
+            found = prop.initializer.text.split(';')[0]?.trim();
           }
         }
       }

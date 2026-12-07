@@ -51,7 +51,7 @@ export async function buildOpenApiDocument(): Promise<Record<string, unknown>> {
       if (!listedOp) continue;
       const handler = /^(\w+?)_(\w+?)(\[|_|$)/.exec(listedOp.operationId);
       if (!handler) throw new Error(`Unexpected operationId ${listedOp.operationId} on ${method.toUpperCase()} ${route}`);
-      const [, controller, methodName] = handler;
+      const [, controller = '', methodName = ''] = handler;
       const types = scan.routes.get(`${controller}.${methodName}`);
       if (!types) throw new Error(`No handler ${controller}.${methodName} found for ${method.toUpperCase()} ${route}`);
       paths[route] ??= {};
@@ -97,7 +97,7 @@ function operation(
   const typedPath = new Map(types.params.filter((p) => p.in === 'path').map((p) => [p.name, p]));
   // Every {name} in the path, typed by its @Param when the handler declares one.
   const pathParams = [...route.matchAll(/\{(\w+)\}/g)].map(
-    ([, name]) => typedPath.get(name) ?? { in: 'path' as const, name, required: true, schema: { type: 'string' } },
+    ([, name = '']) => typedPath.get(name) ??{ in: 'path' as const, name, required: true, schema: { type: 'string' } },
   );
   const parameters = [...pathParams, ...types.params.filter((p) => p.in !== 'path')];
 

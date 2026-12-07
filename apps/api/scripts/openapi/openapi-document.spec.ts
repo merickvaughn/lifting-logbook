@@ -23,7 +23,7 @@ describe('committed OpenAPI document', () => {
   it('resolves every $ref to a component', () => {
     const refs = [...JSON.stringify(doc).matchAll(/"\$ref":"#\/components\/(\w+)\/(\w+)"/g)];
     expect(refs.length).toBeGreaterThan(0);
-    const missing = refs.filter(([, section, name]) => !doc.components[section]?.[name]).map(([ref]) => ref);
+    const missing = refs.filter(([, section = '', name = '']) => !doc.components[section]?.[name]).map(([ref]) => ref);
     expect(missing).toEqual([]);
   });
 

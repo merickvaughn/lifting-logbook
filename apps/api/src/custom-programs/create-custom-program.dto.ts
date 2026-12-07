@@ -28,6 +28,7 @@ import {
   WEEK_TYPES,
   WeekType,
 } from '@lifting-logbook/types';
+import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -89,7 +90,7 @@ export class CustomProgramSpecRowDto {
   modifications?: string[];
 }
 
-export class CreateCustomProgramDto {
+export class CreateCustomProgramDto implements CreateCustomProgramRequest {
   @IsString() name!: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsString() baseTemplate?: string;

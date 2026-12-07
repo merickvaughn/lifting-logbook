@@ -84,14 +84,21 @@ import type {
   SupplementLabelLookupResponse,
   SupplementChange,
   SupplementCreatedResponse,
-  SupplementDayType,
-  SupplementDose,
   SupplementImportBody,
-  SupplementItemDetails,
+  SupplementItemBody,
+  SupplementNameBody,
+  SupplementSettingsBody,
+  SupplementSheetBody,
   SupplementSheetResponse,
-  SupplementSlot,
   SupplementStackResponse,
   SupplementStatus,
+  SupplementStatusBody,
+  MoveSupplementDosesBody,
+  RemoveSupplementItemsBody,
+  CreateSupplementMixBody,
+  GoogleSheetCallbackRequest,
+  SkipWorkoutRequest,
+  InitializeMacrocycleRequest,
 } from '@lifting-logbook/types';
 import { IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
 import type { ApiErrorCode } from '@lifting-logbook/types';
@@ -109,35 +116,6 @@ import type { ApiErrorCode } from '@lifting-logbook/types';
 // Consolidates apps/web/lib/api.ts (server) and lib/client-api.ts (browser).
 // See issue #466 / flag 3 of the 2026-06-08 architecture review (#464).
 // ---------------------------------------------------------------------------
-
-/**
- * The body of `POST /supplements/doses/move` (#1410): moves the items' doses in `from` to `to`, or
- * exactly the doses `doses` names. A named dose no longer where the client saw it is a 400.
- */
-export interface MoveSupplementDosesBody {
-  itemIds: string[];
-  from?: SupplementSlot;
-  doses?: { itemId: string; index: number; slot: SupplementSlot }[];
-  to: SupplementSlot;
-  /** Replaces the moved doses' day types when given; `[]` means every day. */
-  dayTypes?: string[];
-}
-
-/** The body of `PUT /supplements/settings` (#1411): the day types, and/or the caffeine cutoff, both 24-hour `HH:MM`. */
-export interface SupplementSettingsBody {
-  dayTypes?: SupplementDayType[];
-  caffeineCutoff?: string;
-}
-
-/** The body of `POST /supplements/items` and `PATCH /supplements/items/:id` (#1409). */
-export type SupplementItemBody = Partial<SupplementItemDetails> & {
-  status?: SupplementStatus;
-  doses?: SupplementDose[];
-  /** Create only: the catalog entry to copy blanks and reference content from. */
-  catalogKey?: string;
-  /** Create only: save the item unverified, as an AI-suggested one is (#1381). Confirm it with `false`. */
-  unverified?: boolean;
-};
 
 export interface ApiClientConfig {
   /**
@@ -510,7 +488,7 @@ export function createApiClient(config: ApiClientConfig) {
     // null as "already initialized" and redirect rather than error.
     initializeMacrocycle(
       programId: string,
-      options: { macrocycleDate?: string } = {},
+      options: InitializeMacrocycleRequest = {},
     ): Promise<MacrocycleDashboardResponse | null> {
       return requestOrConflict(`/programs/${enc(programId)}/macrocycles/initialize`, {
         method: 'POST',
@@ -663,7 +641,7 @@ export function createApiClient(config: ApiClientConfig) {
         {
           method: 'POST',
           headers: macrocycleHeaders(macrocycleId),
-          body: JSON.stringify(reason !== undefined ? { reason } : {}),
+          body: JSON.stringify((reason !== undefined ? { reason } : {}) satisfies SkipWorkoutRequest),
           cache: 'no-store',
         },
       );
@@ -951,7 +929,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request('/integrations/google-sheet/callback', {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ code, state }),
+        body: JSON.stringify({ code, state } satisfies GoogleSheetCallbackRequest),
         cache: 'no-store',
       });
     },
@@ -982,7 +960,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request('/supplements/import/google-sheet', {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url } satisfies SupplementSheetBody),
         cache: 'no-store',
       });
     },
@@ -1003,7 +981,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/catalog`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ name: q }),
+        body: JSON.stringify({ name: q } satisfies SupplementNameBody),
         cache: 'no-store',
       });
     },
@@ -1015,7 +993,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/label-lookup`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ name: q }),
+        body: JSON.stringify({ name: q } satisfies SupplementNameBody),
         cache: 'no-store',
       });
     },
@@ -1024,7 +1002,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/ai-suggestion`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name } satisfies SupplementNameBody),
         cache: 'no-store',
       });
     },
@@ -1046,7 +1024,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/items/remove?today=${enc(today)}`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ itemIds }),
+        body: JSON.stringify({ itemIds } satisfies RemoveSupplementItemsBody),
         cache: 'no-store',
       });
     },
@@ -1074,7 +1052,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/items/status?today=${enc(today)}`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ itemIds, status }),
+        body: JSON.stringify({ itemIds, status } satisfies SupplementStatusBody),
         cache: 'no-store',
       });
     },
@@ -1083,7 +1061,7 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/supplements/mixes?today=${enc(today)}`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ name, itemIds }),
+        body: JSON.stringify({ name, itemIds } satisfies CreateSupplementMixBody),
         cache: 'no-store',
       });
     },
