@@ -1,6 +1,7 @@
-import { roundToDisplay, setStructureProblem } from '@lifting-logbook/core';
+import { roundToDisplay, setStructureProblem, stageNumber, stageRestText } from '@lifting-logbook/core';
 import { SET_STRUCTURE_LIMITS, type SetStage, type SetStyle } from '@lifting-logbook/types';
 import type { StagePlan } from '../workoutPlan';
+import { readReps, readWeight, STAGE_ENTRY_RULES } from './sets';
 import type { LoggedSet } from './types';
 
 // A drop set's or rest-pause set's later stages in the logger (#1741). See
@@ -10,6 +11,12 @@ import type { LoggedSet } from './types';
 
 /** One stage row of a set's form, as typed. */
 export interface StageEntry {
+  /** Stable across adding and removing stages, so a form can key its rows and keep focus by it. */
+  id: number;
+  /**
+   * A drop stage's typed weight. Blank on a rest-pause stage, whose weight is always the set's own
+   * (`setStructureProblem`), so it is read from the set's weight when the set is logged.
+   */
   weight: string;
   reps: string;
   /** A rest-pause stage's rest before it, in seconds: the plan's, or the default. Not typed. */
@@ -24,6 +31,19 @@ export interface StageEntries {
 
 export const NO_STAGES: StageEntries = { setStyle: null, stages: [] };
 
+let lastStageId = 0;
+
+/** A stage row with a new {@link StageEntry.id}. */
+function stageEntry(fields: Omit<StageEntry, 'id'>): StageEntry {
+  lastStageId += 1;
+  return { id: lastStageId, ...fields };
+}
+
+/** A stage's weight as its row takes it: a drop's, or blank for a rest-pause stage, which has the set's. */
+function entryWeight(setStyle: SetStyle, weight: number): string {
+  return setStyle === 'rest_pause' ? '' : String(weight);
+}
+
 /**
  * The stage rows a set's form opens with: a logged set's stages, else the plan's (`stagePlan`),
  * else none. `toInput` turns a planned stage's total load into the weight the input takes, as the
@@ -36,62 +56,76 @@ export function initialStageEntries(
   toInput: (totalLoad: number) => number,
 ): StageEntries {
   if (loggedRecord) {
-    if (!loggedRecord.setStyle || !loggedRecord.stages?.length) return NO_STAGES;
+    const { setStyle } = loggedRecord;
+    if (!setStyle || !loggedRecord.stages?.length) return NO_STAGES;
     return {
-      setStyle: loggedRecord.setStyle,
-      stages: loggedRecord.stages.map((s) => ({
-        weight: String(s.weight),
-        reps: String(s.reps),
-        ...(s.restSeconds !== undefined && { restSeconds: s.restSeconds }),
-      })),
+      setStyle,
+      stages: loggedRecord.stages.map((s) =>
+        stageEntry({
+          weight: entryWeight(setStyle, s.weight),
+          reps: String(s.reps),
+          ...(s.restSeconds !== undefined && { restSeconds: s.restSeconds }),
+        }),
+      ),
     };
   }
   if (!stagePlan) return NO_STAGES;
+  const { setStyle } = stagePlan;
   return {
-    setStyle: stagePlan.setStyle,
-    stages: stagePlan.stages.map((s) => ({
-      weight: String(toInput(s.weight)),
-      reps: s.reps === null ? '' : String(s.reps),
-      ...(s.restSeconds !== undefined && { restSeconds: s.restSeconds }),
-    })),
+    setStyle,
+    stages: stagePlan.stages.map((s) =>
+      stageEntry({
+        weight: entryWeight(setStyle, toInput(s.weight)),
+        reps: s.reps === null ? '' : String(s.reps),
+        ...(s.restSeconds !== undefined && { restSeconds: s.restSeconds }),
+      }),
+    ),
   };
 }
 
 /**
  * The stage row **Add a drop** or **Add a rest-pause** adds after `entries`, for a set whose weight
  * input reads `setWeight`. A drop starts one `increment` under the stage before it (the set itself
- * for the first), never below 0; a rest-pause stage starts at the set's weight and rests
+ * for the first), never below 0; a rest-pause stage has the set's weight and rests
  * `DEFAULT_STAGE_REST_SECONDS`. Reps start blank.
  */
 export function addStage(style: SetStyle, entries: readonly StageEntry[], setWeight: string, increment: number): StageEntry {
   if (style === 'rest_pause') {
-    return { weight: setWeight, reps: '', restSeconds: SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS };
+    return stageEntry({ weight: '', reps: '', restSeconds: SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS });
   }
   const before = Number(entries[entries.length - 1]?.weight ?? setWeight);
   const weight = before === 0 || isNaN(before) ? '' : String(roundToDisplay(Math.max(0, before - increment)));
-  return { weight, reps: '' };
+  return stageEntry({ weight, reps: '' });
+}
+
+/** The input of a stage row a message is about: the stage's index in its set's stages, and which input. */
+export interface InvalidStageInput {
+  index: number;
+  field: 'weight' | 'reps';
 }
 
 /**
  * The stages a set's rows log, or the message to show instead. A row with a blank or invalid weight
- * or reps is named by its stage, as a set's own blank reps are refused. Then the set is checked as
- * the API checks it (`setStructureProblem`), at the set's parsed `weight`.
+ * or reps is named by its stage, as a set's own blank reps are refused, and `invalid` says which
+ * input it is. A rest-pause stage is at the set's parsed `weight`, whatever its row holds. Then the
+ * set is checked as the API checks it (`setStructureProblem`).
  */
 export function parseStageEntries(
   entries: StageEntries,
   weight: number,
-): { setStyle: SetStyle; stages: SetStage[] } | { setStyle: null } | { message: string } {
+):
+  | { setStyle: SetStyle; stages: SetStage[] }
+  | { setStyle: null }
+  | { message: string; invalid?: InvalidStageInput } {
   const { setStyle } = entries;
   if (setStyle === null || entries.stages.length === 0) return { setStyle: null };
   const stages: SetStage[] = [];
-  for (const [i, entry] of entries.stages.entries()) {
-    const n = i + 2;
-    const stageWeight = Number(entry.weight);
-    if (entry.weight.trim() === '' || isNaN(stageWeight) || stageWeight < 0) {
-      return { message: `Enter a weight for stage ${n}.` };
-    }
-    const reps = Number(entry.reps);
-    if (entry.reps.trim() === '' || !Number.isInteger(reps) || reps < 1) return { message: `Enter reps for stage ${n}.` };
+  for (const [index, entry] of entries.stages.entries()) {
+    const n = stageNumber(index);
+    const stageWeight = setStyle === 'rest_pause' ? weight : readWeight(entry.weight, STAGE_ENTRY_RULES);
+    if (stageWeight === null) return { message: `Enter a weight for stage ${n}.`, invalid: { index, field: 'weight' } };
+    const reps = readReps(entry.reps, STAGE_ENTRY_RULES);
+    if (reps === null) return { message: `Enter reps for stage ${n}.`, invalid: { index, field: 'reps' } };
     stages.push({
       weight: stageWeight,
       reps,
@@ -113,7 +147,7 @@ export function stagesSummary(record: Pick<LoggedSet, 'stages'>, formatWeight: (
   const stages = record.stages ?? [];
   if (stages.length === 0) return '';
   const each = stages.map(
-    (s) => `${formatWeight(s.weight)} × ${s.reps}${s.restSeconds === undefined ? '' : ` after ${s.restSeconds} s`}`,
+    (s) => `${formatWeight(s.weight)} × ${s.reps}${s.restSeconds === undefined ? '' : ` ${stageRestText(s.restSeconds)}`}`,
   );
   return `, then ${each.join(', ')}`;
 }

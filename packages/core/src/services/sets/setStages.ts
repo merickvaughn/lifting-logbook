@@ -42,7 +42,7 @@ export function setStructureProblem(set: SetStructureFields): SetStructureProble
   }
   let previous = set.weight;
   for (const [i, stage] of stages.entries()) {
-    const n = i + 2;
+    const n = stageNumber(i);
     if (setStyle === "drop") {
       if (stage.restSeconds !== undefined) return inStages(`Stage ${n} of a drop set has a rest, and a drop set has none.`);
       if (!(stage.weight < previous)) return inStages(`Stage ${n} of a drop set must be lighter than the stage before it.`);
@@ -52,6 +52,19 @@ export function setStructureProblem(set: SetStructureFields): SetStructureProble
     previous = stage.weight;
   }
   return undefined;
+}
+
+/**
+ * The number a lifter reads for the later stage at `index` of a set's `stages` (#1741): the set's
+ * own weight and reps are stage 1, so its later stages are numbered from 2.
+ */
+export function stageNumber(index: number): number {
+  return index + 2;
+}
+
+/** A rest-pause stage's rest before it, as a lifter reads it: `after 15 s` (#1741). */
+export function stageRestText(seconds: number): string {
+  return `after ${seconds} s`;
 }
 
 /** How a style is written for a lifter, and in the lift-record CSV's `Set Style` column. */

@@ -14,6 +14,7 @@ import {
   parseStageEntries,
   stagesSummary,
   toggleModification,
+  type InvalidStageInput,
   type LoggedSet,
   type StageEntries,
   type WorkingSetData,
@@ -98,6 +99,8 @@ export default function WorkingSetRow({
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The stage input `error` is about, if any, marked invalid (#1741).
+  const [invalidStage, setInvalidStage] = useState<InvalidStageInput | undefined>(undefined);
   // The modifications chosen while editing a logged set, reset from the set on each Edit.
   const [editModifications, setEditModifications] = useState<string[]>(() => modificationIds(loggedRecord));
 
@@ -127,6 +130,7 @@ export default function WorkingSetRow({
 
   /** The set's weight and reps and its stages, or `null` once the error saying why not is shown. */
   function parseForm() {
+    setInvalidStage(undefined);
     const parsed = parseSetEntry(entry.weight, entry.reps);
     if (!parsed) {
       setError('Enter valid weight and reps.');
@@ -135,6 +139,7 @@ export default function WorkingSetRow({
     const staged = parseStageEntries(stageEntries, parsed.weight);
     if ('message' in staged) {
       setError(staged.message);
+      setInvalidStage(staged.invalid);
       return null;
     }
     return { ...parsed, staged };
@@ -274,7 +279,7 @@ export default function WorkingSetRow({
           className={styles.setInput}
           type="number"
           min="0"
-          step="2.5"
+          step="any"
           value={entry.weight}
           onChange={(e) => entry.changeWeight(e.target.value)}
           disabled={submitting}
@@ -313,6 +318,7 @@ export default function WorkingSetRow({
           setWeight={entry.weight}
           increment={increment}
           disabled={submitting}
+          invalid={invalidStage}
           onChange={(entries) => {
             setStageEntries(entries);
             setStagesTyped(true);
@@ -327,7 +333,11 @@ export default function WorkingSetRow({
             onToggle={(id) => setEditModifications((ids) => toggleModification(ids, id, choices))}
           />
         )}
-        {error && <p className={styles.setError}>{error}</p>}
+        {error && (
+          <p className={styles.setError} role="alert">
+            {error}
+          </p>
+        )}
         <button
           className={styles.logBtn}
           type="submit"

@@ -4,6 +4,7 @@ import {
   buildTimerQueue,
   comparePhaseKeys,
   defaultTimerSettings,
+  doneThroughIndex,
   flattenSets,
   phaseKey,
   queueSummary,
@@ -352,6 +353,26 @@ describe('buildTimerQueue — staged sets (#1741)', () => {
     for (let i = 1; i < keys.length; i++) expect(comparePhaseKeys(at(keys, i - 1), at(keys, i))).toBeLessThan(0);
     // A run anchored on the mini-set resumes on it.
     expect(reanchorIndex(queue, at(keys, mini))).toEqual({ index: mini, exact: true });
+  });
+
+  // A set row reads as done from its own rest, not from a stage rest it goes on after.
+  it("counts a rest-pause set done only at its own rest, not at its stage rests", () => {
+    const queue = buildTimerQueue(
+      stagedPlan('rest_pause', [{ spec: '3 × 185 lbs', restSeconds: 20 }, { spec: '2 × 185 lbs' }]),
+      settings(),
+    );
+    // Set 2 of Bench Press is the second set in the flat order: index 1.
+    const ofSet2 = queue.filter((p) => p.setIndex === 1);
+    expect(ofSet2.map((p) => [p.kind, p.stageRest === true, doneThroughIndex(p)])).toEqual([
+      ['prep', false, 0],
+      ['set', false, 0],
+      ['rest', true, 0],
+      ['set', false, 0],
+      ['rest', true, 0],
+      ['set', false, 0],
+      ['rest', false, 1],
+    ]);
+    expect(doneThroughIndex(null)).toBe(-1);
   });
 });
 

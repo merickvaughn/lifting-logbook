@@ -169,6 +169,38 @@ describe('own max (#1153)', () => {
     // A lift that isn't a bodyweight lift ignores the body weight.
     expect(replanLift({ ...dip, isBodyweightComponent: false }, 200, 180).workingSets[0]?.stagePlan?.stages[0]?.weight).toBe(150);
   });
+
+  // The page plans a bodyweight lift's stages only with a weigh-in it has; one entered at the gate
+  // re-plans the stages, and nothing else, with no own max.
+  it("re-plans only a bodyweight lift's stages from a body weight entered after the page planned it", () => {
+    const spec: LiftingProgramSpecResponse = {
+      week: 1, lift: 'Dip', order: 1, offset: 0, increment: 5, sets: 1, reps: 8, amrap: false,
+      warmUpPct: '', wtDecrementPct: 0, activation: '',
+      lastSet: { style: 'drop', stages: 2, reps: null, dropPct: 25, rule: 'first' },
+    };
+    // As the page planned it with no body weight: the drop cut the whole 200.
+    const dip: LiftData = {
+      lift: 'Dip',
+      isBodyweightComponent: true,
+      warmUpSets: [],
+      workingSets: [
+        {
+          setNum: 1, totalLoad: 200, reps: 8, amrap: false,
+          stagePlan: { setStyle: 'drop', stages: [{ weight: 150, reps: null }, { weight: 115, reps: null }] },
+        },
+      ],
+      plan: { spec, liftMax: 200 },
+    };
+    const replanned = replanLift(dip, undefined, 180);
+    expect(replanned.workingSets[0]).toEqual({
+      setNum: 1, totalLoad: 200, reps: 8, amrap: false,
+      stagePlan: { setStyle: 'drop', stages: [{ weight: 195, reps: null }, { weight: 190, reps: null }] },
+    });
+    // At the body weight alone there is no lighter drop, so the plan's stages go.
+    expect(replanLift(dip, undefined, 200).workingSets[0]?.stagePlan).toBeUndefined();
+    // Without a body weight, nothing changes.
+    expect(replanLift(dip, undefined, null)).toBe(dip);
+  });
 });
 
 describe('editing a logged set\'s toggles', () => {

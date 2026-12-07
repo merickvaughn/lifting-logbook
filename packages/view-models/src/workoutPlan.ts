@@ -37,15 +37,17 @@ export interface PlannedSet {
   weight: number;
   reps: number;
   /**
-   * The stages after the set's first, on the last working set of a row with a last-set plan
-   * (#1740): core's `plannedStages` from the set's weight. Absent on every other set.
+   * The plan's style and the stages after the set's first, on the last working set of a row with a
+   * last-set plan (#1740, #1741): core's `plannedStages` from the set's weight. Absent on every
+   * other set, and when the plan gives the set no stage (a drop plan on a set already at 0).
    */
-  stages?: PlannedStage[];
-  /** The plan's style, set with {@link stages} (#1741): what the logger logs the set as. */
-  setStyle?: SetStyle;
+  stagePlan?: StagePlan;
 }
 
-/** A working set's planned stages as the logger takes them (#1741): its style, and the stages in total load. */
+/**
+ * A working set's planned stages (#1741): its style, which the logger logs the set as, and the
+ * stages, at least one, in total load.
+ */
 export interface StagePlan {
   setStyle: SetStyle;
   stages: PlannedStage[];
@@ -65,9 +67,11 @@ function withLastSetStages(
   const last = sets.map((s) => s.type).lastIndexOf('work');
   if (!spec?.lastSet || complexIdOf(spec.lift) !== undefined || last < 0) return sets;
   const { lastSet, increment } = spec;
-  return sets.map((s, i) =>
-    i === last ? { ...s, setStyle: lastSet.style, stages: plannedStages(lastSet, s.weight, increment, bodyWeight) } : s,
-  );
+  return sets.map((s, i) => {
+    if (i !== last) return s;
+    const stages = plannedStages(lastSet, s.weight, increment, bodyWeight);
+    return stages.length > 0 ? { ...s, stagePlan: { setStyle: lastSet.style, stages } } : s;
+  });
 }
 
 export interface WorkoutDay {
@@ -309,7 +313,7 @@ export function liftSets(planned: readonly PlannedSet[]): {
         setNum: i + 1,
         reps: s.reps,
         totalLoad: s.weight,
-        ...(s.setStyle !== undefined && s.stages !== undefined && { stagePlan: { setStyle: s.setStyle, stages: s.stages } }),
+        ...(s.stagePlan && { stagePlan: s.stagePlan }),
       })),
   };
 }

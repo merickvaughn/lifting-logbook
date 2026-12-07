@@ -1,4 +1,5 @@
 import { SET_STRUCTURE_LIMITS, type LiftClassification } from '@lifting-logbook/types';
+import { stageNumber } from '../services/sets/setStages';
 import { resolveDuration } from './settings';
 import type {
   TimerDurationField,
@@ -169,7 +170,8 @@ export function buildTimerQueue(
 
       // A rest-pause set's mini-sets (#1741): each a set of its own after its stage rest, which is
       // the plan's, not the lifter's presets, and moves on by itself as an interval's rest does. The
-      // rest after a mini-set carries its stage, so the set's phases keep their order by key. A drop
+      // rest after a mini-set carries its stage, so the set's phases keep their order by key. A
+      // stage rest is marked `stageRest`, since the set isn't finished until its own rest. A drop
       // set's drops have no rest between them, so they stay inside the one set phase above.
       const stages = set.setStyle === 'rest_pause' ? (set.stages ?? []) : [];
       stages.forEach((stage, i) => {
@@ -181,6 +183,7 @@ export function buildTimerQueue(
           label: 'Rest',
           dur: stage.restSeconds ?? SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS,
           autoAdvance: true,
+          stageRest: true,
         });
         queue.push({
           ...common,
@@ -188,7 +191,7 @@ export function buildTimerQueue(
           kind: 'set',
           label: setLabelFor(set),
           dur: resolve('workSet'),
-          set: { type: set.type, setLabel: `${set.setLabel}, stage ${i + 2}`, spec: stage.spec },
+          set: { type: set.type, setLabel: `${set.setLabel}, stage ${stageNumber(i)}`, spec: stage.spec },
         });
       });
 
@@ -307,6 +310,16 @@ export function applyClassifications(
 /** A set's own `set` phase: not a rest-pause set's mini-set (#1741), which is part of its set. */
 function isWholeSet(phase: TimerPhase): boolean {
   return phase.kind === 'set' && phase.stage === undefined;
+}
+
+/**
+ * The flat index of the last set `phase` has finished, -1 before any. A set's own rest finishes it,
+ * so the set reads as done while the rest counts down; a rest-pause set's stage rest doesn't, since
+ * the set goes on after it (#1741), so the set stays not done through its mini-sets.
+ */
+export function doneThroughIndex(phase: TimerPhase | null | undefined): number {
+  if (!phase) return -1;
+  return phase.kind === 'rest' && phase.stageRest !== true ? phase.setIndex : phase.setIndex - 1;
 }
 
 /** Headline numbers for the "Timed plan: N sets · M:SS including rest" hint. */

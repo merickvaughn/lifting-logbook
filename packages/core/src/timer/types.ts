@@ -266,6 +266,11 @@ export interface TimerPhase {
    * {@link TimerPhaseKey}.
    */
   stage?: number;
+  /**
+   * Set on a rest-pause set's stage rest (#1741): the rest before a mini-set, after which the set
+   * goes on, as against the set's own rest, which finishes it. Not part of {@link TimerPhaseKey}.
+   */
+  stageRest?: true;
 }
 
 /**

@@ -112,6 +112,9 @@ export default function LiftView({
   onEditSave: (key: string, record: LoggedSet) => void;
 }) {
   // What a drop added in a set's form steps down by (#1741): the lift's row's, else its progression's.
+  // The row comes first on purpose, as planned drops round to the row's increment (`plannedStages`).
+  // `missingMaxStep` (view-models finish.ts) reads only the progression's, which steps a training
+  // max, so the two orders differ and aren't one helper.
   const increment = lift.plan?.spec.increment ?? lift.progressionRule?.increment ?? DEFAULT_WEIGHT_INCREMENT;
   return (
     <div className={styles.liftView}>

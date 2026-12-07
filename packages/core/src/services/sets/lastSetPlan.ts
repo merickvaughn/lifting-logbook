@@ -204,13 +204,15 @@ export function lastSetCells(plan: LastSetPlan | null | undefined): LastSetCells
  * The stages a plan gives a set planned at `weight` (#1740). A drop stage is the stage before it cut
  * by `dropPct`, rounded to the row's `increment` as any planned weight is (`MROUND`,
  * docs/standards/training-max-precision.md), and never at or above that stage: when rounding would
- * keep it there, it is one increment lighter. No stage goes below 0. A rest-pause stage keeps the
- * set's weight and carries the plan's rest. Each aims for the plan's `reps`, null for as many as
- * possible.
+ * keep it there, it is one increment lighter. No stage goes below 0, and the plan stops at the
+ * first drop that can't be lighter than the stage before it, so a drop plan can give fewer stages
+ * than `plan.stages`, or none for a set at 0: a drop no lighter is one the API refuses
+ * (`setStructureProblem`). A rest-pause stage keeps the set's weight and carries the plan's rest.
+ * Each aims for the plan's `reps`, null for as many as possible.
  *
  * For a bodyweight lift, `weight` is the total load (#1608) and `bodyWeight` the lifter's that day:
  * a drop cuts the added load and the body weight stays, so each stage is the body weight plus the
- * added load before it cut and rounded as above, and never below the body weight.
+ * added load before it cut and rounded as above, and the plan stops at the body weight alone.
  */
 export function plannedStages(plan: LastSetPlan, weight: number, increment: number, bodyWeight?: number): PlannedStage[] {
   const stages: PlannedStage[] = [];
@@ -222,8 +224,9 @@ export function plannedStages(plan: LastSetPlan, weight: number, increment: numb
       continue;
     }
     const cut = MROUND(previous * (1 - (plan.dropPct ?? 0) / 100), increment);
-    const lighter = cut < previous ? cut : previous - increment;
-    previous = Math.max(0, lighter);
+    const lighter = Math.max(0, cut < previous ? cut : previous - increment);
+    if (!(lighter < previous)) break;
+    previous = lighter;
     stages.push({ weight: bodyWeight === undefined ? previous : roundToDisplay(bodyWeight + previous), reps: plan.reps });
   }
   return stages;
@@ -234,21 +237,38 @@ export function plannedStages(plan: LastSetPlan, weight: number, increment: numb
  * set: it was logged in the plan's style, with at least the plan's number of stages, and each of the
  * first `stages` stages reached the plan's reps (any reps when the plan leaves them blank). A set
  * logged with no stages hasn't. Later stages past the plan's count are extra and don't matter.
+ *
+ * A drop set that reached 0 has done every drop it could: each drop must be lighter than the one
+ * before, so none can follow a stage at 0, and {@link plannedStages} plans no more there either. Its
+ * stages count as done with fewer than the plan's, or with none for a set logged at 0 (a bodyweight
+ * lift with no added load). This reads the floor off the logged weights rather than re-running the
+ * plan for the set's weight, which would need the row's increment and the day's body weight: the
+ * plan's shortened list always ends at 0, so the two agree for a set logged as planned, and this
+ * also passes a lifter who reached 0 in bigger drops than planned. A logged set's weights are in the
+ * terms it was logged in, the added load for a bodyweight lift (#1613), so 0 is its floor. A set
+ * stored in total load (an imported bodyweight set) has its floor at the body weight, which the
+ * record doesn't carry, so it still needs the plan's count.
  */
 export function stagesMeetPlan(
-  set: { setStyle?: SetStyle | null | undefined; stages?: readonly SetStage[] | null | undefined },
+  set: { weight: number; setStyle?: SetStyle | null | undefined; stages?: readonly SetStage[] | null | undefined },
   plan: LastSetPlan,
 ): boolean {
-  if (set.setStyle !== plan.style) return false;
   const done = set.stages ?? [];
-  if (done.length < plan.stages) return false;
+  const atFloor = plan.style === "drop" && (done[done.length - 1]?.weight ?? set.weight) <= 0;
+  if (done.length === 0 && atFloor) return true;
+  if (set.setStyle !== plan.style) return false;
+  if (done.length < plan.stages && !atFloor) return false;
   const target = plan.reps;
   return target === null || done.slice(0, plan.stages).every((s) => s.reps >= target);
 }
 
-/** A logged set as a stage rule reads it: its set number, and its style and later stages if staged. */
+/**
+ * A logged set as a stage rule reads it: its set number and weight, and its style and later stages
+ * if staged.
+ */
 export interface StagedSetRecord {
   setNum: number;
+  weight: number;
   setStyle?: SetStyle | null | undefined;
   stages?: readonly SetStage[] | null | undefined;
 }

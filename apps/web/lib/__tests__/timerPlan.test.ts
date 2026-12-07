@@ -56,11 +56,13 @@ describe('toTimerLiftPlans', () => {
         setLabel: 'Set 1',
         weight: 185,
         reps: 8,
-        setStyle: 'rest_pause',
-        stages: [
-          { weight: 185, reps: 3, restSeconds: 20 },
-          { weight: 185, reps: null, restSeconds: 20 },
-        ],
+        stagePlan: {
+          setStyle: 'rest_pause',
+          stages: [
+            { weight: 185, reps: 3, restSeconds: 20 },
+            { weight: 185, reps: null, restSeconds: 20 },
+          ],
+        },
       },
     ];
     const plans = toTimerLiftPlans([detail('Bench Press', { plannedSets })], 'lbs', [], null);
@@ -76,6 +78,21 @@ describe('toTimerLiftPlans', () => {
     });
     const queue = buildTimerQueue(plans, defaultTimerSettings());
     expect(queue.filter((p) => p.kind === 'rest' && p.autoAdvance).map((p) => p.dur)).toEqual([20, 20]);
+  });
+
+  // A drop set's drops follow with no rest, so the queue times it as one set and needs no stages.
+  it("hands the queue none of a planned drop set's stages", () => {
+    const plannedSets: TimerPlanInput['plannedSets'] = [
+      {
+        type: 'work',
+        setLabel: 'Set 1',
+        weight: 185,
+        reps: 8,
+        stagePlan: { setStyle: 'drop', stages: [{ weight: 145, reps: null }] },
+      },
+    ];
+    const plans = toTimerLiftPlans([detail('Bench Press', { plannedSets })], 'lbs', [], null);
+    expect(plans[0]?.sets[0]).toEqual({ type: 'work', setLabel: 'Set 1', spec: '8 × 185 lbs' });
   });
 
   it('omits the training-max caption when there is no training max', () => {
