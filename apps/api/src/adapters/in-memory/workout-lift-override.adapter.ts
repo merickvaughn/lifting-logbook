@@ -112,7 +112,10 @@ export class InMemoryWorkoutLiftOverrideRepository
       throw new LiftOverrideConflictError(override.lift);
     }
     const superseded = supersededActions(override);
-    const others = stored.filter((o) => o.lift !== override.lift || !superseded.includes(o.action));
+    // Only the same occurrence's: an override of another occurrence of the lift stays (#1637).
+    const others = stored.filter(
+      (o) => o.lift !== override.lift || !superseded.includes(o.action) || (o.occurrence ?? 0) !== occurrence,
+    );
     this.store.set(k, [...others, override]);
   }
 

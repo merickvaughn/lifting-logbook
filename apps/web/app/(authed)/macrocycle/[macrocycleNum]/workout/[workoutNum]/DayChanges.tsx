@@ -60,6 +60,7 @@ export default function DayChanges({
           key={occurrenceKey(swapping)}
           workout={workout}
           replacing={swapping.lift}
+          replacingOccurrence={swapping.occurrence}
           onChanged={() => changes.swapped(swapping)}
           onClose={changes.close}
         />

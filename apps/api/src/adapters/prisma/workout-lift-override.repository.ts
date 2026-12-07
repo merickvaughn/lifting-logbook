@@ -71,26 +71,25 @@ export class PrismaWorkoutLiftOverrideRepository
     // moves to the end of the order getOverrides returns. An update would keep
     // the row's original `createdAt`: a swap made again after being undone would
     // then be applied before the undo, and silently change nothing (#1014).
-    // Only the lift's override of the same kind goes: a replace keeps its add (#1026).
-    // An add of a later occurrence replaces nothing; if that occurrence is already stored, a
-    // racing add saved it first, and the unique key rejects this one rather than overwriting it.
+    // Only the override of the same lift, occurrence and kind goes: a replace keeps its add
+    // (#1026), and an override of another occurrence of the lift stays (#1637).
+    // An add of a later occurrence replaces only that occurrence's remove; if its add is already
+    // stored, a racing add saved it first, and the unique key rejects this one rather than
+    // overwriting it.
     const superseded = supersededActions(override);
     try {
       await runBatch(this.prisma, (db) => [
-        ...(superseded.length > 0
-          ? [
-              db.workoutLiftOverride.deleteMany({
-                where: {
-                  userId: this.userId,
-                  program,
-                  macrocycleNum,
-                  workoutNum,
-                  lift: override.lift,
-                  action: { in: superseded },
-                },
-              }),
-            ]
-          : []),
+        db.workoutLiftOverride.deleteMany({
+          where: {
+            userId: this.userId,
+            program,
+            macrocycleNum,
+            workoutNum,
+            lift: override.lift,
+            action: { in: superseded },
+            occurrence: override.occurrence ?? 0,
+          },
+        }),
         db.workoutLiftOverride.create({
           data: {
             userId: this.userId,

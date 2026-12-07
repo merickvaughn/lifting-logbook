@@ -35,11 +35,19 @@ describe("plannedLiftRows — the page rule", () => {
     ).toEqual([undefined, squat, undefined]);
   });
 
-  it("gives each occurrence of a lift the day repeats its own row, in order (#1027)", () => {
+  it("gives each occurrence of a lift the day repeats its own row (#1027)", () => {
     const second = { lift: "Squat", reps: 1 };
     expect(
-      plannedLiftRows([squat, bench, second], [{ lift: "Squat" }, { lift: "Bench Press" }, { lift: "Squat" }]),
+      plannedLiftRows([squat, bench, second], [{ lift: "Squat" }, { lift: "Bench Press" }, { lift: "Squat", occurrence: 1 }]),
     ).toEqual([squat, bench, second]);
+  });
+
+  it("gives an occurrence its own row once an earlier one is removed (#1637)", () => {
+    const second = { lift: "Squat", reps: 1 };
+    expect(plannedLiftRows([squat, bench, second], [{ lift: "Bench Press" }, { lift: "Squat", occurrence: 1 }])).toEqual([
+      bench,
+      second,
+    ]);
   });
 
   it("matches a swapped repeated slot's occurrences to the slot's rows (#1027)", () => {
@@ -49,14 +57,18 @@ describe("plannedLiftRows — the page rule", () => {
         [squat, second],
         [
           { lift: "Front Squat", replaces: "Squat" },
-          { lift: "Front Squat", replaces: "Squat" },
+          { lift: "Front Squat", occurrence: 1, replaces: "Squat", replacesOccurrence: 1 },
         ],
       ),
     ).toEqual([squat, second]);
   });
 
   it("gives an occurrence past the day's rows for its lift no row", () => {
-    expect(plannedLiftRows(dayRows, [{ lift: "Squat" }, { lift: "Squat" }])).toEqual([squat, undefined]);
+    expect(plannedLiftRows(dayRows, [{ lift: "Squat" }, { lift: "Squat", occurrence: 1 }])).toEqual([squat, undefined]);
+  });
+
+  it("gives an added lift no row, even one the day plans (#1026)", () => {
+    expect(plannedLiftRows(dayRows, [{ lift: "Squat", added: true }])).toEqual([undefined]);
   });
 });
 
@@ -72,25 +84,28 @@ describe("resolveDayPrescriptions", () => {
   it("lists every spec lift in the day's order, a repeated one twice, with no overrides (#1027)", () => {
     const second = { lift: "Squat", reps: 1 };
     const { planned, rowByStoredLift } = resolveDayPrescriptions([squat, bench, second], []);
-    expect(planned).toEqual([{ lift: "Squat" }, { lift: "Bench Press" }, { lift: "Squat" }]);
+    expect(planned).toEqual([{ lift: "Squat" }, { lift: "Bench Press" }, { lift: "Squat", occurrence: 1 }]);
     // Progression follows a repeated lift's first occurrence.
     expect(rowByStoredLift).toEqual(new Map([["Squat", squat], ["Bench Press", bench]]));
   });
 
-  it("swaps every occurrence of a repeated lift, each keeping its own slot's row", () => {
+  it("swaps one occurrence of a repeated lift, and each occurrence keeps its own slot's row (#1637)", () => {
     const second = { lift: "Squat", reps: 1 };
-    const { planned, renamed, rowByStoredLift } = resolveDayPrescriptions(
+    const one = resolveDayPrescriptions([squat, second], [{ ...replace("Squat", "Front Squat"), occurrence: 1 }]);
+    expect(one.planned).toEqual([{ lift: "Squat" }, { lift: "Front Squat", replaces: "Squat", replacesOccurrence: 1 }]);
+    expect(plannedLiftRows([squat, second], one.planned)).toEqual([squat, second]);
+
+    const both = resolveDayPrescriptions(
       [squat, second],
-      [replace("Squat", "Front Squat")],
+      [replace("Squat", "Front Squat"), { ...replace("Squat", "Front Squat"), occurrence: 1 }],
     );
-    expect(planned).toEqual([
+    expect(both.planned).toEqual([
       { lift: "Front Squat", replaces: "Squat" },
-      { lift: "Front Squat", replaces: "Squat" },
+      { lift: "Front Squat", occurrence: 1, replaces: "Squat", replacesOccurrence: 1 },
     ]);
-    expect(plannedLiftRows([squat, second], planned)).toEqual([squat, second]);
-    expect(renamed).toEqual(new Map([["Squat", "Front Squat"]]));
+    expect(plannedLiftRows([squat, second], both.planned)).toEqual([squat, second]);
     // Progression follows the first occurrence.
-    expect(rowByStoredLift.get("Front Squat")).toBe(squat);
+    expect(both.rowByStoredLift.get("Front Squat")).toBe(squat);
   });
 
   it("progresses a lift a swap duplicates by its own slot's row, not the swapped slot's (#1109)", () => {
@@ -99,7 +114,7 @@ describe("resolveDayPrescriptions", () => {
       [frontSquat, squat],
       [replace("Front Squat", "Squat")],
     );
-    expect(planned).toEqual([{ lift: "Squat", replaces: "Front Squat" }, { lift: "Squat" }]);
+    expect(planned).toEqual([{ lift: "Squat", occurrence: 1, replaces: "Front Squat" }, { lift: "Squat" }]);
     expect(rowByStoredLift.get("Squat")).toBe(squat);
   });
 
@@ -114,8 +129,10 @@ describe("resolveDayPrescriptions", () => {
       { lift: "Bench Press" },
       { lift: "Curl", added: true },
     ]);
-    expect(renamed).toEqual(new Map([["Squat", "Front Squat"]]));
-    expect(removed).toEqual(new Set(["Deadlift"]));
+    expect([...renamed]).toEqual([
+      ["0:Squat", { from: { lift: "Squat", occurrence: 0 }, to: { lift: "Front Squat", occurrence: 0 } }],
+    ]);
+    expect([...removed]).toEqual([["0:Deadlift", { lift: "Deadlift", occurrence: 0 }]]);
   });
 
   it("gives a replacement its slot's row, through a chain of swaps", () => {

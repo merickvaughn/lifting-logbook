@@ -15,6 +15,8 @@ interface PickerProps {
   workoutNum: number;
   action: 'add' | 'replace';
   replacing?: string;
+  /** Which occurrence of `replacing` is swapped, where the day lists it twice (#1637). */
+  replacingOccurrence?: number | undefined;
   catalog: string[];
 }
 
@@ -25,7 +27,7 @@ interface PickerProps {
 type Props = PickerProps & ({ backHref: string } | { onSaved: () => void });
 
 export default function LiftPicker(props: Props) {
-  const { program, macrocycleNum, macrocycleId, workoutNum, action, replacing, catalog } = props;
+  const { program, macrocycleNum, macrocycleId, workoutNum, action, replacing, replacingOccurrence, catalog } = props;
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -44,6 +46,7 @@ export default function LiftPicker(props: Props) {
           action: 'replace',
           lift: replacing,
           replacedBy: lift,
+          ...(replacingOccurrence ? { occurrence: replacingOccurrence } : {}),
         }, macrocycleId);
       } else {
         await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'add', lift }, macrocycleId);

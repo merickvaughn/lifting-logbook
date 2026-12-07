@@ -50,7 +50,14 @@ export function useDayLiftChanges(workout: DraftWorkout, clearLiftDrafts: (lift:
       setRemoving(key);
       setError(null);
       try {
-        await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'remove', lift: lift.lift }, macrocycleId);
+        // This occurrence only: a lift the day lists twice keeps the other (#1637).
+        await upsertLiftOverride(
+          program,
+          macrocycleNum,
+          workoutNum,
+          { action: 'remove', lift: lift.lift, ...(lift.occurrence ? { occurrence: lift.occurrence } : {}) },
+          macrocycleId,
+        );
         clearLiftDrafts(lift);
         changed();
       } catch (err) {

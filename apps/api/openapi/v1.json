@@ -10206,6 +10206,9 @@
           },
           "replacedBy": {
             "type": "string"
+          },
+          "occurrence": {
+            "type": "number"
           }
         },
         "required": [
@@ -13201,6 +13204,9 @@
           },
           "replaces": {
             "$ref": "#/components/schemas/LiftName"
+          },
+          "replacesOccurrence": {
+            "type": "number"
           },
           "added": {
             "type": "boolean",

@@ -17,6 +17,22 @@ describe('InMemoryWorkoutLiftOverrideRepository', () => {
     ]);
   });
 
+  it('a replace or remove of the second occurrence keeps the first occurrence’s rows (#1637)', async () => {
+    const repo = new InMemoryWorkoutLiftOverrideRepository();
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'add' });
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'replace', replacedBy: 'Pull-up' });
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'add', occurrence: 1 });
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'replace', replacedBy: 'Face Pulls', occurrence: 1 });
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'remove', occurrence: 1 });
+
+    expect(await repo.getOverrides(...W)).toEqual([
+      { lift: 'Chin-up', action: 'add' },
+      { lift: 'Chin-up', action: 'replace', replacedBy: 'Pull-up' },
+      { lift: 'Chin-up', action: 'replace', replacedBy: 'Face Pulls', occurrence: 1 },
+      { lift: 'Chin-up', action: 'remove', occurrence: 1 },
+    ]);
+  });
+
   it('rejects an add of an occurrence already stored, rather than overwriting it (#1109)', async () => {
     const repo = new InMemoryWorkoutLiftOverrideRepository();
     await repo.upsertOverride(...W, { lift: 'Squat', action: 'add', occurrence: 1 });

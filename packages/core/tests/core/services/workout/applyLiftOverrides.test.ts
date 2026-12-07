@@ -2,11 +2,16 @@ import type { LiftOverride } from "@src/core/models/LiftOverride";
 import {
   applyLiftOverrides,
   nextAddOccurrence,
+  type AppliedLiftOverrides,
   type PlannedLift,
 } from "@src/core/services/workout/applyLiftOverrides";
 
 const lifts = ["Squat", "Bench Press", "Deadlift"];
 const names = (planned: PlannedLift[]) => planned.map((p) => p.lift);
+// Stored lift → the lift its sets are grouped under, for overrides that touch occurrence 0 only.
+const byName = (renamed: AppliedLiftOverrides["renamed"]) =>
+  Object.fromEntries([...renamed.values()].map(({ from, to }) => [from.lift, to.lift]));
+const namesOf = (removed: AppliedLiftOverrides["removed"]) => [...removed.values()].map((r) => r.lift).sort();
 
 describe("applyLiftOverrides — the planned list", () => {
   it("returns spec lifts unchanged when no overrides", () => {
@@ -107,12 +112,12 @@ describe("applyLiftOverrides — the planned list", () => {
     const swapped: LiftOverride[] = [{ lift: "Squat", action: "replace", replacedBy: "Front Squat" }];
     const occurrence = nextAddOccurrence(spec, swapped, "Squat");
     expect(occurrence).toBe(1);
-    // Re-saving a Squat replace re-creates it after the add.
+    // Re-saving the spec Squat's replace re-creates it after the add; it swaps that Squat only (#1637).
     const o: LiftOverride[] = [
       { lift: "Squat", action: "add", occurrence },
       { lift: "Squat", action: "replace", replacedBy: "Box Squat" },
     ];
-    expect(names(applyLiftOverrides(spec, o).planned)).toEqual(["Box Squat", "Bench Press", "Box Squat"]);
+    expect(names(applyLiftOverrides(spec, o).planned)).toEqual(["Box Squat", "Bench Press", "Squat"]);
   });
 
   it("a later add of a combined lift re-opens the question instead of being folded away (#1109)", () => {
@@ -156,7 +161,7 @@ describe("applyLiftOverrides — the planned list", () => {
       { lift: "Squat", action: "combine" },
     ];
     const { planned, duplicates, combined } = applyLiftOverrides(twice, o);
-    expect(planned).toEqual([{ lift: "Squat" }, { lift: "Bench Press" }, { lift: "Squat" }]);
+    expect(planned).toEqual([{ lift: "Squat" }, { lift: "Bench Press" }, { lift: "Squat", occurrence: 1 }]);
     expect(duplicates).toEqual([]);
     expect([...combined]).toEqual(["Squat"]);
   });
@@ -180,7 +185,7 @@ describe("applyLiftOverrides — the planned list", () => {
     ];
     expect(applyLiftOverrides(lifts, o).planned.slice(3)).toEqual([
       { lift: "Pull-up", replaces: "Chin-up", added: true },
-      { lift: "Chin-up", added: true },
+      { lift: "Chin-up", occurrence: 1, added: true },
     ]);
   });
 
@@ -213,7 +218,7 @@ describe("applyLiftOverrides — where logged sets belong", () => {
   it("regroups a replaced lift’s sets under its replacement", () => {
     const o: LiftOverride[] = [{ lift: "Squat", action: "replace", replacedBy: "Front Squat" }];
     const { renamed, removed } = applyLiftOverrides(lifts, o);
-    expect(Object.fromEntries(renamed)).toEqual({ Squat: "Front Squat" });
+    expect(byName(renamed)).toEqual({ Squat: "Front Squat" });
     expect(removed.size).toBe(0);
   });
 
@@ -224,7 +229,7 @@ describe("applyLiftOverrides — where logged sets belong", () => {
       { lift: "Squat", action: "replace", replacedBy: "Front Squat" },
       { lift: "Front Squat", action: "replace", replacedBy: "Box Squat" },
     ];
-    expect(Object.fromEntries(applyLiftOverrides(lifts, o).renamed)).toEqual({
+    expect(byName(applyLiftOverrides(lifts, o).renamed)).toEqual({
       Squat: "Box Squat",
       "Front Squat": "Box Squat",
     });
@@ -239,7 +244,7 @@ describe("applyLiftOverrides — where logged sets belong", () => {
     ];
     const { planned, renamed, removed } = applyLiftOverrides(lifts, o);
     expect(names(planned)).toEqual(["Bench Press", "Deadlift"]);
-    expect([...removed].sort()).toEqual(["Front Squat", "Squat"]);
+    expect(namesOf(removed)).toEqual(["Front Squat", "Squat"]);
     expect(renamed.size).toBe(0);
   });
 
@@ -248,44 +253,44 @@ describe("applyLiftOverrides — where logged sets belong", () => {
       { lift: "Squat", action: "replace", replacedBy: "Front Squat" },
       { lift: "Front Squat", action: "replace", replacedBy: "Squat" },
     ];
-    expect(Object.fromEntries(applyLiftOverrides(lifts, o).renamed)).toEqual({ "Front Squat": "Squat" });
+    expect(byName(applyLiftOverrides(lifts, o).renamed)).toEqual({ "Front Squat": "Squat" });
   });
 
   it("still hides and regroups a lift that was logged ad hoc rather than planned", () => {
     // An unplanned lift reaches Manage Lifts from its logged sets; removing or
     // replacing it acts on those sets even though the plan has nothing to change.
     const removedAdHoc = applyLiftOverrides(lifts, [{ lift: "Chin-up", action: "remove" }]);
-    expect([...removedAdHoc.removed]).toEqual(["Chin-up"]);
+    expect(namesOf(removedAdHoc.removed)).toEqual(["Chin-up"]);
 
     const replacedAdHoc = applyLiftOverrides(lifts, [
       { lift: "Chin-up", action: "replace", replacedBy: "Pull-up" },
     ]);
     expect(names(replacedAdHoc.planned)).toEqual(lifts);
-    expect(Object.fromEntries(replacedAdHoc.renamed)).toEqual({ "Chin-up": "Pull-up" });
+    expect(byName(replacedAdHoc.renamed)).toEqual({ "Chin-up": "Pull-up" });
   });
 
   it("leaves names no override touched out of both maps", () => {
     const o: LiftOverride[] = [{ lift: "Bench Press", action: "remove" }];
     const { renamed, removed } = applyLiftOverrides(lifts, o);
-    expect(renamed.has("Squat")).toBe(false);
-    expect(removed.has("Squat")).toBe(false);
+    expect(byName(renamed)).not.toHaveProperty("Squat");
+    expect(namesOf(removed)).not.toContain("Squat");
   });
 
-  it("lets a lift the plan shows keep the sets stored under its own name", () => {
-    // Squat's slot was swapped and removed, then Leg Press's slot became Squat.
-    // A Squat set logged in that slot must show there, not vanish with the old
-    // slot. Older Squat sets come along: overrides address a lift by name (#1109).
+  it("gives a lift swapped into another slot an occurrence of its own, keeping the sets logged there (#1637)", () => {
+    // Squat's slot was swapped and removed, then Leg Press's slot became Squat. That Squat is
+    // a new occurrence, so a Squat set logged in it shows there, and the removed slot's Squat
+    // sets (occurrence 0) stay hidden with it.
     const o: LiftOverride[] = [
       { lift: "Squat", action: "replace", replacedBy: "Front Squat" },
       { lift: "Front Squat", action: "remove" },
       { lift: "Leg Press", action: "replace", replacedBy: "Squat" },
     ];
     const { planned, renamed, removed } = applyLiftOverrides([...lifts, "Leg Press"], o);
-    expect(planned[2]).toEqual({ lift: "Squat", replaces: "Leg Press" });
-    expect(removed.has("Squat")).toBe(false);
-    expect(renamed.has("Squat")).toBe(false);
-    expect([...removed]).toEqual(["Front Squat"]);
-    expect(Object.fromEntries(renamed)).toEqual({ "Leg Press": "Squat" });
+    expect(planned[2]).toEqual({ lift: "Squat", occurrence: 1, replaces: "Leg Press" });
+    expect([...removed.keys()].sort()).toEqual(["0:Front Squat", "0:Squat"]);
+    expect([...renamed.values()]).toEqual([
+      { from: { lift: "Leg Press", occurrence: 0 }, to: { lift: "Squat", occurrence: 1 } },
+    ]);
   });
 });
 
@@ -313,7 +318,7 @@ describe("applyLiftOverrides — an override saved again", () => {
     ];
     const { planned, renamed } = applyLiftOverrides(lifts, o);
     expect(planned[0]).toEqual({ lift: "Box Squat", replaces: "Squat" });
-    expect(Object.fromEntries(renamed)).toEqual({ "Front Squat": "Box Squat", Squat: "Box Squat" });
+    expect(byName(renamed)).toEqual({ "Front Squat": "Box Squat", Squat: "Box Squat" });
   });
 
   it("removing after an undo hides the undone lift’s sets too", () => {
@@ -325,7 +330,7 @@ describe("applyLiftOverrides — an override saved again", () => {
     ];
     const { planned, removed } = applyLiftOverrides(lifts, o);
     expect(names(planned)).toEqual(["Bench Press", "Deadlift"]);
-    expect([...removed].sort()).toEqual(["Front Squat", "Squat"]);
+    expect(namesOf(removed)).toEqual(["Front Squat", "Squat"]);
   });
 });
 
@@ -367,7 +372,7 @@ describe("applyLiftOverrides — a lift’s add and its replace, stored apart (#
       { lift: "Pull-up", replaces: "Chin-up", added: true },
       { lift: "Face Pulls", added: true },
     ]);
-    expect(Object.fromEntries(renamed)).toEqual({ "Chin-up": "Pull-up" });
+    expect(byName(renamed)).toEqual({ "Chin-up": "Pull-up" });
     expect(removed.size).toBe(0);
   });
 
@@ -389,6 +394,78 @@ describe("applyLiftOverrides — a lift’s add and its replace, stored apart (#
     ];
     const { planned, renamed } = applyLiftOverrides(lifts, redone);
     expect(planned[3]).toEqual({ lift: "Pull-up", replaces: "Chin-up", added: true });
-    expect(Object.fromEntries(renamed)).toEqual({ "Chin-up": "Pull-up" });
+    expect(byName(renamed)).toEqual({ "Chin-up": "Pull-up" });
+  });
+});
+
+describe("applyLiftOverrides — one occurrence of a lift the workout lists twice (#1637)", () => {
+  // Add X, swap it for Y, add X again: the flow #1109 fixes, which stores these rows.
+  const xyx: LiftOverride[] = [
+    { lift: "Chin-up", action: "add" },
+    { lift: "Chin-up", action: "replace", replacedBy: "Pull-up" },
+    { lift: "Chin-up", action: "add", occurrence: 1 },
+  ];
+
+  it("a swap of the second X swaps that X only, keeping the first swap", () => {
+    const o: LiftOverride[] = [...xyx, { lift: "Chin-up", action: "replace", replacedBy: "Face Pulls", occurrence: 1 }];
+    expect(names(applyLiftOverrides(lifts, o).planned.slice(3))).toEqual(["Pull-up", "Face Pulls"]);
+  });
+
+  it("a remove of the second X removes that X only", () => {
+    const o: LiftOverride[] = [...xyx, { lift: "Chin-up", action: "remove", occurrence: 1 }];
+    const { planned, removed } = applyLiftOverrides(lifts, o);
+    expect(names(planned.slice(3))).toEqual(["Pull-up"]);
+    expect([...removed.keys()]).toEqual(["1:Chin-up"]);
+  });
+
+  it("a remove of one of a spec lift's two occurrences keeps the other, at its own occurrence", () => {
+    const twice = ["Squat", "Bench Press", "Squat"];
+    expect(applyLiftOverrides(twice, [{ lift: "Squat", action: "remove" }]).planned).toEqual([
+      { lift: "Bench Press" },
+      { lift: "Squat", occurrence: 1 },
+    ]);
+    expect(applyLiftOverrides(twice, [{ lift: "Squat", action: "remove", occurrence: 1 }]).planned).toEqual([
+      { lift: "Squat" },
+      { lift: "Bench Press" },
+    ]);
+  });
+
+  it("a lift swapped in beside its own occurrences is numbered past them, and swapping it back restores the slot", () => {
+    // [Squat, Bench Press, Squat], Bench Press → Squat: the second planned Squat stays
+    // occurrence 1, with its sets; the swapped-in Squat is 2.
+    const twice = ["Squat", "Bench Press", "Squat"];
+    const swapped: LiftOverride[] = [{ lift: "Bench Press", action: "replace", replacedBy: "Squat" }];
+    expect(applyLiftOverrides(twice, swapped).planned).toEqual([
+      { lift: "Squat" },
+      { lift: "Squat", occurrence: 2, replaces: "Bench Press" },
+      { lift: "Squat", occurrence: 1 },
+    ]);
+    // Undone: Bench Press is back, and a set logged on the swapped-in Squat goes with its slot.
+    const undone: LiftOverride[] = [...swapped, { lift: "Squat", action: "replace", replacedBy: "Bench Press", occurrence: 2 }];
+    const { planned, renamed } = applyLiftOverrides(twice, undone);
+    expect(planned).toEqual([{ lift: "Squat" }, { lift: "Bench Press" }, { lift: "Squat", occurrence: 1 }]);
+    expect(renamed.get("2:Squat")?.to).toEqual({ lift: "Bench Press", occurrence: 0 });
+  });
+
+  it("nextAddOccurrence — never reuses an occurrence an override still addresses", () => {
+    // Bench Press → Squat (Squat 1), then that Squat → Front Squat: Squat 1 is gone from the
+    // plan, but its replace is stored under it, so the next add is 2.
+    const o: LiftOverride[] = [
+      { lift: "Bench Press", action: "replace", replacedBy: "Squat" },
+      { lift: "Squat", action: "replace", replacedBy: "Front Squat", occurrence: 1 },
+    ];
+    expect(nextAddOccurrence(lifts, o, "Squat")).toBe(2);
+  });
+
+  it("nextAddOccurrence — adding a removed occurrence back restores it", () => {
+    const twice = ["Squat", "Bench Press", "Squat"];
+    const removed: LiftOverride[] = [{ lift: "Squat", action: "remove", occurrence: 1 }];
+    expect(nextAddOccurrence(twice, removed, "Squat")).toBe(1);
+    // Saving that add replaces the remove (same occurrence), leaving the add alone.
+    expect(applyLiftOverrides(twice, [{ lift: "Squat", action: "add", occurrence: 1 }]).planned).toEqual([
+      { lift: "Squat" },
+      { lift: "Bench Press" },
+      { lift: "Squat", occurrence: 1 },
+    ]);
   });
 });

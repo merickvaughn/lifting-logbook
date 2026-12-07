@@ -491,7 +491,7 @@ side-tables keyed `(userId, program, macrocycleNum, workoutNum)`:
 |---|---|
 | `workout_date_override` | Rescheduled to a new date |
 | `workout_skip_override` | Explicitly skipped |
-| `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep` (+ `replacedBy`, and `occurrence` for an `add`: which occurrence of the lift it stands for, #1109) |
+| `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep` (+ `replacedBy`, and `occurrence`: which occurrence of the lift an `add` stands for, #1109, or a `replace` or `remove` acts on, #1637) |
 | `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)) |
 
 This is the clearest structural evidence of the absent entity: three tables exist to
@@ -528,7 +528,17 @@ detail page asks whether to Combine the occurrences or Leave them as-is; the ans
 or `keep` override, and a later add or swap that lists the lift again asks again. Combine plans
 the occurrences the spec plans (at least one) and lists the extra occurrences' logged sets under
 the last of them; progression still reads only the
-first stored occurrence. A swap or remove still addresses a lift by name (#1109, #1637).
+first stored occurrence.
+Each planned lift has an occurrence that identifies it, not its position (#1637): a spec lift is
+its nth row of that lift, an add the occurrence it was saved with, and a lift swapped in is
+numbered past every occurrence of it the day has had (a slot swapped back to its own lift is that
+occurrence again). A swap or remove names the occurrence it acts on, so on a day that lists a lift
+twice it changes that one only, and every occurrence keeps the sets logged under its number. A
+number is never reused for a new occurrence, even one whose earlier holder was swapped away: a
+stored row names an occurrence by number, and re-saves reorder the rows, so a reused number would
+let one occurrence's swap overwrite another's (the bug #1637 fixes). A
+`replace` or `remove` row stored before #1637 is occurrence 0, so it now acts on the lift's first
+occurrence only, where it used to act on every occurrence.
 The step from a swap to a prescription
 is `packages/core`'s `services/workout/dayPrescriptions.ts`. `plannedLiftRows` is the
 page rule: a lift takes its own row in the day, or for a replacement the row of the slot

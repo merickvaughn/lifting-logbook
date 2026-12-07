@@ -236,11 +236,12 @@ model WorkoutLiftOverride {
   createdAt     DateTime @default(now())
 
   // One row per lift, action and occurrence: a lift's add and its replace are kept apart, so
-  // replacing an added lift keeps the add (#1026). Saving a lift's add deletes its
+  // replacing an added lift keeps the add (#1026). Saving a lift occurrence's add deletes its
   // remove and vice versa, and saving combine deletes keep and vice versa (sameKindActions
   // in the port); only two racing saves can leave both, and then the later write applies
-  // last. An add of a later occurrence deletes nothing: it is a new row, and a second save
-  // of the same occurrence fails on this key (supersededActions in the port).
+  // last. A replace or remove addresses one occurrence (#1637), so it deletes only that
+  // occurrence's rows. An add of a later occurrence deletes at most its remove: it is a new row,
+  // and a second save of the same occurrence fails on this key (supersededActions in the port).
   @@unique([userId, program, macrocycleNum, workoutNum, lift, action, occurrence])
   @@index([userId, program, macrocycleNum, workoutNum])
   @@map("workout_lift_override")

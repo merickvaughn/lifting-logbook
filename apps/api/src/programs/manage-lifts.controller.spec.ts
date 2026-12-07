@@ -100,6 +100,25 @@ describe('ManageLiftsController', () => {
       expect(result).toEqual({ action: 'replace', lift: 'Squat', replacedBy: 'Front Squat' });
     });
 
+    it.each(['replace', 'remove'] as const)('stores a %s of the occurrence the client names (#1637)', async (action) => {
+      await controller.upsertOverride(
+        '5-3-1', '3', '1',
+        { action, lift: 'Squat', occurrence: 2, ...(action === 'replace' && { replacedBy: 'Front Squat' }) },
+        MOCK_USER_A, 'm-3',
+      );
+
+      expect(liftOverrideRepoA.upsertOverride).toHaveBeenCalledWith(
+        '5-3-1', 3, 1,
+        expect.objectContaining({ lift: 'Squat', action, occurrence: 2 }),
+      );
+    });
+
+    it('stores a Combine answer for the lift, whatever occurrence the client sends (#1637)', async () => {
+      await controller.upsertOverride('5-3-1', '3', '1', { action: 'combine', lift: 'Squat', occurrence: 2 }, MOCK_USER_A, 'm-3');
+
+      expect(liftOverrideRepoA.upsertOverride).toHaveBeenCalledWith('5-3-1', 3, 1, { lift: 'Squat', action: 'combine' });
+    });
+
     it('throws 400 when action is replace but replacedBy is missing', async () => {
       await expect(
         controller.upsertOverride('5-3-1', '3', '1', { action: 'replace', lift: 'Squat' }, MOCK_USER_A, 'm-3'),

@@ -80,7 +80,7 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
     return { prisma, deleteMany, create, $transaction };
   }
 
-  it('saves a later add as a new row of its occurrence, deleting none of the lift’s rows (#1109)', async () => {
+  it('saves a later add as a new row of its occurrence, deleting only that occurrence’s remove (#1109, #1637)', async () => {
     const { prisma, deleteMany, create, $transaction } = makeWritablePrisma();
 
     await new PrismaWorkoutLiftOverrideRepository(prisma, USER).upsertOverride('5-3-1', 2, 7, {
@@ -89,9 +89,44 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
       occurrence: 1,
     });
 
-    expect(deleteMany).not.toHaveBeenCalled();
+    // The lift's earlier adds stay; a remove of this occurrence is what the add restores.
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        userId: USER,
+        program: '5-3-1',
+        macrocycleNum: 2,
+        workoutNum: 7,
+        lift: 'Squat',
+        action: { in: ['remove'] },
+        occurrence: 1,
+      },
+    });
     expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'add', occurrence: 1 }) });
-    expect($transaction).toHaveBeenCalledWith(['create-op']);
+    expect($transaction).toHaveBeenCalledWith(['delete-op', 'create-op']);
+  });
+
+  it('removes one occurrence of a lift, deleting that occurrence’s add only (#1637)', async () => {
+    const { prisma, deleteMany, create } = makeWritablePrisma();
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).upsertOverride('5-3-1', 2, 7, {
+      lift: 'Chin-up',
+      action: 'remove',
+      occurrence: 1,
+    });
+
+    // The add of the first Chin-up (occurrence 0) survives.
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        userId: USER,
+        program: '5-3-1',
+        macrocycleNum: 2,
+        workoutNum: 7,
+        lift: 'Chin-up',
+        action: { in: ['add', 'remove'] },
+        occurrence: 1,
+      },
+    });
+    expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'remove', occurrence: 1 }) });
   });
 
   it('reports a racing add of the same occurrence as a conflict rather than overwriting it (#1109)', async () => {
@@ -120,9 +155,18 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
       replacedBy: 'Front Squat',
     });
 
-    // Only the lift's replace: a replace keeps the lift's add (#1026).
+    // Only the lift occurrence's replace: a replace keeps the lift's add (#1026), and another
+    // occurrence's replace (#1637).
     expect(deleteMany).toHaveBeenCalledWith({
-      where: { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Squat', action: { in: ['replace'] } },
+      where: {
+        userId: USER,
+        program: '5-3-1',
+        macrocycleNum: 2,
+        workoutNum: 7,
+        lift: 'Squat',
+        action: { in: ['replace'] },
+        occurrence: 0,
+      },
     });
     expect(create).toHaveBeenCalledWith({
       data: {
@@ -148,11 +192,8 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
     await repo.upsertOverride('5-3-1', 2, 7, { lift: 'Chin-up', action: 'remove' });
 
     const kind = { in: ['add', 'remove'] };
-    expect(deleteMany).toHaveBeenNthCalledWith(1, {
-      where: { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Chin-up', action: kind },
-    });
-    expect(deleteMany).toHaveBeenNthCalledWith(2, {
-      where: { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Chin-up', action: kind },
-    });
+    const where = { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Chin-up', action: kind, occurrence: 0 };
+    expect(deleteMany).toHaveBeenNthCalledWith(1, { where });
+    expect(deleteMany).toHaveBeenNthCalledWith(2, { where });
   });
 });

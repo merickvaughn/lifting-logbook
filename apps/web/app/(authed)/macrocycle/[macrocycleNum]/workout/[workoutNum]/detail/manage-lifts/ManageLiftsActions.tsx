@@ -35,11 +35,18 @@ export default function ManageLiftsActions({
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleRemove(lift: string, rowKey: string) {
+  async function handleRemove(lift: string, occurrence: number | undefined, rowKey: string) {
     setPending(rowKey);
     setError(null);
     try {
-      await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'remove', lift }, macrocycleId);
+      // The row's occurrence, so a lift the day lists twice loses only this one (#1637).
+      await upsertLiftOverride(
+        program,
+        macrocycleNum,
+        workoutNum,
+        { action: 'remove', lift, ...(occurrence ? { occurrence } : {}) },
+        macrocycleId,
+      );
       router.refresh();
     } catch (err) {
       logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift });
@@ -50,9 +57,9 @@ export default function ManageLiftsActions({
     }
   }
 
-  const replaceUrl = (lift: string) =>
+  const replaceUrl = (lift: string, occurrence: number | undefined) =>
     withMacrocycleId(
-      `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts/pick?action=replace&replacing=${encodeURIComponent(lift)}`,
+      `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts/pick?action=replace&replacing=${encodeURIComponent(lift)}${occurrence ? `&occurrence=${occurrence}` : ''}`,
       macrocycleId,
     );
 
@@ -82,14 +89,14 @@ export default function ManageLiftsActions({
                     Edit
                   </Link>
                 )}
-                <Link href={replaceUrl(lift)} className={styles.btnSecondary}>
+                <Link href={replaceUrl(lift, occurrence)} className={styles.btnSecondary}>
                   Replace
                 </Link>
                 <button
                   type="button"
                   className={styles.btnDanger}
                   disabled={pending !== null}
-                  onClick={() => void handleRemove(lift, rowKey)}
+                  onClick={() => void handleRemove(lift, occurrence, rowKey)}
                 >
                   {pending === rowKey ? '…' : 'Remove'}
                 </button>

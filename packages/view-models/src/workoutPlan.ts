@@ -474,7 +474,9 @@ export function formatPlannedWeight(
  * `specRowsForWorkoutDay` the API chose the day's lifts with (issue #1014). A
  * Manage Lifts replacement is looked up by the slot it `replaces`: a swap changes
  * the movement, not the slot, so it inherits that prescription (the caller prices
- * it from the replacement's own training max). Both steps are core's
+ * it from the replacement's own training max). A lift the day lists twice takes the row
+ * of its `occurrence` (or, for a swap, `replacesOccurrence`), not its position (#1637).
+ * Both steps are core's
  * `plannedLiftRows`, the rule progression resolves a planned lift with too.
  *
  * `offset: null` is a workout the program has no day for (#1023): nothing on it

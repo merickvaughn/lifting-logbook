@@ -16,9 +16,10 @@ export interface LiftOverride {
   action: LiftOverrideAction;
   replacedBy?: string;
   /**
-   * Which occurrence of `lift` an `add` stands for, from 0, present only above 0 (#1109): the add
+   * Which occurrence of `lift` the override stands for, from 0, present only above 0: an `add`
    * appends the lift unless the workout already lists that many (`applyLiftOverrides`), and a
-   * lift added again is a new row rather than an overwrite of the first add.
+   * lift added again is a new row rather than an overwrite of the first add (#1109); a `replace`
+   * or `remove` acts on that occurrence only (#1637). `combine` and `keep` are always 0.
    */
   occurrence?: number;
 }

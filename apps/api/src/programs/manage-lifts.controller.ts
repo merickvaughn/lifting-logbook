@@ -77,8 +77,9 @@ export class ManageLiftsController {
     assertMacrocycleWritable(program, idRow);
 
     // An add always lists the lift once more, even one the workout already lists: it stands for
-    // the next occurrence, so it doesn't overwrite an earlier add (#1109).
-    let occurrence = 0;
+    // the next occurrence, so it doesn't overwrite an earlier add (#1109). A replace or remove
+    // acts on the occurrence the client names (#1637); a Combine or Keep answer is for the lift.
+    let occurrence = dto.action === 'replace' || dto.action === 'remove' ? (dto.occurrence ?? 0) : 0;
     if (dto.action === 'add') {
       const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
       const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);
