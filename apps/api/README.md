@@ -44,6 +44,11 @@ A spec that needs a running app builds it with `createTestApp()` from
 `TestingModule` to override providers). It calls `configureApp`, so the spec runs with the same
 filters, pipes and parsers as production. Don't register them by hand in a spec.
 
+A DB test that runs a migration's statements one at a time gets them from
+`migrationStatements('<migration name>')` in
+[`src/testing/migration-statements.ts`](src/testing/migration-statements.ts). It splits the file
+outside comments and quotes and sets the test lock timeout, so don't split a migration by hand.
+
 The programs HTTP cases are written once, in
 [`src/testing/programs-contract.ts`](src/testing/programs-contract.ts), and run against both
 backends: `programs.e2e.spec.ts` (in-memory) and `programs.db.e2e.spec.ts` (Postgres). A new

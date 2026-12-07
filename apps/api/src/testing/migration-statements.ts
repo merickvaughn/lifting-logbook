@@ -3,9 +3,9 @@ import { join } from 'path';
 
 /**
  * The lock timeout a DB e2e test runs a migration under, whatever the file sets for the migrate
- * job (5s or 40s so far). It stays under a test transaction's own 30s timeout, so a long wait fails
- * as a lock timeout naming the lock, and it gives a row another test holds for a moment time to
- * come free (#1652).
+ * job (5s or 40s so far). A caller runs the statements in a transaction whose timeout is above
+ * this, as `DB_E2E_HOOK_TIMEOUT_MS` (30s) is, so a long wait fails as a lock timeout naming the
+ * lock rather than as the transaction's own timeout (#1652).
  */
 const TEST_LOCK_TIMEOUT = "SET LOCAL lock_timeout = '20s'";
 
