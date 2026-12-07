@@ -54,7 +54,7 @@ const expectRejection = async (promise: Promise<unknown>, type: new (...args: ne
   expect(err).toHaveProperty('message', message);
 };
 
-const writeInput =(fields: Partial<ImportWriteInput> = {}): ImportWriteInput => ({
+const writeInput = (fields: Partial<ImportWriteInput> = {}): ImportWriteInput => ({
   program: PROGRAM,
   destination: 'training-maxes',
   table: TM_FILE,
