@@ -11,3 +11,19 @@ export function liftListing(names: Iterable<string>, customLifts: readonly Custo
   const listing = storedIdListing(names);
   return (name) => custom.get(name) ?? listing(name);
 }
+
+export const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
+
+/**
+ * What a workout's pages show each stored `lift` as, listed against its planned lifts (#1780), so
+ * every list on one page names a lift the same way.
+ */
+export function plannedLiftName(
+  planned: readonly { lift: string }[],
+  customLifts: readonly CustomLiftName[] = NO_CUSTOM_LIFTS,
+): (name: string) => string {
+  return liftListing(
+    planned.map((d) => d.lift),
+    customLifts,
+  );
+}

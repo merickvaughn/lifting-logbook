@@ -1,0 +1,121 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { TimerLiftPlan } from '@lifting-logbook/core';
+import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import CollapsibleLiftList, { type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
+
+jest.mock('@/lib/timerAlerts', () => ({
+  playSound: jest.fn(),
+  supportsAudioSession: jest.fn(() => false),
+  buzz: jest.fn(),
+  requestWakeLock: jest.fn(async () => null),
+  releaseWakeLock: jest.fn(async () => undefined),
+}));
+
+// A lift stored on its program row under a custom lift's id (#1291) and one under a catalog id
+// (#1118), which the detail page lists by name (#1780).
+const CUSTOM_ID = 'custom-lift-7f3a';
+const CUSTOM_LIFTS = [{ id: CUSTOM_ID, name: 'Landmine Press' }];
+
+function detail(lift: string): LiftDetail {
+  return {
+    lift,
+    tm: 100,
+    activationMovement: undefined,
+    warmUpCount: 0,
+    workCount: 1,
+    plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 80, reps: 5 }],
+  };
+}
+
+function timerLift(lift: string): TimerLiftPlan {
+  return { lift, tm: 'TM: 100 lbs', sets: [{ type: 'work', setLabel: 'Set 1', spec: '5 × 80 lbs' }] };
+}
+
+const LIFT_DETAILS = [detail(CUSTOM_ID), detail('barbell-row')];
+
+function renderList(rows?: LiftListRow[]) {
+  return render(
+    <WorkoutTimerProvider
+      lifts={[timerLift(CUSTOM_ID), timerLift('barbell-row')]}
+      program="531"
+      macrocycleNum={1}
+      workoutNum={1}
+    >
+      <CollapsibleLiftList
+        liftDetails={LIFT_DETAILS}
+        customLifts={CUSTOM_LIFTS}
+        macrocycleNum={1}
+        workoutNum={1}
+        unit="lbs"
+        {...(rows && { rows })}
+        reorder={{ onMove: jest.fn() }}
+      />
+    </WorkoutTimerProvider>,
+  );
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
+describe('CollapsibleLiftList — a lift stored under an id (#1780)', () => {
+  it('shows a custom lift by its name, in the list and its move and timer labels', () => {
+    renderList();
+    const [first] = screen.getAllByRole('listitem');
+    if (!first) throw new Error('expected a lift item');
+
+    expect(within(first).getByRole('button', { name: /^Landmine Press/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Move Landmine Press down' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start timer at Landmine Press Set 1' })).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(CUSTOM_ID))).not.toBeInTheDocument();
+  });
+
+  it('shows a catalog id by the catalog name, in the same places', () => {
+    renderList();
+    const [, second] = screen.getAllByRole('listitem');
+    if (!second) throw new Error('expected two lift items');
+
+    expect(within(second).getByRole('button', { name: /^Barbell Row/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Move Barbell Row up' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start timer at Barbell Row Set 1' })).toBeInTheDocument();
+  });
+
+  it('announces a move by the name', async () => {
+    renderList();
+    await userEvent.click(screen.getByRole('button', { name: 'Move Landmine Press down' }));
+
+    expect(screen.getByText('Landmine Press moved to position 2 of 2')).toBeInTheDocument();
+  });
+
+  it('keeps the stored lift in the History link, which the history page looks up', () => {
+    renderList();
+    const links = screen.getAllByRole('link', { name: /History/ }).map((link) => link.getAttribute('href'));
+
+    expect(links).toEqual([
+      `/macrocycle/1/workout/1/detail/${CUSTOM_ID}`,
+      '/macrocycle/1/workout/1/detail/barbell-row',
+    ]);
+  });
+
+  it('names a focus row stored under a custom lift’s id', () => {
+    renderList([
+      {
+        kind: 'focus',
+        id: 'focus-row',
+        timerIndex: 0,
+        lift: CUSTOM_ID,
+        summary: '3 × 10–12',
+        groupLabel: 'Focus sets · Double progression',
+        sets: 1,
+        perSet: '10–12 reps @ 25 lbs',
+        hint: '',
+        note: null,
+        area: null,
+      },
+    ]);
+
+    expect(screen.getByRole('button', { name: /^Landmine Press/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start timer at Landmine Press Set 1' })).toBeInTheDocument();
+  });
+});

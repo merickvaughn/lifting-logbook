@@ -7,6 +7,7 @@ import {
   computePlannedSets,
   liftSets,
   planLift,
+  slotName,
   workoutDateResolver,
 } from './workoutPlan';
 import type { WeekRow, WorkoutCell, WorkoutLiftDetail } from './workoutPlan';
@@ -672,5 +673,18 @@ describe('computeMacrocycleProgress', () => {
     // 1 of 3 completed = 33.33% → 33
     const weeks: WeekRow[] = [makeWeek(1, ['completed', 'upcoming', 'upcoming'])];
     expect(computeMacrocycleProgress(weeks).percent).toBe(33);
+  });
+});
+
+describe('slotName — a slot as a plan shows it (#1780)', () => {
+  const name = (lift: string) => (lift === 'custom-lift-7f3a' ? 'Landmine Press' : lift);
+
+  it('names a lift through `name`, and a complex by its own name', () => {
+    expect(slotName({ lift: 'custom-lift-7f3a' }, name)).toBe('Landmine Press');
+    expect(slotName({ lift: 'complex:c1', complex: { name: 'Clean complex' } }, name)).toBe('Clean complex');
+  });
+
+  it('shows the lift as stored without `name`, as the timer keys its plan', () => {
+    expect(slotName({ lift: 'custom-lift-7f3a' })).toBe('custom-lift-7f3a');
   });
 });

@@ -136,7 +136,7 @@ describe('WorkoutTimerPage — accessory classification', () => {
 
     // Degraded, not silent.
     expect(errSpy).toHaveBeenCalledWith(
-      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only',
+      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id',
       expect.any(Error),
     );
     errSpy.mockRestore();
