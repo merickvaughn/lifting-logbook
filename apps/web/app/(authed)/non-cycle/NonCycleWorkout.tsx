@@ -27,6 +27,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
 import MaxResetDialog from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
+import { useRefreshAfterWrite } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useRefreshAfterWrite';
 import { readNonCycleMaxReset } from './actions';
 import {
   complexesOnPage,
@@ -80,6 +81,7 @@ export default function NonCycleWorkout({
   workout: initial,
 }: Props) {
   const router = useRouter();
+  const refreshAfterWrite = useRefreshAfterWrite();
   const pathname = usePathname();
   const ids = useId();
   const [workout, setWorkout] = useState(initial);
@@ -271,6 +273,18 @@ export default function NonCycleWorkout({
     const current = workoutRef.current;
     if (current) workoutRef.current = { ...current, records: [...current.records, record] };
     setWorkout((latest) => latest && { ...latest, records: [...latest.records, record] });
+    refreshOwnPage();
+  }
+
+  /**
+   * After a write, reloads the page so Back and Forward show it as saved (#1773), but only while
+   * it shows the workout it opened at. A page started at /non-cycle/new is still that page to the
+   * router after its address moved, so a reload would open the workout's own page in its place and
+   * lose unsaved rounds. Going back to it needs none: the copy Back finds has no workout, and the
+   * effect above reloads that.
+   */
+  function refreshOwnPage() {
+    if (initial && workoutRef.current?.workoutNum === initial.workoutNum) refreshAfterWrite();
   }
 
   /**
@@ -285,6 +299,12 @@ export default function NonCycleWorkout({
     if (next.records.length > 0) {
       workoutRef.current = next;
       setWorkout((latest) => latest && drop(latest));
+      // A round's sets are removed one at a time. While only the rest of this round is left, the
+      // workout may be about to go, and a reload landing after it went would open a new page.
+      const removed = current.records.find((r) => r.id === id);
+      const sameRound = (r: LiftRecordResponse) =>
+        r.complex === removed?.complex && r.complexRound === removed?.complexRound && r.occurrence === removed?.occurrence;
+      if (!next.records.every(sameRound)) refreshOwnPage();
       return;
     }
     workoutRef.current = null;
@@ -331,6 +351,7 @@ export default function NonCycleWorkout({
       });
       if (workoutRef.current) workoutRef.current = update(workoutRef.current);
       setWorkout((current) => current && update(current));
+      refreshOwnPage();
       return true;
     } catch (err) {
       logClientError('updateLiftRecord', err, { program: NON_CYCLE_PROGRAM, workoutNum: workout.workoutNum });

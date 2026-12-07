@@ -37,6 +37,25 @@ test('logs two rounds of a complex, and shows them again on reload', async ({ pa
   await expect(reloaded.getByText('Round 2: deadlift × 1, squat × 1 at 135 lbs')).toBeVisible();
 });
 
+// Next.js serves Back and Forward from its cache of each page, so the logger came back as it was
+// before this visit's rounds until it refreshed after each save (#1773).
+test('shows a round saved on this visit after going to another page and back', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  const card = page.getByRole('region', { name: 'Bear' });
+  await card.getByLabel('Weight (lbs) for Bear').fill('135');
+  await card.getByRole('button', { name: 'Add a round of Bear' }).click();
+  await card.getByRole('button', { name: 'Save Bear rounds' }).click();
+  const round = 'Round 1: deadlift × 1, squat × 2 at 135 lbs';
+  await expect(card.getByRole('list', { name: 'Bear logged rounds' }).getByText(round)).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'History' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1$/);
+  const back = page.getByRole('region', { name: 'Bear' }).getByRole('list', { name: 'Bear logged rounds' });
+  await expect(back.getByText(round)).toBeVisible();
+});
+
 // globals.css strips every button's background and border, so a button with no class reads as
 // plain text (#1556). Every button on Settings → Complexes, in its list and its form, must keep a
 // visible border or a filled background once the page's CSS has loaded.
