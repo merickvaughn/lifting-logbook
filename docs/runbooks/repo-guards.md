@@ -215,5 +215,5 @@ npm run openapi -w @lifting-logbook/api   # regenerate, then commit apps/api/ope
 npm run openapi:check -w @lifting-logbook/api
 ```
 
-The check runs as a CI step (`ci.yml` → `lint-and-test`). It takes about a minute and a half on
-Windows, since ts-node compiles the app and the type checker reads every controller.
+The check runs as a CI step (`ci.yml` → `lint-and-test`). It takes under a minute (43 s
+measured on Windows), since ts-node compiles the app and the type checker reads every controller.

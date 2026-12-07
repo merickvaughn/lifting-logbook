@@ -35,9 +35,12 @@ an `@ApiProperty` on every field of a class, or its CLI plugin at build time, to
    and `schema-registry.ts` turns them into schemas. A named interface, class or type alias becomes
    a component; `Pick`, `Omit`, unions and inherited DTO fields come out as TypeScript resolves
    them. Request bodies are described by their DTO classes, which validate them. A handler whose
-   return type is `any` stops the generator.
+   return type is `any` or `unknown`, or that reads `@Req()` without one of the known upload
+   helpers, stops the generator.
 4. **Errors use the ADR-053 body.** Every operation lists `400`, `401` (unless public) and
-   `default`, each an `ApiErrorBody` or Nest's uncoded `FrameworkErrorBody`.
+   `default`, each an `ApiErrorBody` or Nest's uncoded `FrameworkErrorBody`. A route is public
+   when it is `@Public` and has no `@UseGuards` of its own: the Cloud Tasks webhook skips the Clerk
+   guard but checks a Google OIDC bearer token, so it keeps the bearer requirement and its `401`.
 5. **Every request DTO `implements` its `packages/types` request type.** The supplement bodies
    `packages/api-client` declared moved to `packages/types`, and the bodies that had no type got
    one, so the DTO, the shared type and the client's body are checked against each other by the
@@ -63,7 +66,7 @@ an `@ApiProperty` on every field of a class, or its CLI plugin at build time, to
 - **`ts-json-schema-generator`.** It converts named types but not a handler's return type, and it
   would add a dependency for what the type checker already does.
 - **A Jest spec as the drift check.** It would run on every `npm test`, but building the app and the
-  type-checker program in a Jest worker costs about a minute and a lot of heap; a separate CI step
+  type-checker program in a Jest worker takes most of a minute and a lot of heap; a separate CI step
   keeps the test suite as it was.
 
 ## Consequences
@@ -72,7 +75,8 @@ an `@ApiProperty` on every field of a class, or its CLI plugin at build time, to
   regenerated file in the same PR, or CI fails.
 - The spec describes types, not validation rules: a DTO's `@MaxLength` or `@Min` doesn't appear.
 - A handler that reads its body from `@Req()` is described only for the two upload helpers in
-  `import-file.util.ts`; a new kind needs a line in `scan-controllers.ts`.
+  `import-file.util.ts`; any other `@Req()` handler fails the generator until a line for it is
+  added to `scan-controllers.ts`.
 - `UpdateUserSettingsRequest.defaultProgression` was narrower than what the API accepts (it required
   `increment`); it now takes `DefaultProgressionRequest`, the shape the DTO validates.
 

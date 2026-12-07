@@ -12,8 +12,12 @@ export const SPEC_PATH = path.resolve(__dirname, '../../openapi/v1.json');
 const REMEDY = 'npm run openapi -w @lifting-logbook/api';
 
 async function main(): Promise<void> {
-  // Building AppModule needs no database or Clerk key, and must not start the OTel SDK.
+  // Building AppModule needs no database or Clerk key, and must not start the OTel SDK. Without a
+  // database URL the repository factory uses its in-memory adapters, so a URL in the developer's
+  // shell can't make the build connect to Postgres.
   process.env.OTEL_SDK_AUTOSTART = 'false';
+  delete process.env.DATABASE_URL;
+  delete process.env.SYSTEM_DATABASE_URL;
   const { buildOpenApiDocument } = await import('./build-document');
   const generated = `${JSON.stringify(await buildOpenApiDocument(), null, 2)}\n`;
   const relative = path.relative(path.resolve(__dirname, '../../../..'), SPEC_PATH).split(path.sep).join('/');

@@ -29,7 +29,7 @@ describe('SchemaRegistry', () => {
   it('writes a named interface as a component with its required and optional properties', () => {
     const { registry, typeOf } = compile(`
       export type Unit = 'kg' | 'lb';
-      export interface Entry { date: string; weight: number; unit?: Unit; note: string | null; at: Date }
+      export interface Entry { date: string; weight: number; unit?: Unit; note: string | null; side: 'left' | 'right' | null; at: Date }
     `);
     expect(registry.schemaOf(typeOf('Entry'))).toEqual({ $ref: '#/components/schemas/Entry' });
     expect(registry.components.Entry).toEqual({
@@ -40,9 +40,11 @@ describe('SchemaRegistry', () => {
         // The optional property keeps the alias's component rather than an inlined enum.
         unit: { $ref: '#/components/schemas/Unit' },
         note: { type: 'string', nullable: true },
+        // `nullable` doesn't widen an enum, so null is one of the values.
+        side: { type: 'string', enum: ['left', 'right', null], nullable: true },
         at: { type: 'string', format: 'date-time' },
       },
-      required: ['date', 'weight', 'note', 'at'],
+      required: ['date', 'weight', 'note', 'side', 'at'],
     });
     expect(registry.components.Unit).toEqual({ type: 'string', enum: ['kg', 'lb'] });
   });
@@ -85,6 +87,7 @@ describe('SchemaRegistry', () => {
       interface Page<T> { items: T[]; next: string | null }
       export interface Holder {
         byId: Record<string, Item>;
+        byDay: Record<number, string>;
         either: Item | number;
         maybe: Item | null;
         flag: boolean;
@@ -98,6 +101,8 @@ describe('SchemaRegistry', () => {
       type: 'object',
       properties: {
         byId: { type: 'object', additionalProperties: item },
+        // JSON keys are strings, so a number index describes its values the same way.
+        byDay: { type: 'object', additionalProperties: { type: 'string' } },
         // Union members are sorted, so their order can't shift with the checker's.
         either: { anyOf: [item, { type: 'number' }] },
         maybe: { allOf: [item], nullable: true },
@@ -110,7 +115,7 @@ describe('SchemaRegistry', () => {
         },
         pair: { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'number' }] }, minItems: 2, maxItems: 2 },
       },
-      required: ['byId', 'either', 'maybe', 'flag', 'page', 'pair'],
+      required: ['byId', 'byDay', 'either', 'maybe', 'flag', 'page', 'pair'],
     });
     expect(Object.keys(registry.components).sort()).toEqual(['Holder', 'Item']);
   });

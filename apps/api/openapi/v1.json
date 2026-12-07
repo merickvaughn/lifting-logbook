@@ -1244,7 +1244,6 @@
         "tags": [
           "SupplementSheetMirror"
         ],
-        "security": [],
         "parameters": [
           {
             "in": "header",
@@ -1271,6 +1270,9 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -6566,7 +6568,8 @@
               "abandoned",
               "completed",
               "in-progress",
-              "overran"
+              "overran",
+              null
             ],
             "nullable": true
           },
@@ -6577,7 +6580,8 @@
               "completed",
               "in-progress",
               "overran",
-              "unknown"
+              "unknown",
+              null
             ],
             "nullable": true
           },
@@ -7063,7 +7067,8 @@
               "Core",
               "Glutes",
               "Shoulders",
-              "Triceps"
+              "Triceps",
+              null
             ],
             "nullable": true
           },
@@ -7422,7 +7427,8 @@
               "double",
               "linear",
               "manual",
-              "percent_wave"
+              "percent_wave",
+              null
             ],
             "nullable": true
           },
@@ -7510,7 +7516,8 @@
               "double",
               "linear",
               "manual",
-              "percent_wave"
+              "percent_wave",
+              null
             ],
             "nullable": true
           },
@@ -7852,7 +7859,8 @@
               "Core",
               "Glutes",
               "Shoulders",
-              "Triceps"
+              "Triceps",
+              null
             ],
             "nullable": true
           },
@@ -8732,7 +8740,8 @@
               "lift-records",
               "program-spec",
               "strength-goals",
-              "training-maxes"
+              "training-maxes",
+              null
             ],
             "nullable": true
           },
@@ -8972,7 +8981,8 @@
               "lift-records",
               "program-spec",
               "strength-goals",
-              "training-maxes"
+              "training-maxes",
+              null
             ],
             "nullable": true
           },
@@ -9428,7 +9438,8 @@
               "lift-records",
               "program-spec",
               "strength-goals",
-              "training-maxes"
+              "training-maxes",
+              null
             ],
             "nullable": true
           },
@@ -10069,7 +10080,8 @@
               "double",
               "linear",
               "manual",
-              "percent_wave"
+              "percent_wave",
+              null
             ],
             "nullable": true
           },
@@ -10167,7 +10179,10 @@
         },
         "required": [
           "length"
-        ]
+        ],
+        "additionalProperties": {
+          "type": "string"
+        }
       },
       "LiftOverrideAction": {
         "type": "string",
@@ -10463,7 +10478,9 @@
           },
           "dateOverrides": {
             "type": "object",
-            "properties": {}
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "skippedWorkoutNums": {
             "type": "array",
@@ -10917,7 +10934,8 @@
               "double",
               "linear",
               "manual",
-              "percent_wave"
+              "percent_wave",
+              null
             ],
             "nullable": true
           },
@@ -12881,7 +12899,8 @@
               "Core",
               "Glutes",
               "Shoulders",
-              "Triceps"
+              "Triceps",
+              null
             ],
             "nullable": true
           },
@@ -12960,7 +12979,8 @@
             "type": "string",
             "enum": [
               "kg",
-              "lbs"
+              "lbs",
+              null
             ],
             "nullable": true
           },
@@ -13104,7 +13124,8 @@
             "type": "string",
             "enum": [
               "kg",
-              "lbs"
+              "lbs",
+              null
             ],
             "nullable": true
           },

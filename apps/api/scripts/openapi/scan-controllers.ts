@@ -75,12 +75,11 @@ export function scanControllers(srcDir: string, tsconfigPath: string): Controlle
     if (!source) throw new Error(`TypeScript did not load ${file}`);
     for (const statement of source.statements) {
       if (!ts.isClassDeclaration(statement) || !statement.name || !findDecorator(statement, 'Controller')) continue;
-      const classPublic = !!findDecorator(statement, 'Public');
       for (const member of statement.members) {
         if (!ts.isMethodDeclaration(member) || !ts.isIdentifier(member.name)) continue;
         if (!decoratorsOf(member).some((d) => HTTP_METHODS.has(decoratorName(d) ?? ''))) continue;
         const key = `${statement.name.text}.${member.name.text}`;
-        routes.set(key, scanRoute(member, checker, registry, classPublic));
+        routes.set(key, scanRoute(member, checker, registry, isPublicRoute(statement, member)));
       }
     }
   }
@@ -99,7 +98,7 @@ function scanRoute(
   method: ts.MethodDeclaration,
   checker: ts.TypeChecker,
   registry: SchemaRegistry,
-  classPublic: boolean,
+  isPublic: boolean,
 ): RouteTypes {
   const params: RouteParam[] = [];
   let body: RouteBody | undefined;
@@ -143,6 +142,11 @@ function scanRoute(
       };
       if (reader[1].fields) schema.additionalProperties = { type: 'string' };
       body = { contentType: 'multipart/form-data', schema };
+    } else {
+      throw new Error(
+        `${describe(method)}: takes @Req() but calls none of ${Object.keys(MULTIPART_READERS).join(', ')}; ` +
+          'take a @Body() or add its reader to MULTIPART_READERS',
+      );
     }
   }
 
@@ -150,8 +154,18 @@ function scanRoute(
     params,
     ...(body && { body }),
     response: scanResponse(method, checker, registry),
-    isPublic: classPublic || !!findDecorator(method, 'Public'),
+    isPublic,
   };
+}
+
+/**
+ * Whether a route needs no credentials. `@Public` only skips the Clerk guard: a route that also
+ * has its own `@UseGuards` (the Cloud Tasks webhook checks a Google OIDC token) still takes a
+ * bearer token and can answer 401.
+ */
+function isPublicRoute(controller: ts.ClassDeclaration, method: ts.MethodDeclaration): boolean {
+  const has = (name: string) => !!findDecorator(controller, name) || !!findDecorator(method, name);
+  return has('Public') && !has('UseGuards');
 }
 
 function scanResponse(method: ts.MethodDeclaration, checker: ts.TypeChecker, registry: SchemaRegistry): RouteResponse {
@@ -161,8 +175,9 @@ function scanResponse(method: ts.MethodDeclaration, checker: ts.TypeChecker, reg
   const type = checker.getAwaitedType(returned) ?? returned;
   if (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) return { kind: 'none' };
   if (type.getSymbol()?.name === 'StreamableFile') return { kind: 'file', contentType: streamedContentType(method) };
-  if (type.flags & ts.TypeFlags.Any) {
-    throw new Error(`${describe(method)}: returns any; declare its return type so the spec can describe it`);
+  if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) {
+    const name = type.flags & ts.TypeFlags.Any ? 'any' : 'unknown';
+    throw new Error(`${describe(method)}: returns ${name}; declare its return type so the spec can describe it`);
   }
   return { kind: 'json', schema: registry.schemaOf(type) };
 }
@@ -226,12 +241,18 @@ function describe(method: ts.MethodDeclaration): string {
   return `${cls.name?.text ?? '?'}.${method.name.getText()}`;
 }
 
+/**
+ * Every file under `dir`, ordered by its `/`-separated relative path. The order decides which of
+ * two types sharing a name gets the numbered component, so it mustn't depend on the OS's separator.
+ */
 function listFiles(dir: string): string[] {
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .flatMap((entry) => {
-      const full = path.join(dir, entry.name);
-      return entry.isDirectory() ? listFiles(full) : [full];
-    })
-    .sort();
+  const key = (file: string) => path.relative(dir, file).split(path.sep).join('/');
+  return walk(dir).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+}
+
+function walk(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    return entry.isDirectory() ? walk(full) : [full];
+  });
 }

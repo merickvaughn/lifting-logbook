@@ -31,7 +31,6 @@ export class SchemaRegistry {
     if (f & ts.TypeFlags.Boolean) return { type: 'boolean' };
     if (f & ts.TypeFlags.StringLike) return { type: 'string' };
     if (f & ts.TypeFlags.NumberLike) return { type: 'number' };
-    if (f & ts.TypeFlags.BigIntLike) return { type: 'integer' };
     if (f & ts.TypeFlags.Union) {
       const alias = type.aliasSymbol;
       if (alias && !type.aliasTypeArguments?.length && !(f & ts.TypeFlags.EnumLiteral)) return this.define(alias.name, type);
@@ -113,11 +112,13 @@ export class SchemaRegistry {
     const bools = rest.filter((t) => t.flags & ts.TypeFlags.BooleanLiteral);
     const boolean = bools.length === 2;
     if (boolean) rest = rest.filter((t) => !(t.flags & ts.TypeFlags.BooleanLiteral));
+    // TypeScript orders a union's members by when the checker first created each type, which
+    // shifts when unrelated code changes. Members are sorted before their schemas are made, so
+    // the order `define` numbers two components that share a name in is stable too; enum values
+    // and `anyOf` parts are sorted again below, as written.
     const label = (t: ts.Type) => this.checker.typeToString(t);
     rest = [...rest].sort((a, b) => (label(a) < label(b) ? -1 : label(a) > label(b) ? 1 : 0));
 
-    // TypeScript orders a union's members by when the checker first created each type, which
-    // shifts when unrelated code changes. Sorting keeps the spec from drifting on that.
     let schema: JsonSchema;
     if (!boolean && rest.length > 1 && rest.every((t) => t.flags & ts.TypeFlags.StringLiteral)) {
       schema = { type: 'string', enum: rest.map((t) => (t as ts.StringLiteralType).value).sort() };
@@ -133,7 +134,10 @@ export class SchemaRegistry {
     }
     if (!nullable) return schema;
     // OpenAPI 3.0 ignores keywords next to a $ref, so a nullable reference wraps it.
-    return schema.$ref ? { allOf: [schema], nullable: true } : { ...schema, nullable: true };
+    if (schema.$ref) return { allOf: [schema], nullable: true };
+    // `nullable` doesn't widen an `enum`, so null is listed among the values too.
+    if (Array.isArray(schema.enum)) return { ...schema, enum: [...schema.enum, null], nullable: true };
+    return { ...schema, nullable: true };
   }
 
   /** The component name for `type`, or undefined to write it inline. */
@@ -169,7 +173,11 @@ export class SchemaRegistry {
       properties[prop.name] = schema;
       if (!optional) required.push(prop.name);
     }
-    const index = this.checker.getIndexInfosOfType(type).find((info) => info.keyType.flags & ts.TypeFlags.String);
+    // JSON object keys are strings, so a number index (`Record<number, X>`) describes the same
+    // values as a string one.
+    const index = this.checker
+      .getIndexInfosOfType(type)
+      .find((info) => info.keyType.flags & (ts.TypeFlags.String | ts.TypeFlags.Number));
     const schema: JsonSchema = { type: 'object' };
     // A record type (`Record<string, X>`) has no named properties, only the index signature.
     if (!index || Object.keys(properties).length > 0) schema.properties = properties;
