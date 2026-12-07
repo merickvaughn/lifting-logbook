@@ -370,7 +370,7 @@ describe('buildLiftDetails — each lift’s prescription resolves through its d
   const workout = (
     week: number,
     offset: number | null | undefined,
-    lifts: { lift: string; replaces?: string }[],
+    lifts: { lift: string; replaces?: string; occurrence?: number }[],
   ) => ({
     week,
     ...(offset !== undefined && { offset }),
@@ -432,7 +432,8 @@ describe('buildLiftDetails — each lift’s prescription resolves through its d
       makeSpec({ lift: 'Squat', order: 3, reps: 12 }),
     ];
     const details = buildLiftDetails(
-      workout(1, 0, [{ lift: 'Squat' }, { lift: 'Bench Press' }, { lift: 'Squat' }]),
+      // The API sends each lift's occurrence, which picks its row (#1637).
+      workout(1, 0, [{ lift: 'Squat' }, { lift: 'Bench Press' }, { lift: 'Squat', occurrence: 1 }]),
       specs,
       [
         max('Squat', 200),

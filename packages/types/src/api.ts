@@ -195,6 +195,11 @@ export interface WorkoutLiftResponse {
    */
   replaces?: LiftName;
   /**
+   * Which occurrence of `replaces` the slot is, present only above 0: where the day plans that
+   * lift twice, the slot takes that occurrence's prescription (#1637).
+   */
+  replacesOccurrence?: number;
+  /**
    * Present, and true, on a lift a Manage Lifts `add` put in this workout (#1578), and on a lift
    * swapped into such a lift's slot: the day's plan has no slot of its own for it. Its sets are
    * logged with `holdsMax`.
@@ -565,6 +570,13 @@ export interface CreateLiftOverrideRequest {
   lift: string;
   /** Required when action is 'replace'. */
   replacedBy?: string;
+  /**
+   * For a `replace` or `remove`: which occurrence of `lift` it acts on, the workout lift's
+   * {@link WorkoutLiftResponse.occurrence}; omit for its first occurrence (#1637). The other
+   * occurrences of a lift the workout lists twice are left alone. Ignored for the other actions:
+   * the API numbers an add itself, and a Combine or Keep answer is for the lift.
+   */
+  occurrence?: number;
 }
 
 /** A single lift override as returned by the API. */

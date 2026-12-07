@@ -6,34 +6,6 @@ interface LiftRow {
   lift: string;
 }
 
-/** Each name's occurrence among `names`, from 0, index-aligned with them. */
-function nthOccurrences(names: readonly string[]): number[] {
-  const seen = new Map<string, number>();
-  return names.map((name) => {
-    const n = seen.get(name) ?? 0;
-    seen.set(name, n + 1);
-    return n;
-  });
-}
-
-/**
- * Which occurrence of its lift each entry of a workout's lift list is, from 0,
- * index-aligned with `lifts`. A program can plan one lift twice in a day, and each
- * occurrence logs its own sets: a lift record's `occurrence` is this number (#1027).
- */
-export function liftOccurrences(lifts: readonly { lift: string }[]): number[] {
-  return nthOccurrences(lifts.map(({ lift }) => lift));
-}
-
-/**
- * One lift occurrence's identity within a workout, as a string key: the workout
- * response groups logged sets by it and the logger keys its sets by it. It leads with
- * the occurrence's digits, so no lift name can make two keys collide.
- */
-export function liftOccurrenceKey(lift: string, occurrence: number | undefined): string {
-  return `${occurrence ?? 0}:${lift}`;
-}
-
 /**
  * The spec row prescribing each of a workout day's lifts, index-aligned with `lifts`:
  * a lift's own row, or for a Manage Lifts replacement the row of the slot it `replaces`,
@@ -41,8 +13,9 @@ export function liftOccurrenceKey(lift: string, occurrence: number | undefined):
  * training max). `undefined` where the day plans none: a lift logged ad hoc, or one
  * added through Manage Lifts or swapped into an added lift's slot (#1026).
  *
- * Where the day plans a lift more than once, the slots match its rows in order: the
- * second slot of a lift takes the lift's second row (#1027).
+ * Where the day plans a lift more than once, a slot takes the row of its occurrence: the
+ * second occurrence of a lift takes the lift's second row (#1027), even once the first is
+ * removed, since a slot keeps its occurrence (#1637).
  *
  * This is the page rule. The workout pages resolve a lift with it from the response's
  * `replaces`, and {@link resolveDayPrescriptions} resolves each planned lift with it, so
@@ -60,9 +33,11 @@ export function plannedLiftRows<Row extends LiftRow>(
     else rowsByLift.set(row.lift, [row]);
   }
   // A swap changes the movement, not the slot, so a replacement takes its slot's row (#1014).
-  const slots = lifts.map(({ lift, replaces }) => replaces ?? lift);
-  const nth = nthOccurrences(slots);
-  return slots.map((slot, i) => rowsByLift.get(slot)?.[nth[i] ?? 0]);
+  return lifts.map(({ lift, occurrence, replaces, replacesOccurrence, added }) => {
+    if (added) return undefined;
+    if (replaces !== undefined) return rowsByLift.get(replaces)?.[replacesOccurrence ?? 0];
+    return rowsByLift.get(lift)?.[occurrence ?? 0];
+  });
 }
 
 /** A workout day's overrides applied, and the spec row each stored lift name takes. */
@@ -75,7 +50,7 @@ export interface DayPrescriptions<Row> extends AppliedLiftOverrides {
    * Two more rules apply only here, because only progression sees sets stored under
    * names the plan no longer shows:
    *
-   * - sets under a slot's earlier name (a key of `renamed`) take the slot's row;
+   * - sets under a slot's earlier name (one `renamed` moves) take the slot's row;
    * - a spec lift the plan no longer shows, such as a removed one, keeps its own row.
    *
    * A name the day prescribes nothing for is absent.
@@ -112,9 +87,9 @@ export function resolveDayPrescriptions<Row extends LiftRow>(
       if (row && (replaces === undefined) === ownSlot && !rowByStoredLift.has(lift)) rowByStoredLift.set(lift, row);
     });
   }
-  for (const [stored, current] of applied.renamed) {
-    const row = rowByStoredLift.get(current);
-    if (row && !rowByStoredLift.has(stored)) rowByStoredLift.set(stored, row);
+  for (const { from, to } of applied.renamed.values()) {
+    const row = rowByStoredLift.get(to.lift);
+    if (row && !rowByStoredLift.has(from.lift)) rowByStoredLift.set(from.lift, row);
   }
   for (const row of dayRows) if (!rowByStoredLift.has(row.lift)) rowByStoredLift.set(row.lift, row);
 

@@ -26,6 +26,7 @@ For severity levels, escalation paths, and the incident response checklist, see
 | [Playwright e2e local runs](playwright-e2e.md) | `npm run test:e2e -w @lifting-logbook/web` failing locally (webServer, stuck clicks, `ECONNREFUSED`) | N/A |
 | [Repository guard scripts](repo-guards.md) | A `scripts/check-*.mjs` guard step failing in `ci.yml` | N/A |
 | [CI, staging and the merge queue](ci-and-merge-queue.md) | `Lint & Test` time limit, no checks reported, the staging lock and staging's two databases, merge-queue and auto-merge surprises | SEV3 |
+| [Renumber lift-override occurrences](renumber-override-occurrences.md) | Once per environment after the #1637 release, to backfill old swaps' numbers and move their logged sets | SEV3 |
 | [Import suggestions from an AI model](import-suggestions.md) | Turning suggestions on or off (`IMPORT_SUGGESTIONS_PROVIDER`), a provider outage, or a local Ollama setup | SEV3 |
 
 ---

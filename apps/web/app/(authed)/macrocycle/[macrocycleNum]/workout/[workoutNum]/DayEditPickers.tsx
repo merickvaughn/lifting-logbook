@@ -51,12 +51,15 @@ function useOnOpenRead<T>(read: () => Promise<T>, op: string, program: string): 
 export function CatalogPicker({
   workout,
   replacing,
+  replacingOccurrence,
   onChanged,
   onClose,
 }: {
   workout: WorkoutRef;
   /** The lift being swapped; absent to add one. */
   replacing?: string;
+  /** Which occurrence of `replacing` is swapped, where the day lists it twice (#1637). */
+  replacingOccurrence?: number | undefined;
   onChanged: () => void;
   onClose: () => void;
 }) {
@@ -80,6 +83,7 @@ export function CatalogPicker({
           workoutNum={workout.workoutNum}
           action={replacing ? 'replace' : 'add'}
           replacing={replacing}
+          replacingOccurrence={replacingOccurrence}
           catalog={catalog}
           onSaved={onChanged}
         />

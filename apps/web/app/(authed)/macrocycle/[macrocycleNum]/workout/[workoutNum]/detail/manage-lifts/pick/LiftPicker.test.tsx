@@ -104,3 +104,30 @@ describe('LiftPicker — mutation failure logging (#783)', () => {
     expect(errorSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('LiftPicker — swapping one occurrence of a lift the day lists twice (#1637)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it.each([
+    [1, { action: 'replace', lift: 'Back Squat', replacedBy: 'Bench Press', occurrence: 1 }],
+    [undefined, { action: 'replace', lift: 'Back Squat', replacedBy: 'Bench Press' }],
+  ])('sends occurrence %p with the swap', async (replacingOccurrence, body) => {
+    const user = userEvent.setup();
+    mockUpsert.mockResolvedValue({} as unknown as LiftOverrideResponse);
+    render(
+      <LiftPicker
+        program="5-3-1"
+        macrocycleNum={1}
+        workoutNum={2}
+        action="replace"
+        replacing="Back Squat"
+        replacingOccurrence={replacingOccurrence}
+        catalog={['Back Squat', 'Bench Press']}
+        backHref="/back"
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Bench Press' }));
+
+    await waitFor(() => expect(mockUpsert).toHaveBeenCalledWith('5-3-1', 1, 2, body, undefined));
+  });
+});

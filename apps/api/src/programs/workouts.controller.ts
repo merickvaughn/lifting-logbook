@@ -6,7 +6,7 @@ import {
   Logger,
   Param,
 } from '@nestjs/common';
-import { LiftRecord, complexIdOf, liftIdFor, toIsoDate } from '@lifting-logbook/core';
+import { LiftRecord, complexIdOf, liftIdFor, liftOccurrenceKey, toIsoDate } from '@lifting-logbook/core';
 import { WorkoutResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { modificationNamesFor } from '../lifts/lift-modification.util';
@@ -99,10 +99,16 @@ export class WorkoutsController {
     // `id` is still built from the row as stored (issue #978).
     // A record stored by catalog id goes with its lift too (#1118). A set logged in a complex
     // stays: removing the lift from the day removes its own sets, not the complex's (#1496).
-    const removedIds = new Set([...removed].map(liftIdFor));
-    const adjustedRecords = records.filter(
-      (r) => (r.complex && r.complexRound != null) || (!removed.has(r.lift) && !removedIds.has(r.lift)),
+    // Each by lift occurrence: removing one occurrence of a lift the day lists twice hides that
+    // occurrence's sets only (#1637).
+    const removedIds = new Set(
+      [...removed.values()].map(({ lift, occurrence }) => liftOccurrenceKey(liftIdFor(lift), occurrence)),
     );
+    const adjustedRecords = records.filter((r) => {
+      if (r.complex && r.complexRound != null) return true;
+      const key = liftOccurrenceKey(r.lift, r.occurrence);
+      return !removed.has(key) && !removedIds.has(key);
+    });
 
     // macrocycleDate is absent only on the ProgramNotFoundError fallback ({ macrocycleNum: 1 }),
     // where the spec is empty so the workoutNum guard above already 400'd. When

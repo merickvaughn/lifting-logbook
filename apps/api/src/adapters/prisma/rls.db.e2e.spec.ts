@@ -973,4 +973,36 @@ describeOrSkip('RLS request wiring (interceptor + factory, full app boot)', () =
       owner.workoutLiftOverride.deleteMany({ where: { userId } }),
     ]);
   });
+
+  // #1637: a swap's stored occurrence is numbered from the overrides read in the same request, so
+  // two swaps of different slots to one lift, sent at once, must not both read before either
+  // saves. The override lock serializes them, under the restricted role, through HTTP.
+  it('numbers two concurrent swaps to one lift apart (#1637)', async () => {
+    const userId = `rls-e2e-fullapp-override-race-${Date.now()}`;
+    const PROGRAM = 'leangains';
+    const AS_USER = { authorization: `Bearer ${userId}`, 'content-type': 'application/json' };
+    const override = (body: object) =>
+      inject({ method: 'POST', url: `/programs/${PROGRAM}/macrocycles/1/workouts/1/lift-overrides`, headers: AS_USER, payload: JSON.stringify(body) });
+
+    const init = await inject({ method: 'POST', url: `/programs/${PROGRAM}/macrocycles/initialize`, headers: AS_USER, payload: '{}' });
+    expect(init.statusCode).toBe(201);
+    expect((await override({ action: 'add', lift: 'Dips' })).statusCode).toBe(201);
+    expect((await override({ action: 'add', lift: 'Chin-up' })).statusCode).toBe(201);
+
+    const swaps = await Promise.all([
+      override({ action: 'replace', lift: 'Dips', replacedBy: 'Pull-up' }),
+      override({ action: 'replace', lift: 'Chin-up', replacedBy: 'Pull-up' }),
+    ]);
+    expect(swaps.map((res) => res.statusCode)).toEqual([201, 201]);
+
+    const rows = await owner.workoutLiftOverride.findMany({ where: { userId, action: 'replace' }, select: { replacedByOccurrence: true } });
+    expect(rows.map((r) => r.replacedByOccurrence).sort()).toEqual([0, 1]);
+
+    await Promise.all([
+      owner.macrocycleDashboard.deleteMany({ where: { userId } }),
+      owner.macrocycle.deleteMany({ where: { userId } }),
+      owner.macrocycleScheduledWorkout.deleteMany({ where: { userId } }),
+      owner.workoutLiftOverride.deleteMany({ where: { userId } }),
+    ]);
+  });
 });
