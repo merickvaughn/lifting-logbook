@@ -21,12 +21,12 @@ import {
 } from '@lifting-logbook/core';
 import type { SpreadsheetCell } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../../ports/factory';
-import { MAX_IMPORT_ROWS } from '../import-file.util';
+import { MAX_IMPORT_ROWS, parseLiftOverrides } from '../import-file.util';
 import { IMPORT_HANDLERS } from '../import-handlers';
 import { assignImportDate } from '../import-assign';
 import { liftNamesFor, effectiveSlotMapFor } from '../effective-slot-map.util';
 import { liftNameContext, unknownLiftsOf, withAliasedProgramLifts } from '../unknown-lifts';
-import { parseLiftOverrides, unrecognizedGoalOverrides, withLiftOverrides } from './import-rows';
+import { unrecognizedGoalOverrides, withLiftOverrides } from './import-rows';
 
 export interface PreviewImportInput {
   program: string;

@@ -175,8 +175,8 @@ const liftRecordsHandler: ImportHandler<LiftRecord> = {
     // No page write runs while a file's numbers are written (proposal decision 13).
     await lockForImport(repos);
     // Row numbers below are batch-relative — 1-based within *this* commit
-    // batch, i.e. after any Phase 3 excludeKeys/splitDest filtering the
-    // controller already applied. For a plain commit (neither) that matches
+    // batch, i.e. after any Phase 3 excludeKeys/splitDest filtering
+    // resolveImportRows already applied. For a plain commit (neither) that matches
     // the original CSV data-row number; positions shift when rows were
     // excluded or split to a second destination ahead of this call. See
     // ImportCommitResponse.skippedDetail (issue #891) for the full contract.

@@ -1,4 +1,4 @@
-import type { ImportBreakdown } from '@lifting-logbook/types';
+import type { ImportBreakdown, ImportClassification } from '@lifting-logbook/types';
 import type { SpreadsheetCell } from '@lifting-logbook/core';
 import { parseCsvText } from '@lifting-logbook/core/csv';
 import { InMemoryRepositoryFactory } from '../../adapters/factory/in-memory-repository-factory';
@@ -41,7 +41,20 @@ const batchOf = ({ batchId }: { batchId: string | null }): string => {
   return batchId;
 };
 
-const writeInput = (fields: Partial<ImportWriteInput> = {}): ImportWriteInput => ({
+/**
+ * Checks that `promise` rejects with an error of `type` and `message`. Jest's `toThrow(error)`
+ * compares only the message, and the class is what picks the response's status.
+ */
+const expectRejection = async (promise: Promise<unknown>, type: new (...args: never[]) => Error, message: string) => {
+  const err = await promise.then(
+    () => new Error('Expected a rejection'),
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(type);
+  expect(err).toHaveProperty('message', message);
+};
+
+const writeInput =(fields: Partial<ImportWriteInput> = {}): ImportWriteInput => ({
   program: PROGRAM,
   destination: 'training-maxes',
   table: TM_FILE,
@@ -96,7 +109,7 @@ describe('previewImport', () => {
       liftOverridesField: 'not json',
       today: undefined,
     });
-    await expect(preview).rejects.toThrow(new InvalidRequestError('Invalid JSON in form field: liftOverrides'));
+    await expectRejection(preview, InvalidRequestError, 'Invalid JSON in form field: liftOverrides');
   });
 
   it('previews lift records with soft validation', async () => {
@@ -123,14 +136,16 @@ describe('dryRunImport', () => {
   });
 
   it('refuses a breakdown with the Assign step off', async () => {
-    const breakdown: ImportBreakdown = { stretches: [] };
-    await expect(dryRunImport(await repositories(), writeInput({ breakdown }))).rejects.toThrow(
-      new InvalidRequestError('A breakdown needs the Assign step, which is off'),
+    const breakdown: ImportBreakdown = { stretches: [], excludedDates: [], nonCycleDates: [] };
+    await expectRejection(
+      dryRunImport(await repositories(), writeInput({ breakdown })),
+      InvalidRequestError,
+      'A breakdown needs the Assign step, which is off',
     );
   });
 
   it('refuses a breakdown for anything but lift records', async () => {
-    const breakdown: ImportBreakdown = { stretches: [] };
+    const breakdown: ImportBreakdown = { stretches: [], excludedDates: [], nonCycleDates: [] };
     await expect(
       dryRunImport(await repositories(), writeInput({ breakdown, assignEnabled: true })),
     ).rejects.toBeInstanceOf(InvalidRequestError);
@@ -206,9 +221,11 @@ describe('commitImport and undoImport', () => {
   it('refuses to undo a batch of another program as not found', async () => {
     const repos = await repositories();
     const committed = await commitImport(repos, { ...writeInput(), userId: USER.id, rememberLifts: {} });
-    await expect(
+    await expectRejection(
       undoImport(repos, { program: 'other-program', batchId: batchOf(committed), userId: USER.id, today: undefined }),
-    ).rejects.toThrow(new RecordNotFoundError(`Import batch ${committed.batchId} not found`));
+      RecordNotFoundError,
+      `Import batch ${committed.batchId} not found`,
+    );
   });
 
   it('undoes a strength-goals import', async () => {
@@ -284,9 +301,11 @@ describe('importBreakdown, through dryRunImport and commitImport', () => {
     const [part] = await repos.importBatch.listSummaries('5-3-1', 'lift-records');
     if (!part) throw new Error('The commit saved no 5/3/1 batch');
     expect(part.id).not.toBe(committed.batchId);
-    await expect(
+    await expectRejection(
       undoImport(repos, { program: '5-3-1', batchId: part.id, userId: USER.id, today: undefined }),
-    ).rejects.toThrow(new InvalidRequestError(`Import batch ${part.id} is part of import ${committed.batchId}. Undo that one.`));
+      InvalidRequestError,
+      `Import batch ${part.id} is part of import ${committed.batchId}. Undo that one.`,
+    );
 
     await undoImport(repos, { program: 'rpt', batchId: batchOf(committed), userId: USER.id, today: undefined });
     expect(await repos.macrocycle.list('rpt')).toEqual([]);
@@ -353,9 +372,9 @@ describe('readGoogleSheetWorkbook', () => {
       confidence: 0.4,
       closeCall: false,
     }));
-    const missed = { type: null, confidence: 0.6, bucket: 'medium', reasons: [], alternatives: others } as const;
-    expect(suggestedKindFor({ ...missed, alternatives: [...others] })).toBe('strength-goals');
-    expect(suggestedKindFor({ ...missed, alternatives: [...others], bucket: 'low' })).toBeNull();
+    const missed: ImportClassification = { type: null, confidence: 0.6, bucket: 'medium', reasons: [], alternatives: others };
+    expect(suggestedKindFor(missed)).toBe('strength-goals');
+    expect(suggestedKindFor({ ...missed, bucket: 'low' })).toBeNull();
     expect(suggestedKindFor({ ...missed, alternatives: [], type: 'training-maxes' })).toBe('training-maxes');
   });
 });

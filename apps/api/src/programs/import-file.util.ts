@@ -135,6 +135,11 @@ export function parseStringRecordField(
   return parsed as Record<string, string>;
 }
 
+/** Parses Review's `liftOverrides` form field (row position to lift); absent is empty. */
+export function parseLiftOverrides(field: string | undefined): Record<string, string> {
+  return parseStringRecordField('liftOverrides', field, 'row index to lift');
+}
+
 /** Parses an uploaded file's text; text that isn't valid CSV is a 400 naming the line (#1497). */
 export function parseUploadedCsv(csvText: string): SpreadsheetCell[][] {
   try {

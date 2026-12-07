@@ -35,7 +35,7 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { RlsTxTimeout, SkipRlsTransaction } from '../adapters/prisma/rls-context';
 import { IMPORT_REPLACE_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
-import { parseJsonField, parseUploadedCsv, readImportForm } from './import-file.util';
+import { parseJsonField, parseLiftOverrides, parseUploadedCsv, readImportForm } from './import-file.util';
 import { IMPORT_HANDLERS } from './import-handlers';
 import { assignProgramOptions, importAssignEnabled } from './import-assign';
 import { parseBreakdown } from './import-breakdown';
@@ -50,7 +50,6 @@ import { commitImport } from './import-use-cases/commit-import';
 import { dryRunImport } from './import-use-cases/dry-run-import';
 import { readGoogleSheetWorkbook } from './import-use-cases/google-sheet-workbook';
 import { listLiftRecordImportBatches, listTrainingMaxImportBatches } from './import-use-cases/list-import-batches';
-import { parseLiftOverrides } from './import-use-cases/import-rows';
 import { previewImport } from './import-use-cases/preview-import';
 import { undoImport } from './import-use-cases/undo-import';
 

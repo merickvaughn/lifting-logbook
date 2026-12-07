@@ -18,7 +18,7 @@ import {
 import type { LiftImportOptions, SpreadsheetCell } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../../ports/factory';
 import { keepSetModifications } from '../../lifts/lift-modification.util';
-import { MAX_IMPORT_ROWS, parseStringRecordField } from '../import-file.util';
+import { MAX_IMPORT_ROWS } from '../import-file.util';
 import { customLiftImportKey } from '../custom-lift-import';
 import { IMPORT_HANDLERS } from '../import-handlers';
 import { effectiveSlotMapFor } from '../effective-slot-map.util';
@@ -277,11 +277,6 @@ export async function resolveImportRows(
     return { rows: liftRecords, splitMaxes: trainingMaxes, undated, droppedModifications };
   }
   return { rows: valid, splitMaxes: [], undated, droppedModifications };
-}
-
-/** Parses Review's `liftOverrides` form field (row position to lift); absent is empty. */
-export function parseLiftOverrides(field: string | undefined): Record<string, string> {
-  return parseStringRecordField('liftOverrides', field, 'row index to lift');
 }
 
 /** Replaces the lift of each overridden row. `liftOverrides` keys are 1-based positions in `rows`. */
