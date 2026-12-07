@@ -8,6 +8,7 @@ import { DomainConflictFilter } from './common/filters/conflict.filter';
 import { DomainNotFoundFilter } from './common/filters/not-found.filter';
 import { RequestErrorFilter } from './common/filters/request-error.filter';
 import { PrismaTransactionTimeoutFilter } from './common/filters/transaction-timeout.filter';
+import { ImportErrorFilter } from './programs/import-error.filter';
 import { MAX_IMPORT_FILE_BYTES } from './programs/import-file.util';
 import { rateLimitOptionsFromEnv, RateLimitOptions, registerRateLimit } from './rate-limit';
 import { VALIDATION_PIPE_OPTIONS } from './validation-pipe.config';
@@ -45,6 +46,7 @@ export async function configureApp(
     new DomainNotFoundFilter(),
     new DomainConflictFilter(),
     new RequestErrorFilter(),
+    new ImportErrorFilter(),
     new PrismaTransactionTimeoutFilter(httpAdapter),
   );
   app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));

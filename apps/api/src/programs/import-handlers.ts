@@ -153,7 +153,7 @@ export async function placeNonCycleRows(
 
 const liftRecordsHandler: ImportHandler<LiftRecord> = {
   parse: parseLiftRecords,
-  // Never actually called: ImportController.resolveCommitRows special-cases 'lift-records' to
+  // Never actually called: resolveImportRows (import-use-cases/import-rows.ts) special-cases 'lift-records' to
   // validate against a custom-lift-aware slot map (effectiveSlotMapFor) instead of
   // calling this closure (#911) — a bare DEFAULT_SLOT_MAP here would silently stop
   // recognizing a user's custom lifts. Throws rather than falling back to the wrong
@@ -163,7 +163,7 @@ const liftRecordsHandler: ImportHandler<LiftRecord> = {
   validate: (): never => {
     throw new Error(
       "liftRecordsHandler.validate must not be called directly for 'lift-records' — " +
-        'ImportController.resolveCommitRows validates this destination against a custom-lift-aware ' +
+        'resolveImportRows validates this destination against a custom-lift-aware ' +
         'slot map via effectiveSlotMapFor instead (see effective-slot-map.util.ts, issue #911).',
     );
   },
@@ -175,8 +175,8 @@ const liftRecordsHandler: ImportHandler<LiftRecord> = {
     // No page write runs while a file's numbers are written (proposal decision 13).
     await lockForImport(repos);
     // Row numbers below are batch-relative — 1-based within *this* commit
-    // batch, i.e. after any Phase 3 excludeKeys/splitDest filtering the
-    // controller already applied. For a plain commit (neither) that matches
+    // batch, i.e. after any Phase 3 excludeKeys/splitDest filtering
+    // resolveImportRows already applied. For a plain commit (neither) that matches
     // the original CSV data-row number; positions shift when rows were
     // excluded or split to a second destination ahead of this call. See
     // ImportCommitResponse.skippedDetail (issue #891) for the full contract.
@@ -218,7 +218,7 @@ const liftRecordsHandler: ImportHandler<LiftRecord> = {
 
 const trainingMaxesHandler: ImportHandler<TrainingMax> = {
   parse: parseTrainingMaxes,
-  // Never actually called: ImportController special-cases 'training-maxes' to
+  // Never actually called: the import use cases special-case 'training-maxes' to
   // validate against a custom-lift-aware slot map (effectiveSlotMapFor) instead
   // of calling this closure (#914) — validateTrainingMaxImport's own
   // DEFAULT_SLOT_MAP default parameter means a bare handler.validate(parsed)
@@ -229,7 +229,7 @@ const trainingMaxesHandler: ImportHandler<TrainingMax> = {
   validate: (): never => {
     throw new Error(
       "trainingMaxesHandler.validate must not be called directly for 'training-maxes' — " +
-        'ImportController validates this destination against a custom-lift-aware slot map ' +
+        'the import use cases validate this destination against a custom-lift-aware slot map ' +
         'via effectiveSlotMapFor instead (see effective-slot-map.util.ts, issue #914).',
     );
   },
@@ -246,14 +246,14 @@ const trainingMaxesHandler: ImportHandler<TrainingMax> = {
 
 const strengthGoalsHandler: ImportHandler<StrengthGoalEntry> = {
   parse: parseStrengthGoals,
-  // Never actually called: ImportController special-cases 'strength-goals' to
+  // Never actually called: the import use cases special-case 'strength-goals' to
   // validate against a custom-lift-aware slot map (effectiveSlotMapFor) instead
   // of calling this closure (#914) — see trainingMaxesHandler.validate above for
   // why this throws rather than silently falling back to DEFAULT_SLOT_MAP.
   validate: (): never => {
     throw new Error(
       "strengthGoalsHandler.validate must not be called directly for 'strength-goals' — " +
-        'ImportController validates this destination against a custom-lift-aware slot map ' +
+        'the import use cases validate this destination against a custom-lift-aware slot map ' +
         'via effectiveSlotMapFor instead (see effective-slot-map.util.ts, issue #914).',
     );
   },
