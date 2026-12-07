@@ -263,7 +263,7 @@ and WatermelonDB its own sync endpoints, to sync one table.
   in comments, and the triggers' raw SQL needs manual spans if it is ever called from application
   code ([ADR-024](ADR-024-prisma-otel-sdk-override.md)).
 - Every idempotent request writes an extra row in its transaction, and the keys and tombstones
-  need pruning jobs.
+  need pruning jobs (keys are instead pruned on write; see Amendment 2).
 - The two-minute look-back resends recent rows on every sync: a few rows normally, more just after
   an import.
 - Two devices logging the same slot offline still need the lifter to choose; the API can only

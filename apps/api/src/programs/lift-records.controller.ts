@@ -199,8 +199,9 @@ export class LiftRecordsController {
     if (written === 0) {
       // Same root cause as issue #884's import-path fix: skipDuplicates silently
       // no-ops when a record's natural key already exists. Surface that instead
-      // of returning 201 for a write that never happened — but this request
-      // carries no idempotency key, so a genuine retry of an earlier write whose
+      // of returning 201 for a write that never happened — but a request sent
+      // without an idempotency key (a keyed retry is replayed by the interceptor
+      // before reaching here, #1697) leaves a genuine retry of an earlier write whose
       // response was lost (timeout, dropped connection, backgrounded tab) is
       // indistinguishable from a real duplicate-submission attempt except by
       // comparing payloads: if the already-stored record's mutable fields
