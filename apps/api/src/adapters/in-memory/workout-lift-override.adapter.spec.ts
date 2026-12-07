@@ -111,6 +111,20 @@ describe('InMemoryWorkoutLiftOverrideRepository', () => {
     ]);
   });
 
+  it('restores one occurrence by deleting only its remove (#1637)', async () => {
+    const repo = new InMemoryWorkoutLiftOverrideRepository();
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'add', occurrence: 1 });
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'remove', occurrence: 1 });
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'remove' });
+
+    await repo.restoreOccurrence(...W, 'Chin-up', 1);
+
+    expect(await repo.getOverrides(...W)).toEqual([
+      { lift: 'Chin-up', action: 'add', occurrence: 1 },
+      { lift: 'Chin-up', action: 'remove' },
+    ]);
+  });
+
   it('deletes every override of a lift, of either kind', async () => {
     const repo = new InMemoryWorkoutLiftOverrideRepository();
     await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'add' });

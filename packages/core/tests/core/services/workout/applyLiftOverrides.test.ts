@@ -3,6 +3,7 @@ import {
   applyLiftOverrides,
   nextAddOccurrence,
   nextReplaceOccurrence,
+  restoration,
   type AppliedLiftOverrides,
   type PlannedLift,
 } from "@src/core/services/workout/applyLiftOverrides";
@@ -92,10 +93,9 @@ describe("applyLiftOverrides — the planned list", () => {
 
   it("add — of a removed spec lift restores its slot rather than appending a copy (#1109)", () => {
     const removed: LiftOverride[] = [{ lift: "Squat", action: "remove" }];
-    const occurrence = nextAddOccurrence(lifts, removed, "Squat");
-    expect(occurrence).toBe(0);
-    // Saving the add replaces the remove (same kind), leaving the add alone.
-    expect(names(applyLiftOverrides(lifts, [{ lift: "Squat", action: "add" }]).planned)).toEqual(lifts);
+    // Deleting the remove brings the spec slot back, so no add is stored (#1637).
+    expect(restoration(lifts, removed, "Squat")).toEqual({ occurrence: 0, storesAdd: false });
+    expect(names(applyLiftOverrides(lifts, []).planned)).toEqual(lifts);
   });
 
   it("nextAddOccurrence — numbers an add past the plan and past every add already stored (#1109)", () => {
@@ -465,29 +465,34 @@ describe("applyLiftOverrides — one occurrence of a lift the workout lists twic
     expect(nextAddOccurrence(lifts, o, "Squat")).toBe(2);
   });
 
-  it("nextAddOccurrence — adding a removed occurrence back restores it", () => {
+  it("restoration — a removed spec occurrence comes back by deleting its remove", () => {
     const twice = ["Squat", "Bench Press", "Squat"];
     const removed: LiftOverride[] = [{ lift: "Squat", action: "remove", occurrence: 1 }];
-    expect(nextAddOccurrence(twice, removed, "Squat")).toBe(1);
-    // Saving that add replaces the remove (same occurrence), leaving the add alone.
-    expect(applyLiftOverrides(twice, [{ lift: "Squat", action: "add", occurrence: 1 }]).planned).toEqual([
-      { lift: "Squat" },
-      { lift: "Bench Press" },
-      { lift: "Squat", occurrence: 1 },
-    ]);
+    expect(restoration(twice, removed, "Squat")).toEqual({ occurrence: 1, storesAdd: false });
+  });
+
+  it("restoration — a removed added lift needs its add stored again, since its remove deleted it", () => {
+    const removed: LiftOverride[] = [{ lift: "Chin-up", action: "remove", occurrence: 1 }];
+    expect(restoration(lifts, removed, "Chin-up")).toEqual({ occurrence: 1, storesAdd: true });
+    expect(restoration(lifts, [], "Chin-up")).toBeUndefined();
   });
 });
 
 describe("applyLiftOverrides — overrides saved one after another, as the API stores them (#1637)", () => {
   /**
-   * Saves `o` after `rows` as the API does: numbers an add or a swap (manage-lifts.controller), then
-   * drops the rows of the same lift occurrence it supersedes and appends it (the repositories'
-   * `supersededActions`).
+   * Saves `o` after `rows` as the API does: an add of a removed lift deletes that occurrence's
+   * remove instead (`restoreOccurrence`); otherwise numbers an add or a swap
+   * (manage-lifts.controller), then drops the rows of the same lift occurrence it supersedes and
+   * appends it (the repositories' `supersededActions`).
    */
   const save = (spec: readonly string[], rows: LiftOverride[], o: LiftOverride): LiftOverride[] => {
     let saved = o;
+    const restored = o.action === "add" ? restoration(spec, rows, o.lift) : undefined;
+    if (restored && !restored.storesAdd) {
+      return rows.filter((r) => r.lift !== o.lift || r.action !== "remove" || (r.occurrence ?? 0) !== restored.occurrence);
+    }
     if (o.action === "add") {
-      const occurrence = nextAddOccurrence(spec, rows, o.lift);
+      const occurrence = restored ? restored.occurrence : nextAddOccurrence(spec, rows, o.lift);
       saved = { ...o, ...(occurrence > 0 && { occurrence }) };
     } else if (o.action === "replace" && o.replacedBy) {
       const target = { lift: o.lift, occurrence: o.occurrence ?? 0 };
@@ -590,5 +595,30 @@ describe("applyLiftOverrides — overrides saved one after another, as the API s
       { lift: "Squat", occurrence: 1 },
     ]);
     expect(Math.max(...rows.flatMap((r) => [r.occurrence ?? 0, r.replacedByOccurrence ?? 0]))).toBe(2);
+  });
+
+  it("a restored swapped slot doesn't come back as an extra lift once its swap is re-saved", () => {
+    // Bench Press → Squat, remove that Squat, "+ Lift" Squat restores it, back to Bench Press, then
+    // Bench Press → Row deletes the first swap's row. An add stored by the restore would then append.
+    const spec = ["Squat", "Bench Press"];
+    const rows = saveAll(spec, [
+      swap("Bench Press", "Squat"),
+      { lift: "Squat", action: "remove", occurrence: 1 },
+      { lift: "Squat", action: "add" },
+      swap("Squat", "Bench Press", 1),
+      swap("Bench Press", "Row"),
+    ]);
+    expect(rows.some((r) => r.action === "add")).toBe(false);
+    expect(applyLiftOverrides(spec, rows).planned).toEqual([{ lift: "Squat" }, { lift: "Row", replaces: "Bench Press" }]);
+  });
+
+  it("a slot swapped round three lifts, again and again, reuses its numbers", () => {
+    // Each round re-saves the first swap after the others, which then replay without the slot; the
+    // replay still gives the slot their sets, so the next swap reuses that number.
+    const steps: LiftOverride[] = [];
+    for (let i = 0; i < 30; i++) steps.push(swap("Squat", "Front Squat"), swap("Front Squat", "Box Squat"), swap("Box Squat", "Squat"));
+    const rows = saveAll(["Squat"], steps);
+    expect(applyLiftOverrides(["Squat"], rows).planned).toEqual([{ lift: "Squat" }]);
+    expect(Math.max(...rows.map((r) => r.replacedByOccurrence ?? 0))).toBe(0);
   });
 });

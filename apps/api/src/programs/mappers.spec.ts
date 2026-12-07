@@ -300,6 +300,20 @@ describe('toWorkoutResponse with plannedLifts', () => {
       expect(squats.map((l) => l.sets.map((s) => s.setNum))).toEqual([[1], [1, 2, 3]]);
     });
 
+    it('folds an occurrence between two the plan keeps into the last kept one, not by number (#1637)', () => {
+      // Occurrence identity can leave the kept ones apart: here 0 and 2 stay and 1 folds away.
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1), at('Squat', 1, 2)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }, { lift: 'Bench Press' }, { lift: 'Squat', occurrence: 2 }],
+        combinedLifts: new Set(['Squat']),
+      });
+      const squats = result.lifts.filter((l) => l.lift === 'Squat');
+      expect(squats.map((l) => [l.occurrence ?? 0, l.sets.map((s) => s.setNum)])).toEqual([
+        [0, [1]],
+        [2, [1, 2]],
+      ]);
+    });
+
     it('keeps the occurrences apart when the lift is not combined, and reports the duplicate', () => {
       const records = [at('Squat', 1, 0), at('Squat', 1, 1)];
       const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {

@@ -119,6 +119,24 @@ export class InMemoryWorkoutLiftOverrideRepository
     this.store.set(k, [...others, override]);
   }
 
+  /** Nothing to hold: each method runs to completion before another starts. */
+  async lockOverrides(): Promise<void> {}
+
+  async restoreOccurrence(
+    program: string,
+    macrocycleNum: number,
+    workoutNum: number,
+    lift: string,
+    occurrence: number,
+  ): Promise<void> {
+    const k = this.key(program, macrocycleNum, workoutNum);
+    const stored = this.store.get(k) ?? [];
+    this.store.set(
+      k,
+      stored.filter((o) => o.lift !== lift || o.action !== 'remove' || (o.occurrence ?? 0) !== occurrence),
+    );
+  }
+
   async deleteOverride(
     program: string,
     macrocycleNum: number,

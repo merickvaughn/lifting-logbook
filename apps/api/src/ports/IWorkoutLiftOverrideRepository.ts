@@ -77,6 +77,27 @@ export interface IWorkoutLiftOverrideRepository {
     override: LiftOverride,
   ): Promise<void>;
 
+  /**
+   * Holds the user's override write lock until the request's transaction ends (#1637), so that
+   * reading the overrides, numbering the new one from them (`nextAddOccurrence`,
+   * `nextReplaceOccurrence`) and saving it can't interleave with another request's: two swaps
+   * racing to one lift would otherwise store the same occurrence. Take it before
+   * {@link getOverrides}.
+   */
+  lockOverrides(program: string, macrocycleNum: number, workoutNum: number): Promise<void>;
+
+  /**
+   * Deletes the `remove` of `lift`'s occurrence `occurrence`, which brings that occurrence back as
+   * it was before (#1637): adding a removed lift back restores it this way (`restoredOccurrence`).
+   */
+  restoreOccurrence(
+    program: string,
+    macrocycleNum: number,
+    workoutNum: number,
+    lift: string,
+    occurrence: number,
+  ): Promise<void>;
+
   /** Deletes every override of `lift`, of every kind and every occurrence. */
   deleteOverride(
     program: string,

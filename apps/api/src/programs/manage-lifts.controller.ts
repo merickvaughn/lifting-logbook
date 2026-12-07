@@ -17,7 +17,8 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { nextAddOccurrence, nextReplaceOccurrence } from '@lifting-logbook/core';
+import { MAX_LIFT_OCCURRENCE, nextAddOccurrence, nextReplaceOccurrence, restoration } from '@lifting-logbook/core';
+import { LiftOverrideLimitError } from '../ports/errors';
 import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
 import { workoutDayRows } from './workout-day.util';
 import { LiftOverrideDto } from './lift-override.dto';
@@ -79,15 +80,32 @@ export class ManageLiftsController {
     // An add always lists the lift once more, even one the workout already lists: it stands for
     // the next occurrence, so it doesn't overwrite an earlier add (#1109). A replace or remove
     // acts on the occurrence the client names (#1637); a Combine or Keep answer is for the lift.
-    // The occurrence a swapped slot becomes is chosen here and stored, not left to replay.
+    // The occurrence a swapped slot becomes is chosen here and stored, not left to replay. The
+    // lock holds until the request's transaction commits, so another request can't number an
+    // override from the same stored rows before this one is saved.
     let occurrence = dto.action === 'replace' || dto.action === 'remove' ? (dto.occurrence ?? 0) : 0;
     let replacedByOccurrence: number | undefined;
     if (dto.action === 'add' || dto.action === 'replace') {
+      await workoutLiftOverride.lockOverrides(program, macrocycleNum, workoutNum);
       const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
       const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);
-      if (dto.action === 'add') occurrence = nextAddOccurrence(dayLifts, overrides, dto.lift);
-      else if (dto.replacedBy) {
+      if (dto.action === 'add') {
+        // Adding a removed lift back restores the removed occurrence as it was (#1637): a spec or
+        // swapped slot by deleting its remove, an added one by storing its add again, which
+        // replaces the remove.
+        const restored = restoration(dayLifts, overrides, dto.lift);
+        if (restored && !restored.storesAdd) {
+          await workoutLiftOverride.restoreOccurrence(program, macrocycleNum, workoutNum, dto.lift, restored.occurrence);
+          return toLiftOverrideResponse({ lift: dto.lift, action: 'add', ...(restored.occurrence > 0 && { occurrence: restored.occurrence }) });
+        }
+        occurrence = restored ? restored.occurrence : nextAddOccurrence(dayLifts, overrides, dto.lift);
+      } else if (dto.replacedBy) {
         replacedByOccurrence = nextReplaceOccurrence(dayLifts, overrides, { lift: dto.lift, occurrence }, dto.replacedBy);
+      }
+      // Only the number this override gives a lift: the target of a replace is already stored.
+      const given = dto.action === 'add' ? occurrence : (replacedByOccurrence ?? 0);
+      if (given > MAX_LIFT_OCCURRENCE) {
+        throw new LiftOverrideLimitError(dto.replacedBy ?? dto.lift);
       }
     }
     const override = {

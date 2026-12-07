@@ -24,6 +24,7 @@ export type ConflictErrorCode =
   | 'reserved-lift-name'
   | 'lift-modification-exists'
   | 'lift-override-exists'
+  | 'lift-override-limit'
   | 'barbell-complex-exists'
   | 'focus-block-exists'
   | 'focus-block-stale'

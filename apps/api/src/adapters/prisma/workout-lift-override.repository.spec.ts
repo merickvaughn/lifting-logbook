@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { LiftOverrideConflictError } from '../../ports/errors';
-import { PrismaWorkoutLiftOverrideRepository } from './workout-lift-override.repository';
+import { LIFT_OVERRIDE_LOCK_NAMESPACE, PrismaWorkoutLiftOverrideRepository } from './workout-lift-override.repository';
 
 const USER = 'user-1';
 
@@ -212,5 +212,32 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
     const where = { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Chin-up', action: kind, occurrence: 0 };
     expect(deleteMany).toHaveBeenNthCalledWith(1, { where });
     expect(deleteMany).toHaveBeenNthCalledWith(2, { where });
+  });
+});
+
+describe('PrismaWorkoutLiftOverrideRepository.restoreOccurrence', () => {
+  it('deletes only that occurrence’s remove (#1637)', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 1 });
+    const prisma = { workoutLiftOverride: { deleteMany } } as unknown as PrismaClient;
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).restoreOccurrence('5-3-1', 2, 7, 'Chin-up', 1);
+
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Chin-up', action: 'remove', occurrence: 1 },
+    });
+  });
+});
+
+describe('PrismaWorkoutLiftOverrideRepository.lockOverrides', () => {
+  it('takes the user’s transaction-scoped override lock (#1637)', async () => {
+    const $queryRaw = jest.fn().mockResolvedValue([{}]);
+    // A request-scoped transaction client: no $transaction of its own.
+    const prisma = { $queryRaw } as unknown as PrismaClient;
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).lockOverrides();
+
+    const [strings, ...values] = $queryRaw.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
+    expect(strings.join('?')).toContain('pg_advisory_xact_lock(hashtextextended(?, ?))');
+    expect(values).toEqual([USER, LIFT_OVERRIDE_LOCK_NAMESPACE]);
   });
 });

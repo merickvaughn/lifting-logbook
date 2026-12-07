@@ -130,7 +130,15 @@ export function applyLiftOverrides(
 function replay(
   specLifts: readonly string[],
   overrides: readonly LiftOverride[],
-): { applied: AppliedLiftOverrides; issued: Map<string, number>; entries: Entry[] } {
+): {
+  applied: AppliedLiftOverrides;
+  issued: Map<string, number>;
+  entries: Entry[];
+  owner: Map<string, { from: LiftOccurrence; to: LiftOccurrence | null }>;
+  given: (number | undefined)[];
+} {
+  // For each override, the occurrence of its replacement a replace was given.
+  const given: (number | undefined)[] = overrides.map(() => undefined);
   // The next occurrence of each lift not yet given to an entry: occurrences are never reused, so
   // an override saved for one can't later address another (#1637).
   const issued = new Map<string, number>();
@@ -168,7 +176,7 @@ function replay(
     combined.delete(lift);
   };
 
-  for (const o of overrides) {
+  for (const [index, o] of overrides.entries()) {
     const target = { lift: o.lift, occurrence: o.occurrence ?? 0 };
     const isTarget = (l: Entry) => l.lift === target.lift && l.occurrence === target.occurrence;
     if (o.action === 'remove') {
@@ -183,10 +191,12 @@ function replay(
         const occurrence = o.replacedByOccurrence ?? target.occurrence;
         use(replacedBy, occurrence);
         reassign(target, { lift: replacedBy, occurrence });
+        given[index] = occurrence;
         continue;
       }
       const back = entry.slot.lift === replacedBy;
       const occurrence = issue(replacedBy, o.replacedByOccurrence ?? (back ? entry.slot.occurrence : undefined));
+      given[index] = occurrence;
       const swapped: Entry = {
         ...entry,
         lift: replacedBy,
@@ -231,6 +241,7 @@ function replay(
     planned = planned.filter((l) => l.lift !== lift || kept.has(l));
   }
 
+  const touched = new Map(owner);
   for (const { lift, occurrence } of planned) owner.delete(liftOccurrenceKey(lift, occurrence));
 
   const renamed = new Map<string, { from: LiftOccurrence; to: LiftOccurrence }>();
@@ -243,7 +254,22 @@ function replay(
     applied: { planned: planned.map(toPlannedLift), renamed, removed, combined, duplicates },
     issued,
     entries: planned,
+    owner: touched,
+    given,
   };
+}
+
+/**
+ * The occurrence of its replacement that each override, if a replace, is given when the overrides
+ * are applied in order, index-aligned with `overrides` (`undefined` for any other action). Storing
+ * these as `replacedByOccurrence` on a replace saved before that field fixes its number where
+ * replay puts it today, so a later re-save can no longer renumber it (#1637).
+ */
+export function replaceOccurrences(
+  specLifts: readonly string[],
+  overrides: readonly LiftOverride[],
+): (number | undefined)[] {
+  return replay(specLifts, overrides).given;
 }
 
 function toPlannedLift({ lift, occurrence, slot, added }: Entry): PlannedLift {
@@ -258,33 +284,51 @@ function toPlannedLift({ lift, occurrence, slot, added }: Entry): PlannedLift {
 }
 
 /**
+ * How an add of `lift` restores a removed occurrence of it (#1637), or `undefined` when none of it
+ * is removed: the lowest removed occurrence, and whether an add must be stored for it. A spec slot
+ * or a swapped one comes back when its `remove` row is deleted, and storing an add for it would
+ * leave a row that appends a copy once a later re-save deletes the swap that made the slot. An added
+ * lift's remove deleted its add, so it needs the add stored again, at its occurrence.
+ */
+export function restoration(
+  specLifts: readonly string[],
+  overrides: readonly LiftOverride[],
+  lift: string,
+): { occurrence: number; storesAdd: boolean } | undefined {
+  const isRemove = (o: LiftOverride) => o.lift === lift && o.action === 'remove';
+  const removed = overrides.filter(isRemove).map((o) => o.occurrence ?? 0);
+  if (removed.length === 0) return undefined;
+  const occurrence = Math.min(...removed);
+  const without = overrides.filter((o) => !isRemove(o) || (o.occurrence ?? 0) !== occurrence);
+  const back = replay(specLifts, unfolded(without)).entries.some((l) => l.lift === lift && l.occurrence === occurrence);
+  return { occurrence, storesAdd: !back };
+}
+
+/**
  * The `occurrence` a new `add` of `lift` is saved with (#1109), so that, applied after the
  * workout's existing overrides, it appends the lift: past every occurrence of the lift the
  * workout has had, so it neither overwrites an earlier add nor takes the number an override of
  * another occurrence is stored under (#1637). It is also at least the count the spec plans: otherwise
  * an add of a spec lift the day swapped away could be 0, and a later re-save of that swap, which
- * moves it after the add, would put the spec slot back and make the add do nothing. Adding a
- * removed lift back gets the removed occurrence, whose `remove` the add replaces: the slot is
- * restored rather than a second copy appended.
+ * moves it after the add, would put the spec slot back and make the add do nothing. A removed
+ * lift is restored instead ({@link restoration}).
  */
 export function nextAddOccurrence(
   specLifts: readonly string[],
   overrides: readonly LiftOverride[],
   lift: string,
 ): number {
-  const removed = overrides
-    .filter((o) => o.lift === lift && o.action === 'remove')
-    .map((o) => o.occurrence ?? 0);
-  if (removed.length > 0) return Math.min(...removed);
   return unusedOccurrence(unfolded(overrides), replay(specLifts, unfolded(overrides)).issued, lift);
 }
 
 /**
  * The occurrence of `replacedBy` that a `replace` of `target` makes the slot, stored on the row as
- * `replacedByOccurrence` (#1637). A slot swapped back to a lift it has been before is that
- * occurrence again, so a swap and its undo reuse one number however often they're repeated, and the
- * slot's sets from then come back with it. Otherwise it is a number no entry or stored row of the
- * lift has used, so it addresses no other occurrence's sets.
+ * `replacedByOccurrence` (#1637). A slot swapped to a lift it has been before is that occurrence
+ * again: one it held, or one whose sets the replay already gives it, which is how a slot that went
+ * round several lifts, or whose earlier rows a re-save reordered, finds its old number. So repeated
+ * swaps reuse numbers rather than climb, and the slot's sets from then come back with it. Otherwise
+ * it is a number no entry or stored row of the lift has used, so it addresses no other
+ * occurrence's sets.
  */
 export function nextReplaceOccurrence(
   specLifts: readonly string[],
@@ -293,12 +337,15 @@ export function nextReplaceOccurrence(
   replacedBy: string,
 ): number {
   const rows = unfolded(overrides);
-  const { issued, entries } = replay(specLifts, rows);
+  const { issued, entries, owner } = replay(specLifts, rows);
   const entry = entries.find((l) => l.lift === target.lift && l.occurrence === target.occurrence);
-  const before = entry?.held.find((h) => h.lift === replacedBy);
-  if (before && !entries.some((l) => l.lift === replacedBy && l.occurrence === before.occurrence)) {
-    return before.occurrence;
-  }
+  const free = (occurrence: number) => !entries.some((l) => l.lift === replacedBy && l.occurrence === occurrence);
+  const held = entry?.held.filter((h) => h.lift === replacedBy).map((h) => h.occurrence) ?? [];
+  const owned = [...owner.values()]
+    .filter(({ from, to }) => from.lift === replacedBy && to?.lift === target.lift && to.occurrence === target.occurrence)
+    .map(({ from }) => from.occurrence);
+  const before = [...held, ...owned].filter(free);
+  if (entry && before.length > 0) return Math.min(...before);
   return unusedOccurrence(rows, issued, replacedBy);
 }
 

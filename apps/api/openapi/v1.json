@@ -5780,6 +5780,7 @@
           "lift-modification-exists",
           "lift-modification-not-found",
           "lift-override-exists",
+          "lift-override-limit",
           "macrocycle-busy",
           "macrocycle-id-required",
           "macrocycle-moved",

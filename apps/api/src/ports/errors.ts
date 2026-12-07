@@ -84,6 +84,20 @@ export class LiftOverrideConflictError extends Error {
   }
 }
 
+/**
+ * A swap or add would give a lift an occurrence above `MAX_LIFT_OCCURRENCE` (#1637): the workout's
+ * overrides have used up the numbers its own lifts can take, so the change is refused rather than
+ * stored at a number whose sets couldn't be logged.
+ */
+export class LiftOverrideLimitError extends Error {
+  readonly code = 'lift-override-limit';
+
+  constructor(public readonly lift: string) {
+    super(`This workout has been changed too often to add or swap in '${lift}' again`);
+    this.name = 'LiftOverrideLimitError';
+  }
+}
+
 export class CustomLiftConflictError extends Error {
   readonly code = 'custom-lift-exists';
 
