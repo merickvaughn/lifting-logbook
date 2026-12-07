@@ -9,6 +9,7 @@ import {
 } from '../../ports/ICustomProgramRepository';
 import {
   StoredColumns,
+  assertGroupsHaveMembers,
   assertLengthCoversBlock,
   specKey,
   storedRow,
@@ -119,6 +120,8 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
 
   async create(data: CreateCustomProgramInput): Promise<CustomProgramResponse> {
     assertLengthCoversBlock(data.lengthWeeks ?? null, data.specs);
+    const specs = data.specs.map((s) => storedRow(s));
+    assertGroupsHaveMembers(specs);
     const row = await this.prisma.customProgram.create({
       data: {
         userId: this.userId,
@@ -127,7 +130,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
         baseTemplate: data.baseTemplate ?? null,
         lengthWeeks: data.lengthWeeks ?? null,
         specs: {
-          create: data.specs.map((s) => storedRow(s)),
+          create: specs,
         },
       },
       include: { specs: { orderBy: [{ week: 'asc' }, { order: 'asc' }] } },
@@ -147,12 +150,12 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
     id: string,
     data: UpdateCustomProgramPatch,
   ): Promise<CustomProgramResponse> {
-    const specPayload = (stored: Map<string, StoredColumns>) => data.specs !== undefined
-      ? {
-          deleteMany: {},
-          create: data.specs.map((s) => storedRow(s, stored.get(specKey(s)))),
-        }
-      : undefined;
+    const specPayload = (stored: Map<string, StoredColumns>) => {
+      if (data.specs === undefined) return undefined;
+      const rows = data.specs.map((s) => storedRow(s, stored.get(specKey(s))));
+      assertGroupsHaveMembers(rows);
+      return { deleteMany: {}, create: rows };
+    };
 
     const row = await runInteractive(this.prisma, async (tx) => {
       const existing = await tx.customProgram.findFirst({
@@ -181,6 +184,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
               repsLow: true,
               loadPct: true,
               holdsMax: true,
+              group: true,
               modifications: true,
             },
           });
@@ -192,6 +196,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
             repsLow: s.repsLow,
             loadPct: s.loadPct,
             holdsMax: s.holdsMax,
+            group: s.group,
             modifications: s.modifications,
           },
         ]),

@@ -1,5 +1,12 @@
 import { ImportUndoResponse, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
-import { BUILT_IN_KNOWN_PROGRAMS, KnownProgram, TrainingMax, type PreImageEntry } from '@lifting-logbook/core';
+import {
+  BUILT_IN_KNOWN_PROGRAMS,
+  KnownProgram,
+  TrainingMax,
+  programSpecNaturalKey,
+  singletonGroups,
+  type PreImageEntry,
+} from '@lifting-logbook/core';
 import { RepositoryBundle } from '../../ports/factory';
 import { preImageKeyNumber } from '../../ports/IImportBatchRepository';
 import { MacrocycleRow } from '../../ports/IMacrocycleRepository';
@@ -60,6 +67,7 @@ export async function undoImport(
   let restored = 0;
   let skipped = 0;
   const flagged: Array<{ key: string; reason: string }> = [];
+  let specRowsDeleted = false;
 
   const undoTrainingMaxes = async (entries: Array<[string, PreImageEntry]>, maxesProgram = program) => {
     if (entries.length === 0) return;
@@ -280,6 +288,7 @@ export async function undoImport(
         if (entry.kind === 'created') {
           await repos.liftingProgramSpec.deleteSpecRows(program, [key]);
           restored++;
+          specRowsDeleted = true;
         } else {
           // Program-spec `updated` rows cannot be auto-undone: `comparable` captures
           // only the serialized mutable fields, not the full prior row shape needed to
@@ -307,6 +316,20 @@ export async function undoImport(
           }
           restored++;
         }
+      }
+    }
+    // A deleted row can leave a row it was grouped with alone in its group (#1739), which the
+    // program's API refuses. Undo doesn't regroup a row it didn't create, so each is flagged, as
+    // an updated row is, for the lifter to fix in the program.
+    if (specRowsDeleted) {
+      const rows = await repos.liftingProgramSpec.getProgramSpec(program);
+      for (const { index, message } of singletonGroups(rows)) {
+        const row = rows[index];
+        if (!row) continue;
+        flagged.push({
+          key: programSpecNaturalKey(row),
+          reason: `${message} Undo deleted the rows grouped with it: edit the program to group it again or clear its group.`,
+        });
       }
     }
     // Delete the batch record now that undo has been applied.

@@ -212,6 +212,8 @@ const _workoutLiftOverrideRepo: IWorkoutLiftOverrideRepository = {
   getOverrides: () => Promise.resolve([]),
   getOverridesForMacrocycle: () => Promise.resolve(new Map()),
   upsertOverride: () => Promise.resolve(),
+  lockOverrides: () => Promise.resolve(),
+  restoreOccurrence: () => Promise.resolve(),
   deleteOverride: () => Promise.resolve(),
 };
 
@@ -403,6 +405,10 @@ const _repositoryBundle: RepositoryBundle = {
     firstChangeDate: () => Promise.resolve(null),
     lastRemoved: () => Promise.resolve(undefined),
     write: () => Promise.reject(new Error('not implemented')),
+  },
+  idempotencyKey: {
+    claim: () => Promise.resolve(null),
+    save: (): Promise<void> => Promise.resolve(),
   },
   googleSheetLink: {
     getLink: () => Promise.resolve(null),

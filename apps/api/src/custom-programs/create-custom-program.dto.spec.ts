@@ -149,6 +149,15 @@ describe('CreateCustomProgramDto validation', () => {
     expect(await flattenConstraintKeys(dtoWith({ holdsMax }))).toContain('isBoolean');
   });
 
+  // #1739: the row's group on its day, one capital letter.
+  it.each(['A', 'Z', null])('accepts the group %p', async (group) => {
+    expect(await validate(dtoWith({ group }), { whitelist: true })).toHaveLength(0);
+  });
+
+  it.each(['a', 'AB', '', '1', 1])('rejects the group %p', async (group) => {
+    expect(await flattenConstraintKeys(dtoWith({ group }))).toContain('matches');
+  });
+
   // #1187: weekType is the closed WeekType set; an omitted one is fine.
   it.each(['training', 'test', 'deload'])('accepts the weekType %s', async (weekType) => {
     expect(await validate(dtoWith({ weekType }), { whitelist: true })).toHaveLength(0);

@@ -352,6 +352,22 @@ describe("updateMaxes — progression type per lift (#1211)", () => {
     });
   });
 
+  // #1739: a superset's rows progress each lift's max exactly as the rows would alone.
+  it("moves each max of a superset as it would without the group", () => {
+    const spec = (group?: string) => [
+      row("Bench Press", { progression: "amrap_gated", reps: 6, wtDecrementPct: 0.1, ...(group && { group }) }),
+      row("Barbell Row", { progression: "amrap_gated", reps: 8, order: 2, ...(group && { group }) }),
+    ];
+    const records = [
+      ...session("Bench Press", 1, "2026-01-05", 200, [6, 5, 4]),
+      ...session("Barbell Row", 1, "2026-01-05", 150, [7, 7, 7]),
+    ].map((r) => ({ ...r, setGroup: "A" }));
+    const maxes = [max("Bench Press", 200), max("Barbell Row", 150)];
+    const grouped = updateMaxes(spec("A"), maxes, records, BASE);
+    expect(grouped.maxes).toEqual([max("Bench Press", 202.5, "2026-01-05"), max("Barbell Row", 150)]);
+    expect(grouped).toEqual(updateMaxes(spec(), maxes, records, BASE));
+  });
+
   // #1527: the owner's OH Press-HV slot, 5×12 beside a main 3×8 on one training max.
   describe("a row that holds the max", () => {
     const hv = (fields: Partial<LiftingProgramSpec> = {}) =>

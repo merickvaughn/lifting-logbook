@@ -24,6 +24,7 @@ export type ConflictErrorCode =
   | 'reserved-lift-name'
   | 'lift-modification-exists'
   | 'lift-override-exists'
+  | 'lift-override-limit'
   | 'barbell-complex-exists'
   | 'focus-block-exists'
   | 'focus-block-stale'
@@ -41,7 +42,11 @@ export type ConflictErrorCode =
   | 'overwrite-undo-later-overwrite'
   | 'counts-changed'
   | 'data-changed'
-  | 'overwrite-backup';
+  | 'overwrite-backup'
+  | 'idempotency-key-in-use';
+
+/** A 422: an idempotency key was sent again with a different request (#1662). */
+export type UnprocessableErrorCode = 'idempotency-key-reused';
 
 /** A 400 the client can act on: the request was well-formed but refused. */
 export type BadRequestErrorCode =
@@ -69,6 +74,7 @@ export type ApiErrorCode =
   | NotFoundErrorCode
   | ConflictErrorCode
   | BadRequestErrorCode
+  | UnprocessableErrorCode
   | UnavailableErrorCode
   | RateLimitedErrorCode;
 

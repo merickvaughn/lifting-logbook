@@ -93,7 +93,7 @@ describe('API rate limit (#1693)', () => {
     });
     // A browser can read the 429, and its Retry-After, only with these CORS headers.
     expect(res.headers['access-control-allow-origin']).toBe(ORIGIN);
-    expect(res.headers['access-control-expose-headers']).toBe('Retry-After');
+    expect(res.headers['access-control-expose-headers']).toBe('Retry-After, Idempotent-Replayed');
   });
 
   it('does not limit another user', async () => {

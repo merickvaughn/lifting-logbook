@@ -46,6 +46,22 @@ describe('ManageLiftsActions — a lift planned twice in a day (#1027)', () => {
     finish();
     await waitFor(() => expect(screen.queryByRole('button', { name: '…' })).not.toBeInTheDocument());
   });
+
+  it('removes and replaces the second Squat by its occurrence, leaving the first alone (#1637)', async () => {
+    const user = userEvent.setup();
+    mockUpsert.mockResolvedValue(undefined as never);
+    render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={lifts} />);
+
+    const replaces = screen.getAllByRole('link', { name: 'Replace' });
+    expect(replaces[0]).toHaveAttribute('href', expect.not.stringContaining('occurrence'));
+    expect(replaces[2]).toHaveAttribute('href', expect.stringContaining('&replacing=Squat&occurrence=1'));
+
+    const removes = screen.getAllByRole('button', { name: 'Remove' });
+    await user.click(removes[2] as HTMLElement);
+    expect(mockUpsert).toHaveBeenLastCalledWith('my-program', 1, 1, { action: 'remove', lift: 'Squat', occurrence: 1 }, undefined);
+    await user.click(removes[0] as HTMLElement);
+    expect(mockUpsert).toHaveBeenLastCalledWith('my-program', 1, 1, { action: 'remove', lift: 'Squat' }, undefined);
+  });
 });
 
 describe('ManageLiftsActions — a complex slot (#1495)', () => {

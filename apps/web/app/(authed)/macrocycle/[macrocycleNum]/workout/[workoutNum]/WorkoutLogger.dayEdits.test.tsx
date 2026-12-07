@@ -340,6 +340,7 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
       1,
       { action: 'replace', lift: 'Back Squat', replacedBy: 'Front Squat' },
       undefined,
+      expect.any(String),
     );
     // The logger stays put, with the picker closed.
     expect(mockPush).not.toHaveBeenCalled();
@@ -359,6 +360,40 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
       1,
       { action: 'remove', lift: 'Back Squat' },
       undefined,
+    );
+  });
+
+  it('swaps and removes the second occurrence of a lift the day lists twice by its occurrence (#1637)', async () => {
+    const user = userEvent.setup();
+    mockFetchLiftCatalog.mockResolvedValue(['Back Squat', 'Front Squat']);
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(), makeLift({ occurrence: 1 })] })} />);
+    const goToSecond = () => user.click(screen.getAllByRole('button', { name: 'Go to Back Squat' })[1] as HTMLElement);
+
+    await goToSecond();
+    await user.click(screen.getByRole('button', { name: 'Swap' }));
+    const picker = within(screen.getByRole('region', { name: 'Swap Back Squat' }));
+    await user.click(await picker.findByRole('button', { name: 'Front Squat' }));
+    await waitFor(() =>
+      expect(mockUpsertLiftOverride).toHaveBeenCalledWith(
+        '5-3-1',
+        1,
+        1,
+        { action: 'replace', lift: 'Back Squat', replacedBy: 'Front Squat', occurrence: 1 },
+        undefined,
+        expect.any(String),
+      ),
+    );
+
+    await goToSecond();
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() =>
+      expect(mockUpsertLiftOverride).toHaveBeenLastCalledWith(
+        '5-3-1',
+        1,
+        1,
+        { action: 'remove', lift: 'Back Squat', occurrence: 1 },
+        undefined,
+      ),
     );
   });
 
@@ -399,7 +434,9 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     await user.click(await screen.findByRole('button', { name: 'Face Pulls' }));
 
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
-    expect(mockUpsertLiftOverride).toHaveBeenCalledWith('5-3-1', 1, 1, { action: 'add', lift: 'Face Pulls' }, undefined);
+    expect(mockUpsertLiftOverride).toHaveBeenCalledWith(
+      '5-3-1', 1, 1, { action: 'add', lift: 'Face Pulls' }, undefined, expect.any(String),
+    );
   });
 
   it('says so when the catalog does not load, and logs it', async () => {
@@ -443,7 +480,9 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
     await user.click(await screen.findByRole('button', { name: 'Bear' }));
 
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
-    expect(mockUpsertLiftOverride).toHaveBeenCalledWith('5-3-1', 1, 1, { action: 'add', lift: 'complex:cx-1' }, undefined);
+    expect(mockUpsertLiftOverride).toHaveBeenCalledWith(
+      '5-3-1', 1, 1, { action: 'add', lift: 'complex:cx-1' }, undefined, expect.any(String),
+    );
   });
 
   it('says where to make one when the lifter has none', async () => {
@@ -473,6 +512,26 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
       expect.any(Error),
       expect.objectContaining({ action: 'add', lift: 'complex:cx-1' }),
     );
+  });
+
+  it('sends a retried add after a failed save with the same idempotency key (#1662)', async () => {
+    sessionStorage.clear();
+    const user = userEvent.setup();
+    mockFetchBarbellComplexes.mockResolvedValue([BEAR]);
+    // The first save's response is lost; the retry succeeds.
+    mockUpsertLiftOverride.mockRejectedValueOnce(new Error('network'));
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: '+ Complex' }));
+    await user.click(await screen.findByRole('button', { name: 'Bear' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to add Bear. Try again.');
+    await user.click(screen.getByRole('button', { name: 'Bear' }));
+
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    const keys = mockUpsertLiftOverride.mock.calls.map((call) => call[5]);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys[1]).toBe(keys[0]);
   });
 
   it('says so when the complexes do not load, and logs it', async () => {

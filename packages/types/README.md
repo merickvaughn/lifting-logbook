@@ -7,8 +7,8 @@ the mobile app all depend on it, so a contract change here is checked against ev
 
 ## Entry points
 
-One entry, `@lifting-logbook/types`, built from [`src/index.ts`](src/index.ts) to `dist/`. It
-re-exports:
+Two entries, built to `dist/`. The main one, `@lifting-logbook/types`, is
+[`src/index.ts`](src/index.ts). It re-exports:
 
 | # | File | What it holds |
 |---|---|---|
@@ -31,6 +31,13 @@ because core depends on this package; core re-exports each one where it used to 
 changes a response *type*. It pins each one to a snapshot interface, so a deliberate wire change
 means updating that snapshot too.
 
+The second entry, `@lifting-logbook/types/response-schemas`
+([`src/response-schemas.ts`](src/response-schemas.ts)), holds the zod schemas that
+`@lifting-logbook/api-client` checks responses against, and `findResponseMismatch`
+([ADR-056](../../docs/adr/ADR-056-api-response-validation.md)). Each schema is checked against its
+response type at compile time, so change both together. It's a separate entry so that importing
+a type or constant from the main entry doesn't load zod.
+
 Most of the package is types only, but a few files export runtime constants, so consumers load
 `dist/index.js` as well as the declarations.
 
@@ -47,9 +54,11 @@ consumers' type checks and tests, so run `npm run typecheck` at the repo root af
 
 ## Import rules
 
-- **No dependencies.** Don't import any other package, workspace or not.
+- **One dependency, `zod`, and only in `src/response-schemas.ts`.** Don't import any other
+  package, workspace or not, and don't import `zod` from a file the main entry re-exports.
 - **No Node built-ins or DOM globals in `src`**, so it runs on React Native's Hermes engine.
   TypeScript enforces both halves: `tsconfig.base.json` sets `"lib": ["ES2020"]`, so a DOM global
   is a type error, and `tsconfig.json` sets `"types": []`, so a Node global or built-in is one too
   ([#1640](https://github.com/merickvaughn/lifting-logbook/issues/1640)).
-- Keep it to types and plain constants: logic belongs in `@lifting-logbook/core`.
+- Keep it to types and plain constants: logic belongs in `@lifting-logbook/core`. The response
+  schemas are the exception, because the API's tests and the client must share them.

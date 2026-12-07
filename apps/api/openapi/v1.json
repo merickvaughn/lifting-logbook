@@ -5774,12 +5774,15 @@
           "focus-block-not-found",
           "focus-block-stale",
           "history-entry-not-found",
+          "idempotency-key-in-use",
+          "idempotency-key-reused",
           "import-in-progress",
           "import-undo-refused",
           "lift-alias-not-found",
           "lift-modification-exists",
           "lift-modification-not-found",
           "lift-override-exists",
+          "lift-override-limit",
           "macrocycle-busy",
           "macrocycle-id-required",
           "macrocycle-moved",
@@ -7173,6 +7176,22 @@
           },
           "complexRound": {
             "type": "number"
+          },
+          "setGroup": {
+            "type": "string"
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStageDto"
+            }
           }
         },
         "required": [
@@ -7237,6 +7256,22 @@
           },
           "complexRound": {
             "type": "number"
+          },
+          "setGroup": {
+            "type": "string"
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStageDto"
+            }
           }
         },
         "required": [
@@ -7445,6 +7480,10 @@
             "type": "boolean",
             "nullable": true
           },
+          "group": {
+            "type": "string",
+            "nullable": true
+          },
           "modifications": {
             "type": "array",
             "items": {
@@ -7532,6 +7571,10 @@
           },
           "holdsMax": {
             "type": "boolean",
+            "nullable": true
+          },
+          "group": {
+            "type": "string",
             "nullable": true
           },
           "modifications": {
@@ -9223,6 +9266,8 @@
           "file-parse-failed",
           "goal-lift-duplicate",
           "goal-type-invalid",
+          "group-invalid",
+          "group-too-small",
           "holds-max-invalid",
           "increment-invalid",
           "lift-empty",
@@ -9237,8 +9282,11 @@
           "ratio-invalid",
           "reps-invalid",
           "row-limit-exceeded",
+          "set-group-invalid",
           "set-num-invalid",
+          "set-style-invalid",
           "sets-invalid",
+          "stages-invalid",
           "status-invalid",
           "target-invalid",
           "unexpected-error",
@@ -10206,6 +10254,9 @@
           },
           "replacedBy": {
             "type": "string"
+          },
+          "occurrence": {
+            "type": "number"
           }
         },
         "required": [
@@ -10315,6 +10366,22 @@
           "complexRound": {
             "type": "number"
           },
+          "setGroup": {
+            "type": "string"
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStage"
+            }
+          },
           "plannedWeight": {
             "type": "number"
           },
@@ -10404,6 +10471,9 @@
           },
           "holdsMax": {
             "type": "boolean"
+          },
+          "group": {
+            "type": "string"
           },
           "weekType": {
             "type": "string",
@@ -11187,6 +11257,22 @@
           "complexRound": {
             "type": "number"
           },
+          "setGroup": {
+            "type": "string"
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStage"
+            }
+          },
           "lift": {
             "$ref": "#/components/schemas/LiftName"
           },
@@ -11213,6 +11299,42 @@
           "reps",
           "amrap",
           "notes"
+        ]
+      },
+      "SetStage": {
+        "type": "object",
+        "properties": {
+          "weight": {
+            "type": "number"
+          },
+          "reps": {
+            "type": "number"
+          },
+          "restSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "weight",
+          "reps"
+        ]
+      },
+      "SetStageDto": {
+        "type": "object",
+        "properties": {
+          "weight": {
+            "type": "number"
+          },
+          "reps": {
+            "type": "number"
+          },
+          "restSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "weight",
+          "reps"
         ]
       },
       "SetStatusDto": {
@@ -12955,6 +13077,26 @@
           },
           "holdsMax": {
             "type": "boolean"
+          },
+          "setGroup": {
+            "type": "string",
+            "nullable": true
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause",
+              null
+            ],
+            "nullable": true
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStageDto"
+            },
+            "nullable": true
           }
         }
       },
@@ -13202,11 +13344,17 @@
           "replaces": {
             "$ref": "#/components/schemas/LiftName"
           },
+          "replacesOccurrence": {
+            "type": "number"
+          },
           "added": {
             "type": "boolean",
             "enum": [
               true
             ]
+          },
+          "group": {
+            "type": "string"
           },
           "occurrence": {
             "type": "number"

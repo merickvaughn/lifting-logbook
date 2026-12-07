@@ -45,6 +45,15 @@ model LiftRecord {
   // `weight` plus this. Null when `weight` is the whole load, as an import stores it. Not part of
   // the natural key.
   loggedBodyWeight Float?
+  // The superset or circuit this set was done in, by its label in the workout (A, B, ...); null
+  // for a set done alone (#1738). Each member keeps its own lift, set numbers and max rules.
+  setGroup      String?
+  // 'drop' or 'rest_pause' for a set continued in stages, with `stages` the stages after the first
+  // as [{ weight, reps, restSeconds? }]; `weight` and `reps` are the first stage (#1738). Only the
+  // first stage moves or estimates a training max. Null for a set of one stage. Not part of the
+  // natural key.
+  setStyle      String?
+  stages        Json?
 
   @@unique([userId, program, macrocycleNum, workoutNum, date, lift, occurrence, setNum])
   @@index([userId, program, macrocycleNum])
@@ -125,6 +134,24 @@ model SupplementSuggestionUsage {
 
   @@index([userId, usedAt])
   @@map("supplement_suggestion_usage")
+}
+
+/// The response to a write sent with an `Idempotency-Key` header (#1662, ADR-051 decision 3), so a
+/// retry with the same key gets that response instead of running again. Written in the write's own
+/// RLS transaction, so a write that rolls back leaves no key. `fingerprint` is a SHA-256 of the
+/// method, path and body: the same key with a different request is refused. Bookkeeping, not the
+/// lifter's data: not exported. Pruning old keys is #1697.
+model IdempotencyKey {
+  userId      String
+  key         String
+  fingerprint String
+  status      Int
+  body        Json?
+  createdAt   DateTime @default(now())
+
+  @@id([userId, key])
+  @@index([createdAt])
+  @@map("idempotency_key")
 }
 
 model MacrocycleDashboard {
@@ -230,17 +257,22 @@ model WorkoutLiftOverride {
   lift          String
   action        String
   replacedBy    String?
-  // Which occurrence of the lift an add stands for, from 0 (#1109); 0 for every other action.
-  // Rows from before the column are 0, which keeps their meaning (applyLiftOverrides).
+  // Which occurrence of the lift an add stands for (#1109), or a replace or remove acts on (#1637),
+  // from 0; 0 for combine and keep. Rows from before the column are 0 (applyLiftOverrides).
   occurrence    Int      @default(0)
+  // For a replace: which occurrence of replacedBy the slot became, chosen when it was saved
+  // (#1637). Null on every other action, and on a replace from before the column, which
+  // applyLiftOverrides numbers by replaying the rows.
+  replacedByOccurrence Int?
   createdAt     DateTime @default(now())
 
   // One row per lift, action and occurrence: a lift's add and its replace are kept apart, so
-  // replacing an added lift keeps the add (#1026). Saving a lift's add deletes its
+  // replacing an added lift keeps the add (#1026). Saving a lift occurrence's add deletes its
   // remove and vice versa, and saving combine deletes keep and vice versa (sameKindActions
   // in the port); only two racing saves can leave both, and then the later write applies
-  // last. An add of a later occurrence deletes nothing: it is a new row, and a second save
-  // of the same occurrence fails on this key (supersededActions in the port).
+  // last. A replace or remove addresses one occurrence (#1637), so it deletes only that
+  // occurrence's rows. An add of a later occurrence deletes at most its remove: it is a new row,
+  // and a second save of the same occurrence fails on this key (supersededActions in the port).
   @@unique([userId, program, macrocycleNum, workoutNum, lift, action, occurrence])
   @@index([userId, program, macrocycleNum, workoutNum])
   @@map("workout_lift_override")
@@ -528,6 +560,10 @@ model CustomProgramSpec {
   loadPct        Float?
   // True for a row whose logged sets don't move the lift's max (#1527). Null moves it.
   holdsMax       Boolean?
+  // The row's group on its day, one letter from A to Z (#1739): rows of one day with the same
+  // letter are a superset (two) or a circuit (three or more). Null for a row in no group. The
+  // column is "specGroup", as GROUP is an SQL reserved word.
+  group          String?       @map("specGroup")
   // The lift modifications this slot starts with on (#1155). Ids, like lift_record.modifications.
   modifications  String[]      @default([])
   program        CustomProgram @relation(fields: [programId], references: [id], onDelete: Cascade)

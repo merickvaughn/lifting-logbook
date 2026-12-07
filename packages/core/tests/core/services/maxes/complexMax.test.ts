@@ -1,4 +1,5 @@
 import {
+  MAX_LIFT_OCCURRENCE,
   MAX_SET_NUM,
   MAX_SET_OCCURRENCE,
   complexIdOf,
@@ -55,6 +56,11 @@ describe('complexSetKey — where a logged complex set is stored (#1496)', () =>
     expect(complexSetKey(0, 25, 1, 2)).toEqual({ occurrence: MAX_SET_OCCURRENCE, setNum: MAX_SET_NUM });
     expect(complexSetKey(0, 26, 0, 2)).toBeUndefined();
     expect(complexSetKey(MAX_SET_OCCURRENCE, 1, 0, 2)).toBeUndefined();
+  });
+
+  it('gives no slot an occurrence a lift’s own slot can have (#1637)', () => {
+    expect(complexSetKey(MAX_SET_OCCURRENCE - MAX_LIFT_OCCURRENCE - 1, 1, 0, 2)?.occurrence).toBe(MAX_LIFT_OCCURRENCE + 1);
+    expect(complexSetKey(MAX_SET_OCCURRENCE - MAX_LIFT_OCCURRENCE, 1, 0, 2)).toBeUndefined();
   });
 });
 

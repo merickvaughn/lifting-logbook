@@ -569,6 +569,56 @@ describe("updateMaxes — a set done in a complex (issue #1494)", () => {
   });
 });
 
+// A set's group and its later stages change nothing about its max (#1738): a grouped set moves a
+// max as it would alone, and a staged set is read by its first stage, the record's weight and reps.
+describe("updateMaxes — grouped and staged sets (issue #1738)", () => {
+  const row: LiftingProgramSpec = {
+    week: 1,
+    offset: 0,
+    lift: "Bench Press",
+    increment: 5,
+    order: 1,
+    sets: 3,
+    reps: 6,
+    amrap: false,
+    warmUpPct: "0.6",
+    wtDecrementPct: 0,
+    activation: "",
+  };
+  const startMax: TrainingMax = { lift: "Bench Press", weight: 200, dateUpdated: new Date("2025-12-29") };
+  const set = (setNum: number, weight: number, extra: object = {}) =>
+    ({
+      program: "RPT",
+      macrocycleNum: 1,
+      workoutNum: 1,
+      date: new Date("2026-01-05"),
+      lift: "Bench Press",
+      setNum,
+      weight,
+      reps: 6,
+      notes: "",
+      ...extra,
+    }) as Parameters<typeof updateMaxes>[2][number];
+  const sets = [set(1, 210), set(2, 190), set(3, 170)];
+  const result = (records: Parameters<typeof updateMaxes>[2]) => updateMaxes([row], [{ ...startMax }], records, RPT);
+
+  it("moves the max for a drop set whose first stage reaches the target, as without its stages", () => {
+    const dropped = [
+      set(1, 210, { setStyle: "drop", stages: [{ weight: 155, reps: 4 }, { weight: 115, reps: 3 }] }),
+      ...sets.slice(1),
+    ];
+    const withStages = result(dropped);
+    expect(withStages.maxes).toEqual(result(sets).maxes);
+    expect(withStages.maxes).toEqual([{ lift: "Bench Press", weight: 215, dateUpdated: new Date("2026-01-05") }]);
+    expect(withStages.flagged).toEqual(result(sets).flagged);
+  });
+
+  it("gives the same result for the same sets in a superset", () => {
+    const grouped = sets.map((s) => ({ ...s, setGroup: "A" }));
+    expect(result(grouped)).toEqual(result(sets));
+  });
+});
+
 // An `own` modification moves a max of its own and leaves the lift's alone (#1153). Its gates are
 // the lift's: set 1 of a first occurrence, reps met, newer than the max, and a reduction is flagged.
 describe("updateMaxes — a modification's own max (issue #1153)", () => {

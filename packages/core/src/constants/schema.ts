@@ -36,6 +36,10 @@ export const LIFT_RECORD_OPTIONAL_HEADER_MAP: Record<
   Round: { key: "complexRound", type: "number" },
   "Holds Max?": { key: "holdsMax", type: "string" },
   "Logged Body Weight": { key: "loggedBodyWeight", type: "number" },
+  // A set's group, and its stages past the first (#1738).
+  Group: { key: "setGroup", type: "string" },
+  "Set Style": { key: "setStyle", type: "string" },
+  Stages: { key: "stages", type: "string" },
 };
 // TrainingMax header mapping for parsing
 export const TRAINING_MAX_HEADER_MAP: Record<
@@ -104,6 +108,9 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // TRUE or FALSE in any case and trimmed (unlike `AMRAP?`, which is case-sensitive), a blank cell
   // for a row that moves the max, and no column keeps what is stored.
   "Holds Max?": { key: "holdsMax", type: "boolean|string" },
+  // Optional (#1739), read by the parser itself as `Load %` is: one letter in either case, stored
+  // uppercase, a blank cell for a row in no group, and no column keeps what is stored.
+  Group: { key: "group", type: "string" },
 };
 
 export const WEEKDAY_MAP: Record<string, number> = {

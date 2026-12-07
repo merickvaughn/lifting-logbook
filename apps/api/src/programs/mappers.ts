@@ -1,4 +1,6 @@
 import {
+  AppliedLiftOverrides,
+  LiftOccurrence,
   MacrocycleDashboard,
   LiftRecord,
   LiftingProgramSpec,
@@ -14,12 +16,12 @@ import {
   isSameLift,
   liftIdFor,
   liftOccurrenceKey,
-  liftOccurrences,
   withComplex,
   withHoldsMax,
   withOccurrence,
   withPlannedWeight,
   withLoggedBodyWeight,
+  withSetStructure,
   normalizeAmrap,
   noScheduleWorkoutDateUTC,
   programLengthWeeks,
@@ -167,6 +169,7 @@ export const toLiftRecordResponse = (
   ...withHoldsMax(r.holdsMax),
   ...withPlannedWeight(r.plannedWeight),
   ...withLoggedBodyWeight(r.loggedBodyWeight),
+  ...withSetStructure(r.setGroup, r.setStyle, r.stages),
 });
 
 export const toLiftingProgramSpecResponse = (
@@ -187,6 +190,7 @@ export const toLiftingProgramSpecResponse = (
   ...(s.repsLow !== undefined && { repsLow: s.repsLow }),
   ...(s.loadPct != null && { loadPct: s.loadPct }),
   ...(s.holdsMax === true && { holdsMax: true }),
+  ...(s.group != null && { group: s.group }),
   ...(s.weekType !== undefined && s.weekType !== 'training' && { weekType: s.weekType }),
   ...(s.modifications !== undefined && s.modifications.length > 0 && { modifications: s.modifications }),
   ...(s.lengthWeeks !== undefined && { lengthWeeks: s.lengthWeeks }),
@@ -410,15 +414,15 @@ export interface WorkoutResponseOptions {
    */
   offset?: number | null | undefined;
   /**
-   * Stored lift name → the lift to group its records under, for `replace`
-   * overrides. Applied while grouping rather than by renaming the records up
-   * front, so each set's `id` is built from the record as persisted and still
-   * addresses that row for `PATCH /lift-records/:id` (issue #978).
+   * Stored lift occurrence → the planned lift occurrence to group its records under, for
+   * `replace` overrides (`applyLiftOverrides`' `renamed`, #1637). Applied while grouping rather
+   * than by renaming the records up front, so each set's `id` is built from the record as
+   * persisted and still addresses that row for `PATCH /lift-records/:id` (issue #978).
    */
-  renamedLifts?: ReadonlyMap<string, string> | undefined;
+  renamedLifts?: AppliedLiftOverrides['renamed'] | undefined;
   /**
-   * Lifts the lifter chose to Combine (#1109): the sets of the occurrences past the last one
-   * `plannedLifts` lists are listed under that one, after its own with their set numbers moved up
+   * Lifts the lifter chose to Combine (#1109): the sets of the occurrences `plannedLifts` no longer
+   * lists are listed under the last one it lists, after its own with their set numbers moved up
    * past it, so each number still names one set. A set's `id` is still built from the row as stored.
    */
   combinedLifts?: ReadonlySet<string> | undefined;
@@ -485,11 +489,10 @@ export const toWorkoutResponse = (
   // One with no such slot, or no round, stays with its lift.
   const complexSlots: { name: string | undefined; lift: string; occurrence: number }[] = [];
   if (plannedLifts && complexNames) {
-    const slotOccurrences = liftOccurrences(plannedLifts);
-    plannedLifts.forEach(({ lift }, i) => {
+    for (const { lift, occurrence = 0 } of plannedLifts) {
       const id = complexIdOf(lift);
-      if (id !== undefined) complexSlots.push({ name: complexNames.get(id), lift, occurrence: slotOccurrences[i] ?? 0 });
-    });
+      if (id !== undefined) complexSlots.push({ name: complexNames.get(id), lift, occurrence });
+    }
   }
   const complexSlotOf = (r: LiftRecord) => {
     if (!r.complex || r.complexRound == null) return undefined;
@@ -501,8 +504,11 @@ export const toWorkoutResponse = (
   // joins the lift the plan names, or takes that lift's swap (#1118). Keys here are ids,
   // so a record under any other spelling, such as focus work under its catalog name,
   // stays its own lift.
+  const renamedById = new Map<string, LiftOccurrence>();
+  for (const { from, to } of renamedLifts?.values() ?? []) {
+    renamedById.set(liftOccurrenceKey(liftIdFor(from.lift), from.occurrence), to);
+  }
   const liftByStoredId = new Map<string, string>();
-  for (const [from, to] of renamedLifts ?? []) liftByStoredId.set(liftIdFor(from), to);
   for (const { lift } of plannedLifts ?? []) {
     const id = liftIdFor(lift);
     if (!liftByStoredId.has(id)) liftByStoredId.set(id, lift);
@@ -511,24 +517,25 @@ export const toWorkoutResponse = (
   // Logged sets by the lift occurrence they belong to: a lift, and which occurrence
   // of it in this workout (#1027).
   const liftMap = new Map<string, { lift: string; occurrence: number; sets: SetResponse[] }>();
-  // A combined lift's sets from the last occurrence the plan lists onward fold into that one: the
-  // plan keeps the occurrences the spec plans, so only the extra ones fold.
-  const foldAt = new Map<string, number>();
+  // A combined lift's sets of the occurrences the plan no longer lists fold into the last one it
+  // lists: the plan keeps the occurrences the spec plans, so only the extra ones fold.
+  const foldInto = new Map<string, { at: number; kept: Set<number> }>();
   for (const lift of combinedLifts ?? []) {
-    foldAt.set(lift, Math.max(0, (plannedLifts?.filter((l) => l.lift === lift).length ?? 1) - 1));
+    const kept = (plannedLifts ?? []).filter((l) => l.lift === lift).map((l) => l.occurrence ?? 0);
+    foldInto.set(lift, { at: kept[kept.length - 1] ?? 0, kept: new Set(kept) });
   }
   // A folded set → the occurrence it was stored under, for ordering the merged group.
   const storedOccurrence = new Map<SetResponse, number>();
   const addSet = (lift: string, storedAs: number, set: SetResponse): void => {
-    const at = foldAt.get(lift);
-    const folded = at !== undefined && storedAs >= at;
-    const occurrence = folded ? at : storedAs;
+    const fold = foldInto.get(lift);
+    const folded = fold !== undefined && (storedAs === fold.at || !fold.kept.has(storedAs));
+    const occurrence = folded ? fold.at : storedAs;
     if (folded) storedOccurrence.set(set, storedAs);
     const group = liftMap.get(liftOccurrenceKey(lift, occurrence));
     if (group) group.sets.push(set);
     else liftMap.set(liftOccurrenceKey(lift, occurrence), { lift, occurrence, sets: [set] });
   };
-  const joining: { stored: string; lift: string; occurrence: number; set: SetResponse }[] = [];
+  const joining: { stored: LiftOccurrence; to: LiftOccurrence; set: SetResponse }[] = [];
   for (const r of records) {
     const set: SetResponse = {
       // From the record as stored — before the `renamedLifts` regrouping below —
@@ -544,16 +551,24 @@ export const toWorkoutResponse = (
       ...withHoldsMax(r.holdsMax),
       ...withPlannedWeight(r.plannedWeight),
       ...withLoggedBodyWeight(r.loggedBodyWeight),
+      ...withSetStructure(r.setGroup, r.setStyle, r.stages),
     };
     const complexSlot = complexSlotOf(r);
     if (complexSlot) {
-      addSet(complexSlot.lift, complexSlot.occurrence, { ...set, lift: r.lift });
+      // A Combine of a complex planned twice leaves one slot (#1661): a set stored at another
+      // slot's occurrence folds into it as its own block, so its rounds and set numbers move past
+      // the slot's own below. Blocks past every lift occurrence keep them apart and in slot order.
+      const slotIndex = MAX_SET_OCCURRENCE - (r.occurrence ?? 0);
+      const elsewhere = complexSlots[slotIndex] !== complexSlot && foldInto.has(complexSlot.lift);
+      addSet(complexSlot.lift, elsewhere ? MAX_SET_OCCURRENCE + slotIndex : complexSlot.occurrence, { ...set, lift: r.lift });
       continue;
     }
-    const lift = renamedLifts?.get(r.lift) ?? liftByStoredId.get(r.lift) ?? r.lift;
-    const occurrence = r.occurrence ?? 0;
-    if (lift === r.lift) addSet(lift, occurrence, set);
-    else joining.push({ stored: r.lift, lift, occurrence, set });
+    const stored = { lift: r.lift, occurrence: r.occurrence ?? 0 };
+    const key = liftOccurrenceKey(stored.lift, stored.occurrence);
+    const to = renamedLifts?.get(key)?.to ??
+      renamedById.get(key) ?? { lift: liftByStoredId.get(r.lift) ?? r.lift, occurrence: stored.occurrence };
+    if (to.lift === stored.lift && to.occurrence === stored.occurrence) addSet(stored.lift, stored.occurrence, set);
+    else joining.push({ stored, to, set });
   }
   // A lift lists one set per set number, and clients key on it (#1135). A record that
   // would join a set number the lift already has stays under its stored name, as its own
@@ -573,10 +588,10 @@ export const toWorkoutResponse = (
   for (let settled = false; !settled; ) {
     settled = true;
     const slots = new Set(directSlots);
-    for (const row of staying) slots.add(slot(row.stored, row.occurrence, row.set.setNum));
+    for (const row of staying) slots.add(slot(row.stored.lift, row.stored.occurrence, row.set.setNum));
     for (const row of joining) {
       if (staying.has(row)) continue;
-      const wanted = slot(row.lift, row.occurrence, row.set.setNum);
+      const wanted = slot(row.to.lift, row.to.occurrence, row.set.setNum);
       if (slots.has(wanted)) {
         staying.add(row);
         settled = false;
@@ -587,34 +602,44 @@ export const toWorkoutResponse = (
   }
   for (const row of joining) {
     if (staying.has(row)) {
-      addSet(row.stored, row.occurrence, row.set);
+      addSet(row.stored.lift, row.stored.occurrence, row.set);
     } else {
       // A set joining another lift, not just another spelling of its own, says which lift it moves (#1608).
-      const same = isSameLift(row.stored, row.lift);
-      addSet(row.lift, row.occurrence, same ? row.set : { ...row.set, storedLift: row.stored });
+      const same = isSameLift(row.stored.lift, row.to.lift);
+      addSet(row.to.lift, row.to.occurrence, same ? row.set : { ...row.set, storedLift: row.stored.lift });
     }
   }
   // Rows arrive ordered by stored name, so a group joined from two names needs sorting.
   for (const { sets } of liftMap.values()) sets.sort((a, b) => a.setNum - b.setNum);
   if (combinedLifts?.size) {
-    for (const { sets } of liftMap.values()) {
+    for (const { occurrence: at, sets } of liftMap.values()) {
       if (!sets.some((s) => storedOccurrence.has(s))) continue;
-      sets.sort(
-        (a, b) => (storedOccurrence.get(a) ?? 0) - (storedOccurrence.get(b) ?? 0) || a.setNum - b.setNum,
-      );
+      // The occurrence folded into comes first and keeps its numbers; the others follow in order.
+      const rank = (s: SetResponse) => {
+        const stored = storedOccurrence.get(s) ?? at;
+        return stored === at ? -1 : stored;
+      };
+      sets.sort((a, b) => rank(a) - rank(b) || a.setNum - b.setNum);
       // Each stored occurrence's set numbers restart at 1, so a later one moves up past the
-      // numbers the earlier ones hold, wherever the earlier ones end.
+      // numbers the earlier ones hold, wherever the earlier ones end. A complex's rounds do the
+      // same (#1661), so the card shows each block's rounds as rounds of their own.
       let base = 0;
-      let blockOccurrence = 0;
+      let roundBase = 0;
+      let block = -1;
       let blockMax = 0;
+      let roundMax = 0;
       for (const set of sets) {
-        const occurrence = storedOccurrence.get(set) ?? 0;
-        if (occurrence !== blockOccurrence) {
+        if (rank(set) !== block) {
           base = blockMax;
-          blockOccurrence = occurrence;
+          roundBase = roundMax;
+          block = rank(set);
         }
-        if (occurrence > 0) set.setNum += base;
+        if (block !== -1) {
+          set.setNum += base;
+          if (set.complexRound !== undefined) set.complexRound += roundBase;
+        }
         blockMax = Math.max(blockMax, set.setNum);
+        roundMax = Math.max(roundMax, set.complexRound ?? 0);
       }
     }
   }
@@ -622,9 +647,7 @@ export const toWorkoutResponse = (
   let lifts: WorkoutLiftResponse[];
   if (plannedLifts) {
     const emitted = new Set<string>();
-    const occurrences = liftOccurrences(plannedLifts);
-    lifts = plannedLifts.map(({ lift, replaces, added }, i) => {
-      const occurrence = occurrences[i] ?? 0;
+    lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added, group }) => {
       emitted.add(liftOccurrenceKey(lift, occurrence));
       const sets = liftMap.get(liftOccurrenceKey(lift, occurrence))?.sets ?? [];
       return {
@@ -632,7 +655,10 @@ export const toWorkoutResponse = (
         sets,
         planned: sets.length === 0,
         ...(replaces !== undefined && { replaces }),
+        ...(replacesOccurrence !== undefined && { replacesOccurrence }),
         ...(added && { added }),
+        // The group the day plans the lift in (#1739); a logged-only lift below has none.
+        ...(group !== undefined && { group }),
         ...withOccurrence(occurrence),
       };
     });

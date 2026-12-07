@@ -330,6 +330,7 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     loadPct: r.loadPct ?? null,
     // Null and false both move the max (#1527), so a blank cell matches a stored false.
     holdsMax: r.holdsMax === true,
+    group: r.group ?? null,
   });
 }
 
@@ -341,11 +342,12 @@ export function programSpecRowKind(
   const prior = existingByKey.get(programSpecNaturalKey(r));
   if (!prior) return 'create';
   // A file with no `Load %` column keeps the stored value (#1526), so it can't differ on it.
-  // Nor can a file with no `Holds Max?` column (#1527).
+  // Nor can a file with no `Holds Max?` column (#1527), or no `Group` column (#1739).
   const incoming = {
     ...r,
     ...(r.loadPct === undefined && { loadPct: prior.loadPct ?? null }),
     ...(r.holdsMax === undefined && { holdsMax: prior.holdsMax ?? null }),
+    ...(r.group === undefined && { group: prior.group ?? null }),
   };
   return programSpecComparable(prior) === programSpecComparable(incoming) ? 'skip' : 'update';
 }

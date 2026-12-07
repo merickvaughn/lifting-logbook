@@ -11,8 +11,10 @@ import {
   CustomLiftConflictError,
   FocusBlockConflictError,
   FocusBlockStaleError,
+  IdempotencyKeyInUseError,
   LiftModificationConflictError,
   LiftOverrideConflictError,
+  LiftOverrideLimitError,
   MacrocycleNumberConflictError,
   ReservedLiftNameConflictError,
   SupplementNotRemovedError,
@@ -25,8 +27,10 @@ type DomainConflict =
   | ReservedLiftNameConflictError
   | FocusBlockConflictError
   | FocusBlockStaleError
+  | IdempotencyKeyInUseError
   | LiftModificationConflictError
   | LiftOverrideConflictError
+  | LiftOverrideLimitError
   | MacrocycleNumberConflictError
   | SupplementNotRemovedError
   | SupplementWriteConflictError;
@@ -42,8 +46,10 @@ type DomainConflict =
   ReservedLiftNameConflictError,
   FocusBlockConflictError,
   FocusBlockStaleError,
+  IdempotencyKeyInUseError,
   LiftModificationConflictError,
   LiftOverrideConflictError,
+  LiftOverrideLimitError,
   MacrocycleNumberConflictError,
   SupplementNotRemovedError,
   SupplementWriteConflictError,

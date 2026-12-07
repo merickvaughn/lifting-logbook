@@ -178,6 +178,8 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [RFC 8288 — Web Linking](https://www.rfc-editor.org/rfc/rfc8288) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The `Link` header with `rel="next"` that pages `lift-records` without changing its body (#1632). |
 | [Prisma — Schema reference: `@updatedAt`](https://www.prisma.io/docs/orm/reference/prisma-schema-reference#updatedat), [Customizing migrations](https://www.prisma.io/docs/orm/prisma-migrate/workflows/customizing-migrations) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `@updatedAt` is set by Prisma Client, so raw SQL skips it; the triggers go in hand-edited migration SQL (#1632). |
 | [PostgreSQL — Current date/time functions](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT), [CREATE TRIGGER](https://www.postgresql.org/docs/current/sql-createtrigger.html) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `now()` is the transaction's start, the reason for the delta's look-back; the update and delete triggers (#1632). |
+| [PostgreSQL — Advisory lock functions](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS), [`lock_timeout`](https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-LOCK-TIMEOUT) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The per-key transaction lock a second request with an idempotency key waits on, and its bounded wait (#1662). |
+| [NestJS — Interceptors](https://docs.nestjs.com/interceptors) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The route interceptor that honours the key inside the global RLS interceptor's transaction (#1662). |
 | [PowerSync — Source database setup](https://docs.powersync.com/configuration/source-db/setup.md) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The logical-replication sync service rejected (#1632). |
 | [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The device store for the outbox and the local copy of the lifter's sets, written in one transaction (#1632). |
 | [`@fastify/rate-limit` — README](https://github.com/fastify/fastify-rate-limit#readme), [Fastify — Hooks](https://fastify.dev/docs/latest/Reference/Hooks/) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The plugin, its key and response options, and the `onRequest` hook that runs before Nest's guards (#1693). |
@@ -210,6 +212,18 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [NestJS — Versioning](https://docs.nestjs.com/techniques/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | URI versioning, `defaultVersion`, `VERSION_NEUTRAL` and per-route `@Version`, set in `configureApp` (#1658). |
 | [Google AIP-185 — API Versioning](https://google.aip.dev/185) | [ADR-052](adr/ADR-052-api-route-versioning.md) | A major version in the path, and what counts as a breaking change (#1658). |
 | [Stripe — Versioning](https://docs.stripe.com/api/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | The date-based versioning alternative, rejected (#1658). |
+
+---
+
+## API Response Validation
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [Zod 4 — Zod Mini](https://zod.dev/packages/mini) | [ADR-056](adr/ADR-056-api-response-validation.md) | The smaller zod build the shared response schemas use (#1695). |
+| [Zod 4 — Basic usage](https://zod.dev/basics) | [ADR-056](adr/ADR-056-api-response-validation.md) | `safeParse`, which reports issues with their paths instead of throwing (#1695). |
+| [OpenAPI Specification 3.1](https://spec.openapis.org/oas/v3.1.0) | [ADR-056](adr/ADR-056-api-response-validation.md) | Validating against the generated spec (ADR-055, #1660), the alternative not taken (#1695). |
+| [Node.js — Package entry points](https://nodejs.org/api/packages.html#package-entry-points) | [ADR-056](adr/ADR-056-api-response-validation.md) | The `exports` subpath that keeps zod out of the main `@lifting-logbook/types` entry (#1695). |
+| [Hermes — Language features](https://github.com/facebook/hermes/blob/main/doc/Features.md) | [ADR-056](adr/ADR-056-api-response-validation.md) | The React Native engine the client and its checks must run on (#1695). |
 
 ---
 

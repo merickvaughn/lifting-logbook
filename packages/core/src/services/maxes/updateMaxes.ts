@@ -238,9 +238,11 @@ export function updateMaxes(
   };
 
   // Where a day plans a lift twice, its first occurrence progresses it, under the row
-  // `resolveDayPrescriptions` gives the lift. A later occurrence (a superset, or extra
-  // volume) has its own prescription and its own set numbers, and would otherwise be
-  // read as a second set 1 under the first occurrence's rules (#1027).
+  // `resolveDayPrescriptions` gives the lift. A later occurrence (a second slot of the lift,
+  // such as extra volume) has its own prescription and its own set numbers, and would
+  // otherwise be read as a second set 1 under the first occurrence's rules (#1027).
+  // A row's group doesn't change this: a set done in a superset or circuit moves the max as
+  // it would alone (#1739).
   // A set whose modifications send it elsewhere is left out here, so it neither moves the lift's
   // max nor counts as a test week's attempt at it (#1152). Its own max is moved below.
   // A held set (#1578) is left out of every max: not a deciding set, a session set, a test week's

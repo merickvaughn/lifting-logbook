@@ -1,5 +1,11 @@
-import { CustomProgramSpecRow, WeekNumber, WeekType, isLiftProgressionType } from '@lifting-logbook/types';
-import { LiftingProgramSpec, baseSpecMesocycleWeeks } from '@lifting-logbook/core';
+import { CustomProgramSpecRow, ImportError, WeekNumber, WeekType, isLiftProgressionType } from '@lifting-logbook/types';
+import {
+  GroupedRow,
+  LiftingProgramSpec,
+  baseSpecMesocycleWeeks,
+  programSpecNaturalKey,
+  singletonGroups,
+} from '@lifting-logbook/core';
 import { InvalidRequestError } from '../ports/errors';
 
 /**
@@ -8,7 +14,11 @@ import { InvalidRequestError } from '../ports/errors';
  */
 
 type ProgressionColumns = { progression: string | null; repsLow: number | null; modifications: string[] };
-export type StoredColumns = ProgressionColumns & { loadPct: number | null; holdsMax: boolean | null };
+export type StoredColumns = ProgressionColumns & {
+  loadPct: number | null;
+  holdsMax: boolean | null;
+  group: string | null;
+};
 
 /** A spec row as stored: every optional field is a column, null when unset. */
 export interface StoredSpecRow extends StoredColumns {
@@ -65,6 +75,62 @@ export function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns):
   return value === true ? true : null;
 }
 
+/** The row's group letter (#1739), kept and cleared the way {@link loadPctColumn} is. */
+export function groupColumn(s: CustomProgramSpecRow, stored?: StoredColumns): string | null {
+  return s.group === undefined ? stored?.group ?? null : s.group;
+}
+
+/**
+ * A group with one row on its day is refused (#1739): a group needs two or more, and the spec
+ * import refuses the same. `rows` are the rows as stored, so a group an update keeps counts.
+ */
+export function assertGroupsHaveMembers(rows: ReadonlyArray<GroupedRow>): void {
+  const [lone] = singletonGroups(rows);
+  if (lone) throw new InvalidRequestError(lone.message);
+}
+
+/**
+ * A program's rows after a spec import, for {@link assertGroupsHaveMembers} (#1739): the stored
+ * rows, each with the first imported row of its key over it, as the import's dedupe keeps the
+ * first. An imported row from a file with no `Group` column keeps its stored group, as the import
+ * stores it. A file checks its own groups, but only the program's rows show a stored group the
+ * file leaves with one row.
+ */
+export function rowsAfterImport(
+  existingByKey: ReadonlyMap<string, GroupedRow>,
+  rows: ReadonlyArray<LiftingProgramSpec>,
+): GroupedRow[] {
+  const after = new Map(existingByKey);
+  const imported = new Set<string>();
+  for (const r of rows) {
+    const key = programSpecNaturalKey(r);
+    if (imported.has(key)) continue;
+    imported.add(key);
+    after.set(key, { week: r.week, offset: r.offset, group: r.group === undefined ? existingByKey.get(key)?.group : r.group });
+  }
+  return [...after.values()];
+}
+
+/**
+ * The import errors for the groups a spec import would leave with one row, against the program's
+ * stored rows (#1739), so the preview and dry run report what `saveProgramSpec` refuses at commit.
+ * In the form the validator's `group-too-small` takes. Each names the file's row with the lone
+ * letter on that day, or its first row on that day when the lone row is a stored one the file
+ * left behind; the message names the day, as a stored row has no row in the file.
+ */
+export function storedGroupErrors(
+  stored: ReadonlyArray<LiftingProgramSpec>,
+  rows: ReadonlyArray<LiftingProgramSpec>,
+): ImportError[] {
+  const existingByKey = new Map(stored.map((r) => [programSpecNaturalKey(r), r]));
+  return singletonGroups(rowsAfterImport(existingByKey, rows)).map(({ week, offset, group, message }) => {
+    const onDay = (r: LiftingProgramSpec) => r.week === week && r.offset === offset;
+    const lone = rows.findIndex((r) => onDay(r) && r.group === group);
+    const index = lone >= 0 ? lone : rows.findIndex(onDay);
+    return { row: Math.max(index, 0) + 1, field: 'group', code: 'group-too-small', message };
+  });
+}
+
 /**
  * A set length shorter than the block would be ignored (the block always runs whole), so it is
  * refused rather than stored and silently overridden (#1552).
@@ -95,6 +161,7 @@ export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): Stor
     weekType: s.weekType ?? null,
     loadPct: loadPctColumn(s, stored),
     holdsMax: holdsMaxColumn(s, stored),
+    group: groupColumn(s, stored),
     ...progressionColumns(s, stored),
   };
 }
@@ -118,6 +185,7 @@ export function toLiftingSpec(s: StoredSpecRow): LiftingProgramSpec {
     ...(s.repsLow !== null && { repsLow: s.repsLow }),
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.group !== null && { group: s.group }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
   };
 }
@@ -140,6 +208,7 @@ export function toSpecRow(s: StoredSpecRow): CustomProgramSpecRow {
     ...(s.repsLow !== null && { repsLow: s.repsLow }),
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.group !== null && { group: s.group }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
   };
 }

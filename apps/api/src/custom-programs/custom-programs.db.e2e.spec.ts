@@ -153,6 +153,62 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
     expect((res.json() as { message: string[] }).message).toEqual(['specs.0.holdsMax must be a boolean value']);
   });
 
+  // #1739: a superset's group letter is stored, read back by the editor and by planning, kept by a
+  // save that leaves it out, and cleared by one that sends null for every member.
+  describe('groups (#1739)', () => {
+    const auth = { authorization: `Bearer ${USER}` };
+    const superset = [
+      { ...SPEC_ROW, group: 'A' },
+      { ...SPEC_ROW, lift: 'Barbell Row', order: 2, group: 'A' },
+    ];
+    const send = (method: 'POST' | 'PUT', url: string, body: Record<string, unknown>) =>
+      server().inject({
+        method,
+        url,
+        headers: { ...auth, 'content-type': 'application/json' },
+        payload: JSON.stringify(body),
+      });
+    const groups = (rows: Array<{ group?: string }>) => rows.map((r) => r.group);
+
+    it('stores a group, returns it to the editor and the spec, and clears it on null', async () => {
+      const created = await send('POST', '/programs/custom', { name: 'superset', specs: superset });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json() as { id: string };
+      expect((await owner.customProgramSpec.findMany({ where: { programId: id }, orderBy: { order: 'asc' } })).map((r) => r.group))
+        .toEqual(['A', 'A']);
+
+      const read = await server().inject({ method: 'GET', url: `/programs/custom/${id}`, headers: auth });
+      expect(groups((read.json() as { specs: Array<{ group?: string }> }).specs)).toEqual(['A', 'A']);
+      const plan = await server().inject({ method: 'GET', url: `/programs/${id}/spec`, headers: auth });
+      expect(plan.statusCode).toBe(200);
+      expect(groups(plan.json() as Array<{ group?: string }>)).toEqual(['A', 'A']);
+
+      const kept = await send('PUT', `/programs/custom/${id}`, { specs: superset.map(({ group: _g, ...row }) => row) });
+      expect(kept.statusCode).toBe(200);
+      expect(groups((kept.json() as { specs: Array<{ group?: string }> }).specs)).toEqual(['A', 'A']);
+
+      const cleared = await send('PUT', `/programs/custom/${id}`, { specs: superset.map((row) => ({ ...row, group: null })) });
+      expect(cleared.statusCode).toBe(200);
+      expect((cleared.json() as { specs: Array<Record<string, unknown>> }).specs[0]).not.toHaveProperty('group');
+      expect((await owner.customProgramSpec.findMany({ where: { programId: id } })).map((r) => r.group)).toEqual([null, null]);
+    });
+
+    it('returns 400 naming the day for a group with one row on it, and stores nothing', async () => {
+      const res = await send('POST', '/programs/custom', { name: 'lone group', specs: [{ ...SPEC_ROW, group: 'A' }] });
+      expect(res.statusCode).toBe(400);
+      expect((res.json() as { message: string }).message).toBe(
+        'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+      );
+      expect(await owner.customProgram.count({ where: { userId: USER, name: 'lone group' } })).toBe(0);
+    });
+
+    it('returns 400 for a group that is not one capital letter', async () => {
+      const res = await post('group text', { group: 'AB' });
+      expect(res.statusCode).toBe(400);
+      expect((res.json() as { message: string[] }).message).toEqual(['specs.0.group must be one letter, A to Z']);
+    });
+  });
+
   it('returns 400 for a load percentage above the whole max', async () => {
     const res = await post('load percentage too high', { loadPct: 85 });
     expect(res.statusCode).toBe(400);

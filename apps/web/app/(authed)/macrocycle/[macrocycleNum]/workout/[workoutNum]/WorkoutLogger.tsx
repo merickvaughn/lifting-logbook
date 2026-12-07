@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { convertWeight } from '@lifting-logbook/core';
 import {
   allSetsLogged,
@@ -23,6 +23,7 @@ import {
   type LoggedSet,
 } from '@lifting-logbook/view-models';
 import { recordBodyWeight } from '@/lib/client-api';
+import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import BodyWeightGate from './BodyWeightGate';
 import ComplexCard from './ComplexCard';
 import DayChanges from './DayChanges';
@@ -35,6 +36,7 @@ import { useDayLiftChanges } from './useDayLiftChanges';
 import { useFinishWorkout } from './useFinishWorkout';
 import { useLiftModifications } from './useLiftModifications';
 import { useLoggedSets } from './useLoggedSets';
+import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useWorkoutDate } from './useWorkoutDate';
 import { clearLiftDrafts } from './workoutDraftStorage';
 import WorkoutDateRow from './WorkoutDateRow';
@@ -43,6 +45,8 @@ import WorkoutOverview from './WorkoutOverview';
 
 // Re-exported so the tests written before the split import it unchanged (#1666).
 export { MISSING_MAX_READ_TIMEOUT_MS } from './useFinishWorkout';
+
+const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
 
 // The logger's state lives in hooks of one purpose each, and the rules they apply in
 // `@lifting-logbook/view-models` (#1666), so mobile logs a workout by the same rules.
@@ -68,6 +72,7 @@ export default function WorkoutLogger({
   const day = useDayEdits(workout);
   const { dayEdits } = day;
   const state = { loggedSets, dayEdits };
+  const refreshAfterWrite = useRefreshAfterWrite();
 
   // A workout loggable when it opened stays loggable for the visit (`isWorkoutReadOnly`).
   const [openedLoggable] = useState(!everySetLogged);
@@ -100,13 +105,21 @@ export default function WorkoutLogger({
       unit,
     });
     setBodyWeight(convertWeight(weight, unit, 'lbs'));
+    refreshAfterWrite();
   }
+
+  // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
+  // (#1760). Writes keep the stored `lift`, which the API matches on.
+  const liftName = useMemo(
+    () => liftListing(lifts.map((lift) => lift.lift), customLifts ?? NO_CUSTOM_LIFTS),
+    [lifts, customLifts],
+  );
 
   const mods = useLiftModifications({ workout, lifts, isReadOnly, loggedSets, ownMaxes });
   const finish = useFinishWorkout({ program, macrocycleNum, lifts, loggedSets });
   /** The set and toggle drafts of a lift, with today's added sets. */
   const clearDrafts = (lift: LiftData) => clearLiftDrafts(workout, withAddedSets(lift, dayEdits));
-  const changes = useDayLiftChanges(workout, clearDrafts);
+  const changes = useDayLiftChanges(workout, clearDrafts, liftName);
 
   /** The lift as the logger shows it: today's added sets, planned as it plans now. */
   const shown = (lift: LiftData) => mods.planned(withAddedSets(lift, dayEdits));
@@ -114,6 +127,14 @@ export default function WorkoutLogger({
   function handleLogged(lift: LiftData, key: string, record: LoggedSet) {
     mods.logged(lift, record);
     sets.logged(key, record);
+    refreshAfterWrite();
+  }
+
+  /** An edit saved, or cancelled with the set as it was: Cancel hands back the stored set itself. */
+  function handleEdited(key: string, record: LoggedSet) {
+    const saved = record !== loggedSets.get(key);
+    sets.edited(key, record);
+    if (saved) refreshAfterWrite();
   }
 
   /** Adds a set after the lift's last, prefilled from it: what was logged, or else what was planned. */
@@ -190,6 +211,7 @@ export default function WorkoutLogger({
         workoutNum={workoutNum}
         lifts={lifts.map((lift) => withoutDropped(lift, shown(lift), state))}
         bodyWeight={bodyWeight}
+        liftName={liftName}
         loggedSets={loggedSets}
         unit={unit}
         onClose={() => setViewMode('per-lift')}
@@ -228,7 +250,7 @@ export default function WorkoutLogger({
             key={occurrenceKey(lift)}
             className={`${styles.dot} ${i === liftIdx ? styles.dotActive : ''} ${isLiftLogged(lift, state) ? styles.dotDone : ''}`}
             type="button"
-            aria-label={`Go to ${lift.lift}`}
+            aria-label={`Go to ${liftName(lift.lift)}`}
             aria-current={i === liftIdx ? 'true' : undefined}
             onClick={() => setCurrentLiftIdx(i)}
           />
@@ -239,6 +261,7 @@ export default function WorkoutLogger({
       {currentLift && (
         <LiftView
           lift={shown(currentLift)}
+          name={liftName(currentLift.lift)}
           edits={
             isReadOnly
               ? undefined
@@ -269,17 +292,17 @@ export default function WorkoutLogger({
           unit={unit}
           modifications={mods.listFor(currentLift)}
           activeModifications={mods.active(currentLift)}
-          ownMaxNote={mods.ownMaxNote(currentLift)}
+          ownMaxNote={mods.ownMaxNote(currentLift, liftName(currentLift.lift))}
           onToggleModification={(id) => mods.toggle(currentLift, id)}
           onModificationAdded={(modification) => mods.added(currentLift, modification)}
           onRefreshModifications={() => mods.refresh(currentLift.lift)}
           onLogged={(key, record) => handleLogged(currentLift, key, record)}
           onEditStart={sets.startEdit}
-          onEditSave={sets.edited}
+          onEditSave={handleEdited}
         />
       )}
 
-      <DayChanges workout={workout} changes={changes} isReadOnly={isReadOnly} />
+      <DayChanges workout={workout} changes={changes} isReadOnly={isReadOnly} liftName={liftName} />
 
       {complexes.length > 0 && (
         <section className={styles.complexes} aria-labelledby="workout-complexes-heading">
@@ -300,6 +323,7 @@ export default function WorkoutLogger({
               unit={unit}
               onSaved={(set) => updateComplexLogged(slot, (sets) => [...sets.filter((s) => s.id !== set.id), set])}
               onRemoved={(id) => updateComplexLogged(slot, (sets) => sets.filter((s) => s.id !== id))}
+              onWritten={refreshAfterWrite}
             />
           ))}
         </section>
@@ -310,7 +334,7 @@ export default function WorkoutLogger({
         {nextLift ? (
           <>
             <span className={styles.nextLabel}>Next:</span>
-            <span className={styles.nextName}>{nextLift.lift}</span>
+            <span className={styles.nextName}>{liftName(nextLift.lift)}</span>
             {nextLift.warmUpSets[0] && (
               <span className={styles.nextWeight}>
                 {formatWarmUpWeight(

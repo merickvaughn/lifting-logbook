@@ -53,7 +53,8 @@ const CLEARED = [
 ];
 /**
  * Setup Clear data keeps, plus the hourly count of import suggestion requests and the Google Sheet
- * link, which Clear data leaves alone along with the stack it mirrors (ADR-047 decision 14).
+ * link, which Clear data leaves alone along with the stack it mirrors (ADR-047 decision 14), and
+ * idempotency keys (#1662), so a write retried across a clear still gets its first response.
  */
 const KEPT = [
   'BodyWeight',
@@ -75,6 +76,7 @@ const KEPT = [
   'CustomProgramSpec',
   'ImportSuggestionUsage',
   'SupplementSuggestionUsage',
+  'IdempotencyKey',
   'GoogleSheetLink',
   'GoogleOauthRequest',
 ];
@@ -110,6 +112,8 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   // restores its sets as moving the max, as they did. `plannedWeight` is nullable (#1609), so one
   // taken before it restores its sets with no stored offer, as sets logged before it have.
   // `loggedBodyWeight` is nullable (#1613), so one taken before it restores its sets as whole loads.
+  // `setGroup`, `setStyle` and `stages` are nullable (#1738), so one taken before them restores its
+  // sets ungrouped and in one stage, as every set logged before them was.
   LiftRecord: [
     'complex',
     'complexRound',
@@ -125,7 +129,10 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'plannedWeight',
     'program',
     'reps',
+    'setGroup',
     'setNum',
+    'setStyle',
+    'stages',
     'userId',
     'weight',
     'workoutNum',
@@ -177,7 +184,9 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   WorkoutDateOverride: ['createdAt', 'id', 'macrocycleNum', 'newDate', 'program', 'userId', 'workoutNum'],
   // `occurrence` defaults to 0 (#1109), so a snapshot taken before it restores every override as
   // occurrence 0, which is what each row was; an add of a lift the day already plans then still
-  // changes nothing, as when it was saved (applyLiftOverrides).
+  // changes nothing, as when it was saved (applyLiftOverrides). `replacedByOccurrence` is
+  // nullable (#1637), so one taken before it restores each replace without it, and replay numbers
+  // the swapped slot as it did when the snapshot was taken.
   WorkoutLiftOverride: [
     'action',
     'createdAt',
@@ -187,6 +196,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'occurrence',
     'program',
     'replacedBy',
+    'replacedByOccurrence',
     'userId',
     'workoutNum',
   ],
@@ -369,6 +379,7 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
   }
   await prisma.importSuggestionUsage.create({ data: { userId } });
   await prisma.supplementSuggestionUsage.create({ data: { userId } });
+  await prisma.idempotencyKey.create({ data: { userId, key: `key-${userId}`, fingerprint: 'f', status: 201 } });
   await prisma.googleSheetLink.create({
     data: {
       userId,

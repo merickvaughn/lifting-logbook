@@ -1288,7 +1288,12 @@ describe('createApiClient', () => {
 
   describe('the macrocycle id on page writes (#1198)', () => {
     const ID = { 'X-Macrocycle-Id': 'mc-a' };
-    const ok = () => mockFetch.mockImplementation(async () => new Response(JSON.stringify({}), { status: 200 }));
+    // A lift-record write's answer is checked against its schema (#1695), so it gets a whole record.
+    const RECORD = { id: 'rec-1', program: '5-3-1', macrocycleNum: 1, workoutNum: 2, date: '2026-07-01', lift: 'Squat', setNum: 1, weight: 225, reps: 5, notes: '' };
+    const ok = () =>
+      mockFetch.mockImplementation(
+        async (url) => new Response(JSON.stringify(url.includes('/lift-records') ? RECORD : {}), { status: 200 }),
+      );
     const headersOf = () => lastCall()[1].headers as Record<string, string>;
 
     it('sends the id as a header on every page write that takes one', async () => {
@@ -1313,6 +1318,15 @@ describe('createApiClient', () => {
         await call();
         expect({ name, headers: headersOf() }).toEqual({ name, headers: expect.objectContaining(ID) });
       }
+    });
+
+    it('sends the idempotency key of a lift-override write as a header, and none without one (#1662)', async () => {
+      ok();
+      const client = makeClient();
+      await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a', 'key-1');
+      expect(headersOf()).toEqual(expect.objectContaining({ ...ID, 'Idempotency-Key': 'key-1' }));
+      await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a');
+      expect(headersOf()).not.toHaveProperty('Idempotency-Key');
     });
 
     it('sends no id header when the caller has none', async () => {

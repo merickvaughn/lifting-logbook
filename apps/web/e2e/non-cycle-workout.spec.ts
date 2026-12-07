@@ -86,6 +86,24 @@ test('shows the workout, not an empty new one, on going back to it', async ({ pa
   await expect(main(page).getByText('Squat set 1: 245 lbs × 3')).toBeVisible();
 });
 
+// Next.js serves Back from its cache of each page, so a set added to a workout opened at its number
+// came back missing until the page refreshed after the save (#1773).
+test('shows a set added to an opened workout on going back to it', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
+  await page.goto('/non-cycle/1');
+  await expect(main(page).getByText('Squat set 3: 225 lbs × 5')).toBeVisible();
+  await main(page).getByLabel('Weight (lbs)').fill('235');
+  await main(page).getByLabel('Reps').fill('3');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(main(page).getByText('Squat set 4: 235 lbs × 3')).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'History' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+  await expect(main(page).getByText('Squat set 4: 235 lbs × 3')).toBeVisible();
+});
+
 test('records and edits a set by keyboard alone', async ({ page }) => {
   await page.goto('/non-cycle/new');
   const lift = main(page).getByLabel('Lift');

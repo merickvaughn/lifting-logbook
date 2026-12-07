@@ -149,11 +149,12 @@ class WindowCounts {
  * verifies the token itself to key by user: an unverified `sub` would let anyone spend another
  * lifter's allowance. AuthGuard repeats the verify.
  *
- * A verify can call Clerk: without a `jwtKey` (#1753), Clerk fetches its signing keys whenever a
- * token's key id isn't cached. So the limiter doesn't verify a Google identity token (the
- * sheet-mirror task's and the web server's), and stops verifying for an address once it has had
- * `addressMax` failed verifies in the window. Its requests then count against the address,
- * which is already over its limit.
+ * A verify is local: Clerk checks the signature with the instance's public key (`CLERK_JWT_KEY`,
+ * #1753) and makes no network call. The limiter still doesn't verify a Google identity token (the
+ * sheet-mirror task's and the web server's), which never names a lifter, and stops verifying for
+ * an address once it has had `addressMax` failed verifies in the window, so a flood of bad tokens
+ * costs no signature checks. Its requests then count against the address, which is already over
+ * its limit.
  */
 export async function registerRateLimit(
   app: NestFastifyApplication,

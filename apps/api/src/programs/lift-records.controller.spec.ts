@@ -473,6 +473,8 @@ describe('LiftRecordsController', () => {
   describe('PATCH lift-records/:id', () => {
     it('returns the updated record when found', async () => {
       const updated = { ...SEED_RECORD, weight: 185, reps: 4 };
+      // A new weight is checked against the set's stages, so the stored set is read first (#1738).
+      liftRecordRepo.getLiftRecords.mockResolvedValue([SEED_RECORD]);
       liftRecordRepo.updateLiftRecord.mockResolvedValue(updated);
 
       const result = await controller.updateLiftRecord(

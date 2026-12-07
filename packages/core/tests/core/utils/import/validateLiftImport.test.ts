@@ -59,6 +59,29 @@ describe("validateLiftImport", () => {
     ]);
   });
 
+  it("keeps a set's group and stages, and rejects a group, style or stages it can't store (#1738)", () => {
+    const raw = (overrides: object) => ({ ...makeRecord(), ...overrides }) as unknown as LiftRecord;
+    const { valid, errors } = validateLiftImport(
+      [
+        makeRecord({ setGroup: "A", setStyle: "drop", stages: [{ weight: 150, reps: 8 }] }),
+        raw({ setNum: 2, setGroup: "G".repeat(21) }),
+        raw({ setNum: 3, setStyle: "cluster", stages: [{ weight: 200, reps: 2 }] }),
+        raw({ setNum: 4, setStyle: "drop", stages: "200 for 3" }),
+        makeRecord({ setNum: 5, setStyle: "drop", stages: [{ weight: 210, reps: 3 }] }),
+        makeRecord({ setNum: 6, complex: "Bear", setGroup: "A" }),
+      ],
+      TEST_SLOT_MAP,
+    );
+    expect(valid.map((r) => [r.setGroup, r.setStyle, r.stages])).toEqual([["A", "drop", [{ weight: 150, reps: 8 }]]]);
+    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
+      [2, "setGroup", "set-group-invalid"],
+      [3, "setStyle", "set-style-invalid"],
+      [4, "stages", "stages-invalid"],
+      [5, "stages", "stages-invalid"],
+      [6, "setGroup", "set-group-invalid"],
+    ]);
+  });
+
   // Workout #, Set # and Reps are integers in the database, so a fraction must fail the row in
   // the dry run and the preview as it would the commit, not reach the query (#1160).
   describe.each([

@@ -16,7 +16,8 @@
     "rootDir": "../../",
     "baseUrl": ".",
     "paths": {
-      "@lifting-logbook/types": ["../types/src/index.ts"]
+      "@lifting-logbook/types": ["../types/src/index.ts"],
+      "@lifting-logbook/types/response-schemas": ["../types/src/response-schemas.ts"]
     }
   },
   "include": ["src/**/*.ts"]

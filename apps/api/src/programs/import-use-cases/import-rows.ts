@@ -22,6 +22,7 @@ import { MAX_IMPORT_ROWS } from '../import-file.util';
 import { customLiftImportKey } from '../custom-lift-import';
 import { IMPORT_HANDLERS } from '../import-handlers';
 import { effectiveSlotMapFor } from '../effective-slot-map.util';
+import { storedGroupErrors } from '../../custom-programs/custom-program-rows';
 import {
   LiftNameContext,
   isLiftNameKind,
@@ -240,7 +241,23 @@ export async function resolveImportRows(
   // A program row named by one of the lifter's aliases is stored as that lift (#1575), before the
   // key filter below, as the preview's keys have it.
   if (destination === 'program-spec') {
-    valid = withAliasedProgramLifts(valid as LiftingProgramSpec[], await contextFor());
+    const specRows = withAliasedProgramLifts(valid as LiftingProgramSpec[], await contextFor());
+    // As the preview reports, so the dry run (and the commit, before it writes) refuses a group
+    // the file would leave with one stored row (#1739). Every row survived validation, so a
+    // row's position maps back as a validation error's does.
+    if (options.program !== undefined) {
+      const groupErrors = storedGroupErrors(await repos.liftingProgramSpec.getProgramSpec(options.program), specRows);
+      if (groupErrors.length > 0) {
+        const originalIndexes = survivingRowOriginalIndexes;
+        throw new ImportFileRejectedError({
+          message: 'Validation failed',
+          errors: originalIndexes
+            ? groupErrors.map((e) => ({ ...e, row: originalIndexes[e.row - 1] ?? e.row }))
+            : groupErrors,
+        });
+      }
+    }
+    valid = specRows;
   }
 
   // Filter excluded keys. A complexes delta has no `rowIndex`, so the wizard always excludes

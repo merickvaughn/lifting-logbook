@@ -126,12 +126,16 @@ describe('fuzzyColumnMapper', () => {
     // parseLiftRecords reads these in any file (#1494, #1578), so the mapping must not call them
     // ignored (#1591). None is required: a file without them is still complete.
     describe('optional Complex, Round and Holds Max? columns (#1591)', () => {
-      const OPTIONAL_FIELDS = ['complex', 'complexRound', 'holdsMax'];
+      const OPTIONAL_FIELDS = ['complex', 'complexRound', 'holdsMax', 'setGroup', 'setStyle', 'stages'];
 
       it.each([
         ['Complex', 'complex'],
         ['Round', 'complexRound'],
         ['Holds Max?', 'holdsMax'],
+        // A set's group and stages (#1738).
+        ['Group', 'setGroup'],
+        ['Set Style', 'setStyle'],
+        ['Stages', 'stages'],
       ])('maps %s to %s at full confidence, not required', (header, field) => {
         expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(expect.objectContaining({
           sourceHeader: header, destinationField: field, confidence: 1, required: false,
@@ -159,6 +163,26 @@ describe('fuzzyColumnMapper', () => {
           expect.objectContaining({ sourceHeader: header, destinationField: field, required: false }),
         );
       });
+
+      // A set's group and stages map only from their own header, in any case (#1738): a lifter's
+      // `Muscle Group` or `Stage` column means something else, and read as one would store "Chest"
+      // as a superset or fail every row.
+      it.each(['Muscle Group', 'Groups', 'Stage', 'Training Stage', 'Style', 'Set'])(
+        'suggests no group or stage field for %s',
+        (header) => {
+          const [mapping] = fuzzyColumnMapper([header], 'lift-records').filter((m) => m.sourceHeader === header);
+          expect(['setGroup', 'setStyle', 'stages']).not.toContain(mapping?.destinationField);
+        },
+      );
+
+      it.each([['group', 'setGroup'], ['SET STYLE', 'setStyle'], [' stages ', 'stages']])(
+        'maps %j to %s in any case',
+        (header, field) => {
+          expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(
+            expect.objectContaining({ destinationField: field, confidence: 1 }),
+          );
+        },
+      );
 
       // #1643: the export's body weight column maps to its field, beside `Weight`, which keeps its own.
       it('maps the export header set, Logged Body Weight included, each to its own field', () => {
@@ -252,6 +276,23 @@ describe('fuzzyColumnMapper', () => {
       expect(result.find((m) => m.sourceHeader === 'Reps')?.required).toBe(true);
       expect(result.find((m) => m.sourceHeader === 'AMRAP?')?.required).toBe(false);
       expect(result.find((m) => m.sourceHeader === 'Activation')?.required).toBe(false);
+    });
+
+    // A program row's group maps only from its own header, in any case (#1739): a `Muscle Group`
+    // column read as one would fail every row, and `Groups` group the day's lifts.
+    it.each(['Muscle Group', 'Groups', 'Grouping', 'Superset Group'])(
+      'suggests no group field for %s',
+      (header) => {
+        const [mapping] = fuzzyColumnMapper([header], 'program-spec').filter((m) => m.sourceHeader === header);
+        expect(mapping?.destinationField).not.toBe('group');
+        expect(mapping?.alternatives?.map((a) => a.field) ?? []).not.toContain('group');
+      },
+    );
+
+    it.each(['Group', 'group', ' GROUP '])('maps %j to group in any case', (header) => {
+      expect(fuzzyColumnMapper([header], 'program-spec')).toContainEqual(
+        expect.objectContaining({ destinationField: 'group', confidence: 1 }),
+      );
     });
 
     describe('the yearly workbooks\' real header rows (#1401)', () => {

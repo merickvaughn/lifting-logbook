@@ -84,6 +84,33 @@ export class LiftOverrideConflictError extends Error {
   }
 }
 
+/**
+ * A swap or add would give a lift an occurrence above `MAX_LIFT_OCCURRENCE` (#1637): the workout's
+ * overrides have used up the numbers its own lifts can take, so the change is refused rather than
+ * stored at a number in the complexes' band, where the lift's sets would collide with a complex's.
+ */
+export class LiftOverrideLimitError extends Error {
+  readonly code = 'lift-override-limit';
+
+  constructor(public readonly lift: string) {
+    super(`This workout has been changed too often to add or swap in '${lift}' again`);
+    this.name = 'LiftOverrideLimitError';
+  }
+}
+
+/**
+ * Another request with the same idempotency key was still running when the wait for it ran out
+ * (#1662). Nothing was written; the client retries with the same key.
+ */
+export class IdempotencyKeyInUseError extends Error {
+  readonly code = 'idempotency-key-in-use';
+
+  constructor() {
+    super('A request with this Idempotency-Key is still being processed; try again');
+    this.name = 'IdempotencyKeyInUseError';
+  }
+}
+
 export class CustomLiftConflictError extends Error {
   readonly code = 'custom-lift-exists';
 

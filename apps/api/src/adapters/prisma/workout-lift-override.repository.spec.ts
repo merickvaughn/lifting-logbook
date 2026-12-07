@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { LiftOverrideConflictError } from '../../ports/errors';
-import { PrismaWorkoutLiftOverrideRepository } from './workout-lift-override.repository';
+import { LIFT_OVERRIDE_LOCK_NAMESPACE, PrismaWorkoutLiftOverrideRepository } from './workout-lift-override.repository';
 
 const USER = 'user-1';
 
@@ -44,6 +44,20 @@ describe('PrismaWorkoutLiftOverrideRepository.getOverrides', () => {
     ]);
     expect(overrides[2]).not.toHaveProperty('replacedBy');
   });
+
+  it('keeps a replace’s stored replacedByOccurrence, 0 included, and drops a null one (#1637)', async () => {
+    const { prisma } = makePrisma([
+      { lift: 'Squat', action: 'replace', replacedBy: 'Front Squat', occurrence: 0, replacedByOccurrence: 0 },
+      { lift: 'Bench Press', action: 'replace', replacedBy: 'Squat', occurrence: 0, replacedByOccurrence: 2 },
+      { lift: 'Row', action: 'replace', replacedBy: 'Pull-up', occurrence: 0, replacedByOccurrence: null },
+    ]);
+
+    const overrides = await new PrismaWorkoutLiftOverrideRepository(prisma, USER).getOverrides('5-3-1', 2, 7);
+
+    expect(overrides[0]).toEqual({ lift: 'Squat', action: 'replace', replacedBy: 'Front Squat', replacedByOccurrence: 0 });
+    expect(overrides[1]?.replacedByOccurrence).toBe(2);
+    expect(overrides[2]).not.toHaveProperty('replacedByOccurrence');
+  });
 });
 
 describe('PrismaWorkoutLiftOverrideRepository.getOverridesForMacrocycle', () => {
@@ -80,7 +94,7 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
     return { prisma, deleteMany, create, $transaction };
   }
 
-  it('saves a later add as a new row of its occurrence, deleting none of the lift’s rows (#1109)', async () => {
+  it('saves a later add as a new row of its occurrence, deleting only that occurrence’s remove (#1109, #1637)', async () => {
     const { prisma, deleteMany, create, $transaction } = makeWritablePrisma();
 
     await new PrismaWorkoutLiftOverrideRepository(prisma, USER).upsertOverride('5-3-1', 2, 7, {
@@ -89,9 +103,44 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
       occurrence: 1,
     });
 
-    expect(deleteMany).not.toHaveBeenCalled();
+    // The lift's earlier adds stay; a remove of this occurrence is what the add restores.
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        userId: USER,
+        program: '5-3-1',
+        macrocycleNum: 2,
+        workoutNum: 7,
+        lift: 'Squat',
+        action: { in: ['remove'] },
+        occurrence: 1,
+      },
+    });
     expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'add', occurrence: 1 }) });
-    expect($transaction).toHaveBeenCalledWith(['create-op']);
+    expect($transaction).toHaveBeenCalledWith(['delete-op', 'create-op']);
+  });
+
+  it('removes one occurrence of a lift, deleting that occurrence’s add only (#1637)', async () => {
+    const { prisma, deleteMany, create } = makeWritablePrisma();
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).upsertOverride('5-3-1', 2, 7, {
+      lift: 'Chin-up',
+      action: 'remove',
+      occurrence: 1,
+    });
+
+    // The add of the first Chin-up (occurrence 0) survives.
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        userId: USER,
+        program: '5-3-1',
+        macrocycleNum: 2,
+        workoutNum: 7,
+        lift: 'Chin-up',
+        action: { in: ['add', 'remove'] },
+        occurrence: 1,
+      },
+    });
+    expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'remove', occurrence: 1 }) });
   });
 
   it('reports a racing add of the same occurrence as a conflict rather than overwriting it (#1109)', async () => {
@@ -118,11 +167,21 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
       lift: 'Squat',
       action: 'replace',
       replacedBy: 'Front Squat',
+      replacedByOccurrence: 1,
     });
 
-    // Only the lift's replace: a replace keeps the lift's add (#1026).
+    // Only the lift occurrence's replace: a replace keeps the lift's add (#1026), and another
+    // occurrence's replace (#1637).
     expect(deleteMany).toHaveBeenCalledWith({
-      where: { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Squat', action: { in: ['replace'] } },
+      where: {
+        userId: USER,
+        program: '5-3-1',
+        macrocycleNum: 2,
+        workoutNum: 7,
+        lift: 'Squat',
+        action: { in: ['replace'] },
+        occurrence: 0,
+      },
     });
     expect(create).toHaveBeenCalledWith({
       data: {
@@ -134,6 +193,8 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
         action: 'replace',
         replacedBy: 'Front Squat',
         occurrence: 0,
+        // The occurrence the slot became, stored so replay can't renumber it (#1637).
+        replacedByOccurrence: 1,
       },
     });
     // Both writes go through one batch transaction, delete first.
@@ -148,11 +209,35 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
     await repo.upsertOverride('5-3-1', 2, 7, { lift: 'Chin-up', action: 'remove' });
 
     const kind = { in: ['add', 'remove'] };
-    expect(deleteMany).toHaveBeenNthCalledWith(1, {
-      where: { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Chin-up', action: kind },
+    const where = { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Chin-up', action: kind, occurrence: 0 };
+    expect(deleteMany).toHaveBeenNthCalledWith(1, { where });
+    expect(deleteMany).toHaveBeenNthCalledWith(2, { where });
+  });
+});
+
+describe('PrismaWorkoutLiftOverrideRepository.restoreOccurrence', () => {
+  it('deletes only that occurrence’s remove (#1637)', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 1 });
+    const prisma = { workoutLiftOverride: { deleteMany } } as unknown as PrismaClient;
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).restoreOccurrence('5-3-1', 2, 7, 'Chin-up', 1);
+
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Chin-up', action: 'remove', occurrence: 1 },
     });
-    expect(deleteMany).toHaveBeenNthCalledWith(2, {
-      where: { userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7, lift: 'Chin-up', action: kind },
-    });
+  });
+});
+
+describe('PrismaWorkoutLiftOverrideRepository.lockOverrides', () => {
+  it('takes the user’s transaction-scoped override lock (#1637)', async () => {
+    const $queryRaw = jest.fn().mockResolvedValue([{}]);
+    // A request-scoped transaction client: no $transaction of its own.
+    const prisma = { $queryRaw } as unknown as PrismaClient;
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).lockOverrides();
+
+    const [strings, ...values] = $queryRaw.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
+    expect(strings.join('?')).toContain('pg_advisory_xact_lock(hashtextextended(?, ?))');
+    expect(values).toEqual([USER, LIFT_OVERRIDE_LOCK_NAMESPACE]);
   });
 });

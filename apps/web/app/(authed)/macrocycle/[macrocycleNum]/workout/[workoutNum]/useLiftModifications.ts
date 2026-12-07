@@ -92,8 +92,8 @@ export function useLiftModifications({
     listFor: (lift: LiftData) => modificationsByLift.get(lift.lift),
     /** The ids on for the occurrence's next set. */
     active,
-    /** Says which max the lift planned from while an `own` toggle is on. */
-    ownMaxNote: (lift: LiftData) => ownMaxNote(lift, own(lift), ownMaxes),
+    /** Says which max the lift, shown as `name`, planned from while an `own` toggle is on. */
+    ownMaxNote: (lift: LiftData, name: string) => ownMaxNote(lift, own(lift), ownMaxes, name),
     /** The lift as it plans now, from an `own` toggle's max when one is on (#1153). */
     planned: (lift: LiftData) =>
       replanLift(lift, ownMaxFor(modificationsByLift.get(lift.lift), active(lift), ownMaxes, mounted)),

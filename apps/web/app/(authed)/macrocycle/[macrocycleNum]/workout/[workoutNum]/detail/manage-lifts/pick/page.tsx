@@ -11,10 +11,13 @@ export default async function LiftPickerPage({
   searchParams,
 }: {
   params: Promise<{ macrocycleNum: string; workoutNum: string }>;
-  searchParams: Promise<{ action?: string; replacing?: string; [MACROCYCLE_ID_PARAM]?: string }>;
+  searchParams: Promise<{ action?: string; replacing?: string; occurrence?: string; [MACROCYCLE_ID_PARAM]?: string }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
-  const { action, replacing, [MACROCYCLE_ID_PARAM]: linkedId } = await searchParams;
+  const { action, replacing, occurrence: occurrenceParam, [MACROCYCLE_ID_PARAM]: linkedId } = await searchParams;
+  // Which occurrence of `replacing` Manage Lifts linked from (#1637); a missing or malformed one is the first.
+  const occurrence = Number(occurrenceParam);
+  const replacingOccurrence = Number.isInteger(occurrence) && occurrence > 0 ? occurrence : undefined;
 
   const macrocycleNum = Number(macrocycleNumParam);
   const workoutNum = Number(workoutNumParam);
@@ -29,7 +32,7 @@ export default async function LiftPickerPage({
   // workout is read only for a link without one, such as a bookmark.
   const [catalog, macrocycleId] = await Promise.all([
     fetchLiftCatalog(program),
-    linkedId ?? currentMacrocycleId(program, macrocycleNum, workoutNum, validAction, replacing),
+    linkedId ?? currentMacrocycleId(program, macrocycleNum, workoutNum, validAction, replacing, replacingOccurrence),
   ]);
 
   const backHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`;
@@ -52,6 +55,7 @@ export default async function LiftPickerPage({
         workoutNum={workoutNum}
         action={validAction}
         replacing={replacing}
+        replacingOccurrence={replacingOccurrence}
         catalog={catalog}
         backHref={backHref}
       />
@@ -69,6 +73,7 @@ async function currentMacrocycleId(
   workoutNum: number,
   action: 'add' | 'replace',
   replacing: string | undefined,
+  replacingOccurrence: number | undefined,
 ): Promise<string | undefined> {
   const workout = await fetchWorkout(program, workoutNum);
   if (!workout) notFound();
@@ -78,7 +83,11 @@ async function currentMacrocycleId(
     workout.macrocycleNum,
   );
   if (moved) {
-    const query = new URLSearchParams({ action, ...(replacing !== undefined && { replacing }) });
+    const query = new URLSearchParams({
+      action,
+      ...(replacing !== undefined && { replacing }),
+      ...(replacingOccurrence !== undefined && { occurrence: String(replacingOccurrence) }),
+    });
     redirect(withMacrocycleId(`${moved}?${query.toString()}`, workout.macrocycleId));
   }
   return workout.macrocycleId;

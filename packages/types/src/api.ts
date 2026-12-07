@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType } from './domain';
 import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -161,6 +161,12 @@ export interface SetResponse {
   complex?: string;
   /** Which round of {@link complex}, from 1, when known. */
   complexRound?: number;
+  /** The group of the day the set was done in (#1738), as {@link LiftRecord.setGroup}. */
+  setGroup?: string;
+  /** How the set continued past its first stage (#1738), with {@link stages}. */
+  setStyle?: SetStyle;
+  /** The set's stages after the first (#1738), present exactly when {@link setStyle} is. */
+  stages?: SetStage[];
   /**
    * The component lift, as stored, on a set listed under a complex slot (#1496): that slot's sets
    * are of several lifts. Absent on a lift's own sets.
@@ -195,11 +201,23 @@ export interface WorkoutLiftResponse {
    */
   replaces?: LiftName;
   /**
+   * Which occurrence of `replaces` the slot is, present only above 0: where the day plans that
+   * lift twice, the slot takes that occurrence's prescription (#1637).
+   */
+  replacesOccurrence?: number;
+  /**
    * Present, and true, on a lift a Manage Lifts `add` put in this workout (#1578), and on a lift
    * swapped into such a lift's slot: the day's plan has no slot of its own for it. Its sets are
    * logged with `holdsMax`.
    */
   added?: true;
+  /**
+   * The group the program day plans this lift in (#1739), one letter: the day's lifts with the same
+   * letter are done together, in list order, two as a superset and three or more as a circuit. A
+   * swapped-in lift keeps its slot's group; an added or logged-only lift has none. Absent for a
+   * lift in no group, and for every member of a group the day's overrides left with one.
+   */
+  group?: string;
   /**
    * Which occurrence of `lift` in this workout, from 0, present only above 0: a
    * program can plan one lift twice in a day, and each occurrence lists its own
@@ -222,6 +240,17 @@ export interface WorkoutLiftResponse {
  * ({@link WorkoutResponse.macrocycleId}, #1198). The API's CORS config allows it.
  */
 export const MACROCYCLE_ID_HEADER = 'X-Macrocycle-Id';
+
+/**
+ * The request header a client sends a write's idempotency key in (draft-ietf-httpapi-idempotency-key-header,
+ * #1662). A retry with the same key gets the first request's response instead of running again;
+ * a write the user means to make twice sends a new key. Lift-override writes honour it; #1697
+ * extends it to the other writes.
+ */
+export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
+
+/** The response header set to `true` on a response replayed for a repeated idempotency key. */
+export const IDEMPOTENT_REPLAYED_HEADER = 'Idempotent-Replayed';
 
 /** Serialized workout as returned by the API. */
 export interface WorkoutResponse {
@@ -318,6 +347,21 @@ export interface CreateLiftRecordRequest {
   /** Which round of {@link complex}, from 1. Only with `complex`. */
   complexRound?: number;
   /**
+   * The group of the day the set was done in, by its label (#1738): a superset or circuit. Omit for
+   * a set done on its own.
+   */
+  setGroup?: string;
+  /**
+   * How the set continued past its first stage (#1738): `weight` and `reps` are the first stage,
+   * and {@link stages} the rest. Send both or neither. A complex set has no stages.
+   */
+  setStyle?: SetStyle;
+  /**
+   * The stages after the first, in order. A drop stage is lighter than the stage before it and has
+   * no rest; a rest-pause stage is at the set's weight and may give its rest.
+   */
+  stages?: SetStage[];
+  /**
    * The set never moves a training max (#1578): an extra set past the plan, or a set of a lift
    * added for the day. It still counts for PRs and volume. Omit, or false, for a planned set.
    */
@@ -358,6 +402,12 @@ export interface CreateNonCycleWorkoutRequest {
   complex?: string;
   /** Which round of {@link complex}, from 1. Only with `complex`. */
   complexRound?: number;
+  /** As {@link CreateLiftRecordRequest.setGroup} (#1738). */
+  setGroup?: string;
+  /** As {@link CreateLiftRecordRequest.setStyle} (#1738). */
+  setStyle?: SetStyle;
+  /** As {@link CreateLiftRecordRequest.stages} (#1738). */
+  stages?: SetStage[];
 }
 
 /** One non-cycle workout and its sets. */
@@ -390,6 +440,15 @@ export interface UpdateLiftRecordRequest {
   modifications?: string[];
   /** Sets {@link CreateLiftRecordRequest.holdsMax}: Finish workout holds a lift's sets once its max is decided (#1580). */
   holdsMax?: boolean;
+  /** Sets the set's group label (#1738); `null` takes it out of its group. */
+  setGroup?: string | null;
+  /**
+   * Replaces the set's stages (#1738), under the rules on {@link CreateLiftRecordRequest.stages},
+   * checked against the set's weight after this update. Send both or neither; `null` for both
+   * makes it a set of one stage.
+   */
+  setStyle?: SetStyle | null;
+  stages?: SetStage[] | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -565,6 +624,13 @@ export interface CreateLiftOverrideRequest {
   lift: string;
   /** Required when action is 'replace'. */
   replacedBy?: string;
+  /**
+   * For a `replace` or `remove`: which occurrence of `lift` it acts on, the workout lift's
+   * {@link WorkoutLiftResponse.occurrence}; omit for its first occurrence (#1637). The other
+   * occurrences of a lift the workout lists twice are left alone. Ignored for the other actions:
+   * the API numbers an add itself, and a Combine or Keep answer is for the lift.
+   */
+  occurrence?: number;
 }
 
 /** A single lift override as returned by the API. */
@@ -643,6 +709,11 @@ export interface LiftingProgramSpecResponse {
   loadPct?: number;
   /** True for a row whose logged sets don't move the lift's max (#1527). Absent moves it. */
   holdsMax?: boolean;
+  /**
+   * The row's group on its day, one letter from `A` to `Z` (#1739): rows of one day with the same
+   * letter are done together, in row order. Absent for a row in no group.
+   */
+  group?: string;
   /**
    * A test or deload week's row, whose sets `updateMaxes` reads its own way (#1580). Absent for a
    * training week.
@@ -817,6 +888,14 @@ export interface CustomProgramSpecRow {
    */
   holdsMax?: boolean | null;
   /**
+   * The row's group on its day, one letter from `A` to `Z` (#1739). Rows of one day (the same
+   * `week` and `offset`) with the same letter are done together, in row order: two make a
+   * superset, three or more a circuit, and one alone is refused. A response leaves it out when
+   * unset. In a request, null sets it unset; an update that leaves it out keeps the stored value,
+   * as `holdsMax` does.
+   */
+  group?: string | null;
+  /**
    * Ids of the modifications this slot starts with on (#1155). Left out keeps the stored row's
    * list, so a client that predates the field can't clear it; `[]` clears it.
    */
@@ -907,12 +986,19 @@ export type ImportErrorCode =
   | 'week-type-invalid'
   | 'load-pct-invalid'
   | 'holds-max-invalid'
+  /** A program row's `Group` that isn't one letter, `A` to `Z` (#1739). */
+  | 'group-invalid'
+  /** A program row alone in its group on its day: a group needs two or more rows (#1739). */
+  | 'group-too-small'
   | 'logged-body-weight-invalid'
   | 'file-parse-failed'
   | 'row-limit-exceeded'
   | 'occurrence-invalid'
   | 'status-invalid'
   | 'complex-round-invalid'
+  | 'set-group-invalid'
+  | 'set-style-invalid'
+  | 'stages-invalid'
   | 'complex-name-invalid'
   | 'component-invalid'
   | 'complex-interval-invalid'

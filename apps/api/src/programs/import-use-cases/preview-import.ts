@@ -26,6 +26,7 @@ import { IMPORT_HANDLERS } from '../import-handlers';
 import { assignImportDate } from '../import-assign';
 import { liftNamesFor, effectiveSlotMapFor } from '../effective-slot-map.util';
 import { liftNameContext, unknownLiftsOf, withAliasedProgramLifts } from '../unknown-lifts';
+import { storedGroupErrors } from '../../custom-programs/custom-program-rows';
 import { unrecognizedGoalOverrides, withLiftOverrides } from './import-rows';
 
 export interface PreviewImportInput {
@@ -183,8 +184,15 @@ async function previewRows(
   } = await parseAndValidate(destination, table, repos, liftOverrides, context?.slotMap);
   if (errors.length) return { errors, preview: null };
   const handler = IMPORT_HANDLERS[destination]!;
-  const rows =
-    destination === 'program-spec' && context ? withAliasedProgramLifts(valid as LiftingProgramSpec[], context) : valid;
+  const specRows =
+    destination === 'program-spec' && context ? withAliasedProgramLifts(valid as LiftingProgramSpec[], context) : undefined;
+  // A group the file would leave with one row among the program's stored rows, which the commit
+  // refuses (#1739). `valid` is every parsed row here, so a row's position is its number.
+  if (specRows) {
+    const groupErrors = storedGroupErrors(await repos.liftingProgramSpec.getProgramSpec(program), specRows);
+    if (groupErrors.length > 0) return { errors: groupErrors, preview: null };
+  }
+  const rows = specRows ?? valid;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Handler signatures are generic across four types; type narrowing from destination covers safety
   const previewResult = await handler.preview(rows as any, program, repos);
   // Names Review maps to a lift, by spelling (#1575). `valid` is every parsed row here, since a

@@ -8,6 +8,7 @@ import {
   complexIdOf,
   complexLift,
   programWorkoutKeys,
+  singletonGroups,
   withLengthWeeks,
 } from '@lifting-logbook/core';
 import Link from 'next/link';
@@ -39,6 +40,7 @@ import {
   specsFromDays,
   uid,
   type EditableWeek,
+  type LiftInstance,
   type WeekParams,
   type WorkoutDayModel,
 } from './programSpecMapping';
@@ -112,6 +114,50 @@ function NumberField({ value, min, max, onCommit, ...inputProps }: NumberFieldPr
 /** A stored fraction as the whole percent the field shows: 0.7 is 70, not 70.00000000000001. */
 const percentOf = (share: number | null | undefined): string =>
   share == null ? '' : String(Number((share * 100).toFixed(4)));
+
+/**
+ * The group letters a day's slot can pick (#1739). A group needs two lifts, so a day of n lifts has
+ * room for n / 2 groups, from A. A stored letter past them, such as one an import wrote, stays listed.
+ */
+function groupLetters(lifts: number, stored: readonly string[]): string[] {
+  const letters = Array.from({ length: Math.floor(lifts / 2) }, (_, i) => String.fromCharCode(65 + i));
+  return [...letters, ...new Set(stored.filter((g) => g !== '' && !letters.includes(g)))];
+}
+
+/** The group select's value for a slot whose weeks have different groups, which a spec file can give. */
+const GROUP_VARIES = 'varies';
+
+/** A slot's groups, one per week, '' for none (#1739). */
+const weekGroups = (inst: LiftInstance): string[] => WEEKS.map((w) => inst.weeks[w].group ?? '');
+
+/** The slot's one group, '' for none, or {@link GROUP_VARIES} when its weeks differ (#1739). */
+function slotGroup(inst: LiftInstance): string {
+  const [first = '', ...rest] = weekGroups(inst);
+  return rest.every((g) => g === first) ? first : GROUP_VARIES;
+}
+
+/** A week's params with `group` set, or unset for '' (#1739). */
+function withGroup(params: WeekParams, group: string): WeekParams {
+  const { group: _old, ...rest } = params;
+  return group === '' ? rest : { ...rest, group };
+}
+
+/**
+ * The editor's own message for a group with one lift on a day of a week (#1739), naming the day
+ * as the editor numbers it. Core's `singletonGroups` finds them, but its message names a spec
+ * file's offset, and a production server action hides the API's message.
+ */
+function loneGroupError(days: readonly WorkoutDayModel[]): string | null {
+  const rows = days.flatMap((day, dayIdx) =>
+    day.instances.flatMap((inst) => WEEKS.map((week) => ({ week, offset: dayIdx, group: inst.weeks[week].group }))),
+  );
+  const [lone] = singletonGroups(rows);
+  if (!lone) return null;
+  return (
+    `Week ${lone.week}, Day ${lone.offset + 1}: group ${lone.group} has only one lift. ` +
+    'A group needs two or more: two make a superset, three or more a circuit.'
+  );
+}
 
 type LoadPctFieldProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -270,6 +316,31 @@ export default function ProgramEditor({
     );
   }
 
+  // A slot's group on its day (#1739): one letter, or none, on all three weeks.
+  function setInstanceGroup(dayId: string, instId: string, group: string) {
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id !== dayId
+          ? d
+          : {
+              ...d,
+              instances: d.instances.map((inst) =>
+                inst.id !== instId
+                  ? inst
+                  : {
+                      ...inst,
+                      weeks: {
+                        1: withGroup(inst.weeks[1], group),
+                        2: withGroup(inst.weeks[2], group),
+                        3: withGroup(inst.weeks[3], group),
+                      },
+                    },
+              ),
+            },
+      ),
+    );
+  }
+
   function removeInstance(dayId: string, instId: string) {
     setDays((prev) =>
       prev.map((d) => (d.id !== dayId ? d : { ...d, instances: d.instances.filter((i) => i.id !== instId) })),
@@ -330,6 +401,11 @@ export default function ProgramEditor({
     const block = baseSpecMesocycleWeeks(specs);
     if (length !== null && length < block) {
       setError(`Macrocycle length can't be shorter than the ${block} weeks below.`);
+      return null;
+    }
+    const loneGroup = loneGroupError(days);
+    if (loneGroup !== null) {
+      setError(loneGroup);
       return null;
     }
     setError(null);
@@ -476,6 +552,28 @@ export default function ProgramEditor({
                         Remove
                       </button>
                     </div>
+                    <label className={styles.groupField}>
+                      Group{' '}
+                      <select
+                        value={slotGroup(inst)}
+                        title="Lifts of this day with the same letter are done together: two make a superset, three or more a circuit"
+                        aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} group`}
+                        onChange={(e) => setInstanceGroup(day.id, inst.id, e.target.value)}
+                      >
+                        {/* Weeks a spec file grouped differently keep their groups until a letter is picked. */}
+                        {slotGroup(inst) === GROUP_VARIES && (
+                          <option value={GROUP_VARIES} disabled>
+                            Varies by week
+                          </option>
+                        )}
+                        <option value="">None</option>
+                        {groupLetters(day.instances.length, weekGroups(inst)).map((letter) => (
+                          <option key={letter} value={letter}>
+                            {letter}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     {(modificationsByLift.get(inst.lift) ?? []).length > 0 && (
                       <fieldset className={styles.startOn}>
                         <legend>Starts with on</legend>

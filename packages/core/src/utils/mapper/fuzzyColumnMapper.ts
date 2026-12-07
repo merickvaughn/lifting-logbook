@@ -9,6 +9,15 @@ import {
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
 } from '../../constants';
 import { ImportKind, type ColumnMapping } from '@lifting-logbook/types';
+import {
+  LIFT_RECORD_GROUP_HEADER,
+  LIFT_RECORD_SET_STYLE_HEADER,
+  LIFT_RECORD_STAGES_HEADER,
+} from '../export/serializeExportCsv';
+
+const SET_STRUCTURE_HEADERS = [LIFT_RECORD_GROUP_HEADER, LIFT_RECORD_SET_STYLE_HEADER, LIFT_RECORD_STAGES_HEADER];
+/** A program row's group column (#1739), a key of {@link LIFTING_PROGRAM_SPEC_HEADER_MAP}. */
+const PROGRAM_SPEC_GROUP_HEADER = 'Group';
 
 export type { ColumnMapping };
 
@@ -179,6 +188,18 @@ function getWholeWordHeadersForKind(kind: ImportKind): ReadonlySet<string> {
 }
 
 /**
+ * Headers of a kind suggested only for a column with that exact header, in any case (#1738). Their
+ * words are common in a lifter's own sheet: `Muscle Group` has every word of `Group`, and `Stage`
+ * (a training phase) is a word of `Stages`, so either would otherwise be read as a set's group or
+ * stages, storing "Chest" as a superset or failing every row. A program row's `Group` (#1739) is
+ * the same: `Muscle Group` or `Groups` read as one would fail every row, or group the day's lifts.
+ */
+function getExactHeadersForKind(kind: ImportKind): ReadonlySet<string> {
+  if (kind === 'lift-records') return new Set(SET_STRUCTURE_HEADERS);
+  return new Set(kind === 'program-spec' ? [PROGRAM_SPEC_GROUP_HEADER] : []);
+}
+
+/**
  * Fuzzy-map a list of source CSV headers to canonical destination fields.
  *
  * For each source header, finds the best-matching destination field with a
@@ -210,6 +231,7 @@ export function fuzzyColumnMapper(
   const headerMap = getHeaderMapForKind(kind);
   const alternateHeaders = getAlternateHeadersForKind(kind);
   const wholeWordHeaders = getWholeWordHeadersForKind(kind);
+  const exactHeaders = getExactHeadersForKind(kind);
   const requiredFields = getRequiredFields(kind, options.assign === true);
   const mappings: ColumnMapping[] = [];
 
@@ -225,7 +247,9 @@ export function fuzzyColumnMapper(
       .map(([displayName, { key }]) => {
         const alternates = alternateHeaders[displayName] ?? [];
         const names = [displayName, ...alternates].map(normalize);
-        const partial = wholeWordHeaders.has(displayName) && !hasEveryWord(sourceHeader, normalize(displayName));
+        const partial =
+          (wholeWordHeaders.has(displayName) && !hasEveryWord(sourceHeader, normalize(displayName))) ||
+          (exactHeaders.has(displayName) && !names.includes(sourceHeader));
         return {
           key,
           field: displayName,
