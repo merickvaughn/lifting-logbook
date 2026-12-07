@@ -9217,6 +9217,7 @@
           "lift-empty",
           "lift-name-invalid",
           "load-pct-invalid",
+          "logged-body-weight-invalid",
           "macrocycle-num-invalid",
           "movement-profile-invalid",
           "occurrence-invalid",
