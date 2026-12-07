@@ -312,6 +312,27 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
     replaceState.mockRestore();
   });
 
+  // Next.js serves Back from its cache of each page, which only a refresh clears (#1773). One
+  // refresh per save or removal, not per set: each one renders the whole page again.
+  it('refreshes a workout opened at its number once per round saved or removed, not per set', async () => {
+    const user = userEvent.setup();
+    mockPathname.mockReturnValue('/non-cycle/7');
+    (createLiftRecord as jest.Mock).mockImplementation(async (_program: string, request: Record<string, unknown>) =>
+      stored({ ...request }),
+    );
+    (deleteLiftRecord as jest.Mock).mockResolvedValue(undefined);
+    renderWorkout({ workoutNum: 7, date: today, macrocycleId: 'mc-non-cycle', records: [stored({ lift: 'Squat' })] });
+
+    await addComplex(user, COMPLEX.name);
+    await saveRound(user, COMPLEX.name);
+    expect(createLiftRecord).toHaveBeenCalledTimes(4);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: `Remove ${COMPLEX.name} round 1` }));
+    await waitFor(() => expect(deleteLiftRecord).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(2));
+  });
+
   it('starts the workout once when a single set and a complex are saved before it exists', async () => {
     const user = userEvent.setup();
     let finish: (value: NonCycleWorkoutResponse) => void = () => undefined;

@@ -243,6 +243,47 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(await screen.findByText(/Squat set 1:/)).toHaveTextContent('225 lbs × 7');
   });
 
+  // Next.js serves Back and Forward from its cache of each page, which only a refresh clears (#1773).
+  it('refreshes after a set saves on a workout opened at its number, so Back shows the set', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockResolvedValue(set('s2', 2, 235, 3));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+
+    expect(await screen.findByText(/Squat set 2:/)).toHaveTextContent('235 lbs × 3');
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes after an edit saves on a workout opened at its number', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (updateLiftRecord as jest.Mock).mockResolvedValue(set('s1', 1, 225, 7));
+    renderWorkout(WORKOUT);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    const reps = screen.getAllByLabelText('Reps').at(-1) as HTMLInputElement;
+    await user.clear(reps);
+    await user.type(reps, '7');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(/Squat set 1:/)).toHaveTextContent('225 lbs × 7');
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't refresh when a set fails to save on a workout opened at its number", async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockRejectedValue(new Error('network'));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+
+    expect(await screen.findByText('Couldn’t save the set. Please try again.')).toBeInTheDocument();
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
   it('deletes the workout once confirmed, and goes to History', async () => {
     const user = userEvent.setup();
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
