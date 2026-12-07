@@ -1,10 +1,11 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { verifyToken } from '@clerk/backend';
+import { verifyJwt } from '@clerk/backend/jwt';
 import { AuthUser, IAuthProvider } from '../../ports/auth';
 
 /**
  * The instance's PEM public key from `CLERK_JWT_KEY`, or undefined to fetch Clerk's signing keys
- * as before. With the key, Clerk verifies a token without a network call, so a token with an
+ * as before. With the key, a token is verified without a network call, so a token with an
  * unknown key id can't make the API call Clerk (#1753). A value that isn't a PEM public key, such
  * as Terraform's `REPLACE_ME` placeholder before the owner sets the secret, is ignored with a
  * warning: passed on, it would fail every token.
@@ -24,14 +25,19 @@ export class ClerkAuthProvider implements IAuthProvider {
   async verifyToken(token: string): Promise<AuthUser> {
     // Step 1: verify the JWT — throws UnauthorizedException on invalid/expired token
     let payload: Awaited<ReturnType<typeof verifyToken>>;
+    const authorizedParties = process.env.CLERK_AUTHORIZED_PARTY
+      ? { authorizedParties: [process.env.CLERK_AUTHORIZED_PARTY] }
+      : {};
     try {
-      payload = await verifyToken(token, {
-        secretKey: process.env.CLERK_SECRET_KEY!,
-        ...(this.jwtKey ? { jwtKey: this.jwtKey } : {}),
-        ...(process.env.CLERK_AUTHORIZED_PARTY
-          ? { authorizedParties: [process.env.CLERK_AUTHORIZED_PARTY] }
-          : {}),
-      });
+      // With the key, verifyJwt runs the same signature and claim checks as verifyToken's
+      // `jwtKey` option. That option caches a key per token key id and never evicts, so tokens
+      // with made-up key ids would grow the API's memory without bound.
+      payload = this.jwtKey
+        ? await verifyJwt(token, { key: this.jwtKey, ...authorizedParties })
+        : await verifyToken(token, {
+            secretKey: process.env.CLERK_SECRET_KEY!,
+            ...authorizedParties,
+          });
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
