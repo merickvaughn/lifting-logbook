@@ -13,6 +13,7 @@ import { MacrocycleRow } from '../../ports/IMacrocycleRepository';
 import { StoredSnapshot } from '../../ports/IDataSnapshotRepository';
 import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 import { complexIdsInUse, complexUndoBlocker } from '../complex-import';
+import { savedGroupUndoBlocker } from '../saved-group-import';
 import { customLiftIdsInUse, customLiftUndoBlocker } from '../custom-lift-import';
 import { assignImportDate } from '../import-assign';
 import { recomputeMacrocycles, releaseStatusChoices } from '../import-stored';
@@ -90,6 +91,7 @@ export async function undoImport(
     : [];
   const allComplexes = batch.destination === 'complexes' ? await repos.barbellComplex.list() : [];
   const allCustomLifts = batch.destination === 'custom-lifts' ? await repos.customLift.list() : [];
+  const allSavedGroups = batch.destination === 'groups' ? await repos.savedGroup.list() : [];
   // Which of the lifts or complexes it created the account's data now names, read once (#1531, #1547).
   const createdInUse =
     batch.destination === 'custom-lifts'
@@ -296,19 +298,27 @@ export async function undoImport(
           flagged.push({ key, reason: 'program-spec row updates cannot be undone automatically' });
           skipped++;
         }
-      } else if (batch.destination === 'complexes' || batch.destination === 'custom-lifts') {
-        // These imports only create, keyed by the new record's id (#1514, #1531), and undo
+      } else if (
+        batch.destination === 'complexes' ||
+        batch.destination === 'custom-lifts' ||
+        batch.destination === 'groups'
+      ) {
+        // These imports only create, keyed by the new record's id (#1514, #1531, #1742), and undo
         // deletes each one unless it says why to keep it.
         const reason =
           batch.destination === 'complexes'
             ? complexUndoBlocker(key, entry.wrote, allComplexes, createdInUse)
-            : customLiftUndoBlocker(key, entry.wrote, allCustomLifts, createdInUse);
+            : batch.destination === 'groups'
+              ? savedGroupUndoBlocker(key, entry.wrote, allSavedGroups)
+              : customLiftUndoBlocker(key, entry.wrote, allCustomLifts, createdInUse);
         if (reason !== undefined) {
           skipped++;
           flagged.push({ key, reason });
         } else {
           if (batch.destination === 'complexes') {
             await repos.barbellComplex.delete(key);
+          } else if (batch.destination === 'groups') {
+            await repos.savedGroup.delete(key);
           } else {
             await repos.customLift.delete(key);
             // As deleting it in Settings does: no alias is left meaning a lift that's gone (#1574).

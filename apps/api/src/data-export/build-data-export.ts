@@ -5,6 +5,7 @@ import {
   serializeCustomLifts,
   serializeLiftRecords,
   serializeProgramSpec,
+  serializeSavedGroups,
   serializeStrengthGoals,
   serializeTrainingMaxes,
 } from '@lifting-logbook/core/csv';
@@ -40,7 +41,8 @@ export function rowCounts(rows: UserDataRows): Record<string, number> {
  * either, but only the name means anything on another account. `complexes.csv` holds the lifter's
  * complexes, which belong to no program, and a spec row names a complex by name for the same
  * reason (#1514). `custom-lifts.csv` defines those named lifts, so an account without them can
- * import it first and the others then resolve (#1531).
+ * import it first and the others then resolve (#1531). `groups.csv` holds the lifter's saved
+ * supersets and circuits beside the complexes (#1742).
  */
 export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, string> {
   const names = new Map(rows.customLifts.map((lift) => [lift.id, lift.name]));
@@ -102,6 +104,13 @@ export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, 
 
   files['custom-lifts.csv'] = serializeCustomLifts(rows.customLifts);
   files['complexes.csv'] = serializeComplexes(complexes.map((c) => ({ ...c, components: c.components.map(named) })));
+  files['groups.csv'] = serializeSavedGroups(
+    rows.savedGroups.map((row) => ({
+      name: String(row['name']),
+      // Written only by the saved-group repository, as a list of lifts.
+      lifts: (Array.isArray(row['lifts']) ? row['lifts'] : []).map((lift) => names.get(String(lift)) ?? String(lift)),
+    })),
+  );
 
   files['logbook.json'] = JSON.stringify({
     schemaVersion: LOGBOOK_SCHEMA_VERSION,

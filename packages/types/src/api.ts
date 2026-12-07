@@ -1019,6 +1019,10 @@ export type ImportErrorCode =
   | 'complex-name-invalid'
   | 'component-invalid'
   | 'complex-interval-invalid'
+  /** A `groups.csv` group with a blank or overlong name (#1742). */
+  | 'saved-group-name-invalid'
+  /** A `groups.csv` group with too few or too many lifts, a lift twice, or a position twice (#1742). */
+  | 'saved-group-lifts-invalid'
   | 'lift-name-invalid'
   | 'classification-invalid'
   | 'movement-profile-invalid'
@@ -1104,8 +1108,9 @@ export interface ImportLiftRecordsResponse {
 /**
  * The destinations the Smart Import wizard can route a CSV to. Mirrors the CSV files Download My
  * Data writes: lift history, training maxes, strength goals, a program spec, and the lifter's
- * barbell complexes (#1514) and custom lifts (#1531). Complexes and custom lifts belong to the
- * lifter, not a program, so those imports ignore the program they're made in.
+ * barbell complexes (#1514), custom lifts (#1531) and saved supersets and circuits (`groups`,
+ * #1742). Those three belong to the lifter, not a program, so their imports ignore the program
+ * they're made in.
  */
 export type ImportKind =
   | 'lift-records'
@@ -1113,7 +1118,8 @@ export type ImportKind =
   | 'strength-goals'
   | 'program-spec'
   | 'complexes'
-  | 'custom-lifts';
+  | 'custom-lifts'
+  | 'groups';
 
 /** Confidence bucket for a classification, derived from per-type thresholds. */
 export type ImportConfidenceBucket = 'high' | 'medium' | 'low';
@@ -2136,6 +2142,43 @@ export interface UpdateBarbellComplexRequest {
   interval?: ComplexInterval | null;
   /** Its own training max in lbs (#1571): absent keeps it, `null` clears it. */
   trainingMax?: number | null;
+}
+
+// ---------------------------------------------------------------------------
+// Saved supersets and circuits (#1742)
+// ---------------------------------------------------------------------------
+
+/**
+ * A saved superset or circuit as the API returns it. `userId` is left out. Two lifts are a
+ * superset and three or more a circuit (`groupKindOf` in core), so the kind isn't sent.
+ */
+export interface SavedGroupResponse {
+  id: string;
+  name: string;
+  /** In the order they are done. */
+  lifts: SavedGroupLiftResponse[];
+  createdAt: string; // ISO 8601 date string
+}
+
+/**
+ * A saved group's lift as the API returns it: `lift` as stored (a custom lift's id), and `name`,
+ * the lift's current name to show. A custom lift deleted since has the name `Deleted lift`.
+ */
+export interface SavedGroupLiftResponse {
+  lift: string;
+  name: string;
+}
+
+/** Request body for POST /lifts/groups. Each lift must be a lift, and none twice. */
+export interface CreateSavedGroupRequest {
+  name: string;
+  lifts: string[];
+}
+
+/** Request body for PATCH /lifts/groups/:id. `lifts`, when given, replaces the list. */
+export interface UpdateSavedGroupRequest {
+  name?: string;
+  lifts?: string[];
 }
 
 /**

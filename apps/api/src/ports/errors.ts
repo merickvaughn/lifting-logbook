@@ -156,6 +156,28 @@ export class BarbellComplexConflictError extends Error {
   }
 }
 
+export class SavedGroupNotFoundError extends Error {
+  readonly code = 'saved-group-not-found';
+
+  constructor(public readonly id: string) {
+    super(`Group '${id}' not found`);
+    this.name = 'SavedGroupNotFoundError';
+  }
+}
+
+/**
+ * A saved superset or circuit's name is taken, by another saved group or by a complex: both are
+ * listed together in Settings → Groups and picked by name (#1742).
+ */
+export class SavedGroupConflictError extends Error {
+  readonly code = 'saved-group-exists';
+
+  constructor(public readonly groupName: string) {
+    super(`A group named '${groupName}' already exists`);
+    this.name = 'SavedGroupConflictError';
+  }
+}
+
 export class LiftAliasNotFoundError extends Error {
   readonly code = 'lift-alias-not-found';
 

@@ -12,13 +12,19 @@ import {
   Post,
 } from '@nestjs/common';
 import { NamedLift, lookupLift, maxComplexRounds } from '@lifting-logbook/core';
-import { BarbellComplex, BarbellComplexResponse, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
+import {
+  BarbellComplex,
+  BarbellComplexResponse,
+  ComplexComponent,
+  ComplexInterval,
+  SavedGroup,
+} from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
-import { BarbellComplexConflictError, BarbellComplexNotFoundError } from '../ports/errors';
+import { BarbellComplexConflictError, BarbellComplexNotFoundError, SavedGroupConflictError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { complexComponentLift, isLiftName } from './barbell-complex.util';
+import { complexComponentLift, isLiftName, takesName } from './barbell-complex.util';
 import { CreateBarbellComplexDto } from './create-barbell-complex.dto';
 import { UpdateBarbellComplexDto } from './update-barbell-complex.dto';
 
@@ -83,22 +89,22 @@ function checkedInterval(
  * would read as one complex in the editor, on the workout page and in a program row. The database
  * index on the name is case-sensitive, so the case-blind check is made here. It reads then writes,
  * so two concurrent saves of `Bear` and `bear` can both pass; a lifter's complexes come from their
- * own editor, so that is accepted rather than enforced by a case-blind index.
+ * own editor, so that is accepted rather than enforced by a case-blind index. A saved superset or
+ * circuit's name is refused the same way (#1742), since Settings → Groups lists both together.
  */
 function checkedName(
   name: string,
   customLifts: readonly NamedLift[],
   complexes: readonly BarbellComplex[],
+  groups: readonly SavedGroup[],
   exceptId?: string,
 ): string {
   const trimmed = name.trim();
   if (isLiftName(trimmed, customLifts)) {
     throw new BadRequestException(`'${trimmed}' is a lift's name; give the complex another`);
   }
-  const lower = trimmed.toLowerCase();
-  if (complexes.some((c) => c.id !== exceptId && c.name.toLowerCase() === lower)) {
-    throw new BarbellComplexConflictError(trimmed);
-  }
+  if (takesName(trimmed, complexes, exceptId)) throw new BarbellComplexConflictError(trimmed);
+  if (takesName(trimmed, groups)) throw new SavedGroupConflictError(trimmed);
   return trimmed;
 }
 
@@ -118,8 +124,12 @@ export class BarbellComplexController {
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateBarbellComplexDto, @CurrentUser() user: AuthUser): Promise<BarbellComplexResponse> {
     const repos = await this.factory.forUser(user);
-    const [customLifts, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
-    const name = checkedName(dto.name, customLifts, complexes);
+    const [customLifts, complexes, groups] = await Promise.all([
+      repos.customLift.list(),
+      repos.barbellComplex.list(),
+      repos.savedGroup.list(),
+    ]);
+    const name = checkedName(dto.name, customLifts, complexes, groups);
     const components = checkedComponents(customLifts, dto.components);
     const interval = checkedInterval(dto.interval === undefined ? null : dto.interval, components);
     const trainingMax = dto.trainingMax === undefined ? null : dto.trainingMax;
@@ -136,7 +146,11 @@ export class BarbellComplexController {
     @CurrentUser() user: AuthUser,
   ): Promise<BarbellComplexResponse> {
     const repos = await this.factory.forUser(user);
-    const [customLifts, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
+    const [customLifts, complexes, groups] = await Promise.all([
+      repos.customLift.list(),
+      repos.barbellComplex.list(),
+      repos.savedGroup.list(),
+    ]);
     const stored = complexes.find((c) => c.id === id);
     // Before the name check, which compares against every complex, so an unknown id is a 404.
     if (stored === undefined) throw new BarbellComplexNotFoundError(id);
@@ -147,7 +161,7 @@ export class BarbellComplexController {
         ? undefined
         : dto.name.trim() === stored.name
           ? stored.name
-          : checkedName(dto.name, customLifts, complexes, id);
+          : checkedName(dto.name, customLifts, complexes, groups, id);
     let components: ComplexComponent[] | undefined;
     if (dto.components !== undefined) {
       components = checkedComponents(customLifts, dto.components, stored.components);

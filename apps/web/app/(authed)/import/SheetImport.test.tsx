@@ -106,6 +106,13 @@ const PREVIEWS: Record<ImportKind, ImportPreviewResponse> = {
     preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
     errors: [],
   },
+  groups: {
+    classification: classified('groups', 0.9),
+    destination: 'groups',
+    columnMappings: [],
+    preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
+    errors: [],
+  },
   'custom-lifts': {
     classification: classified('custom-lifts', 0.9),
     destination: 'custom-lifts',

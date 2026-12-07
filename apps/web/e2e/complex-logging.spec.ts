@@ -57,10 +57,10 @@ test('shows a round saved on this visit after going to another page and back', a
 });
 
 // globals.css strips every button's background and border, so a button with no class reads as
-// plain text (#1556). Every button on Settings → Complexes, in its list and its form, must keep a
+// plain text (#1556). Every complexes button on Settings → Groups, in its list and its form, must keep a
 // visible border or a filled background once the page's CSS has loaded.
-test('styles every Settings → Complexes button as a button', async ({ page }) => {
-  await page.goto('/settings/complexes');
+test('styles every Settings → Groups complexes button as a button', async ({ page }) => {
+  await page.goto('/settings/groups');
   const editor = page.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Complexes' }) });
   await expect(editor.getByRole('button', { name: 'Edit Bear' })).toBeVisible();
 
@@ -86,11 +86,11 @@ test('styles every Settings → Complexes button as a button', async ({ page }) 
   await expectStyled('form');
 });
 
-// Interval timing (#1556): set in Settings → Complexes, it shows on the complex's card, which
+// Interval timing (#1556): set in Settings → Groups, it shows on the complex's card, which
 // links to the details page where the timer runs. The mock plans no working sets for Bear, so the
 // rounds themselves and their timing are covered by apps/web/lib/__tests__/complexInterval.test.ts.
 test('shows a complex’s interval timing on the workout once Settings sets it', async ({ page }) => {
-  await page.goto('/settings/complexes');
+  await page.goto('/settings/groups');
   await page.getByRole('button', { name: 'Edit Bear' }).click();
   await page.getByLabel('Time each round, with rest between').check();
   await page.getByLabel('Work (seconds)').fill('45');

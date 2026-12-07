@@ -109,7 +109,8 @@ function resolveComponents(
  * Each complex of the file against the account (#1514). A component's lift resolves to a catalog
  * lift or one of the account's custom lifts by name, as the complex editor resolves it, or through
  * one of the lifter's aliases (#1575). A complex is skipped, saying why, when its name is a lift's
- * or one of the account's complexes' (ignoring case, #1506), or the file's own earlier complex's,
+ * or one of the account's complexes' or saved groups' (ignoring case, #1506, #1742), or the file's
+ * own earlier complex's,
  * or when a lift it names isn't on the account, so one complex can't fail the import. Review maps
  * such a lift (`liftNames`), which the commit applies before this runs. The account's complex of
  * the same spelling is matched first, so a re-import of an account holding `Bear` and `bear` finds
@@ -117,10 +118,11 @@ function resolveComponents(
  * silently: that file was imported already.
  */
 async function planComplexes(rows: readonly ComplexImportRow[], repos: RepositoryBundle): Promise<PlannedComplex[]> {
-  const [customLifts, aliases, stored] = await Promise.all([
+  const [customLifts, aliases, stored, groups] = await Promise.all([
     repos.customLift.list(),
     repos.liftAlias.list(),
     repos.barbellComplex.list(),
+    repos.savedGroup.list(),
   ]);
   const slotMap = buildImportSlotMap(customLifts, aliases);
   const byName = new Map<string, BarbellComplex>(stored.map((c) => [c.name, c]));
@@ -151,6 +153,10 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
     }
     if (isLiftName(name, customLifts)) {
       return { delta: { ...base, kind: 'skip', message: `"${name}" is a lift's name on this account` } };
+    }
+    const group = groups.find((g) => g.name.toLowerCase() === name.toLowerCase());
+    if (group) {
+      return { delta: { ...base, kind: 'skip', message: `You already have a group named "${group.name}"` } };
     }
     if (unknown.length > 0) {
       return {

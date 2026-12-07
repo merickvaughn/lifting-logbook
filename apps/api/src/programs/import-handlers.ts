@@ -35,12 +35,14 @@ import {
   withOccurrence,
   ComplexImportRow,
   CustomLiftImportRow,
+  SavedGroupImportRow,
   complexIdOf,
   complexLift,
 } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports/factory';
 import { complexesHandler } from './complex-import';
 import { customLiftsHandler } from './custom-lift-import';
+import { savedGroupsHandler } from './saved-group-import';
 import { liftNamesFor } from './effective-slot-map.util';
 import { legacyRowsPreImage, lockForImport, nonCycleRowsPreImage, placeFileRows } from './macrocycle-history.util';
 import {
@@ -330,7 +332,9 @@ const programSpecHandler: ImportHandler<LiftingProgramSpec> = {
 
 export const IMPORT_HANDLERS: Record<
   ImportKind,
-  ImportHandler<LiftRecord | TrainingMax | StrengthGoalEntry | LiftingProgramSpec | ComplexImportRow | CustomLiftImportRow>
+  ImportHandler<
+    LiftRecord | TrainingMax | StrengthGoalEntry | LiftingProgramSpec | ComplexImportRow | CustomLiftImportRow | SavedGroupImportRow
+  >
 > = {
   'lift-records': liftRecordsHandler,
   'training-maxes': trainingMaxesHandler,
@@ -338,4 +342,5 @@ export const IMPORT_HANDLERS: Record<
   'program-spec': programSpecHandler,
   complexes: complexesHandler,
   'custom-lifts': customLiftsHandler,
+  groups: savedGroupsHandler,
 };

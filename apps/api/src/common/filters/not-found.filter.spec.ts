@@ -7,6 +7,7 @@ import {
   LiftAliasNotFoundError,
   LiftModificationNotFoundError,
   ProgramNotFoundError,
+  SavedGroupNotFoundError,
   StrengthGoalNotFoundError,
   WorkoutNotFoundError,
 } from '../../ports/errors';
@@ -23,6 +24,7 @@ const cases = [
   [new LiftAliasNotFoundError('a'), 'lift-alias-not-found'],
   [new LiftModificationNotFoundError('m'), 'lift-modification-not-found'],
   [new BarbellComplexNotFoundError('x'), 'barbell-complex-not-found'],
+  [new SavedGroupNotFoundError('g'), 'saved-group-not-found'],
 ] as const;
 
 describe('DomainNotFoundFilter', () => {

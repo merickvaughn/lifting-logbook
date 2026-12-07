@@ -150,7 +150,7 @@ export function ComplexPicker({
       </header>
       {complexes === undefined && <p role="status">Loading complexes…</p>}
       {complexes === null && <p className={rowStyles.setError}>Your complexes didn&apos;t load. Try again.</p>}
-      {complexes?.length === 0 && <p>You have no complexes yet. Add one in Settings → Complexes.</p>}
+      {complexes?.length === 0 && <p>You have no complexes yet. Add one in Settings → Groups.</p>}
       {error && (
         <p className={rowStyles.setError} role="alert">
           {error}

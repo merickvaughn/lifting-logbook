@@ -530,6 +530,49 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('saved groups (#1742)', () => {
+    const lifts = ['Bench Press', 'Barbell Row'];
+
+    it('lists the groups', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+      await expect(makeClient().fetchSavedGroups()).resolves.toEqual([]);
+      expect(lastCall()[0]).toBe('http://api.test/v1/lifts/groups');
+    });
+
+    it('POSTs a group, and returns the message on a 409', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: "A group named 'Arms' already exists" }), { status: 409 }));
+      await expect(makeClient().createSavedGroup({ name: 'Arms', lifts })).resolves.toEqual({
+        ok: false,
+        conflictMessage: "A group named 'Arms' already exists",
+      });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/lifts/groups');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify({ name: 'Arms', lifts }));
+    });
+
+    it('PATCHes a group by its encoded id', async () => {
+      const group = { id: 'g 1', name: 'Arms', lifts: lifts.map((lift) => ({ lift, name: lift })), createdAt: '2026-12-07T00:00:00.000Z' };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(group), { status: 200 }));
+      await expect(makeClient().updateSavedGroup('g 1', { lifts })).resolves.toEqual({ ok: true, data: group });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/lifts/groups/g%201');
+      expect(init.method).toBe('PATCH');
+      expect(init.body).toBe(JSON.stringify({ lifts }));
+    });
+
+    it('DELETEs a group, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteSavedGroup('g1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/lifts/groups/g1');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteSavedGroup('g1')).rejects.toThrow();
+    });
+  });
+
   describe('missing training maxes (#1246)', () => {
     it('reads the list, narrowed by one encoded `lifts` per name', async () => {
       mockFetch.mockImplementation(async () => new Response(JSON.stringify([]), { status: 200 }));

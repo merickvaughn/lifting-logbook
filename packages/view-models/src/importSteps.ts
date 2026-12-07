@@ -6,6 +6,7 @@ export const IMPORT_KIND_LABEL: Record<ImportKind, string> = {
   'strength-goals': 'Strength Goals',
   'program-spec': 'Program',
   complexes: 'Complexes',
+  groups: 'Saved Groups',
   'custom-lifts': 'Custom Lifts',
 };
 
@@ -15,6 +16,7 @@ export const ALL_IMPORT_KINDS: ImportKind[] = [
   'strength-goals',
   'program-spec',
   'complexes',
+  'groups',
   'custom-lifts',
 ];
 

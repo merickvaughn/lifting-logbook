@@ -62,6 +62,7 @@ const KEPT = [
   'LiftMetadata',
   'CustomLift',
   'BarbellComplex',
+  'SavedGroup',
   'LiftAlias',
   'LiftModification',
   'MissingMaxDismissal',

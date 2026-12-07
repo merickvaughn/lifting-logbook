@@ -123,6 +123,12 @@ export const GLOSSARY = [
         ],
       },
       {
+        id: 'superset',
+        term: 'Superset and circuit',
+        definition:
+          'Superset — two lifts done in turn, a set of one then a set of the other, round by round. Circuit — the same with three or more lifts. Unlike a complex, each lift keeps its own weight.',
+      },
+      {
         id: 'training-max',
         term: 'Training max',
         aka: ['TM'],

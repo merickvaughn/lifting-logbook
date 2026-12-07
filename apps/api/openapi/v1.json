@@ -2058,6 +2058,154 @@
         }
       }
     },
+    "/v1/lifts/groups": {
+      "get": {
+        "operationId": "SavedGroupController_list",
+        "tags": [
+          "SavedGroup"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SavedGroupResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "SavedGroupController_create",
+        "tags": [
+          "SavedGroup"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSavedGroupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedGroupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/lifts/groups/{id}": {
+      "delete": {
+        "operationId": "SavedGroupController_remove",
+        "tags": [
+          "SavedGroup"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "SavedGroupController_update",
+        "tags": [
+          "SavedGroup"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSavedGroupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedGroupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/lifts/aliases": {
       "get": {
         "operationId": "LiftAliasController_list",
@@ -5800,6 +5948,8 @@
           "program-reserved",
           "rate-limited",
           "reserved-lift-name",
+          "saved-group-exists",
+          "saved-group-not-found",
           "strength-goal-not-found",
           "supplement-not-removed",
           "supplement-stale",
@@ -7280,6 +7430,24 @@
           "setNum",
           "weight",
           "reps"
+        ]
+      },
+      "CreateSavedGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "lifts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "lifts"
         ]
       },
       "CreateSupplementItemDto": {
@@ -8797,6 +8965,7 @@
             "enum": [
               "complexes",
               "custom-lifts",
+              "groups",
               "lift-records",
               "program-spec",
               "strength-goals",
@@ -9038,6 +9207,7 @@
             "enum": [
               "complexes",
               "custom-lifts",
+              "groups",
               "lift-records",
               "program-spec",
               "strength-goals",
@@ -9299,6 +9469,8 @@
           "ratio-invalid",
           "reps-invalid",
           "row-limit-exceeded",
+          "saved-group-lifts-invalid",
+          "saved-group-name-invalid",
           "set-group-invalid",
           "set-num-invalid",
           "set-style-invalid",
@@ -9366,6 +9538,7 @@
         "enum": [
           "complexes",
           "custom-lifts",
+          "groups",
           "lift-records",
           "program-spec",
           "strength-goals",
@@ -9501,6 +9674,7 @@
             "enum": [
               "complexes",
               "custom-lifts",
+              "groups",
               "lift-records",
               "program-spec",
               "strength-goals",
@@ -11280,6 +11454,47 @@
         },
         "required": [
           "restored"
+        ]
+      },
+      "SavedGroupLiftResponse": {
+        "type": "object",
+        "properties": {
+          "lift": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lift",
+          "name"
+        ]
+      },
+      "SavedGroupResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "lifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedGroupLiftResponse"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "lifts",
+          "createdAt"
         ]
       },
       "SetResponse": {
@@ -13155,6 +13370,20 @@
               "$ref": "#/components/schemas/SetStageDto"
             },
             "nullable": true
+          }
+        }
+      },
+      "UpdateSavedGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "lifts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
