@@ -54,7 +54,7 @@ The field is read-time only. No write stores it per row, and a spec file never c
 
 - Every reader gets the same length with no change, including ones added later, as long as they read
   the spec through the repository or the spec endpoint.
-- A spec read some other way doesn't carry the length. `CustomProgramsRepository.listKnownPrograms`,
+- A spec read some other way doesn't carry the length. `ICustomProgramRepository.listKnownPrograms`,
   which selects rows directly for import segmentation, adds it with `withLengthWeeks`, and a new
   direct read must do the same.
 - A program attribute sits on row objects. The `LiftingProgramSpec` doc comment says so, so a reader
