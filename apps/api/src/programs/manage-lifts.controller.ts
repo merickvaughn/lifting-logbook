@@ -96,7 +96,7 @@ export class ManageLiftsController {
         const restored = restoration(dayLifts, overrides, dto.lift);
         if (restored && !restored.storesAdd) {
           await workoutLiftOverride.restoreOccurrence(program, macrocycleNum, workoutNum, dto.lift, restored.occurrence);
-          return toLiftOverrideResponse({ lift: dto.lift, action: 'add', ...(restored.occurrence > 0 && { occurrence: restored.occurrence }) });
+          return toLiftOverrideResponse({ lift: dto.lift, action: 'add' });
         }
         occurrence = restored ? restored.occurrence : nextAddOccurrence(dayLifts, overrides, dto.lift);
       } else if (dto.replacedBy) {

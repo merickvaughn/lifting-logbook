@@ -148,7 +148,7 @@ describe('ManageLiftsController', () => {
 
       expect(liftOverrideRepoA.restoreOccurrence).toHaveBeenCalledWith('5-3-1', 3, 1, 'Chin-up', 1);
       expect(liftOverrideRepoA.upsertOverride).not.toHaveBeenCalled();
-      expect(result).toEqual({ action: 'add', lift: 'Chin-up', occurrence: 1 });
+      expect(result).toEqual({ action: 'add', lift: 'Chin-up' });
     });
 
     it('restores a removed added lift by storing its add again, at its occurrence (#1637)', async () => {
