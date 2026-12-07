@@ -45,6 +45,15 @@ model LiftRecord {
   // `weight` plus this. Null when `weight` is the whole load, as an import stores it. Not part of
   // the natural key.
   loggedBodyWeight Float?
+  // The superset or circuit this set was done in, by its label in the workout (A, B, ...); null
+  // for a set done alone (#1738). Each member keeps its own lift, set numbers and max rules.
+  setGroup      String?
+  // 'drop' or 'rest_pause' for a set continued in stages, with `stages` the stages after the first
+  // as [{ weight, reps, restSeconds? }]; `weight` and `reps` are the first stage (#1738). Only the
+  // first stage moves or estimates a training max. Null for a set of one stage. Not part of the
+  // natural key.
+  setStyle      String?
+  stages        Json?
 
   @@unique([userId, program, macrocycleNum, workoutNum, date, lift, occurrence, setNum])
   @@index([userId, program, macrocycleNum])

@@ -36,6 +36,10 @@ export const LIFT_RECORD_OPTIONAL_HEADER_MAP: Record<
   Round: { key: "complexRound", type: "number" },
   "Holds Max?": { key: "holdsMax", type: "string" },
   "Logged Body Weight": { key: "loggedBodyWeight", type: "number" },
+  // A set's group, and its stages past the first (#1738).
+  Group: { key: "setGroup", type: "string" },
+  "Set Style": { key: "setStyle", type: "string" },
+  Stages: { key: "stages", type: "string" },
 };
 // TrainingMax header mapping for parsing
 export const TRAINING_MAX_HEADER_MAP: Record<

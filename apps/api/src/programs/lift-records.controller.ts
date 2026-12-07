@@ -25,10 +25,12 @@ import {
   LiftRecord,
   buildLiftRecordId,
   buildSkippedDetail,
+  formatStages,
   liftRecordLabel,
   liftRecordNaturalKey,
   parseLiftRecordId,
   parseLiftRecords,
+  setStructureProblem,
   toUTCMidnight,
   validateLiftImport,
   withComplex,
@@ -38,6 +40,7 @@ import {
   withLoggedBodyWeight,
   withModifications,
   withOccurrence,
+  withSetStructure,
   toIsoDate,
 } from '@lifting-logbook/core';
 import { FastifyRequest } from 'fastify';
@@ -67,6 +70,12 @@ import { IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 function sameModifications(a: LiftRecord, b: LiftRecord): boolean {
   const ids = (r: LiftRecord) => [...(r.modifications ?? [])].sort().join();
   return ids(a) === ids(b);
+}
+
+/** Whether two sets are in the same group and have the same style and stages (#1738). */
+function sameSetStructure(a: LiftRecord, b: LiftRecord): boolean {
+  const stages = (r: LiftRecord) => formatStages(r.stages ?? []);
+  return a.setGroup === b.setGroup && a.setStyle === b.setStyle && stages(a) === stages(b);
 }
 
 @Controller('programs/:program')
@@ -118,6 +127,8 @@ export class LiftRecordsController {
     if (body.complexRound !== undefined && body.complex === undefined) {
       throw new BadRequestException('complexRound needs complex');
     }
+    const structureProblem = setStructureProblem(body);
+    if (structureProblem) throw new BadRequestException(structureProblem.message);
 
     const repos = await this.factory.forUser(user);
     const { liftRecord, macrocycleScheduledWorkout } = repos;
@@ -177,6 +188,7 @@ export class LiftRecordsController {
       ...withHoldsMax(body.holdsMax),
       ...withPlannedWeight(body.plannedWeight),
       ...withLoggedBodyWeight(body.loggedBodyWeight),
+      ...withSetStructure(body.setGroup, body.setStyle, body.stages),
     };
     const written = await liftRecord.appendLiftRecords(program, [record]);
     if (written === 0) {
@@ -208,7 +220,8 @@ export class LiftRecordsController {
         existing.complexRound === record.complexRound &&
         Boolean(existing.holdsMax) === Boolean(record.holdsMax) &&
         existing.plannedWeight === record.plannedWeight &&
-        existing.loggedBodyWeight === record.loggedBodyWeight
+        existing.loggedBodyWeight === record.loggedBodyWeight &&
+        sameSetStructure(existing, record)
       ) {
         return toLiftRecordResponse(existing, modificationNames);
       }
@@ -349,13 +362,30 @@ export class LiftRecordsController {
     assertMacrocycleWritable(program, idRow);
 
     let checkedNames: ReadonlyMap<string, string> | undefined;
-    if (body.modifications !== undefined) {
-      // The rule needs the set's lift and what it already has, so this reads the record first.
-      const stored = (await liftRecord.getLiftRecords(program, key.macrocycleNum)).find(
+    // A new weight can break a set's stages (a rest-pause stage is at the set's weight), so any
+    // change to them is checked against the set as it will be stored (#1738).
+    const structureChange =
+      body.weight !== undefined || body.setGroup !== undefined || body.setStyle !== undefined || body.stages !== undefined;
+    if (body.modifications !== undefined || structureChange) {
+      // These rules need what the set already has, so this reads the record first: its workout only.
+      // The read and the write below aren't one transaction, so two overlapping PATCHes can each
+      // pass against the old row (#1779).
+      const stored = (await liftRecord.getLiftRecords(program, key.macrocycleNum, key.workoutNum)).find(
         (r) => buildLiftRecordId(program, r) === id,
       );
       if (!stored) throw notFound();
-      checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
+      if (body.modifications !== undefined) {
+        checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
+      }
+      const merged = {
+        weight: body.weight ?? stored.weight,
+        complex: stored.complex,
+        setGroup: body.setGroup === undefined ? stored.setGroup : body.setGroup,
+        setStyle: body.setStyle === undefined ? stored.setStyle : body.setStyle,
+        stages: body.stages === undefined ? stored.stages : body.stages,
+      };
+      const structureProblem = setStructureProblem(merged);
+      if (structureProblem) throw new BadRequestException(structureProblem.message);
     }
 
     const updated = await liftRecord.updateLiftRecord(program, id, body);

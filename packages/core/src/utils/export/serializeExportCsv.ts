@@ -1,4 +1,6 @@
 import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { formatStages, styleLabel } from '../../services/sets/setStages';
+import { withSetStructure } from '../import/liftRecordNaturalKey';
 import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
@@ -41,6 +43,14 @@ export interface LiftRecordExportRow {
    * Absent or null, for a set whose `weight` is the whole load, writes an empty cell.
    */
   loggedBodyWeight?: number | null;
+  /** The set's group label (#1738); absent or null writes an empty cell. */
+  setGroup?: string | null;
+  /**
+   * The set's style and stages past the first (#1738), written only together. Typed as the
+   * database row holds them, a text column and a JSON one, and read through `withSetStructure`.
+   */
+  setStyle?: string | null;
+  stages?: unknown;
 }
 
 export interface TrainingMaxExportRow {
@@ -90,11 +100,15 @@ export const LIFT_RECORD_HOLDS_MAX_HEADER = 'Holds Max?';
  * and the set's total load is the two summed; blank, `Weight` is the whole load.
  */
 export const LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER = 'Logged Body Weight';
+/** A set's group label, and its stages past the first (#1738). Import reads them from any file. */
+export const LIFT_RECORD_GROUP_HEADER = 'Group';
+export const LIFT_RECORD_SET_STYLE_HEADER = 'Set Style';
+export const LIFT_RECORD_STAGES_HEADER = 'Stages';
 
 /**
  * Decision 22 of docs/proposals/2026-11-06-import-macrocycle-assignment.md: the lift-record
- * headers plus four optional columns, `Complex` and `Round` (#1494), `Holds Max?` (#1578), and
- * `Logged Body Weight` (#1643). A file with
+ * headers plus the optional columns `Complex` and `Round` (#1494), `Holds Max?` (#1578),
+ * `Logged Body Weight` (#1643), and `Group`, `Set Style` and `Stages` (#1738). A file with
  * `Occurrence` is treated as an export, so `Occurrence` is always written, 0 included.
  */
 export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
@@ -106,6 +120,9 @@ export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
   LIFT_RECORD_ROUND_HEADER,
   LIFT_RECORD_HOLDS_MAX_HEADER,
   LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER,
+  LIFT_RECORD_GROUP_HEADER,
+  LIFT_RECORD_SET_STYLE_HEADER,
+  LIFT_RECORD_STAGES_HEADER,
 ];
 
 /** Joins a set's modification ids in the `Modifications` column. Ids are uuids, so never contain it. */
@@ -135,6 +152,12 @@ export function unescapeCsvFormula(text: string): string {
   return text.startsWith("'") && FORMULA_TRIGGER.test(text.slice(1)) ? text.slice(1) : text;
 }
 
+/** A set's `Set Style` and `Stages` cells (#1738): both empty unless it has a style and stages. */
+function stageCells(r: LiftRecordExportRow): [string, string] {
+  const { setStyle, stages } = withSetStructure(undefined, r.setStyle, r.stages);
+  return setStyle && stages ? [styleLabel(setStyle), formatStages(stages)] : ['', ''];
+}
+
 /**
  * `Status` holds each set's macrocycle status where the lifter chose it (#1308). Import reads it as
  * chosen (decision 22), so a round trip keeps it. An inferred status or a non-cycle workout's is
@@ -160,6 +183,8 @@ export function serializeLiftRecords(records: readonly LiftRecordExportRow[]): s
       r.complex ? (r.complexRound ?? '') : '',
       r.holdsMax === true ? true : '',
       r.loggedBodyWeight ?? '',
+      escapeCsvFormula(r.setGroup ?? ''),
+      ...stageCells(r),
     ]),
   ]);
 }

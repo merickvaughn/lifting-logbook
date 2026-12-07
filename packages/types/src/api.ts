@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType } from './domain';
 import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -161,6 +161,12 @@ export interface SetResponse {
   complex?: string;
   /** Which round of {@link complex}, from 1, when known. */
   complexRound?: number;
+  /** The group of the day the set was done in (#1738), as {@link LiftRecord.setGroup}. */
+  setGroup?: string;
+  /** How the set continued past its first stage (#1738), with {@link stages}. */
+  setStyle?: SetStyle;
+  /** The set's stages after the first (#1738), present exactly when {@link setStyle} is. */
+  stages?: SetStage[];
   /**
    * The component lift, as stored, on a set listed under a complex slot (#1496): that slot's sets
    * are of several lifts. Absent on a lift's own sets.
@@ -323,6 +329,21 @@ export interface CreateLiftRecordRequest {
   /** Which round of {@link complex}, from 1. Only with `complex`. */
   complexRound?: number;
   /**
+   * The group of the day the set was done in, by its label (#1738): a superset or circuit. Omit for
+   * a set done on its own.
+   */
+  setGroup?: string;
+  /**
+   * How the set continued past its first stage (#1738): `weight` and `reps` are the first stage,
+   * and {@link stages} the rest. Send both or neither. A complex set has no stages.
+   */
+  setStyle?: SetStyle;
+  /**
+   * The stages after the first, in order. A drop stage is lighter than the stage before it and has
+   * no rest; a rest-pause stage is at the set's weight and may give its rest.
+   */
+  stages?: SetStage[];
+  /**
    * The set never moves a training max (#1578): an extra set past the plan, or a set of a lift
    * added for the day. It still counts for PRs and volume. Omit, or false, for a planned set.
    */
@@ -363,6 +384,12 @@ export interface CreateNonCycleWorkoutRequest {
   complex?: string;
   /** Which round of {@link complex}, from 1. Only with `complex`. */
   complexRound?: number;
+  /** As {@link CreateLiftRecordRequest.setGroup} (#1738). */
+  setGroup?: string;
+  /** As {@link CreateLiftRecordRequest.setStyle} (#1738). */
+  setStyle?: SetStyle;
+  /** As {@link CreateLiftRecordRequest.stages} (#1738). */
+  stages?: SetStage[];
 }
 
 /** One non-cycle workout and its sets. */
@@ -395,6 +422,15 @@ export interface UpdateLiftRecordRequest {
   modifications?: string[];
   /** Sets {@link CreateLiftRecordRequest.holdsMax}: Finish workout holds a lift's sets once its max is decided (#1580). */
   holdsMax?: boolean;
+  /** Sets the set's group label (#1738); `null` takes it out of its group. */
+  setGroup?: string | null;
+  /**
+   * Replaces the set's stages (#1738), under the rules on {@link CreateLiftRecordRequest.stages},
+   * checked against the set's weight after this update. Send both or neither; `null` for both
+   * makes it a set of one stage.
+   */
+  setStyle?: SetStyle | null;
+  stages?: SetStage[] | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -925,6 +961,9 @@ export type ImportErrorCode =
   | 'occurrence-invalid'
   | 'status-invalid'
   | 'complex-round-invalid'
+  | 'set-group-invalid'
+  | 'set-style-invalid'
+  | 'stages-invalid'
   | 'complex-name-invalid'
   | 'component-invalid'
   | 'complex-interval-invalid'

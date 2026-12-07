@@ -7174,6 +7174,22 @@
           },
           "complexRound": {
             "type": "number"
+          },
+          "setGroup": {
+            "type": "string"
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStageDto"
+            }
           }
         },
         "required": [
@@ -7238,6 +7254,22 @@
           },
           "complexRound": {
             "type": "number"
+          },
+          "setGroup": {
+            "type": "string"
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStageDto"
+            }
           }
         },
         "required": [
@@ -9238,8 +9270,11 @@
           "ratio-invalid",
           "reps-invalid",
           "row-limit-exceeded",
+          "set-group-invalid",
           "set-num-invalid",
+          "set-style-invalid",
           "sets-invalid",
+          "stages-invalid",
           "status-invalid",
           "target-invalid",
           "unexpected-error",
@@ -10319,6 +10354,22 @@
           "complexRound": {
             "type": "number"
           },
+          "setGroup": {
+            "type": "string"
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStage"
+            }
+          },
           "plannedWeight": {
             "type": "number"
           },
@@ -11191,6 +11242,22 @@
           "complexRound": {
             "type": "number"
           },
+          "setGroup": {
+            "type": "string"
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStage"
+            }
+          },
           "lift": {
             "$ref": "#/components/schemas/LiftName"
           },
@@ -11217,6 +11284,42 @@
           "reps",
           "amrap",
           "notes"
+        ]
+      },
+      "SetStage": {
+        "type": "object",
+        "properties": {
+          "weight": {
+            "type": "number"
+          },
+          "reps": {
+            "type": "number"
+          },
+          "restSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "weight",
+          "reps"
+        ]
+      },
+      "SetStageDto": {
+        "type": "object",
+        "properties": {
+          "weight": {
+            "type": "number"
+          },
+          "reps": {
+            "type": "number"
+          },
+          "restSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "weight",
+          "reps"
         ]
       },
       "SetStatusDto": {
@@ -12959,6 +13062,26 @@
           },
           "holdsMax": {
             "type": "boolean"
+          },
+          "setGroup": {
+            "type": "string",
+            "nullable": true
+          },
+          "setStyle": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause",
+              null
+            ],
+            "nullable": true
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetStageDto"
+            },
+            "nullable": true
           }
         }
       },
