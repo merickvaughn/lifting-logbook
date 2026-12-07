@@ -2,7 +2,7 @@
 // Auth token is provided by ClerkApiInitializer via setAuthTokenGetter.
 
 import { createApiClient } from '@lifting-logbook/api-client';
-import { logClientError } from './log-client-error';
+import { INVALID_API_RESPONSE, logClientError } from './log-client-error';
 import { getClientPublicConfig } from './public-config';
 import { CLERK_TOKEN_TIMEOUT_MS, withTimeout } from './with-timeout';
 
@@ -200,7 +200,8 @@ export const {
   baseUrl: getApiUrl,
   getAuthHeaders: getClientAuthHeaders,
   // A response that breaks its schema is reported here once, by route and field, whichever form
-  // made the call (#1695). Never the response itself: it can carry the lifter's notes.
+  // made the call: logClientError skips the same error when a caller's catch passes it on
+  // (#1695). Never the response itself: it can carry the lifter's notes.
   onInvalidResponse: (error) =>
-    logClientError('invalidApiResponse', error, { route: error.route, field: error.field }),
+    logClientError(INVALID_API_RESPONSE, error, { route: error.route, field: error.field }),
 });

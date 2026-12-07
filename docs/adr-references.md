@@ -217,9 +217,10 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 
 | Source | Cited In | Relevance |
 |---|---|---|
-| [Zod 4 — Zod Mini](https://zod.dev/packages/mini) | [ADR-056](adr/ADR-056-api-response-validation.md) | The tree-shakable zod build the shared response schemas use (#1695). |
+| [Zod 4 — Zod Mini](https://zod.dev/packages/mini) | [ADR-056](adr/ADR-056-api-response-validation.md) | The smaller zod build the shared response schemas use (#1695). |
 | [Zod 4 — Basic usage](https://zod.dev/basics) | [ADR-056](adr/ADR-056-api-response-validation.md) | `safeParse`, which reports issues with their paths instead of throwing (#1695). |
-| [OpenAPI Specification 3.1](https://spec.openapis.org/oas/v3.1.0) | [ADR-056](adr/ADR-056-api-response-validation.md) | Validators generated from the spec (#1660), the alternative deferred (#1695). |
+| [OpenAPI Specification 3.1](https://spec.openapis.org/oas/v3.1.0) | [ADR-056](adr/ADR-056-api-response-validation.md) | Validating against the generated spec (ADR-055, #1660), the alternative not taken (#1695). |
+| [Node.js — Package entry points](https://nodejs.org/api/packages.html#package-entry-points) | [ADR-056](adr/ADR-056-api-response-validation.md) | The `exports` subpath that keeps zod out of the main `@lifting-logbook/types` entry (#1695). |
 | [Hermes — Language features](https://github.com/facebook/hermes/blob/main/doc/Features.md) | [ADR-056](adr/ADR-056-api-response-validation.md) | The React Native engine the client and its checks must run on (#1695). |
 
 ---

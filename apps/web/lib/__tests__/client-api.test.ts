@@ -117,7 +117,7 @@ describe('client-api invalid responses', () => {
     const logClientError = jest.fn();
     let mod: typeof import('../client-api') | undefined;
     await jest.isolateModulesAsync(async () => {
-      jest.doMock('../log-client-error', () => ({ logClientError }));
+      jest.doMock('../log-client-error', () => ({ ...jest.requireActual('../log-client-error'), logClientError }));
       mod = await import('../client-api');
     });
     if (!mod) throw new Error('client-api module failed to load');

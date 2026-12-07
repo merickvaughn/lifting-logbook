@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
+import { MACROCYCLE_ID_HEADER, type UserWorkoutSchedule } from '@lifting-logbook/types';
 import {
-  MACROCYCLE_ID_HEADER,
   findResponseMismatch,
   liftRecordResponseSchema,
   liftRecordsResponseSchema,
@@ -11,8 +11,7 @@ import {
   trainingMaxHistoryResponseSchema,
   workoutResponseSchema,
   type ResponseSchema,
-  type UserWorkoutSchedule,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/response-schemas';
 import type { InjectOptions } from 'fastify';
 import { SEED_PROGRAM } from '../adapters/in-memory/fixtures';
 import type { RepositoryBundle } from '../ports/factory';

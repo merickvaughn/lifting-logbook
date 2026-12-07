@@ -1,6 +1,7 @@
-// Response validation on the logging path (#1695): each covered route rejects a response with a
-// missing or mistyped field with an ApiResponseError naming the route and the field, and passes a
-// response shaped like the server's. apps/api/src/testing/programs-contract.ts checks the same
+// Response validation on the logging path (#1695): each covered route reports a response with a
+// missing or mistyped field as an ApiResponseError naming the route and the field, and passes a
+// response shaped like the server's. A read throws it; a write, whose change the server has
+// already saved, reports it and returns the body. apps/api/src/testing/programs-contract.ts checks the same
 // schemas against the real server's responses.
 import type {
   LiftRecordResponse,
@@ -87,6 +88,8 @@ interface Case {
   /** A required field, by path into `body`, and how it's named in the error. */
   field: (string | number)[];
   fieldName: string;
+  /** A POST or PATCH: a mismatch is reported, not thrown. */
+  write: boolean;
 }
 
 const cases: Case[] = [
@@ -96,6 +99,7 @@ const cases: Case[] = [
     body: [liftRecord, liftRecord],
     field: [1, 'weight'],
     fieldName: '[1].weight',
+    write: false,
   },
   {
     route: 'POST /programs/:program/lift-records',
@@ -104,6 +108,7 @@ const cases: Case[] = [
     body: liftRecord,
     field: ['reps'],
     fieldName: 'reps',
+    write: true,
   },
   {
     route: 'PATCH /programs/:program/lift-records/:id',
@@ -111,6 +116,7 @@ const cases: Case[] = [
     body: liftRecord,
     field: ['id'],
     fieldName: 'id',
+    write: true,
   },
   {
     route: 'GET /programs/:program/workouts/:workoutNum',
@@ -118,6 +124,7 @@ const cases: Case[] = [
     body: workout,
     field: ['lifts', 0, 'sets', 0, 'reps'],
     fieldName: 'lifts[0].sets[0].reps',
+    write: false,
   },
   {
     route: 'GET /programs/:program/training-maxes',
@@ -125,6 +132,7 @@ const cases: Case[] = [
     body: [trainingMax],
     field: [0, 'weight'],
     fieldName: '[0].weight',
+    write: false,
   },
   {
     route: 'PATCH /programs/:program/training-maxes',
@@ -132,6 +140,7 @@ const cases: Case[] = [
     body: [trainingMax],
     field: [0, 'lift'],
     fieldName: '[0].lift',
+    write: true,
   },
   {
     route: 'GET /programs/:program/training-maxes/history',
@@ -139,6 +148,7 @@ const cases: Case[] = [
     body: history,
     field: ['entries', 0, 'isPR'],
     fieldName: 'entries[0].isPR',
+    write: false,
   },
   {
     route: 'PATCH /programs/:program/training-maxes/history/:id',
@@ -146,6 +156,7 @@ const cases: Case[] = [
     body: history.entries[0],
     field: ['goalMet'],
     fieldName: 'goalMet',
+    write: true,
   },
 ];
 
@@ -162,7 +173,20 @@ async function rejection(call: () => Promise<unknown>): Promise<ApiResponseError
   return error as ApiResponseError;
 }
 
-describe.each(cases)('$route', ({ route, call, body, field, fieldName }) => {
+/**
+ * The error a mismatched response produces: thrown by a read, reported by a write, which returns
+ * the body as sent. Either way the reporter sees it exactly once.
+ */
+async function mismatchError(call: () => Promise<unknown>, write: boolean, sent: unknown): Promise<ApiResponseError> {
+  if (write) await expect(call()).resolves.toEqual(sent);
+  const error = write ? onInvalidResponse.mock.calls[0]?.[0] : await rejection(call);
+  expect(error).toBeInstanceOf(ApiResponseError);
+  expect(onInvalidResponse).toHaveBeenCalledTimes(1);
+  expect(onInvalidResponse).toHaveBeenCalledWith(error);
+  return error as ApiResponseError;
+}
+
+describe.each(cases)('$route', ({ route, call, body, field, fieldName, write }) => {
   it('returns a response that matches its schema, as sent', async () => {
     respond(body);
     await expect(call()).resolves.toEqual(body);
@@ -175,23 +199,23 @@ describe.each(cases)('$route', ({ route, call, body, field, fieldName }) => {
     await expect(call()).resolves.toEqual(extended);
   });
 
-  it('throws an ApiResponseError naming the route and a missing field', async () => {
-    respond(withField(body, field));
-    const error = await rejection(call);
+  it(`${write ? 'reports' : 'throws'} an ApiResponseError naming the route and a missing field`, async () => {
+    const sent = withField(body, field);
+    respond(sent);
+    const error = await mismatchError(call, write, sent);
     expect(error.route).toBe(route);
     expect(error.field).toBe(fieldName);
     expect(error.problem).toMatch(/^is missing \(expected \w+\)$/);
     expect(error.message).toBe(`Unexpected response from ${route}: ${fieldName} ${error.problem}`);
-    expect(onInvalidResponse).toHaveBeenCalledWith(error);
   });
 
-  it('throws an ApiResponseError naming the route and a mistyped field', async () => {
-    respond(withField(body, field, { nested: 'private note' }));
-    const error = await rejection(call);
+  it(`${write ? 'reports' : 'throws'} an ApiResponseError naming the route and a mistyped field`, async () => {
+    const sent = withField(body, field, { nested: 'private note' });
+    respond(sent);
+    const error = await mismatchError(call, write, sent);
     expect(error.route).toBe(route);
     expect(error.field).toBe(fieldName);
     expect(error.problem).toMatch(/^expected \w+, got object$/);
-    expect(onInvalidResponse).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -224,7 +248,7 @@ describe('response validation', () => {
     await expect(client.fetchWorkout('5-3-1', 99)).resolves.toBeNull();
   });
 
-  it('throws without a reporter configured', async () => {
+  it('throws on a read without a reporter configured', async () => {
     const plain = createApiClient({ baseUrl: 'http://api.test', getAuthHeaders: async () => ({}) });
     respond([withField(trainingMax, ['weight'])]);
     await expect(plain.fetchTrainingMaxes('5-3-1')).rejects.toBeInstanceOf(ApiResponseError);

@@ -100,9 +100,9 @@ import type {
   SkipWorkoutRequest,
   InitializeMacrocycleRequest,
 } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import type { ApiErrorCode } from '@lifting-logbook/types';
 import {
-  IMPORT_SUGGESTION_DEADLINE_MS,
-  MACROCYCLE_ID_HEADER,
   findResponseMismatch,
   liftRecordResponseSchema,
   liftRecordsResponseSchema,
@@ -110,8 +110,8 @@ import {
   trainingMaxHistoryEntryResponseSchema,
   trainingMaxHistoryResponseSchema,
   workoutResponseSchema,
-} from '@lifting-logbook/types';
-import type { ApiErrorCode, ResponseSchema } from '@lifting-logbook/types';
+  type ResponseSchema,
+} from '@lifting-logbook/types/response-schemas';
 
 // ---------------------------------------------------------------------------
 // @lifting-logbook/api-client
@@ -157,8 +157,10 @@ export interface ApiClientConfig {
    */
   requestTimeoutMs?: number;
   /**
-   * Called with each {@link ApiResponseError} before it's thrown, so a consumer can report it
-   * once wherever the call came from. The browser client sends it to `logClientError` (#1695).
+   * Called with each {@link ApiResponseError}, so a consumer can report it once wherever the call
+   * came from (#1695). A read throws the error after this call. A write doesn't: the server has
+   * already saved the change, so the client returns the body as sent rather than show a saved
+   * change as failed, and this call is the only report.
    */
   onInvalidResponse?: (error: ApiResponseError) => void;
 }
@@ -455,14 +457,16 @@ export function createApiClient(config: ApiClientConfig) {
   // Parses the body, and with a `check`, throws an ApiResponseError when it doesn't match the
   // route's schema (#1695). A matching body is returned as sent: fields the schema doesn't name
   // are kept. Without a `check` the body is trusted as `T`.
-  async function readJson<T>(res: Response, check?: ResponseCheck): Promise<T> {
+  // A read that doesn't match its schema throws. A write's change is already saved, so its
+  // mismatch is only reported, and the body is returned as sent (see onInvalidResponse).
+  async function readJson<T>(res: Response, check?: ResponseCheck, init?: FetchInit): Promise<T> {
     const body: unknown = await res.json();
     if (check) {
       const mismatch = findResponseMismatch(check.schema, body);
       if (mismatch) {
         const error = new ApiResponseError(check.route, mismatch.field, mismatch.problem);
         onInvalidResponse?.(error);
-        throw error;
+        if ((init?.method ?? 'GET') === 'GET') throw error;
       }
     }
     return body as T;
@@ -473,7 +477,7 @@ export function createApiClient(config: ApiClientConfig) {
     const res = await rawFetch(path, init);
     if (!res.ok) throw await readError(res, path);
     if (res.status === 204) return undefined as T;
-    return readJson<T>(res, check);
+    return readJson<T>(res, check, init);
   }
 
   // Like request but returns null on 404 (and 204) instead of throwing.
@@ -481,7 +485,7 @@ export function createApiClient(config: ApiClientConfig) {
     const res = await rawFetch(path, init);
     if (res.status === 404 || res.status === 204) return null;
     if (!res.ok) throw await readError(res, path);
-    return readJson<T>(res, check);
+    return readJson<T>(res, check, init);
   }
 
   // Like request but returns null on 409 Conflict instead of throwing.

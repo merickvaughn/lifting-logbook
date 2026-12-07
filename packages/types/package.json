@@ -4,6 +4,24 @@
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./response-schemas": {
+      "types": "./dist/response-schemas.d.ts",
+      "default": "./dist/response-schemas.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "response-schemas": [
+        "dist/response-schemas.d.ts"
+      ]
+    }
+  },
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "lint": "eslint src",
