@@ -44,6 +44,20 @@ describe('PrismaWorkoutLiftOverrideRepository.getOverrides', () => {
     ]);
     expect(overrides[2]).not.toHaveProperty('replacedBy');
   });
+
+  it('keeps a replace’s stored replacedByOccurrence, 0 included, and drops a null one (#1637)', async () => {
+    const { prisma } = makePrisma([
+      { lift: 'Squat', action: 'replace', replacedBy: 'Front Squat', occurrence: 0, replacedByOccurrence: 0 },
+      { lift: 'Bench Press', action: 'replace', replacedBy: 'Squat', occurrence: 0, replacedByOccurrence: 2 },
+      { lift: 'Row', action: 'replace', replacedBy: 'Pull-up', occurrence: 0, replacedByOccurrence: null },
+    ]);
+
+    const overrides = await new PrismaWorkoutLiftOverrideRepository(prisma, USER).getOverrides('5-3-1', 2, 7);
+
+    expect(overrides[0]).toEqual({ lift: 'Squat', action: 'replace', replacedBy: 'Front Squat', replacedByOccurrence: 0 });
+    expect(overrides[1]?.replacedByOccurrence).toBe(2);
+    expect(overrides[2]).not.toHaveProperty('replacedByOccurrence');
+  });
 });
 
 describe('PrismaWorkoutLiftOverrideRepository.getOverridesForMacrocycle', () => {
@@ -153,6 +167,7 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
       lift: 'Squat',
       action: 'replace',
       replacedBy: 'Front Squat',
+      replacedByOccurrence: 1,
     });
 
     // Only the lift occurrence's replace: a replace keeps the lift's add (#1026), and another
@@ -178,6 +193,8 @@ describe('PrismaWorkoutLiftOverrideRepository.upsertOverride', () => {
         action: 'replace',
         replacedBy: 'Front Squat',
         occurrence: 0,
+        // The occurrence the slot became, stored so replay can't renumber it (#1637).
+        replacedByOccurrence: 1,
       },
     });
     // Both writes go through one batch transaction, delete first.

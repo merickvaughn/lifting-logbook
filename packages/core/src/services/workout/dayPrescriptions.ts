@@ -6,25 +6,6 @@ interface LiftRow {
   lift: string;
 }
 
-/** Each name's occurrence among `names`, from 0, index-aligned with them. */
-function nthOccurrences(names: readonly string[]): number[] {
-  const seen = new Map<string, number>();
-  return names.map((name) => {
-    const n = seen.get(name) ?? 0;
-    seen.set(name, n + 1);
-    return n;
-  });
-}
-
-/**
- * Which occurrence of its lift each entry of a workout's lift list is, from 0,
- * index-aligned with `lifts`. A program can plan one lift twice in a day, and each
- * occurrence logs its own sets: a lift record's `occurrence` is this number (#1027).
- */
-export function liftOccurrences(lifts: readonly { lift: string }[]): number[] {
-  return nthOccurrences(lifts.map(({ lift }) => lift));
-}
-
 /**
  * The spec row prescribing each of a workout day's lifts, index-aligned with `lifts`:
  * a lift's own row, or for a Manage Lifts replacement the row of the slot it `replaces`,

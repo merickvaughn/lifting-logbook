@@ -49,7 +49,7 @@ export default function ManageLiftsActions({
       );
       router.refresh();
     } catch (err) {
-      logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift });
+      logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift, occurrence });
       if (followMovedMacrocycle(err)) return;
       setError(writeFailureMessage(err, `Failed to remove ${liftDisplayName(lift, complexes)}. Please try again.`));
     } finally {

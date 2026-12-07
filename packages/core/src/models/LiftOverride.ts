@@ -22,4 +22,12 @@ export interface LiftOverride {
    * or `remove` acts on that occurrence only (#1637). `combine` and `keep` are always 0.
    */
   occurrence?: number;
+  /**
+   * For a `replace`: which occurrence of `replacedBy` the swapped slot became, chosen when the swap
+   * was saved (`nextReplaceOccurrence`), 0 included. Stored rather than worked out by replaying the
+   * rows, since saving an override deletes rows that replay would have counted, and the numbers
+   * would shift under the rows that name them (#1637). Absent on a replace stored before it, which
+   * `applyLiftOverrides` numbers by replay.
+   */
+  replacedByOccurrence?: number;
 }

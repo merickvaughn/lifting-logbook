@@ -17,7 +17,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { nextAddOccurrence } from '@lifting-logbook/core';
+import { nextAddOccurrence, nextReplaceOccurrence } from '@lifting-logbook/core';
 import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
 import { workoutDayRows } from './workout-day.util';
 import { LiftOverrideDto } from './lift-override.dto';
@@ -79,17 +79,23 @@ export class ManageLiftsController {
     // An add always lists the lift once more, even one the workout already lists: it stands for
     // the next occurrence, so it doesn't overwrite an earlier add (#1109). A replace or remove
     // acts on the occurrence the client names (#1637); a Combine or Keep answer is for the lift.
+    // The occurrence a swapped slot becomes is chosen here and stored, not left to replay.
     let occurrence = dto.action === 'replace' || dto.action === 'remove' ? (dto.occurrence ?? 0) : 0;
-    if (dto.action === 'add') {
+    let replacedByOccurrence: number | undefined;
+    if (dto.action === 'add' || dto.action === 'replace') {
       const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
       const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);
-      occurrence = nextAddOccurrence(dayLifts, overrides, dto.lift);
+      if (dto.action === 'add') occurrence = nextAddOccurrence(dayLifts, overrides, dto.lift);
+      else if (dto.replacedBy) {
+        replacedByOccurrence = nextReplaceOccurrence(dayLifts, overrides, { lift: dto.lift, occurrence }, dto.replacedBy);
+      }
     }
     const override = {
       lift: dto.lift,
       action: dto.action,
       ...(dto.replacedBy !== undefined && { replacedBy: dto.replacedBy }),
       ...(occurrence > 0 && { occurrence }),
+      ...(replacedByOccurrence !== undefined && { replacedByOccurrence }),
     };
     await workoutLiftOverride.upsertOverride(program, macrocycleNum, workoutNum, override);
     return toLiftOverrideResponse(override);

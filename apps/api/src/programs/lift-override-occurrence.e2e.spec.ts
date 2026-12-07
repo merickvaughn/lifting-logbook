@@ -76,4 +76,18 @@ describe('Lift overrides of one occurrence (e2e, in-memory adapters, #1637)', ()
     await user.save({ action: 'remove', lift: 'Chin-up', occurrence });
     expect(added(await user.workout())).toEqual(['Pull-up']);
   });
+
+  it('a swap that deletes an earlier swap’s row leaves the other slots’ lifts alone', async () => {
+    // Two added slots, each swapped to Pull-up; the first back to Chin-up, then to Face Pulls,
+    // which deletes the first slot's original swap. The second slot stays Pull-up.
+    const user = await as('occurrence-superseded-swap');
+    await user.save({ action: 'add', lift: 'Chin-up' });
+    await user.save({ action: 'add', lift: 'Ring Row' });
+    await user.save({ action: 'replace', lift: 'Chin-up', replacedBy: 'Pull-up' });
+    await user.save({ action: 'replace', lift: 'Ring Row', replacedBy: 'Pull-up' });
+    expect(added(await user.workout())).toEqual(['Pull-up', 'Pull-up']);
+    await user.save({ action: 'replace', lift: 'Pull-up', replacedBy: 'Chin-up' });
+    await user.save({ action: 'replace', lift: 'Chin-up', replacedBy: 'Face Pulls' });
+    expect(added(await user.workout())).toEqual(['Face Pulls', 'Pull-up']);
+  });
 });

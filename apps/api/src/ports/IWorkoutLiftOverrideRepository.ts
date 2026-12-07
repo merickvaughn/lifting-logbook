@@ -20,9 +20,10 @@ export function sameKindActions(action: LiftOverride['action']): LiftOverride['a
 }
 
 /**
- * Whether `override` is an add of a later occurrence (#1109): a new row, numbered past every add
- * already stored (`nextAddOccurrence`), that replaces at most that occurrence's remove, and that conflicts with a stored add
- * of the same occurrence instead of overwriting it. Both adapters decide both from this.
+ * Whether `override` is an add of a later occurrence (#1109): a new row, at an occurrence no stored
+ * row names or at a removed one it restores (`nextAddOccurrence`), that replaces at most that
+ * occurrence's remove, and that conflicts with a stored add of the same occurrence instead of
+ * overwriting it. Both adapters decide both from this.
  */
 export function isLaterOccurrenceAdd(override: LiftOverride): boolean {
   return override.action === 'add' && (override.occurrence ?? 0) > 0;
@@ -45,8 +46,8 @@ export interface IWorkoutLiftOverrideRepository {
    * The workout's overrides in the order each was last written: saving an
    * override again moves it to the end. `applyLiftOverrides` depends on it: a
    * chain of swaps, or a swap made again after being undone, only resolves when
-   * applied in that sequence. Saving an override replaces the lift's override of
-   * the same kind (see {@link sameKindActions}).
+   * applied in that sequence. Saving an override replaces the same lift occurrence's overrides
+   * of {@link supersededActions}.
    */
   getOverrides(
     program: string,
@@ -76,7 +77,7 @@ export interface IWorkoutLiftOverrideRepository {
     override: LiftOverride,
   ): Promise<void>;
 
-  /** Deletes every override of `lift`, of either kind. */
+  /** Deletes every override of `lift`, of every kind and every occurrence. */
   deleteOverride(
     program: string,
     macrocycleNum: number,

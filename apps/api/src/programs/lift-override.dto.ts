@@ -14,8 +14,8 @@ export class LiftOverrideDto implements CreateLiftOverrideRequest {
   @IsString()
   replacedBy?: string;
 
-  // Which occurrence of `lift` a replace or remove acts on, from 0 (#1637); omitted means 0.
-  // Bounded like a lift record's occurrence, which it names.
+  // Which occurrence of `lift` a replace or remove acts on, from 0 (#1637); omitted means 0, and
+  // the other actions ignore it. Bounded like a lift record's occurrence, which it names.
   @IsOptional()
   @IsInt()
   @Min(0)

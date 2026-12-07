@@ -67,6 +67,7 @@ export default function LiftPicker(props: Props) {
         macrocycleNum,
         workoutNum,
         lift,
+        ...(action === 'replace' && replacing && { replacing, occurrence: replacingOccurrence }),
       });
       if (!followMovedMacrocycle(err)) setError(writeFailureMessage(err, `Failed to save ${lift}. Please try again.`));
     } finally {

@@ -98,6 +98,11 @@ describe('ManageLiftsController', () => {
       );
 
       expect(result).toEqual({ action: 'replace', lift: 'Squat', replacedBy: 'Front Squat' });
+      // Stored with the occurrence the slot became, chosen here so replay can't renumber it (#1637).
+      expect(liftOverrideRepoA.upsertOverride).toHaveBeenCalledWith(
+        '5-3-1', 3, 1,
+        { lift: 'Squat', action: 'replace', replacedBy: 'Front Squat', replacedByOccurrence: 0 },
+      );
     });
 
     it.each(['replace', 'remove'] as const)('stores a %s of the occurrence the client names (#1637)', async (action) => {

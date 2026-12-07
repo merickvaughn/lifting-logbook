@@ -1,6 +1,5 @@
 import type { LiftOverride } from "@src/core/models/LiftOverride";
 import {
-  liftOccurrences,
   plannedLiftRows,
   resolveDayPrescriptions,
 } from "@src/core/services/workout/dayPrescriptions";
@@ -69,14 +68,6 @@ describe("plannedLiftRows — the page rule", () => {
 
   it("gives an added lift no row, even one the day plans (#1026)", () => {
     expect(plannedLiftRows(dayRows, [{ lift: "Squat", added: true }])).toEqual([undefined]);
-  });
-});
-
-describe("liftOccurrences", () => {
-  it("numbers each lift's occurrences from 0, index-aligned", () => {
-    expect(
-      liftOccurrences([{ lift: "Squat" }, { lift: "Bench Press" }, { lift: "Squat" }, { lift: "Squat" }]),
-    ).toEqual([0, 0, 1, 2]);
   });
 });
 

@@ -233,6 +233,10 @@ model WorkoutLiftOverride {
   // Which occurrence of the lift an add stands for, from 0 (#1109); 0 for every other action.
   // Rows from before the column are 0, which keeps their meaning (applyLiftOverrides).
   occurrence    Int      @default(0)
+  // For a replace: which occurrence of replacedBy the slot became, chosen when it was saved
+  // (#1637). Null on every other action, and on a replace from before the column, which
+  // applyLiftOverrides numbers by replaying the rows.
+  replacedByOccurrence Int?
   createdAt     DateTime @default(now())
 
   // One row per lift, action and occurrence: a lift's add and its replace are kept apart, so

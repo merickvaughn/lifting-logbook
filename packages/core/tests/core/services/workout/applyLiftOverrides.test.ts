@@ -2,6 +2,7 @@ import type { LiftOverride } from "@src/core/models/LiftOverride";
 import {
   applyLiftOverrides,
   nextAddOccurrence,
+  nextReplaceOccurrence,
   type AppliedLiftOverrides,
   type PlannedLift,
 } from "@src/core/services/workout/applyLiftOverrides";
@@ -229,10 +230,14 @@ describe("applyLiftOverrides — where logged sets belong", () => {
       { lift: "Squat", action: "replace", replacedBy: "Front Squat" },
       { lift: "Front Squat", action: "replace", replacedBy: "Box Squat" },
     ];
-    expect(byName(applyLiftOverrides(lifts, o).renamed)).toEqual({
+    const { renamed } = applyLiftOverrides(lifts, o);
+    expect(byName(renamed)).toEqual({
       Squat: "Box Squat",
       "Front Squat": "Box Squat",
     });
+    // By occurrence, not just by name.
+    expect(renamed.get("0:Squat")?.to).toEqual({ lift: "Box Squat", occurrence: 0 });
+    expect(renamed.get("0:Front Squat")?.to).toEqual({ lift: "Box Squat", occurrence: 0 });
   });
 
   it("hides every earlier name of a slot that is then removed", () => {
@@ -253,7 +258,9 @@ describe("applyLiftOverrides — where logged sets belong", () => {
       { lift: "Squat", action: "replace", replacedBy: "Front Squat" },
       { lift: "Front Squat", action: "replace", replacedBy: "Squat" },
     ];
-    expect(byName(applyLiftOverrides(lifts, o).renamed)).toEqual({ "Front Squat": "Squat" });
+    const { renamed } = applyLiftOverrides(lifts, o);
+    expect(byName(renamed)).toEqual({ "Front Squat": "Squat" });
+    expect(renamed.get("0:Front Squat")?.to).toEqual({ lift: "Squat", occurrence: 0 });
   });
 
   it("still hides and regroups a lift that was logged ad hoc rather than planned", () => {
@@ -319,6 +326,7 @@ describe("applyLiftOverrides — an override saved again", () => {
     const { planned, renamed } = applyLiftOverrides(lifts, o);
     expect(planned[0]).toEqual({ lift: "Box Squat", replaces: "Squat" });
     expect(byName(renamed)).toEqual({ "Front Squat": "Box Squat", Squat: "Box Squat" });
+    expect(renamed.get("0:Front Squat")?.to).toEqual({ lift: "Box Squat", occurrence: 0 });
   });
 
   it("removing after an undo hides the undone lift’s sets too", () => {
@@ -330,7 +338,7 @@ describe("applyLiftOverrides — an override saved again", () => {
     ];
     const { planned, removed } = applyLiftOverrides(lifts, o);
     expect(names(planned)).toEqual(["Bench Press", "Deadlift"]);
-    expect(namesOf(removed)).toEqual(["Front Squat", "Squat"]);
+    expect([...removed.keys()].sort()).toEqual(["0:Front Squat", "0:Squat"]);
   });
 });
 
@@ -467,5 +475,120 @@ describe("applyLiftOverrides — one occurrence of a lift the workout lists twic
       { lift: "Bench Press" },
       { lift: "Squat", occurrence: 1 },
     ]);
+  });
+});
+
+describe("applyLiftOverrides — overrides saved one after another, as the API stores them (#1637)", () => {
+  /**
+   * Saves `o` after `rows` as the API does: numbers an add or a swap (manage-lifts.controller), then
+   * drops the rows of the same lift occurrence it supersedes and appends it (the repositories'
+   * `supersededActions`).
+   */
+  const save = (spec: readonly string[], rows: LiftOverride[], o: LiftOverride): LiftOverride[] => {
+    let saved = o;
+    if (o.action === "add") {
+      const occurrence = nextAddOccurrence(spec, rows, o.lift);
+      saved = { ...o, ...(occurrence > 0 && { occurrence }) };
+    } else if (o.action === "replace" && o.replacedBy) {
+      const target = { lift: o.lift, occurrence: o.occurrence ?? 0 };
+      saved = { ...o, replacedByOccurrence: nextReplaceOccurrence(spec, rows, target, o.replacedBy) };
+    }
+    const occurrence = saved.occurrence ?? 0;
+    const superseded =
+      saved.action === "replace" ? ["replace"]
+      : saved.action === "add" && occurrence > 0 ? ["remove"]
+      : saved.action === "add" || saved.action === "remove" ? ["add", "remove"]
+      : ["combine", "keep"];
+    const kept = rows.filter(
+      (r) => r.lift !== saved.lift || !superseded.includes(r.action) || (r.occurrence ?? 0) !== occurrence,
+    );
+    return [...kept, saved];
+  };
+  const saveAll = (spec: readonly string[], steps: LiftOverride[]) =>
+    steps.reduce<LiftOverride[]>((rows, o) => save(spec, rows, o), []);
+  const swap = (lift: string, replacedBy: string, occurrence = 0): LiftOverride => ({
+    lift,
+    action: "replace",
+    replacedBy,
+    ...(occurrence > 0 && { occurrence }),
+  });
+
+  it("an add of a removed occurrence lists the lift again when a later occurrence is still listed", () => {
+    // "+ Lift" Chin-up twice, remove the first, "+ Lift" Chin-up: the count of Chin-ups listed (one)
+    // isn't what decides; no entry is Chin-up 0, so the add lists it.
+    const rows = saveAll(lifts, [
+      { lift: "Chin-up", action: "add" },
+      { lift: "Chin-up", action: "add" },
+      { lift: "Chin-up", action: "remove" },
+      { lift: "Chin-up", action: "add" },
+    ]);
+    expect(names(applyLiftOverrides(lifts, rows).planned)).toEqual([...lifts, "Chin-up", "Chin-up"]);
+  });
+
+  it("an add that restores a removed spec occurrence lists it once, after an earlier occurrence was swapped", () => {
+    const twice = ["Squat", "Bench Press", "Squat"];
+    const rows = saveAll(twice, [
+      swap("Squat", "Front Squat"),
+      { lift: "Squat", action: "remove", occurrence: 1 },
+      { lift: "Squat", action: "add" },
+    ]);
+    expect(applyLiftOverrides(twice, rows).planned).toEqual([
+      { lift: "Front Squat", replaces: "Squat" },
+      { lift: "Bench Press" },
+      { lift: "Squat", occurrence: 1 },
+    ]);
+  });
+
+  it("a superseded swap doesn't renumber the occurrences later rows name", () => {
+    // Bench Press → Squat (Squat 1), Row → Squat (Squat 2), that first Squat back to Bench Press,
+    // then Bench Press → Deadlift, which deletes the first swap's row.
+    const spec = ["Squat", "Bench Press", "Row"];
+    const rows = saveAll(spec, [
+      swap("Bench Press", "Squat"),
+      swap("Row", "Squat"),
+      swap("Squat", "Bench Press", 1),
+      swap("Bench Press", "Deadlift"),
+    ]);
+    expect(rows.some((r) => r.lift === "Bench Press" && r.replacedBy === "Squat")).toBe(false);
+    const { planned, renamed } = applyLiftOverrides(spec, rows);
+    expect(planned).toEqual([
+      { lift: "Squat" },
+      { lift: "Deadlift", replaces: "Bench Press" },
+      { lift: "Squat", occurrence: 2, replaces: "Row" },
+    ]);
+    // A set logged on the Row slot's Squat stays with it: Squat 2 is listed, so it's in neither map.
+    expect(renamed.has("2:Squat")).toBe(false);
+  });
+
+  it("a removed slot's sets stay hidden, not regrouped under another occurrence of the lift", () => {
+    // "+ Lift" Chin-up twice, the second → Pull-up (a set logged on it), back to Chin-up, then remove
+    // that Chin-up: its remove deletes its add, so both swaps now name an occurrence the plan lacks.
+    const rows = saveAll(lifts, [
+      { lift: "Chin-up", action: "add" },
+      { lift: "Chin-up", action: "add" },
+      swap("Chin-up", "Pull-up", 1),
+      swap("Pull-up", "Chin-up"),
+      { lift: "Chin-up", action: "remove", occurrence: 1 },
+    ]);
+    const { planned, renamed, removed } = applyLiftOverrides(lifts, rows);
+    expect(names(planned)).toEqual([...lifts, "Chin-up"]);
+    expect(removed.has("0:Pull-up")).toBe(true);
+    expect(renamed.has("0:Pull-up")).toBe(false);
+  });
+
+  it("a swap and its undo, repeated, reuse the same occurrence numbers", () => {
+    // Each round trip used to issue a new number, past the cap a set's occurrence is validated
+    // against (MAX_SET_OCCURRENCE, 20), and the slot could then be neither logged nor changed.
+    const twice = ["Squat", "Bench Press", "Squat"];
+    const steps: LiftOverride[] = [swap("Bench Press", "Squat")];
+    for (let i = 0; i < 25; i++) steps.push(swap("Squat", "Front Squat", 2), swap("Front Squat", "Squat"));
+    for (let i = 0; i < 25; i++) steps.push(swap("Squat", "Bench Press", 2), swap("Bench Press", "Squat"));
+    const rows = saveAll(twice, steps);
+    expect(applyLiftOverrides(twice, rows).planned).toEqual([
+      { lift: "Squat" },
+      { lift: "Squat", occurrence: 2, replaces: "Bench Press" },
+      { lift: "Squat", occurrence: 1 },
+    ]);
+    expect(Math.max(...rows.flatMap((r) => [r.occurrence ?? 0, r.replacedByOccurrence ?? 0]))).toBe(2);
   });
 });

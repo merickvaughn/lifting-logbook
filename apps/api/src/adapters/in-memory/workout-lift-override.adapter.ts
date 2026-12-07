@@ -101,8 +101,8 @@ export class InMemoryWorkoutLiftOverrideRepository
     const k = this.key(program, macrocycleNum, workoutNum);
     // A re-saved override moves to the end — the order each was last written,
     // matching the Prisma adapter, which re-creates the row (issue #1014). It
-    // replaces only the lift's override of the same kind: a replace keeps the
-    // lift's add (#1026).
+    // replaces only the same lift occurrence's overrides of `supersededActions`: a
+    // replace keeps the lift's add (#1026).
     const stored = this.store.get(k) ?? [];
     const occurrence = override.occurrence ?? 0;
     if (

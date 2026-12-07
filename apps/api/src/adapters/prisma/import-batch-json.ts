@@ -66,14 +66,16 @@ function skip(value: Prisma.JsonValue): Removed<'skips'> | null {
 
 function liftOverride(value: Prisma.JsonValue): Removed<'liftOverrides'>['overrides'][number] | null {
   if (!isObject(value)) return null;
-  const { lift, action, replacedBy, occurrence } = value;
+  const { lift, action, replacedBy, occurrence, replacedByOccurrence } = value;
   if (!isString(lift) || !isLiftOverrideAction(action) || !(replacedBy === undefined || isString(replacedBy))) return null;
   if (!(occurrence === undefined || isWholeNumber(occurrence))) return null;
+  if (!(replacedByOccurrence === undefined || isWholeNumber(replacedByOccurrence))) return null;
   return {
     lift,
     action,
     ...(replacedBy !== undefined ? { replacedBy } : {}),
     ...(occurrence !== undefined ? { occurrence } : {}),
+    ...(replacedByOccurrence !== undefined ? { replacedByOccurrence } : {}),
   };
 }
 

@@ -61,7 +61,14 @@ export function useDayLiftChanges(workout: DraftWorkout, clearLiftDrafts: (lift:
         clearLiftDrafts(lift);
         changed();
       } catch (err) {
-        logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift: lift.lift });
+        logClientError('upsertLiftOverride', err, {
+          action: 'remove',
+          program,
+          macrocycleNum,
+          workoutNum,
+          lift: lift.lift,
+          occurrence: lift.occurrence,
+        });
         if (followMovedMacrocycle(err)) return;
         setError({ key, message: writeFailureMessage(err, `Failed to remove ${lift.lift}. Try again.`) });
       } finally {

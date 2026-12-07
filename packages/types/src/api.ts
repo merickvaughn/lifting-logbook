@@ -573,7 +573,8 @@ export interface CreateLiftOverrideRequest {
   /**
    * For a `replace` or `remove`: which occurrence of `lift` it acts on, the workout lift's
    * {@link WorkoutLiftResponse.occurrence}; omit for its first occurrence (#1637). The other
-   * occurrences of a lift the workout lists twice are left alone.
+   * occurrences of a lift the workout lists twice are left alone. Ignored for the other actions:
+   * the API numbers an add itself, and a Combine or Keep answer is for the lift.
    */
   occurrence?: number;
 }

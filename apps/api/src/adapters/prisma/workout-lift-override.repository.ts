@@ -10,12 +10,19 @@ import { LiftOverrideConflictError } from '../../ports/errors';
 import { runBatch } from './prisma-tx.util';
 
 // mirrors WorkoutLiftOverride schema
-function toLiftOverride(r: { lift: string; action: string; replacedBy: string | null; occurrence: number }): LiftOverride {
+function toLiftOverride(r: {
+  lift: string;
+  action: string;
+  replacedBy: string | null;
+  occurrence: number;
+  replacedByOccurrence: number | null;
+}): LiftOverride {
   return {
     lift: r.lift,
     action: r.action as LiftOverride['action'],
     ...(r.replacedBy !== null && { replacedBy: r.replacedBy }),
     ...(r.occurrence > 0 && { occurrence: r.occurrence }),
+    ...(r.replacedByOccurrence !== null && { replacedByOccurrence: r.replacedByOccurrence }),
   };
 }
 
@@ -100,6 +107,7 @@ export class PrismaWorkoutLiftOverrideRepository
             action: override.action,
             replacedBy: override.replacedBy ?? null,
             occurrence: override.occurrence ?? 0,
+            replacedByOccurrence: override.replacedByOccurrence ?? null,
           },
         }),
       ]);

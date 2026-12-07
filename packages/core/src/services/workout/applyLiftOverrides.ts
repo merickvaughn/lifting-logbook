@@ -21,9 +21,9 @@ export interface PlannedLift {
   /**
    * Which occurrence of `lift` this entry is, from 0, present only above 0 (#1027, #1637). It is
    * the entry's identity, not its position: a spec lift is its nth row of that lift, an add is the
-   * occurrence it was saved with, and a lift swapped in is numbered past every occurrence of it
-   * the workout has had. So swapping, removing or adding one occurrence never renumbers another,
-   * and each keeps its logged sets, which are stored with this number.
+   * occurrence it was saved with, and a lift swapped in is the occurrence its replace row stores
+   * ({@link nextReplaceOccurrence}). So swapping, removing or adding one occurrence never
+   * renumbers another, and each keeps its logged sets, which are stored with this number.
    */
   occurrence?: number;
   /**
@@ -62,7 +62,8 @@ export interface AppliedLiftOverrides {
   removed: Map<string, LiftOccurrence>;
   /**
    * Lifts the lifter chose to Combine (#1109): the plan lists each as often as the spec does (at
-   * least once), and the logged sets of the occurrences past those belong to the last it lists.
+   * least once), and the logged sets of the occurrences it no longer lists belong to the last it
+   * lists.
    */
   combined: Set<string>;
   /**
@@ -72,11 +73,15 @@ export interface AppliedLiftOverrides {
   duplicates: string[];
 }
 
-/** A planned entry while overrides are applied: its slot is where it started. */
+/**
+ * A planned entry while overrides are applied: its slot is where it started, and `held` is every
+ * lift occurrence the slot has been, the slot itself first.
+ */
 interface Entry {
   lift: string;
   occurrence: number;
   slot: LiftOccurrence;
+  held: LiftOccurrence[];
   added?: true;
 }
 
@@ -94,10 +99,12 @@ interface Entry {
  * - `replace`: swaps the entry in place, keeping its position. The replacement
  *   keeps the slot (`replaces`) and the slot's logged sets — an added lift's
  *   slot too, since a lift's add and its replace are stored apart (#1026).
- *   Swapped back to the slot's own lift, it is that occurrence again. Replacing an
- *   unplanned (ad hoc) lift regroups its logged sets under the replacement.
- * - `add`: stands for occurrence `occurrence` (default 0) of the lift, and appends it unless the
- *   list already holds that many: so an add stored before #1109, at occurrence 0, still does
+ *   The replacement is the occurrence of it the row stores (`replacedByOccurrence`, chosen by
+ *   {@link nextReplaceOccurrence}); a replace stored before that field is numbered here: the
+ *   slot's own occurrence when swapped back to the slot's own lift, else the next unused one.
+ *   Replacing an unplanned (ad hoc) lift regroups its logged sets under the replacement.
+ * - `add`: stands for occurrence `occurrence` (default 0) of the lift, and appends it unless an
+ *   entry already is that occurrence: so an add stored before #1109, at occurrence 0, still does
  *   nothing for a lift already planned, and one saved through {@link nextAddOccurrence} always
  *   appends, even a planned lift, which the day then lists twice and `duplicates` reports (#1109).
  * - `combine` / `keep`: the lifter's answer to a duplicate of that lift. Combine drops the
@@ -123,22 +130,26 @@ export function applyLiftOverrides(
 function replay(
   specLifts: readonly string[],
   overrides: readonly LiftOverride[],
-): { applied: AppliedLiftOverrides; issued: Map<string, number> } {
+): { applied: AppliedLiftOverrides; issued: Map<string, number>; entries: Entry[] } {
   // The next occurrence of each lift not yet given to an entry: occurrences are never reused, so
   // an override saved for one can't later address another (#1637).
   const issued = new Map<string, number>();
-  let planned: Entry[] = [];
-  // `wanted` if no entry holds it (an add's saved occurrence, or a slot swapped back to its own
-  // lift), else the next unissued one.
-  const issue = (lift: string, wanted?: number): number => {
-    const free = wanted !== undefined && !planned.some((l) => l.lift === lift && l.occurrence === wanted);
-    const occurrence = free ? wanted : (issued.get(lift) ?? 0);
+  const use = (lift: string, occurrence: number) =>
     issued.set(lift, Math.max(issued.get(lift) ?? 0, occurrence + 1));
+  let planned: Entry[] = [];
+  const holds = (lift: string, occurrence: number) =>
+    planned.some((l) => l.lift === lift && l.occurrence === occurrence);
+  // `wanted` if no entry holds it (an add's saved occurrence, a swap's stored one, or a slot
+  // swapped back to its own lift), else the next unissued one.
+  const issue = (lift: string, wanted?: number): number => {
+    const occurrence = wanted !== undefined && !holds(lift, wanted) ? wanted : (issued.get(lift) ?? 0);
+    use(lift, occurrence);
     return occurrence;
   };
   for (const lift of specLifts) {
     const occurrence = issue(lift);
-    planned.push({ lift, occurrence, slot: { lift, occurrence } });
+    const slot = { lift, occurrence };
+    planned.push({ lift, occurrence, slot, held: [slot] });
   }
   // Every stored lift occurrence an override has touched → the one its sets belong to now (null
   // once removed), by key. A lift occurrence no override touched keeps its own sets.
@@ -167,20 +178,30 @@ function replay(
       const replacedBy = o.replacedBy;
       const entry = planned.find(isTarget);
       if (!entry) {
-        // An unplanned (ad hoc) lift: its sets go to the replacement's same occurrence.
-        reassign(target, { lift: replacedBy, occurrence: target.occurrence });
+        // An unplanned (ad hoc) lift, or a slot an earlier row removed: its sets go to the
+        // occurrence the replacement was given, never to whichever entry has the target's number.
+        const occurrence = o.replacedByOccurrence ?? target.occurrence;
+        use(replacedBy, occurrence);
+        reassign(target, { lift: replacedBy, occurrence });
         continue;
       }
       const back = entry.slot.lift === replacedBy;
-      const occurrence = issue(replacedBy, back ? entry.slot.occurrence : undefined);
-      const swapped: Entry = { ...entry, lift: replacedBy, occurrence };
+      const occurrence = issue(replacedBy, o.replacedByOccurrence ?? (back ? entry.slot.occurrence : undefined));
+      const swapped: Entry = {
+        ...entry,
+        lift: replacedBy,
+        occurrence,
+        held: [...entry.held, { lift: replacedBy, occurrence }],
+      };
       planned = planned.map((l) => (l === entry ? swapped : l));
       reassign(target, { lift: replacedBy, occurrence });
       if (!back) reopen(replacedBy);
     } else if (o.action === 'add') {
-      if (planned.filter((l) => l.lift === o.lift).length <= target.occurrence) {
+      // By identity, not by count: the add is its occurrence unless an entry already is (#1637).
+      if (!holds(o.lift, target.occurrence)) {
         const occurrence = issue(o.lift, target.occurrence);
-        planned.push({ lift: o.lift, occurrence, slot: { lift: o.lift, occurrence }, added: true });
+        const slot = { lift: o.lift, occurrence };
+        planned.push({ lift: o.lift, occurrence, slot, held: [slot], added: true });
         reopen(o.lift);
       }
     } else if (o.action === 'combine' || o.action === 'keep') {
@@ -221,6 +242,7 @@ function replay(
   return {
     applied: { planned: planned.map(toPlannedLift), renamed, removed, combined, duplicates },
     issued,
+    entries: planned,
   };
 }
 
@@ -254,10 +276,44 @@ export function nextAddOccurrence(
     .filter((o) => o.lift === lift && o.action === 'remove')
     .map((o) => o.occurrence ?? 0);
   if (removed.length > 0) return Math.min(...removed);
-  // Counted before a Combine folds the list, as `applyLiftOverrides` counts when it reaches the add.
-  const unfolded = overrides.filter((o) => o.action !== 'combine' && o.action !== 'keep');
-  const { issued } = replay(specLifts, unfolded);
-  // An override of an occurrence no longer listed still holds its number.
-  const held = unfolded.filter((o) => o.lift === lift).map((o) => (o.occurrence ?? 0) + 1);
-  return Math.max(issued.get(lift) ?? 0, ...held);
+  return unusedOccurrence(unfolded(overrides), replay(specLifts, unfolded(overrides)).issued, lift);
+}
+
+/**
+ * The occurrence of `replacedBy` that a `replace` of `target` makes the slot, stored on the row as
+ * `replacedByOccurrence` (#1637). A slot swapped back to a lift it has been before is that
+ * occurrence again, so a swap and its undo reuse one number however often they're repeated, and the
+ * slot's sets from then come back with it. Otherwise it is a number no entry or stored row of the
+ * lift has used, so it addresses no other occurrence's sets.
+ */
+export function nextReplaceOccurrence(
+  specLifts: readonly string[],
+  overrides: readonly LiftOverride[],
+  target: LiftOccurrence,
+  replacedBy: string,
+): number {
+  const rows = unfolded(overrides);
+  const { issued, entries } = replay(specLifts, rows);
+  const entry = entries.find((l) => l.lift === target.lift && l.occurrence === target.occurrence);
+  const before = entry?.held.find((h) => h.lift === replacedBy);
+  if (before && !entries.some((l) => l.lift === replacedBy && l.occurrence === before.occurrence)) {
+    return before.occurrence;
+  }
+  return unusedOccurrence(rows, issued, replacedBy);
+}
+
+/** The overrides as `applyLiftOverrides` numbers them, before a Combine folds the list. */
+const unfolded = (overrides: readonly LiftOverride[]) =>
+  overrides.filter((o) => o.action !== 'combine' && o.action !== 'keep');
+
+/**
+ * Past every occurrence of `lift` the replay issued and every stored row names, including one no
+ * longer listed: its row still holds the number.
+ */
+function unusedOccurrence(rows: readonly LiftOverride[], issued: ReadonlyMap<string, number>, lift: string): number {
+  const named = rows.flatMap((o) => [
+    ...(o.lift === lift ? [(o.occurrence ?? 0) + 1] : []),
+    ...(o.replacedBy === lift && o.replacedByOccurrence !== undefined ? [o.replacedByOccurrence + 1] : []),
+  ]);
+  return Math.max(issued.get(lift) ?? 0, ...named);
 }
