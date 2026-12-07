@@ -44,6 +44,14 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a spec with no We
       expect.objectContaining({ row: 1, field: "week", message: "Week must be 1, 2, or 3" }),
     ]);
   });
+
+  // A file written `a, b, c` pads its headers; each still reads as its field (#1656).
+  it("reads padded headers, Week among them, as the fields they name", () => {
+    const padded = ["Week", ...header].map((h, i) => (i === 0 ? h : ` ${h}`));
+    const rows = parseLiftingProgramSpec([[" Week ", ...padded.slice(1)], ["2", ...data[1]!]]);
+    expect(rows[0]).toMatchObject({ week: 2, offset: -1, lift: "Squat", sets: 3, reps: 5, wtDecrementPct: 0.05 });
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+  });
 });
 
 describe("parseLiftingProgramSpec: a Weight % column in place of WT Decrement %", () => {
