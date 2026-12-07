@@ -185,6 +185,12 @@ describeOrSkip('PrismaIdempotencyKeyRepository (e2e, lifting_app role)', () => {
     ).rejects.toThrow();
   });
 
+  it('refuses to run outside a transaction, where the key would not commit with the write', async () => {
+    await expect(new PrismaIdempotencyKeyRepository(appDb, userId).claim(KEY, 1_000)).rejects.toThrow(
+      'An idempotency key needs the request transaction',
+    );
+  });
+
   it('stores a handler that returns nothing as a null body', async () => {
     await asUser((repo) => repo.save(KEY, { fingerprint: 'abc', status: 204, body: undefined }));
     expect(await asUser((repo) => repo.claim(KEY, 1_000))).toEqual({ fingerprint: 'abc', status: 204, body: undefined });

@@ -5,7 +5,7 @@ import { complexLift } from '@lifting-logbook/core';
 import type { BarbellComplexResponse } from '@lifting-logbook/types';
 import { fetchBarbellComplexes, fetchLiftCatalog, upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { useIdempotencyKeys } from '@/lib/useIdempotencyKeys';
+import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import LiftPicker from './detail/manage-lifts/pick/LiftPicker';
 import rowStyles from './SetRows.module.css';
@@ -110,23 +110,18 @@ export function ComplexPicker({
   const complexes = useOnOpenRead(() => fetchBarbellComplexes(), 'fetchBarbellComplexes', workout.program);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Adding a complex again after a failed save retries that save (#1662).
-  const { keyFor, done } = useIdempotencyKeys();
 
   async function handleAdd(complex: BarbellComplexResponse) {
     const lift = complexLift(complex.id);
     setPending(complex.id);
     setError(null);
     try {
-      await upsertLiftOverride(
-        workout.program,
-        workout.macrocycleNum,
-        workout.workoutNum,
-        { action: 'add', lift },
-        workout.macrocycleId,
-        keyFor(lift),
+      const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+      const body = { action: 'add' as const, lift };
+      // Adding the same complex again after a failed save retries that save (#1662).
+      await sendWithIdempotencyKey([program, macrocycleNum, workoutNum, macrocycleId ?? null, body], (key) =>
+        upsertLiftOverride(program, macrocycleNum, workoutNum, body, macrocycleId, key),
       );
-      done(lift);
       onChanged();
     } catch (err) {
       logClientError('upsertLiftOverride', err, {

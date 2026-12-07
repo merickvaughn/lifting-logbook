@@ -1,8 +1,8 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { IIdempotencyKeyRepository, StoredIdempotentResponse } from '../../ports/IIdempotencyKeyRepository';
 import { IdempotencyKeyInUseError } from '../../ports/errors';
-import { canStartTransaction } from './prisma-tx.util';
+import { PrismaExecutor, canStartTransaction } from './prisma-tx.util';
 
 /** Seeds the key lock's hash, so it's a different lock from the user's other advisory locks. */
 export const IDEMPOTENCY_KEY_LOCK_NAMESPACE = 1662;
@@ -10,6 +10,11 @@ export const IDEMPOTENCY_KEY_LOCK_NAMESPACE = 1662;
 /** Postgres's `lock_not_available`, raised when a lock wait reaches `lock_timeout`. */
 const LOCK_NOT_AVAILABLE = '55P03';
 
+/**
+ * Prisma reports a failed raw query as P2010 and puts Postgres's code in `meta.code`; the message
+ * check is the same fallback the macrocycle and supplement locks use, for an error that carries the
+ * code only in its text.
+ */
 function isLockNotAvailable(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   const meta = (err as { meta?: { code?: unknown } }).meta;
@@ -20,24 +25,30 @@ const tracer = trace.getTracer('prisma-idempotency-key-repository');
 
 export class PrismaIdempotencyKeyRepository implements IIdempotencyKeyRepository {
   constructor(
-    private readonly prisma: PrismaClient,
+    private readonly prisma: PrismaExecutor,
     private readonly userId: string,
   ) {}
 
   /**
    * A transaction-scoped advisory lock on the user's key, so a second request with the key waits
    * until the first one's transaction ends, then reads what it committed. Raw SQL emits no span of
-   * its own (ADR-024), hence the manual one. With the base client, outside a request, the lock is
-   * released at once: only the request path, where writes run, needs it.
+   * its own (ADR-024), hence the manual one.
+   *
+   * It refuses to run on the base client: outside a transaction the lock would last one statement
+   * and the saved key wouldn't commit with the write, so the key would look honoured and not be.
    */
   async claim(key: string, waitMs: number): Promise<StoredIdempotentResponse | null> {
+    if (canStartTransaction(this.prisma)) {
+      throw new Error('An idempotency key needs the request transaction');
+    }
     await tracer.startActiveSpan('idempotency_key.lock', async (span) => {
       try {
-        span.setAttribute('lock.in_transaction', !canStartTransaction(this.prisma));
         span.setAttribute('lock.wait_ms', waitMs);
+        // One round trip reads the request's lock_timeout and sets the wait. The materialized CTE
+        // is read before the outer select runs set_config, so `previous` is the value before it.
         const settings = await this.prisma.$queryRaw<{ previous: string }[]>`
-          SELECT current_setting('lock_timeout') AS previous`;
-        await this.prisma.$queryRaw`SELECT set_config('lock_timeout', ${`${waitMs}ms`}, true)`;
+          WITH prev AS MATERIALIZED (SELECT current_setting('lock_timeout') AS previous)
+          SELECT previous, set_config('lock_timeout', ${`${waitMs}ms`}, true) AS applied FROM prev`;
         try {
           // void doesn't deserialize, hence the cast to text.
           await this.prisma.$queryRaw`

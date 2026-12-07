@@ -515,6 +515,7 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
   });
 
   it('sends a retried add after a failed save with the same idempotency key (#1662)', async () => {
+    sessionStorage.clear();
     const user = userEvent.setup();
     mockFetchBarbellComplexes.mockResolvedValue([BEAR]);
     // The first save's response is lost; the retry succeeds.

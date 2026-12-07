@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { useIdempotencyKeys } from '@/lib/useIdempotencyKeys';
+import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import styles from './LiftPicker.module.css';
 
@@ -33,8 +33,6 @@ export default function LiftPicker(props: Props) {
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Picking a lift again after a failed save retries that save (#1662).
-  const { keyFor, done } = useIdempotencyKeys();
 
   const filtered = catalog.filter((lift) =>
     lift.toLowerCase().includes(query.toLowerCase()),
@@ -44,17 +42,19 @@ export default function LiftPicker(props: Props) {
     setPending(lift);
     setError(null);
     try {
-      if (action === 'replace' && replacing) {
-        await upsertLiftOverride(program, macrocycleNum, workoutNum, {
-          action: 'replace',
-          lift: replacing,
-          replacedBy: lift,
-          ...(replacingOccurrence ? { occurrence: replacingOccurrence } : {}),
-        }, macrocycleId, keyFor(lift));
-      } else {
-        await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'add', lift }, macrocycleId, keyFor(lift));
-      }
-      done(lift);
+      const body =
+        action === 'replace' && replacing
+          ? {
+              action: 'replace' as const,
+              lift: replacing,
+              replacedBy: lift,
+              ...(replacingOccurrence ? { occurrence: replacingOccurrence } : {}),
+            }
+          : { action: 'add' as const, lift };
+      // Picking the same lift again after a failed save retries that save (#1662).
+      await sendWithIdempotencyKey([program, macrocycleNum, workoutNum, macrocycleId ?? null, body], (key) =>
+        upsertLiftOverride(program, macrocycleNum, workoutNum, body, macrocycleId, key),
+      );
       if ('backHref' in props) {
         router.push(props.backHref);
         router.refresh();

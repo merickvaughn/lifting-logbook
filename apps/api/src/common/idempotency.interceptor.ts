@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NestInterceptor,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -16,18 +17,21 @@ import { Observable, defaultIfEmpty, from, lastValueFrom } from 'rxjs';
 import {
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
+  MACROCYCLE_ID_HEADER,
   type ApiErrorBody,
   type UnprocessableErrorCode,
 } from '@lifting-logbook/types';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { DEFAULT_RLS_TX_TIMEOUT_MS } from '../adapters/prisma/rls-context';
 
 /**
- * How long a request waits for another request with its key to finish before answering 409. It is
- * shorter than the request transaction's 15 s default, so the 409 comes before that times out.
+ * How long a request waits for another request with its key to finish before answering 409: a
+ * third of the request transaction's timeout, so a request that gets the key late still has most
+ * of its transaction left to run, and a waiting request holds its pooled connection briefly.
  */
-export const IDEMPOTENCY_KEY_WAIT_MS = 10_000;
+export const IDEMPOTENCY_KEY_WAIT_MS = DEFAULT_RLS_TX_TIMEOUT_MS / 3;
 
 /** The longest key accepted. The draft sets none; a UUID is 36 characters. */
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 255;
@@ -47,6 +51,12 @@ const KEY_PATTERN = /^[\x21-\x7e]+$/;
  *   as above, and is a 409 `idempotency-key-in-use` when the wait outlasts
  *   {@link IDEMPOTENCY_KEY_WAIT_MS}.
  * Without the header the write runs as before. Pruning old keys is #1697.
+ *
+ * The fingerprint covers the method, path, body and `X-Macrocycle-Id`, which the handler acts on.
+ * A replay is sent with the route's `@HttpCode`, which is the status stored with it: the routes
+ * this is applied to have one success status. A route whose success status varies would also need
+ * `reply.status(stored.status)` on replay. It needs the request transaction too: the Postgres store
+ * refuses to run without one.
  */
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
@@ -64,8 +74,12 @@ export class IdempotencyInterceptor implements NestInterceptor {
       user?: AuthUser;
     }>();
     const header = request.headers[IDEMPOTENCY_KEY_HEADER.toLowerCase()];
-    if (header === undefined || !request.user) {
+    if (header === undefined) {
       return next.handle();
+    }
+    if (!request.user) {
+      // Applied only to authenticated routes, so the guard has set the user by now.
+      throw new InternalServerErrorException('Idempotency-Key needs an authenticated request');
     }
     const key = Array.isArray(header) ? undefined : header;
     if (!key || key.length > MAX_IDEMPOTENCY_KEY_LENGTH || !KEY_PATTERN.test(key)) {
@@ -78,8 +92,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const status =
       this.reflector.get<number | undefined>(HTTP_CODE_METADATA, context.getHandler()) ??
       (request.method === 'POST' ? HttpStatus.CREATED : HttpStatus.OK);
+    const macrocycleId = request.headers[MACROCYCLE_ID_HEADER.toLowerCase()] ?? '';
     const fingerprint = createHash('sha256')
-      .update(`${request.method} ${request.url.split('?')[0]}\n${JSON.stringify(request.body ?? null)}`)
+      .update(JSON.stringify([request.method, request.url.split('?')[0], macrocycleId, request.body ?? null]))
       .digest('hex');
 
     return from(

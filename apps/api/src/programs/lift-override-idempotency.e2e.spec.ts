@@ -7,6 +7,8 @@ import {
   WorkoutResponse,
 } from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
+import { IDEMPOTENCY_KEY_WAIT_MS } from '../common/idempotency.interceptor';
+import { DEFAULT_RLS_TX_TIMEOUT_MS } from '../adapters/prisma/rls-context';
 
 /**
  * A lift-override write sent again with its `Idempotency-Key` gets the first response and isn't
@@ -52,7 +54,17 @@ describe('Lift-override writes with an Idempotency-Key (e2e, in-memory adapters,
     };
     sent.macrocycleId = (await workout()).macrocycleId;
     const save = (body: Record<string, unknown>, key?: string) => inject('POST', overrides, body, key);
-    return { save, workout };
+    /** Sends the write as a page for another macrocycle would, with that macrocycle's id. */
+    const saveFor = async (macrocycleId: string, body: Record<string, unknown>, key: string) => {
+      const own = sent.macrocycleId;
+      sent.macrocycleId = macrocycleId;
+      try {
+        return await inject('POST', overrides, body, key);
+      } finally {
+        sent.macrocycleId = own;
+      }
+    };
+    return { save, saveFor, workout };
   };
 
   /** The lifts the workout added: the ones past the program's day. */
@@ -107,6 +119,19 @@ describe('Lift-override writes with an Idempotency-Key (e2e, in-memory adapters,
     expect(added(await user.workout())).toEqual(['Chin-up']);
   });
 
+  it('refuses a key sent again for another macrocycle as a 422, instead of replaying', async () => {
+    const user = await as('idempotency-other-macrocycle');
+    const add = { action: 'add', lift: 'Chin-up' };
+    expect((await user.save(add, 'key-1')).statusCode).toBe(201);
+    const other = await user.saveFor('some-other-macrocycle', add, 'key-1');
+    expect(other.statusCode).toBe(422);
+    expect(other.json()).toMatchObject({ code: 'idempotency-key-reused' });
+  });
+
+  it('waits for another request with the key for well under the request transaction', () => {
+    expect(IDEMPOTENCY_KEY_WAIT_MS).toBeLessThanOrEqual(DEFAULT_RLS_TX_TIMEOUT_MS / 2);
+  });
+
   it("keeps one user's key from another's", async () => {
     const a = await as('idempotency-user-a');
     const b = await as('idempotency-user-b');
@@ -125,6 +150,7 @@ describe('Lift-override writes with an Idempotency-Key (e2e, in-memory adapters,
     const user = await as(`idempotency-bad-key-${key.length}-${key.includes(' ')}`);
     const res = await user.save({ action: 'add', lift: 'Chin-up' }, key);
     expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/^Idempotency-Key must be one value/);
     expect(added(await user.workout())).toEqual([]);
   });
 });

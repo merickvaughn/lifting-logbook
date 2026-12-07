@@ -12,7 +12,6 @@ import { PrismaFocusRepository } from '../prisma/focus.repository';
 import { HybridLiftingProgramSpecRepository } from '../prisma/hybrid-program-spec.repository';
 import { PrismaGoogleSheetLinkRepository } from '../prisma/google-sheet-link.repository';
 import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-link.adapter';
-import { PrismaIdempotencyKeyRepository } from '../prisma/idempotency-key.repository';
 import { InMemoryIdempotencyKeyRepository } from '../in-memory/idempotency-key.adapter';
 import { PrismaSupplementRepository } from '../prisma/supplement.repository';
 import { InMemorySupplementRepository } from '../in-memory/supplement.adapter';
@@ -123,7 +122,8 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         customProgram: new PrismaCustomProgramRepository(prisma, userId),
         focus: new PrismaFocusRepository(prisma, userId),
         googleSheetLink: new PrismaGoogleSheetLinkRepository(prisma, userId),
-        idempotencyKey: new PrismaIdempotencyKeyRepository(prisma, userId),
+        // No request transaction runs here, which the Postgres key store needs (#1662).
+        idempotencyKey: new InMemoryIdempotencyKeyRepository(),
         supplement: new PrismaSupplementRepository(prisma, userId),
         macrocycle: new PrismaMacrocycleRepository(prisma, userId),
         macrocycleDashboard: new PrismaMacrocycleDashboardRepository(prisma, userId),

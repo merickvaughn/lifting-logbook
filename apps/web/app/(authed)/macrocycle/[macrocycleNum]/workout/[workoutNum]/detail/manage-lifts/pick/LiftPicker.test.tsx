@@ -137,6 +137,7 @@ describe('LiftPicker — idempotency keys for a retried save (#1662)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    sessionStorage.clear();
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -170,6 +171,21 @@ describe('LiftPicker — idempotency keys for a retried save (#1662)', () => {
 
     await waitFor(() => expect(keys()).toHaveLength(2));
     expect(keys()[0]).toEqual(expect.any(String));
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
+  it('sends the same key for a retry from a picker closed and opened again', async () => {
+    const user = userEvent.setup();
+    mockUpsert.mockRejectedValueOnce(new Error('network')).mockResolvedValue({} as unknown as LiftOverrideResponse);
+    const first = renderStaying();
+
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+    await screen.findByRole('alert');
+    first.unmount();
+    renderStaying();
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+
+    await waitFor(() => expect(keys()).toHaveLength(2));
     expect(keys()[1]).toBe(keys()[0]);
   });
 
