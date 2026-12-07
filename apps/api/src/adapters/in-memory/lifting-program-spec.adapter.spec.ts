@@ -1,4 +1,5 @@
 import { programSpecNaturalKey, type LiftingProgramSpec } from '@lifting-logbook/core';
+import type { LastSetPlan } from '@lifting-logbook/types';
 import { InvalidRequestError } from '../../ports/errors';
 import { InMemoryCustomProgramRepository } from './custom-program.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
@@ -166,6 +167,37 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec group (#1739)', (
     await repo.saveProgramSpec(PROGRAM, [spec('Deadlift', 4, { group: 'A' })]);
 
     expect((await repo.getProgramSpec(PROGRAM)).map((r) => r.group)).toEqual(['A', 'A', 'A']);
+  });
+});
+
+// The same for a row's last-set plan and the `Last Set` column (#1740).
+describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec last-set plan (#1740)', () => {
+  const DROP: LastSetPlan = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'all' };
+  const REST_PAUSE: LastSetPlan = { style: 'rest_pause', stages: 3, reps: 3, restSeconds: 15, rule: 'first' };
+
+  it('keeps a stored plan for a file without the column, and sets or clears it for one with it', async () => {
+    const repo = new SeededRepository();
+    repo.seed(PROGRAM, [spec('Squat', 5, { lastSet: DROP }), spec('Bench Press', 5), spec('Deadlift', 5, { lastSet: DROP })]);
+
+    await repo.saveProgramSpec(PROGRAM, [
+      spec('Squat', 4),
+      spec('Bench Press', 4, { lastSet: REST_PAUSE }),
+      spec('Deadlift', 4, { lastSet: null }),
+    ]);
+
+    const rows = await repo.getProgramSpec(PROGRAM);
+    expect(rows.map((r) => [r.lift, r.lastSet])).toEqual([
+      ['Squat', DROP],
+      ['Bench Press', REST_PAUSE],
+      ['Deadlift', undefined],
+    ]);
+  });
+
+  it("never stores a row's parse-only problem", async () => {
+    const repo = new SeededRepository();
+    await repo.saveProgramSpec(PROGRAM, [spec('Squat', 4, { lastSetProblem: { field: 'stages', message: 'x' } })]);
+    const [row] = await repo.getProgramSpec(PROGRAM);
+    expect(row).not.toHaveProperty('lastSetProblem');
   });
 });
 

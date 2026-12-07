@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { LiftingProgramSpec, PRESET_BASE_SPECS } from '@lifting-logbook/core';
+import { LastSetPlan } from '@lifting-logbook/types';
 import { InvalidRequestError } from '../../ports/errors';
 import { HybridLiftingProgramSpecRepository } from './hybrid-program-spec.repository';
 
@@ -33,6 +34,7 @@ const storedRow = (week: number) => ({
   loadPct: null,
   holdsMax: null,
   group: null,
+  lastSet: null,
   modifications: [],
 });
 
@@ -275,6 +277,28 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
     expect(args('Squat').create).not.toHaveProperty('group');
     expect(args('Press').update).toMatchObject({ group: 'A' });
     expect(args('Deadlift').update).toMatchObject({ group: null });
+  });
+
+  // #1740: the same for the last-set plan and the `Last Set` column. No plan is `Prisma.DbNull`.
+  it('writes lastSet only when the imported row carries it', async () => {
+    const plan: LastSetPlan = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'all' };
+    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, lastSet: plan, modifications: [] });
+    const { prisma, upsert } = makeSavePrisma([stored('Squat'), stored('Bench'), stored('Deadlift')]);
+    const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
+    const restPause: LastSetPlan = { style: 'rest_pause', stages: 3, reps: 3, restSeconds: 15, rule: 'first' };
+
+    await repo.saveProgramSpec(CUSTOM_PROGRAM_ID, [
+      spec('Squat', 4), // no column → kept
+      { ...spec('Bench', 5), lastSet: restPause }, // a plan → set
+      { ...spec('Deadlift', 5), lastSet: null }, // blank cell → cleared
+    ]);
+
+    const args = (lift: string) =>
+      upsert.mock.calls.map((c) => c[0]).find((a) => a.where.programId_week_offset_lift_order.lift === lift);
+    expect(args('Squat').update).not.toHaveProperty('lastSet');
+    expect(args('Squat').create).not.toHaveProperty('lastSet');
+    expect(args('Bench').update.lastSet).toEqual(restPause);
+    expect(args('Deadlift').update.lastSet).toBe(Prisma.DbNull);
   });
 
   // The file's own groups are whole, but clearing Squat's would leave the stored Bench alone in

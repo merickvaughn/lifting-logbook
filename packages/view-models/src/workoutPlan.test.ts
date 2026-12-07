@@ -282,6 +282,68 @@ describe('computePlannedSets', () => {
   });
 });
 
+// #1740: a row's last-set plan puts its stages on the last working set, priced from that set.
+describe('planLift — a row’s last-set plan (#1740)', () => {
+  const drop = { style: 'drop' as const, stages: 2, reps: null, dropPct: 25, rule: 'first' as const };
+  const restPause = { style: 'rest_pause' as const, stages: 2, reps: 3, restSeconds: 15, rule: 'all' as const };
+  const stagesOf = (sets: ReturnType<typeof planLift>) => sets.map((s) => s.stages);
+
+  it('gives the last working set a drop plan’s stages, each cut from the one before and rounded', () => {
+    // Work sets 200, 180, 160; the last drops 25% to 120, then 90.
+    const row = makeSpec({ warmUpPct: '0.5', sets: 3, wtDecrementPct: 0.1, increment: 5, lastSet: drop });
+    expect(stagesOf(planLift(row, 200))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      [
+        { weight: 120, reps: null },
+        { weight: 90, reps: null },
+      ],
+    ]);
+  });
+
+  it('rounds each drop stage to the row’s increment', () => {
+    // 185 less 25% is 138.75, rounded to 140; 140 less 25% is 105.
+    const row = makeSpec({ warmUpPct: '', sets: 1, increment: 5, lastSet: drop });
+    expect(planLift(row, 185)[0]?.stages).toEqual([
+      { weight: 140, reps: null },
+      { weight: 105, reps: null },
+    ]);
+  });
+
+  it('keeps a rest-pause plan’s weight and rest on every stage, on a double lift too', () => {
+    const row = makeSpec({ warmUpPct: '', sets: 2, reps: 12, repsLow: 8, progression: 'double', increment: 2.5, lastSet: restPause });
+    const rule = { type: 'double' as const, repsLow: 8, repsHigh: 12, increment: 2.5 };
+    expect(stagesOf(planLift(row, 30, { progression: { rule } }))).toEqual([
+      undefined,
+      [
+        { weight: 30, reps: 3, restSeconds: 15 },
+        { weight: 30, reps: 3, restSeconds: 15 },
+      ],
+    ]);
+  });
+
+  it('plans no stages for a row with no plan', () => {
+    expect(planLift(makeSpec({ sets: 2 }), 200).every((s) => s.stages === undefined)).toBe(true);
+  });
+
+  // A bodyweight lift plans in total load (#1608). The drop cuts the 20 lb added, not the 180 lb body.
+  it('cuts only the added load of a bodyweight lift, keeping the body weight', () => {
+    // 20 × 0.75 = 15; 15 × 0.75 = 11.25 → 10. Cutting the total would plan 150, then 112.5 → 115.
+    const row = makeSpec({ lift: 'Dip', warmUpPct: '', sets: 1, increment: 5, lastSet: drop });
+    expect(planLift(row, 200, { bodyWeight: 180 })[0]?.stages).toEqual([
+      { weight: 195, reps: null },
+      { weight: 190, reps: null },
+    ]);
+  });
+
+  // A complex round is one weight for every lift and can't have stages.
+  it('plans no stages for a complex row', () => {
+    const row = makeSpec({ lift: 'complex:c1', warmUpPct: '', sets: 2, lastSet: drop });
+    expect(planLift(row, 200).every((s) => s.stages === undefined)).toBe(true);
+  });
+});
+
 describe('planLift — the one plan the logger, the detail page and the timer share (#1153)', () => {
   const spec = makeSpec({ warmUpPct: '0.5', sets: 1, wtDecrementPct: 0, increment: 5 });
 

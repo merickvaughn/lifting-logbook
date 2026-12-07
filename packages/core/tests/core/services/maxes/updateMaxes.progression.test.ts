@@ -7,6 +7,7 @@ import {
   updateMaxes,
   UpdateMaxesOptions,
 } from "@src/core";
+import type { LastSetPlan } from "@lifting-logbook/types";
 
 // updateMaxes moves each max by its lift's resolved progression type (#1211; proposal
 // docs/proposals/2026-11-10-lift-progression-types.md, "Progression types" and "Lifts with no
@@ -366,6 +367,96 @@ describe("updateMaxes — progression type per lift (#1211)", () => {
     const grouped = updateMaxes(spec("A"), maxes, records, BASE);
     expect(grouped.maxes).toEqual([max("Bench Press", 202.5, "2026-01-05"), max("Barbell Row", 150)]);
     expect(grouped).toEqual(updateMaxes(spec(), maxes, records, BASE));
+  });
+
+  // #1740: a row planning a drop set on its last working set. Rule `all` needs every planned stage
+  // done on that set; rule `first` reads its first stage alone, as any set.
+  describe("a row's last-set plan", () => {
+    const plan = (rule: "first" | "all"): LastSetPlan => ({ style: "drop", stages: 2, reps: 8, dropPct: 20, rule });
+    const spec = (rule: "first" | "all", fields: Partial<LiftingProgramSpec> = {}) => [
+      row("Bench Press", { progression: "linear", reps: 5, lastSet: plan(rule), ...fields }),
+    ];
+    /** Three sets of 5 at 200, the last logged with `stages` (none when undefined). */
+    const records = (stages?: number[], setStyle: "drop" | "rest_pause" = "drop") =>
+      session("Bench Press", 1, "2026-01-05", 200, [5, 5, 5]).map((r) =>
+        r.setNum === 3 && stages ? { ...r, setStyle, stages: stages.map((reps, i) => ({ weight: 160 - i * 30, reps })) } : r,
+      );
+    const run = (rows: LiftingProgramSpec[], logged: LiftRecord[]) =>
+      updateMaxes(rows, [max("Bench Press", 200)], logged, BASE).maxes;
+    const moved = [max("Bench Press", 202.5, "2026-01-05")];
+    const unmoved = [max("Bench Press", 200)];
+
+    it("moves the max under rule all when every planned stage reached its reps", () => {
+      expect(run(spec("all"), records([8, 9]))).toEqual(moved);
+    });
+
+    it.each([
+      ["a stage short of its planned reps", [8, 7]],
+      ["a missing planned stage", [8]],
+      ["no stages at all", undefined],
+    ])("holds the max under rule all with %s", (_label, stages) => {
+      expect(run(spec("all"), records(stages))).toEqual(unmoved);
+    });
+
+    it("holds it under rule all when the last set was logged in another style", () => {
+      expect(run(spec("all"), records([8, 8], "rest_pause"))).toEqual(unmoved);
+    });
+
+    it.each([
+      ["a stage short", [8, 7]],
+      ["no stages", undefined],
+    ])("moves the max under rule first with %s: the stages don't matter", (_label, stages) => {
+      expect(run(spec("first"), records(stages))).toEqual(moved);
+    });
+
+    it("still needs the set's own reps under rule all", () => {
+      const short = records([8, 8]).map((r) => (r.setNum === 3 ? { ...r, reps: 4 } : r));
+      expect(run(spec("all"), short)).toEqual(unmoved);
+    });
+
+    it("reads the stages on an amrap_gated row whose one set is its last", () => {
+      const one = (stages: number[]) => records(stages).filter((r) => r.setNum === 3).map((r) => ({ ...r, setNum: 1 }));
+      const rows = spec("all", { progression: "amrap_gated", sets: 1 });
+      expect(run(rows, one([8, 8]))).toEqual(moved);
+      expect(run(rows, one([8, 2]))).toEqual(unmoved);
+    });
+
+    it("leaves a test week as it was", () => {
+      const rows = spec("all", { weekType: "test" });
+      expect(run(rows, records(undefined))).toEqual([max("Bench Press", 200, "2026-01-05")]);
+    });
+
+    // Set 1 decides an amrap_gated row, but rule `all` still reads its last working set's stages.
+    it("reads the last set's stages on a three-set amrap_gated row", () => {
+      const rows = spec("all", { progression: "amrap_gated" });
+      expect(run(rows, records([8, 8]))).toEqual(moved);
+      expect(run(rows, records([8, 7]))).toEqual(unmoved);
+      expect(run(rows, records(undefined))).toEqual(unmoved);
+    });
+
+    it("holds the max under rule all when the last set wasn't logged", () => {
+      // Sets 1, 2 and 4: three sets reaching the target, but none numbered 3, the row's last.
+      const noLast = session("Bench Press", 1, "2026-01-05", 200, [5, 5, 5, 5]).filter((r) => r.setNum !== 3);
+      expect(run(spec("all"), noLast)).toEqual(unmoved);
+      expect(run(spec("first"), noLast)).toEqual(moved);
+    });
+
+    // Day 1 plans Bench Press with a drop set under rule `all`; Day 2 plans Squat alone, and the
+    // lifter adds Bench Press there. The added sets fall back to Day 1's row for their progression,
+    // but not for its last-set plan: the workout gave them none.
+    describe("an added lift on a day that doesn't plan it", () => {
+      const twoDays = [...spec("all"), row("Squat", { offset: 1, progression: "linear" })];
+      const added = session("Bench Press", 2, "2026-01-07", 200, [5, 5, 5]);
+
+      it("moves the max as usual, with no stages", () => {
+        expect(run(twoDays, added)).toEqual([max("Bench Press", 202.5, "2026-01-07")]);
+      });
+
+      it("isn't held by the plan its fallback row has for its own day's sets", () => {
+        // Day 1's sets, logged with no stages, hold the max; Day 2's added sets then move it.
+        expect(run(twoDays, [...records(undefined), ...added])).toEqual([max("Bench Press", 202.5, "2026-01-07")]);
+      });
+    });
   });
 
   // #1527: the owner's OH Press-HV slot, 5×12 beside a main 3×8 on one training max.

@@ -14,6 +14,7 @@ import {
 import { PrismaClient } from '@prisma/client';
 import { assertGroupsHaveMembers, rowsAfterImport, toLiftingSpec } from '../../custom-programs/custom-program-rows';
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
+import { lastSetJson } from './custom-program.repository';
 import { IMPORT_BATCH_TX_OPTIONS, runInteractive } from './prisma-tx.util';
 import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 
@@ -140,6 +141,9 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               ...(r.holdsMax !== undefined && { holdsMax: r.holdsMax === true ? true : null }),
               // And `group` for a file with no `Group` column (#1739).
               ...(r.group !== undefined && { group: r.group }),
+              // And the last-set plan for a file with no `Last Set` column (#1740), which the
+              // validator has checked; null clears it.
+              ...(r.lastSet !== undefined && { lastSet: lastSetJson(r.lastSet) }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
               // override, such as a backfilled `amrap_gated`, and its start-on `modifications`

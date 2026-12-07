@@ -107,7 +107,15 @@ function liftResetRows(state: FinishState): MaxResetRow[] {
       logged: counted.map(({ setNum, record }) => {
         const plannedWeight =
           record.plannedWeight ?? (!openedLoggable && planned.has(setNum) ? record.weight : undefined);
-        return { setNum, weight: record.weight, reps: record.reps, ...withPlannedWeight(plannedWeight) };
+        return {
+          setNum,
+          weight: record.weight,
+          reps: record.reps,
+          ...withPlannedWeight(plannedWeight),
+          // The style and stages a stage rule of `all` reads on the plan's last set (#1740).
+          ...(record.setStyle !== undefined && { setStyle: record.setStyle }),
+          ...(record.stages !== undefined && { stages: record.stages }),
+        };
       }),
     });
     // Sets already held, added past the plan or on an added lift, need no second write.
