@@ -49,7 +49,7 @@ still holds the original column headers verbatim:
 |---|---|
 | `LiftRecord` | `Program`, `Macrocycle #` (legacy `Cycle #` accepted), `Workout #`, `Date`, `Lift`, `Set #`, `Weight`, `Reps`, `Notes` |
 | `TrainingMax` | `Date Updated`, `Lift`, `Weight` |
-| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?` |
+| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?`, `Group` |
 
 A sheet states its per-set drop as **either** `WT Decrement %` (one number) or `Weight %`
 (a per-set list like `1,.95,.9`, which the parser reads as the decrement it implies); `Week`
@@ -61,6 +61,11 @@ without the column keeps the load percentage each stored row already has.
 lift's max, such as a volume slot beside the lift's main slot (#1527). A blank cell or `FALSE`
 moves it, and a sheet without the column keeps each stored row's value. Where a day plans a lift
 twice, only its first slot's sets move the max anyway (#1027), so the setting matters there.
+`Group` is optional the same way: one letter, `A` to `Z`, for a row done together with the
+other rows of its day that have the same letter (#1739, see [groups](#a-day-can-group-its-lifts)).
+It is read in either case and stored uppercase. A blank cell is no group, a sheet without the
+column keeps each stored row's group, and a letter only one row of a day has is a row error that
+names the day.
 
 That is the whole model: **one prescription table and one log table, joined by integer
 coordinates.** Reading the rest of this document with that in mind explains most of
@@ -564,8 +569,8 @@ sets stored under names the plan no longer shows: sets logged under a slot's ear
 take the slot's row, and a removed lift keeps its own row. Progression doesn't regroup
 those sets: they progress their own lift's max (#1028).
 
-A day can plan one lift twice: a superset, or extra volume after the hypertrophy work.
-Each **occurrence** is its own slot. `plannedLiftRows` gives a lift's second slot its
+A day can plan one lift twice, such as a main slot and extra volume after the hypertrophy
+work. Each **occurrence** is its own slot. `plannedLiftRows` gives a lift's second slot its
 second row, and the workout response lists the lift twice, the later entry carrying
 `occurrence: 1`. A `LiftRecord`'s `occurrence` says which one a set was logged against,
 from 0 (the planned entry's `occurrence`, an identity rather than a position: see above),
@@ -573,6 +578,22 @@ so each occurrence keeps its own sets and its record id ends in `<setNum>~<occur
 past the first. Progression reads only a lift's first occurrence: a later one has its own
 prescription and its own set 1 (#1027). A swap, remove or add acts on one occurrence
 (#1109, #1637).
+
+### A day can group its lifts
+
+A program row's optional **`group`** is one letter, `A` to `Z`
+([#1739](https://github.com/merickvaughn/lifting-logbook/issues/1739)). Rows of one day (the
+same `week` and `offset`) with the same letter are done together, round by round, in row order:
+two make a **superset** and three or more a **circuit**. One row alone in a group is refused by
+the spec import and the custom-program API alike (`singletonGroups`). Each member is still its
+own slot, with its own prescription, training max and set numbers, so a grouped row progresses
+its max exactly as it would alone; a program that wants a member to leave the max alone sets
+`Holds Max?`. The column is `custom_program_spec."specGroup"`; built-in programs are code and plan no
+groups. `resolveDayPrescriptions` gives each planned lift its row's group by the page rule, so a
+swapped-in lift keeps its slot's group and an added lift has none, and it drops a group the day's
+overrides (a remove, or a Combine) leave with one member. The workout response carries the result
+as `WorkoutLiftResponse.group`. A logged set's own group is `lift_record.setGroup` (below). The
+design is [`docs/proposals/2026-12-06-grouped-and-staged-sets.md`](proposals/2026-12-06-grouped-and-staged-sets.md).
 
 ### Focus blocks sit beside the ladder, not on it
 

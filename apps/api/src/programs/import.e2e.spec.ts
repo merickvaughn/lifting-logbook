@@ -1691,6 +1691,61 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(reCommit.created).toBe(1);
     });
 
+    // #1739: undo deletes the rows it created, which can leave a row it can't restore alone in its
+    // group. The row is flagged, as the update it can't undo is.
+    it('flags a program-spec row an undo leaves alone in its group', async () => {
+      const program = '44444444-4444-4444-4444-444444441739';
+      const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
+      const commit = async (...rows: string[]) =>
+        (await importCsv(program, [header, ...rows].join('\n'), '?mode=commit&destination=program-spec')).json();
+      await commit('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,');
+      const grouped = await commit('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,A', '1,0,Bench P.,2.5,2,3,8,TRUE,.6,0.05,Band Flye,A');
+      expect(grouped).toMatchObject({ created: 1, updated: 1 });
+
+      const undo = (await undoImport(program, grouped.batchId)).json();
+
+      expect(undo).toMatchObject({ restored: 1, skipped: 1 });
+      const [updated, alone] = undo.flagged;
+      expect(updated.reason).toBe('program-spec row updates cannot be undone automatically');
+      expect(alone).toEqual({
+        key: updated.key,
+        reason:
+          'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit. ' +
+          'Undo deleted the rows grouped with it: edit the program to group it again or clear its group.',
+      });
+      expect(undo.flagged).toHaveLength(2);
+    });
+
+    // #1739: a partial file can re-letter one of a stored pair. The file's own groups are whole,
+    // but the stored partner is left alone, which the commit refuses; the preview and the dry run
+    // say so first, against the program's stored rows.
+    it('reports at preview and dry run a stored group a partial program-spec file leaves with one row', async () => {
+      const program = '55555555-5555-4555-8555-555555551739';
+      const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
+      const csv = (...rows: string[]) => [header, ...rows].join('\n');
+      const stored = await importCsv(
+        program,
+        csv('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,A', '1,0,Bench P.,2.5,2,3,8,TRUE,.6,0.05,Band Flye,A'),
+        '?mode=commit&destination=program-spec',
+      );
+      expect(stored.statusCode).toBe(200);
+      const partial = csv('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,B', '1,0,Deadlift,5,3,3,8,TRUE,.6,0.05,Band Flye,B');
+      const error = {
+        row: 1,
+        field: 'group',
+        code: 'group-too-small',
+        message: 'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+      };
+
+      const preview = (await importCsv(program, partial, '?mode=preview&destination=program-spec')).json();
+      expect(preview.errors).toEqual([error]);
+      expect(preview.preview).toBeNull();
+
+      const dryRun = await importCsv(program, partial, '?mode=dry-run&destination=program-spec');
+      expect(dryRun.statusCode).toBe(400);
+      expect(dryRun.json().errors).toEqual([error]);
+    });
+
     it('undoes an updated training max by restoring the prior weight', async () => {
       const program = 'p3-undo-tm';
       await importCsv(program, TM_CSV, '?mode=commit&destination=training-maxes');

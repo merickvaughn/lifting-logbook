@@ -42,6 +42,14 @@ export interface LiftingProgramSpec {
    */
   holdsMax?: boolean | null;
   /**
+   * The row's group on its day, one letter from `A` to `Z` (#1739). Rows of one day (the same
+   * `week` and `offset`) with the same letter are done together, in row order: two make a
+   * superset, three or more a circuit. Absent or null is no group. From a spec file, null is a
+   * blank `Group` cell and absent is a file without the column, which an import reads as "keep
+   * the stored value".
+   */
+  group?: string | null;
+  /**
    * Ids of the lift modifications this slot starts with on (#1155). Absent means none. They
    * belong to the slot's lift, so a Manage Lifts `replace` doesn't carry them over.
    */

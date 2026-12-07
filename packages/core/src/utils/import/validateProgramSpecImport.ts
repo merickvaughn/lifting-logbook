@@ -1,5 +1,6 @@
 import { ImportError, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
 import { LiftingProgramSpec } from '../../models';
+import { PROGRAM_GROUP_PATTERN, singletonGroups } from '../../services/sets/programGroups';
 import { integerColumnError } from './validateLiftImport';
 
 export interface ProgramSpecImportValidationResult {
@@ -24,13 +25,15 @@ const INTEGER_FIELDS = [
  * Rules: `week` ∈ {1,2,3}; `offset`, `increment`, `order`, `sets`, `reps`,
  * `wtDecrementPct` numeric, and `offset`, `order`, `sets`, `reps` whole numbers an integer
  * column holds; `lift` non-empty; `weekType` (when present) ∈
- * {training, test, deload}.
+ * {training, test, deload}; `group` (when set) one letter, `A` to `Z`, shared with at least one
+ * other row of its day (#1739).
  */
 export function validateProgramSpecImport(
   rows: LiftingProgramSpec[],
 ): ProgramSpecImportValidationResult {
-  const valid: LiftingProgramSpec[] = [];
   const errors: ImportError[] = [];
+  // The positions of the rows with an error.
+  const failed = new Set<number>();
 
   rows.forEach((r, i) => {
     const row = i + 1;
@@ -66,10 +69,21 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'holdsMax', code: 'holds-max-invalid', message: 'Holds Max? must be TRUE, FALSE, or blank' });
     if (r.weekType !== undefined && !['training', 'test', 'deload'].includes(r.weekType))
       rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
+    if (r.group != null && !PROGRAM_GROUP_PATTERN.test(r.group))
+      rowErrors.push({ row, field: 'group', code: 'group-invalid', message: 'Group must be one letter, A to Z, or blank' });
 
-    if (rowErrors.length > 0) errors.push(...rowErrors);
-    else valid.push(r);
+    if (rowErrors.length > 0) {
+      errors.push(...rowErrors);
+      failed.add(i);
+    }
   });
 
-  return { valid, errors };
+  // A group needs two rows on its day (#1739). A row already in error isn't reported again.
+  for (const { index, message } of singletonGroups(rows)) {
+    if (failed.has(index)) continue;
+    errors.push({ row: index + 1, field: 'group', code: 'group-too-small', message });
+    failed.add(index);
+  }
+
+  return { valid: rows.filter((_, i) => !failed.has(i)), errors };
 }

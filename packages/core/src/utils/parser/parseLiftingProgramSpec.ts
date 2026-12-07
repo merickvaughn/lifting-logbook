@@ -1,6 +1,7 @@
 import { WeekType } from "@lifting-logbook/types";
 import { LIFTING_PROGRAM_SPEC_HEADER_MAP } from "@src/core/constants";
 import { LiftingProgramSpec, SpreadsheetCell } from "@src/core/models";
+import { PROGRAM_GROUP_PATTERN } from "../../services/sets/programGroups";
 import { unescapeCsvFormula } from "../export/serializeExportCsv";
 import { tableToObjects } from "./tableToObjects";
 
@@ -38,6 +39,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
   const hasWeekColumn = headers.includes("Week");
   const hasLoadPctColumn = headers.includes("Load %");
   const hasHoldsMaxColumn = headers.includes("Holds Max?");
+  const hasGroupColumn = headers.includes("Group");
   const useWeightPct = !headers.includes("WT Decrement %") && headers.includes("Weight %");
   const parsed = rawObjects.map((obj) => {
     const result: Record<string, unknown> = {};
@@ -48,7 +50,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       // sheet carrying both columns keeps `WT Decrement %` as its decrement, and an
       // always-set `weightPct` would re-point that column's validation error at
       // `weightPct` (validateProgramSpecImport).
-      if (key === "weightPct" || key === "loadPct" || key === "holdsMax") continue;
+      if (key === "weightPct" || key === "loadPct" || key === "holdsMax" || key === "group") continue;
       let value: unknown = key === "week" && !hasWeekColumn ? 1 : obj[header];
       if (type === "number") {
         value = Number(value);
@@ -81,6 +83,14 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
         : raw.toUpperCase() === "TRUE" ? true
         : raw.toUpperCase() === "FALSE" ? false
         : raw;
+    }
+    // `Group` (#1739), the same way: no column keeps the stored value and a blank cell is null, no
+    // group. One letter in either case is stored uppercase; anything else stays as written for the
+    // validator to name.
+    if (hasGroupColumn) {
+      const raw = String(obj["Group"] ?? "").trim();
+      const upper = raw.toUpperCase();
+      result.group = raw === "" ? null : PROGRAM_GROUP_PATTERN.test(upper) ? upper : raw;
     }
     if (useWeightPct) {
       result.weightPct = String(obj["Weight %"] ?? "");

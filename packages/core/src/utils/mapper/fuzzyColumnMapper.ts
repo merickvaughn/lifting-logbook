@@ -16,6 +16,8 @@ import {
 } from '../export/serializeExportCsv';
 
 const SET_STRUCTURE_HEADERS = [LIFT_RECORD_GROUP_HEADER, LIFT_RECORD_SET_STYLE_HEADER, LIFT_RECORD_STAGES_HEADER];
+/** A program row's group column (#1739), a key of {@link LIFTING_PROGRAM_SPEC_HEADER_MAP}. */
+const PROGRAM_SPEC_GROUP_HEADER = 'Group';
 
 export type { ColumnMapping };
 
@@ -189,10 +191,12 @@ function getWholeWordHeadersForKind(kind: ImportKind): ReadonlySet<string> {
  * Headers of a kind suggested only for a column with that exact header, in any case (#1738). Their
  * words are common in a lifter's own sheet: `Muscle Group` has every word of `Group`, and `Stage`
  * (a training phase) is a word of `Stages`, so either would otherwise be read as a set's group or
- * stages, storing "Chest" as a superset or failing every row.
+ * stages, storing "Chest" as a superset or failing every row. A program row's `Group` (#1739) is
+ * the same: `Muscle Group` or `Groups` read as one would fail every row, or group the day's lifts.
  */
 function getExactHeadersForKind(kind: ImportKind): ReadonlySet<string> {
-  return new Set(kind === 'lift-records' ? SET_STRUCTURE_HEADERS : []);
+  if (kind === 'lift-records') return new Set(SET_STRUCTURE_HEADERS);
+  return new Set(kind === 'program-spec' ? [PROGRAM_SPEC_GROUP_HEADER] : []);
 }
 
 /**

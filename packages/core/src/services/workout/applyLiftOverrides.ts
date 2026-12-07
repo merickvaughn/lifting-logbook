@@ -42,6 +42,12 @@ export interface PlannedLift {
    * lift's slot: the day's plan has no slot of its own for it.
    */
   added?: true;
+  /**
+   * The group the day plans this entry in (#1739), from its row by the page rule, so a swapped-in
+   * lift keeps its slot's group and an added one has none. Set by `resolveDayPrescriptions`, which
+   * leaves it off every member of a group the overrides left with fewer than two.
+   */
+  group?: string;
 }
 
 /** A workout's overrides, resolved once for both its plan and its logged sets. */

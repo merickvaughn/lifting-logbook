@@ -107,6 +107,53 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
     expect(res.statusCode).toBe(403);
   });
 
+  // #1739: a day's rows with one group letter are a superset; the letter is stored, read back by
+  // the editor and the spec, and kept by an update that leaves it out.
+  describe('groups (#1739)', () => {
+    const ROW = BODY.specs[0];
+    const superset = [
+      { ...ROW, group: 'A' },
+      { ...ROW, lift: 'Barbell Row', order: 2, group: 'A' },
+      { ...ROW, lift: 'Squat', order: 3 },
+    ];
+
+    it('stores a group, returns it to the editor and the spec, and keeps it on an update that leaves it out', async () => {
+      const created = await request('POST', '/programs/custom', { ...BODY, specs: superset });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json();
+      const groups = (rows: Array<{ group?: string }>) => rows.map((r) => r.group);
+      expect(groups(created.json().specs)).toEqual(['A', 'A', undefined]);
+      expect(groups((await request('GET', `/programs/custom/${id}`)).json().specs)).toEqual(['A', 'A', undefined]);
+      expect(groups((await request('GET', `/programs/${id}/spec`)).json())).toEqual(['A', 'A', undefined]);
+
+      const kept = await request('PUT', `/programs/custom/${id}`, { specs: superset.map(({ group: _g, ...row }) => row) });
+      expect(kept.statusCode).toBe(200);
+      expect(groups(kept.json().specs)).toEqual(['A', 'A', undefined]);
+    });
+
+    it('refuses a group with one row on its day with a 400 naming the day, on create and update', async () => {
+      const message =
+        'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.';
+      const lone = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, group: 'A' }] });
+      expect(lone.statusCode).toBe(400);
+      expect(lone.json()).toEqual({ statusCode: 400, error: 'Bad Request', message });
+
+      // An update that clears one member's group leaves the other's kept group alone in it.
+      const { id } = (await request('POST', '/programs/custom', { ...BODY, specs: superset })).json();
+      const cleared = await request('PUT', `/programs/custom/${id}`, {
+        specs: [{ ...ROW }, { ...superset[1], group: null }, superset[2]],
+      });
+      expect(cleared.statusCode).toBe(400);
+      expect(cleared.json()).toEqual({ statusCode: 400, error: 'Bad Request', message });
+    });
+
+    it('refuses a group that is not one capital letter with a 400', async () => {
+      const res = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, group: 'a' }] });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toEqual(['specs.0.group must be one letter, A to Z']);
+    });
+  });
+
   it('refuses a length shorter than the block with a 400', async () => {
     const res = await request('POST', '/programs/custom', {
       ...BODY,

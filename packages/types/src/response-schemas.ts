@@ -91,6 +91,7 @@ const workoutLiftResponseSchema = z.object({
   replaces: z.exactOptional(z.string()),
   added: z.exactOptional(z.literal(true)),
   occurrence: z.exactOptional(z.number()),
+  group: z.exactOptional(z.string()),
   lastSession: z.exactOptional(z.object({ date: z.string(), reps: z.array(z.number()) })),
 });
 

@@ -12,7 +12,7 @@ import {
   SaveProgramSpecResult,
 } from '../../ports/ILiftingProgramSpecRepository';
 import { PrismaClient } from '@prisma/client';
-import { toLiftingSpec } from '../../custom-programs/custom-program-rows';
+import { assertGroupsHaveMembers, rowsAfterImport, toLiftingSpec } from '../../custom-programs/custom-program-rows';
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
 import { IMPORT_BATCH_TX_OPTIONS, runInteractive } from './prisma-tx.util';
 import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
@@ -105,6 +105,8 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
         const existingByKey = new Map(
           existingRows.map((row) => [programSpecNaturalKey(row), toLiftingSpec(row)]),
         );
+        // Before any write, so a refused import changes nothing (#1739).
+        assertGroupsHaveMembers(rowsAfterImport(existingByKey, rows));
 
         // Counts are best-effort under a same-program concurrent-import race: a row the
         // snapshot classified as `create` whose upsert actually updated a row a racing
@@ -136,6 +138,8 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               // `holdsMax` the same way for a file with no `Holds Max?` column (#1527).
               // Stored as true or null, one meaning for "moves the max", as the in-memory adapter.
               ...(r.holdsMax !== undefined && { holdsMax: r.holdsMax === true ? true : null }),
+              // And `group` for a file with no `Group` column (#1739).
+              ...(r.group !== undefined && { group: r.group }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
               // override, such as a backfilled `amrap_gated`, and its start-on `modifications`

@@ -82,6 +82,7 @@ export interface ProgramSpecExportRow {
   weekType?: string | null;
   loadPct?: number | null;
   holdsMax?: boolean | null;
+  group?: string | null;
 }
 
 /**
@@ -310,6 +311,8 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Load %', (r) => r.loadPct ?? ''],
   // TRUE for a row that doesn't move the lift's max (#1527), blank for one that does.
   ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
+  // The row's group letter on its day (#1739), blank for a row in no group.
+  ['Group', (r) => r.group ?? ''],
 ];
 
 export function serializeProgramSpec(rows: readonly ProgramSpecExportRow[]): string {

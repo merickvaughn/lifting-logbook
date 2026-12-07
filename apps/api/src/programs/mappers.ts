@@ -190,6 +190,7 @@ export const toLiftingProgramSpecResponse = (
   ...(s.repsLow !== undefined && { repsLow: s.repsLow }),
   ...(s.loadPct != null && { loadPct: s.loadPct }),
   ...(s.holdsMax === true && { holdsMax: true }),
+  ...(s.group != null && { group: s.group }),
   ...(s.weekType !== undefined && s.weekType !== 'training' && { weekType: s.weekType }),
   ...(s.modifications !== undefined && s.modifications.length > 0 && { modifications: s.modifications }),
   ...(s.lengthWeeks !== undefined && { lengthWeeks: s.lengthWeeks }),
@@ -646,7 +647,7 @@ export const toWorkoutResponse = (
   let lifts: WorkoutLiftResponse[];
   if (plannedLifts) {
     const emitted = new Set<string>();
-    lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added }) => {
+    lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added, group }) => {
       emitted.add(liftOccurrenceKey(lift, occurrence));
       const sets = liftMap.get(liftOccurrenceKey(lift, occurrence))?.sets ?? [];
       return {
@@ -656,6 +657,8 @@ export const toWorkoutResponse = (
         ...(replaces !== undefined && { replaces }),
         ...(replacesOccurrence !== undefined && { replacesOccurrence }),
         ...(added && { added }),
+        // The group the day plans the lift in (#1739); a logged-only lift below has none.
+        ...(group !== undefined && { group }),
         ...withOccurrence(occurrence),
       };
     });

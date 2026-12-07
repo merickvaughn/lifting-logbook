@@ -1,6 +1,9 @@
 import { CustomProgramSpecRow } from '@lifting-logbook/types';
+import { InvalidRequestError } from '../ports/errors';
 import {
   StoredSpecRow,
+  assertGroupsHaveMembers,
+  groupColumn,
   holdsMaxColumn,
   loadPctColumn,
   progressionColumns,
@@ -30,6 +33,7 @@ const STORED: StoredSpecRow = {
   repsLow: 3,
   loadPct: 0.8,
   holdsMax: true,
+  group: 'A',
   modifications: ['paused'],
 };
 
@@ -70,6 +74,31 @@ describe('custom-program-rows', () => {
 
     it('store false for holdsMax as null, one meaning for "moves the max"', () => {
       expect(holdsMaxColumn({ ...ROW, holdsMax: false })).toBeNull();
+    });
+  });
+
+  describe('groupColumn (#1739)', () => {
+    it('keeps the stored group when the row leaves it out, sets a sent one, and clears on null', () => {
+      expect(groupColumn(ROW, STORED)).toBe('A');
+      expect(groupColumn({ ...ROW, group: 'B' }, STORED)).toBe('B');
+      expect(groupColumn({ ...ROW, group: null }, STORED)).toBeNull();
+      expect(groupColumn(ROW)).toBeNull();
+    });
+  });
+
+  describe('assertGroupsHaveMembers (#1739)', () => {
+    const at = (order: number, group: string | null, offset = 0) => storedRow({ ...ROW, order, offset, group });
+
+    it('accepts groups of two or more, and rows in no group', () => {
+      expect(() => assertGroupsHaveMembers([at(1, 'A'), at(2, 'A'), at(3, null)])).not.toThrow();
+    });
+
+    it('refuses a group with one row on its day, naming the day', () => {
+      expect(() => assertGroupsHaveMembers([at(1, 'A'), at(2, 'A', 1)])).toThrow(
+        new InvalidRequestError(
+          'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+        ),
+      );
     });
   });
 

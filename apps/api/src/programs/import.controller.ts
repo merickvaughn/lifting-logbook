@@ -64,6 +64,7 @@ import {
   type TrainingMaxSpellingCollision,
   liftRecordNaturalKey,
   programSpecNaturalKey,
+  singletonGroups,
   complexImportKey,
   type ComplexImportRow,
   type CustomLiftImportRow,
@@ -156,6 +157,7 @@ import {
   restoreOverwrite,
 } from './import-overwrite';
 import { describeFailure } from '../observability/describe-failure';
+import { storedGroupErrors } from '../custom-programs/custom-program-rows';
 import { liftNamesFor, liftNamesOf, effectiveSlotMapFor, progressionSettingsFor } from './effective-slot-map.util';
 import { liftAliasesToSave, parseRememberLifts } from '../lifts/lift-alias.util';
 import {
@@ -587,6 +589,7 @@ export class ImportController {
     let restored = 0;
     let skipped = 0;
     const flagged: Array<{ key: string; reason: string }> = [];
+    let specRowsDeleted = false;
 
     const undoTrainingMaxes = async (entries: Array<[string, PreImageEntry]>, maxesProgram = program) => {
       if (entries.length === 0) return;
@@ -807,6 +810,7 @@ export class ImportController {
           if (entry.kind === 'created') {
             await repos.liftingProgramSpec.deleteSpecRows(program, [key]);
             restored++;
+            specRowsDeleted = true;
           } else {
             // Program-spec `updated` rows cannot be auto-undone: `comparable` captures
             // only the serialized mutable fields, not the full prior row shape needed to
@@ -834,6 +838,20 @@ export class ImportController {
             }
             restored++;
           }
+        }
+      }
+      // A deleted row can leave a row it was grouped with alone in its group (#1739), which the
+      // program's API refuses. Undo doesn't regroup a row it didn't create, so each is flagged, as
+      // an updated row is, for the lifter to fix in the program.
+      if (specRowsDeleted) {
+        const rows = await repos.liftingProgramSpec.getProgramSpec(program);
+        for (const { index, message } of singletonGroups(rows)) {
+          const row = rows[index];
+          if (!row) continue;
+          flagged.push({
+            key: programSpecNaturalKey(row),
+            reason: `${message} Undo deleted the rows grouped with it: edit the program to group it again or clear its group.`,
+          });
         }
       }
       // Delete the batch record now that undo has been applied.
@@ -962,8 +980,15 @@ export class ImportController {
     } = await this.parseAndValidate(destination, table, repos, liftOverrides, context?.slotMap);
     if (errors.length) return { errors, preview: null };
     const handler = IMPORT_HANDLERS[destination]!;
-    const rows =
-      destination === 'program-spec' && context ? withAliasedProgramLifts(valid as LiftingProgramSpec[], context) : valid;
+    const specRows =
+      destination === 'program-spec' && context ? withAliasedProgramLifts(valid as LiftingProgramSpec[], context) : undefined;
+    // A group the file would leave with one row among the program's stored rows, which the commit
+    // refuses (#1739). `valid` is every parsed row here, so a row's position is its number.
+    if (specRows) {
+      const groupErrors = storedGroupErrors(await repos.liftingProgramSpec.getProgramSpec(program), specRows);
+      if (groupErrors.length > 0) return { errors: groupErrors, preview: null };
+    }
+    const rows = specRows ?? valid;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Handler signatures are generic across four types; type narrowing from destination covers safety
     const previewResult = await handler.preview(rows as any, program, repos);
     // Names Review maps to a lift, by spelling (#1575). `valid` is every parsed row here, since a
@@ -1167,7 +1192,23 @@ export class ImportController {
     // A program row named by one of the lifter's aliases is stored as that lift (#1575), before the
     // key filter below, as the preview's keys have it.
     if (destination === 'program-spec') {
-      valid = withAliasedProgramLifts(valid as LiftingProgramSpec[], await contextFor());
+      const specRows = withAliasedProgramLifts(valid as LiftingProgramSpec[], await contextFor());
+      // As the preview reports, so the dry run (and the commit, before it writes) refuses a group
+      // the file would leave with one stored row (#1739). Every row survived validation, so a
+      // row's position maps back as a validation error's does.
+      if (options.program !== undefined) {
+        const groupErrors = storedGroupErrors(await repos.liftingProgramSpec.getProgramSpec(options.program), specRows);
+        if (groupErrors.length > 0) {
+          const originalIndexes = survivingRowOriginalIndexes;
+          throw new BadRequestException({
+            message: 'Validation failed',
+            errors: originalIndexes
+              ? groupErrors.map((e) => ({ ...e, row: originalIndexes[e.row - 1] ?? e.row }))
+              : groupErrors,
+          });
+        }
+      }
+      valid = specRows;
     }
 
     // Filter excluded keys. A complexes delta has no `rowIndex`, so the wizard always excludes
