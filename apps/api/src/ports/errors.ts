@@ -87,7 +87,7 @@ export class LiftOverrideConflictError extends Error {
 /**
  * A swap or add would give a lift an occurrence above `MAX_LIFT_OCCURRENCE` (#1637): the workout's
  * overrides have used up the numbers its own lifts can take, so the change is refused rather than
- * stored at a number whose sets couldn't be logged.
+ * stored at a number in the complexes' band, where the lift's sets would collide with a complex's.
  */
 export class LiftOverrideLimitError extends Error {
   readonly code = 'lift-override-limit';

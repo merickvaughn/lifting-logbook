@@ -33,10 +33,9 @@ export const MAX_LIFT_OCCURRENCE = MAX_SET_OCCURRENCE / 2;
  * The natural key holds the lift, occurrence and set number but not the complex, so a complex set
  * must not take a number the lift's own sets use. Each complex slot takes an occurrence from the
  * top of the range, `MAX_SET_OCCURRENCE - slot`, above any occurrence a lift's own slot is given
-(`MAX_LIFT_OCCURRENCE`),
- * and numbers its sets `(round - 1) * components + component + 1`, so a lift that is in the
- * complex twice still gets a set of its own each round. `undefined` once that passes
- * `MAX_SET_NUM`, or for a slot past the range: no more rounds fit.
+ * (`MAX_LIFT_OCCURRENCE`), and numbers its sets `(round - 1) * components + component + 1`, so a
+ * lift that is in the complex twice still gets a set of its own each round. `undefined` once that
+ * passes `MAX_SET_NUM`, or for a slot whose occurrence would reach the lifts' half (#1637).
  */
 export function complexSetKey(
   slot: number,
@@ -46,7 +45,7 @@ export function complexSetKey(
 ): { occurrence: number; setNum: number } | undefined {
   const occurrence = MAX_SET_OCCURRENCE - slot;
   const setNum = (round - 1) * components + component + 1;
-  if (occurrence < 1 || round < 1 || setNum > MAX_SET_NUM) return undefined;
+  if (occurrence <= MAX_LIFT_OCCURRENCE || round < 1 || setNum > MAX_SET_NUM) return undefined;
   return { occurrence, setNum };
 }
 

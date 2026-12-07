@@ -119,7 +119,10 @@ export class InMemoryWorkoutLiftOverrideRepository
     this.store.set(k, [...others, override]);
   }
 
-  /** Nothing to hold: each method runs to completion before another starts. */
+  /**
+   * No lock: the in-memory store has no transaction to hold one in, so two requests' read, number
+   * and save can interleave across their awaits. Dev and tests accept that race.
+   */
   async lockOverrides(): Promise<void> {}
 
   async restoreOccurrence(

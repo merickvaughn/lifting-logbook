@@ -538,8 +538,8 @@ numbered past every occurrence of it the day has had or a stored row names. Lift
 up to `MAX_LIFT_OCCURRENCE` (10) and complexes the band above it, so a save that would number a
 lift past that is refused with a 409 `lift-override-limit`. Adding back a removed occurrence
 deletes its `remove` when that alone brings the slot back, and otherwise stores an `add` of that
-occurrence (`restoration`). Saves of one workout's overrides are serialized by a per-user
-transaction lock, so two at once can't give one number to two slots. A
+occurrence (`restoration`). Every override write takes a per-user transaction lock first, so two
+saves at once can't give one number to two slots. A
 swap or remove names the occurrence it acts on, so on a day that lists a lift twice it changes
 that one only, and every occurrence keeps the sets logged under its number. A number is never
 given to a different occurrence: a stored row names an occurrence by number, and re-saves reorder

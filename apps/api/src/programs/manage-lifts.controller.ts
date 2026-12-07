@@ -80,13 +80,13 @@ export class ManageLiftsController {
     // An add always lists the lift once more, even one the workout already lists: it stands for
     // the next occurrence, so it doesn't overwrite an earlier add (#1109). A replace or remove
     // acts on the occurrence the client names (#1637); a Combine or Keep answer is for the lift.
-    // The occurrence a swapped slot becomes is chosen here and stored, not left to replay. The
-    // lock holds until the request's transaction commits, so another request can't number an
-    // override from the same stored rows before this one is saved.
+    // The occurrence a swapped slot becomes is chosen here and stored, not left to replay. Every
+    // override write takes the user's lock, held until the request's transaction commits, so
+    // another request can't number or restore from the same stored rows before this one is saved.
     let occurrence = dto.action === 'replace' || dto.action === 'remove' ? (dto.occurrence ?? 0) : 0;
     let replacedByOccurrence: number | undefined;
+    await workoutLiftOverride.lockOverrides();
     if (dto.action === 'add' || dto.action === 'replace') {
-      await workoutLiftOverride.lockOverrides(program, macrocycleNum, workoutNum);
       const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
       const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);
       if (dto.action === 'add') {
@@ -142,6 +142,7 @@ export class ManageLiftsController {
     const repos = await this.factory.forUser(user);
     const idRow = await checkMacrocycleId(repos, program, macrocycleNum, macrocycleId, 'DELETE lift-overrides');
     assertMacrocycleWritable(program, idRow);
+    await repos.workoutLiftOverride.lockOverrides();
     await repos.workoutLiftOverride.deleteOverride(program, macrocycleNum, workoutNum, decodeURIComponent(lift));
   }
 }

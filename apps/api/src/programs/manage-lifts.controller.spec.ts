@@ -129,13 +129,26 @@ describe('ManageLiftsController', () => {
       expect(liftOverrideRepoA.upsertOverride).toHaveBeenCalledWith('5-3-1', 3, 1, { lift: 'Squat', action: 'combine' });
     });
 
-    it('takes the override lock before reading the overrides it numbers from (#1637)', async () => {
-      await controller.upsertOverride('5-3-1', '3', '1', { action: 'replace', lift: 'Squat', replacedBy: 'Front Squat' }, MOCK_USER_A, 'm-3');
+    it.each([
+      ['replace', { action: 'replace', lift: 'Squat', replacedBy: 'Front Squat' }],
+      ['add', { action: 'add', lift: 'Chin-up' }],
+    ] as const)('takes the override lock before reading the overrides a %s numbers from (#1637)', async (_action, dto) => {
+      await controller.upsertOverride('5-3-1', '3', '1', dto, MOCK_USER_A, 'm-3');
 
       const locked = liftOverrideRepoA.lockOverrides.mock.invocationCallOrder[0];
       const read = liftOverrideRepoA.getOverrides.mock.invocationCallOrder[0];
-      expect(liftOverrideRepoA.lockOverrides).toHaveBeenCalledWith('5-3-1', 3, 1);
       expect(locked).toBeLessThan(read ?? 0);
+    });
+
+    it.each([
+      ['remove', { action: 'remove', lift: 'Squat' }],
+      ['combine', { action: 'combine', lift: 'Squat' }],
+    ] as const)('takes the override lock before saving a %s (#1637)', async (_action, dto) => {
+      await controller.upsertOverride('5-3-1', '3', '1', dto, MOCK_USER_A, 'm-3');
+
+      const locked = liftOverrideRepoA.lockOverrides.mock.invocationCallOrder[0];
+      const saved = liftOverrideRepoA.upsertOverride.mock.invocationCallOrder[0];
+      expect(locked).toBeLessThan(saved ?? 0);
     });
 
     it('restores a removed lift by deleting its remove, storing no add (#1637)', async () => {
@@ -215,6 +228,14 @@ describe('ManageLiftsController', () => {
       await controller.deleteOverride('5-3-1', '3', '1', 'Squat', MOCK_USER_A, 'm-3');
 
       expect(liftOverrideRepoA.deleteOverride).toHaveBeenCalledWith('5-3-1', 3, 1, 'Squat');
+    });
+
+    it('takes the override lock before deleting (#1637)', async () => {
+      await controller.deleteOverride('5-3-1', '3', '1', 'Squat', MOCK_USER_A, 'm-3');
+
+      const locked = liftOverrideRepoA.lockOverrides.mock.invocationCallOrder[0];
+      const deleted = liftOverrideRepoA.deleteOverride.mock.invocationCallOrder[0];
+      expect(locked).toBeLessThan(deleted ?? 0);
     });
 
     it('is idempotent — no error when lift not found', async () => {

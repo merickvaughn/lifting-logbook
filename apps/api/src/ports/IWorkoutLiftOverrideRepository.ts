@@ -78,13 +78,14 @@ export interface IWorkoutLiftOverrideRepository {
   ): Promise<void>;
 
   /**
-   * Holds the user's override write lock until the request's transaction ends (#1637), so that
-   * reading the overrides, numbering the new one from them (`nextAddOccurrence`,
-   * `nextReplaceOccurrence`) and saving it can't interleave with another request's: two swaps
-   * racing to one lift would otherwise store the same occurrence. Take it before
-   * {@link getOverrides}.
+   * Holds the user's override write lock, for all their workouts, until the request's transaction
+   * ends (#1637), so that reading the overrides, numbering the new one from them
+   * (`nextAddOccurrence`, `nextReplaceOccurrence`) and saving it can't interleave with another
+   * request's: two swaps racing to one lift would otherwise store the same occurrence. Every
+   * override write takes it, before {@link getOverrides}. Without a request transaction (the
+   * in-memory adapter, a system-db repository) there is no lock, and that race is accepted.
    */
-  lockOverrides(program: string, macrocycleNum: number, workoutNum: number): Promise<void>;
+  lockOverrides(): Promise<void>;
 
   /**
    * Deletes the `remove` of `lift`'s occurrence `occurrence`, which brings that occurrence back as
