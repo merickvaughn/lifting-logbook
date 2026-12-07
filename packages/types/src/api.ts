@@ -881,6 +881,7 @@ export type ImportErrorCode =
   | 'week-type-invalid'
   | 'load-pct-invalid'
   | 'holds-max-invalid'
+  | 'logged-body-weight-invalid'
   | 'file-parse-failed'
   | 'row-limit-exceeded'
   | 'occurrence-invalid'
