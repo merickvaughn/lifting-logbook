@@ -34,9 +34,6 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { PutBodyWeightDto } from './put-body-weight.dto';
 import { RecordBodyWeightsDto } from './record-body-weights.dto';
 
-/** A bound past every lift record's date, for reading all of them. */
-const LATEST_DATE = new Date(Date.UTC(9999, 11, 31));
-
 const toResponse = (entry: BodyWeightEntry): BodyWeightResponse => ({
   date: toIsoDate(entry.date),
   weight: entry.weight,
@@ -84,8 +81,7 @@ export class BodyWeightController {
       ...getBodyweightComponentLifts(LIFT_CATALOG).map((lift) => lift.id),
       ...customLifts.filter((lift) => lift.isBodyweightComponent).flatMap((lift) => [lift.name, lift.id]),
     ];
-    const sets = await liftRecord.getRecordsForLifts(lifts, LATEST_DATE);
-    return findWeighInsInNotes(sets, {
+    return findWeighInsInNotes(await liftRecord.getNotedSets(lifts), {
       unit: settings.unit ?? DEFAULT_WEIGHT_UNIT,
       customLifts,
       recorded: recorded.map(toResponse),

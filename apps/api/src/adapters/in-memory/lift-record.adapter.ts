@@ -1,5 +1,6 @@
 import {
   LiftRecord,
+  NotedSet,
   SetSlot,
   buildLiftRecordId,
   liftIdFor,
@@ -137,6 +138,14 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
           r.date.getTime() <= through.getTime() &&
           (from === undefined || r.date.getTime() >= from.getTime()),
       );
+  }
+
+  async getNotedSets(lifts: readonly string[]): Promise<NotedSet[]> {
+    const wanted = new Set(lifts.flatMap(liftSpellings));
+    return [...this.store.values()]
+      .flat()
+      .filter((r) => wanted.has(r.lift) && r.notes !== '')
+      .map(({ date, lift, notes }) => ({ date, lift, notes }));
   }
 
   async getRecordedPrograms(): Promise<string[]> {
