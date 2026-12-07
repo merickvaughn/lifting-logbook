@@ -46,3 +46,7 @@ export interface DefaultProgressionSetting {
   repsLow: number | null;
   repsHigh: number | null;
 }
+
+/** The default progression as `PATCH /users/me/settings` takes it: an omitted increment or range end is stored as null. */
+export type DefaultProgressionRequest = Pick<DefaultProgressionSetting, 'type'> &
+  Partial<Omit<DefaultProgressionSetting, 'type'>>;

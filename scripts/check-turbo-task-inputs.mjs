@@ -70,6 +70,8 @@ export const NOT_BUILD_INPUTS = [
   // files owned by `db:generate` (which `build` depends on) and the Prisma CLI.
   `${TURBO_ROOT}apps/api/scripts/**`,
   `${TURBO_ROOT}apps/api/prisma/**`,
+  // The generated OpenAPI spec (#1660): the build doesn't read it; CI's drift check compares it.
+  `${TURBO_ROOT}apps/api/openapi/**`,
 ];
 
 // --- Pure helpers (exported for unit testing — see check-turbo-task-inputs.test.mjs) ---

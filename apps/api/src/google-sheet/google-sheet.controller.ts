@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, Post } from '@nestjs/common';
 import { IsString, MaxLength, MinLength } from 'class-validator';
+import type { GoogleSheetCallbackRequest } from '@lifting-logbook/types';
 import { SkipRlsTransaction } from '../adapters/prisma/rls-context';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { GoogleSheetLinkView, GoogleSheetService, UnlinkResult } from './google-sheet.service';
 
-export class GoogleSheetCallbackDto {
+export class GoogleSheetCallbackDto implements GoogleSheetCallbackRequest {
   @IsString() @MinLength(1) @MaxLength(2048) code!: string;
   @IsString() @MinLength(1) @MaxLength(256) state!: string;
 }

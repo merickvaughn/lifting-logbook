@@ -53,6 +53,24 @@ alone, with a comment saying why.
 
 A new endpoint needs an in-memory e2e test in the same PR.
 
+## OpenAPI spec
+
+[`openapi/v1.json`](openapi/v1.json) is the API's contract for clients outside the monorepo, the
+mobile app among them: every `/v1` route with its parameters, request body, response and error
+schemas, in OpenAPI 3.0.3 JSON. It is generated, never edited by hand
+([ADR-055](../../docs/adr/ADR-055-generated-openapi-spec.md)):
+
+```bash
+npm run openapi -w @lifting-logbook/api         # regenerate after changing a route, DTO or contract type
+npm run openapi:check -w @lifting-logbook/api   # what CI runs: fails if the committed file is stale
+```
+
+The generator in [`scripts/openapi/`](scripts/openapi/) builds the app with `configureApp` for the
+routes and reads the schemas from the TypeScript types each handler takes and returns. Its path and
+format are stable: tools that consume it (such as response validation, #1695) can rely on them.
+A request DTO `implements` its request type from `@lifting-logbook/types`, so the DTO, the shared
+type and `api-client`'s request body are checked against each other.
+
 ## Import rules
 
 - **Workspace dependencies:** `@lifting-logbook/core` (including `@lifting-logbook/core/csv`; the

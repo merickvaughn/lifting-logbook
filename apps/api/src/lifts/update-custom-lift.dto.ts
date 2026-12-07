@@ -1,7 +1,7 @@
 import { IsBoolean, IsIn, IsObject, IsString, MaxLength, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { CUSTOM_LIFT_MAX_NAME_LENGTH, LIFT_CLASSIFICATIONS } from '@lifting-logbook/core';
-import { LiftClassification } from '@lifting-logbook/types';
+import { LiftClassification, UpdateCustomLiftRequest } from '@lifting-logbook/types';
 import { MovementProfileDto } from './movement-profile.dto';
 
 // @ValidateIf, not @IsOptional(), on every field below: @IsOptional() skips
@@ -17,7 +17,7 @@ import { MovementProfileDto } from './movement-profile.dto';
 // rejects it as a PrismaClientValidationError — not a
 // PrismaClientKnownRequestError, so no registered filter catches it, and it
 // escapes as an unhandled 500 (issue #911 review, sixth pass).
-export class UpdateCustomLiftDto {
+export class UpdateCustomLiftDto implements UpdateCustomLiftRequest {
   // See create-custom-lift.dto.ts's name field for why this transform exists
   // and why toClassOnly: true.
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value), {
