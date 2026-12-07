@@ -52,6 +52,7 @@ export function CatalogPicker({
   workout,
   replacing,
   replacingName = replacing,
+  replacingOccurrence,
   onChanged,
   onClose,
 }: {
@@ -60,6 +61,8 @@ export function CatalogPicker({
   replacing?: string;
   /** What to show the swapped lift as, when `replacing` is an id (#1760). */
   replacingName?: string;
+  /** Which occurrence of `replacing` is swapped, where the day lists it twice (#1637). */
+  replacingOccurrence?: number | undefined;
   onChanged: () => void;
   onClose: () => void;
 }) {
@@ -83,6 +86,7 @@ export function CatalogPicker({
           workoutNum={workout.workoutNum}
           action={replacing ? 'replace' : 'add'}
           replacing={replacing}
+          replacingOccurrence={replacingOccurrence}
           catalog={catalog}
           onSaved={onChanged}
         />

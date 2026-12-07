@@ -56,6 +56,7 @@ export default function ComplexCard({
   saveSet,
   onRemoved,
   onSaved,
+  onWritten,
   timerLiftIndex,
 }: {
   slot: ComplexSlot;
@@ -75,6 +76,11 @@ export default function ComplexCard({
    * set whose save ends after the card has unmounted is still reported.
    */
   onSaved?: (set: LoggedComplexSet) => void;
+  /**
+   * Told once a save or a removal that wrote anything has ended, not per set, for a page that
+   * reloads after a write so Back shows it (#1773): one reload per save, however many sets it wrote.
+   */
+  onWritten?: () => void;
   timerLiftIndex?: number;
 }) {
   const timer = useTimerRowState();
@@ -143,6 +149,7 @@ export default function ComplexCard({
     setError(null);
     setStatus('');
     const done: number[] = [];
+    let wrote = false;
     // Round by round, so a failure leaves the rounds not yet saved to save again. A component
     // already saved isn't sent again.
     for (const p of pending) {
@@ -169,6 +176,7 @@ export default function ComplexCard({
           setLogged((list) => [...list.filter((s) => s.id !== set.id), set]);
           onSaved?.(set);
           markSaved(p.round, j, record.id);
+          wrote = true;
         } catch (err) {
           logClientError(saveSet ? 'saveComplexSet' : 'createLiftRecord', err, {
             program,
@@ -181,11 +189,13 @@ export default function ComplexCard({
           setPending((list) => list.filter((x) => !done.includes(x.round)));
           setError(writeFailureMessage(err, `Failed to save round ${p.round}. Try again.`));
           setBusy(false);
+          if (wrote) onWritten?.();
           return;
         }
       }
       done.push(p.round);
     }
+    if (wrote) onWritten?.();
     setPending((list) => list.filter((x) => !done.includes(x.round)));
     setStatus(done.length === 1 ? `Saved round ${done[0]}.` : `Saved ${done.length} rounds.`);
     setBusy(false);
@@ -202,9 +212,11 @@ export default function ComplexCard({
     setBusy(true);
     setError(null);
     setStatus('');
+    let wrote = false;
     for (const set of sets) {
       try {
         await deleteLiftRecord(program, set.id, macrocycleId);
+        wrote = true;
         setLogged((list) => list.filter((s) => s.id !== set.id));
         onRemoved?.(set.id);
         // A round saved part way sends this set again if it's saved again.
@@ -214,9 +226,11 @@ export default function ComplexCard({
         if (followMovedMacrocycle(err)) return;
         setError(writeFailureMessage(err, `Failed to remove round ${round}. Try again.`));
         setBusy(false);
+        if (wrote) onWritten?.();
         return;
       }
     }
+    if (wrote) onWritten?.();
     setStatus(`Removed round ${round}.`);
     setBusy(false);
     setRefocus((n) => n + 1);

@@ -23,6 +23,8 @@
 // never embeds the Authorization header, bearer token, or request body — so
 // callers must likewise never pass secrets or raw request bodies in `context`.
 
+import { ApiResponseError } from '@lifting-logbook/api-client';
+
 // Same-origin path — kept in sync with the route handler at
 // apps/web/app/api/client-errors/route.ts.
 const CLIENT_ERROR_ENDPOINT = '/api/client-errors';
@@ -86,6 +88,9 @@ function dispatchClientErrorBeacon(
   }
 }
 
+/** The operation client-api reports a response that breaks its schema under. */
+export const INVALID_API_RESPONSE = 'invalidApiResponse';
+
 /**
  * Report a client-side mutation failure so it is diagnosable in production.
  *
@@ -95,12 +100,17 @@ function dispatchClientErrorBeacon(
  *                  binding can be anything).
  * @param context   Optional structured context (ids, action) to aid triage.
  *                  Never pass secrets, tokens, or request bodies.
+ *
+ * An `ApiResponseError` is reported once, by client-api's `onInvalidResponse` under
+ * {@link INVALID_API_RESPONSE}, with its route and field. A caller's catch that passes the same
+ * error on is skipped, so one mismatch is one report (#1695).
  */
 export function logClientError(
   operation: string,
   error: unknown,
   context?: Record<string, unknown>,
 ): void {
+  if (error instanceof ApiResponseError && operation !== INVALID_API_RESPONSE) return;
   if (context && Object.keys(context).length > 0) {
     console.error(`[client-mutation] ${operation} failed`, error, context);
   } else {

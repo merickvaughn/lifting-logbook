@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   LiftOverride,
   IWorkoutLiftOverrideRepository,
@@ -7,15 +8,30 @@ import {
   supersededActions,
 } from '../../ports/IWorkoutLiftOverrideRepository';
 import { LiftOverrideConflictError } from '../../ports/errors';
-import { runBatch } from './prisma-tx.util';
+import { canStartTransaction, runBatch } from './prisma-tx.util';
+
+/**
+ * The seed of the override write lock's key, `hashtextextended(userId, 1637)`, so it's a different
+ * lock from another feature's on the same user (see MACROCYCLE_LOCK_NAMESPACE). Arbitrary, but fixed.
+ */
+export const LIFT_OVERRIDE_LOCK_NAMESPACE = 1637;
+
+const tracer = trace.getTracer('prisma-workout-lift-override-repository');
 
 // mirrors WorkoutLiftOverride schema
-function toLiftOverride(r: { lift: string; action: string; replacedBy: string | null; occurrence: number }): LiftOverride {
+function toLiftOverride(r: {
+  lift: string;
+  action: string;
+  replacedBy: string | null;
+  occurrence: number;
+  replacedByOccurrence: number | null;
+}): LiftOverride {
   return {
     lift: r.lift,
     action: r.action as LiftOverride['action'],
     ...(r.replacedBy !== null && { replacedBy: r.replacedBy }),
     ...(r.occurrence > 0 && { occurrence: r.occurrence }),
+    ...(r.replacedByOccurrence !== null && { replacedByOccurrence: r.replacedByOccurrence }),
   };
 }
 
@@ -71,26 +87,25 @@ export class PrismaWorkoutLiftOverrideRepository
     // moves to the end of the order getOverrides returns. An update would keep
     // the row's original `createdAt`: a swap made again after being undone would
     // then be applied before the undo, and silently change nothing (#1014).
-    // Only the lift's override of the same kind goes: a replace keeps its add (#1026).
-    // An add of a later occurrence replaces nothing; if that occurrence is already stored, a
-    // racing add saved it first, and the unique key rejects this one rather than overwriting it.
+    // Only the override of the same lift, occurrence and kind goes: a replace keeps its add
+    // (#1026), and an override of another occurrence of the lift stays (#1637).
+    // An add of a later occurrence replaces only that occurrence's remove; if its add is already
+    // stored, a racing add saved it first, and the unique key rejects this one rather than
+    // overwriting it.
     const superseded = supersededActions(override);
     try {
       await runBatch(this.prisma, (db) => [
-        ...(superseded.length > 0
-          ? [
-              db.workoutLiftOverride.deleteMany({
-                where: {
-                  userId: this.userId,
-                  program,
-                  macrocycleNum,
-                  workoutNum,
-                  lift: override.lift,
-                  action: { in: superseded },
-                },
-              }),
-            ]
-          : []),
+        db.workoutLiftOverride.deleteMany({
+          where: {
+            userId: this.userId,
+            program,
+            macrocycleNum,
+            workoutNum,
+            lift: override.lift,
+            action: { in: superseded },
+            occurrence: override.occurrence ?? 0,
+          },
+        }),
         db.workoutLiftOverride.create({
           data: {
             userId: this.userId,
@@ -101,6 +116,7 @@ export class PrismaWorkoutLiftOverrideRepository
             action: override.action,
             replacedBy: override.replacedBy ?? null,
             occurrence: override.occurrence ?? 0,
+            replacedByOccurrence: override.replacedByOccurrence ?? null,
           },
         }),
       ]);
@@ -110,6 +126,40 @@ export class PrismaWorkoutLiftOverrideRepository
       }
       throw e;
     }
+  }
+
+  /**
+   * A transaction-scoped advisory lock, so it's held until the request's RLS transaction ends and
+   * released however that ends. Raw SQL emits no span of its own (ADR-024), hence the manual one.
+   * With the base client, outside a request, the statement is its own transaction and the lock is
+   * released at once: only the request path, where every write runs, needs it.
+   */
+  async lockOverrides(): Promise<void> {
+    await tracer.startActiveSpan('workout_lift_override.lock', async (span) => {
+      try {
+        span.setAttribute('lock.in_transaction', !canStartTransaction(this.prisma));
+        // void doesn't deserialize, hence the cast to text.
+        await this.prisma.$queryRaw`
+          SELECT pg_advisory_xact_lock(hashtextextended(${this.userId}, ${LIFT_OVERRIDE_LOCK_NAMESPACE}))::text`;
+      } catch (err) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) });
+        throw err;
+      } finally {
+        span.end();
+      }
+    });
+  }
+
+  async restoreOccurrence(
+    program: string,
+    macrocycleNum: number,
+    workoutNum: number,
+    lift: string,
+    occurrence: number,
+  ): Promise<void> {
+    await this.prisma.workoutLiftOverride.deleteMany({
+      where: { userId: this.userId, program, macrocycleNum, workoutNum, lift, action: 'remove', occurrence },
+    });
   }
 
   async deleteOverride(

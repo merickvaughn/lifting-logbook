@@ -38,6 +38,7 @@ module.exports = {
     '^@lifting-logbook/core$': '<rootDir>/../../packages/core/src/index.ts',
     '^@lifting-logbook/core/csv$': '<rootDir>/../../packages/core/src/csv.ts',
     '^@lifting-logbook/types$': '<rootDir>/../../packages/types/src/index.ts',
+    '^@lifting-logbook/types/response-schemas$': '<rootDir>/../../packages/types/src/response-schemas.ts',
     // @src/core is a path alias used internally inside packages/core sources.
     '^@src/core$': '<rootDir>/../../packages/core/src/index.ts',
     '^@src/core/(.*)$': '<rootDir>/../../packages/core/src/$1',

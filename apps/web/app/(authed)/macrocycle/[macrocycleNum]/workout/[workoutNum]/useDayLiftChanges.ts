@@ -55,11 +55,25 @@ export function useDayLiftChanges(
       setRemoving(key);
       setError(null);
       try {
-        await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'remove', lift: lift.lift }, macrocycleId);
+        // This occurrence only: a lift the day lists twice keeps the other (#1637).
+        await upsertLiftOverride(
+          program,
+          macrocycleNum,
+          workoutNum,
+          { action: 'remove', lift: lift.lift, ...(lift.occurrence ? { occurrence: lift.occurrence } : {}) },
+          macrocycleId,
+        );
         clearLiftDrafts(lift);
         changed();
       } catch (err) {
-        logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift: lift.lift });
+        logClientError('upsertLiftOverride', err, {
+          action: 'remove',
+          program,
+          macrocycleNum,
+          workoutNum,
+          lift: lift.lift,
+          occurrence: lift.occurrence,
+        });
         if (followMovedMacrocycle(err)) return;
         setError({ key, message: writeFailureMessage(err, `Failed to remove ${liftName(lift.lift)}. Try again.`) });
       } finally {

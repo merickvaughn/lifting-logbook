@@ -362,6 +362,39 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     );
   });
 
+  it('swaps and removes the second occurrence of a lift the day lists twice by its occurrence (#1637)', async () => {
+    const user = userEvent.setup();
+    mockFetchLiftCatalog.mockResolvedValue(['Back Squat', 'Front Squat']);
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(), makeLift({ occurrence: 1 })] })} />);
+    const goToSecond = () => user.click(screen.getAllByRole('button', { name: 'Go to Back Squat' })[1] as HTMLElement);
+
+    await goToSecond();
+    await user.click(screen.getByRole('button', { name: 'Swap' }));
+    const picker = within(screen.getByRole('region', { name: 'Swap Back Squat' }));
+    await user.click(await picker.findByRole('button', { name: 'Front Squat' }));
+    await waitFor(() =>
+      expect(mockUpsertLiftOverride).toHaveBeenCalledWith(
+        '5-3-1',
+        1,
+        1,
+        { action: 'replace', lift: 'Back Squat', replacedBy: 'Front Squat', occurrence: 1 },
+        undefined,
+      ),
+    );
+
+    await goToSecond();
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() =>
+      expect(mockUpsertLiftOverride).toHaveBeenLastCalledWith(
+        '5-3-1',
+        1,
+        1,
+        { action: 'remove', lift: 'Back Squat', occurrence: 1 },
+        undefined,
+      ),
+    );
+  });
+
   it("clears a removed lift's set drafts, which Finish workout no longer reaches", async () => {
     const user = userEvent.setup();
     const draftKey = buildDraftKey('5-3-1', 1, 1, 'Back Squat', 1);

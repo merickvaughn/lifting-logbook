@@ -18,15 +18,24 @@ export const MAX_SET_OCCURRENCE = 20;
 export const MAX_SET_NUM = 50;
 
 /**
+ * The highest occurrence a workout gives a lift of its own (#1637). Occurrences identify a slot
+ * and are never reused while a stored row names them, so a workout changed often enough could
+ * otherwise climb into the top of the range, which complex slots take (`complexSetKey`). Saving an
+ * override that needs a higher one is refused: the lower half is the lifts', the upper half the
+ * complexes', and no day plans a lift ten times or ten complexes.
+ */
+export const MAX_LIFT_OCCURRENCE = MAX_SET_OCCURRENCE / 2;
+
+/**
  * Where a logged complex set is stored (#1496): the `occurrence` and `setNum` of one component's
  * set in one round, for the workout's `slot`-th complex slot (from 0) with `components` lifts.
  *
  * The natural key holds the lift, occurrence and set number but not the complex, so a complex set
  * must not take a number the lift's own sets use. Each complex slot takes an occurrence from the
- * top of the range, `MAX_SET_OCCURRENCE - slot`, which no day plans a lift often enough to reach,
- * and numbers its sets `(round - 1) * components + component + 1`, so a lift that is in the
- * complex twice still gets a set of its own each round. `undefined` once that passes
- * `MAX_SET_NUM`, or for a slot past the range: no more rounds fit.
+ * top of the range, `MAX_SET_OCCURRENCE - slot`, above any occurrence a lift's own slot is given
+ * (`MAX_LIFT_OCCURRENCE`), and numbers its sets `(round - 1) * components + component + 1`, so a
+ * lift that is in the complex twice still gets a set of its own each round. `undefined` once that
+ * passes `MAX_SET_NUM`, or for a slot whose occurrence would reach the lifts' half (#1637).
  */
 export function complexSetKey(
   slot: number,
@@ -36,7 +45,7 @@ export function complexSetKey(
 ): { occurrence: number; setNum: number } | undefined {
   const occurrence = MAX_SET_OCCURRENCE - slot;
   const setNum = (round - 1) * components + component + 1;
-  if (occurrence < 1 || round < 1 || setNum > MAX_SET_NUM) return undefined;
+  if (occurrence <= MAX_LIFT_OCCURRENCE || round < 1 || setNum > MAX_SET_NUM) return undefined;
   return { occurrence, setNum };
 }
 

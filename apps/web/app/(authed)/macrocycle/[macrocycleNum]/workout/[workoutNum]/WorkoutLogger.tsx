@@ -36,6 +36,7 @@ import { useDayLiftChanges } from './useDayLiftChanges';
 import { useFinishWorkout } from './useFinishWorkout';
 import { useLiftModifications } from './useLiftModifications';
 import { useLoggedSets } from './useLoggedSets';
+import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useWorkoutDate } from './useWorkoutDate';
 import { clearLiftDrafts } from './workoutDraftStorage';
 import WorkoutDateRow from './WorkoutDateRow';
@@ -71,6 +72,7 @@ export default function WorkoutLogger({
   const day = useDayEdits(workout);
   const { dayEdits } = day;
   const state = { loggedSets, dayEdits };
+  const refreshAfterWrite = useRefreshAfterWrite();
 
   // A workout loggable when it opened stays loggable for the visit (`isWorkoutReadOnly`).
   const [openedLoggable] = useState(!everySetLogged);
@@ -103,6 +105,7 @@ export default function WorkoutLogger({
       unit,
     });
     setBodyWeight(convertWeight(weight, unit, 'lbs'));
+    refreshAfterWrite();
   }
 
   // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
@@ -124,6 +127,14 @@ export default function WorkoutLogger({
   function handleLogged(lift: LiftData, key: string, record: LoggedSet) {
     mods.logged(lift, record);
     sets.logged(key, record);
+    refreshAfterWrite();
+  }
+
+  /** An edit saved, or cancelled with the set as it was: Cancel hands back the stored set itself. */
+  function handleEdited(key: string, record: LoggedSet) {
+    const saved = record !== loggedSets.get(key);
+    sets.edited(key, record);
+    if (saved) refreshAfterWrite();
   }
 
   /** Adds a set after the lift's last, prefilled from it: what was logged, or else what was planned. */
@@ -287,7 +298,7 @@ export default function WorkoutLogger({
           onRefreshModifications={() => mods.refresh(currentLift.lift)}
           onLogged={(key, record) => handleLogged(currentLift, key, record)}
           onEditStart={sets.startEdit}
-          onEditSave={sets.edited}
+          onEditSave={handleEdited}
         />
       )}
 
@@ -312,6 +323,7 @@ export default function WorkoutLogger({
               unit={unit}
               onSaved={(set) => updateComplexLogged(slot, (sets) => [...sets.filter((s) => s.id !== set.id), set])}
               onRemoved={(id) => updateComplexLogged(slot, (sets) => sets.filter((s) => s.id !== id))}
+              onWritten={refreshAfterWrite}
             />
           ))}
         </section>

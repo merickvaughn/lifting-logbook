@@ -491,7 +491,7 @@ side-tables keyed `(userId, program, macrocycleNum, workoutNum)`:
 |---|---|
 | `workout_date_override` | Rescheduled to a new date |
 | `workout_skip_override` | Explicitly skipped |
-| `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep` (+ `replacedBy`, and `occurrence` for an `add`: which occurrence of the lift it stands for, #1109) |
+| `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep` (+ `replacedBy`, and `occurrence`: which occurrence of the lift an `add` stands for, #1109, or a `replace` or `remove` acts on, #1637; and `replacedByOccurrence`: which occurrence of the replacement a `replace` made the slot, #1637) |
 | `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)) |
 
 This is the clearest structural evidence of the absent entity: three tables exist to
@@ -505,8 +505,8 @@ decrement percentages, increment and activation. Only the weights change, becaus
 are priced from the replacement's own training max. `applyLiftOverrides`
 (`packages/core`) is the one definition of these rules. It applies a workout's overrides
 in the order each was last written, which is how the repositories return them (saving an
-override again re-creates it at the end). A lift keeps one override of each kind — its
-`add` or `remove`, and its `replace` — so replacing a lift added through Manage Lifts
+override again re-creates it at the end). Each occurrence of a lift keeps one override of each
+kind — its `add` or `remove`, and its `replace` — so replacing a lift added through Manage Lifts
 keeps the add, and the replacement takes the added lift's place and sets (#1026). The
 store keeps the add rather than `applyLiftOverrides` inferring it, because a replace of
 a lift the plan doesn't show is routine once re-saves reorder a chain of swaps: treating
@@ -520,15 +520,38 @@ The logger writes the same overrides from inside the workout: `Swap`, `Remove`, 
 day's list, kept on the device: neither writes until a set is logged, and a dropped set is never
 stored, so the device keeps the dropped list after Finish workout. A set added past the plan is
 logged held.
-An `add` stands for one occurrence of its lift (`occurrence`) and appends the lift unless the day
-already lists that many; the API numbers a new add so it always appends, even a planned lift, while
-a row stored before the column (occurrence 0) keeps its old meaning. When the day then lists a
+An `add` stands for one occurrence of its lift (`occurrence`) and appends the lift unless an entry
+of the day already is that occurrence; the API numbers a new add so it always appends, even a
+planned lift, while a row stored before the column (occurrence 0) keeps its old meaning. When the day then lists a
 lift more often than the spec plans it, the workout response reports it in `duplicateLifts` and the
 detail page asks whether to Combine the occurrences or Leave them as-is; the answer is a `combine`
 or `keep` override, and a later add or swap that lists the lift again asks again. Combine plans
 the occurrences the spec plans (at least one) and lists the extra occurrences' logged sets under
 the last of them; progression still reads only the
-first stored occurrence. A swap or remove still addresses a lift by name (#1109, #1637).
+first stored occurrence.
+Each planned lift has an occurrence that identifies it, not its position (#1637): a spec lift is
+its nth row of that lift, an add the occurrence it was saved with, and a lift swapped in is the
+occurrence chosen when the swap was saved and stored on the `replace` row (`replacedByOccurrence`):
+a lift the slot has been before is that occurrence again, so a swap and its undo, or a slot swapped
+round several lifts again and again, reuse their numbers rather than climb, and any other is
+numbered past every occurrence of it the day has had or a stored row names. Lifts use occurrences
+up to `MAX_LIFT_OCCURRENCE` (10) and complexes the band above it, so a save that would number a
+lift past that is refused with a 409 `lift-override-limit`. Adding back a removed occurrence
+deletes its `remove` when that alone brings the slot back, and otherwise stores an `add` of that
+occurrence (`restoration`). Every override write takes a per-user transaction lock first, so two
+saves at once can't give one number to two slots. A
+swap or remove names the occurrence it acts on, so on a day that lists a lift twice it changes
+that one only, and every occurrence keeps the sets logged under its number. A number is never
+given to a different occurrence: a stored row names an occurrence by number, and re-saves reorder
+the rows, so a reused number would let one occurrence's swap overwrite another's (the bug #1637
+fixes). The number is stored rather than worked out by replaying the rows because saving an
+override deletes the rows it supersedes, and replay would then number the later rows' lifts
+differently. A `replace` or `remove` row stored before #1637 is occurrence 0, so it now acts on the
+lift's first occurrence only, where it used to act on every occurrence; a `replace` stored before
+it has no `replacedByOccurrence` and is numbered by replay. Before #1637 a planned lift's number
+was its position (the nth of that lift in the plan), and its sets were stored under it. A one-time
+script backfills each such replace's number and moves the logged sets whose slot's number changed
+([runbook](runbooks/renumber-override-occurrences.md)).
 The step from a swap to a prescription
 is `packages/core`'s `services/workout/dayPrescriptions.ts`. `plannedLiftRows` is the
 page rule: a lift takes its own row in the day, or for a replacement the row of the slot
@@ -545,12 +568,11 @@ A day can plan one lift twice: a superset, or extra volume after the hypertrophy
 Each **occurrence** is its own slot. `plannedLiftRows` gives a lift's second slot its
 second row, and the workout response lists the lift twice, the later entry carrying
 `occurrence: 1`. A `LiftRecord`'s `occurrence` says which one a set was logged against,
-from 0 (`liftOccurrences` numbers them in plan order), so each occurrence keeps its own
-sets and its record id ends in `<setNum>~<occurrence>` past the first. Progression reads
-only a lift's first occurrence: a later one has its own prescription and its own set 1
-(#1027). Overrides still address a lift by name, so a swap replaces every occurrence of
-it, and a duplicate that a swap or an add makes is not told apart from a planned one yet
-(#1109).
+from 0 (the planned entry's `occurrence`, an identity rather than a position: see above),
+so each occurrence keeps its own sets and its record id ends in `<setNum>~<occurrence>`
+past the first. Progression reads only a lift's first occurrence: a later one has its own
+prescription and its own set 1 (#1027). A swap, remove or add acts on one occurrence
+(#1109, #1637).
 
 ### Focus blocks sit beside the ladder, not on it
 

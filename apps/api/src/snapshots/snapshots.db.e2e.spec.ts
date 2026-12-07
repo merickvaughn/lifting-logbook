@@ -177,7 +177,9 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   WorkoutDateOverride: ['createdAt', 'id', 'macrocycleNum', 'newDate', 'program', 'userId', 'workoutNum'],
   // `occurrence` defaults to 0 (#1109), so a snapshot taken before it restores every override as
   // occurrence 0, which is what each row was; an add of a lift the day already plans then still
-  // changes nothing, as when it was saved (applyLiftOverrides).
+  // changes nothing, as when it was saved (applyLiftOverrides). `replacedByOccurrence` is
+  // nullable (#1637), so one taken before it restores each replace without it, and replay numbers
+  // the swapped slot as it did when the snapshot was taken.
   WorkoutLiftOverride: [
     'action',
     'createdAt',
@@ -187,6 +189,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'occurrence',
     'program',
     'replacedBy',
+    'replacedByOccurrence',
     'userId',
     'workoutNum',
   ],

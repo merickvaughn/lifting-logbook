@@ -55,3 +55,9 @@ spec:
                 secretKeyRef:
                   name: lifting-logbook-prod-clerk-secret-key
                   key: latest
+            # The Clerk instance's PEM public key: tokens verify without a call to Clerk (#1753).
+            - name: CLERK_JWT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: lifting-logbook-prod-clerk-jwt-key
+                  key: latest

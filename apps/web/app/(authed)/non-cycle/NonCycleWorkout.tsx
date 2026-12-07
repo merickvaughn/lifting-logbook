@@ -27,6 +27,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
 import MaxResetDialog from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
+import { useRefreshAfterWrite } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useRefreshAfterWrite';
 import { readNonCycleMaxReset } from './actions';
 import {
   complexesOnPage,
@@ -80,6 +81,7 @@ export default function NonCycleWorkout({
   workout: initial,
 }: Props) {
   const router = useRouter();
+  const refreshAfterWrite = useRefreshAfterWrite();
   const pathname = usePathname();
   const ids = useId();
   const [workout, setWorkout] = useState(initial);
@@ -197,6 +199,7 @@ export default function NonCycleWorkout({
     try {
       await addSet({ lift: name, setNum, weight: weightValue, reps: repsValue });
       setReps('');
+      refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
       logClientError(started ? 'createLiftRecord' : 'createNonCycleWorkout', err, {
@@ -274,6 +277,18 @@ export default function NonCycleWorkout({
   }
 
   /**
+   * After a write, reloads the page so Back and Forward show it as saved (#1773), but only while
+   * it shows the workout it opened at. A page started at /non-cycle/new is still that page to the
+   * router after its address moved, so a reload would open the workout's own page in its place and
+   * lose unsaved rounds. Going back to it needs none: the copy Back finds has no workout, and the
+   * effect above reloads that. A complex card calls this once its save or removal ends, by when a
+   * workout its removal emptied is gone, so it isn't reloaded.
+   */
+  function refreshOwnPage() {
+    if (initial && workoutRef.current?.workoutNum === initial.workoutNum) refreshAfterWrite();
+  }
+
+  /**
    * Drops a set a complex card removed. A non-cycle workout is its sets, so with the last one gone
    * the workout is too, and the page goes back to a new one, which the next set starts.
    */
@@ -331,6 +346,7 @@ export default function NonCycleWorkout({
       });
       if (workoutRef.current) workoutRef.current = update(workoutRef.current);
       setWorkout((current) => current && update(current));
+      refreshOwnPage();
       return true;
     } catch (err) {
       logClientError('updateLiftRecord', err, { program: NON_CYCLE_PROGRAM, workoutNum: workout.workoutNum });
@@ -493,6 +509,7 @@ export default function NonCycleWorkout({
                   unit={unit}
                   saveSet={saveComplexSet}
                   onRemoved={removeRecord}
+                  onWritten={refreshOwnPage}
                   {...(timerLiftIndex >= 0 && { timerLiftIndex })}
                 />
               );

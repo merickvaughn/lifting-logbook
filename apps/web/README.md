@@ -13,6 +13,12 @@ From the repo root:
 npm install
 ```
 
+Installing also runs `patch-package` (this workspace's `postinstall`), which applies
+[`patches/next+16.2.4.patch`](patches/next+16.2.4.patch): a backport of an upstream
+`next dev` fix for route lists that went missing for a whole run (#1723). An install with
+`--ignore-scripts` skips it, and `next-dev-route-scan.test.ts` then fails. Removing the patch
+once a stable Next includes the fix is #1772.
+
 ### 2. Create your local env file
 
 The dev server reads local configuration from `apps/web/.env.local` (gitignored; Next.js

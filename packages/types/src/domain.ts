@@ -256,7 +256,8 @@ export interface LiftRecord {
   /**
    * Which occurrence of `lift` in its workout the set belongs to, from 0; absent
    * means 0. A program can plan one lift twice in a day, and each occurrence logs
-   * its own sets (#1027). See `liftOccurrences`.
+   * its own sets (#1027). It is the occurrence's identity, not its position: see
+   * `PlannedLift.occurrence` (#1637).
    */
   occurrence?: number;
   setNum: number;
