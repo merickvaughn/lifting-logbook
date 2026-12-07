@@ -100,6 +100,10 @@ describe('ComplexesEditor (#1495)', () => {
     );
     expect(await screen.findByText('Big Bear')).toBeInTheDocument();
     expect(screen.queryByText('Bear', { exact: true })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Saved Big Bear.');
+    // Opening the form again clears it, so it can't describe a later edit.
+    await user.click(screen.getByRole('button', { name: 'Edit Big Bear' }));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('flags a lift that is no longer a lift, and still sends it as stored', async () => {
@@ -142,6 +146,7 @@ describe('ComplexesEditor (#1495)', () => {
 
     await waitFor(() => expect(deleteBarbellComplex).toHaveBeenCalledWith('c-bear'));
     expect(await screen.findByText('No complexes yet.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Deleted Bear.');
   });
 
   it('shows a name clash from the API on the name field and keeps the form open', async () => {

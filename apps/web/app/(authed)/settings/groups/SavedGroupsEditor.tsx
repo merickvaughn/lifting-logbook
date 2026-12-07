@@ -57,6 +57,8 @@ export default function SavedGroupsEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; field?: Field } | null>(null);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  // What the last save or delete did, announced as other Settings editors do.
+  const [status, setStatus] = useState('');
   const root = useRef<HTMLElement>(null);
   const errorId = useId();
 
@@ -71,6 +73,7 @@ export default function SavedGroupsEditor({
     setDraft(next);
     setConfirmingDelete(null);
     setError(null);
+    setStatus('');
   }
 
   function close() {
@@ -144,6 +147,7 @@ export default function SavedGroupsEditor({
       const saved = result.data;
       setGroups((list) => (draft.id === null ? [...list, saved] : list.map((g) => (g.id === saved.id ? saved : g))));
       close();
+      setStatus(`Saved ${saved.name}.`);
     } catch (err) {
       logClientError(draft.id === null ? 'createSavedGroup' : 'updateSavedGroup', err, {
         ...(draft.id !== null && { groupId: draft.id }),
@@ -171,6 +175,7 @@ export default function SavedGroupsEditor({
       await deleteSavedGroup(group.id);
       setGroups((list) => list.filter((g) => g.id !== group.id));
       setConfirmingDelete(null);
+      setStatus(`Deleted ${group.name}.`);
       // The form can't stay open on a group that no longer exists. New group is only there while the
       // form is closed, so with another group's form open, focus goes back to that form.
       const formStays = draft !== null && draft.id !== group.id;
@@ -317,6 +322,7 @@ export default function SavedGroupsEditor({
         </form>
       }
 
+      <p role="status">{status}</p>
       {error && (
         <p id={errorId} role="alert">
           {error.message}

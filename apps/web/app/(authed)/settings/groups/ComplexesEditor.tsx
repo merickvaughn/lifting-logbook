@@ -164,6 +164,8 @@ export default function ComplexesEditor({
   const [error, setError] = useState<{ message: string; field?: Field } | null>(null);
   // Where focus goes once the next render has put the target on the page.
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  // What the last save or delete did, announced as other Settings editors do.
+  const [status, setStatus] = useState('');
   const root = useRef<HTMLElement>(null);
   const errorId = useId();
   const hintId = useId();
@@ -179,6 +181,7 @@ export default function ComplexesEditor({
     setDraft(next);
     setConfirmingDelete(null);
     setError(null);
+    setStatus('');
   }
 
   function close() {
@@ -237,6 +240,7 @@ export default function ComplexesEditor({
         draft.id === null ? [...list, saved] : list.map((c) => (c.id === saved.id ? saved : c)),
       );
       close();
+      setStatus(`Saved ${saved.name}.`);
     } catch (err) {
       logClientError(draft.id === null ? 'createBarbellComplex' : 'updateBarbellComplex', err, {
         ...(draft.id !== null && { complexId: draft.id }),
@@ -265,6 +269,7 @@ export default function ComplexesEditor({
       await deleteBarbellComplex(complex.id);
       setComplexes((list) => list.filter((c) => c.id !== complex.id));
       setConfirmingDelete(null);
+      setStatus(`Deleted ${complex.name}.`);
       // The form can't stay open on a complex that no longer exists. New complex is only there while
       // the form is closed, so with another complex's form open, focus goes back to that form.
       const formStays = draft !== null && draft.id !== complex.id;
@@ -476,6 +481,7 @@ export default function ComplexesEditor({
         </form>
       }
 
+      <p role="status">{status}</p>
       {error && (
         <p id={errorId} role="alert">
           {error.message}

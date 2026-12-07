@@ -97,6 +97,10 @@ describe('SavedGroupsEditor (#1742)', () => {
 
     await waitFor(() => expect(updateSavedGroup).toHaveBeenCalledWith('g-arms', { name: 'Arm pair', lifts: ['Dip', 'Face Pull'] }));
     expect(await screen.findByText('Superset: Dip, Face Pull')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Saved Arm pair.');
+    // Opening the form again clears it, so it can't describe a later edit.
+    await user.click(screen.getByRole('button', { name: 'Edit Arm pair' }));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('deletes a group once confirmed', async () => {
@@ -110,6 +114,7 @@ describe('SavedGroupsEditor (#1742)', () => {
     await waitFor(() => expect(deleteSavedGroup).toHaveBeenCalledWith('g-push-pull'));
     expect(await screen.findByText('No supersets or circuits yet.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New group' })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Deleted Push Pull.');
   });
 
   it('shows a name the API refuses on the name field and keeps the form open', async () => {
