@@ -27,8 +27,9 @@ reading the message. Before #1659 it couldn't rely on one shape:
    so an uncoded framework error still reads the same way. A coded `HttpException` may add fields
    (`reason`, `counts`, `macrocycleNum`) on top.
 2. **One code union, grouped by status.** `ApiErrorCode` is the union of `NotFoundErrorCode`,
-   `ConflictErrorCode`, `BadRequestErrorCode` and `UnavailableErrorCode`. A new code joins its
-   status's group; a new status (a `429` for [#1693](https://github.com/merickvaughn/lifting-logbook/issues/1693))
+   `ConflictErrorCode`, `BadRequestErrorCode`, `UnavailableErrorCode` and `RateLimitedErrorCode`
+   (the `429`, added by [#1693](https://github.com/merickvaughn/lifting-logbook/issues/1693) and
+   [ADR-054](ADR-054-api-rate-limiting.md)). A new code joins its status's group; a new status
    adds a group to the union.
 3. **Kebab-case everywhere.** Response codes already were. The import row codes
    (`ImportErrorCode`) are renamed to kebab-case too, so a client learns one convention. They stay a

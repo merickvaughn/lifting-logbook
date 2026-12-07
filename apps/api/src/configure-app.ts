@@ -8,6 +8,7 @@ import { DomainConflictFilter } from './common/filters/conflict.filter';
 import { DomainNotFoundFilter } from './common/filters/not-found.filter';
 import { PrismaTransactionTimeoutFilter } from './common/filters/transaction-timeout.filter';
 import { MAX_IMPORT_FILE_BYTES } from './programs/import-file.util';
+import { rateLimitOptionsFromEnv, RateLimitOptions, registerRateLimit } from './rate-limit';
 import { VALIDATION_PIPE_OPTIONS } from './validation-pipe.config';
 
 /** The current API version: routes are served under `/v1/`. `packages/api-client` matches it. */
@@ -20,11 +21,13 @@ export interface ConfigureAppOptions {
    * against the deployed allowlist.
    */
   cors?: CorsOptions;
+  /** Rate limits. Defaults to `rateLimitOptionsFromEnv()`; specs pass small ones. */
+  rateLimit?: RateLimitOptions;
 }
 
 /**
  * Applies every app-wide setting: the multipart parser, the global exception filters, the
- * validation pipe and CORS. `main.ts` calls it, and so does the test helper
+ * validation pipe, CORS and the rate limit. `main.ts` calls it, and so does the test helper
  * `testing/create-test-app.ts`, so specs run against the setup production uses (#1657).
  * Add a new global setting here, not in `main.ts` or a spec.
  */
@@ -58,4 +61,6 @@ export async function configureApp(
   // every client-side write. enableCors registers @fastify/cors, which also answers the
   // preflight OPTIONS. See cors.config.ts for the allowlist and its rationale.
   app.enableCors(options.cors ?? corsOptions());
+  // Per user, or per address for unauthenticated requests (#1693, ADR-054).
+  await registerRateLimit(app, options.rateLimit ?? rateLimitOptionsFromEnv());
 }
