@@ -206,3 +206,75 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Group column", 
     expect(valid.map((r) => r.group)).toEqual(["A", "A"]);
   });
 });
+
+// A drop or rest-pause set planned on a row's last working set, in six columns (#1740).
+describe("parseLiftingProgramSpec + validateProgramSpecImport: the last-set columns", () => {
+  const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
+  const row: SpreadsheetCell[] = [1, 0, "Squat", 5, 1, 3, 5, "FALSE", "0.5", "0", ""];
+  const LAST_SET = ["Last Set", "Stages", "Stage Reps", "Drop %", "Stage Rest", "Stage Rule"];
+  const withLastSet = (...plans: SpreadsheetCell[][]): SpreadsheetCell[][] => [
+    [...header, ...LAST_SET],
+    ...plans.map((cells, i) => [...row.slice(0, 4), i + 1, ...row.slice(5), ...cells]),
+  ];
+
+  it("reads a drop and a rest-pause plan, defaulting a blank rule and rest, and six blank cells as none", () => {
+    const rows = parseLiftingProgramSpec(
+      withLastSet(["drop", "2", "8", "20", "", "all"], ["Rest-Pause", "3", "", "", "", ""], ["", "", "", "", "", ""]),
+    );
+    expect(rows.map((r) => r.lastSet)).toEqual([
+      { style: "drop", stages: 2, reps: 8, dropPct: 20, rule: "all" },
+      { style: "rest_pause", stages: 3, reps: null, restSeconds: 15, rule: "first" },
+      null,
+    ]);
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+  });
+
+  it("leaves it out for a sheet with no Last Set column, so an import keeps the stored plan", () => {
+    const [parsed] = parseLiftingProgramSpec([header, row]);
+    expect(parsed).not.toHaveProperty("lastSet");
+  });
+
+  it("refuses a plan with a missing or contradictory field, naming the row, the column and why", () => {
+    const rows = parseLiftingProgramSpec(
+      withLastSet(
+        ["drop", "", "8", "20", "", ""], // no Stages
+        ["rest-pause", "2", "", "10", "", ""], // a Drop % on a rest-pause
+        ["drop", "2", "", "20", "15", ""], // a Stage Rest on a drop
+        ["drop", "2", "", "20", "", "most"], // a rule it doesn't know
+        ["", "2", "", "", "", ""], // a blank Last Set beside a filled cell
+        ["drop", "1", "", "10", "", "first"], // a whole plan
+      ),
+    );
+    const { errors, valid } = validateProgramSpecImport(rows);
+    expect(errors).toEqual([
+      { row: 1, field: "lastSetStages", code: "last-set-invalid", message: "Stages must be a whole number from 1 to 10." },
+      {
+        row: 2,
+        field: "lastSetDropPct",
+        code: "last-set-invalid",
+        message: "A rest-pause set has no Drop %: its stages keep the set's weight.",
+      },
+      {
+        row: 3,
+        field: "lastSetRestSeconds",
+        code: "last-set-invalid",
+        message: "A drop set has no Stage Rest: its drops follow with no rest.",
+      },
+      { row: 4, field: "lastSetRule", code: "last-set-invalid", message: "Stage Rule must be first or all." },
+      {
+        row: 5,
+        field: "lastSetStyle",
+        code: "last-set-invalid",
+        message: "Last Set is blank, so Stages must be blank too.",
+      },
+    ]);
+    expect(valid.map((r) => r.lastSet)).toEqual([{ style: "drop", stages: 1, reps: null, dropPct: 10, rule: "first" }]);
+  });
+
+  it("checks a plan the rows carry from elsewhere, not only the parser's", () => {
+    const { errors } = validateProgramSpecImport(
+      parseLiftingProgramSpec([header, row]).map((r) => ({ ...r, lastSet: { style: "drop", stages: 2, reps: null, rule: "first" } })),
+    );
+    expect(errors.map((e) => [e.field, e.code])).toEqual([["lastSetDropPct", "last-set-invalid"]]);
+  });
+});

@@ -2,6 +2,7 @@ import type { CustomProgramSpecRow } from '@lifting-logbook/types';
 import {
   daysFromSpecs,
   defaultWeeks,
+  lastSetDraftProblem,
   specsFromDays,
   uid,
   type LiftInstance,
@@ -238,6 +239,32 @@ describe('daysFromSpecs', () => {
     expect(Object.fromEntries(saved.map((s) => [byKey(s), s.group]))).toEqual(
       Object.fromEntries(rows.map((s) => [byKey(s), s.group])),
     );
+  });
+
+  // #1740: a save replaces every row, so a dropped plan would lose the week's last-set stages.
+  it('carries each week’s last-set plan through an edit round-trip, null where a week has none', () => {
+    const drop = { style: 'drop' as const, stages: 2, reps: null, dropPct: 25, rule: 'all' as const };
+    const rows: CustomProgramSpecRow[] = [1, 2, 3].map((week) => ({
+      ...legacyRow(week, 'Bench Press', 1),
+      ...(week === 2 && { lastSet: drop }),
+    }));
+    const saved = specsFromDays(daysFromSpecs(rows));
+    expect(saved.map((s) => [s.week, s.lastSet])).toEqual([
+      [1, null],
+      [2, drop],
+      [3, null],
+    ]);
+  });
+
+  it('completes a draft with the defaults a blank field takes, and reports one that does not hold together', () => {
+    expect(lastSetDraftProblem({ style: 'rest_pause', stages: 2, reps: null })).toBeNull();
+    const day = makeDay('Bench Press');
+    const inst = day.instances[0];
+    if (!inst) throw new Error('no instance');
+    inst.weeks[1] = { ...inst.weeks[1], lastSet: { style: 'rest_pause', stages: 2, reps: null } };
+    expect(specsFromDays([day])[0]?.lastSet).toEqual({ style: 'rest_pause', stages: 2, reps: null, restSeconds: 15, rule: 'first' });
+    expect(lastSetDraftProblem({ style: 'drop', stages: null })).toBe('Stages must be a whole number from 1 to 10.');
+    expect(lastSetDraftProblem(undefined)).toBeNull();
   });
 
   it('collapses a legacy all-offset-0 program to a single populated day', () => {

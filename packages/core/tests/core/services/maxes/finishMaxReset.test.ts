@@ -5,6 +5,7 @@ import {
   type FinishedComplex,
   type FinishedLift,
 } from '@src/core';
+import type { LastSetPlan } from '@lifting-logbook/types';
 
 /** A linear squat planned at 3 × 5 @ 200 against a 200 max, logged as planned unless overridden. */
 function squat(overrides: Partial<FinishedLift> = {}): FinishedLift {
@@ -285,5 +286,45 @@ describe('proposeMaxReset — a bodyweight lift, in total load (#1608)', () => {
       targetHit: false,
       proposedMax: 210,
     });
+  });
+});
+
+// #1740: a row planning a drop set on its last working set reads it as updateMaxes does.
+describe('proposeMaxReset — a planned last set and its stage rule (#1740)', () => {
+  const plan = (rule: 'first' | 'all'): LastSetPlan => ({ style: 'drop', stages: 2, reps: 8, dropPct: 20, rule });
+  /** Three sets of 5 at 210, the last (set 3) with drops of `stages` reps, or none. */
+  const at210 = (stages?: number[]) =>
+    logged([210, 5], [210, 5], [210, 5]).map((s) =>
+      s.setNum === 3 && stages
+        ? { ...s, setStyle: 'drop' as const, stages: stages.map((reps, i) => ({ weight: 170 - i * 30, reps })) }
+        : s,
+    );
+
+  it('hits the target under rule all when every planned stage reached its reps', () => {
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: at210([8, 8]) }))).toMatchObject({
+      targetHit: true,
+      proposedMax: 215,
+    });
+  });
+
+  it.each([
+    ['a stage short of its reps', [8, 6]],
+    ['a missing stage', [8]],
+    ['no stages', undefined],
+  ])('misses it under rule all with %s', (_label, stages) => {
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: at210(stages) }))).toMatchObject({
+      targetHit: false,
+      proposedMax: 210,
+    });
+  });
+
+  it("ignores the stages under rule first", () => {
+    expect(proposeMaxReset(squat({ lastSet: plan('first'), logged: at210() }))).toMatchObject({ targetHit: true });
+  });
+
+  it("reads the stages of the plan's last set only", () => {
+    // The drops were logged on set 2, which isn't the plan's last set; set 3 has none.
+    const sets = at210([8, 8]).map((s) => ({ ...s, setNum: s.setNum === 3 ? 2 : s.setNum === 2 ? 3 : s.setNum }));
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: sets }))?.targetHit).toBe(false);
   });
 });

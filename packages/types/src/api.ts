@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType } from './domain';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan } from './domain';
 import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -218,6 +218,13 @@ export interface WorkoutLiftResponse {
    * lift in no group, and for every member of a group the day's overrides left with one.
    */
   group?: string;
+  /**
+   * The plan the program day's row has for this lift's last working set (#1740): a drop or
+   * rest-pause set whose stages follow its first. A swapped-in lift keeps its slot's plan; an added
+   * or logged-only lift has none. The stage weights are planned from the set's own weight, with
+   * core's `plannedStages`, as the set's weight is planned from the training max.
+   */
+  lastSet?: LastSetPlan;
   /**
    * Which occurrence of `lift` in this workout, from 0, present only above 0: a
    * program can plan one lift twice in a day, and each occurrence lists its own
@@ -714,6 +721,8 @@ export interface LiftingProgramSpecResponse {
    * letter are done together, in row order. Absent for a row in no group.
    */
   group?: string;
+  /** The row's plan for its last working set (#1740). Absent for a row with none. */
+  lastSet?: LastSetPlan;
   /**
    * A test or deload week's row, whose sets `updateMaxes` reads its own way (#1580). Absent for a
    * training week.
@@ -896,6 +905,12 @@ export interface CustomProgramSpecRow {
    */
   group?: string | null;
   /**
+   * The row's plan for its last working set (#1740): a drop or rest-pause set. A response leaves
+   * it out when unset. In a request, null sets it unset; an update that leaves it out keeps the
+   * stored value, as `group` does.
+   */
+  lastSet?: LastSetPlan | null;
+  /**
    * Ids of the modifications this slot starts with on (#1155). Left out keeps the stored row's
    * list, so a client that predates the field can't clear it; `[]` clears it.
    */
@@ -990,6 +1005,8 @@ export type ImportErrorCode =
   | 'group-invalid'
   /** A program row alone in its group on its day: a group needs two or more rows (#1739). */
   | 'group-too-small'
+  /** A program row's last-set plan (`Last Set` to `Stage Rule`) that is missing a field or contradicts itself (#1740). */
+  | 'last-set-invalid'
   | 'logged-body-weight-invalid'
   | 'file-parse-failed'
   | 'row-limit-exceeded'

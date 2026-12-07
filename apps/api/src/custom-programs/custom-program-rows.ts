@@ -1,9 +1,17 @@
-import { CustomProgramSpecRow, ImportError, WeekNumber, WeekType, isLiftProgressionType } from '@lifting-logbook/types';
+import {
+  CustomProgramSpecRow,
+  ImportError,
+  LastSetPlan,
+  WeekNumber,
+  WeekType,
+  isLiftProgressionType,
+} from '@lifting-logbook/types';
 import {
   GroupedRow,
   LiftingProgramSpec,
   baseSpecMesocycleWeeks,
   programSpecNaturalKey,
+  readLastSetPlan,
   singletonGroups,
 } from '@lifting-logbook/core';
 import { InvalidRequestError } from '../ports/errors';
@@ -18,6 +26,7 @@ export type StoredColumns = ProgressionColumns & {
   loadPct: number | null;
   holdsMax: boolean | null;
   group: string | null;
+  lastSet: LastSetPlan | null;
 };
 
 /** A spec row as stored: every optional field is a column, null when unset. */
@@ -35,6 +44,12 @@ export interface StoredSpecRow extends StoredColumns {
   activation: string;
   weekType: string | null;
 }
+
+/**
+ * A spec row as a read returns it: the database hands `lastSet` back as JSON, which the read
+ * mappings take through `readLastSetPlan` (#1740), so a value that isn't a whole plan reads as none.
+ */
+export type ReadSpecRow = Omit<StoredSpecRow, 'lastSet'> & { lastSet: unknown };
 
 /** The natural key of a spec row, `@@unique([programId, week, offset, lift, order])`. */
 export const specKey = (s: { week: number; offset: number; lift: string; order: number }): string =>
@@ -78,6 +93,14 @@ export function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns):
 /** The row's group letter (#1739), kept and cleared the way {@link loadPctColumn} is. */
 export function groupColumn(s: CustomProgramSpecRow, stored?: StoredColumns): string | null {
   return s.group === undefined ? stored?.group ?? null : s.group;
+}
+
+/**
+ * The row's last-set plan (#1740), kept and cleared the way {@link loadPctColumn} is. A sent plan,
+ * which the DTO has checked, is stored as `checkLastSetPlan` builds it: its own fields only.
+ */
+export function lastSetColumn(s: CustomProgramSpecRow, stored?: StoredColumns): LastSetPlan | null {
+  return s.lastSet === undefined ? stored?.lastSet ?? null : readLastSetPlan(s.lastSet);
 }
 
 /**
@@ -162,12 +185,14 @@ export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): Stor
     loadPct: loadPctColumn(s, stored),
     holdsMax: holdsMaxColumn(s, stored),
     group: groupColumn(s, stored),
+    lastSet: lastSetColumn(s, stored),
     ...progressionColumns(s, stored),
   };
 }
 
 /** A stored row as the workout code reads it, through `ILiftingProgramSpecRepository`. */
-export function toLiftingSpec(s: StoredSpecRow): LiftingProgramSpec {
+export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
+  const lastSet = readLastSetPlan(s.lastSet);
   return {
     week: s.week as WeekNumber,
     offset: s.offset,
@@ -186,11 +211,13 @@ export function toLiftingSpec(s: StoredSpecRow): LiftingProgramSpec {
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
     ...(s.group !== null && { group: s.group }),
+    ...(lastSet && { lastSet }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
   };
 }
 
-export function toSpecRow(s: StoredSpecRow): CustomProgramSpecRow {
+export function toSpecRow(s: ReadSpecRow): CustomProgramSpecRow {
+  const lastSet = readLastSetPlan(s.lastSet);
   return {
     week: s.week,
     offset: s.offset,
@@ -209,6 +236,7 @@ export function toSpecRow(s: StoredSpecRow): CustomProgramSpecRow {
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
     ...(s.group !== null && { group: s.group }),
+    ...(lastSet && { lastSet }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
   };
 }

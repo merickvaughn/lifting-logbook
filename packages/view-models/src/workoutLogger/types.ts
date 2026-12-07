@@ -30,7 +30,16 @@ export interface WarmUpSetData {
  */
 export type LoggedSet = Pick<
   LiftRecordResponse,
-  'id' | 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax' | 'plannedWeight' | 'loggedBodyWeight'
+  | 'id'
+  | 'weight'
+  | 'reps'
+  | 'notes'
+  | 'modifications'
+  | 'holdsMax'
+  | 'plannedWeight'
+  | 'loggedBodyWeight'
+  | 'setStyle'
+  | 'stages'
 > &
   Pick<SetResponse, 'storedLift'>;
 

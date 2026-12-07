@@ -25,12 +25,13 @@ import {
   CUSTOM_PROGRAM_LENGTH_MIN,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
+  LastSetPlan,
   LiftProgressionType,
   WEEK_TYPES,
   WeekType,
 } from '@lifting-logbook/types';
 import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
-import { PROGRAM_GROUP_PATTERN } from '@lifting-logbook/core';
+import { PROGRAM_GROUP_PATTERN, lastSetPlanProblem } from '@lifting-logbook/core';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -52,6 +53,18 @@ export class WtDecrementWithinSetBound implements ValidatorConstraintInterface {
     const { sets } = args.object as { sets?: number };
     const bound = typeof sets === 'number' && sets > 1 ? 1 / (sets - 1) : 1;
     return `wtDecrementPct must be at most ${bound} for ${sets ?? '?'} sets (a larger value drives the final set's weight negative)`;
+  }
+}
+
+// A row's last-set plan (#1740), checked by the core check the CSV import and the editor share,
+// so the API refuses what they refuse, with the same message.
+@ValidatorConstraint({ name: 'isLastSetPlan', async: false })
+export class IsLastSetPlan implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return lastSetPlanProblem(value) === undefined;
+  }
+  defaultMessage(args: ValidationArguments): string {
+    return `${args.property}: ${lastSetPlanProblem(args.value)?.message ?? 'not a last-set plan'}`;
   }
 }
 
@@ -90,6 +103,9 @@ export class CustomProgramSpecRowDto {
   // repository, which sees the rows an update keeps.
   @IsOptional() @Matches(PROGRAM_GROUP_PATTERN, { message: '$property must be one letter, A to Z' })
   group?: string | null;
+  // The row's plan for its last working set: drop or rest-pause stages (#1740). Null is no plan;
+  // on an update, leaving it out keeps the stored value.
+  @IsOptional() @Validate(IsLastSetPlan) lastSet?: LastSetPlan | null;
   // The modification ids this slot starts with on (#1155). Left out keeps the stored list on an
   // update; [] clears it. The logger drops an id that is no longer listed, so a foreign or
   // archived one starts nothing.

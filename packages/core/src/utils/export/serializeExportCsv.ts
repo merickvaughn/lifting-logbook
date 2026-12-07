@@ -1,4 +1,5 @@
 import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { LAST_SET_FIELDS, LAST_SET_HEADERS, lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
 import { formatStages, styleLabel } from '../../services/sets/setStages';
 import { withSetStructure } from '../import/liftRecordNaturalKey';
 import {
@@ -83,6 +84,11 @@ export interface ProgramSpecExportRow {
   loadPct?: number | null;
   holdsMax?: boolean | null;
   group?: string | null;
+  /**
+   * The row's last-set plan (#1740) as stored: a plan, or null for none. The database hands it
+   * back as JSON, so it is read through `readLastSetPlan`, and anything else exports as no plan.
+   */
+  lastSet?: unknown;
 }
 
 /**
@@ -313,6 +319,10 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
   // The row's group letter on its day (#1739), blank for a row in no group.
   ['Group', (r) => r.group ?? ''],
+  // The row's last-set plan (#1740), six columns, all blank for a row with none.
+  ...LAST_SET_FIELDS.map(
+    (field) => [LAST_SET_HEADERS[field], (r: ProgramSpecExportRow) => lastSetCells(readLastSetPlan(r.lastSet))[field]] as const,
+  ),
 ];
 
 export function serializeProgramSpec(rows: readonly ProgramSpecExportRow[]): string {

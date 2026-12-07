@@ -66,6 +66,12 @@ other rows of its day that have the same letter (#1739, see [groups](#a-day-can-
 It is read in either case and stored uppercase. A blank cell is no group, a sheet without the
 column keeps each stored row's group, and a letter only one row of a day has is a row error that
 names the day.
+`Last Set`, `Stages`, `Stage Reps`, `Drop %`, `Stage Rest` and `Stage Rule` are optional the same
+way, and plan the row's last working set as drop or rest-pause stages (#1740, see
+[last-set plans](#a-row-can-plan-its-last-set)). The six travel together: a sheet without `Last Set`
+keeps each stored row's plan, a blank `Last Set` cell clears it and refuses the row if any of the
+other five is filled, and a plan with a missing or contradictory field is a row error that names
+the field. A blank `Stage Rule` is `first`, and a rest-pause plan's blank `Stage Rest` is 15 seconds.
 
 That is the whole model: **one prescription table and one log table, joined by integer
 coordinates.** Reading the rest of this document with that in mind explains most of
@@ -595,6 +601,28 @@ overrides (a remove, or a Combine) leave with one member. The workout response c
 as `WorkoutLiftResponse.group`. A logged set's own group is `lift_record.setGroup` (below). The
 design is [`docs/proposals/2026-12-06-grouped-and-staged-sets.md`](proposals/2026-12-06-grouped-and-staged-sets.md).
 
+### A row can plan its last set
+
+A program row's optional **`lastSet`** plans its last working set as a drop or rest-pause set
+([#1740](https://github.com/merickvaughn/lifting-logbook/issues/1740)): `{ style, stages, reps,
+dropPct?, restSeconds?, rule }`. `stages` is how many stages follow the set's first (1 to 10) and
+`reps` what each aims for, null for as many as possible. A drop plan has a `dropPct` from 1 to 90
+and no rest; a rest-pause plan has a `restSeconds` and no `dropPct`. One check, core's
+`checkLastSetPlan`, holds the spec import, the custom-program API and the program editor to that.
+The column is `custom_program_spec."lastSet"` (JSONB); built-in programs plan none.
+`resolveDayPrescriptions` gives each planned lift its row's plan, so a swapped-in lift keeps its
+slot's and an added lift has none, and the workout response carries it as
+`WorkoutLiftResponse.lastSet`. The stage weights aren't stored: core's `plannedStages` prices them
+from the last set's planned weight, each drop stage its `dropPct` lighter than the one before and
+rounded to the row's increment (never at or above it), each rest-pause stage at the set's weight,
+and the web plan (`computePlannedSets`) puts them on that set.
+
+`rule` says what the plan asks of the lift's max. Under `first` the record's own weight and reps
+decide, as for any set. Under `all`, in a training week, a linear, double or AMRAP-gated lift's last
+working set reaches its target only when it was also logged in the plan's style with at least the
+plan's stages, each of the first `stages` reaching the plan's reps; a last set logged with no
+stages doesn't. `updateMaxes` and Finish workout's `proposeMaxReset` both read it that way.
+
 ### Focus blocks sit beside the ladder, not on it
 
 A **focus block** ([#1053](https://github.com/merickvaughn/lifting-logbook/issues/1053)) is
@@ -757,7 +785,8 @@ keeps its own lift, set numbers and max rules, so a grouped set moves a max as i
 **staged set** is a drop or rest-pause set: `setStyle` is `drop` or `rest_pause`, and `stages` (a
 JSON column) lists the stages after the first, each `{ weight, reps, restSeconds? }`. The record's
 own weight and reps are the first stage, so `updateMaxes` and `missingTrainingMaxes` read only that
-stage, and the focus block summary's volume adds the later ones (`setVolume`). A drop stage is
+stage, unless the row's last-set plan has a stage rule of `all` (#1740, [above](#a-row-can-plan-its-last-set)),
+and the focus block summary's volume adds the later ones (`setVolume`). A drop stage is
 lighter than the one before it, a rest-pause stage is at the set's weight, and a complex set has
 neither a group nor stages (`setStructureProblem`, which the API and the lift-record import both
 apply). The lift-record export writes `Group`, `Set Style` and `Stages` (`185x6; 135x8`, a rest as

@@ -7484,6 +7484,14 @@
             "type": "string",
             "nullable": true
           },
+          "lastSet": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastSetPlan"
+              }
+            ],
+            "nullable": true
+          },
           "modifications": {
             "type": "array",
             "items": {
@@ -7575,6 +7583,14 @@
           },
           "group": {
             "type": "string",
+            "nullable": true
+          },
+          "lastSet": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastSetPlan"
+              }
+            ],
             "nullable": true
           },
           "modifications": {
@@ -9270,6 +9286,7 @@
           "group-too-small",
           "holds-max-invalid",
           "increment-invalid",
+          "last-set-invalid",
           "lift-empty",
           "lift-name-invalid",
           "load-pct-invalid",
@@ -10065,6 +10082,44 @@
           "internal-rotation"
         ]
       },
+      "LastSetPlan": {
+        "type": "object",
+        "properties": {
+          "style": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "rest_pause"
+            ]
+          },
+          "stages": {
+            "type": "number"
+          },
+          "reps": {
+            "type": "number",
+            "nullable": true
+          },
+          "dropPct": {
+            "type": "number"
+          },
+          "restSeconds": {
+            "type": "number"
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "all",
+              "first"
+            ]
+          }
+        },
+        "required": [
+          "style",
+          "stages",
+          "reps",
+          "rule"
+        ]
+      },
       "LiftAliasResponse": {
         "type": "object",
         "properties": {
@@ -10474,6 +10529,9 @@
           },
           "group": {
             "type": "string"
+          },
+          "lastSet": {
+            "$ref": "#/components/schemas/LastSetPlan"
           },
           "weekType": {
             "type": "string",
@@ -13355,6 +13413,9 @@
           },
           "group": {
             "type": "string"
+          },
+          "lastSet": {
+            "$ref": "#/components/schemas/LastSetPlan"
           },
           "occurrence": {
             "type": "number"

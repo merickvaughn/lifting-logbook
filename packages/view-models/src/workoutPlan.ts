@@ -13,6 +13,7 @@ import {
   mesocycleWeekForProgramWeek,
   noScheduleWorkoutDateUTC,
   plannedLiftRows,
+  plannedStages,
   programWorkoutKeys,
   specRowsForWorkoutDay,
 } from '@lifting-logbook/core';
@@ -24,6 +25,7 @@ import type {
   ComplexInterval,
   MacrocycleDashboardResponse,
   LiftingProgramSpecResponse,
+  PlannedStage,
   TrainingMaxResponse,
   WorkoutResponse,
 } from '@lifting-logbook/types';
@@ -33,6 +35,22 @@ export interface PlannedSet {
   setLabel: string;
   weight: number;
   reps: number;
+  /**
+   * The stages after the set's first, on the last working set of a row with a last-set plan
+   * (#1740): core's `plannedStages` from the set's weight. Absent on every other set.
+   */
+  stages?: PlannedStage[];
+}
+
+/**
+ * `sets` with the row's last-set plan on its last working set (#1740), each stage priced from that
+ * set's weight and rounded to the row's increment. Unchanged for a row with no plan.
+ */
+function withLastSetStages(sets: PlannedSet[], spec: LiftingProgramSpecResponse | undefined): PlannedSet[] {
+  const last = sets.map((s) => s.type).lastIndexOf('work');
+  if (!spec?.lastSet || last < 0) return sets;
+  const { lastSet, increment } = spec;
+  return sets.map((s, i) => (i === last ? { ...s, stages: plannedStages(lastSet, s.weight, increment) } : s));
 }
 
 export interface WorkoutDay {
@@ -156,7 +174,7 @@ export function computePlannedSets(
     reps: spec.reps,
   }));
 
-  return [...warmupSets, ...workSets];
+  return withLastSetStages([...warmupSets, ...workSets], spec);
 }
 
 /** The share of the max a row plans from (#1526): its load percentage, or all of it. */
@@ -214,7 +232,8 @@ function planDouble(
   const warmUps = spec ? computePlannedSets(spec, max).filter((s) => s.type === 'warmup') : [];
   const count = spec?.sets ?? (last?.reps.length || OFF_PROGRAM_SETS);
   // The resolved increment is the row's inside a program, and so is the load percentage.
-  return flatSets(warmUps, count, MROUND(max * loadShare(spec), increment), (i) => lastReps[i] ?? bottom);
+  const sets = flatSets(warmUps, count, MROUND(max * loadShare(spec), increment), (i) => lastReps[i] ?? bottom);
+  return withLastSetStages(sets, spec);
 }
 
 /**

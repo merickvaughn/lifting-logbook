@@ -14,6 +14,7 @@ import {
   LIFT_RECORD_SET_STYLE_HEADER,
   LIFT_RECORD_STAGES_HEADER,
 } from '../export/serializeExportCsv';
+import { LAST_SET_HEADERS } from '../../services/sets/lastSetPlan';
 
 const SET_STRUCTURE_HEADERS = [LIFT_RECORD_GROUP_HEADER, LIFT_RECORD_SET_STYLE_HEADER, LIFT_RECORD_STAGES_HEADER];
 /** A program row's group column (#1739), a key of {@link LIFTING_PROGRAM_SPEC_HEADER_MAP}. */
@@ -193,10 +194,12 @@ function getWholeWordHeadersForKind(kind: ImportKind): ReadonlySet<string> {
  * (a training phase) is a word of `Stages`, so either would otherwise be read as a set's group or
  * stages, storing "Chest" as a superset or failing every row. A program row's `Group` (#1739) is
  * the same: `Muscle Group` or `Groups` read as one would fail every row, or group the day's lifts.
+ * So are its last-set columns (#1740): `Stage` or `Rest`, or `Reps` beside `Stage Reps`, read as one
+ * would plan a staged set on every row or refuse every row.
  */
 function getExactHeadersForKind(kind: ImportKind): ReadonlySet<string> {
   if (kind === 'lift-records') return new Set(SET_STRUCTURE_HEADERS);
-  return new Set(kind === 'program-spec' ? [PROGRAM_SPEC_GROUP_HEADER] : []);
+  return new Set(kind === 'program-spec' ? [PROGRAM_SPEC_GROUP_HEADER, ...Object.values(LAST_SET_HEADERS)] : []);
 }
 
 /**

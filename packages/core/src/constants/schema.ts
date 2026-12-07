@@ -111,6 +111,15 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // Optional (#1739), read by the parser itself as `Load %` is: one letter in either case, stored
   // uppercase, a blank cell for a row in no group, and no column keeps what is stored.
   Group: { key: "group", type: "string" },
+  // Optional (#1740): the row's last-set plan, read by the parser itself (`readLastSetCells`) as one
+  // `lastSet`. These headers are core's LAST_SET_HEADERS. Every cell blank is no plan, and no
+  // `Last Set` column keeps what is stored.
+  "Last Set": { key: "lastSetStyle", type: "string" },
+  Stages: { key: "lastSetStages", type: "string" },
+  "Stage Reps": { key: "lastSetReps", type: "string" },
+  "Drop %": { key: "lastSetDropPct", type: "string" },
+  "Stage Rest": { key: "lastSetRestSeconds", type: "string" },
+  "Stage Rule": { key: "lastSetRule", type: "string" },
 };
 
 export const WEEKDAY_MAP: Record<string, number> = {

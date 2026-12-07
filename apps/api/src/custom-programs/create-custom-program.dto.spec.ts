@@ -158,6 +158,36 @@ describe('CreateCustomProgramDto validation', () => {
     expect(await flattenConstraintKeys(dtoWith({ group }))).toContain('matches');
   });
 
+  // #1740: the row's plan for its last working set, checked by core's shared plan check.
+  it.each([
+    null,
+    { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'first' },
+    { style: 'rest_pause', stages: 3, reps: 3, restSeconds: 15, rule: 'all' },
+  ])('accepts the last-set plan %p', async (lastSet) => {
+    expect(await validate(dtoWith({ lastSet }), { whitelist: true })).toHaveLength(0);
+  });
+
+  it.each([
+    [{ style: 'myo', stages: 2, reps: null, rule: 'first' }, 'Last Set must be drop or rest-pause.'],
+    [{ style: 'drop', stages: 0, reps: null, dropPct: 20, rule: 'first' }, 'Stages must be a whole number from 1 to 10.'],
+    [{ style: 'drop', stages: 2, reps: null, rule: 'first' }, 'A drop set needs a Drop %, a whole number from 1 to 90.'],
+    [{ style: 'drop', stages: 2, reps: null, dropPct: 95, rule: 'first' }, 'A drop set needs a Drop %, a whole number from 1 to 90.'],
+    [
+      { style: 'drop', stages: 2, reps: null, dropPct: 20, restSeconds: 15, rule: 'first' },
+      'A drop set has no Stage Rest: its drops follow with no rest.',
+    ],
+    [
+      { style: 'rest_pause', stages: 2, reps: 3, dropPct: 20, restSeconds: 15, rule: 'first' },
+      "A rest-pause set has no Drop %: its stages keep the set's weight.",
+    ],
+    [{ style: 'rest_pause', stages: 2, reps: 3, restSeconds: 15, rule: 'most' }, 'Stage Rule must be first or all.'],
+    ['drop', 'Last Set must be drop or rest-pause.'],
+  ])('refuses the last-set plan %p, saying why', async (lastSet, message) => {
+    const [error] = await validate(dtoWith({ lastSet }), { whitelist: true });
+    const row = error?.children?.[0]?.children?.find((c) => c.property === 'lastSet');
+    expect(row?.constraints).toEqual({ isLastSetPlan: `lastSet: ${message}` });
+  });
+
   // #1187: weekType is the closed WeekType set; an omitted one is fine.
   it.each(['training', 'test', 'deload'])('accepts the weekType %s', async (weekType) => {
     expect(await validate(dtoWith({ weekType }), { whitelist: true })).toHaveLength(0);

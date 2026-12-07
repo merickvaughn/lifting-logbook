@@ -1,10 +1,11 @@
-import { CustomProgramSpecRow } from '@lifting-logbook/types';
+import { CustomProgramSpecRow, LastSetPlan } from '@lifting-logbook/types';
 import { InvalidRequestError } from '../ports/errors';
 import {
   StoredSpecRow,
   assertGroupsHaveMembers,
   groupColumn,
   holdsMaxColumn,
+  lastSetColumn,
   loadPctColumn,
   progressionColumns,
   storedRow,
@@ -26,6 +27,8 @@ const ROW: CustomProgramSpecRow = {
   activation: 'main',
 };
 
+const PLAN: LastSetPlan = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'first' };
+
 const STORED: StoredSpecRow = {
   ...ROW,
   weekType: null,
@@ -34,6 +37,7 @@ const STORED: StoredSpecRow = {
   loadPct: 0.8,
   holdsMax: true,
   group: 'A',
+  lastSet: PLAN,
   modifications: ['paused'],
 };
 
@@ -86,6 +90,21 @@ describe('custom-program-rows', () => {
     });
   });
 
+  describe('lastSetColumn (#1740)', () => {
+    it('keeps the stored plan when the row leaves it out, sets a sent one, and clears on null', () => {
+      const restPause: LastSetPlan = { style: 'rest_pause', stages: 3, reps: 3, restSeconds: 15, rule: 'all' };
+      expect(lastSetColumn(ROW, STORED)).toEqual(PLAN);
+      expect(lastSetColumn({ ...ROW, lastSet: restPause }, STORED)).toEqual(restPause);
+      expect(lastSetColumn({ ...ROW, lastSet: null }, STORED)).toBeNull();
+      expect(lastSetColumn(ROW)).toBeNull();
+    });
+
+    it('reads a stored value that is not a whole plan as none', () => {
+      expect(toSpecRow({ ...STORED, lastSet: { style: 'drop', stages: 2 } }).lastSet).toBeUndefined();
+      expect(toLiftingSpec({ ...STORED, lastSet: 'drop' }).lastSet).toBeUndefined();
+    });
+  });
+
   describe('assertGroupsHaveMembers (#1739)', () => {
     const at = (order: number, group: string | null, offset = 0) => storedRow({ ...ROW, order, offset, group });
 
@@ -104,9 +123,10 @@ describe('custom-program-rows', () => {
 
   describe('storedRow and the read mappings', () => {
     it('round-trips a row through its stored columns', () => {
-      const stored = storedRow({ ...ROW, weekType: 'test', loadPct: 0.9, modifications: ['tempo'] });
-      expect(toSpecRow(stored)).toEqual({ ...ROW, weekType: 'test', loadPct: 0.9, modifications: ['tempo'] });
-      expect(toLiftingSpec(stored)).toEqual({ ...ROW, weekType: 'test', loadPct: 0.9, modifications: ['tempo'] });
+      const stored = storedRow({ ...ROW, weekType: 'test', loadPct: 0.9, lastSet: PLAN, modifications: ['tempo'] });
+      const expected = { ...ROW, weekType: 'test', loadPct: 0.9, lastSet: PLAN, modifications: ['tempo'] };
+      expect(toSpecRow(stored)).toEqual(expected);
+      expect(toLiftingSpec(stored)).toEqual(expected);
     });
 
     it("doesn't share the modifications array with the request or the response", () => {

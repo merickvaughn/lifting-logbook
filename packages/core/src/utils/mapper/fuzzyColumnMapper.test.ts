@@ -295,6 +295,34 @@ describe('fuzzyColumnMapper', () => {
       );
     });
 
+    // The last-set columns (#1740) map only from their own headers, in any case, as `Group` does:
+    // a `Stage` or `Rest` column read as one would plan a staged set on every row, or refuse it.
+    const LAST_SET_FIELDS = ['lastSetStyle', 'lastSetStages', 'lastSetReps', 'lastSetDropPct', 'lastSetRestSeconds', 'lastSetRule'];
+    it.each([
+      ['Last Set', 'lastSetStyle'],
+      ['stages', 'lastSetStages'],
+      ['STAGE REPS', 'lastSetReps'],
+      ['Drop %', 'lastSetDropPct'],
+      [' stage rest ', 'lastSetRestSeconds'],
+      ['Stage Rule', 'lastSetRule'],
+    ])('maps %j to %s in any case', (header, field) => {
+      expect(fuzzyColumnMapper([header], 'program-spec')).toContainEqual(
+        expect.objectContaining({ destinationField: field, confidence: 1 }),
+      );
+    });
+
+    it.each(['Stage', 'Training Stage', 'Rest', 'Last', 'Drop', 'Rule', 'Set'])('suggests no last-set field for %s', (header) => {
+      const [mapping] = fuzzyColumnMapper([header], 'program-spec').filter((m) => m.sourceHeader === header);
+      expect(LAST_SET_FIELDS).not.toContain(mapping?.destinationField);
+      expect((mapping?.alternatives ?? []).filter((a) => LAST_SET_FIELDS.includes(a.field))).toEqual([]);
+    });
+
+    it('still maps Reps to the row reps beside Stage Reps', () => {
+      const result = fuzzyColumnMapper(['Reps', 'Stage Reps'], 'program-spec');
+      expect(result.find((m) => m.sourceHeader === 'Reps')?.destinationField).toBe('reps');
+      expect(result.find((m) => m.sourceHeader === 'Stage Reps')?.destinationField).toBe('lastSetReps');
+    });
+
     describe('the yearly workbooks\' real header rows (#1401)', () => {
       const unmappedRequired = (result: ReturnType<typeof fuzzyColumnMapper>): string[] =>
         result.filter((m) => m.required && !m.sourceHeader).map((m) => m.destinationField);

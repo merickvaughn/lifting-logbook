@@ -1,0 +1,157 @@
+import {
+  checkLastSetPlan,
+  completeLastSetPlan,
+  lastSetCells,
+  lastSetPlanProblem,
+  plannedStages,
+  readLastSetCells,
+  readLastSetPlan,
+  stagesMeetPlan,
+  type LastSetCells,
+} from '@src/core';
+import type { LastSetPlan } from '@lifting-logbook/types';
+
+// A program row's plan for its last working set (#1740; docs/proposals/2026-12-06-grouped-and-staged-sets.md,
+// "Planned in a program on the row's last working set").
+
+const DROP: LastSetPlan = { style: 'drop', stages: 2, reps: 8, dropPct: 20, rule: 'all' };
+const REST_PAUSE: LastSetPlan = { style: 'rest_pause', stages: 3, reps: null, restSeconds: 15, rule: 'first' };
+
+describe('checkLastSetPlan (#1740)', () => {
+  it.each([
+    ['a drop plan', DROP],
+    ['a rest-pause plan with as many reps as possible', REST_PAUSE],
+    ['the most stages a set can have', { ...DROP, stages: 10 }],
+  ])('accepts %s', (_label, plan) => {
+    expect(checkLastSetPlan(plan)).toEqual({ plan });
+  });
+
+  it('builds the plan afresh, keeping only its own fields and reading a null for the other style as left out', () => {
+    expect(checkLastSetPlan({ ...REST_PAUSE, dropPct: null, extra: 'x' })).toEqual({ plan: REST_PAUSE });
+  });
+
+  it.each([
+    ['no plan at all', null, 'style', 'Last Set must be drop or rest-pause.'],
+    ['an unknown style', { ...DROP, style: 'cluster' }, 'style', 'Last Set must be drop or rest-pause.'],
+    ['no stages', { ...DROP, stages: undefined }, 'stages', 'Stages must be a whole number from 1 to 10.'],
+    ['too many stages', { ...DROP, stages: 11 }, 'stages', 'Stages must be a whole number from 1 to 10.'],
+    ['a fraction of a stage', { ...DROP, stages: 1.5 }, 'stages', 'Stages must be a whole number from 1 to 10.'],
+    ['zero stage reps', { ...DROP, reps: 0 }, 'reps', 'Stage Reps must be a whole number from 1, or blank for as many as possible.'],
+    ['a drop with no Drop %', { ...DROP, dropPct: undefined }, 'dropPct', 'A drop set needs a Drop %, a whole number from 1 to 90.'],
+    ['a drop cutting too much', { ...DROP, dropPct: 95 }, 'dropPct', 'A drop set needs a Drop %, a whole number from 1 to 90.'],
+    ['a drop with a rest', { ...DROP, restSeconds: 15 }, 'restSeconds', 'A drop set has no Stage Rest: its drops follow with no rest.'],
+    ['a rest-pause with a Drop %', { ...REST_PAUSE, dropPct: 10 }, 'dropPct', "A rest-pause set has no Drop %: its stages keep the set's weight."],
+    [
+      'a rest-pause with no rest',
+      { ...REST_PAUSE, restSeconds: undefined },
+      'restSeconds',
+      'A rest-pause set needs a Stage Rest, a whole number of seconds from 1 to 600.',
+    ],
+    ['an unknown rule', { ...DROP, rule: 'most' }, 'rule', 'Stage Rule must be first or all.'],
+  ])('refuses %s, naming the field', (_label, value, field, message) => {
+    expect(lastSetPlanProblem(value)).toEqual({ field, message });
+    expect(readLastSetPlan(value)).toBeNull();
+  });
+});
+
+describe('completeLastSetPlan (#1740)', () => {
+  it('defaults a blank rule to first and a rest-pause rest to 15 seconds', () => {
+    expect(completeLastSetPlan({ style: 'rest_pause', stages: 2, reps: 3 })).toEqual({
+      plan: { style: 'rest_pause', stages: 2, reps: 3, restSeconds: 15, rule: 'first' },
+    });
+  });
+
+  it('gives a drop no default rest, so a drop with no Drop % is still refused', () => {
+    expect(completeLastSetPlan({ style: 'drop', stages: 2, reps: null })).toEqual({
+      problem: { field: 'dropPct', message: 'A drop set needs a Drop %, a whole number from 1 to 90.' },
+    });
+  });
+});
+
+describe('readLastSetCells and lastSetCells (#1740)', () => {
+  const blank: LastSetCells = { style: '', stages: '', reps: '', dropPct: '', restSeconds: '', rule: '' };
+
+  it('reads six blank cells as no plan, and writes no plan as six blank cells', () => {
+    expect(readLastSetCells(blank)).toEqual({ plan: null });
+    expect(lastSetCells(null)).toEqual(blank);
+  });
+
+  it.each([DROP, REST_PAUSE])('writes a plan that reads back unchanged: %j', (plan) => {
+    expect(readLastSetCells(lastSetCells(plan))).toEqual({ plan });
+  });
+
+  it('reads any spelling parseSetStyle takes, a % or s on a number, and a rule in any case', () => {
+    expect(
+      readLastSetCells({ style: 'Rest Pause', stages: '2', reps: '', dropPct: '', restSeconds: '20s', rule: 'ALL' }),
+    ).toEqual({ plan: { style: 'rest_pause', stages: 2, reps: null, restSeconds: 20, rule: 'all' } });
+    expect(readLastSetCells({ ...blank, style: 'drop', stages: '1', dropPct: '25%' })).toEqual({
+      plan: { style: 'drop', stages: 1, reps: null, dropPct: 25, rule: 'first' },
+    });
+  });
+
+  it.each([
+    ['a blank Last Set beside a filled cell', { ...blank, stages: '2', rule: 'all' }, 'style', 'Last Set is blank, so Stages, Stage Rule must be blank too.'],
+    ['a style it doesn\'t know', { ...blank, style: 'giant', stages: '2' }, 'style', 'Last Set must be drop or rest-pause, or blank for none.'],
+    ['no Stages', { ...blank, style: 'drop', dropPct: '20' }, 'stages', 'Stages must be a whole number from 1 to 10.'],
+    ['Stages that aren\'t a number', { ...blank, style: 'drop', stages: 'two', dropPct: '20' }, 'stages', 'Stages must be a whole number from 1 to 10.'],
+    ['a Drop % on a rest-pause', { ...blank, style: 'rest-pause', stages: '2', dropPct: '20' }, 'dropPct', "A rest-pause set has no Drop %: its stages keep the set's weight."],
+    ['a Stage Rest on a drop', { ...blank, style: 'drop', stages: '2', dropPct: '20', restSeconds: '15' }, 'restSeconds', 'A drop set has no Stage Rest: its drops follow with no rest.'],
+    ['a bad rule', { ...blank, style: 'drop', stages: '2', dropPct: '20', rule: 'some' }, 'rule', 'Stage Rule must be first or all.'],
+  ])('refuses %s, naming the field', (_label, cells, field, message) => {
+    expect(readLastSetCells(cells)).toEqual({ problem: { field, message } });
+  });
+});
+
+describe('plannedStages (#1740)', () => {
+  it("cuts each drop from the stage before it by the Drop %, rounded to the row's increment", () => {
+    // 225 × 0.8 = 180; 180 × 0.8 = 144 → 145; 145 × 0.8 = 116 → 115.
+    expect(plannedStages({ ...DROP, stages: 3 }, 225, 5)).toEqual([
+      { weight: 180, reps: 8 },
+      { weight: 145, reps: 8 },
+      { weight: 115, reps: 8 },
+    ]);
+  });
+
+  it('rounds to a fractional increment too, as any planned weight is', () => {
+    // 102.5 × 0.9 = 92.25 → 92.5; 92.5 × 0.9 = 83.25 → 82.5.
+    expect(plannedStages({ ...DROP, dropPct: 10 }, 102.5, 2.5).map((s) => s.weight)).toEqual([92.5, 82.5]);
+  });
+
+  it('keeps every drop lighter than the stage before it, and none below 0', () => {
+    // 20 × 0.95 = 19 → 20 by rounding, so 15; then 15 × 0.95 → 15, so 10; then 5; then 0; then 0.
+    expect(plannedStages({ ...DROP, dropPct: 5, stages: 5 }, 20, 5).map((s) => s.weight)).toEqual([15, 10, 5, 0, 0]);
+  });
+
+  it("keeps a rest-pause stage at the set's weight, with the plan's rest and reps", () => {
+    expect(plannedStages(REST_PAUSE, 185, 5)).toEqual([
+      { weight: 185, reps: null, restSeconds: 15 },
+      { weight: 185, reps: null, restSeconds: 15 },
+      { weight: 185, reps: null, restSeconds: 15 },
+    ]);
+  });
+});
+
+describe('stagesMeetPlan (#1740)', () => {
+  const stage = (reps: number) => ({ weight: 100, reps });
+
+  it('passes a set logged in the style with every planned stage at its reps', () => {
+    expect(stagesMeetPlan({ setStyle: 'drop', stages: [stage(8), stage(9)] }, DROP)).toBe(true);
+  });
+
+  it('ignores stages past the plan', () => {
+    expect(stagesMeetPlan({ setStyle: 'drop', stages: [stage(8), stage(8), stage(1)] }, DROP)).toBe(true);
+  });
+
+  it.each([
+    ['a stage short of its reps', { setStyle: 'drop' as const, stages: [stage(8), stage(7)] }],
+    ['a missing stage', { setStyle: 'drop' as const, stages: [stage(8)] }],
+    ['no stages at all', {}],
+    ['the other style', { setStyle: 'rest_pause' as const, stages: [stage(8), stage(8)] }],
+  ])('fails %s', (_label, set) => {
+    expect(stagesMeetPlan(set, DROP)).toBe(false);
+  });
+
+  it('takes any reps when the plan leaves them blank', () => {
+    expect(stagesMeetPlan({ setStyle: 'rest_pause', stages: [stage(1), stage(1), stage(1)] }, REST_PAUSE)).toBe(true);
+  });
+});

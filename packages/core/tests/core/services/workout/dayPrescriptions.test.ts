@@ -1,3 +1,4 @@
+import type { LastSetPlan } from "@lifting-logbook/types";
 import type { LiftOverride } from "@src/core/models/LiftOverride";
 import {
   plannedLiftRows,
@@ -205,5 +206,29 @@ describe("resolveDayPrescriptions — groups", () => {
       { lift: "Squat", action: "combine" },
     ]);
     expect(planned).toEqual([{ lift: "Squat" }, { lift: "Deadlift" }]);
+  });
+});
+
+// A row's plan for its last working set (#1740) goes with its slot, as its group does.
+describe("resolveDayPrescriptions — last-set plans", () => {
+  const drop: LastSetPlan = { style: "drop", stages: 2, reps: null, dropPct: 20, rule: "first" };
+  const rows = [{ ...squat, lastSet: drop }, { ...bench, lastSet: null }, deadlift];
+
+  it("gives each planned lift its row's plan, and none to a row without one", () => {
+    expect(resolveDayPrescriptions(rows, []).planned).toEqual([
+      { lift: "Squat", lastSet: drop },
+      { lift: "Bench Press" },
+      { lift: "Deadlift" },
+    ]);
+  });
+
+  it("keeps a swapped-in lift on its slot's plan, and gives an added lift none", () => {
+    const { planned } = resolveDayPrescriptions(rows, [replace("Squat", "Front Squat"), { lift: "Curl", action: "add" }]);
+    expect(planned).toEqual([
+      { lift: "Front Squat", replaces: "Squat", lastSet: drop },
+      { lift: "Bench Press" },
+      { lift: "Deadlift" },
+      { lift: "Curl", added: true },
+    ]);
   });
 });

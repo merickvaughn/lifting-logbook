@@ -1,4 +1,4 @@
-import type { LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
+import type { LastSetPlan, LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
 import { floorToIncrement } from "@src/core/constants";
 import { LiftingProgramSpec, LiftOverride, LiftRecord, ModificationMax, TrainingMax } from "@src/core/models";
 import { lookupLift, NamedLift } from "../../catalog/builtInLift";
@@ -10,6 +10,7 @@ import {
   specRowsForWorkoutDay,
 } from "../../presets/programLengths";
 import { roundToDisplay } from "../../utils/weightUnit";
+import { stagesMeetPlan } from "../sets/lastSetPlan";
 import { resolveDayPrescriptions } from "../workout/dayPrescriptions";
 import {
   LiftProgressionMeta,
@@ -163,6 +164,12 @@ interface Rule {
   loadShare: number;
   /** The row doesn't move the max (#1527): a volume slot beside the lift's main slot. */
   holdsMax: boolean;
+  /**
+   * The row's last-set plan when its stage rule is `all` (#1740): its last working set (set number
+   * `sets`) reaches the target only with every planned stage done ({@link stagesMeetPlan}).
+   * Undefined for rule `first`, no plan, or no row, where only the set's own reps count.
+   */
+  allStages: LastSetPlan | undefined;
 }
 
 /** The types a session's sets move, by reading a rep target. Finish workout's reset reads the same (#1580). */
@@ -184,6 +191,11 @@ export const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'do
  *        A test week ending a wave sets the max by its attempt instead. Off-program, once at
  *        `endOfMacrocycle`.
  *      - `manual`: never.
+ *    A set reaches the target by its own (first stage's) reps. A row whose last-set plan has the
+ *    stage rule `all` (#1740) also needs its last working set (`setNum === spec.sets`), where the
+ *    types above read it, logged in the plan's style with each planned stage at its planned reps
+ *    (`stagesMeetPlan`). The new TM still comes from set 1's weight. Rule `first` reads the set
+ *    alone, and a set's later stages never move a max on their own.
  *  - 'test': uses final set (setNum === spec.sets); any non-zero reps without abnormal notes → new TM = weight (no increment).
  *            Abnormal-notes fallback: walk backwards through sets until an unaffected set is found.
  *            The same for every type.
@@ -297,6 +309,7 @@ export function updateMaxes(
       increment: resolved.increment,
       loadShare: spec?.loadPct ?? 1,
       holdsMax: spec?.holdsMax === true,
+      allStages: spec?.lastSet?.rule === 'all' ? spec.lastSet : undefined,
     };
   };
   // Resolved once per spec row and lift name, not once per record (as #983 did for the lookups).
@@ -504,13 +517,18 @@ function proposedMax(
   // training week: set 1 decides, for the types a set moves (not manual, percent_wave or rpe)
   if (!NEEDS_TARGET.has(rule.type)) return undefined;
   if (record.setNum !== 1 || rule.target === null || !newer(record.date)) return undefined;
+  const target = rule.target;
+  // A set reaches the target by its first stage's reps. Under a stage rule of `all`, the row's last
+  // working set needs its planned stages done too (#1740); its later stages never count otherwise.
+  const allStages = rule.allStages;
+  const reaches = (s: LiftRecord) =>
+    s.reps >= target && (allStages === undefined || s.setNum !== rule.sets || stagesMeetPlan(s, allStages));
   if (rule.type === 'amrap_gated') {
-    if (record.reps < rule.target) return undefined;
+    if (!reaches(record)) return undefined;
   } else {
     // linear and double: every set of the session reaches the target, and none is missing.
-    const target = rule.target;
     const sets = sessionSets();
-    if (sets.length < (rule.sets ?? 1) || sets.some((s) => s.reps < target)) return undefined;
+    if (sets.length < (rule.sets ?? 1) || !sets.every(reaches)) return undefined;
   }
   const updatedWeight = asMax(totalLoadOf(record)) + rule.increment;
   if (typeof updatedWeight !== "number" || isNaN(updatedWeight)) {
