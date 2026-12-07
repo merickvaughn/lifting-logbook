@@ -2110,7 +2110,14 @@ const server = createServer(async (req, res) => {
         id,
         name: state.liftModifications.find((m) => m.id === id)?.name ?? id,
       }));
-      const record = { id: `r-${nextLiftRecordId++}`, ...fields, ...(named.length > 0 && { modifications: named }) };
+      // The API always sends notes and the set's date, which a request may leave out (#1695).
+      const record = {
+        id: `r-${nextLiftRecordId++}`,
+        notes: '',
+        date: new Date().toISOString().slice(0, 10),
+        ...fields,
+        ...(named.length > 0 && { modifications: named }),
+      };
       // A complex's set is kept, as the workout lists it under the slot with its lift (#1496).
       if (state.complexSlot && body.complex !== undefined) {
         record.id = `r-complex-${body.occurrence}-${body.setNum}`;
