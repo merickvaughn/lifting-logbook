@@ -26,6 +26,46 @@ describe('snapshot payload (#1309)', () => {
     expect(decoded.macrocycles[0]?.['startDate']).toEqual(new Date('2025-01-06T00:00:00.000Z'));
   });
 
+  it('decodes a payload the encoder before #1350 wrote', async () => {
+    // Written by `encodeSnapshotRows` as it was before decoding stopped using a reviver, gzip aside.
+    const json =
+      '{"version":1,"data":{' +
+      TRAINING_TABLES.filter((t) => t !== 'liftRecords').map((t) => `"${t}":[]`).join(',') +
+      ',"liftRecords":[{"program":"5-3-1","date":{"$date":"2025-06-02T00:00:00.000Z"},"notes":"2025-06-02T00:00:00.000Z"}]},' +
+      '"overwrite":{"macrocycles":[],"dashboards":[{"program":"5-3-1","macrocycleId":"m1","macrocycleDate":{"$date":"2025-05-05T00:00:00.000Z"},"macrocycleStartWeekday":"Monday","to":{"$date":"2025-06-02T00:00:00.000Z"}}]}}';
+
+    const decoded = await decodeSnapshotRows(gzipSync(Buffer.from(json)));
+
+    expect(decoded.data.liftRecords).toEqual([
+      { program: '5-3-1', date: new Date('2025-06-02T00:00:00.000Z'), notes: '2025-06-02T00:00:00.000Z' },
+    ]);
+    expect(decoded.overwrite?.dashboards[0]).toEqual({
+      program: '5-3-1',
+      macrocycleId: 'm1',
+      macrocycleDate: new Date('2025-05-05T00:00:00.000Z'),
+      macrocycleStartWeekday: 'Monday',
+      to: new Date('2025-06-02T00:00:00.000Z'),
+    });
+  });
+
+  it('lets other work run while it brings a long history’s dates back (#1350)', async () => {
+    const data = empty();
+    for (let i = 0; i < 10_000; i++) data.liftRecords.push({ program: '5-3-1', date: new Date(Date.UTC(2020, 0, 1 + i)), setNum: 1 });
+    const rows = await encodeSnapshotRows({ data });
+    let ranDuringDecode = false;
+    const parse = JSON.parse.bind(JSON);
+    // Once the payload is parsed, queue other work; it runs before decoding ends only if decoding yields.
+    const spy = jest.spyOn(JSON, 'parse').mockImplementation((...args: Parameters<typeof JSON.parse>) => {
+      setImmediate(() => (ranDuringDecode = true));
+      return parse(...args);
+    });
+
+    const decoded = await decodeSnapshotRows(rows).finally(() => spy.mockRestore());
+
+    expect(ranDuringDecode).toBe(true);
+    expect(decoded.data.liftRecords[9_999]?.['date']).toEqual(new Date(Date.UTC(2020, 0, 10_000)));
+  });
+
   it('refuses a payload version this release doesn’t read', async () => {
     const rows = gzipSync(Buffer.from(JSON.stringify({ version: 2, data: empty() })));
 
