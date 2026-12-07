@@ -6,6 +6,7 @@ import type { FastifyRequest } from 'fastify';
 import { isIPv6 } from 'node:net';
 import type { ApiErrorBody, RateLimitedErrorCode } from '@lifting-logbook/types';
 import { bearerToken } from './auth/bearer-token';
+import { userTag, userTagKeyFromEnv } from './auth/user-tag';
 import type { IAuthProvider } from './ports/auth';
 import { AUTH_PROVIDER } from './ports/tokens';
 
@@ -169,6 +170,7 @@ export async function registerRateLimit(
   }
   const failedVerifies = new WindowCounts(options.windowMs);
   const warned = new WindowCounts(options.windowMs);
+  const userTagKey = userTagKeyFromEnv();
 
   const pluginOptions: RateLimitPluginOptions = {
     timeWindow: options.windowMs,
@@ -202,7 +204,10 @@ export async function registerRateLimit(
       const who = rest.join(':');
       logger.warn({
         msg: 'Rate limit exceeded',
-        ...(kind === 'user' ? { userId: who } : { address: who }),
+        // A user appears only as the keyed tag on the request log line (#1759), never the raw id.
+        ...(kind === 'user'
+          ? { limited: 'user', ...(userTagKey ? { user_tag: userTag(who, userTagKey) } : {}) }
+          : { address: who }),
         route: `${req.method} ${req.routeOptions.url}`,
       });
     },

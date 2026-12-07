@@ -38,8 +38,9 @@ The API limits requests in the app, with
 - `/health`, `/readyz` and `/version` are never limited: the deploy pipeline and uptime checks
   probe them.
 - A request over the limit gets `429`, a `Retry-After` header and the ADR-053 body with code
-  `rate-limited`, and is logged at `warn` with the user id or address and the route pattern. The
-  token and the body are never logged. The warning is logged once per key per window, not per
+  `rate-limited`, and is logged at `warn` with the user's keyed tag or the address, and the route
+  pattern. The raw user id, the token and the body are never logged (the tag is the ADR-033
+  amendment's `user_tag`, [#1759](https://github.com/merickvaughn/lifting-logbook/issues/1759)). The warning is logged once per key per window, not per
   rejected request, so a client retrying in a loop doesn't fill the logs. `Retry-After` is in
   the CORS `exposedHeaders`, so browser code can read it.
 - Counters live in each instance's memory, up to 50,000 keys, the oldest dropped first. The

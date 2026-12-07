@@ -125,7 +125,9 @@ reach Node through `writeHead()`, so `res.getHeaders()` doesn't return them.
 
 Request logs and traces now carry a pseudonymous user tag, so Grafana can count requests per user
 (needed by [#1752](https://github.com/merickvaughn/lifting-logbook/issues/1752) to check the
-per-user rate limit in ADR-054). The raw user id still never reaches a log line or span.
+per-user rate limit in ADR-054). The raw user id no longer reaches a log line or span: the same
+change dropped the `rls.userId` attribute from the `rls.transaction` span and replaced the
+`userId` field on the rate limit's `Rate limit exceeded` warning with `user_tag`.
 
 - **What it is.** `AuthGuard` computes `HMAC-SHA256(key, userId)`, truncated to 16 hex characters,
   in `apps/api/src/auth/user-tag.ts`. The key is itself an HMAC of `CLERK_SECRET_KEY`, which already
