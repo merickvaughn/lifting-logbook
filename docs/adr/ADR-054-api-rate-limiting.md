@@ -31,7 +31,9 @@ The API limits requests in the app, with
 - A verify is local: Clerk checks the signature with the instance's PEM public key
   (`CLERK_JWT_KEY`, [#1753](https://github.com/merickvaughn/lifting-logbook/issues/1753)) and
   makes no network call, so a token with a made-up key id costs a signature check, not a call to
-  Clerk. The limiter skips the verify for a Google-signed identity token (`iss` is Google's),
+  Clerk. The adapter calls `verifyJwt` with the key rather than `verifyToken`'s `jwtKey` option,
+  which caches a key per token key id and never evicts, so made-up key ids would grow memory
+  without bound. The limiter skips the verify for a Google-signed identity token (`iss` is Google's),
   which the sheet-mirror task and the web server send and which never names a lifter. And once an
   address has had `addressMax` failed verifies in a window, the limiter stops verifying its
   tokens; its requests count against the address, already over its limit.
