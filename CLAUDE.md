@@ -631,6 +631,7 @@ Each guard runs in CI (`ci.yml` → `lint-and-test`); run it locally before push
 | 8 | A theme, a macrocycle status, or a `--color-status-*` token ([details](docs/runbooks/repo-guards.md#macrocycle-status-colors-assignstepmodulecss--globalscss)) | `node scripts/check-macrocycle-status-colors.mjs && node --test scripts/check-macrocycle-status-colors.test.mjs` |
 | 9 | A `var(--…)` use or a token in `globals.css`. A new token goes in every theme block, or in `:root` if it doesn't vary by theme ([details](docs/runbooks/repo-guards.md#undefined-css-custom-properties-appsweb)) | `node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-custom-properties.test.mjs` |
 | 10 | A token in `globals.css` or `packages/design-tokens/src/tokens.ts`, or a new theme. Change both files ([details](docs/runbooks/repo-guards.md#design-tokens-globalscss--packagesdesign-tokens)) | `node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs` |
+| 11 | A route, a DTO, or a `packages/types` type a route takes or returns. Regenerate with `npm run openapi -w @lifting-logbook/api` and commit the file ([details](docs/runbooks/repo-guards.md#openapi-spec-appsapiopenapiv1json)) | `npm run openapi:check -w @lifting-logbook/api` |
 
 ### Coverage Requirements
 

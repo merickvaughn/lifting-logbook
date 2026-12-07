@@ -32,12 +32,16 @@ type FocusTarget = { kind: 'edit' | 'delete' | 'confirm' | 'weight'; date: strin
  */
 export default function BodyWeightTab({
   entries,
-  setEntries,
+  onSaved,
+  onDeleted,
   unit,
   loadFailed = false,
 }: {
   entries: BodyWeightResponse[];
-  setEntries: (update: (list: BodyWeightResponse[]) => BodyWeightResponse[]) => void;
+  /** Weigh-ins just saved, each replacing any of its date. */
+  onSaved: (saved: BodyWeightResponse[]) => void;
+  /** The date whose weigh-in was just deleted. */
+  onDeleted: (date: string) => void;
   unit: WeightUnit;
   /** The page couldn't read the weigh-ins, so an empty list doesn't mean there are none. */
   loadFailed?: boolean;
@@ -80,7 +84,7 @@ export default function BodyWeightTab({
     setError(null);
     try {
       await recordBodyWeight({ date: day, weight: value, unit });
-      setEntries((list) => [...list.filter((e) => e.date !== day), { date: day, weight: value, unit }]);
+      onSaved([{ date: day, weight: value, unit }]);
       return true;
     } catch (e) {
       logClientError('recordBodyWeight', e, { date: day });
@@ -143,7 +147,7 @@ export default function BodyWeightTab({
     const next = newestFirst[at + 1] ?? newestFirst[at - 1];
     try {
       await deleteBodyWeight(day);
-      setEntries((list) => list.filter((e) => e.date !== day));
+      onDeleted(day);
       setConfirmingDelete(null);
       if (editing?.date === day) setEditing(null);
       setFocusTarget(next ? { kind: 'edit', date: next.date } : 'add');
@@ -181,10 +185,7 @@ export default function BodyWeightTab({
       )}
       <WeighInNoteScan
         unit={unit}
-        onSaved={(saved) => {
-          const dates = new Set(saved.map((e) => e.date));
-          setEntries((list) => [...list.filter((e) => !dates.has(e.date)), ...saved]);
-        }}
+        onSaved={onSaved}
       />
 
       {newestFirst.length === 0 ? (

@@ -1,4 +1,4 @@
-# ADR-055: Validate API Responses in the Client Against Shared zod Schemas
+# ADR-056: Validate API Responses in the Client Against Shared zod Schemas
 
 **Status:** Accepted
 **Date:** 2026-12-06

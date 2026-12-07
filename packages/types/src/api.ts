@@ -1,5 +1,5 @@
 import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
-import { DefaultProgressionSetting, LiftProgressionType } from './progression';
+import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
 // Training Maxes
@@ -52,6 +52,32 @@ export interface RecalculateMaxesResponse {
   flagged: MaxReductionFlagResponse[];
   /** Lifts with logged sets that nothing progressed: no training max, or no rule or rep target to progress them by. */
   skipped: SkippedLiftResponse[];
+}
+
+/** Request body for POST /programs/:program/macrocycles/initialize. */
+export interface InitializeMacrocycleRequest {
+  /** The first workout's date (YYYY-MM-DD). Defaults to today. */
+  macrocycleDate?: string;
+}
+
+/** Request body for POST /programs/:program/macrocycles: starts the next macrocycle. */
+export interface StartNewMacrocycleRequest {
+  /** The macrocycle to carry training maxes forward from. Defaults to the current one. */
+  fromMacrocycleNum?: number;
+  /** The first workout's date (YYYY-MM-DD). */
+  macrocycleDate?: string;
+}
+
+/** Request body for POST /macrocycle-plan: asks the planning agent for a macrocycle plan. */
+export interface MacrocyclePlanRequest {
+  program: string;
+  goal: string;
+  macrocycleNum: number;
+}
+
+/** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/skip. */
+export interface SkipWorkoutRequest {
+  reason?: string;
 }
 
 /** Request body for POST /programs/:program/macrocycles/current/redate (#1032). */
@@ -725,7 +751,7 @@ export interface UpdateUserSettingsRequest {
   defaultWeightIncrement?: number | null;
   unit?: WeightUnit | null;
   /** Replaces the whole default; `null` clears it so the catalog applies again. */
-  defaultProgression?: DefaultProgressionSetting | null;
+  defaultProgression?: DefaultProgressionRequest | null;
 }
 
 /** The only values `defaultWeightIncrement` may take, matching plate sizes users actually have. */
@@ -1290,6 +1316,18 @@ export interface LiftRecordExportQuery {
   from?: string;
   to?: string;
 }
+
+/**
+ * Which part of a split sets download to send, as query-string values: `part` counts from 1, and
+ * `split` is the value the parts listing returned. A `split` that has changed since is a 409.
+ */
+export interface LiftRecordPartQuery {
+  part?: string;
+  split?: string;
+}
+
+/** Query for GET /users/me/export/lift-records: the filter and the part. */
+export interface LiftRecordExportDownloadQuery extends LiftRecordExportQuery, LiftRecordPartQuery {}
 
 /** One file of a filtered sets download: at most the importer's row limit, cut between macrocycles. */
 export interface LiftRecordExportPart {
