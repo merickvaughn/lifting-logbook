@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 // Prisma 5.x — error classes moved off the Prisma namespace
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import {
@@ -14,11 +14,14 @@ import {
   withPlannedWeight,
   withLoggedBodyWeight,
   withOccurrence,
+  withSetStructure,
 } from '@lifting-logbook/core';
+import type { SetStage } from '@lifting-logbook/types';
 import {
   DateRange,
   ILiftRecordRepository,
   LastSessionsBefore,
+  LiftRecordUpdates,
   latestWorkoutByLift,
   setsByLift,
 } from '../../ports/ILiftRecordRepository';
@@ -163,6 +166,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         holdsMax: r.holdsMax ?? false,
         ...withPlannedWeight(r.plannedWeight),
         ...withLoggedBodyWeight(r.loggedBodyWeight),
+        ...setStructureData(r),
       })),
       skipDuplicates: true,
     });
@@ -210,7 +214,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
   async updateLiftRecord(
     program: string,
     id: string,
-    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>>,
+    updates: LiftRecordUpdates,
   ): Promise<LiftRecord | null> {
     const parsed = parseLiftRecordId(program, id);
     if (!parsed) return null;
@@ -231,6 +235,9 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
           ...(updates.notes !== undefined && { notes: updates.notes }),
           ...(updates.modifications !== undefined && { modifications: updates.modifications }),
           ...(updates.holdsMax !== undefined && { holdsMax: updates.holdsMax }),
+          ...(updates.setGroup !== undefined && { setGroup: updates.setGroup }),
+          ...(updates.setStyle !== undefined && { setStyle: updates.setStyle }),
+          ...(updates.stages !== undefined && { stages: updates.stages ? stagesJson(updates.stages) : Prisma.DbNull }),
         },
       });
       return rowToLiftRecord(updated);
@@ -305,6 +312,23 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
   }
 }
 
+/** A set's stages as the `stages` JSON column stores them: only the fields a stage has (#1738). */
+function stagesJson(stages: readonly SetStage[]): Prisma.InputJsonArray {
+  return stages.map(({ weight, reps, restSeconds }) => ({ weight, reps, ...(restSeconds === undefined ? {} : { restSeconds }) }));
+}
+
+/**
+ * A new row's group and stages (#1738), omitted when it has none so the columns stay null: a JSON
+ * column takes `Prisma.DbNull`, not `null`, for no value.
+ */
+export function setStructureData(r: LiftRecord): { setGroup?: string; setStyle?: string; stages?: Prisma.InputJsonArray } {
+  const { setGroup, setStyle, stages } = withSetStructure(r.setGroup, r.setStyle, r.stages);
+  return {
+    ...(setGroup ? { setGroup } : {}),
+    ...(setStyle && stages ? { setStyle, stages: stagesJson(stages) } : {}),
+  };
+}
+
 // Parses a pre-#884 natural key with no date segment:
 // "macrocycleNum:workoutNum:lift:setNum". Exists only so undo still works against
 // ImportBatch.preImage rows persisted before date joined the key — see the
@@ -341,6 +365,9 @@ export function rowToLiftRecord(row: {
   holdsMax?: boolean;
   plannedWeight?: number | null;
   loggedBodyWeight?: number | null;
+  setGroup?: string | null;
+  setStyle?: string | null;
+  stages?: unknown;
 }): LiftRecord {
   return {
     program: row.program,
@@ -360,5 +387,6 @@ export function rowToLiftRecord(row: {
     ...withHoldsMax(row.holdsMax),
     ...withPlannedWeight(row.plannedWeight),
     ...withLoggedBodyWeight(row.loggedBodyWeight),
+    ...withSetStructure(row.setGroup, row.setStyle, row.stages),
   };
 }

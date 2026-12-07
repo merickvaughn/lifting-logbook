@@ -1,4 +1,6 @@
 import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { formatStages, styleLabel } from '../../services/sets/setStages';
+import { withSetStructure } from '../import/liftRecordNaturalKey';
 import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
@@ -36,6 +38,14 @@ export interface LiftRecordExportRow {
   complexRound?: number | null;
   /** A set that never moves a training max (#1578); absent or false writes an empty cell. */
   holdsMax?: boolean | null;
+  /** The set's group label (#1738); absent or null writes an empty cell. */
+  setGroup?: string | null;
+  /**
+   * The set's style and stages past the first (#1738), written only together. Typed as the
+   * database row holds them, a text column and a JSON one, and read through `withSetStructure`.
+   */
+  setStyle?: string | null;
+  stages?: unknown;
 }
 
 export interface TrainingMaxExportRow {
@@ -80,11 +90,16 @@ export const LIFT_RECORD_COMPLEX_HEADER = 'Complex';
 export const LIFT_RECORD_ROUND_HEADER = 'Round';
 /** A set that never moves a training max (#1578), named as the program spec's column is (#1527). */
 export const LIFT_RECORD_HOLDS_MAX_HEADER = 'Holds Max?';
+/** A set's group label, and its stages past the first (#1738). Import reads them from any file. */
+export const LIFT_RECORD_GROUP_HEADER = 'Group';
+export const LIFT_RECORD_SET_STYLE_HEADER = 'Set Style';
+export const LIFT_RECORD_STAGES_HEADER = 'Stages';
 
 /**
  * Decision 22 of docs/proposals/2026-11-06-import-macrocycle-assignment.md: the lift-record
- * headers plus three optional columns, `Complex` and `Round` (#1494), and `Holds Max?` (#1578). A file with
- * `Occurrence` is treated as an export, so `Occurrence` is always written, 0 included.
+ * headers plus the optional columns `Complex` and `Round` (#1494), `Holds Max?` (#1578), and
+ * `Group`, `Set Style` and `Stages` (#1738). A file with `Occurrence` is treated as an export, so
+ * `Occurrence` is always written, 0 included.
  */
 export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
   ...Object.keys(LIFT_RECORD_HEADER_MAP),
@@ -94,6 +109,9 @@ export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
   LIFT_RECORD_COMPLEX_HEADER,
   LIFT_RECORD_ROUND_HEADER,
   LIFT_RECORD_HOLDS_MAX_HEADER,
+  LIFT_RECORD_GROUP_HEADER,
+  LIFT_RECORD_SET_STYLE_HEADER,
+  LIFT_RECORD_STAGES_HEADER,
 ];
 
 /** Joins a set's modification ids in the `Modifications` column. Ids are uuids, so never contain it. */
@@ -128,6 +146,12 @@ export function unescapeCsvFormula(text: string): string {
  * chosen (decision 22), so a round trip keeps it. An inferred status or a non-cycle workout's is
  * empty, and the rules suggest it again on import.
  */
+/** A set's `Set Style` and `Stages` cells (#1738): both empty unless it has a style and stages. */
+function stageCells(r: LiftRecordExportRow): [string, string] {
+  const { setStyle, stages } = withSetStructure(undefined, r.setStyle, r.stages);
+  return setStyle && stages ? [styleLabel(setStyle), formatStages(stages)] : ['', ''];
+}
+
 export function serializeLiftRecords(records: readonly LiftRecordExportRow[]): string {
   return serializeCsvText([
     LIFT_RECORD_EXPORT_HEADERS,
@@ -147,6 +171,8 @@ export function serializeLiftRecords(records: readonly LiftRecordExportRow[]): s
       escapeCsvFormula(r.complex ?? ''),
       r.complex ? (r.complexRound ?? '') : '',
       r.holdsMax === true ? true : '',
+      escapeCsvFormula(r.setGroup ?? ''),
+      ...stageCells(r),
     ]),
   ]);
 }

@@ -18,9 +18,11 @@ import {
   LiftRecord,
   liftRecordNaturalKey,
   nonCycleReference,
+  setStructureProblem,
   withComplex,
   withModifications,
   withOccurrence,
+  withSetStructure,
   toIsoDate,
 } from '@lifting-logbook/core';
 import {
@@ -102,6 +104,8 @@ export class NonCycleWorkoutsController {
     if (body.complexRound !== undefined && body.complex === undefined) {
       throw new BadRequestException('complexRound needs complex');
     }
+    const structureProblem = setStructureProblem(body);
+    if (structureProblem) throw new BadRequestException(structureProblem);
     const repos = await this.factory.forUser(user);
     await lockForRenumbering(repos);
     const modificationNames = await assertSetModifications(repos, body.lift, body.modifications ?? []);
@@ -121,6 +125,8 @@ export class NonCycleWorkoutsController {
       ...withModifications(body.modifications),
       // A complex's first set can start the workout (#1571).
       ...withComplex(body.complex, body.complexRound),
+      // So can a superset's, or a drop or rest-pause set (#1738).
+      ...withSetStructure(body.setGroup, body.setStyle, body.stages),
     };
     await repos.liftRecord.appendLiftRecords(NON_CYCLE_PROGRAM, [record]);
     this.logger.log({ sets: 1 }, 'Started a non-cycle workout');

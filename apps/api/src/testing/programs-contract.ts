@@ -2519,6 +2519,68 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       it.each([['a string', 'heavy'], ['negative', -5]])('POST rejects plannedWeight as %s with 400', async (_label, value) => {
         expect((await postValidation(validBody({ setNum: 12, plannedWeight: value }))).statusCode).toBe(400);
       });
+
+      // A set's group and its drop or rest-pause stages (#1738).
+      describe('a grouped or staged set (#1738)', () => {
+        const restPause = {
+          setGroup: 'A',
+          setStyle: 'rest_pause',
+          stages: [{ weight: 180, reps: 3, restSeconds: 15 }, { weight: 180, reps: 2, restSeconds: 15 }],
+        };
+
+        it('POST stores a grouped rest-pause set, returns it, and reads it back', async () => {
+          const res = await postValidation(validBody({ setNum: 20, ...restPause }));
+          expect(res.statusCode).toBe(201);
+          expect(res.json()).toMatchObject(restPause);
+          const repos = await backend.repositories(app, backend.user('lift-record-validation-user'));
+          const stored = (await repos.liftRecord.getLiftRecords(SEED_PROGRAM, 1, 1)).find((r) => r.setNum === 20);
+          expect(stored).toMatchObject(restPause);
+          // A retry of the same write is the same set, so it succeeds again (#884).
+          expect((await postValidation(validBody({ setNum: 20, ...restPause }))).statusCode).toBe(201);
+        });
+
+        it('PATCH changes the stages, clears the group, and turns the set back into one stage', async () => {
+          const created = await postValidation(validBody({ setNum: 21, ...restPause }));
+          expect(created.statusCode).toBe(201);
+          const id: string = created.json().id;
+          const dropped = await patchValidation(id, { setStyle: 'drop', stages: [{ weight: 135, reps: 8 }], setGroup: null });
+          expect(dropped.statusCode).toBe(200);
+          expect(dropped.json()).toMatchObject({ setStyle: 'drop', stages: [{ weight: 135, reps: 8 }] });
+          expect(dropped.json()).not.toHaveProperty('setGroup');
+          const plain = await patchValidation(id, { setStyle: null, stages: null });
+          expect(plain.statusCode).toBe(200);
+          expect(plain.json()).not.toHaveProperty('setStyle');
+          expect(plain.json()).not.toHaveProperty('stages');
+          const repos = await backend.repositories(app, backend.user('lift-record-validation-user'));
+          const stored = (await repos.liftRecord.getLiftRecords(SEED_PROGRAM, 1, 1)).find((r) => r.setNum === 21);
+          expect(stored).toBeDefined();
+          for (const field of ['setGroup', 'setStyle', 'stages']) expect(stored).not.toHaveProperty(field);
+        });
+
+        it.each([
+          ['stages without a style', { stages: [{ weight: 135, reps: 8 }] }],
+          ['a style without stages', { setStyle: 'drop' }],
+          ['stages on a complex set', { complex: 'Bear', setStyle: 'drop', stages: [{ weight: 135, reps: 8 }] }],
+          ['a complex set in a group', { complex: 'Bear', setGroup: 'A' }],
+          ['a drop stage no lighter than the set', { setStyle: 'drop', stages: [{ weight: 180, reps: 8 }] }],
+          ['a rest-pause stage at another weight', { setStyle: 'rest_pause', stages: [{ weight: 170, reps: 3 }] }],
+          ['an unknown style', { setStyle: 'cluster', stages: [{ weight: 180, reps: 3 }] }],
+          ['eleven stages', { setStyle: 'rest_pause', stages: Array.from({ length: 11 }, () => ({ weight: 180, reps: 1 })) }],
+          ['a stage with no reps', { setStyle: 'drop', stages: [{ weight: 135 }] }],
+          ['a group label over 20 characters', { setGroup: 'G'.repeat(21) }],
+        ])('POST rejects %s with 400', async (_label, overrides) => {
+          expect((await postValidation(validBody({ setNum: 22, ...overrides }))).statusCode).toBe(400);
+        });
+
+        it('PATCH rejects a weight that breaks a rest-pause set, and stages without a style', async () => {
+          const created = await postValidation(validBody({ setNum: 23, ...restPause }));
+          expect(created.statusCode).toBe(201);
+          const id: string = created.json().id;
+          expect((await patchValidation(id, { weight: 185 })).statusCode).toBe(400);
+          expect((await patchValidation(id, { setStyle: null })).statusCode).toBe(400);
+          expect((await patchValidation(id, { weight: 185, stages: [{ weight: 185, reps: 3 }] })).statusCode).toBe(200);
+        });
+      });
     });
 
     // ---------------------------------------------------------------------------

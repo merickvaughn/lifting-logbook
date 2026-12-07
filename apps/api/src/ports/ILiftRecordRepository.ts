@@ -1,4 +1,15 @@
 import { LiftRecord, SetSlot, liftIdFor } from '@lifting-logbook/core';
+import type { SetStage, SetStyle } from '@lifting-logbook/types';
+
+/**
+ * What a lift record's update can change. An omitted field is left as it is. `null` clears a set's
+ * group, and `null` for both `setStyle` and `stages` makes it a set of one stage (#1738).
+ */
+export type LiftRecordUpdates = Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>> & {
+  setGroup?: string | null;
+  setStyle?: SetStyle | null;
+  stages?: SetStage[] | null;
+};
 
 /**
  * Each lift's latest session among `sets`, keyed by `liftIdFor`: the `workoutNum` of the latest
@@ -132,11 +143,7 @@ export interface ILiftRecordRepository {
    */
   findStoredSets(slots: readonly SetSlot[]): Promise<LiftRecord[]>;
 
-  updateLiftRecord(
-    program: string,
-    id: string,
-    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>>,
-  ): Promise<LiftRecord | null>;
+  updateLiftRecord(program: string, id: string, updates: LiftRecordUpdates): Promise<LiftRecord | null>;
 
   /**
    * Deletes lift records by natural key for undo support.

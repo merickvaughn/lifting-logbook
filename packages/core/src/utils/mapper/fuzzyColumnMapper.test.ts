@@ -125,12 +125,16 @@ describe('fuzzyColumnMapper', () => {
     // parseLiftRecords reads these in any file (#1494, #1578), so the mapping must not call them
     // ignored (#1591). None is required: a file without them is still complete.
     describe('optional Complex, Round and Holds Max? columns (#1591)', () => {
-      const OPTIONAL_FIELDS = ['complex', 'complexRound', 'holdsMax'];
+      const OPTIONAL_FIELDS = ['complex', 'complexRound', 'holdsMax', 'setGroup', 'setStyle', 'stages'];
 
       it.each([
         ['Complex', 'complex'],
         ['Round', 'complexRound'],
         ['Holds Max?', 'holdsMax'],
+        // A set's group and stages (#1738).
+        ['Group', 'setGroup'],
+        ['Set Style', 'setStyle'],
+        ['Stages', 'stages'],
       ])('maps %s to %s at full confidence, not required', (header, field) => {
         expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(expect.objectContaining({
           sourceHeader: header, destinationField: field, confidence: 1, required: false,

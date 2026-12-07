@@ -1,6 +1,13 @@
 import { toIsoDate } from '../dates';
-import { ImportError, IMPORT_ERROR_FIELD_LIFT, MACROCYCLE_STATUSES } from '@lifting-logbook/types';
+import {
+  ImportError,
+  IMPORT_ERROR_FIELD_LIFT,
+  MACROCYCLE_STATUSES,
+  SET_STRUCTURE_LIMITS,
+  SET_STYLES,
+} from '@lifting-logbook/types';
 import { LiftRecord } from '../../models';
+import { setStructureProblem } from '../../services/sets/setStages';
 import type { AssignBlankField, ParsedLiftRecord } from '../parser/parseLiftRecords';
 
 /**
@@ -128,6 +135,35 @@ export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportErro
   // The parser keeps a `Holds Max?` cell it can't read as text (#1578), worded as the spec's column.
   if (r.holdsMax !== undefined && typeof r.holdsMax !== 'boolean')
     errors.push({ row, field: 'holdsMax', code: 'holds-max-invalid', message: 'Holds Max? must be TRUE, FALSE, or blank' });
+  // A group label and a set's stages (#1738), which any file may carry. The parser keeps a cell it
+  // can't read as its text, so a string here is one to reject.
+  if (r.setGroup !== undefined && r.setGroup.length > SET_STRUCTURE_LIMITS.MAX_GROUP_LENGTH)
+    errors.push({
+      row,
+      field: 'setGroup',
+      code: 'set-group-invalid',
+      message: `Group must be at most ${SET_STRUCTURE_LIMITS.MAX_GROUP_LENGTH} characters`,
+    });
+  if (r.setStyle !== undefined && !(SET_STYLES as readonly string[]).includes(r.setStyle))
+    errors.push({ row, field: 'setStyle', code: 'set-style-invalid', message: 'Set Style must be drop, rest-pause, or blank' });
+  else if (r.stages !== undefined && !Array.isArray(r.stages))
+    errors.push({
+      row,
+      field: 'stages',
+      code: 'stages-invalid',
+      message: 'Stages must list weight x reps, separated by ";", with a rest as @15s (e.g. 185x3@15s; 185x2@15s)',
+    });
+  else {
+    const problem = setStructureProblem(r);
+    const grouped = Boolean(r.complex && r.setGroup);
+    if (problem)
+      errors.push({
+        row,
+        field: grouped ? 'setGroup' : 'stages',
+        code: grouped ? 'set-group-invalid' : 'stages-invalid',
+        message: problem,
+      });
+  }
   return errors;
 }
 

@@ -1,3 +1,4 @@
+import type { SetStage, SetStyle } from '@lifting-logbook/types';
 import { liftSpellings } from '../../catalog/builtInLift';
 import { formatDateYYYYMMDD, parseYYYYMMDD } from '../dates';
 import type { ClassifiedRow } from './classifyAndCount';
@@ -280,6 +281,56 @@ export function complexColumns(r: { complex?: string | null; complexRound?: numb
 } {
   const { complex = null, complexRound = null } = withComplex(r.complex, r.complexRound);
   return { complex, complexRound };
+}
+
+/** Whether `value` is a non-empty list of `{ weight, reps, restSeconds? }` stages (#1738). */
+function isStageList(value: unknown): value is SetStage[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (s: unknown) =>
+        typeof s === 'object' &&
+        s !== null &&
+        'weight' in s &&
+        typeof s.weight === 'number' &&
+        'reps' in s &&
+        typeof s.reps === 'number' &&
+        (!('restSeconds' in s) || s.restSeconds === undefined || typeof s.restSeconds === 'number'),
+    )
+  );
+}
+
+/**
+ * A set's `setGroup`, `setStyle` and `stages` (#1738), each left absent when it has none, so a set
+ * done on its own in one stage keeps the shape it had before they existed. Takes a stored row's
+ * nulls, and its `stages` JSON, as absent. Stages are kept only beside a style, and only when every
+ * one has the shape of a stage. Spread it into the object.
+ */
+export function withSetStructure(
+  setGroup: string | null | undefined,
+  setStyle: string | null | undefined,
+  stages: unknown,
+): { setGroup?: string; setStyle?: SetStyle; stages?: SetStage[] } {
+  const style = setStyle === 'drop' || setStyle === 'rest_pause' ? setStyle : undefined;
+  const list = style && isStageList(stages) ? stages : undefined;
+  return {
+    ...(setGroup ? { setGroup } : {}),
+    ...(style && list ? { setStyle: style, stages: list } : {}),
+  };
+}
+
+/**
+ * A record's `setGroup`, `setStyle` and `stages` as a database row stores them (#1738), the write
+ * side of {@link withSetStructure}: null for none.
+ */
+export function setStructureColumns(r: {
+  setGroup?: string | null;
+  setStyle?: SetStyle | null;
+  stages?: SetStage[] | null;
+}): { setGroup: string | null; setStyle: SetStyle | null; stages: SetStage[] | null } {
+  const { setGroup = null, setStyle = null, stages = null } = withSetStructure(r.setGroup, r.setStyle, r.stages);
+  return { setGroup, setStyle, stages };
 }
 
 /**
