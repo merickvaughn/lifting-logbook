@@ -16,7 +16,7 @@ async function main(): Promise<void> {
   process.env.OTEL_SDK_AUTOSTART = 'false';
   const { buildOpenApiDocument } = await import('./build-document');
   const generated = `${JSON.stringify(await buildOpenApiDocument(), null, 2)}\n`;
-  const relative = path.relative(process.cwd(), SPEC_PATH);
+  const relative = path.relative(path.resolve(__dirname, '../../../..'), SPEC_PATH).split(path.sep).join('/');
 
   if (!process.argv.includes('--check')) {
     fs.mkdirSync(path.dirname(SPEC_PATH), { recursive: true });

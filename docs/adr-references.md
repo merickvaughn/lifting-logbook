@@ -189,6 +189,15 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [TypeScript 4.9 — `satisfies`](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | Checks each coded throw site against `ApiErrorCode` (#1659). |
 | [RFC 9457 — Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | The standard error shape considered and deferred (#1659). |
 
+## OpenAPI Spec
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [OpenAPI Specification 3.0.3](https://spec.openapis.org/oas/v3.0.3) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | The format of `apps/api/openapi/v1.json` (#1660). |
+| [NestJS — OpenAPI introduction](https://docs.nestjs.com/openapi/introduction) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | `SwaggerModule.createDocument`, which lists the routes (#1660). |
+| [NestJS — OpenAPI CLI plugin](https://docs.nestjs.com/openapi/cli-plugin) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | The build-time schema alternative considered (#1660). |
+| [TypeScript Compiler API](https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | The type checker the schemas are read from (#1660). |
+
 ---
 
 ## API Versioning
