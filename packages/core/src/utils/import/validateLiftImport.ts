@@ -1,6 +1,13 @@
 import { toIsoDate } from '../dates';
-import { ImportError, IMPORT_ERROR_FIELD_LIFT, MACROCYCLE_STATUSES } from '@lifting-logbook/types';
+import {
+  ImportError,
+  IMPORT_ERROR_FIELD_LIFT,
+  MACROCYCLE_STATUSES,
+  SET_STRUCTURE_LIMITS,
+  SET_STYLES,
+} from '@lifting-logbook/types';
 import { LiftRecord } from '../../models';
+import { setStructureProblem } from '../../services/sets/setStages';
 import type { AssignBlankField, ParsedLiftRecord } from '../parser/parseLiftRecords';
 
 /**
@@ -136,6 +143,34 @@ export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportErro
       code: 'logged-body-weight-invalid',
       message: 'Logged Body Weight must be a number from 0, or blank',
     });
+  // A group label and a set's stages (#1738), which any file may carry. The parser keeps a cell it
+  // can't read as its text, so a string here is one to reject.
+  if (r.setGroup !== undefined && r.setGroup.length > SET_STRUCTURE_LIMITS.MAX_GROUP_LENGTH)
+    errors.push({
+      row,
+      field: 'setGroup',
+      code: 'set-group-invalid',
+      message: `Group must be at most ${SET_STRUCTURE_LIMITS.MAX_GROUP_LENGTH} characters`,
+    });
+  if (r.setStyle !== undefined && !(SET_STYLES as readonly string[]).includes(r.setStyle))
+    errors.push({ row, field: 'setStyle', code: 'set-style-invalid', message: 'Set Style must be drop, rest-pause, or blank' });
+  else if (r.stages !== undefined && !Array.isArray(r.stages))
+    errors.push({
+      row,
+      field: 'stages',
+      code: 'stages-invalid',
+      message: 'Stages must list weight x reps, separated by ";", with a rest as @15s (e.g. 185x3@15s; 185x2@15s)',
+    });
+  else {
+    const problem = setStructureProblem(r);
+    if (problem)
+      errors.push({
+        row,
+        field: problem.field,
+        code: problem.field === 'setGroup' ? 'set-group-invalid' : 'stages-invalid',
+        message: problem.message,
+      });
+  }
   return errors;
 }
 

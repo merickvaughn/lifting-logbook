@@ -62,6 +62,7 @@ function WarmUpRow({
 /** One lift of the workout: its day controls, modification toggles, warm-ups and working sets. */
 export default function LiftView({
   lift,
+  name,
   bodyWeight,
   isReadOnly,
   loggedSets,
@@ -84,6 +85,8 @@ export default function LiftView({
   edits,
 }: {
   lift: LiftData;
+  /** What to show the lift as; writes keep `lift.lift`, which can be an id (#1760). */
+  name: string;
   /** The day's changes to this lift (#1579). Absent on a read-only workout. */
   edits?: LiftDayEdits;
   /** Which max an `own` toggle planned the lift from, when one is on (#1153). */
@@ -110,9 +113,9 @@ export default function LiftView({
 }) {
   return (
     <div className={styles.liftView}>
-      <h2 className={styles.liftName}>{lift.lift}</h2>
+      <h2 className={styles.liftName}>{name}</h2>
       {edits && (edits.onSwap || edits.onRemove) && (
-        <div className={loggerStyles.liftActions} role="group" aria-label={`Change ${lift.lift} today`}>
+        <div className={loggerStyles.liftActions} role="group" aria-label={`Change ${name} today`}>
           {edits.onSwap && (
             <button className={styles.editBtn} type="button" onClick={edits.onSwap} disabled={edits.busy}>
               Swap
@@ -139,7 +142,7 @@ export default function LiftView({
       {/* The toggles apply to this occurrence's sets not yet logged (#1152). */}
       {!isReadOnly && modifications && (
         <ModificationToggles
-          label={`${lift.lift} modifications`}
+          label={`${name} modifications`}
           modifications={modifications}
           active={activeModifications}
           onToggle={onToggleModification}

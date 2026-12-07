@@ -8,12 +8,14 @@ import {
   liftSpellings,
   withHoldsMax,
   withModifications,
+  withSetStructure,
 } from '@lifting-logbook/core';
 import {
   DateRange,
   dateRangesByMacrocycle,
   ILiftRecordRepository,
   LastSessionsBefore,
+  LiftRecordUpdates,
   latestWorkoutByLift,
   setsByLift,
 } from '../../ports/ILiftRecordRepository';
@@ -188,12 +190,12 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
   async updateLiftRecord(
     program: string,
     id: string,
-    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>>,
+    updates: LiftRecordUpdates,
   ): Promise<LiftRecord | null> {
     const records = this.store.get(program) ?? [];
     const idx = records.findIndex((r) => buildLiftRecordId(r.program, r) === id);
     if (idx === -1) return null;
-    const { modifications, holdsMax, ...current } = records[idx] as LiftRecord;
+    const { modifications, holdsMax, setGroup, setStyle, stages, ...current } = records[idx] as LiftRecord;
     const updated: LiftRecord = {
       ...current,
       weight: updates.weight ?? current.weight,
@@ -201,6 +203,11 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
       notes: updates.notes ?? current.notes,
       ...withModifications(updates.modifications ?? modifications),
       ...withHoldsMax(updates.holdsMax ?? holdsMax),
+      ...withSetStructure(
+        updates.setGroup === undefined ? setGroup : updates.setGroup,
+        updates.setStyle === undefined ? setStyle : updates.setStyle,
+        updates.stages === undefined ? stages : updates.stages,
+      ),
     };
     const next = [...records];
     next[idx] = updated;

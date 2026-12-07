@@ -112,6 +112,8 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   // restores its sets as moving the max, as they did. `plannedWeight` is nullable (#1609), so one
   // taken before it restores its sets with no stored offer, as sets logged before it have.
   // `loggedBodyWeight` is nullable (#1613), so one taken before it restores its sets as whole loads.
+  // `setGroup`, `setStyle` and `stages` are nullable (#1738), so one taken before them restores its
+  // sets ungrouped and in one stage, as every set logged before them was.
   LiftRecord: [
     'complex',
     'complexRound',
@@ -127,7 +129,10 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'plannedWeight',
     'program',
     'reps',
+    'setGroup',
     'setNum',
+    'setStyle',
+    'stages',
     'userId',
     'weight',
     'workoutNum',

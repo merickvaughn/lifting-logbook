@@ -246,6 +246,32 @@ export type Serialized<T> = { [K in keyof T]: SerializedValue<T[K]> };
 
 type SerializedValue<V> = V extends Date ? string : V;
 
+/**
+ * How a set continues past its first stage (#1738): a `drop` set goes on at lower weights with no
+ * rest, a `rest_pause` set (myo-reps and cluster sets too) at the same weight after short rests.
+ * See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export const SET_STYLES = ['drop', 'rest_pause'] as const;
+export type SetStyle = (typeof SET_STYLES)[number];
+
+/** One stage of a staged set after its first, which is the set's own weight and reps (#1738). */
+export interface SetStage {
+  weight: number;
+  reps: number;
+  /** The rest before this stage, in seconds: a rest-pause stage's. A drop stage has none. */
+  restSeconds?: number;
+}
+
+/** The bounds a set's group label and stages are held to, by the API and import (#1738). */
+export const SET_STRUCTURE_LIMITS = {
+  /** A group label is short: the logger writes `A`, `B`, …; an import keeps its sheet's own. */
+  MAX_GROUP_LENGTH: 20,
+  /** The most stages after the first one set can have. */
+  MAX_STAGES: 10,
+  /** The longest rest before a rest-pause stage, in seconds. */
+  MAX_STAGE_REST_SECONDS: 600,
+} as const;
+
 /** A logged set: one entry of a workout's lift log. */
 export interface LiftRecord {
   program: string;
@@ -276,6 +302,23 @@ export interface LiftRecord {
   complex?: string;
   /** Which round of {@link complex} the set belongs to, from 1; absent when the source doesn't say. */
   complexRound?: number;
+  /**
+   * The group of the day the set was done in, by its label (`A`, `B`, …): a superset or circuit,
+   * whose lifts are done in turn round by round (#1738). Every set of the group in one workout
+   * carries the same label. A grouped set is an ordinary set of its lift: it moves maxes as any
+   * set does. Absent for a set done on its own.
+   */
+  setGroup?: string;
+  /**
+   * How the set continued past its first stage (#1738), with {@link stages}; absent for a set of
+   * one stage. `weight` and `reps` are the first stage, which is what every max reads.
+   */
+  setStyle?: SetStyle;
+  /**
+   * The stages after the first, in order, present exactly when {@link setStyle} is. They never
+   * move or estimate a training max; they count toward volume.
+   */
+  stages?: SetStage[];
   /**
    * The set never moves a training max, the lift's or a modification's own (#1578): an extra set
    * past the plan, a set of a lift added for the day, or a set whose max the lifter decided at

@@ -142,6 +142,38 @@ describe('serializeLiftRecords', () => {
     }
   });
 
+  it('writes a group, a set style and its stages, and reads them back in either parse (#1738)', () => {
+    const table = parseCsvText(
+      serializeLiftRecords([
+        record({ setGroup: 'A', setStyle: 'drop', stages: [{ weight: 185, reps: 6 }, { weight: 135, reps: 8 }] }),
+        record({ setNum: 2, setStyle: 'rest_pause', stages: [{ weight: 180, reps: 3, restSeconds: 15 }] }),
+        record({ setNum: 3 }),
+      ]),
+    );
+    const [header, dropped, paused, plain] = table;
+    expect(header).toEqual(expect.arrayContaining(['Group', 'Set Style', 'Stages']));
+    const cell = (r: readonly unknown[] | undefined, name: string) => r?.[LIFT_RECORD_EXPORT_HEADERS.indexOf(name)];
+    expect([cell(dropped, 'Group'), cell(dropped, 'Set Style'), cell(dropped, 'Stages')]).toEqual(['A', 'drop', '185x6; 135x8']);
+    expect([cell(paused, 'Group'), cell(paused, 'Set Style'), cell(paused, 'Stages')]).toEqual(['', 'rest-pause', '180x3@15s']);
+    expect([cell(plain, 'Group'), cell(plain, 'Set Style'), cell(plain, 'Stages')]).toEqual(['', '', '']);
+    for (const assign of [true, false]) {
+      const [first, second, third] = parseLiftRecords(table, { assign });
+      expect(first).toMatchObject({
+        setGroup: 'A',
+        setStyle: 'drop',
+        stages: [{ weight: 185, reps: 6 }, { weight: 135, reps: 8 }],
+      });
+      expect(second).toMatchObject({ setStyle: 'rest_pause', stages: [{ weight: 180, reps: 3, restSeconds: 15 }] });
+      expect(second).not.toHaveProperty('setGroup');
+      for (const field of ['setGroup', 'setStyle', 'stages']) expect(third).not.toHaveProperty(field);
+    }
+  });
+
+  it('writes no style without stages, as a database row could hold them', () => {
+    const [, row] = parseCsvText(serializeLiftRecords([record({ setStyle: 'drop', stages: null })]));
+    expect(row?.[LIFT_RECORD_EXPORT_HEADERS.indexOf('Set Style')]).toBe('');
+  });
+
   it('escapes a complex name the way it escapes a lift', () => {
     const table = parseCsvText(serializeLiftRecords([record({ complex: '=HYPERLINK(1)', complexRound: 1 })]));
     expect(table[1]?.[LIFT_RECORD_EXPORT_HEADERS.indexOf('Complex')]).toBe("'=HYPERLINK(1)");

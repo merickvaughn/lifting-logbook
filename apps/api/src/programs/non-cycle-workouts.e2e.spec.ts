@@ -195,6 +195,28 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       expect(res.json()).toMatchObject({ message: 'complexRound needs complex' });
     });
 
+    it('starts with a superset’s drop set, and reads its group and stages back (#1738)', async () => {
+      const { inject } = newUser();
+      const structure = { setGroup: 'A', setStyle: 'drop', stages: [{ weight: 95, reps: 8 }, { weight: 65, reps: 10 }] };
+      const started = await inject('POST', '/non-cycle-workouts', {
+        date: TODAY, lift: 'Bench Press', setNum: 1, weight: 135, reps: 6, ...structure,
+      });
+      expect(started.statusCode).toBe(201);
+      const workout = started.json() as NonCycleWorkoutResponse;
+      expect(workout.records).toEqual([expect.objectContaining(structure)]);
+      const read = (await inject('GET', `/non-cycle-workouts/${workout.workoutNum}`)).json() as NonCycleWorkoutResponse;
+      expect(read.records).toEqual([expect.objectContaining(structure)]);
+    });
+
+    it('refuses a drop stage no lighter than the set when starting one (#1738)', async () => {
+      const { inject } = newUser();
+      const res = await inject('POST', '/non-cycle-workouts', {
+        date: TODAY, lift: 'Squat', setNum: 1, weight: 135, reps: 5, setStyle: 'drop', stages: [{ weight: 135, reps: 3 }],
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ message: expect.stringMatching(/lighter/) });
+    });
+
     it('keeps a program’s workout numbers at 1000', async () => {
       const { inject } = newUser();
       expect((await inject('POST', `/programs/${PROGRAM_A}/macrocycles/initialize`, { macrocycleDate: TODAY })).statusCode).toBe(201);

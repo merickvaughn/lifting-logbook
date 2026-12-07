@@ -98,8 +98,8 @@ describe("lift-records.csv keeps a bodyweight set's unit (#1643)", () => {
   });
 
   it("reads a file from before the column every set as the whole load", () => {
-    // The export as it was before #1643: the same columns without the last.
-    const before = LIFT_RECORD_EXPORT_HEADERS.filter((h) => h !== LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER);
+    // The export as it was before #1643: every column before Logged Body Weight, and none after.
+    const before = LIFT_RECORD_EXPORT_HEADERS.slice(0, LIFT_RECORD_EXPORT_HEADERS.indexOf(LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER));
     const csv = serializeCsvText([
       before,
       ["Custom", 1, 1, DATE, "Dips", 1, 210, 8, "", 0, "", "", "", "", ""],

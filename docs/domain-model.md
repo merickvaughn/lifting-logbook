@@ -730,6 +730,19 @@ file, which its Map columns step recognizes as it does `Complex` and `Round` (#1
 than `TRUE`, `FALSE` or blank is a row error. The rule and the alternatives rejected are in
 [ADR-043](adr/ADR-043-lift-progression-resolution-and-storage.md)'s #1578 amendment.
 
+A **grouped set** (`lift_record.setGroup`, [#1738](https://github.com/merickvaughn/lifting-logbook/issues/1738))
+was done in a superset or circuit, named by its label in the workout (`A`, `B`, ...). Each member
+keeps its own lift, set numbers and max rules, so a grouped set moves a max as it would alone. A
+**staged set** is a drop or rest-pause set: `setStyle` is `drop` or `rest_pause`, and `stages` (a
+JSON column) lists the stages after the first, each `{ weight, reps, restSeconds? }`. The record's
+own weight and reps are the first stage, so `updateMaxes` and `missingTrainingMaxes` read only that
+stage, and the focus block summary's volume adds the later ones (`setVolume`). A drop stage is
+lighter than the one before it, a rest-pause stage is at the set's weight, and a complex set has
+neither a group nor stages (`setStructureProblem`, which the API and the lift-record import both
+apply). The lift-record export writes `Group`, `Set Style` and `Stages` (`185x6; 135x8`, a rest as
+`185x3@15s`), and import reads them from any file. The design is
+[`docs/proposals/2026-12-06-grouped-and-staged-sets.md`](proposals/2026-12-06-grouped-and-staged-sets.md).
+
 Finish workout asks about each lift whose working sets changed that day: a planned set logged at
 another weight, an extra set, or a lift added for the day
 ([#1580](https://github.com/merickvaughn/lifting-logbook/issues/1580)). `proposeMaxReset` reads
