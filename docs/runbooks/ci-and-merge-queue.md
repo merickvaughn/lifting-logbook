@@ -1,6 +1,6 @@
 # Runbook: CI, staging and the merge queue
 
-**Triggers:** `Lint & Test` cancelled at its time limit; "no checks reported" on a PR; a behind branch the merge rejects; a staging deploy cancelled, waiting on the staging lock or running another run's build; a PR that doesn't land after `gh pr merge`; `autoMergeRequest: null`
+**Triggers:** `Lint & Test` cancelled at its time limit; Playwright E2E pages under one route all 404 for a run; "no checks reported" on a PR; a behind branch the merge rejects; a staging deploy cancelled, waiting on the staging lock or running another run's build; a PR that doesn't land after `gh pr merge`; `autoMergeRequest: null`
 **Default severity:** SEV3: CI and merge signal only; production is unaffected
 **Dashboard:** GitHub Actions → CI and Staging workflow runs
 
@@ -16,6 +16,14 @@ gh api repos/merickvaughn/lifting-logbook/actions/runs/<run-id>/attempts/<n>/job
   --jq '.jobs[]|select(.name=="Lint & Test")|.steps[]|[.number,.name,.status,.conclusion,.started_at,.completed_at]|@tsv'
 ```
 The step still `in_progress` or `pending` is the stuck one. The lockfile check, `npm ci` and `Lint, Typecheck & Test` have their own `timeout-minutes` (3, 5 and 10, set from 370 runs whose maximums were 17 s, 1.6 min and 3.9 min). A stall there fails at that limit, and the annotation names the step. A stall in a post-job step, or in a runner that stops reporting, is bounded only by the job limit. That's a runner fault, so re-run the failed job.
+
+## Playwright E2E: every page under one route 404s for the whole run
+
+**Pattern:** in the Playwright E2E job, every test that opens pages under one part of the app gets Next's "This page could not be found." page, retries included, while the rest of the suite passes. On 2026-12-04 and 2026-12-06 it was `manage-lifts-edit.spec.ts`, and in some runs `focus.spec.ts` and `macrocycle-moved.spec.ts` too, all under `/macrocycle/[n]/workout/[n]/detail` ([#1723](https://github.com/merickvaughn/lifting-logbook/issues/1723)). It reproduced in Linux Docker (`mcr.microsoft.com/playwright`), roughly one run in three, and never on Windows.
+
+**Cause:** a race in `next dev`, not the app or the mock. `next dev` builds its route list from Watchpack's `aggregated` events, and Watchpack doesn't await the async listener. On a slow first scan of `app/`, the scan arrives in batches, the listeners overlap, and an older batch that hadn't reached the deeper routes can publish its list last. Nothing changes on disk during a CI run, so the incomplete list stays for the whole run and the page component never renders. Fixed upstream by [vercel/next.js#102735](https://github.com/vercel/next.js/pull/102735). Until a stable Next includes it, `apps/web/patches/next+16.2.4.patch` backports it through `patch-package` (`apps/web`'s `postinstall`), and `apps/web/next-dev-route-scan.test.ts` fails if the patch isn't applied. Removing the patch is [#1772](https://github.com/merickvaughn/lifting-logbook/issues/1772).
+
+**If it comes back:** check the patch applied (`npm ci` prints `next@16.2.4 ✔` under "Applying patches"), then whether a Next upgrade dropped the fix.
 
 ## CI not firing — merge conflict silences GitHub Actions
 
