@@ -1,4 +1,5 @@
-import type { LiftingProgramSpec } from '@lifting-logbook/core';
+import { programSpecNaturalKey, type LiftingProgramSpec } from '@lifting-logbook/core';
+import { InMemoryCustomProgramRepository } from './custom-program.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
 
 const PROGRAM = '11111111-1111-4111-8111-111111111111';
@@ -116,5 +117,73 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec holds max (#1527)
       ['Bench Press', true],
       ['Deadlift', undefined],
     ]);
+  });
+});
+
+// #1667: with the bundle's custom-program store, a custom program's rows are that store's, as the
+// Prisma adapters share the CustomProgramSpec table.
+describe('InMemoryLiftingProgramSpecRepository with a custom-program store (#1667)', () => {
+  const ROW = {
+    week: 1 as const,
+    offset: 0,
+    lift: 'Squat',
+    increment: 5,
+    order: 1,
+    sets: 5,
+    reps: 5,
+    amrap: false,
+    warmUpPct: '0.65',
+    wtDecrementPct: 0,
+    activation: 'main',
+  };
+
+  const setup = async () => {
+    const store = new InMemoryCustomProgramRepository();
+    const repo = new InMemoryLiftingProgramSpecRepository(false, store);
+    const { id } = await store.create({ name: 'Mine', lengthWeeks: 4, specs: [{ ...ROW, progression: 'amrap_gated' }] });
+    return { store, repo, id };
+  };
+
+  it('reads a created program with its length on each row', async () => {
+    const { repo, id } = await setup();
+    expect(await repo.getProgramSpec(id)).toEqual([{ ...ROW, progression: 'amrap_gated', lengthWeeks: 4 }]);
+  });
+
+  it('still holds an import into an id the store does not have, as before the port', async () => {
+    const { store, repo } = await setup();
+    await repo.saveProgramSpec(PROGRAM, [spec('Squat', 4)]);
+    expect(await repo.getProgramSpec(PROGRAM)).toEqual([spec('Squat', 4)]);
+    expect(store.has(PROGRAM)).toBe(false);
+  });
+
+  it("writes an import into the store, keeping the stored row's progression", async () => {
+    const { store, repo, id } = await setup();
+    const result = await repo.saveProgramSpec(id, [spec('Squat', 4, { reps: 5 }), spec('Bench Press', 3, { order: 2 })]);
+    expect(result).toMatchObject({ created: 1, updated: 1 });
+    const { specs } = await store.get(id);
+    expect(specs).toEqual([
+      expect.objectContaining({ lift: 'Squat', sets: 4, progression: 'amrap_gated' }),
+      expect.objectContaining({ lift: 'Bench Press', sets: 3 }),
+    ]);
+  });
+
+  it('deletes rows from the store', async () => {
+    const { store, repo, id } = await setup();
+    await repo.deleteSpecRows(id, [programSpecNaturalKey(ROW)]);
+    expect((await store.get(id)).specs).toEqual([]);
+  });
+
+  it('exports custom programs by name', async () => {
+    const { repo, id } = await setup();
+    await repo.saveProgramSpec(PROGRAM, [spec('Bench Press', 3)]);
+    expect(repo.customPrograms()).toEqual([
+      { id, name: 'Mine', specs: [expect.objectContaining({ lift: 'Squat' })] },
+      { id: PROGRAM, name: PROGRAM, specs: [spec('Bench Press', 3)] },
+    ]);
+  });
+
+  it('still serves the built-in programs from the seed', async () => {
+    const { repo } = await setup();
+    expect((await repo.getProgramSpec('leangains')).length).toBeGreaterThan(0);
   });
 });

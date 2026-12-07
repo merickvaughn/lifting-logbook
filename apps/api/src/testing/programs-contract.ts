@@ -2062,7 +2062,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         });
         expect(getRes.statusCode).toBe(404);
 
-        // Re-initialize succeeds again — would 409 (ConflictException) if the
+        // Re-initialize succeeds again — would 409 if the
         // delete had silently failed to remove the dashboard row.
         const reInitRes = await inject({
           method: 'POST',

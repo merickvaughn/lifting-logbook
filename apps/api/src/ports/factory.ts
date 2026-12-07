@@ -2,6 +2,7 @@ import { AuthUser } from './auth';
 import { IBarbellComplexRepository } from './IBarbellComplexRepository';
 import { IBodyWeightRepository } from './IBodyWeightRepository';
 import { ICustomLiftRepository } from './ICustomLiftRepository';
+import { ICustomProgramRepository } from './ICustomProgramRepository';
 import { IDataSnapshotRepository } from './IDataSnapshotRepository';
 import { IFocusRepository } from './IFocusRepository';
 import { IGoogleSheetLinkRepository } from './IGoogleSheetLinkRepository';
@@ -31,6 +32,7 @@ export interface RepositoryBundle {
   barbellComplex: IBarbellComplexRepository;
   bodyWeight: IBodyWeightRepository;
   customLift: ICustomLiftRepository;
+  customProgram: ICustomProgramRepository;
   dataSnapshot: IDataSnapshotRepository;
   focus: IFocusRepository;
   googleSheetLink: IGoogleSheetLinkRepository;
