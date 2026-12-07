@@ -146,11 +146,12 @@ describe('LiftPicker — idempotency keys for a retried save (#1662)', () => {
   });
 
   /** The logger's picker, which stays open after a save. */
-  const renderStaying = () =>
+  const renderStaying = (macrocycle: { macrocycleNum?: number; macrocycleId?: string } = {}) =>
     render(
       <LiftPicker
         program="5-3-1"
-        macrocycleNum={1}
+        macrocycleNum={macrocycle.macrocycleNum ?? 1}
+        macrocycleId={macrocycle.macrocycleId}
         workoutNum={2}
         action="add"
         catalog={['Back Squat', 'Bench Press']}
@@ -183,6 +184,22 @@ describe('LiftPicker — idempotency keys for a retried save (#1662)', () => {
     await screen.findByRole('alert');
     first.unmount();
     renderStaying();
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+
+    await waitFor(() => expect(keys()).toHaveLength(2));
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
+  it("sends the same key for a retry from the page at the macrocycle's new number", async () => {
+    const user = userEvent.setup();
+    mockUpsert.mockRejectedValueOnce(new Error('network')).mockResolvedValue({} as unknown as LiftOverrideResponse);
+    const first = renderStaying({ macrocycleNum: 2, macrocycleId: 'mc-a' });
+
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+    await screen.findByRole('alert');
+    // An earlier macrocycle was deleted, so the page reloads at this macrocycle's new number.
+    first.unmount();
+    renderStaying({ macrocycleNum: 1, macrocycleId: 'mc-a' });
     await user.click(screen.getByRole('button', { name: 'Back Squat' }));
 
     await waitFor(() => expect(keys()).toHaveLength(2));

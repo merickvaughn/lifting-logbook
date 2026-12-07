@@ -51,8 +51,9 @@ export default function LiftPicker(props: Props) {
               ...(replacingOccurrence ? { occurrence: replacingOccurrence } : {}),
             }
           : { action: 'add' as const, lift };
-      // Picking the same lift again after a failed save retries that save (#1662).
-      await sendWithIdempotencyKey([program, macrocycleNum, workoutNum, macrocycleId ?? null, body], (key) =>
+      // Picking the same lift again after a failed save retries that save (#1662). The macrocycle's
+      // id stands for it where the page has one, so the retry matches after a renumber.
+      await sendWithIdempotencyKey([program, macrocycleId ?? macrocycleNum, workoutNum, body], (key) =>
         upsertLiftOverride(program, macrocycleNum, workoutNum, body, macrocycleId, key),
       );
       if ('backHref' in props) {

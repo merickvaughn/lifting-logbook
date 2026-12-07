@@ -7,8 +7,6 @@ import {
   WorkoutResponse,
 } from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
-import { IDEMPOTENCY_KEY_WAIT_MS } from '../common/idempotency.interceptor';
-import { DEFAULT_RLS_TX_TIMEOUT_MS } from '../adapters/prisma/rls-context';
 
 /**
  * A lift-override write sent again with its `Idempotency-Key` gets the first response and isn't
@@ -64,7 +62,10 @@ describe('Lift-override writes with an Idempotency-Key (e2e, in-memory adapters,
         sent.macrocycleId = own;
       }
     };
-    return { save, saveFor, workout };
+    /** Sends the write to another macrocycle number, as a page loaded before a renumber would. */
+    const saveAt = (macrocycleNum: number, body: Record<string, unknown>, key: string) =>
+      inject('POST', overrides.replace('/macrocycles/1/', `/macrocycles/${macrocycleNum}/`), body, key);
+    return { save, saveFor, saveAt, workout };
   };
 
   /** The lifts the workout added: the ones past the program's day. */
@@ -128,8 +129,17 @@ describe('Lift-override writes with an Idempotency-Key (e2e, in-memory adapters,
     expect(other.json()).toMatchObject({ code: 'idempotency-key-reused' });
   });
 
-  it('waits for another request with the key for well under the request transaction', () => {
-    expect(IDEMPOTENCY_KEY_WAIT_MS).toBeLessThanOrEqual(DEFAULT_RLS_TX_TIMEOUT_MS / 2);
+  it("replays a retry sent to the macrocycle's new number with its id, instead of running it again", async () => {
+    // The first save committed and its response was lost; an earlier macrocycle was then deleted,
+    // so the lifter's retry goes to the macrocycle's new number, with the same macrocycle id.
+    const user = await as('idempotency-renumbered');
+    const add = { action: 'add', lift: 'Chin-up' };
+    const first = await user.save(add, 'key-1');
+    const retry = await user.saveAt(2, add, 'key-1');
+    expect(retry.statusCode).toBe(201);
+    expect(retry.headers[IDEMPOTENT_REPLAYED_HEADER.toLowerCase()]).toBe('true');
+    expect(retry.json()).toEqual(first.json());
+    expect(added(await user.workout())).toEqual(['Chin-up']);
   });
 
   it("keeps one user's key from another's", async () => {

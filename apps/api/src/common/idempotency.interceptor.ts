@@ -24,14 +24,17 @@ import {
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { DEFAULT_RLS_TX_TIMEOUT_MS } from '../adapters/prisma/rls-context';
+import { DEFAULT_RLS_TX_TIMEOUT_MS, RLS_TX_TIMEOUT_KEY } from '../adapters/prisma/rls-context';
 
 /**
  * How long a request waits for another request with its key to finish before answering 409: a
- * third of the request transaction's timeout, so a request that gets the key late still has most
- * of its transaction left to run, and a waiting request holds its pooled connection briefly.
+ * third of the route's request transaction timeout (`@RlsTxTimeout`, else the default), so a
+ * request that gets the key late still has most of its transaction left to run, and a waiting
+ * request holds its pooled connection briefly.
  */
-export const IDEMPOTENCY_KEY_WAIT_MS = DEFAULT_RLS_TX_TIMEOUT_MS / 3;
+export function idempotencyKeyWaitMs(txTimeoutMs: number): number {
+  return Math.floor(txTimeoutMs / 3);
+}
 
 /** The longest key accepted. The draft sets none; a UUID is 36 characters. */
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 255;
@@ -49,10 +52,13 @@ const KEY_PATTERN = /^[\x21-\x7e]+$/;
  * - the key with a different request is a 422 `idempotency-key-reused`;
  * - a request sent while another with its key is still running waits for it, then replays or runs
  *   as above, and is a 409 `idempotency-key-in-use` when the wait outlasts
- *   {@link IDEMPOTENCY_KEY_WAIT_MS}.
+ *   {@link idempotencyKeyWaitMs}.
  * Without the header the write runs as before. Pruning old keys is #1697.
  *
- * The fingerprint covers the method, path, body and `X-Macrocycle-Id`, which the handler acts on.
+ * The fingerprint covers the method, route, path parameters, body and `X-Macrocycle-Id`, which the
+ * handler acts on. Where the request names its macrocycle by `X-Macrocycle-Id`, the id stands for
+ * it and the macrocycle's number is left out, since the number changes when an earlier macrocycle
+ * is deleted: a retry sent to the macrocycle's new number is still the same request.
  * A replay is sent with the route's `@HttpCode`, which is the status stored with it: the routes
  * this is applied to have one success status. A route whose success status varies would also need
  * `reply.status(stored.status)` on replay. It needs the request transaction too: the Postgres store
@@ -69,7 +75,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const request = context.switchToHttp().getRequest<{
       headers: Record<string, string | string[] | undefined>;
       method: string;
-      url: string;
+      params: Record<string, string>;
+      routeOptions: { url: string };
       body?: unknown;
       user?: AuthUser;
     }>();
@@ -92,15 +99,20 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const status =
       this.reflector.get<number | undefined>(HTTP_CODE_METADATA, context.getHandler()) ??
       (request.method === 'POST' ? HttpStatus.CREATED : HttpStatus.OK);
-    const macrocycleId = request.headers[MACROCYCLE_ID_HEADER.toLowerCase()] ?? '';
+    const waitMs = idempotencyKeyWaitMs(
+      this.reflector.getAllAndOverride<number | undefined>(RLS_TX_TIMEOUT_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) ?? DEFAULT_RLS_TX_TIMEOUT_MS,
+    );
     const fingerprint = createHash('sha256')
-      .update(JSON.stringify([request.method, request.url.split('?')[0], macrocycleId, request.body ?? null]))
+      .update(JSON.stringify([request.method, ...requestTarget(request), request.body ?? null]))
       .digest('hex');
 
     return from(
       (async () => {
         const { idempotencyKey } = await this.factory.forUser(user);
-        const stored = await idempotencyKey.claim(key, IDEMPOTENCY_KEY_WAIT_MS);
+        const stored = await idempotencyKey.claim(key, waitMs);
         if (stored) {
           if (stored.fingerprint !== fingerprint) {
             const body: ApiErrorBody<UnprocessableErrorCode> = {
@@ -121,4 +133,18 @@ export class IdempotencyInterceptor implements NestInterceptor {
       })(),
     );
   }
+}
+
+/**
+ * What the request acts on: its route, path parameters and `X-Macrocycle-Id`. With the id, the
+ * macrocycle's number is left out, so a retry at the macrocycle's new number matches.
+ */
+function requestTarget(request: {
+  headers: Record<string, string | string[] | undefined>;
+  params: Record<string, string>;
+  routeOptions: { url: string };
+}): unknown[] {
+  const macrocycleId = request.headers[MACROCYCLE_ID_HEADER.toLowerCase()] ?? '';
+  const { macrocycleNum, ...rest } = request.params;
+  return [request.routeOptions.url, macrocycleId ? rest : { ...rest, macrocycleNum }, macrocycleId];
 }

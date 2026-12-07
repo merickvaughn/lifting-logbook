@@ -3,10 +3,11 @@
  * failing so that sending the same request again sends the same key, and the API answers with the
  * first response if that save in fact reached it.
  *
- * - A key is held per whole request (path, macrocycle id and body), so a different request never
- *   reuses one and gets a 422.
- * - It's kept in sessionStorage, so it survives the picker closing, the page reloading or a move
- *   to the macrocycle's new number: the lifter retrying from a reopened picker still sends it.
+ * - A key is held per whole request (what the caller passes: its target and body), so a different
+ *   request never reuses one and gets a 422. A caller names a macrocycle by its id where it has
+ *   one, as the API's fingerprint does, so a retry after the macrocycle is renumbered still matches.
+ * - It's kept in sessionStorage, so it survives the picker closing or the page reloading: the
+ *   lifter retrying from a reopened picker still sends it.
  * - It's dropped once the save succeeds or the API refuses the key (422), and ignored after
  *   {@link KEY_TTL_MS}. The same request made on purpose later gets a new key and is stored again.
  *   Within that window a repeat of a failed save counts as its retry.

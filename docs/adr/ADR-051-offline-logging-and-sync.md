@@ -294,7 +294,8 @@ records and pruning stay with #1697. Three parts of the contract changed in the 
 - **A second request waits on a per-key advisory lock, not the unique index.** The key row is
   written after the handler runs, so before the handler there is no row to wait on. Each keyed
   request first takes `pg_advisory_xact_lock(hashtextextended(userId:key, 1662))` with a
-  `lock_timeout` of a third of the request transaction's timeout (5 s of 15 s), then reads the key
+  `lock_timeout` of a third of the route's request transaction timeout (5 s of the default 15 s),
+  then reads the key
   row. That gives the decided behaviour: wait, then replay if the first committed or run if it
   rolled back, and a `409 idempotency-key-in-use` if the wait runs out. The lock holds a pooled
   connection while it waits, which is why the wait is short.
@@ -302,11 +303,14 @@ records and pruning stay with #1697. Three parts of the contract changed in the 
   after the interceptor, and every keyed route so far has one success status, which is the status
   stored. A route whose success status varies needs `reply.status(stored.status)` on replay too.
 
-Two details the decision left open: the fingerprint covers the method, path, body and the
-`X-Macrocycle-Id` header, which the handler acts on; and the Postgres key store refuses to run
-outside the request transaction, so the SystemDb factory uses a per-process store. Web keeps a
-failing save's key in `sessionStorage` per whole request for 10 minutes, so a retry from a reopened
-picker sends it again.
+Two details the decision left open: the fingerprint covers the method, route, path parameters,
+body and the `X-Macrocycle-Id` header, which the handler acts on; and the Postgres key store refuses
+to run outside the request transaction, so the SystemDb factory uses a per-process store. Where the
+request sends `X-Macrocycle-Id`, the id stands for the macrocycle and its number is left out of the
+fingerprint, because the number changes when an earlier macrocycle is deleted: a retry sent to the
+macrocycle's new number replays rather than running again. Web keeps a failing save's key in
+`sessionStorage` per whole request for 10 minutes, naming the macrocycle by its id in the same way,
+so a retry from a reopened picker or the renumbered page sends it again.
 
 ## References
 
