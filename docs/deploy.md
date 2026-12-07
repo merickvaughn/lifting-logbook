@@ -357,6 +357,7 @@ check_jwt_key() { # $1 = stg | prod, $2 = GCP project
   node -e '
     const crypto = require("crypto");
     const [pem, pk] = process.argv.slice(1);
+    if (!pem.startsWith("-----BEGIN PUBLIC KEY-----")) return console.log("no key set (placeholder)");
     const n = crypto.createPublicKey(pem).export({ format: "jwk" }).n;
     const host = Buffer.from(pk.trim().split("_")[2], "base64").toString().replace(/\$$/, "");
     fetch(`https://${host}/.well-known/jwks.json`).then((r) => r.json()).then((j) =>
@@ -368,7 +369,8 @@ check_jwt_key stg lifting-logbook-staging
 check_jwt_key prod lifting-logbook-prod
 ```
 
-If a line says `match: false`, add the right instance's key as a new version, then disable the
+`no key set (placeholder)` means that secret still holds `REPLACE_ME`. If a line says
+`match: false`, add the right instance's key as a new version, then disable the
 wrong one (`gcloud secrets versions disable <version> --secret=... --project=...`).
 
 The API reads the key only when an instance starts, so a new key applies at the next deploy. To
