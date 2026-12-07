@@ -431,6 +431,31 @@ describe('WorkoutLogger — a logged staged set (#1741)', () => {
     expect(within(setRow(1)).getByText(/225 lbs × 8, then 185 lbs × 6, 135 lbs × 8/)).toBeInTheDocument();
   });
 
+  it('puts an AMRAP set’s tag on the set, before its stages', () => {
+    const workingSets: WorkingSetData[] = [
+      { setNum: 1, totalLoad: 225, reps: 8, amrap: true, existing: staged },
+      sets(2)[1] as WorkingSetData,
+    ];
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets })] })} />);
+    expect(within(setRow(1)).getByText('225 lbs × 8 (AMRAP), then 185 lbs × 6, 135 lbs × 8')).toBeInTheDocument();
+  });
+
+  it('opens a live edit form for a set just logged, and again just after saving it', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+    mockCreateLiftRecord.mockResolvedValueOnce(record(1));
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit set 1' }));
+
+    expect(within(setRow(1)).getByLabelText('Weight in lbs')).toBeEnabled();
+    expect(within(setRow(1)).getByRole('button', { name: 'Save' })).toBeEnabled();
+
+    mockUpdateLiftRecord.mockResolvedValueOnce(record(1, { reps: 6 }));
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Save' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit set 1' }));
+    expect(within(setRow(1)).getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('shows a rest-pause stage’s rest', () => {
     const workingSets: WorkingSetData[] = [
       {

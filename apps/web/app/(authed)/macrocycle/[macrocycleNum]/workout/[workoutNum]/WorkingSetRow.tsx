@@ -178,6 +178,8 @@ export default function WorkingSetRow({
       }, macrocycleId);
       entry.clearDraft();
       onLogged(record);
+      // The row stays mounted, now showing the logged set, so an Edit after this opens a live form.
+      setSubmitting(false);
     } catch (err) {
       logClientError('createLiftRecord', err, {
         program,
@@ -216,6 +218,7 @@ export default function WorkingSetRow({
           : loggedRecord.setStyle && { setStyle: null, stages: null }),
       }, macrocycleId);
       onEditSave(record);
+      setSubmitting(false);
     } catch (err) {
       logClientError('updateLiftRecord', err, { program, id: loggedRecord.id });
       if (followMovedMacrocycle(err)) return;
@@ -235,12 +238,13 @@ export default function WorkingSetRow({
         <span className={styles.setCheck}>✓</span>
         <span className={styles.setSummary}>
           {`${displayWeight} × ${loggedRecord ? loggedRecord.reps : set.reps}`}
+          {modificationSuffix(loggedRecord)}
+          {set.amrap ? ' (AMRAP)' : ''}
+          {/* After the set's own tags, which describe the set, not its last stage. */}
           {loggedRecord &&
             stagesSummary(loggedRecord, (weight) =>
               formatLoggedWeight({ ...loggedRecord, weight }, bodyWeight, isBodyweightComponent, unit),
             )}
-          {modificationSuffix(loggedRecord)}
-          {set.amrap ? ' (AMRAP)' : ''}
         </span>
         {loggedRecord?.notes && (
           <span className={styles.setNotes}>{loggedRecord.notes}</span>
