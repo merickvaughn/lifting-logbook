@@ -97,11 +97,22 @@ describe('own max (#1153)', () => {
   it('says which max the lift plans from', () => {
     const planned = { ...squat, plan: { spec: {} as LiftingProgramSpecResponse, liftMax: 200 } };
     const own = mod('own1', 'own');
-    expect(ownMaxNote(squat, own, {})).toBeNull();
-    expect(ownMaxNote(planned, undefined, {})).toBeNull();
-    expect(ownMaxNote(planned, own, null)).toBe("Mod own1's own max didn't load, so this plans from Squat's.");
-    expect(ownMaxNote(planned, own, {})).toContain('has no max of its own yet');
-    expect(ownMaxNote(planned, own, { own1: 150 })).toBe("Planned from Mod own1's own max.");
+    expect(ownMaxNote(squat, own, {}, 'Squat')).toBeNull();
+    expect(ownMaxNote(planned, undefined, {}, 'Squat')).toBeNull();
+    expect(ownMaxNote(planned, own, null, 'Squat')).toBe("Mod own1's own max didn't load, so this plans from Squat's.");
+    expect(ownMaxNote(planned, own, {}, 'Squat')).toContain('has no max of its own yet');
+    expect(ownMaxNote(planned, own, { own1: 150 }, 'Squat')).toBe("Planned from Mod own1's own max.");
+  });
+
+  it('names the lift as it is shown, not as it is stored (#1760)', () => {
+    const stored = { ...squat, lift: 'barbell-row', plan: { spec: {} as LiftingProgramSpecResponse, liftMax: 200 } };
+    const own = mod('own1', 'own');
+    expect(ownMaxNote(stored, own, null, 'Barbell Row')).toBe(
+      "Mod own1's own max didn't load, so this plans from Barbell Row's.",
+    );
+    expect(ownMaxNote(stored, own, {}, 'Barbell Row')).toBe(
+      "Mod own1 has no max of its own yet, so this plans from Barbell Row's. Sets logged with it start one when maxes next move.",
+    );
   });
 
   it('re-plans the working sets from the own max, and leaves a lift with no plan alone', () => {

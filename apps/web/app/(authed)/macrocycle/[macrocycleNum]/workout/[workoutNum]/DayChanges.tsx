@@ -25,10 +25,13 @@ export default function DayChanges({
   workout,
   changes,
   isReadOnly,
+  liftName,
 }: {
   workout: DraftWorkout;
   changes: DayChangeControls;
   isReadOnly: boolean;
+  /** What to show a stored `lift` as, which can be an id (#1760). */
+  liftName: (lift: string) => string;
 }) {
   const { picker, refreshing } = changes;
   const swapping = picker?.kind === 'swap' ? picker.lift : null;
@@ -60,6 +63,7 @@ export default function DayChanges({
           key={occurrenceKey(swapping)}
           workout={workout}
           replacing={swapping.lift}
+          replacingName={liftName(swapping.lift)}
           replacingOccurrence={swapping.occurrence}
           onChanged={() => changes.swapped(swapping)}
           onClose={changes.close}

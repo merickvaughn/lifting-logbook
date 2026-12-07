@@ -51,20 +51,23 @@ function useOnOpenRead<T>(read: () => Promise<T>, op: string, program: string): 
 export function CatalogPicker({
   workout,
   replacing,
+  replacingName = replacing,
   replacingOccurrence,
   onChanged,
   onClose,
 }: {
   workout: WorkoutRef;
-  /** The lift being swapped; absent to add one. */
+  /** The lift being swapped, as stored; absent to add one. */
   replacing?: string;
+  /** What to show the swapped lift as, when `replacing` is an id (#1760). */
+  replacingName?: string;
   /** Which occurrence of `replacing` is swapped, where the day lists it twice (#1637). */
   replacingOccurrence?: number | undefined;
   onChanged: () => void;
   onClose: () => void;
 }) {
   const catalog = useOnOpenRead(() => fetchLiftCatalog(workout.program), 'fetchLiftCatalog', workout.program);
-  const title = replacing ? `Swap ${replacing}` : 'Add a lift';
+  const title = replacing ? `Swap ${replacingName}` : 'Add a lift';
   return (
     <section className={styles.dayPicker} aria-label={title}>
       <header className={styles.dayPickerHeader}>

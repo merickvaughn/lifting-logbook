@@ -1,0 +1,186 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { LiftingProgramSpecResponse, LiftModificationResponse, LiftRecordResponse } from '@lifting-logbook/types';
+import WorkoutLogger from './WorkoutLogger';
+import type { LiftData, WorkoutLoggerProps } from './types';
+import {
+  createLiftModification,
+  createLiftRecord,
+  fetchLiftCatalog,
+  fetchLiftModificationsByLift,
+  fetchMissingTrainingMaxes,
+  upsertLiftOverride,
+} from '@/lib/client-api';
+
+// A program row can store its lift under a custom lift's id (#1291) or a catalog id (#1118). The
+// logger shows the lift's name and writes the stored `lift`, which the API matches on (#1760).
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+}));
+
+jest.mock('@/lib/client-api', () => ({
+  createLiftRecord: jest.fn(),
+  updateLiftRecord: jest.fn(),
+  recordBodyWeight: jest.fn(),
+  rescheduleWorkout: jest.fn(),
+  fetchLiftModifications: jest.fn(),
+  fetchLiftModificationsByLift: jest.fn(),
+  createLiftModification: jest.fn(),
+  fetchMissingTrainingMaxes: jest.fn(),
+  upsertLiftOverride: jest.fn(),
+  fetchLiftCatalog: jest.fn(),
+  fetchBarbellComplexes: jest.fn(),
+}));
+
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+
+const CUSTOM_ID = 'custom-lift-7';
+const CUSTOM_LIFTS = [{ id: CUSTOM_ID, name: 'Landmine Press' }];
+
+function makeLift(lift: string): LiftData {
+  return {
+    lift,
+    isBodyweightComponent: false,
+    warmUpSets: [{ totalLoad: 95, reps: 5 }],
+    workingSets: [{ setNum: 1, totalLoad: 135, reps: 5, amrap: false }],
+  };
+}
+
+function makeProps(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerProps {
+  return {
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 1,
+    date: '2026-12-06',
+    lifts: [makeLift('Back Squat')],
+    hasBodyweightComponent: false,
+    isReadOnly: false,
+    initialBodyWeight: null,
+    unit: 'lbs',
+    ownMaxes: {},
+    ...overrides,
+  };
+}
+
+function modification(lift: string): LiftModificationResponse {
+  return { id: 'm-paused', lift, name: 'Paused', description: '', maxMode: 'none', createdAt: '2026-11-01T00:00:00.000Z' };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(fetchLiftModificationsByLift).mockResolvedValue({});
+  jest.mocked(fetchMissingTrainingMaxes).mockResolvedValue([]);
+  jest.mocked(upsertLiftOverride).mockResolvedValue({ action: 'replace', lift: 'x' });
+  window.localStorage.clear();
+});
+
+describe.each([
+  { stored: CUSTOM_ID, name: 'Landmine Press', kind: "a custom lift's id" },
+  { stored: 'barbell-row', name: 'Barbell Row', kind: 'a catalog id' },
+])('WorkoutLogger — a program row stored under $kind (#1760)', ({ stored, name }) => {
+  it('shows the lift by its name on its card, its day controls and its modifications', async () => {
+    jest.mocked(fetchLiftModificationsByLift).mockResolvedValue({ [stored]: [modification(stored)] });
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(stored)] })} customLifts={CUSTOM_LIFTS} />);
+
+    expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: `Change ${name} today` })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: `${name} modifications` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Go to ${name}` })).toBeInTheDocument();
+    expect(screen.queryByText(stored)).not.toBeInTheDocument();
+  });
+
+  it('names it as the next lift and in the overview', async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkoutLogger {...makeProps({ lifts: [makeLift('Back Squat'), makeLift(stored)] })} customLifts={CUSTOM_LIFTS} />,
+    );
+
+    expect(within(screen.getByRole('contentinfo')).getByText(name)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    const overview = within(screen.getByRole('list'));
+    expect(overview.getByText(name)).toBeInTheDocument();
+    expect(overview.queryByText(stored)).not.toBeInTheDocument();
+  });
+
+  it('names it in the note an own-max modification shows', async () => {
+    const user = userEvent.setup();
+    const own = { ...modification(stored), id: 'm-wide', name: 'Wide grip', maxMode: 'own' as const };
+    jest.mocked(fetchLiftModificationsByLift).mockResolvedValue({ [stored]: [own] });
+    const spec = {
+      week: 1,
+      lift: stored,
+      order: 1,
+      offset: 0,
+      increment: 5,
+      sets: 1,
+      reps: 5,
+      amrap: false,
+      warmUpPct: '0.5',
+      wtDecrementPct: 0,
+      activation: '',
+    } satisfies LiftingProgramSpecResponse;
+    const lift = { ...makeLift(stored), plan: { spec, liftMax: 135 } };
+    render(<WorkoutLogger {...makeProps({ lifts: [lift], ownMaxes: {} })} customLifts={CUSTOM_LIFTS} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Wide grip', pressed: false }));
+
+    expect(screen.getByText(new RegExp(`so this plans from ${name}'s\\.`))).toBeInTheDocument();
+  });
+
+  it('names it when removing it fails', async () => {
+    const user = userEvent.setup();
+    jest.mocked(upsertLiftOverride).mockRejectedValue(new Error('network'));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(stored)] })} customLifts={CUSTOM_LIFTS} />);
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Failed to remove ${name}. Try again.`);
+    expect(upsertLiftOverride).toHaveBeenCalledWith('5-3-1', 1, 1, { action: 'remove', lift: stored }, undefined);
+  });
+
+  it('logs its sets, swaps it and adds a modification under the stored lift', async () => {
+    const user = userEvent.setup();
+    jest.mocked(fetchLiftModificationsByLift).mockResolvedValue({ [stored]: [] });
+    jest.mocked(createLiftModification).mockResolvedValue({ ok: true, data: modification(stored) });
+    jest.mocked(createLiftRecord).mockResolvedValue({
+      id: 'rec-1',
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      date: '2026-12-06',
+      lift: stored,
+      setNum: 1,
+      weight: 135,
+      reps: 5,
+      notes: '',
+    } satisfies LiftRecordResponse);
+    jest.mocked(fetchLiftCatalog).mockResolvedValue(['Front Squat']);
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(stored)] })} customLifts={CUSTOM_LIFTS} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Add modification' }));
+    await user.click(screen.getByLabelText('Modification name'));
+    await user.paste('Paused');
+    await user.click(screen.getByRole('button', { name: 'Save modification' }));
+    expect(createLiftModification).toHaveBeenCalledWith({ lift: stored, name: 'Paused' });
+
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await waitFor(() =>
+      expect(createLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ lift: stored, setNum: 1 }), undefined),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Swap' }));
+    const picker = within(screen.getByRole('region', { name: `Swap ${name}` }));
+    await user.click(await picker.findByRole('button', { name: 'Front Squat' }));
+    await waitFor(() =>
+      expect(upsertLiftOverride).toHaveBeenCalledWith(
+        '5-3-1',
+        1,
+        1,
+        { action: 'replace', lift: stored, replacedBy: 'Front Squat' },
+        undefined,
+      ),
+    );
+  });
+});
