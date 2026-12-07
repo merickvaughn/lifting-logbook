@@ -762,9 +762,17 @@ it alone ([#1608](https://github.com/merickvaughn/lifting-logbook/issues/1608)).
 A bodyweight lift's sets are stored in one of two ways, and `lift_record.loggedBodyWeight` says which
 ([#1613](https://github.com/merickvaughn/lifting-logbook/issues/1613)). The logger stores the added
 load alone and sends the body weight it subtracted as `loggedBodyWeight`, in lbs, whenever it logs a
-bodyweight lift's program set with a body weight in hand. An import stores what the file holds, the
-total load, as the sheets this app grew out of recorded it, and leaves the column null; so do
-complexes, non-cycle workouts and focus sets, which the logger logs whole. The end-of-macrocycle pass (`updateMaxes`, run
+bodyweight lift's program set with a body weight in hand. Complexes, non-cycle workouts and focus
+sets leave the column null, since the logger logs them whole. The lift-record export
+(`lift-records.csv`, from Download My Data, the filtered sets download and a backup) writes the
+column as `Logged Body Weight`: the number for an added-load set, an empty cell for a whole-load one
+([#1643](https://github.com/merickvaughn/lifting-logbook/issues/1643)). Import reads that column
+from any file, which its Map columns step recognizes as it does `Holds Max?`: a number stores the
+row's `Weight` as the added load with that body weight, and a blank cell, or a file without the
+column, stores `Weight` as the total load, as the sheets this app grew out of recorded it, and
+leaves the column null. A cell that isn't a number from 0 is a row error. So an export and
+re-import reads each set at the load it was logged at, and a file exported before the column
+existed imports as it always did. The end-of-macrocycle pass (`updateMaxes`, run
 by `startNewMacrocycle` and `recalculateMaxes`) and import's continue offer (`computeContinueMaxes`)
 read each set in total load: `weight + loggedBodyWeight` when the column is set, `weight` when it is
 null. Since the body weight travels with the set, moving a workout's date or recording a later

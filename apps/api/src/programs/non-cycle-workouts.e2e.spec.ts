@@ -470,5 +470,25 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       expect(none.reference).toBeNull();
       expect((await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference`)).statusCode).toBe(400);
     });
+
+    it('finds a custom lift’s max stored under its id when asked by its name, and a set stored under its name (#1737)', async () => {
+      const { inject, repos } = newUser();
+      const bundle = await repos();
+      const { id } = await bundle.customLift.create({ name: 'Ring Row', classification: 'accessory' });
+      await bundle.trainingMax.saveTrainingMaxes(PROGRAM_A, [{ lift: id, weight: 50, dateUpdated: new Date('2026-02-01T00:00:00.000Z') }]);
+      await bundle.trainingMaxHistory.appendHistoryEntries(PROGRAM_A, [
+        { lift: id, weight: 45, reps: 1, date: new Date('2026-01-01T00:00:00.000Z'), isPR: false, source: 'program', goalMet: false },
+        { lift: id, weight: 50, reps: 1, date: new Date('2026-02-01T00:00:00.000Z'), isPR: false, source: 'program', goalMet: false },
+      ]);
+      await bundle.liftRecord.appendLiftRecords(PROGRAM_B, [
+        { program: PROGRAM_B, macrocycleNum: 1, workoutNum: 3, date: new Date('2026-01-20T00:00:00.000Z'), lift: 'Ring Row', setNum: 1, weight: 45, reps: 12, notes: '' },
+      ]);
+      const expected: NonCycleReferenceResponse['reference'] = { trainingMax: 50, previous: { weight: 45, reps: 12 } };
+
+      const byName = (await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference?lift=Ring%20Row`)).json() as NonCycleReferenceResponse;
+      expect(byName).toEqual<NonCycleReferenceResponse>({ lift: 'Ring Row', reference: expected });
+      const byId = (await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference?lift=${id}`)).json() as NonCycleReferenceResponse;
+      expect(byId.reference).toEqual(expected);
+    });
   });
 });

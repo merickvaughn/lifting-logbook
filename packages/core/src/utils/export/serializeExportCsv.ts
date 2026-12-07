@@ -38,6 +38,11 @@ export interface LiftRecordExportRow {
   complexRound?: number | null;
   /** A set that never moves a training max (#1578); absent or false writes an empty cell. */
   holdsMax?: boolean | null;
+  /**
+   * The body weight the logger subtracted to store `weight` as the added load (#1613, #1643).
+   * Absent or null, for a set whose `weight` is the whole load, writes an empty cell.
+   */
+  loggedBodyWeight?: number | null;
   /** The set's group label (#1738); absent or null writes an empty cell. */
   setGroup?: string | null;
   /**
@@ -90,6 +95,11 @@ export const LIFT_RECORD_COMPLEX_HEADER = 'Complex';
 export const LIFT_RECORD_ROUND_HEADER = 'Round';
 /** A set that never moves a training max (#1578), named as the program spec's column is (#1527). */
 export const LIFT_RECORD_HOLDS_MAX_HEADER = 'Holds Max?';
+/**
+ * The body weight a set's `Weight` leaves out (#1643). With a number, `Weight` is the added load
+ * and the set's total load is the two summed; blank, `Weight` is the whole load.
+ */
+export const LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER = 'Logged Body Weight';
 /** A set's group label, and its stages past the first (#1738). Import reads them from any file. */
 export const LIFT_RECORD_GROUP_HEADER = 'Group';
 export const LIFT_RECORD_SET_STYLE_HEADER = 'Set Style';
@@ -97,9 +107,9 @@ export const LIFT_RECORD_STAGES_HEADER = 'Stages';
 
 /**
  * Decision 22 of docs/proposals/2026-11-06-import-macrocycle-assignment.md: the lift-record
- * headers plus the optional columns `Complex` and `Round` (#1494), `Holds Max?` (#1578), and
- * `Group`, `Set Style` and `Stages` (#1738). A file with `Occurrence` is treated as an export, so
- * `Occurrence` is always written, 0 included.
+ * headers plus the optional columns `Complex` and `Round` (#1494), `Holds Max?` (#1578),
+ * `Logged Body Weight` (#1643), and `Group`, `Set Style` and `Stages` (#1738). A file with
+ * `Occurrence` is treated as an export, so `Occurrence` is always written, 0 included.
  */
 export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
   ...Object.keys(LIFT_RECORD_HEADER_MAP),
@@ -109,6 +119,7 @@ export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
   LIFT_RECORD_COMPLEX_HEADER,
   LIFT_RECORD_ROUND_HEADER,
   LIFT_RECORD_HOLDS_MAX_HEADER,
+  LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER,
   LIFT_RECORD_GROUP_HEADER,
   LIFT_RECORD_SET_STYLE_HEADER,
   LIFT_RECORD_STAGES_HEADER,
@@ -171,6 +182,7 @@ export function serializeLiftRecords(records: readonly LiftRecordExportRow[]): s
       escapeCsvFormula(r.complex ?? ''),
       r.complex ? (r.complexRound ?? '') : '',
       r.holdsMax === true ? true : '',
+      r.loggedBodyWeight ?? '',
       escapeCsvFormula(r.setGroup ?? ''),
       ...stageCells(r),
     ]),

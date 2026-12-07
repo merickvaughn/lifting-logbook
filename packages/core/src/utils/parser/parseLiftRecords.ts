@@ -8,6 +8,7 @@ import {
   LIFT_RECORD_EXPORT_TOKEN,
   LIFT_RECORD_GROUP_HEADER,
   LIFT_RECORD_HOLDS_MAX_HEADER,
+  LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER,
   LIFT_RECORD_MODIFICATION_SEPARATOR,
   LIFT_RECORD_ROUND_HEADER,
   LIFT_RECORD_SET_STYLE_HEADER,
@@ -37,7 +38,10 @@ export type AssignBlankField = "macrocycleNum" | "workoutNum" | "date";
  * In any file, optional `Complex` and `Round` columns are read into `complex` and `complexRound`
  * (#1494), matched trimmed and in any case. A blank `Complex` cell leaves both absent. An
  * optional `Holds Max?` column reads `true`, in any case, as `holdsMax` (#1578), and `false` or a
- * blank cell leaves it absent. Any other cell is kept as its text, which validation rejects.
+ * blank cell leaves it absent. Any other cell is kept as its text, which validation rejects. An
+ * optional `Logged Body Weight` column is read as `loggedBodyWeight` (#1643), saying `Weight` is
+ * the added load; a blank cell, or a file without the column, leaves it absent, so `Weight` is
+ * the whole load. A cell that isn't a number reads as `NaN`, which validation rejects.
  *
  * In any file, optional `Group`, `Set Style` and `Stages` columns (#1738) are read into
  * `setGroup`, `setStyle` and `stages`. A blank cell leaves its field absent. A `Set Style` or
@@ -89,6 +93,7 @@ export function parseLiftRecords(
   const complexHeader = anyHeader(LIFT_RECORD_COMPLEX_HEADER);
   const roundHeader = anyHeader(LIFT_RECORD_ROUND_HEADER);
   const holdsMaxHeader = anyHeader(LIFT_RECORD_HOLDS_MAX_HEADER);
+  const loggedBodyWeightHeader = anyHeader(LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER);
   const groupHeader = anyHeader(LIFT_RECORD_GROUP_HEADER);
   const setStyleHeader = anyHeader(LIFT_RECORD_SET_STYLE_HEADER);
   const stagesHeader = anyHeader(LIFT_RECORD_STAGES_HEADER);
@@ -157,6 +162,9 @@ export function parseLiftRecords(
     const holdsMax = cell(holdsMaxHeader);
     if (holdsMax.toLowerCase() === "true") result.holdsMax = true;
     else if (holdsMax !== "" && holdsMax.toLowerCase() !== "false") result.holdsMax = holdsMax;
+    // A number says `Weight` is the added load; blank says it is the whole load (#1643).
+    const loggedBodyWeight = cell(loggedBodyWeightHeader);
+    if (loggedBodyWeight !== "") result.loggedBodyWeight = Number(loggedBodyWeight);
     // A group label, and the stages past the first (#1738). A cell that can't be read is kept as
     // its text, so validation rejects the row rather than dropping what the file said.
     const group = cell(groupHeader);

@@ -22,11 +22,12 @@ export const LEGACY_LIFT_RECORD_HEADERS: Readonly<Record<string, readonly string
   "Macrocycle #": ["Cycle #"],
 };
 // Optional lift-record columns parseLiftRecords reads by header in any file: `Complex` and
-// `Round` (#1494) and `Holds Max?` (#1578). Kept out of LIFT_RECORD_HEADER_MAP because the
-// parser reads them apart from its plain fields and the export writes them after `Status`.
-// Listed here so the column mapper recognizes them and an override can map another header
-// onto one (#1591). The headers match LIFT_RECORD_COMPLEX_HEADER, LIFT_RECORD_ROUND_HEADER
-// and LIFT_RECORD_HOLDS_MAX_HEADER, which the parser and export use.
+// `Round` (#1494), `Holds Max?` (#1578) and `Logged Body Weight` (#1643). Kept out of
+// LIFT_RECORD_HEADER_MAP because the parser reads them apart from its plain fields and the
+// export writes them after `Status`. Listed here so the column mapper recognizes them and an
+// override can map another header onto one (#1591). The headers match
+// LIFT_RECORD_COMPLEX_HEADER, LIFT_RECORD_ROUND_HEADER, LIFT_RECORD_HOLDS_MAX_HEADER and
+// LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER, which the parser and export use.
 export const LIFT_RECORD_OPTIONAL_HEADER_MAP: Record<
   string,
   { key: string; type: string }
@@ -34,6 +35,7 @@ export const LIFT_RECORD_OPTIONAL_HEADER_MAP: Record<
   Complex: { key: "complex", type: "string" },
   Round: { key: "complexRound", type: "number" },
   "Holds Max?": { key: "holdsMax", type: "string" },
+  "Logged Body Weight": { key: "loggedBodyWeight", type: "number" },
   // A set's group, and its stages past the first (#1738).
   Group: { key: "setGroup", type: "string" },
   "Set Style": { key: "setStyle", type: "string" },
