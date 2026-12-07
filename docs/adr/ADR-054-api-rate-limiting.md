@@ -22,16 +22,31 @@ The API limits requests in the app, with
 
 - A request whose bearer token verifies is counted against its **user id**. Any other request (a
   public route, a missing or bad token) is counted against the **client address**: the last
-  `X-Forwarded-For` entry, which Cloud Run's front end appends and a client can't forge.
+  `X-Forwarded-For` entry, which Cloud Run's front end appends and a client can't forge. An IPv6
+  address is counted per /64, since one client usually holds a whole /64 and could otherwise
+  pick a new address per request.
 - The plugin runs as a Fastify `onRequest` hook, before Nest's `AuthGuard`, so it verifies the
   token itself. Keying on an unverified `sub` claim would let anyone spend another lifter's
-  allowance. Verification is a local signature check, and `AuthGuard` repeats it.
+  allowance. `AuthGuard` repeats the verify.
+- A verify can call Clerk. With only a secret key, Clerk fetches its signing keys whenever a
+  token's key id isn't in its cache, so a token with a made-up key id costs a call to Clerk
+  ([#1753](https://github.com/merickvaughn/lifting-logbook/issues/1753) makes verification
+  local). So the limiter skips the verify for a Google-signed identity token (`iss` is Google's),
+  which the sheet-mirror task and the web server send and which never names a lifter. And once an
+  address has had `addressMax` failed verifies in a window, the limiter stops verifying its
+  tokens; its requests count against the address, already over its limit.
 - `/health`, `/readyz` and `/version` are never limited: the deploy pipeline and uptime checks
   probe them.
 - A request over the limit gets `429`, a `Retry-After` header and the ADR-053 body with code
   `rate-limited`, and is logged at `warn` with the user id or address and the route pattern. The
-  token and the body are never logged.
-- Counters live in each instance's memory.
+  token and the body are never logged. The warning is logged once per key per window, not per
+  rejected request, so a client retrying in a loop doesn't fill the logs. `Retry-After` is in
+  the CORS `exposedHeaders`, so browser code can read it.
+- Counters live in each instance's memory, up to 50,000 keys, the oldest dropped first. The
+  plugin's default of 5,000 was few enough for a client cycling addresses to push a lifter's
+  counter out and reset it.
+- The plugin attaches to each matched route, so a request for an unknown path (a 404) and a CORS
+  preflight are not counted. Both are cheap to answer, and preflights are cached for an hour.
 
 | # | Variable | Default | Meaning |
 |---|---|---|---|
@@ -81,15 +96,18 @@ infrastructure the app doesn't otherwise need.
 
 ## Consequences
 
-- Every spec built with `createTestApp` runs with the limit on, at the environment's values.
-  `rate-limit.e2e.spec.ts` passes small limits through `configureApp`'s `rateLimit` option.
+- Every spec built with `createTestApp` runs with the limit on, at 1,000,000 a window, since
+  the programs contract sends over 200 requests as one user. `rate-limit.e2e.spec.ts` passes
+  small limits through the `rateLimit` option.
 - The limits apply per instance, so a client spread across instances can exceed them by up to the
   instance count.
-- A token is verified twice per request. If verification ever makes a network call per request,
-  pass the verified user from the limiter to `AuthGuard` instead.
-- Behind a load balancer added later, the last `X-Forwarded-For` entry would be the balancer's
-  view of the client, which is still right; behind a proxy of our own it would be the proxy's
-  address, and the address key would need revisiting.
+- A token is verified twice per request. Once #1753 makes verification local this costs a
+  signature check; until then, a token whose key id isn't cached costs a call to Clerk in each.
+- Behind a load balancer added later, the last `X-Forwarded-For` entry would no longer be the
+  client: Google's external Application Load Balancer appends `<client>, <balancer>`, so every
+  unauthenticated request would share the balancer's one bucket. Adding one (for Cloud Armor,
+  say) means reading the second-to-last entry instead, and the same holds for any proxy of our
+  own.
 
 ## References
 
