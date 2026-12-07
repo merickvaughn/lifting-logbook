@@ -246,13 +246,15 @@ and WatermelonDB its own sync endpoints, to sync one table.
 ### Positive
 
 - A replayed write after a lost response stores nothing twice, on every endpoint that honours the
-  key, including the lift-override add that #1662 double-stores.
+  key, including the lift-override add that #1662 double-stored (fixed for lift overrides by
+  [#1791](https://github.com/merickvaughn/lifting-logbook/pull/1791); see Amendment 1).
 - A set has one stable identity from the moment it is logged, through renumbering, on every
   device.
 - Every write path, raw SQL and cascades included, updates `updatedAt` or leaves a tombstone,
   without a code change on that path.
-- Existing reads and web are unchanged: the tombstone table, the optional `recordId`, the
-  optional key and the optional pagination add to the API without altering any current response.
+- Existing reads are unchanged: the tombstone table, the optional `recordId`, the optional key and
+  the optional pagination add to the API without altering any current response. Web's lift and
+  complex pickers send a key since Amendment 1.
 
 ### Negative / Risks
 
@@ -278,11 +280,45 @@ Each API change is its own issue, in this order (the outbox in `apps/mobile` com
 3. [#1698](https://github.com/merickvaughn/lifting-logbook/issues/1698): `GET /lift-records/changes?since=` (decision 4).
 4. [#1699](https://github.com/merickvaughn/lifting-logbook/issues/1699): `lift-records` pagination (decision 5).
 
+## Amendment 1 (2026-12-07): decision 3 as built for lift overrides (#1662)
+
+[#1791](https://github.com/merickvaughn/lifting-logbook/pull/1791) builds decision 3 for
+`POST .../lift-overrides` only. The owner chose that over a count-based stopgap for #1662; lift
+records and pruning stay with #1697. Three parts of the contract changed in the building:
+
+- **Only successful responses are stored, not everything below `500`.** The key is written in the
+  request's RLS transaction, as decided, and a `4xx` throws and rolls that transaction back, so
+  there is nothing left to store it in. Storing refusals would mean a second transaction, which
+  could leave a key for a write that didn't happen. A retried `4xx` runs again and, unless the
+  lifter's data changed meanwhile, is refused again.
+- **A second request waits on a per-key advisory lock, not the unique index.** The key row is
+  written after the handler runs, so before the handler there is no row to wait on. Each keyed
+  request first takes `pg_advisory_xact_lock(hashtextextended(userId:key, 1662))` with a
+  `lock_timeout` of a third of the route's request transaction timeout (5 s of the default 15 s),
+  then reads the key
+  row. That gives the decided behaviour: wait, then replay if the first committed or run if it
+  rolled back, and a `409 idempotency-key-in-use` if the wait runs out. The lock holds a pooled
+  connection while it waits, which is why the wait is short.
+- **A replay is sent with the route's own success status.** Nest applies the route's `@HttpCode`
+  after the interceptor, and every keyed route so far has one success status, which is the status
+  stored. A route whose success status varies needs `reply.status(stored.status)` on replay too.
+
+Two details the decision left open: the fingerprint covers the method, route, path parameters,
+body and the `X-Macrocycle-Id` header, which the handler acts on; and the Postgres key store refuses
+to run outside the request transaction, so the SystemDb factory uses a per-process store. Where the
+request sends `X-Macrocycle-Id`, the id stands for the macrocycle and its number is left out of the
+fingerprint, because the number changes when an earlier macrocycle is deleted: a retry sent to the
+macrocycle's new number replays rather than running again. Web keeps a failing save's key in
+`sessionStorage` per whole request for 10 minutes, naming the macrocycle by its id in the same way,
+so a retry from a reopened picker or the renumbered page sends it again.
+
 ## References
 
 - [IETF HTTPAPI — The Idempotency-Key HTTP Header Field (draft-ietf-httpapi-idempotency-key-header)](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) — the header, UUID keys, `422` for a reused key with a different payload, `409` while the first request runs, and a published expiry policy (decision 3).
 - [Stripe — Idempotent requests](https://docs.stripe.com/api/idempotent_requests) — a provider's published contract: keys pruned after at least 24 hours, results saved once execution begins, and parameters compared with the original request's (decision 3).
 - [Stripe — Low-level error handling: idempotency](https://docs.stripe.com/error-low-level#idempotency) — the `Idempotent-Replayed: true` response header (decision 3).
+- [PostgreSQL — Advisory lock functions](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS), [`lock_timeout`](https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-LOCK-TIMEOUT) — the per-key transaction lock and its bounded wait (Amendment 1).
+- [NestJS — Interceptors](https://docs.nestjs.com/interceptors) — the route interceptor that runs inside the global RLS interceptor's transaction (Amendment 1).
 - [RFC 9562 — Universally Unique IDentifiers (UUIDs)](https://www.rfc-editor.org/rfc/rfc9562) — the UUID format clients generate (decisions 1 and 3).
 - [RFC 9110 — HTTP Semantics, §9.2.2 Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2) — why `POST` needs a key and `PUT`/`DELETE` are idempotent by definition (decision 3).
 - [RFC 8288 — Web Linking](https://www.rfc-editor.org/rfc/rfc8288) — the `Link` header carrying the next page (decision 5).

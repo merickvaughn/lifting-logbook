@@ -128,6 +128,107 @@ describe('LiftPicker — swapping one occurrence of a lift the day lists twice (
     );
     await user.click(screen.getByRole('button', { name: 'Bench Press' }));
 
-    await waitFor(() => expect(mockUpsert).toHaveBeenCalledWith('5-3-1', 1, 2, body, undefined));
+    await waitFor(() => expect(mockUpsert).toHaveBeenCalledWith('5-3-1', 1, 2, body, undefined, expect.any(String)));
+  });
+});
+
+describe('LiftPicker — idempotency keys for a retried save (#1662)', () => {
+  let errorSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    sessionStorage.clear();
+    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    errorSpy.mockRestore();
+  });
+
+  /** The logger's picker, which stays open after a save. */
+  const renderStaying = (macrocycle: { macrocycleNum?: number; macrocycleId?: string } = {}) =>
+    render(
+      <LiftPicker
+        program="5-3-1"
+        macrocycleNum={macrocycle.macrocycleNum ?? 1}
+        macrocycleId={macrocycle.macrocycleId}
+        workoutNum={2}
+        action="add"
+        catalog={['Back Squat', 'Bench Press']}
+        onSaved={() => {}}
+      />,
+    );
+  const keys = () => mockUpsert.mock.calls.map((call) => call[5]);
+
+  it('sends a retry after a failed save with the same key', async () => {
+    const user = userEvent.setup();
+    // The first save's response is lost; the retry succeeds.
+    mockUpsert.mockRejectedValueOnce(new Error('network')).mockResolvedValue({} as unknown as LiftOverrideResponse);
+    renderStaying();
+
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+
+    await waitFor(() => expect(keys()).toHaveLength(2));
+    expect(keys()[0]).toEqual(expect.any(String));
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
+  it('sends the same key for a retry from a picker closed and opened again', async () => {
+    const user = userEvent.setup();
+    mockUpsert.mockRejectedValueOnce(new Error('network')).mockResolvedValue({} as unknown as LiftOverrideResponse);
+    const first = renderStaying();
+
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+    await screen.findByRole('alert');
+    first.unmount();
+    renderStaying();
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+
+    await waitFor(() => expect(keys()).toHaveLength(2));
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
+  it("sends the same key for a retry from the page at the macrocycle's new number", async () => {
+    const user = userEvent.setup();
+    mockUpsert.mockRejectedValueOnce(new Error('network')).mockResolvedValue({} as unknown as LiftOverrideResponse);
+    const first = renderStaying({ macrocycleNum: 2, macrocycleId: 'mc-a' });
+
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+    await screen.findByRole('alert');
+    // An earlier macrocycle was deleted, so the page reloads at this macrocycle's new number.
+    first.unmount();
+    renderStaying({ macrocycleNum: 1, macrocycleId: 'mc-a' });
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+
+    await waitFor(() => expect(keys()).toHaveLength(2));
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
+  it('sends a new key for the same lift added again after a save that succeeded', async () => {
+    const user = userEvent.setup();
+    mockUpsert.mockResolvedValue({} as unknown as LiftOverrideResponse);
+    renderStaying();
+
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back Squat' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+
+    await waitFor(() => expect(keys()).toHaveLength(2));
+    expect(keys()[1]).not.toBe(keys()[0]);
+  });
+
+  it('sends a different key for a different lift picked after a failed save', async () => {
+    const user = userEvent.setup();
+    mockUpsert.mockRejectedValueOnce(new Error('network')).mockResolvedValue({} as unknown as LiftOverrideResponse);
+    renderStaying();
+
+    await user.click(screen.getByRole('button', { name: 'Back Squat' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Bench Press' }));
+
+    await waitFor(() => expect(keys()).toHaveLength(2));
+    expect(keys()[1]).not.toBe(keys()[0]);
   });
 });

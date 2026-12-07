@@ -1320,6 +1320,15 @@ describe('createApiClient', () => {
       }
     });
 
+    it('sends the idempotency key of a lift-override write as a header, and none without one (#1662)', async () => {
+      ok();
+      const client = makeClient();
+      await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a', 'key-1');
+      expect(headersOf()).toEqual(expect.objectContaining({ ...ID, 'Idempotency-Key': 'key-1' }));
+      await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a');
+      expect(headersOf()).not.toHaveProperty('Idempotency-Key');
+    });
+
     it('sends no id header when the caller has none', async () => {
       ok();
       await makeClient().rescheduleWorkout('5-3-1', 1, 2, '2026-07-01');

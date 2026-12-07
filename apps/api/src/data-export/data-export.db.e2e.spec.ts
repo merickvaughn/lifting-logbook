@@ -67,10 +67,12 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
 // Internal undo state for an import, and the hourly count of import suggestion requests (#1174):
 // not the user's data. A Clear data snapshot (#1309) holds rows the lifter cleared, and its sets
 // download from the snapshot itself.
-// A pending Google link attempt (#1432) holds only a state hash and a PKCE verifier.
+// A pending Google link attempt (#1432) holds only a state hash and a PKCE verifier. An idempotency
+// key (#1662) holds a write's response, so a retry gets it again.
 const NOT_EXPORTED = [
   'DataSnapshot',
   'GoogleOauthRequest',
+  'IdempotencyKey',
   'ImportBatch',
   'ImportSuggestionUsage',
   'SupplementSuggestionUsage',
@@ -114,6 +116,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.importBatch.deleteMany({ where });
   await prisma.importSuggestionUsage.deleteMany({ where });
   await prisma.supplementSuggestionUsage.deleteMany({ where });
+  await prisma.idempotencyKey.deleteMany({ where });
 }
 
 /** At least one row in every user-scoped table. `mark` lands in a text column of most. */

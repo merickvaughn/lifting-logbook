@@ -180,6 +180,7 @@ describe.each([
         1,
         { action: 'replace', lift: stored, replacedBy: 'Front Squat' },
         undefined,
+        expect.any(String),
       ),
     );
   });

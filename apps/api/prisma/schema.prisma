@@ -136,6 +136,24 @@ model SupplementSuggestionUsage {
   @@map("supplement_suggestion_usage")
 }
 
+/// The response to a write sent with an `Idempotency-Key` header (#1662, ADR-051 decision 3), so a
+/// retry with the same key gets that response instead of running again. Written in the write's own
+/// RLS transaction, so a write that rolls back leaves no key. `fingerprint` is a SHA-256 of the
+/// method, path and body: the same key with a different request is refused. Bookkeeping, not the
+/// lifter's data: not exported. Pruning old keys is #1697.
+model IdempotencyKey {
+  userId      String
+  key         String
+  fingerprint String
+  status      Int
+  body        Json?
+  createdAt   DateTime @default(now())
+
+  @@id([userId, key])
+  @@index([createdAt])
+  @@map("idempotency_key")
+}
+
 model MacrocycleDashboard {
   id                     String   @id @default(cuid())
   userId                 String

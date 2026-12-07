@@ -5774,6 +5774,8 @@
           "focus-block-not-found",
           "focus-block-stale",
           "history-entry-not-found",
+          "idempotency-key-in-use",
+          "idempotency-key-reused",
           "import-in-progress",
           "import-undo-refused",
           "lift-alias-not-found",

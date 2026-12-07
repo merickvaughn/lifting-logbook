@@ -9,6 +9,7 @@ import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.ada
 import { InMemoryFocusRepository } from '../in-memory/focus.adapter';
 import { InMemorySupplementRepository } from '../in-memory/supplement.adapter';
 import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-link.adapter';
+import { InMemoryIdempotencyKeyRepository } from '../in-memory/idempotency-key.adapter';
 import { InMemoryMacrocycleDashboardRepository } from '../in-memory/macrocycle-dashboard.adapter';
 import { InMemoryMacrocycleRepository } from '../in-memory/macrocycle.adapter';
 import { InMemoryMacrocycleScheduledWorkoutRepository } from '../in-memory/macrocycle-scheduled-workout.adapter';
@@ -70,6 +71,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         customProgram,
         focus: new InMemoryFocusRepository(),
         googleSheetLink,
+        idempotencyKey: new InMemoryIdempotencyKeyRepository(),
         macrocycle,
         macrocycleDashboard: new InMemoryMacrocycleDashboardRepository(preSeed),
         macrocycleScheduledWorkout: new InMemoryMacrocycleScheduledWorkoutRepository(),

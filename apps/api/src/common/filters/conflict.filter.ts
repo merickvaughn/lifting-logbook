@@ -11,6 +11,7 @@ import {
   CustomLiftConflictError,
   FocusBlockConflictError,
   FocusBlockStaleError,
+  IdempotencyKeyInUseError,
   LiftModificationConflictError,
   LiftOverrideConflictError,
   LiftOverrideLimitError,
@@ -26,6 +27,7 @@ type DomainConflict =
   | ReservedLiftNameConflictError
   | FocusBlockConflictError
   | FocusBlockStaleError
+  | IdempotencyKeyInUseError
   | LiftModificationConflictError
   | LiftOverrideConflictError
   | LiftOverrideLimitError
@@ -44,6 +46,7 @@ type DomainConflict =
   ReservedLiftNameConflictError,
   FocusBlockConflictError,
   FocusBlockStaleError,
+  IdempotencyKeyInUseError,
   LiftModificationConflictError,
   LiftOverrideConflictError,
   LiftOverrideLimitError,

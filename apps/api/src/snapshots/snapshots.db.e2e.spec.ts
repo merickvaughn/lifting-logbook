@@ -53,7 +53,8 @@ const CLEARED = [
 ];
 /**
  * Setup Clear data keeps, plus the hourly count of import suggestion requests and the Google Sheet
- * link, which Clear data leaves alone along with the stack it mirrors (ADR-047 decision 14).
+ * link, which Clear data leaves alone along with the stack it mirrors (ADR-047 decision 14), and
+ * idempotency keys (#1662), so a write retried across a clear still gets its first response.
  */
 const KEPT = [
   'BodyWeight',
@@ -75,6 +76,7 @@ const KEPT = [
   'CustomProgramSpec',
   'ImportSuggestionUsage',
   'SupplementSuggestionUsage',
+  'IdempotencyKey',
   'GoogleSheetLink',
   'GoogleOauthRequest',
 ];
@@ -377,6 +379,7 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
   }
   await prisma.importSuggestionUsage.create({ data: { userId } });
   await prisma.supplementSuggestionUsage.create({ data: { userId } });
+  await prisma.idempotencyKey.create({ data: { userId, key: `key-${userId}`, fingerprint: 'f', status: 201 } });
   await prisma.googleSheetLink.create({
     data: {
       userId,

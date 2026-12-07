@@ -5,6 +5,7 @@ import { complexLift } from '@lifting-logbook/core';
 import type { BarbellComplexResponse } from '@lifting-logbook/types';
 import { fetchBarbellComplexes, fetchLiftCatalog, upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import LiftPicker from './detail/manage-lifts/pick/LiftPicker';
 import rowStyles from './SetRows.module.css';
@@ -118,12 +119,12 @@ export function ComplexPicker({
     setPending(complex.id);
     setError(null);
     try {
-      await upsertLiftOverride(
-        workout.program,
-        workout.macrocycleNum,
-        workout.workoutNum,
-        { action: 'add', lift },
-        workout.macrocycleId,
+      const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+      const body = { action: 'add' as const, lift };
+      // Adding the same complex again after a failed save retries that save (#1662). The
+      // macrocycle's id stands for it where the page has one, so the retry matches after a renumber.
+      await sendWithIdempotencyKey([program, macrocycleId ?? macrocycleNum, workoutNum, body], (key) =>
+        upsertLiftOverride(program, macrocycleNum, workoutNum, body, macrocycleId, key),
       );
       onChanged();
     } catch (err) {

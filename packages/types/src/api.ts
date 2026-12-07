@@ -234,6 +234,17 @@ export interface WorkoutLiftResponse {
  */
 export const MACROCYCLE_ID_HEADER = 'X-Macrocycle-Id';
 
+/**
+ * The request header a client sends a write's idempotency key in (draft-ietf-httpapi-idempotency-key-header,
+ * #1662). A retry with the same key gets the first request's response instead of running again;
+ * a write the user means to make twice sends a new key. Lift-override writes honour it; #1697
+ * extends it to the other writes.
+ */
+export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
+
+/** The response header set to `true` on a response replayed for a repeated idempotency key. */
+export const IDEMPOTENT_REPLAYED_HEADER = 'Idempotent-Replayed';
+
 /** Serialized workout as returned by the API. */
 export interface WorkoutResponse {
   program: string;

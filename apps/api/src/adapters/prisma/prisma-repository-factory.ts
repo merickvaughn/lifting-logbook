@@ -13,6 +13,7 @@ import { PrismaDataSnapshotRepository } from './data-snapshot.repository';
 import { PrismaTrainingDataRepository } from './training-data.repository';
 import { PrismaFocusRepository } from './focus.repository';
 import { PrismaGoogleSheetLinkRepository } from './google-sheet-link.repository';
+import { PrismaIdempotencyKeyRepository } from './idempotency-key.repository';
 import { PrismaMacrocycleDashboardRepository } from './macrocycle-dashboard.repository';
 import { PrismaMacrocycleRepository } from './macrocycle.repository';
 import { PrismaMacrocycleScheduledWorkoutRepository } from './macrocycle-scheduled-workout.repository';
@@ -71,6 +72,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       dataSnapshot: new PrismaDataSnapshotRepository(db, user.id),
       focus: new PrismaFocusRepository(db, user.id),
       googleSheetLink: new PrismaGoogleSheetLinkRepository(db, user.id),
+      idempotencyKey: new PrismaIdempotencyKeyRepository(db, user.id),
       macrocycle: new PrismaMacrocycleRepository(db, user.id),
       macrocycleDashboard: new PrismaMacrocycleDashboardRepository(db, user.id),
       macrocycleScheduledWorkout: new PrismaMacrocycleScheduledWorkoutRepository(db, user.id),
