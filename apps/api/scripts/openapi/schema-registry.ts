@@ -33,8 +33,9 @@ export class SchemaRegistry {
     if (f & ts.TypeFlags.NumberLike) return { type: 'number' };
     if (f & ts.TypeFlags.BigIntLike) return { type: 'integer' };
     if (f & ts.TypeFlags.Union) {
-      const named = type.aliasSymbol && !type.aliasTypeArguments?.length && !(f & ts.TypeFlags.EnumLiteral);
-      return named ? this.define(type.aliasSymbol!.name, type) : this.unionOf((type as ts.UnionType).types);
+      const alias = type.aliasSymbol;
+      if (alias && !type.aliasTypeArguments?.length && !(f & ts.TypeFlags.EnumLiteral)) return this.define(alias.name, type);
+      return this.unionOf((type as ts.UnionType).types);
     }
     if (isDate(type)) return { type: 'string', format: 'date-time' };
     if (this.checker.isTupleType(type)) {

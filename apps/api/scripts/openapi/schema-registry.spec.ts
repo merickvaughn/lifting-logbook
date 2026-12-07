@@ -14,10 +14,12 @@ function compile(source: string) {
   host.fileExists = ((exists) => (name: string) => name === fileName || exists(name))(host.fileExists.bind(host));
   const program = ts.createProgram([fileName], options, host);
   const checker = program.getTypeChecker();
-  const file = program.getSourceFile(fileName)!;
+  const file = program.getSourceFile(fileName);
+  if (!file) throw new Error('fixture did not compile');
   const registry = new SchemaRegistry(checker);
   const typeOf = (name: string) => {
-    const symbol = checker.getSymbolAtLocation(file)!.exports!.get(ts.escapeLeadingUnderscores(name))!;
+    const symbol = checker.getSymbolAtLocation(file)?.exports?.get(ts.escapeLeadingUnderscores(name));
+    if (!symbol) throw new Error(`fixture exports no ${name}`);
     return checker.getDeclaredTypeOfSymbol(symbol);
   };
   return { registry, typeOf };
