@@ -51,7 +51,7 @@ describe('groups import (e2e, in-memory adapters)', () => {
       headers: { ...auth, 'content-type': 'application/json' },
       ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
     });
-  const upload = (mode: 'preview' | 'commit', csv: string, destination?: string, fields: Record<string, string> = {}) => {
+  const upload = (mode: 'preview' | 'dry-run' | 'commit', csv: string, destination?: string, fields: Record<string, string> = {}) => {
     const boundary = '----SavedGroupImportBoundary';
     return inject({
       method: 'POST',
@@ -158,6 +158,36 @@ describe('groups import (e2e, in-memory adapters)', () => {
     expect(await undo(commit.batchId)).toMatchObject({ restored: 1, skipped: 0 });
   });
 
+  // A lift mapped at Review onto one already in the group makes the group name one lift twice. Only
+  // that group is skipped; the file's other groups import (#1742 review, finding 2).
+  it('skips a group Review maps onto a lift it already has, and imports the rest of the file', async () => {
+    const mapped = { liftNames: JSON.stringify({ 'Muscle Snatchy': 'Deadlift' }) };
+    const dryRun = await upload('dry-run', FILE, 'groups', mapped);
+    expect(dryRun.statusCode).toBe(200);
+    expect(dryRun.json<ImportCommitResponse>()).toMatchObject({ created: 1, skipped: 5 });
+
+    const res = await upload('commit', FILE, 'groups', mapped);
+
+    expect(res.statusCode).toBe(200);
+    const commit = res.json<ImportCommitResponse>();
+    expect(commit).toMatchObject({ created: 1, skipped: 5 });
+    const names = (await groups()).map((g) => g.name);
+    expect(names).toContain('Zercher Pair');
+    expect(names).not.toContain('Ghost');
+    expect(await undo(commit.batchId)).toMatchObject({ restored: 1, skipped: 0 });
+  });
+
+  it('previews a group naming one lift twice as a skip saying why, not a row error', async () => {
+    const res = await upload('preview', 'Saved Group,Position,Lift\nGhost,1,Deadlift\nGhost,2,Deadlift\nPair,1,Dip\nPair,2,Squat\n', 'groups');
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json<ImportPreviewResponse>();
+    expect(body.errors).toEqual([]);
+    const byLabel = Object.fromEntries((body.preview?.deltas ?? []).map((d) => [d.label, d]));
+    expect(byLabel['Ghost']).toMatchObject({ kind: 'skip', message: 'Deadlift is in the group twice. A group has each lift once.' });
+    expect(byLabel['Pair']).toMatchObject({ kind: 'create' });
+  });
+
   it('keeps a group the lifter changed after the import when the import is undone', async () => {
     const commit = (await upload('commit', FILE, 'groups')).json<ImportCommitResponse>();
     const zercher = (await groups()).find((g) => g.name === 'Zercher Pair');
@@ -169,5 +199,20 @@ describe('groups import (e2e, in-memory adapters)', () => {
       flagged: [{ key: zercher?.id, reason: 'saved group modified after import' }],
     });
     expect((await groups()).map((g) => g.name)).toContain('Zercher Pair');
+  });
+
+  it('shows a deleted custom lift in a kept group as deleted, not by its id', async () => {
+    const lift = (await json('POST', '/lifts/custom', { name: 'Gone Lift', classification: 'accessory' })).json<{ id: string }>();
+    const created = await json('POST', '/lifts/groups', { name: 'Leftover', lifts: ['Gone Lift', 'Squat'] });
+    expect(created.statusCode).toBe(201);
+    expect((await inject({ method: 'DELETE', url: `/lifts/custom/${lift.id}`, headers: auth })).statusCode).toBe(204);
+
+    const res = await upload('preview', 'Saved Group,Position,Lift\nLeftover,1,Dip\nLeftover,2,Squat\n', 'groups');
+
+    expect(res.statusCode).toBe(200);
+    const delta = res.json<ImportPreviewResponse>().preview?.deltas.find((d) => d.label === 'Leftover');
+    expect(delta).toMatchObject({ kind: 'skip', before: 'Deleted lift, Squat' });
+    const group = created.json<SavedGroupResponse>();
+    expect((await inject({ method: 'DELETE', url: `/lifts/groups/${group.id}`, headers: auth })).statusCode).toBe(204);
   });
 });

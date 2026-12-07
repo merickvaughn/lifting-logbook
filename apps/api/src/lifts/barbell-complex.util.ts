@@ -12,12 +12,26 @@ export function complexComponentLift(name: string, customLifts: readonly NamedLi
   return lookupLift(name, customLifts).custom?.id ?? name;
 }
 
+/** The name a stored lift shows when its custom lift has been deleted. */
+const DELETED_LIFT_NAME = 'Deleted lift';
+
+/**
+ * The name to show for a lift as a complex component or saved group stores it: a custom lift's
+ * current name for its id, a catalog lift as stored, or {@link DELETED_LIFT_NAME} when it is
+ * neither, because its custom lift was deleted. The API's responses and the import previews show
+ * stored lifts through this one function (#1742).
+ */
+export function storedLiftName(lift: string, customLifts: readonly NamedLift[]): string {
+  const { builtIn, custom } = lookupLift(lift, customLifts);
+  return custom?.name ?? (builtIn ? lift : DELETED_LIFT_NAME);
+}
+
 /**
  * Whether one of `named`, `exceptId` aside, has the name `name`, ignoring case (#1532): how a
  * complex or saved group finds its name taken by another complex or saved group (#1742), since
  * Settings → Groups lists them together and two of one name would read as one.
  */
-export function takesName(name: string, named: readonly { id: string; name: string }[], exceptId?: string): boolean {
+export function isNameTaken(name: string, named: readonly { id: string; name: string }[], exceptId?: string): boolean {
   const lower = name.toLowerCase();
   return named.some((n) => n.id !== exceptId && n.name.toLowerCase() === lower);
 }

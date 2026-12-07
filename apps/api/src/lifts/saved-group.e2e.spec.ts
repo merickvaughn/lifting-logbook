@@ -121,7 +121,35 @@ describe('Saved groups HTTP (e2e, in-memory adapters, #1742)', () => {
       ],
     });
     expect(named.statusCode).toBe(409);
-    expect(named.json()).toMatchObject({ code: 'saved-group-exists' });
+    expect(named.json()).toMatchObject({
+      code: 'saved-group-exists',
+      message: "A superset or circuit named 'PUSH PULL' already exists",
+    });
+  });
+
+  it('refuses renaming a group to a complex’s name, and a complex to a group’s, ignoring case', async () => {
+    const user = as('group-complex-rename');
+    const complex = await user('POST', '/lifts/complexes', {
+      name: 'Bear',
+      components: [
+        { lift: 'Deadlift', reps: 5 },
+        { lift: 'Front Squat', reps: 5 },
+      ],
+    });
+    expect(complex.statusCode).toBe(201);
+    const group = await create(user, 'Push Pull');
+
+    const groupRenamed = await user('PATCH', `/lifts/groups/${group.id}`, { name: 'BEAR' });
+    expect(groupRenamed.statusCode).toBe(409);
+    expect(groupRenamed.json()).toMatchObject({ code: 'barbell-complex-exists' });
+
+    const complexRenamed = await user('PATCH', `/lifts/complexes/${(complex.json() as { id: string }).id}`, { name: 'push pull' });
+    expect(complexRenamed.statusCode).toBe(409);
+    expect(complexRenamed.json()).toMatchObject({ code: 'saved-group-exists' });
+
+    // Neither was renamed.
+    expect(((await user('GET', '/lifts/groups')).json() as SavedGroupResponse[]).map((g) => g.name)).toEqual(['Push Pull']);
+    expect(((await user('GET', '/lifts/complexes')).json() as { name: string }[]).map((c) => c.name)).toEqual(['Bear']);
   });
 
   it("answers 404 for an unknown id and for another user's group, and lists none of theirs", async () => {

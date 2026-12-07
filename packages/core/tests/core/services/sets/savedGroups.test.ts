@@ -1,4 +1,4 @@
-import { GROUP_KIND_LABELS, groupKindOf, savedGroupLiftsProblem } from '@src/core';
+import { GROUP_KIND_LABELS, groupKindOf, savedGroupLiftsProblem, savedGroupSizeProblem } from '@src/core';
 
 // Two lifts are a superset and three or more a circuit, as a program group's rows are (#1739, #1742).
 describe('groupKindOf (#1742)', () => {
@@ -20,6 +20,10 @@ describe('savedGroupLiftsProblem (#1742)', () => {
   it.each([2, 3, 10])('accepts %i different lifts', (n) => expect(savedGroupLiftsProblem(lifts(n))).toBeUndefined());
 
   it.each([0, 1, 11])('refuses %i lifts', (n) => expect(savedGroupLiftsProblem(lifts(n))).toBe(SIZE));
+
+  it('checks the size alone for the import, which leaves a repeat to the plan', () => {
+    expect([1, 2, 10, 11].map(savedGroupSizeProblem)).toEqual([SIZE, undefined, undefined, SIZE]);
+  });
 
   it('refuses a lift twice, however a catalog lift is spelled', () => {
     expect(savedGroupLiftsProblem(['Squat', 'Deadlift', 'Squat'])).toBe('Squat is in the group twice. A group has each lift once.');

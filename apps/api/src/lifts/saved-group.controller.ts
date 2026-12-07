@@ -11,30 +11,21 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { NamedLift, lookupLift, savedGroupLiftsProblem } from '@lifting-logbook/core';
+import { NamedLift, savedGroupLiftsProblem } from '@lifting-logbook/core';
 import { BarbellComplex, SavedGroup, SavedGroupResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { BarbellComplexConflictError, SavedGroupConflictError, SavedGroupNotFoundError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { complexComponentLift, takesName } from './barbell-complex.util';
+import { complexComponentLift, isNameTaken, storedLiftName } from './barbell-complex.util';
 import { CreateSavedGroupDto, UpdateSavedGroupDto } from './saved-group.dto';
-
-/** The name a lift shows when its custom lift has been deleted, as a complex component's does. */
-const DELETED_LIFT_NAME = 'Deleted lift';
-
-/** The name to show for a stored lift: a custom lift's current name, or a catalog lift as stored. */
-function liftName(lift: string, customLifts: readonly NamedLift[]): string {
-  const { builtIn, custom } = lookupLift(lift, customLifts);
-  return custom?.name ?? (builtIn ? lift : DELETED_LIFT_NAME);
-}
 
 function toSavedGroupResponse(group: SavedGroup, customLifts: readonly NamedLift[]): SavedGroupResponse {
   return {
     id: group.id,
     name: group.name,
-    lifts: group.lifts.map((lift) => ({ lift, name: liftName(lift, customLifts) })),
+    lifts: group.lifts.map((lift) => ({ lift, name: storedLiftName(lift, customLifts) })),
     createdAt: group.createdAt.toISOString(),
   };
 }
@@ -55,7 +46,7 @@ function checkedLifts(customLifts: readonly NamedLift[], lifts: readonly string[
     if (as === undefined) throw new BadRequestException(`'${name}' is not a lift`);
     return as;
   });
-  const problem = savedGroupLiftsProblem(resolved, (lift) => liftName(lift, customLifts));
+  const problem = savedGroupLiftsProblem(resolved, (lift) => storedLiftName(lift, customLifts));
   if (problem !== undefined) throw new BadRequestException(problem);
   return resolved;
 }
@@ -74,8 +65,8 @@ function checkedName(
   exceptId?: string,
 ): string {
   const trimmed = name.trim();
-  if (takesName(trimmed, groups, exceptId)) throw new SavedGroupConflictError(trimmed);
-  if (takesName(trimmed, complexes)) throw new BarbellComplexConflictError(trimmed);
+  if (isNameTaken(trimmed, groups, exceptId)) throw new SavedGroupConflictError(trimmed);
+  if (isNameTaken(trimmed, complexes)) throw new BarbellComplexConflictError(trimmed);
   return trimmed;
 }
 

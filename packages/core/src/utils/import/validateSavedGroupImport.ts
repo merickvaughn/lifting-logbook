@@ -1,5 +1,5 @@
 import { ImportError, IMPORT_ERROR_FIELD_LIFT, SAVED_GROUP_LIMITS } from '@lifting-logbook/types';
-import { savedGroupLiftsProblem } from '../../services/sets/savedGroups';
+import { savedGroupSizeProblem } from '../../services/sets/savedGroups';
 import { SavedGroupImportRow } from '../parser/parseSavedGroups';
 
 /** A saved superset or circuit as a `groups.csv` file defines it: its name and its lifts in order. */
@@ -40,12 +40,14 @@ function membersOf(rows: readonly SavedGroupImportRow[]): Map<string, FileGroup>
  * Validates `groups.csv` rows (#1742), collecting every error, as `validateComplexImport` does.
  * Row numbers are 1-based and exclude the header. A row needs a name within
  * `SAVED_GROUP_LIMITS.MAX_NAME_LENGTH`, a whole `Position` of 1 or more, and a lift. Rows are
- * grouped by name, each position once, and a group's lifts in position order must pass
- * `savedGroupLiftsProblem`, the check the API and the Settings editor make. Every row of a group
- * that fails is an error, so no half of one is kept.
+ * grouped by name, each position once, and a group must have a size `savedGroupSizeProblem`
+ * accepts. Every row of a group that fails is an error, so no half of one is kept.
  *
- * Whether each lift exists, and whether the account already uses the name, depend on the account,
- * so the API's preview reports those instead.
+ * Whether each lift exists, whether the account already uses the name, and whether the group names
+ * one lift twice depend on the account, so the API's plan reports those instead, skipping just that
+ * group. A repeat is only known once lifts resolve: two spellings, an alias, or a lift Review maps
+ * onto one already in the group can make one lift of two, and refusing the repeat here, before
+ * Review's mapping and the group's exclusion apply, would reject the whole file.
  */
 export function validateSavedGroupImport(rows: SavedGroupImportRow[]): {
   valid: SavedGroupImportRow[];
@@ -87,7 +89,7 @@ export function validateSavedGroupImport(rows: SavedGroupImportRow[]): {
       }
       seen.add(r.position);
     }
-    const problem = savedGroupLiftsProblem([...members].sort((a, b) => a.r.position - b.r.position).map(({ r }) => r.lift));
+    const problem = savedGroupSizeProblem(members.length);
     if (problem !== undefined) {
       badGroup.add(key);
       errors.push({ row: first, field: IMPORT_ERROR_FIELD_LIFT, code: 'saved-group-lifts-invalid', message: `Saved group "${name}": ${problem}` });

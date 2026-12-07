@@ -11,7 +11,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { NamedLift, lookupLift, maxComplexRounds } from '@lifting-logbook/core';
+import { NamedLift, maxComplexRounds } from '@lifting-logbook/core';
 import {
   BarbellComplex,
   BarbellComplexResponse,
@@ -24,21 +24,15 @@ import { AuthUser } from '../ports/auth';
 import { BarbellComplexConflictError, BarbellComplexNotFoundError, SavedGroupConflictError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { complexComponentLift, isLiftName, takesName } from './barbell-complex.util';
+import { complexComponentLift, isLiftName, isNameTaken, storedLiftName } from './barbell-complex.util';
 import { CreateBarbellComplexDto } from './create-barbell-complex.dto';
 import { UpdateBarbellComplexDto } from './update-barbell-complex.dto';
-
-/** The name a component shows when its custom lift has been deleted. */
-const DELETED_LIFT_NAME = 'Deleted lift';
 
 function toBarbellComplexResponse(complex: BarbellComplex, customLifts: readonly NamedLift[]): BarbellComplexResponse {
   return {
     id: complex.id,
     name: complex.name,
-    components: complex.components.map(({ lift, reps }) => {
-      const { builtIn, custom } = lookupLift(lift, customLifts);
-      return { lift, reps, name: custom?.name ?? (builtIn ? lift : DELETED_LIFT_NAME) };
-    }),
+    components: complex.components.map(({ lift, reps }) => ({ lift, reps, name: storedLiftName(lift, customLifts) })),
     interval: complex.interval,
     trainingMax: complex.trainingMax,
     createdAt: complex.createdAt.toISOString(),
@@ -103,8 +97,8 @@ function checkedName(
   if (isLiftName(trimmed, customLifts)) {
     throw new BadRequestException(`'${trimmed}' is a lift's name; give the complex another`);
   }
-  if (takesName(trimmed, complexes, exceptId)) throw new BarbellComplexConflictError(trimmed);
-  if (takesName(trimmed, groups)) throw new SavedGroupConflictError(trimmed);
+  if (isNameTaken(trimmed, complexes, exceptId)) throw new BarbellComplexConflictError(trimmed);
+  if (isNameTaken(trimmed, groups)) throw new SavedGroupConflictError(trimmed);
   return trimmed;
 }
 

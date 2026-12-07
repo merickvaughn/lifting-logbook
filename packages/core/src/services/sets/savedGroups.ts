@@ -7,6 +7,14 @@ const SIZE_MESSAGE =
   "two make a superset, three or more a circuit.";
 
 /**
+ * Why a saved group of `count` lifts is the wrong size, or `undefined` when it isn't (#1742): the
+ * part of {@link savedGroupLiftsProblem} that doesn't depend on which lifts they are.
+ */
+export function savedGroupSizeProblem(count: number): string | undefined {
+  return count < SAVED_GROUP_LIMITS.MIN_LIFTS || count > SAVED_GROUP_LIMITS.MAX_LIFTS ? SIZE_MESSAGE : undefined;
+}
+
+/**
  * Why a saved superset or circuit's lifts don't make a group, or `undefined` when they do (#1742).
  * The one check of a saved group's lifts, which the API, the `groups.csv` import and the Settings
  * editor all make: from `MIN_LIFTS` to `MAX_LIFTS` lifts, and no lift twice. Two spellings of one
@@ -18,9 +26,8 @@ export function savedGroupLiftsProblem(
   lifts: readonly string[],
   nameOf: (lift: string) => string = (lift) => lift,
 ): string | undefined {
-  if (lifts.length < SAVED_GROUP_LIMITS.MIN_LIFTS || lifts.length > SAVED_GROUP_LIMITS.MAX_LIFTS) {
-    return SIZE_MESSAGE;
-  }
+  const size = savedGroupSizeProblem(lifts.length);
+  if (size !== undefined) return size;
   const seen = new Set<string>();
   for (const lift of lifts) {
     const trimmed = lift.trim();

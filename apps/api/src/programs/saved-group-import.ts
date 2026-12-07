@@ -3,13 +3,13 @@ import {
   SavedGroupImportRow,
   buildImportSlotMap,
   groupSavedGroupImportRows,
-  lookupLift,
   parseSavedGroups,
   savedGroupImportKey,
   savedGroupLiftsProblem,
   validateSavedGroupImport,
 } from '@lifting-logbook/core';
 import { SavedGroup } from '@lifting-logbook/types';
+import { storedLiftName } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
 import { CreateSavedGroupInput } from '../ports/ISavedGroupRepository';
 import { createOnlyHandler, createdRecordUndoBlocker, PlannedCreate } from './create-only-import';
@@ -19,12 +19,9 @@ import { complexComponentLiftFor } from './unknown-lifts';
 /** What the import does with one saved group of the file; `create` is the group as stored. */
 type PlannedSavedGroup = PlannedCreate<CreateSavedGroupInput>;
 
-/** A stored lift's name for the preview and messages: a custom lift's name, a catalog lift as stored. */
-const nameOf = (lift: string, customLifts: readonly NamedLift[]): string => lookupLift(lift, customLifts).custom?.name ?? lift;
-
-/** A group for the preview: its lifts in order. */
+/** A group as stored, for the preview: its lifts in order. */
 const describe = (lifts: readonly string[], customLifts: readonly NamedLift[]): string =>
-  lifts.map((lift) => nameOf(lift, customLifts)).join(', ');
+  lifts.map((lift) => storedLiftName(lift, customLifts)).join(', ');
 
 const sameLifts = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((lift, i) => lift === b[i]);
@@ -102,8 +99,10 @@ async function planSavedGroups(rows: readonly SavedGroupImportRow[], repos: Repo
         },
       };
     }
-    // The file's lifts passed this check as written; resolved, two spellings can be one lift.
-    const problem = savedGroupLiftsProblem(known, (lift) => nameOf(lift, customLifts));
+    // Only once lifts resolve is a repeat known: two spellings, an alias, or a lift Review mapped
+    // onto one already in the group can be one lift, so the validator leaves this check here and a
+    // repeat skips just this group (#1742).
+    const problem = savedGroupLiftsProblem(known, (lift) => storedLiftName(lift, customLifts));
     if (problem !== undefined) return { delta: { ...base, kind: 'skip', message: problem } };
     created.set(name.toLowerCase(), name);
     return { delta: { ...base, kind: 'create' }, create: { name, lifts: known } };

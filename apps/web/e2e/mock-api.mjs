@@ -1207,7 +1207,7 @@ const server = createServer(async (req, res) => {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     if (groupNameTaken(body.name)) {
-      json(res, { statusCode: 409, message: `A group named '${body.name}' already exists` }, 409);
+      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
       return;
     }
     state.groupSeq += 1;
@@ -1232,7 +1232,7 @@ const server = createServer(async (req, res) => {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     if (body.name !== undefined && groupNameTaken(body.name, id)) {
-      json(res, { statusCode: 409, message: `A group named '${body.name}' already exists` }, 409);
+      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
       return;
     }
     Object.assign(existing, body);

@@ -173,7 +173,7 @@ export class SavedGroupConflictError extends Error {
   readonly code = 'saved-group-exists';
 
   constructor(public readonly groupName: string) {
-    super(`A group named '${groupName}' already exists`);
+    super(`A superset or circuit named '${groupName}' already exists`);
     this.name = 'SavedGroupConflictError';
   }
 }

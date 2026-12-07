@@ -60,7 +60,7 @@ describe('groups.csv (#1742)', () => {
     ]);
   });
 
-  it('fails every row of a group with a bad row, too few or too many lifts, a lift twice or a position twice', () => {
+  it('fails every row of a group with a bad row, too few or too many lifts, or a position twice', () => {
     const eleven = Array.from({ length: 11 }, (_, i) => `Long,${i + 1},Lift ${i + 1}`);
     const rows = parseSavedGroups(
       table(
@@ -71,8 +71,6 @@ describe('groups.csv (#1742)', () => {
           'Solo,1,Squat',
           'Twice,1,Squat',
           'Twice,1,Deadlift',
-          'Same lift,1,Squat',
-          'Same lift,2,Back Squat',
           ',1,Squat',
           'No lift,1,',
           'No lift,2,Squat',
@@ -90,17 +88,23 @@ describe('groups.csv (#1742)', () => {
       [1, 'saved-group-lifts-invalid'],
       [3, 'saved-group-lifts-invalid'],
       [5, 'saved-group-lifts-invalid'],
-      [6, 'saved-group-lifts-invalid'],
-      [8, 'saved-group-name-invalid'],
-      [9, 'lift-empty'],
-      [13, 'saved-group-lifts-invalid'],
+      [6, 'saved-group-name-invalid'],
+      [7, 'lift-empty'],
+      [11, 'saved-group-lifts-invalid'],
     ]);
-    expect(errors.find((e) => e.row === 6)?.message).toBe(
-      'Saved group "Same lift": Back Squat is in the group twice. A group has each lift once.',
-    );
     expect(errors.find((e) => e.row === 3)?.message).toBe(
       'Saved group "Solo": A group has 2 to 10 lifts: two make a superset, three or more a circuit.',
     );
+  });
+
+  // A repeat is only known once lifts resolve on the account (an alias, or a lift Review maps onto
+  // one already in the group), so the API's plan skips that group and the rest of the file imports.
+  it('leaves a lift named twice to the API, which knows the account’s lifts', () => {
+    const rows = parseSavedGroups(table('Saved Group,Position,Lift\nSame lift,1,Squat\nSame lift,2,Back Squat\n'));
+    const { valid, errors } = validateSavedGroupImport(rows);
+
+    expect(errors).toEqual([]);
+    expect(groupSavedGroupImportRows(valid)).toEqual([{ name: 'Same lift', lifts: ['Squat', 'Back Squat'] }]);
   });
 
   it('trims a name again once the formula apostrophe is off', () => {

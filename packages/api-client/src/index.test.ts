@@ -540,10 +540,10 @@ describe('createApiClient', () => {
     });
 
     it('POSTs a group, and returns the message on a 409', async () => {
-      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: "A group named 'Arms' already exists" }), { status: 409 }));
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: "A superset or circuit named 'Arms' already exists" }), { status: 409 }));
       await expect(makeClient().createSavedGroup({ name: 'Arms', lifts })).resolves.toEqual({
         ok: false,
-        conflictMessage: "A group named 'Arms' already exists",
+        conflictMessage: "A superset or circuit named 'Arms' already exists",
       });
       const [url, init] = lastCall();
       expect(url).toBe('http://api.test/v1/lifts/groups');

@@ -2742,7 +2742,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await user.upload(screen.getByLabelText('CSV file'), file);
       await user.click(screen.getByRole('button', { name: 'Analyze' }));
-      await waitFor(() => expect(screen.getAllByText('Saved Groups').length).toBeGreaterThan(0));
+      await waitFor(() => expect(screen.getAllByText('Supersets and circuits').length).toBeGreaterThan(0));
       await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
       await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
       await user.click(screen.getByRole('button', { name: 'Exclude Arms #2' }));

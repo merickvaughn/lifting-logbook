@@ -6,7 +6,7 @@ export const IMPORT_KIND_LABEL: Record<ImportKind, string> = {
   'strength-goals': 'Strength Goals',
   'program-spec': 'Program',
   complexes: 'Complexes',
-  groups: 'Saved Groups',
+  groups: 'Supersets and circuits',
   'custom-lifts': 'Custom Lifts',
 };
 
