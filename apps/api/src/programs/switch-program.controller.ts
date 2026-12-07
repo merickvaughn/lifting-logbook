@@ -26,9 +26,8 @@ export class SwitchProgramController {
   ): Promise<SwitchProgramResponse> {
     const repos = await this.factory.forUser(user);
 
-    // Custom program IDs are UUIDs. Verify ownership before using the spec —
-    // HybridLiftingProgramSpecRepository queries CustomProgramSpec by programId
-    // without a userId filter, so we must gate here. Use ForbiddenException
+    // Custom program IDs are UUIDs. Verify ownership before using the spec: the in-memory spec
+    // repository serves a UUID's held rows with no owner check. Use ForbiddenException
     // rather than NotFoundException to avoid confirming UUID existence. Under the Prisma factory
     // the repository is RLS-scoped under lifting_app, as all of that factory's repositories are (#511).
     if (UUID_PATTERN.test(program) && !(await repos.customProgram.exists(program))) {

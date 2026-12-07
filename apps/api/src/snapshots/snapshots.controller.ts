@@ -35,6 +35,7 @@ import { StoredSnapshotSummary } from '../ports/IDataSnapshotRepository';
 import { TRAINING_TABLES, liftRecordRows, macrocycleRows } from '../ports/ITrainingDataRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { RequestError } from '../ports/errors';
+import { isClientError } from '../common/filters/request-error.filter';
 import { ClearTrainingDataDto, SnapshotLiftRecordsQueryDto } from './training-data.dto';
 import { DATA_CHANGED, clearTrainingData, dataChanged, restoreSnapshot } from './training-data.service';
 
@@ -188,7 +189,7 @@ export class SnapshotsController {
     try {
       return await this.rlsContext.withUserContext(fn, TRAINING_DATA_TX_TIMEOUT_MS);
     } catch (err) {
-      if ((err instanceof HttpException && err.getStatus() < 500) || (err instanceof RequestError && err.kind !== 'unavailable')) {
+      if (isClientError(err)) {
         // A collision the service found itself, logged as the ones Postgres reports below are.
         if (err instanceof RequestError && err.code === DATA_CHANGED) {
           this.logger.error({ action, reason: DATA_CHANGED, durationMs: Date.now() - started }, FAILURE_LOG);

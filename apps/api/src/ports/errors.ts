@@ -299,6 +299,8 @@ export abstract class RequestError<K extends RequestErrorKind = RequestErrorKind
 
   constructor(message: string, options: RequestErrorOptions<K> = {}) {
     super(message);
+    // The concrete class's name, so a subclass such as `ContinueRefusedError` logs as itself.
+    this.name = new.target.name;
     this.code = options.code;
     this.fields = options.fields;
     this.cause = options.cause;
@@ -308,23 +310,19 @@ export abstract class RequestError<K extends RequestErrorKind = RequestErrorKind
 /** A request the rules refuse as it stands: a 400. */
 export class InvalidRequestError extends RequestError<'invalid'> {
   readonly kind = 'invalid';
-  override readonly name = 'InvalidRequestError';
 }
 
 /** A request for a record that isn't there: a 404. */
 export class RecordNotFoundError extends RequestError<'not-found'> {
   readonly kind = 'not-found';
-  override readonly name = 'RecordNotFoundError';
 }
 
 /** A request that collides with stored data or another write, so nothing was written: a 409. */
 export class RequestConflictError extends RequestError<'conflict'> {
   readonly kind = 'conflict';
-  override readonly name = 'RequestConflictError';
 }
 
 /** A request that couldn't finish and can be retried: a 503. */
 export class RequestUnavailableError extends RequestError<'unavailable'> {
   readonly kind = 'unavailable';
-  override readonly name = 'RequestUnavailableError';
 }

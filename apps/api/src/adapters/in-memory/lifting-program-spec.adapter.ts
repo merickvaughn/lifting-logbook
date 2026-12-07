@@ -25,6 +25,7 @@ export class InMemoryLiftingProgramSpecRepository
    * that store, so it can be read, imported into, switched to and exported, as the Prisma adapters
    * share the `CustomProgramSpec` table (#1667). Any other custom-program id is still accepted and
    * held here, as before the port existed: the in-memory e2e specs import into ids they never create.
+   * That fallback is for those specs only, and has no owner check; #1761 removes it.
    */
   constructor(
     _preSeed = false,

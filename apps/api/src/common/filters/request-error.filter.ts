@@ -1,4 +1,4 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpStatus } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import type { ApiErrorCode } from '@lifting-logbook/types';
 import { FastifyReply } from 'fastify';
 import { RequestError, type RequestErrorKind } from '../../ports/errors';
@@ -18,6 +18,16 @@ export interface RequestErrorBody {
   message: string;
   code?: ApiErrorCode;
   [field: string]: unknown;
+}
+
+/**
+ * Whether an error is answered with a 4xx, from either hierarchy: a Nest exception a controller
+ * threw or a {@link RequestError} a util or service threw. A catch site that rethrows client
+ * errors and handles the rest as failures asks this, so neither kind is taken for a 5xx.
+ */
+export function isClientError(err: unknown): err is HttpException | RequestError {
+  if (err instanceof HttpException) return err.getStatus() < 500;
+  return err instanceof RequestError && requestErrorStatus(err) < 500;
 }
 
 /** The status a {@link RequestError}'s response has, for a log line. */
