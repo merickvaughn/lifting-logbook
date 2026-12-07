@@ -551,7 +551,12 @@ export const toWorkoutResponse = (
     };
     const complexSlot = complexSlotOf(r);
     if (complexSlot) {
-      addSet(complexSlot.lift, complexSlot.occurrence, { ...set, lift: r.lift });
+      // A Combine of a complex planned twice leaves one slot (#1661): a set stored at another
+      // slot's occurrence folds into it as its own block, so its rounds and set numbers move past
+      // the slot's own below. Blocks past every lift occurrence keep them apart and in slot order.
+      const slotIndex = MAX_SET_OCCURRENCE - (r.occurrence ?? 0);
+      const elsewhere = complexSlots[slotIndex] !== complexSlot && foldInto.has(complexSlot.lift);
+      addSet(complexSlot.lift, elsewhere ? MAX_SET_OCCURRENCE + slotIndex : complexSlot.occurrence, { ...set, lift: r.lift });
       continue;
     }
     const stored = { lift: r.lift, occurrence: r.occurrence ?? 0 };
@@ -612,17 +617,25 @@ export const toWorkoutResponse = (
       };
       sets.sort((a, b) => rank(a) - rank(b) || a.setNum - b.setNum);
       // Each stored occurrence's set numbers restart at 1, so a later one moves up past the
-      // numbers the earlier ones hold, wherever the earlier ones end.
+      // numbers the earlier ones hold, wherever the earlier ones end. A complex's rounds do the
+      // same (#1661), so the card shows each block's rounds as rounds of their own.
       let base = 0;
+      let roundBase = 0;
       let block = -1;
       let blockMax = 0;
+      let roundMax = 0;
       for (const set of sets) {
         if (rank(set) !== block) {
           base = blockMax;
+          roundBase = roundMax;
           block = rank(set);
         }
-        if (block !== -1) set.setNum += base;
+        if (block !== -1) {
+          set.setNum += base;
+          if (set.complexRound !== undefined) set.complexRound += roundBase;
+        }
         blockMax = Math.max(blockMax, set.setNum);
+        roundMax = Math.max(roundMax, set.complexRound ?? 0);
       }
     }
   }
