@@ -113,6 +113,67 @@ describeOrSkip('renumber-override-occurrences (e2e, real Postgres, owner connect
     expect((await state()).overrides).toEqual([{ id: swap.id, replacedByOccurrence: 1 }]);
   });
 
+  it('restores a split remove around rows the app changed since, and reports them', async () => {
+    // first → second, then remove second: before #1637 the remove dropped both seconds. The apply
+    // points the remove at one and adds a row for the other.
+    const { swap } = await seed();
+    const second = swap.replacedBy ?? '';
+    const drop = await prisma.workoutLiftOverride.create({
+      data: { ...WORKOUT, lift: second, action: 'remove', createdAt: new Date(swap.createdAt.getTime() + 1000) },
+    });
+    await prisma.liftRecord.deleteMany({ where: { userId: USER } });
+    const applied = await run(prisma, { dryRun: false, backupDir, deployedOn: DEPLOYED_ON, userId: USER });
+    if (!applied.backupFile) throw new Error('expected a backup file');
+    const backup = readBackup(applied.backupFile);
+    expect(backup.retargeted).toEqual([{ id: drop.id, occurrence: 0 }]);
+    expect(backup.created).toEqual([`${drop.id}~01`]);
+
+    // Since the apply, the lifter removed the remove (the app deletes its row) …
+    await prisma.workoutLiftOverride.delete({ where: { id: drop.id } });
+    expect(await restore(prisma, backup)).toMatchObject({ retargeted: 0, deleted: 1, missing: [`override ${drop.id}`], blocked: [] });
+  });
+
+  it('leaves a retargeted row where it is when another row has taken its old occurrence', async () => {
+    const { swap } = await seed();
+    const second = swap.replacedBy ?? '';
+    const chained = await prisma.workoutLiftOverride.create({
+      data: { ...WORKOUT, lift: second, action: 'replace', replacedBy: 'Pull-up', createdAt: new Date(swap.createdAt.getTime() + 1000) },
+    });
+    await prisma.liftRecord.deleteMany({ where: { userId: USER } });
+    const applied = await run(prisma, { dryRun: false, backupDir, deployedOn: DEPLOYED_ON, userId: USER });
+    if (!applied.backupFile) throw new Error('expected a backup file');
+    const backup = readBackup(applied.backupFile);
+    expect(backup.retargeted).toEqual([{ id: chained.id, occurrence: 0 }]);
+
+    // Since the apply, the added row was replaced by a new swap of that occurrence.
+    await prisma.workoutLiftOverride.delete({ where: { id: `${chained.id}~01` } });
+    const holder = await prisma.workoutLiftOverride.create({
+      data: { ...WORKOUT, lift: second, action: 'replace', replacedBy: 'Row', occurrence: 0, replacedByOccurrence: 0 },
+    });
+
+    expect(await restore(prisma, backup)).toMatchObject({ retargeted: 0, deleted: 0, missing: [], blocked: [`override ${chained.id}`] });
+    const left = await prisma.workoutLiftOverride.findMany({ where: { userId: USER }, select: { id: true, occurrence: true } });
+    expect(new Map(left.map((o) => [o.id, o.occurrence]))).toEqual(
+      new Map([
+        [swap.id, 0],
+        [chained.id, 1],
+        [holder.id, 0],
+      ]),
+    );
+  });
+
+  it('leaves sets alone when a batch from before #884 holds one of their keys, which has no date', async () => {
+    const { second, swap } = await seed();
+    await prisma.importBatch.create({
+      data: { userId: USER, program: WORKOUT.program, destination: 'lift-records', preImage: { [`1:1:${second}:1`]: { kind: 'created', wrote: {} } } },
+    });
+    const before = await state();
+    const applied = await run(prisma, { dryRun: false, backupDir, deployedOn: DEPLOYED_ON, userId: USER });
+    expect(applied).toMatchObject({ moved: 0, skipped: [{ reason: 'in-import-batch' }] });
+    expect((await state()).records).toEqual(before.records);
+    expect((await state()).overrides).toEqual([{ id: swap.id, replacedByOccurrence: 1 }]);
+  });
+
   it('writes nothing when it can’t save the backup', async () => {
     await seed();
     const before = await state();
@@ -178,8 +239,17 @@ describeOrSkip('renumber-override-occurrences (e2e, real Postgres, owner connect
       }));
     const before = await rows();
 
+    // The dry run makes the writes it would make: a row already holding the id it would add makes
+    // it fail, as the apply would.
+    const clash = await prisma.workoutLiftOverride.create({ data: { ...WORKOUT, id: `${chained.id}~01`, lift: 'Row', action: 'remove' } });
+    await expect(run(prisma, { dryRun: true, backupDir, deployedOn: DEPLOYED_ON, userId: USER })).rejects.toThrow();
+    await prisma.workoutLiftOverride.delete({ where: { id: clash.id } });
+    expect(await run(prisma, { dryRun: true, backupDir, deployedOn: DEPLOYED_ON, userId: USER })).toMatchObject({ workouts: 1, created: 1 });
+    expect(await rows()).toEqual(before);
+    expect(fs.readdirSync(backupDir)).toEqual([]);
+
     const applied = await run(prisma, { dryRun: false, backupDir, deployedOn: DEPLOYED_ON, userId: USER });
-    expect(applied).toMatchObject({ workouts: 1, backfilled: 2, created: 1, skipped: [] });
+    expect(applied).toMatchObject({ workouts: 1, backfilled: 2, retargeted: 1, created: 1, skipped: [] });
     const after = await rows();
     expect(after).toHaveLength(3);
     expect(after.map((r) => r.id)).toEqual([swap.id, chained.id, `${chained.id}~01`]);

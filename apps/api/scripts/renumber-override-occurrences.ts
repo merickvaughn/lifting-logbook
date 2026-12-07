@@ -73,6 +73,8 @@ export interface RecordRow {
   occurrence: number;
   complex: string | null;
   date: Date;
+  /** Absent in tests that don't need it: any set number then counts as the same. */
+  setNum?: number;
 }
 
 export type SkipReason = 'already-new' | 'plan-differs' | 'logged-since-deploy' | 'occurrence-taken' | 'in-import-batch';
@@ -204,14 +206,30 @@ export function planWorkout(
   const taken = changes.some((c) =>
     ordinary.some((r) => isSameLift(r.lift, c.lift) && r.occurrence === c.to && !moved(r)),
   );
-  if (taken) return { backfills, moves: [], skipped: 'occurrence-taken' };
-
   const moves = ordinary.flatMap((r) => {
     const change = moved(r);
     return change ? [{ id: r.id, from: r.occurrence, to: change.to }] : [];
   });
+  // A complex's set isn't moved, but it shares the natural key (date, lift, occurrence, set
+  // number), and an import can store one at a low occurrence: a move onto its key would collide.
+  const movingIds = new Set(moves.map((m) => m.id));
+  const onComplexKey = moves.some((m) => {
+    const r = ordinary.find((x) => x.id === m.id);
+    return records.some(
+      (x) =>
+        x.complex !== null &&
+        !movingIds.has(x.id) &&
+        r !== undefined &&
+        x.lift === r.lift &&
+        x.occurrence === m.to &&
+        x.date.getTime() === r.date.getTime() &&
+        (x.setNum === undefined || r.setNum === undefined || x.setNum === r.setNum),
+    );
+  });
+  if (taken || onComplexKey) return { backfills, moves: [], skipped: 'occurrence-taken' };
   // An import's undo finds its sets by natural key, occurrence included: a moved set would no
-  // longer be found, or another set be found in its place.
+  // longer be found, or another set be found in its place. `imported` holds the sets whose key,
+  // before or after the move, an import batch holds.
   if (moves.some((m) => imported.has(m.id))) return { backfills, moves: [], skipped: 'in-import-batch' };
   return { ...rewrite, moves };
 }
@@ -367,7 +385,7 @@ export async function run(
   const specs = new Map<string, LiftingProgramSpec[]>();
   // The natural keys each user's import batches for a program hold.
   const importedKeys = new Map<string, Set<string>>();
-  return withEveryUsersRows(prisma, async (tx) => {
+  const done = await withEveryUsersRows(prisma, async (tx) => {
     const workouts = await tx.workoutLiftOverride.findMany({
       where: {
         OR: [
@@ -408,8 +426,18 @@ export async function run(
         importedKeys.set(specKey, keys);
       }
       const held = keys;
-      const imported = new Set(records.filter((r) => held.has(liftRecordNaturalKey(r))).map((r) => r.id));
-      const plan = planWorkout(dayLifts, rows, records, options.deployedOn, imported);
+      // A batch's key for a set at this occurrence: today's, or one saved before #884, which has no
+      // date and which undo matches at occurrence 0 on any date.
+      const heldAt = (r: (typeof records)[number], occurrence: number) =>
+        held.has(liftRecordNaturalKey({ ...r, occurrence })) ||
+        (occurrence === 0 && held.has(`${r.macrocycleNum}:${r.workoutNum}:${r.lift}:${r.setNum}`));
+      const imported = new Set(records.filter((r) => heldAt(r, r.occurrence)).map((r) => r.id));
+      let plan = planWorkout(dayLifts, rows, records, options.deployedOn, imported);
+      // A set may also move onto a key a batch holds: that batch's undo would then find it.
+      const recordById = new Map(records.map((r) => [r.id, r]));
+      if (plan.moves.some((m) => { const r = recordById.get(m.id); return r !== undefined && heldAt(r, m.to); })) {
+        plan = planWorkout(dayLifts, rows, records, options.deployedOn, new Set(plan.moves.map((m) => m.id)));
+      }
       if (plan.skipped) result.skipped.push({ ...w, reason: plan.skipped });
       const retargets = plan.retargets ?? [];
       const added = plan.inserts ?? [];
@@ -446,15 +474,21 @@ export async function run(
     result.retargeted = after.retargeted.length;
     result.created = after.created.length;
     result.moved = after.records.length;
-    if (options.dryRun || result.workouts === 0) return result;
-    if (!options.backupDir) throw new Error('--backup-dir is required to apply: the backup is the only way back');
+    if (result.workouts === 0) return result;
+    if (!options.dryRun) {
+      if (!options.backupDir) throw new Error('--backup-dir is required to apply: the backup is the only way back');
+      // Back up first, and never overwrite an earlier backup: if this can't be written, nothing
+      // is. It's saved as .pending and renamed once the transaction commits, so a file left
+      // .pending describes a run that rolled back.
+      fs.mkdirSync(options.backupDir, { recursive: true });
+      const backupFile = path.join(options.backupDir, `renumber-override-occurrences-${backup.capturedAt.replace(/[:.]/g, '-')}.json`);
+      if (fs.existsSync(backupFile)) throw new Error(`${backupFile} already exists`);
+      fs.writeFileSync(`${backupFile}.pending`, JSON.stringify(backup, null, 2), { flag: 'wx' });
+      result.backupFile = backupFile;
+    }
 
-    // Back up first, and never overwrite an earlier backup: if this can't be written, nothing is.
-    fs.mkdirSync(options.backupDir, { recursive: true });
-    const backupFile = path.join(options.backupDir, `renumber-override-occurrences-${backup.capturedAt.replace(/[:.]/g, '-')}.json`);
-    fs.writeFileSync(backupFile, JSON.stringify(backup, null, 2), { flag: 'wx' });
-    result.backupFile = backupFile;
-
+    // A dry run makes these writes too, and rolls them back, so a write that would fail fails
+    // there first, and its time includes them.
     for (const b of after.overrides) {
       await tx.workoutLiftOverride.update({ where: { id: b.id }, data: { replacedByOccurrence: b.replacedByOccurrence } });
     }
@@ -468,6 +502,9 @@ export async function run(
     await verify(tx, after);
     return result;
   }, !options.dryRun);
+  // Committed: the backup now describes changes that are in the database.
+  if (done.backupFile) fs.renameSync(`${done.backupFile}.pending`, done.backupFile);
+  return done;
 }
 
 export interface RestoreResult {
@@ -586,8 +623,17 @@ export function readBackup(file: string): Backup {
 async function main(argv: readonly string[]): Promise<void> {
   const arg = (name: string) => {
     const i = argv.indexOf(name);
-    return i === -1 ? undefined : argv[i + 1];
+    const value = i === -1 ? undefined : argv[i + 1];
+    if (i !== -1 && (value === undefined || value.startsWith('--'))) throw new Error(`${name} needs a value`);
+    return value;
   };
+  // Checked before connecting, so a mistyped command never holds the tables.
+  const known = new Set(['--restore', '--dry-run', '--deployed-on', '--backup-dir', '--user']);
+  const unknown = argv.filter((a) => a.startsWith('--') && !known.has(a));
+  if (unknown.length > 0) throw new Error(`unknown option(s): ${unknown.join(', ')}`);
+  if (!arg('--restore') && !argv.includes('--dry-run') && !arg('--backup-dir')) {
+    throw new Error('--backup-dir is required to apply: the backup is the only way back');
+  }
   const prisma = new PrismaClient();
   try {
     const restoreFile = arg('--restore');
@@ -620,6 +666,7 @@ async function main(argv: readonly string[]): Promise<void> {
       console.log(`  sets not moved (${s.reason}): user ${s.userId}, program ${s.program}, macrocycle ${s.macrocycleNum}, workout ${s.workoutNum}`);
     }
     if (result.backupFile) console.log(`Backup: ${result.backupFile} (undo with --restore ${result.backupFile})`);
+    else if (!dryRun) console.log('Nothing to change, so no backup was written.');
   } finally {
     await prisma.$disconnect();
   }

@@ -143,6 +143,14 @@ describe('planWorkout (#1637)', () => {
     expect(result.backfills).toContainEqual({ id: swap.id, replacedByOccurrence: 1 });
   });
 
+  it('moves no set onto the key of a complex’s set', () => {
+    // A complex's set shares the natural key, and an import can store one at a low occurrence.
+    const swap = replace('Bench Press', 'Squat');
+    const records = [{ ...set('ordinary', 'Squat', 0), setNum: 1 }, { ...set('in-complex', 'Squat', 1, 'Complex A'), setNum: 1 }];
+    const result = plan(['Bench Press', 'Squat'], [swap], records);
+    expect(result).toEqual({ backfills: [{ id: swap.id, replacedByOccurrence: 1 }], moves: [], skipped: 'occurrence-taken' });
+  });
+
   it('moves no set an import’s undo still finds by its key', () => {
     const swap = replace('Bench Press', 'Squat');
     const records = [set('swapped', 'Squat', 0), set('own', 'Squat', 1)];

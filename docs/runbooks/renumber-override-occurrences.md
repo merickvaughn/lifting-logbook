@@ -42,6 +42,10 @@ adds a row for each other occurrence it acted on. An added row's id is the origi
    rows are added.
 3. Data from before the release came back after the run: a snapshot restore, or an import undo
    that put back override rows or sets. Run the script again; it handles only what still needs it.
+   One case it can't: an import undo re-saves the overrides it removed with the time of the undo,
+   so a removal it puts back counts as new and its workout is reported as `already-new`. If that
+   workout lists the removed lift twice, the removal now drops only the first; ask the lifter
+   which they meant and fix it in the app.
 
 ## Diagnosis
 
@@ -63,10 +67,12 @@ run it again once the app is idle.
 treats a set dated on or after that day, or a removal written on or after it, as saved under the
 new numbers and leaves it alone, so an earlier date only skips more.
 
-1. Build the workspace libraries before connecting, so the connection isn't left open while they
-   build. From the repo root:
+1. Before connecting, so the connection isn't left open while it builds: check out an up-to-date
+   `main` that includes the deployed commit, install (which also generates the Prisma client with
+   the new column), and build the workspace libraries. From the repo root:
 
    ```bash
+   git switch main && git pull --ff-only && npm ci
    npx turbo run build --filter=@lifting-logbook/core --filter=@lifting-logbook/types
    ```
 
@@ -81,20 +87,29 @@ new numbers and leaves it alone, so an earlier date only skips more.
      cd ../../apps/api
      DEPLOYED_ON=<YYYY-MM-DD> BACKUP_DIR="$HOME/renumber-override-occurrences"
      mkdir -p "$BACKUP_DIR"
+     STAMP=$(date -u +%Y%m%dT%H%M%SZ)
      DATABASE_URL="$MIGRATOR_URL" npx ts-node scripts/renumber-override-occurrences.ts \
-       --deployed-on "$DEPLOYED_ON" --dry-run 2>&1 | tee "$BACKUP_DIR/dry-run.log"
+       --deployed-on "$DEPLOYED_ON" --dry-run 2>&1 | tee "$BACKUP_DIR/dry-run-$STAMP.log"
      read -r -p "Apply? [y/N] " ok
-     [ "$ok" = y ] && DATABASE_URL="$MIGRATOR_URL" npx ts-node scripts/renumber-override-occurrences.ts \
-       --deployed-on "$DEPLOYED_ON" --backup-dir "$BACKUP_DIR" 2>&1 | tee "$BACKUP_DIR/apply.log"
+     case "$ok" in
+       y|Y|yes) DATABASE_URL="$MIGRATOR_URL" npx ts-node scripts/renumber-override-occurrences.ts \
+                  --deployed-on "$DEPLOYED_ON" --backup-dir "$BACKUP_DIR" 2>&1 | tee "$BACKUP_DIR/apply-$STAMP.log" ;;
+       *) echo "Not applied." ;;
+     esac
    ```
 
    The dry run's first line should read "Row-level security hid other users’ rows" in staging
    and production, where the migrator isn't a superuser. If its counts are all 0 where you
-   expected workouts, answer no: the script isn't seeing the rows.
+   expected workouts, answer no: the script isn't seeing the rows. The dry run makes every write
+   and reads it back before rolling back, so the time it prints is the apply's; if it's over two
+   minutes, answer no and run it per user with `--user`.
 
    Before the apply writes anything, it saves every row it will change, with its current value,
-   and the ids of the rows it will add, to `$BACKUP_DIR/renumber-override-occurrences-<time>.json`.
-   It refuses to write if it can't save that file, and never overwrites an earlier one. It reads
+   and the ids of the rows it will add, to `$BACKUP_DIR/renumber-override-occurrences-<time>.json.pending`,
+   and drops the `.pending` once the transaction commits: a file still ending `.pending`
+   describes a run that rolled back, and can be deleted. It refuses to write if it can't save
+   that file, and never overwrites an earlier one. It checks its options before connecting, so a
+   mistyped command fails without touching the database. It reads
    every changed row back before committing, and a mismatch rolls the whole run back.
    `--user <userId>` limits a run to one user.
 3. Check one affected workout in the app: each slot shows its own sets.
@@ -104,15 +119,19 @@ new numbers and leaves it alone, so an earlier date only skips more.
 ### Undo
 
 ```bash
-DATABASE_URL="$MIGRATOR_URL" npx ts-node scripts/renumber-override-occurrences.ts --restore <dir>/renumber-override-occurrences-<time>.json
+  cd ../../apps/api
+  BACKUP_DIR="$HOME/renumber-override-occurrences"
+  DATABASE_URL="$MIGRATOR_URL" npx ts-node scripts/renumber-override-occurrences.ts \
+    --restore "$BACKUP_DIR/renumber-override-occurrences-<time>.json" 2>&1 | tee "$BACKUP_DIR/restore-$(date -u +%Y%m%dT%H%M%SZ).log"
 ```
 
-Connect as in step 2 and put this in place of the `psql` line, after `cd ../../apps/api`. In one
+Connect as in step 2 and put these lines in place of the `psql` line. Like the apply, it locks
+the tables until it finishes, so run it while nobody is using the app. In one
 transaction it deletes the rows the apply added, then puts back every value the backup holds that
 it still can, reads them back, and can be run again safely. The app keeps changing rows after
 the apply, so it skips, and prints, a row that no longer exists (a swap re-saved or removed, a set
-deleted) and a row whose old number another row now holds. A swap saved after the apply isn't in
-the backup and keeps its number.
+deleted) and a row whose old number another row now holds; the log keeps that list for follow-up.
+A swap saved after the apply isn't in the backup and keeps its number.
 
 ## Escalation
 
