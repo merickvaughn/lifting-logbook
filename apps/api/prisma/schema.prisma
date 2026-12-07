@@ -564,6 +564,10 @@ model CustomProgramSpec {
   // letter are a superset (two) or a circuit (three or more). Null for a row in no group. The
   // column is "specGroup", as GROUP is an SQL reserved word.
   group          String?       @map("specGroup")
+  // The row's plan for its last working set (#1740): { style, stages, reps, dropPct?, restSeconds?,
+  // rule }, a drop or rest-pause set. Null for none. The API checks a plan in full
+  // (core checkLastSetPlan); the CHECK holds its style and rule.
+  lastSet        Json?
   // The lift modifications this slot starts with on (#1155). Ids, like lift_record.modifications.
   modifications  String[]      @default([])
   program        CustomProgram @relation(fields: [programId], references: [id], onDelete: Cascade)

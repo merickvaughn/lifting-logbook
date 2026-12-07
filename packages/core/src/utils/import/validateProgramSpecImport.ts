@@ -1,5 +1,7 @@
 import { ImportError, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
 import { LiftingProgramSpec } from '../../models';
+import { LAST_SET_COLUMN_KEYS } from '../../constants/schema';
+import { lastSetRowProblem } from '../../services/sets/lastSetPlan';
 import { PROGRAM_GROUP_PATTERN, singletonGroups } from '../../services/sets/programGroups';
 import { integerColumnError } from './validateLiftImport';
 
@@ -26,7 +28,7 @@ const INTEGER_FIELDS = [
  * `wtDecrementPct` numeric, and `offset`, `order`, `sets`, `reps` whole numbers an integer
  * column holds; `lift` non-empty; `weekType` (when present) ∈
  * {training, test, deload}; `group` (when set) one letter, `A` to `Z`, shared with at least one
- * other row of its day (#1739).
+ * other row of its day (#1739); the last-set cells a whole plan or all blank (#1740).
  */
 export function validateProgramSpecImport(
   rows: LiftingProgramSpec[],
@@ -71,6 +73,16 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
     if (r.group != null && !PROGRAM_GROUP_PATTERN.test(r.group))
       rowErrors.push({ row, field: 'group', code: 'group-invalid', message: 'Group must be one letter, A to Z, or blank' });
+    // The last-set plan (#1740): the parser's problem with the row's cells, or the row's own (a
+    // complex row has none), named by its column's key.
+    const lastSetProblem = r.lastSetProblem ?? lastSetRowProblem(String(r.lift ?? ''), r.lastSet);
+    if (lastSetProblem)
+      rowErrors.push({
+        row,
+        field: LAST_SET_COLUMN_KEYS[lastSetProblem.field],
+        code: 'last-set-invalid',
+        message: lastSetProblem.message,
+      });
 
     if (rowErrors.length > 0) {
       errors.push(...rowErrors);

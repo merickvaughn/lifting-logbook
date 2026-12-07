@@ -1,5 +1,12 @@
-import { CustomProgramResponse, CustomProgramSummaryResponse } from '@lifting-logbook/types';
-import { knownProgramFromSpec, programWorkoutKeys, withLengthWeeks, type KnownProgram } from '@lifting-logbook/core';
+import { Prisma } from '@prisma/client';
+import { CustomProgramResponse, CustomProgramSummaryResponse, LastSetPlan } from '@lifting-logbook/types';
+import {
+  LAST_SET_FIELDS,
+  knownProgramFromSpec,
+  programWorkoutKeys,
+  withLengthWeeks,
+  type KnownProgram,
+} from '@lifting-logbook/core';
 import { PrismaExecutor, runInteractive } from './prisma-tx.util';
 import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 import {
@@ -9,8 +16,10 @@ import {
 } from '../../ports/ICustomProgramRepository';
 import {
   StoredColumns,
+  StoredSpecRow,
   assertGroupsHaveMembers,
   assertLengthCoversBlock,
+  readStoredLastSet,
   specKey,
   storedRow,
   toSpecRow,
@@ -47,6 +56,19 @@ async function assertKeepsCurrentWorkouts(
     );
   }
 }
+
+/**
+ * A last-set plan as the `lastSet` JSON column stores it (#1740): each of the plan's fields
+ * (`LAST_SET_FIELDS`) it sets, so a field added to the plan is stored with no change here. No plan
+ * is `Prisma.DbNull`, as a JSON column takes no plain `null`.
+ */
+export function lastSetJson(plan: LastSetPlan | null): Prisma.InputJsonObject | typeof Prisma.DbNull {
+  if (plan === null) return Prisma.DbNull;
+  return Object.fromEntries(LAST_SET_FIELDS.flatMap((field) => (plan[field] === undefined ? [] : [[field, plan[field]]])));
+}
+
+/** A stored row as Prisma writes it: its plan as {@link lastSetJson}. */
+const prismaRow = (row: StoredSpecRow) => ({ ...row, lastSet: lastSetJson(row.lastSet) });
 
 export class PrismaCustomProgramRepository implements ICustomProgramRepository {
   constructor(
@@ -130,7 +152,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
         baseTemplate: data.baseTemplate ?? null,
         lengthWeeks: data.lengthWeeks ?? null,
         specs: {
-          create: specs,
+          create: specs.map(prismaRow),
         },
       },
       include: { specs: { orderBy: [{ week: 'asc' }, { order: 'asc' }] } },
@@ -154,7 +176,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
       if (data.specs === undefined) return undefined;
       const rows = data.specs.map((s) => storedRow(s, stored.get(specKey(s))));
       assertGroupsHaveMembers(rows);
-      return { deleteMany: {}, create: rows };
+      return { deleteMany: {}, create: rows.map(prismaRow) };
     };
 
     const row = await runInteractive(this.prisma, async (tx) => {
@@ -176,6 +198,8 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
         : await tx.customProgramSpec.findMany({
             where: { programId: id },
             select: {
+              id: true,
+              programId: true,
               week: true,
               offset: true,
               lift: true,
@@ -185,6 +209,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
               loadPct: true,
               holdsMax: true,
               group: true,
+              lastSet: true,
               modifications: true,
             },
           });
@@ -197,6 +222,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
             loadPct: s.loadPct,
             holdsMax: s.holdsMax,
             group: s.group,
+            lastSet: readStoredLastSet(s),
             modifications: s.modifications,
           },
         ]),

@@ -218,6 +218,9 @@ export default async function WorkoutLoggingPage({
       ...(s.plannedWeight !== undefined && { plannedWeight: s.plannedWeight }),
       // Whether a bodyweight set was stored as added load or as the total (#1628).
       ...(s.loggedBodyWeight !== undefined && { loggedBodyWeight: s.loggedBodyWeight }),
+      // A staged set's style and stages, which a stage rule of `all` reads (#1740).
+      ...(s.setStyle !== undefined && { setStyle: s.setStyle }),
+      ...(s.stages !== undefined && { stages: s.stages }),
     });
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
@@ -263,6 +266,8 @@ export default async function WorkoutLoggingPage({
             // A stored max of 0 is no max: #1246's dialog asks for one instead.
             trainingMax: tm > 0 ? tm : null,
             planned: workSets.map((p) => ({ setNum: p.setNum, weight: p.totalLoad })),
+            // The slot's last-set plan, which a swapped-in lift keeps (#1740).
+            ...(wl.lastSet && { lastSet: wl.lastSet }),
           }
         : undefined;
 

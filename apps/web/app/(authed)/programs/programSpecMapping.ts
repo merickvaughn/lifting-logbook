@@ -10,6 +10,7 @@
 // editor's three weeks; only the loading params (sets/reps/etc.) vary per week.
 // These helpers convert between the two shapes. They are kept free of React /
 // Next imports so they can be unit-tested directly. See issue #751.
+import { completeLastSetPlan, lastSetRowProblem, type LastSetPlanDraft } from '@lifting-logbook/core';
 import type { CustomProgramSpecRow } from '@lifting-logbook/types';
 
 /** The editor edits exactly these three weeks (matches the API DTO's `@IsIn([1,2,3])`). */
@@ -50,6 +51,12 @@ export type WeekParams = {
    * some weeks only; the editor sets one letter on all three.
    */
   group?: string;
+  /**
+   * The week's plan for its last working set (#1740): drop or rest-pause stages, as the editor
+   * holds it while it's edited, so a field can be blank. Unset is none. The editor checks it with
+   * core's `completeLastSetPlan` before a save.
+   */
+  lastSet?: LastSetPlanDraft;
 };
 
 export type LiftInstance = {
@@ -126,7 +133,33 @@ function pickWeekParams(row: CustomProgramSpecRow): WeekParams {
   if (row.loadPct != null) params.loadPct = row.loadPct;
   if (row.holdsMax === true) params.holdsMax = true;
   if (row.group != null) params.group = row.group;
+  if (row.lastSet != null) params.lastSet = row.lastSet;
   return params;
+}
+
+/**
+ * A week's last-set plan as saved (#1740): the draft completed with the defaults a blank field
+ * takes, or null for none. A draft that doesn't hold together throws rather than saving as null,
+ * which would clear the stored plan: `collectSpecs` checks every draft with
+ * {@link lastSetDraftProblem}, and refuses the save, before it flattens the days.
+ */
+function savedLastSet(draft: LastSetPlanDraft | undefined): CustomProgramSpecRow['lastSet'] {
+  if (draft === undefined) return null;
+  const checked = completeLastSetPlan(draft);
+  if ('problem' in checked) throw new Error(`An unchecked last-set plan reached a save: ${checked.problem.message}`);
+  return checked.plan;
+}
+
+/**
+ * Why a week's last-set draft on the slot planning `lift` can't be saved, or null when it can
+ * (#1740): the plan's own problem, or any plan on a complex, by core's row check.
+ */
+export function lastSetDraftProblem(draft: LastSetPlanDraft | undefined, lift: string): string | null {
+  if (draft === undefined) return null;
+  const checked = completeLastSetPlan(draft);
+  if ('problem' in checked) return checked.problem.message;
+  const rowProblem = lastSetRowProblem(lift, checked.plan);
+  return rowProblem === undefined ? null : rowProblem.message;
 }
 
 /**
@@ -175,6 +208,8 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
             // The week's group, null for none, so a save clears a group the editor no longer
             // shows (#1739).
             group: params.group ?? null,
+            // And the week's last-set plan, null for none (#1740).
+            lastSet: savedLastSet(params.lastSet),
             // Sent even when empty, so clearing the last one clears it in the store (#1155).
             modifications: inst.modifications,
           });

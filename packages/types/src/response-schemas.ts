@@ -7,6 +7,7 @@
 // stops compiling. zod/mini keeps the web bundle small and has no Node globals, so it runs on
 // Hermes (#1640).
 import * as z from 'zod/mini';
+import { SET_STYLES, STAGE_RULES } from './domain';
 import type {
   LiftModificationRef,
   LiftRecordResponse,
@@ -92,6 +93,17 @@ const workoutLiftResponseSchema = z.object({
   added: z.exactOptional(z.literal(true)),
   occurrence: z.exactOptional(z.number()),
   group: z.exactOptional(z.string()),
+  // A row's plan for its last working set (#1740).
+  lastSet: z.exactOptional(
+    z.object({
+      style: z.enum(SET_STYLES),
+      stages: z.number(),
+      reps: z.nullable(z.number()),
+      dropPct: z.exactOptional(z.number()),
+      restSeconds: z.exactOptional(z.number()),
+      rule: z.enum(STAGE_RULES),
+    }),
+  ),
   lastSession: z.exactOptional(z.object({ date: z.string(), reps: z.array(z.number()) })),
 });
 

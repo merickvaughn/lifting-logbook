@@ -1,4 +1,4 @@
-import type { LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
+import type { LastSetPlan, LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
 import { floorToIncrement } from "@src/core/constants";
 import { LiftingProgramSpec, LiftOverride, LiftRecord, ModificationMax, TrainingMax } from "@src/core/models";
 import { lookupLift, NamedLift } from "../../catalog/builtInLift";
@@ -10,6 +10,7 @@ import {
   specRowsForWorkoutDay,
 } from "../../presets/programLengths";
 import { roundToDisplay } from "../../utils/weightUnit";
+import { sessionMeetsLastSetPlan } from "../sets/lastSetPlan";
 import { resolveDayPrescriptions } from "../workout/dayPrescriptions";
 import {
   LiftProgressionMeta,
@@ -163,6 +164,14 @@ interface Rule {
   loadShare: number;
   /** The row doesn't move the max (#1527): a volume slot beside the lift's main slot. */
   holdsMax: boolean;
+  /**
+   * The last-set plan of the record's own day's row (#1740): with the stage rule `all`, the session
+   * moves the max only with its last working set (set number `sets`) logged and every planned stage
+   * done ({@link sessionMeetsLastSetPlan}). Undefined for no plan, and for a record its day doesn't
+   * plan (an added lift), which falls back to the lift's first row for everything else but has no
+   * plan of its own, as the workout response gives it none.
+   */
+  lastSet: LastSetPlan | undefined;
 }
 
 /** The types a session's sets move, by reading a rep target. Finish workout's reset reads the same (#1580). */
@@ -184,6 +193,12 @@ export const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'do
  *        A test week ending a wave sets the max by its attempt instead. Off-program, once at
  *        `endOfMacrocycle`.
  *      - `manual`: never.
+ *    A set reaches the target by its own (first stage's) reps. When the record's own day's row has a
+ *    last-set plan with the stage rule `all` (#1740), the session also needs its last working set
+ *    (`setNum === spec.sets`) logged in the plan's style with each planned stage at its planned
+ *    reps (`sessionMeetsLastSetPlan`), for every type above, `amrap_gated` included. The new TM
+ *    still comes from set 1's weight. Rule `first` reads the set alone, a set's later stages never
+ *    move a max on their own, and a lift its day doesn't plan has no plan from its fallback row.
  *  - 'test': uses final set (setNum === spec.sets); any non-zero reps without abnormal notes → new TM = weight (no increment).
  *            Abnormal-notes fallback: walk backwards through sets until an unaffected set is found.
  *            The same for every type.
@@ -265,7 +280,9 @@ export function updateMaxes(
   // Each workout's stored lift name → its spec row, built once per workout.
   const days = programWorkoutKeys(options.program, programSpec);
   const specByWorkout = new Map<number, (name: string) => LiftingProgramSpec | undefined>();
-  const specFor = (record: LiftRecord): LiftingProgramSpec | undefined => {
+  // A record's row and whether its own day plans it there: a record the day doesn't plan (an added
+  // lift) takes the lift's first row for its progression but none of that row's last-set plan.
+  const specFor = (record: LiftRecord): { spec: LiftingProgramSpec | undefined; ownDay: boolean } => {
     let dayRowFor = specByWorkout.get(record.workoutNum);
     if (!dayRowFor) {
       const day = days[record.workoutNum - 1];
@@ -278,13 +295,18 @@ export function updateMaxes(
       );
       specByWorkout.set(record.workoutNum, dayRowFor);
     }
-    return dayRowFor(record.lift) ?? programSpecFor(record.lift);
+    const dayRow = dayRowFor(record.lift);
+    return dayRow ? { spec: dayRow, ownDay: true } : { spec: programSpecFor(record.lift), ownDay: false };
   };
 
   // The rule a record follows, or why it has none. Without progression settings a row resolves
   // from its own `progression` alone, and a lift with no row has nothing to follow.
   const lookup = options.progression ? progressionLookup(options.progression) : undefined;
-  const resolveRule = (lift: string, spec: LiftingProgramSpec | undefined): Rule | SkippedLift['reason'] => {
+  const resolveRule = (
+    lift: string,
+    spec: LiftingProgramSpec | undefined,
+    ownDay: boolean,
+  ): Rule | SkippedLift['reason'] => {
     if (!spec && !lookup) return 'no-program-spec';
     const resolved: ResolvedProgression = lookup ? lookup.resolve(lift, spec) : resolveProgression(spec, null, null, null);
     const target = spec ? spec.reps : resolved.repsHigh;
@@ -297,15 +319,23 @@ export function updateMaxes(
       increment: resolved.increment,
       loadShare: spec?.loadPct ?? 1,
       holdsMax: spec?.holdsMax === true,
+      // Only the day's own row plans its last set (#1740): a fallback row's plan is another day's.
+      lastSet: ownDay ? spec?.lastSet ?? undefined : undefined,
     };
   };
-  // Resolved once per spec row and lift name, not once per record (as #983 did for the lookups).
+  // Resolved once per spec row, lift name and whether the row is the record's own day's, not once
+  // per record (as #983 did for the lookups). One row can be a day's own for its records and the
+  // fallback for an added lift's, and only the first carries its last-set plan (#1740).
   const rules = new Map<LiftingProgramSpec | undefined, Map<string, Rule | SkippedLift['reason']>>();
-  const ruleFor = (record: LiftRecord, spec: LiftingProgramSpec | undefined): Rule | SkippedLift['reason'] => {
+  const ruleFor = (
+    record: LiftRecord,
+    { spec, ownDay }: { spec: LiftingProgramSpec | undefined; ownDay: boolean },
+  ): Rule | SkippedLift['reason'] => {
     let byLift = rules.get(spec);
     if (!byLift) rules.set(spec, (byLift = new Map()));
-    let rule = byLift.get(record.lift);
-    if (rule === undefined) byLift.set(record.lift, (rule = resolveRule(record.lift, spec)));
+    const key = `${ownDay ? 'day' : 'fallback'}:${record.lift}`;
+    let rule = byLift.get(key);
+    if (rule === undefined) byLift.set(key, (rule = resolveRule(record.lift, spec, ownDay)));
     return rule;
   };
 
@@ -389,8 +419,9 @@ export function updateMaxes(
     const currentMax = maxFor(liftName);
     if (!currentMax) return skip(liftName, 'no-training-max');
 
-    const spec = specFor(record);
-    const rule = ruleFor(record, spec);
+    const row = specFor(record);
+    const { spec } = row;
+    const rule = ruleFor(record, row);
     if (typeof rule === 'string') return skip(liftName, rule);
 
     let bumps = liftWaves.get(currentMax);
@@ -428,8 +459,9 @@ export function updateMaxes(
 
   const ownWaves = new Map<string, WaveBumps>();
   ownSets.forEach(({ record, id }) => {
-    const spec = specFor(record);
-    const rule = ruleFor(record, spec);
+    const row = specFor(record);
+    const { spec } = row;
+    const rule = ruleFor(record, row);
     if (typeof rule === 'string') return skip(record.lift, rule);
 
     let bumps = ownWaves.get(id);
@@ -504,14 +536,18 @@ function proposedMax(
   // training week: set 1 decides, for the types a set moves (not manual, percent_wave or rpe)
   if (!NEEDS_TARGET.has(rule.type)) return undefined;
   if (record.setNum !== 1 || rule.target === null || !newer(record.date)) return undefined;
+  const target = rule.target;
+  // A set reaches the target by its first stage's reps; its later stages never count on their own.
   if (rule.type === 'amrap_gated') {
-    if (record.reps < rule.target) return undefined;
+    if (record.reps < target) return undefined;
   } else {
     // linear and double: every set of the session reaches the target, and none is missing.
-    const target = rule.target;
     const sets = sessionSets();
     if (sets.length < (rule.sets ?? 1) || sets.some((s) => s.reps < target)) return undefined;
   }
+  // Under a stage rule of `all`, for every type above, the row's last working set must also have
+  // been logged with its planned stages done (#1740).
+  if (!sessionMeetsLastSetPlan(sessionSets(), rule.lastSet, rule.sets)) return undefined;
   const updatedWeight = asMax(totalLoadOf(record)) + rule.increment;
   if (typeof updatedWeight !== "number" || isNaN(updatedWeight)) {
     throw new Error(`Updated weight for ${record.lift} is not a valid number: ${updatedWeight}`);

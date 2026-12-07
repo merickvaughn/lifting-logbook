@@ -209,6 +209,47 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
     });
   });
 
+  // #1740: a row's last-set plan is stored in the JSONB column, read back by the editor and by
+  // planning, kept by a save that leaves it out, and cleared to SQL NULL by one that sends null.
+  it('stores a last-set plan, returns it to the editor and the spec, and clears it on null', async () => {
+    const PLAN = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'all' };
+    const created = await post('last set', { lastSet: PLAN });
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json() as { id: string };
+    const auth = { authorization: `Bearer ${USER}` };
+    expect((await owner.customProgramSpec.findFirst({ where: { programId: id } }))?.lastSet).toEqual(PLAN);
+
+    const read = await server().inject({ method: 'GET', url: `/programs/custom/${id}`, headers: auth });
+    expect((read.json() as { specs: Array<{ lastSet?: unknown }> }).specs[0]?.lastSet).toEqual(PLAN);
+    const plan = await server().inject({ method: 'GET', url: `/programs/${id}/spec`, headers: auth });
+    expect(plan.statusCode).toBe(200);
+    expect((plan.json() as Array<{ lastSet?: unknown }>)[0]?.lastSet).toEqual(PLAN);
+
+    const put = (row: Record<string, unknown>) =>
+      server().inject({
+        method: 'PUT',
+        url: `/programs/custom/${id}`,
+        headers: { ...auth, 'content-type': 'application/json' },
+        payload: JSON.stringify({ specs: [{ ...SPEC_ROW, ...row }] }),
+      });
+    const kept = await put({});
+    expect(kept.statusCode).toBe(200);
+    expect((kept.json() as { specs: Array<{ lastSet?: unknown }> }).specs[0]?.lastSet).toEqual(PLAN);
+
+    const cleared = await put({ lastSet: null });
+    expect(cleared.statusCode).toBe(200);
+    expect((cleared.json() as { specs: Array<Record<string, unknown>> }).specs[0]).not.toHaveProperty('lastSet');
+    expect((await owner.customProgramSpec.findFirst({ where: { programId: id } }))?.lastSet).toBeNull();
+  });
+
+  it('returns 400 naming the field for a last-set plan that does not hold together', async () => {
+    const res = await post('last set rest', { lastSet: { style: 'drop', stages: 2, reps: null, dropPct: 20, restSeconds: 15, rule: 'first' } });
+    expect(res.statusCode).toBe(400);
+    expect((res.json() as { message: string[] }).message).toEqual([
+      'specs.0.lastSet: A drop set has no Stage Rest: its drops follow with no rest.',
+    ]);
+  });
+
   it('returns 400 for a load percentage above the whole max', async () => {
     const res = await post('load percentage too high', { loadPct: 85 });
     expect(res.statusCode).toBe(400);

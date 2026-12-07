@@ -270,7 +270,42 @@ export const SET_STRUCTURE_LIMITS = {
   MAX_STAGES: 10,
   /** The longest rest before a rest-pause stage, in seconds. */
   MAX_STAGE_REST_SECONDS: 600,
+  /** The largest cut a planned drop stage makes, as a whole percentage of the stage before it (#1740). */
+  MAX_DROP_PCT: 90,
+  /** A planned rest-pause stage's rest when the program leaves it blank, in seconds (#1740). */
+  DEFAULT_STAGE_REST_SECONDS: 15,
 } as const;
+
+/**
+ * How a planned staged set moves the max (#1740): `first` reads its first stage alone, as any set
+ * is read, and `all` needs every planned stage logged with at least its planned reps too.
+ */
+export const STAGE_RULES = ['first', 'all'] as const;
+export type StageRule = (typeof STAGE_RULES)[number];
+
+/**
+ * A program row's plan for its last working set (#1740): a drop or rest-pause set of `stages`
+ * stages after the first. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface LastSetPlan {
+  style: SetStyle;
+  /** How many stages follow the first, 1 to {@link SET_STRUCTURE_LIMITS.MAX_STAGES}. */
+  stages: number;
+  /** The reps each later stage aims for; null for as many as possible. */
+  reps: number | null;
+  /** A drop stage's cut from the stage before it, as a whole percentage (20 is 20%). Drop only. */
+  dropPct?: number;
+  /** The rest before each rest-pause stage, in seconds. Rest-pause only. */
+  restSeconds?: number;
+  rule: StageRule;
+}
+
+/** A stage a plan gives a set after its first (#1740): its weight, its reps (null for as many as possible), and a rest-pause stage's rest. */
+export interface PlannedStage {
+  weight: number;
+  reps: number | null;
+  restSeconds?: number;
+}
 
 /** A logged set: one entry of a workout's lift log. */
 export interface LiftRecord {

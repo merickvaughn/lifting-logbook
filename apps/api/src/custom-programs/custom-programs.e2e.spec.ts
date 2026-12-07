@@ -154,6 +154,39 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // #1740: a row's plan for its last working set is stored, read back by the editor and the spec,
+  // kept by an update that leaves it out, and cleared by null.
+  describe('last-set plans (#1740)', () => {
+    const ROW = BODY.specs[0];
+    const PLAN = { style: 'rest_pause', stages: 2, reps: 3, restSeconds: 15, rule: 'all' };
+
+    it('stores a plan, returns it to the editor and the spec, keeps it when left out, and clears it on null', async () => {
+      const created = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, lastSet: PLAN }] });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json();
+      expect(created.json().specs[0].lastSet).toEqual(PLAN);
+      expect((await request('GET', `/programs/custom/${id}`)).json().specs[0].lastSet).toEqual(PLAN);
+      expect((await request('GET', `/programs/${id}/spec`)).json()[0].lastSet).toEqual(PLAN);
+
+      const kept = await request('PUT', `/programs/custom/${id}`, { specs: [ROW] });
+      expect(kept.statusCode).toBe(200);
+      expect(kept.json().specs[0].lastSet).toEqual(PLAN);
+
+      const cleared = await request('PUT', `/programs/custom/${id}`, { specs: [{ ...ROW, lastSet: null }] });
+      expect(cleared.statusCode).toBe(200);
+      expect(cleared.json().specs[0]).not.toHaveProperty('lastSet');
+    });
+
+    it('refuses a plan that does not hold together with a 400 naming the field', async () => {
+      const res = await request('POST', '/programs/custom', {
+        ...BODY,
+        specs: [{ ...ROW, lastSet: { style: 'drop', stages: 2, reps: null, rule: 'first' } }],
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toEqual(['specs.0.lastSet: A drop set needs a Drop %, a whole number from 1 to 90.']);
+    });
+  });
+
   it('refuses a length shorter than the block with a 400', async () => {
     const res = await request('POST', '/programs/custom', {
       ...BODY,
