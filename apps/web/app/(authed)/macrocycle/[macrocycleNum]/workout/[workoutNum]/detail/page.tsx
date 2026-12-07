@@ -4,6 +4,7 @@ import { getActiveProgram } from '@/lib/active-program';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { isTimeable } from '@/lib/workoutStatus';
+import { liftListing } from '@/lib/liftNames';
 import { liftDisplayName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList from './CollapsibleLiftList';
@@ -43,6 +44,13 @@ export default async function WorkoutDetailPage({
   // `effectiveDate` comes off the plan rather than being recomputed here, so the
   // date this page displays is the same one `statusOf` derived the status from.
   const { workout, unit, status, effectiveDate, liftDetails } = plan;
+  // A program row can store a custom lift's id or a catalog id (#1780). Only the id and name
+  // cross to the client components, which show a stored `lift` through `liftListing`.
+  const customLifts = plan.customLifts.map(({ id, name }) => ({ id, name }));
+  const liftName = liftListing(
+    liftDetails.map((d) => d.lift),
+    customLifts,
+  );
   // The plan is the current macrocycle's, so an old URL follows it (#1198).
   const moved = movedWorkoutPath(`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`, macrocycleNum, workout.macrocycleNum);
   if (moved) redirect(moved);
@@ -107,7 +115,7 @@ export default async function WorkoutDetailPage({
           workoutNum={workoutNum}
           lifts={workout.duplicateLifts.map((lift) => ({
             lift,
-            name: liftDetails.find((d) => d.lift === lift)?.complex?.name ?? liftDisplayName(lift, []),
+            name: liftDetails.find((d) => d.lift === lift)?.complex?.name ?? liftName(liftDisplayName(lift, [])),
           }))}
         />
       )}
@@ -121,6 +129,7 @@ export default async function WorkoutDetailPage({
           week={workout.week}
           unit={unit}
           liftDetails={liftDetails}
+          customLifts={customLifts}
           plan={focusPlan}
         />
       : <>
@@ -150,6 +159,7 @@ export default async function WorkoutDetailPage({
             <h2 className={styles.sectionHeading}>Planned Lifts</h2>
             <CollapsibleLiftList
               liftDetails={liftDetails}
+              customLifts={customLifts}
               macrocycleNum={macrocycleNum}
               workoutNum={workoutNum}
               unit={unit}

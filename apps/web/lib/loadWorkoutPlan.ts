@@ -79,6 +79,13 @@ export interface WorkoutPlan {
   timerLifts: (
     focus: FocusDayPlanResponse | null | Promise<FocusDayPlanResponse | null>,
   ) => Promise<TimerLiftPlan[]>;
+  /**
+   * The lifter's custom lifts, so a page can show a lift stored under a custom lift's id by its
+   * name (#1780). Read only when some lift isn't a reserved name, which a custom lift's id never
+   * is, so a page of reserved names waits for nothing; empty then, or when the read fails or is
+   * slow.
+   */
+  customLifts: Awaited<CustomLifts>;
 }
 
 /** Which route asked for the day's focus work. */
@@ -270,5 +277,6 @@ export async function loadWorkoutPlan(
       const [customLifts, focusPlan] = await Promise.all([boundedCustomLifts(), focus]);
       return toTimerLiftPlans(liftDetails, unit, customLifts, focusPlan);
     },
+    customLifts,
   };
 }

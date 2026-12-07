@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 jest.mock('@/lib/api', () => ({
   fetchWorkout: jest.fn(),
   fetchLiftCatalog: jest.fn(),
+  fetchCustomLifts: jest.fn(),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -21,18 +22,27 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('./LiftPicker', () => ({
   __esModule: true,
-  default: ({ macrocycleId, macrocycleNum }: { macrocycleId?: string; macrocycleNum: number }) => (
+  default: ({
+    macrocycleId,
+    macrocycleNum,
+    replacing,
+  }: {
+    macrocycleId?: string;
+    macrocycleNum: number;
+    replacing?: string;
+  }) => (
     <div>
-      lift-picker:{macrocycleNum}:{macrocycleId ?? 'none'}
+      lift-picker:{macrocycleNum}:{macrocycleId ?? 'none'}:replacing={replacing ?? 'none'}
     </div>
   ),
 }));
 
-import { fetchLiftCatalog, fetchWorkout } from '@/lib/api';
+import { fetchCustomLifts, fetchLiftCatalog, fetchWorkout } from '@/lib/api';
 import LiftPickerPage from './page';
 
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;
 const mockedCatalog = fetchLiftCatalog as unknown as jest.Mock;
+const mockedCustomLifts = fetchCustomLifts as unknown as jest.Mock;
 
 async function renderPicker(macrocycleNum: string, query: Record<string, string>): Promise<string> {
   const element = (await LiftPickerPage({
@@ -46,6 +56,7 @@ describe('LiftPickerPage and the macrocycle id (#1198)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedCatalog.mockResolvedValue([]);
+    mockedCustomLifts.mockResolvedValue([]);
     mockedWorkout.mockResolvedValue({ macrocycleNum: 1, macrocycleId: 'mc-a', week: 1, lifts: [] });
   });
 
@@ -63,5 +74,48 @@ describe('LiftPickerPage and the macrocycle id (#1198)', () => {
     await expect(renderPicker('7', { action: 'replace', replacing: 'Dips' })).rejects.toThrow(
       'REDIRECT:/macrocycle/1/workout/1/detail/manage-lifts/pick?action=replace&replacing=Dips&macrocycleId=mc-a',
     );
+  });
+});
+
+describe('LiftPickerPage and a lift stored under an id (#1780)', () => {
+  const CUSTOM_ID = 'custom-lift-7f3a';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedCatalog.mockResolvedValue([]);
+    mockedCustomLifts.mockResolvedValue([{ id: CUSTOM_ID, name: 'Landmine Press' }]);
+  });
+
+  it('titles the page with a custom lift’s name, and hands the picker the stored lift to replace', async () => {
+    const html = await renderPicker('1', { action: 'replace', replacing: CUSTOM_ID, macrocycleId: 'mc-a' });
+
+    expect(html).toContain('<h1 class="title">Replace Landmine Press</h1>');
+    expect(html).toContain(`replacing=${CUSTOM_ID}`);
+  });
+
+  it('titles the page with the catalog name for a catalog id', async () => {
+    const html = await renderPicker('1', { action: 'replace', replacing: 'barbell-row', macrocycleId: 'mc-a' });
+
+    expect(html).toContain('<h1 class="title">Replace Barbell Row</h1>');
+    expect(html).toContain('replacing=barbell-row');
+  });
+
+  it('reads no custom lifts to add a lift', async () => {
+    expect(await renderPicker('1', { action: 'add', macrocycleId: 'mc-a' })).toContain('Add Lift');
+    expect(mockedCustomLifts).not.toHaveBeenCalled();
+  });
+
+  it('shows the stored lift, and logs, when the custom lifts can’t be read', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedCustomLifts.mockRejectedValue(new Error('API down'));
+
+    const html = await renderPicker('1', { action: 'replace', replacing: CUSTOM_ID, macrocycleId: 'mc-a' });
+
+    expect(html).toContain(`<h1 class="title">Replace ${CUSTOM_ID}</h1>`);
+    expect(errSpy).toHaveBeenCalledWith(
+      '[LiftPickerPage] custom lifts fetch failed, showing the replaced lift as stored',
+      expect.any(Error),
+    );
+    errSpy.mockRestore();
   });
 });

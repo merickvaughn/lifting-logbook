@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -32,6 +32,7 @@ import {
   toMinutes,
   workoutOrder,
 } from '@/lib/focusWorkout';
+import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList, { type FocusLiftRow, type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
 import styles from './detail.module.css';
@@ -45,8 +46,12 @@ interface Props {
   week: number;
   unit: WeightUnit;
   liftDetails: LiftDetail[];
+  /** The lifter's custom lifts, to show a lift stored under a custom lift's id by its name (#1780). */
+  customLifts?: readonly CustomLiftName[] | undefined;
   plan: FocusDayPlanResponse;
 }
+
+const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
 
 const PLACEMENTS: readonly [FocusPlacement, string][] = [
   ['before', 'Before'],
@@ -59,6 +64,7 @@ function focusRows(
   group: FocusPlanGroupResponse,
   unit: WeightUnit,
   timerIndexById: ReadonlyMap<string, number>,
+  liftName: (lift: string) => string,
 ): FocusLiftRow[] {
   const { block } = group;
   const ids = focusRowIds(
@@ -81,7 +87,7 @@ function focusRows(
       hint: `${rx.hint} ${timerHint(block.timer)}`,
       // `workoutOrder` leaves out a focus lift already on the day's list under the same
       // name, so it has no place in the timer's queue and isn't logged separately.
-      note: overlapNote(item, group) ?? (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
+      note: overlapNote(item, group, liftName) ?? (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
       area: null,
     };
   });
@@ -101,7 +107,17 @@ function focusRows(
  * built the queue from, not the local state: until the refresh lands, a row reordered
  * here still starts the timer at its own sets in the queue as it stands.
  */
-export default function FocusWorkout({ program, macrocycleNum, macrocycleId, workoutNum, week, unit, liftDetails, plan }: Props) {
+export default function FocusWorkout({
+  program,
+  macrocycleNum,
+  macrocycleId,
+  workoutNum,
+  week,
+  unit,
+  liftDetails,
+  customLifts,
+  plan,
+}: Props) {
   const router = useRouter();
   const ids = useId();
   const [state, setState] = useState<FocusDayState>(plan.dayState);
@@ -156,6 +172,13 @@ export default function FocusWorkout({ program, macrocycleNum, macrocycleId, wor
   const timerRunning = useTimerRowState()?.running ?? false;
   const locked = busy || timerRunning;
 
+  // What to show a stored `lift` as (#1780), as `CollapsibleLiftList` lists it. Saves keep the
+  // stored `lift`, which the plan matches picks and trims on.
+  const liftName = useMemo(
+    () => liftListing(liftDetails.map((d) => d.lift), customLifts ?? NO_CUSTOM_LIFTS),
+    [liftDetails, customLifts],
+  );
+
   const allPlannedSets = liftDetails.flatMap((d) => d.plannedSets);
   const plannedSetCount = allPlannedSets.length;
   const plannedSec = plannedSeconds(allPlannedSets);
@@ -172,7 +195,7 @@ export default function FocusWorkout({ program, macrocycleNum, macrocycleId, wor
       plan.dayState,
     ).map((entry, index) => [entry.id, index]),
   );
-  const rowsByGroup = new Map(groups.map((group) => [group.block.id, focusRows(group, unit, timerIndexById)]));
+  const rowsByGroup = new Map(groups.map((group) => [group.block.id, focusRows(group, unit, timerIndexById, liftName)]));
 
   const plannedIds = plannedRowIds(liftDetails.map((d) => d.lift));
   const plannedRows: LiftListRow[] = plannedIds.map((id, liftIndex) => {
@@ -277,7 +300,7 @@ export default function FocusWorkout({ program, macrocycleNum, macrocycleId, wor
         </div>
         {group.overlap && (
           <p className={styles.fgNote}>
-            {group.overlap.lifts.join(' & ')} trains {block.area.toLowerCase()} today, so{' '}
+            {group.overlap.lifts.map(liftName).join(' & ')} trains {block.area.toLowerCase()} today, so{' '}
             {FOCUS_OVERLAP_DESCRIPTION[group.overlap.mode]}.
           </p>
         )}
@@ -296,7 +319,7 @@ export default function FocusWorkout({ program, macrocycleNum, macrocycleId, wor
                   onClick={() => togglePick(block.id, entry.lift)}
                 >
                   {on ? '✓ ' : '+ '}
-                  {entry.lift}
+                  {liftName(entry.lift)}
                 </button>
               );
             })}
@@ -304,19 +327,19 @@ export default function FocusWorkout({ program, macrocycleNum, macrocycleId, wor
         )}
         {group.skipped.map((skip, index) => (
           <p key={`s:${index}`} className={styles.skipRow}>
-            <s>{skip.lift}</s> skipped: {skipReason(skip, block.area)}
+            <s>{liftName(skip.lift)}</s> skipped: {skipReason(skip, block.area, liftName)}
           </p>
         ))}
         {group.trimmed.map((lift, index) => (
           <p key={`t:${index}`} className={styles.skipRow}>
-            <s>{lift}</s> trimmed for today
+            <s>{liftName(lift)}</s> trimmed for today
           </p>
         ))}
       </div>
     );
   }
 
-  const listProps = { liftDetails, macrocycleNum, workoutNum, unit, program };
+  const listProps = { liftDetails, customLifts, macrocycleNum, workoutNum, unit, program };
 
   /** The heading's id is `${ids}-${key}`, which the module's `aria-labelledby` names. */
   function moduleHead(
@@ -475,7 +498,7 @@ export default function FocusWorkout({ program, macrocycleNum, macrocycleId, wor
           <p className={styles.adviceTitle}>Over your daily focus guide</p>
           <p className={styles.adviceBody}>
             {plan.sets} of {budget.sets} sets, {toMinutes(plan.seconds)} of {budget.minutes} min.{' '}
-            {suggestionGroup.block.area} is your lowest priority; trimming {suggestion.lift} brings today to{' '}
+            {suggestionGroup.block.area} is your lowest priority; trimming {liftName(suggestion.lift)} brings today to{' '}
             {suggestion.sets} sets, {toMinutes(suggestion.seconds)} min.
           </p>
           <div className={styles.promptBtns}>
@@ -485,7 +508,7 @@ export default function FocusWorkout({ program, macrocycleNum, macrocycleId, wor
               disabled={locked}
               onClick={trimSuggestion}
             >
-              Trim {suggestion.lift}
+              Trim {liftName(suggestion.lift)}
             </button>
             <button
               type="button"
@@ -507,7 +530,7 @@ export default function FocusWorkout({ program, macrocycleNum, macrocycleId, wor
       )}
       {trimmedLifts.length > 0 && (
         <p className={styles.quiet}>
-          Trimmed today: {trimmedLifts.join(', ')}.{' '}
+          Trimmed today: {trimmedLifts.map(liftName).join(', ')}.{' '}
           <button
             type="button"
             className={styles.linkBtn}

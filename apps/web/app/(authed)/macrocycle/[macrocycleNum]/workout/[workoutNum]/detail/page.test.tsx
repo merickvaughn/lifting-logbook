@@ -50,8 +50,17 @@ jest.mock('@/components/timer/WorkoutTimerProvider', () => ({
 // assert on what reached the page rather than on a stub having rendered.
 jest.mock('./CollapsibleLiftList', () => ({
   __esModule: true,
-  default: ({ liftDetails }: { liftDetails: { lift: string }[] }) => (
-    <div>collapsible-lift-list: {liftDetails.map((d) => d.lift).join(', ')}</div>
+  default: ({
+    liftDetails,
+    customLifts = [],
+  }: {
+    liftDetails: { lift: string }[];
+    customLifts?: { id: string; name: string }[];
+  }) => (
+    <div>
+      collapsible-lift-list: {liftDetails.map((d) => d.lift).join(', ')} | custom lifts:{' '}
+      {customLifts.map((c) => `${c.id}=${c.name}`).join(', ')}
+    </div>
   ),
 }));
 jest.mock('./FocusWorkout', () => ({
@@ -330,5 +339,16 @@ describe('WorkoutDetailPage — duplicate lift advisory (#1109)', () => {
     seedWorkout(['Squat', 'Cable Curls']);
 
     expect(await renderPage()).not.toContain('duplicate-advisory');
+  });
+
+  it('names a duplicated lift stored under a custom lift’s id, and hands the list the custom lifts (#1780)', async () => {
+    seedWorkout(['custom-lift-7f3a', 'custom-lift-7f3a']);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), duplicateLifts: ['custom-lift-7f3a'] });
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-7f3a', name: 'Landmine Press', bodyweight: false }]);
+
+    const html = await renderPage();
+
+    expect(html).toContain('duplicate-advisory: custom-lift-7f3a=Landmine Press');
+    expect(html).toContain('custom lifts: custom-lift-7f3a=Landmine Press');
   });
 });
