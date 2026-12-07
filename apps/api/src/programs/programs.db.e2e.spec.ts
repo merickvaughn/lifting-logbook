@@ -332,7 +332,7 @@ describeOrSkip('Postgres backend', () => {
 
         const holder = new Client({ connectionString: OWNER_DATABASE_URL });
         await holder.connect();
-        let codes: number[];
+        let responses: Array<{ statusCode: number; body: string }>;
         try {
           await holder.query('BEGIN');
           await holder.query('SELECT 1 FROM "lift_record" WHERE "id" = $1 FOR UPDATE', [id]);
@@ -343,13 +343,16 @@ describeOrSkip('Postgres backend', () => {
           ]);
           await waitForLockWaiters(2);
           await holder.query('COMMIT');
-          codes = (await pending).map((res) => res.statusCode).sort();
+          responses = await pending;
         } finally {
           // Ending the connection rolls back a transaction a failure left open.
           await holder.end();
         }
 
-        expect(codes).toEqual([200, 400]);
+        expect(responses.map((res) => res.statusCode).sort()).toEqual([200, 400]);
+        // Refused by the drop-set rule against what the other PATCH stored, not for another reason.
+        const refused = responses.find((res) => res.statusCode === 400);
+        expect(refused?.body).toContain('must be lighter than the stage before it');
         const stored = rowToLiftRecord(await prisma.liftRecord.findUniqueOrThrow({ where: { id } }));
         expect(setStructureProblem(stored)).toBeUndefined();
       }, DB_E2E_HOOK_TIMEOUT_MS);
