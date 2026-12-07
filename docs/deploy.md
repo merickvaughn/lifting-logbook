@@ -320,9 +320,10 @@ Clerk ([#1753](https://github.com/merickvaughn/lifting-logbook/issues/1753),
 [Clerk: `verifyToken`](https://clerk.com/docs/references/backend/verify-token)). In each app, open
 [**API keys**](https://dashboard.clerk.com/last-active?path=api-keys), select **Show JWT public
 key**, and copy the **PEM Public Key**, from `-----BEGIN PUBLIC KEY-----` to
-`-----END PUBLIC KEY-----`. Save it to a file and add it as a version (Terraform creates the
+`-----END PUBLIC KEY-----`. Save it to a file and add it as a version. The API deploy creates the
 secrets, `lifting-logbook-stg-clerk-jwt-key` and `lifting-logbook-prod-clerk-jwt-key`, with a
-`REPLACE_ME` placeholder):
+`REPLACE_ME` placeholder; they are not in Terraform, because staging applies each pull request's
+own Terraform and a branch without the resource would delete it:
 
 ```bash
 gcloud secrets versions add lifting-logbook-stg-clerk-jwt-key \

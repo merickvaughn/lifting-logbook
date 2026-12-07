@@ -89,18 +89,8 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
 
-      # Networkless token verification (#1753). Like the sheet-mirror variables below, this
-      # applies only when Terraform creates the service; an existing service gets it from the
-      # deploy pipeline's ingress_secret_env.
-      env {
-        name = "CLERK_JWT_KEY"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.clerk_jwt_key.secret_id
-            version = "latest"
-          }
-        }
-      }
+      # CLERK_JWT_KEY (#1753) is set only by the deploy pipeline's ingress_secret_env, which also
+      # creates its secret (see main.tf); the secret may not exist when Terraform creates the service.
 
       env {
         name  = "KMS_KEY_NAME"

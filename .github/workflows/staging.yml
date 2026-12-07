@@ -679,6 +679,9 @@ jobs:
             GOOGLE_OAUTH_CLIENT_SECRET=lifting-logbook-stg-google-oauth-client-secret
             DATABASE_URL=${{ env.STAGING_DATABASE_URL_SECRET }}
             CLERK_JWT_KEY=lifting-logbook-stg-clerk-jwt-key
+          # The Clerk JWT public key (#1753): created with a placeholder if missing; the owner
+          # sets the real key (docs/deploy.md Step 4).
+          ensure_placeholder_secrets: lifting-logbook-stg-clerk-jwt-key
 
       # Guard against a HOLLOW GREEN (#823). The deploy step above intentionally
       # carries continue-on-error: true (#498 — a failed *revision* must still let
