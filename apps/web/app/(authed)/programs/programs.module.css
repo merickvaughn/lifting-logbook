@@ -157,7 +157,7 @@
   cursor: pointer;
 }
 
-.btnDanger:hover { background: #fef2f2; }
+.btnDanger:hover { background: var(--color-error-bg); }
 
 .comingSoon {
   font-size: 0.8125rem;
