@@ -199,6 +199,7 @@ export default function NonCycleWorkout({
     try {
       await addSet({ lift: name, setNum, weight: weightValue, reps: repsValue });
       setReps('');
+      refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
       logClientError(started ? 'createLiftRecord' : 'createNonCycleWorkout', err, {
@@ -273,7 +274,6 @@ export default function NonCycleWorkout({
     const current = workoutRef.current;
     if (current) workoutRef.current = { ...current, records: [...current.records, record] };
     setWorkout((latest) => latest && { ...latest, records: [...latest.records, record] });
-    refreshOwnPage();
   }
 
   /**
@@ -281,7 +281,8 @@ export default function NonCycleWorkout({
    * it shows the workout it opened at. A page started at /non-cycle/new is still that page to the
    * router after its address moved, so a reload would open the workout's own page in its place and
    * lose unsaved rounds. Going back to it needs none: the copy Back finds has no workout, and the
-   * effect above reloads that.
+   * effect above reloads that. A complex card calls this once its save or removal ends, by when a
+   * workout its removal emptied is gone, so it isn't reloaded.
    */
   function refreshOwnPage() {
     if (initial && workoutRef.current?.workoutNum === initial.workoutNum) refreshAfterWrite();
@@ -299,12 +300,6 @@ export default function NonCycleWorkout({
     if (next.records.length > 0) {
       workoutRef.current = next;
       setWorkout((latest) => latest && drop(latest));
-      // A round's sets are removed one at a time. While only the rest of this round is left, the
-      // workout may be about to go, and a reload landing after it went would open a new page.
-      const removed = current.records.find((r) => r.id === id);
-      const sameRound = (r: LiftRecordResponse) =>
-        r.complex === removed?.complex && r.complexRound === removed?.complexRound && r.occurrence === removed?.occurrence;
-      if (!next.records.every(sameRound)) refreshOwnPage();
       return;
     }
     workoutRef.current = null;
@@ -514,6 +509,7 @@ export default function NonCycleWorkout({
                   unit={unit}
                   saveSet={saveComplexSet}
                   onRemoved={removeRecord}
+                  onWritten={refreshOwnPage}
                   {...(timerLiftIndex >= 0 && { timerLiftIndex })}
                 />
               );

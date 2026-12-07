@@ -83,7 +83,6 @@ export default function WorkoutLogger({
   const [complexLogged, setComplexLogged] = useState<ReadonlyMap<number, LoggedComplexSet[]>>(new Map());
   function updateComplexLogged(slot: ComplexSlot, update: (sets: LoggedComplexSet[]) => LoggedComplexSet[]) {
     setComplexLogged((prev) => new Map(prev).set(slot.ordinal, update(prev.get(slot.ordinal) ?? slot.logged)));
-    refreshAfterWrite();
   }
 
   // initialBodyWeight is non-null (and in lbs) when the server found a same-day body weight entry.
@@ -120,10 +119,11 @@ export default function WorkoutLogger({
     refreshAfterWrite();
   }
 
-  /** An edit saved, or cancelled with the set as it was. */
+  /** An edit saved, or cancelled with the set as it was: Cancel hands back the stored set itself. */
   function handleEdited(key: string, record: LoggedSet) {
+    const saved = record !== loggedSets.get(key);
     sets.edited(key, record);
-    refreshAfterWrite();
+    if (saved) refreshAfterWrite();
   }
 
   /** Adds a set after the lift's last, prefilled from it: what was logged, or else what was planned. */
@@ -309,6 +309,7 @@ export default function WorkoutLogger({
               unit={unit}
               onSaved={(set) => updateComplexLogged(slot, (sets) => [...sets.filter((s) => s.id !== set.id), set])}
               onRemoved={(id) => updateComplexLogged(slot, (sets) => sets.filter((s) => s.id !== id))}
+              onWritten={refreshAfterWrite}
             />
           ))}
         </section>

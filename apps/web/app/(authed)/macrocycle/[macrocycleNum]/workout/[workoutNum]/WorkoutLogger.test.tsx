@@ -494,7 +494,32 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   });
 
-  it('refreshes after a complex round saves', async () => {
+  it("doesn't refresh when an edit is cancelled", async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkoutLogger
+        {...makeProps({
+          lifts: [
+            makeLift({
+              workingSets: [
+                { setNum: 1, totalLoad: 225, reps: 5, amrap: false, existing: { id: 'rec-1', weight: 225, reps: 5, notes: '' } },
+                { setNum: 2, totalLoad: 225, reps: 5, amrap: false },
+              ],
+            }),
+          ],
+        })}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('button', { name: 'Edit set 1' })).toBeInTheDocument();
+    expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
+  it('refreshes once after a complex round saves, not once per set', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockImplementation(async (_program, body) => ({
       ...LOGGED,
@@ -509,7 +534,10 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
               complex: {
                 found: true,
                 name: 'Bear',
-                components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
+                components: [
+                  { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
+                  { lift: 'Front Squat', reps: 2, name: 'Front Squat' },
+                ],
                 limitingLift: 'Deadlift',
                 missing: [],
               },
@@ -527,8 +555,9 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
     await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
     await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
 
-    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2));
+    await screen.findByText('Saved round 1.');
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 });
 
