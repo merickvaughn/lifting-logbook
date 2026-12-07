@@ -1,9 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { CustomProgramResponse, CustomProgramSummaryResponse, LastSetPlan } from '@lifting-logbook/types';
 import {
+  LAST_SET_FIELDS,
   knownProgramFromSpec,
   programWorkoutKeys,
-  readLastSetPlan,
   withLengthWeeks,
   type KnownProgram,
 } from '@lifting-logbook/core';
@@ -19,6 +19,7 @@ import {
   StoredSpecRow,
   assertGroupsHaveMembers,
   assertLengthCoversBlock,
+  readStoredLastSet,
   specKey,
   storedRow,
   toSpecRow,
@@ -57,20 +58,13 @@ async function assertKeepsCurrentWorkouts(
 }
 
 /**
- * A last-set plan as the `lastSet` JSON column stores it (#1740): only the fields a plan has. No
- * plan is `Prisma.DbNull`, as a JSON column takes no plain `null`.
+ * A last-set plan as the `lastSet` JSON column stores it (#1740): each of the plan's fields
+ * (`LAST_SET_FIELDS`) it sets, so a field added to the plan is stored with no change here. No plan
+ * is `Prisma.DbNull`, as a JSON column takes no plain `null`.
  */
 export function lastSetJson(plan: LastSetPlan | null): Prisma.InputJsonObject | typeof Prisma.DbNull {
   if (plan === null) return Prisma.DbNull;
-  const { style, stages, reps, dropPct, restSeconds, rule } = plan;
-  return {
-    style,
-    stages,
-    reps,
-    ...(dropPct !== undefined && { dropPct }),
-    ...(restSeconds !== undefined && { restSeconds }),
-    rule,
-  };
+  return Object.fromEntries(LAST_SET_FIELDS.flatMap((field) => (plan[field] === undefined ? [] : [[field, plan[field]]])));
 }
 
 /** A stored row as Prisma writes it: its plan as {@link lastSetJson}. */
@@ -204,6 +198,8 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
         : await tx.customProgramSpec.findMany({
             where: { programId: id },
             select: {
+              id: true,
+              programId: true,
               week: true,
               offset: true,
               lift: true,
@@ -226,7 +222,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
             loadPct: s.loadPct,
             holdsMax: s.holdsMax,
             group: s.group,
-            lastSet: readLastSetPlan(s.lastSet),
+            lastSet: readStoredLastSet(s),
             modifications: s.modifications,
           },
         ]),

@@ -14,6 +14,7 @@ import {
   readLastSetPlan,
   singletonGroups,
 } from '@lifting-logbook/core';
+import { Logger } from '@nestjs/common';
 import { InvalidRequestError } from '../ports/errors';
 
 /**
@@ -47,9 +48,28 @@ export interface StoredSpecRow extends StoredColumns {
 
 /**
  * A spec row as a read returns it: the database hands `lastSet` back as JSON, which the read
- * mappings take through `readLastSetPlan` (#1740), so a value that isn't a whole plan reads as none.
+ * mappings take through {@link readStoredLastSet} (#1740), so a value that isn't a whole plan reads
+ * as none. A database row also has its own id and its program's, which that warning names.
  */
-export type ReadSpecRow = Omit<StoredSpecRow, 'lastSet'> & { lastSet: unknown };
+export type ReadSpecRow = Omit<StoredSpecRow, 'lastSet'> & { lastSet: unknown; id?: string; programId?: string };
+
+const logger = new Logger('CustomProgramRows');
+
+/**
+ * A stored row's last-set plan read back (#1740): the plan, or null for none. A stored value that
+ * isn't null but fails the plan check (a limit tightened since, a renamed field, a hand edit) reads
+ * as none too, and the next save of the row would write null over it, so it is logged as a warning
+ * naming the program and the row, and nothing else.
+ */
+export function readStoredLastSet(s: { lastSet: unknown; id?: string; programId?: string }): LastSetPlan | null {
+  const plan = readLastSetPlan(s.lastSet);
+  if (plan === null && s.lastSet !== null && s.lastSet !== undefined) {
+    logger.warn(
+      `Stored last-set plan fails the plan check and reads as none (#1740): program ${s.programId ?? 'unknown'}, row ${s.id ?? 'unknown'}`,
+    );
+  }
+  return plan;
+}
 
 /** The natural key of a spec row, `@@unique([programId, week, offset, lift, order])`. */
 export const specKey = (s: { week: number; offset: number; lift: string; order: number }): string =>
@@ -192,7 +212,7 @@ export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): Stor
 
 /** A stored row as the workout code reads it, through `ILiftingProgramSpecRepository`. */
 export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
-  const lastSet = readLastSetPlan(s.lastSet);
+  const lastSet = readStoredLastSet(s);
   return {
     week: s.week as WeekNumber,
     offset: s.offset,
@@ -217,7 +237,7 @@ export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
 }
 
 export function toSpecRow(s: ReadSpecRow): CustomProgramSpecRow {
-  const lastSet = readLastSetPlan(s.lastSet);
+  const lastSet = readStoredLastSet(s);
   return {
     week: s.week,
     offset: s.offset,

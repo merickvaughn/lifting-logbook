@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CustomProgramResponse, LastSetPlan } from '@lifting-logbook/types';
 import ProgramEditor from './ProgramEditor';
@@ -52,7 +52,6 @@ describe('ProgramEditor — last set', () => {
     expect(screen.queryByLabelText(FIELD(1, 'stage rest seconds'))).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(FIELD(1, 'stages')), '2');
     await user.type(screen.getByLabelText(FIELD(1, 'drop percent')), '20');
-    await user.selectOptions(screen.getByLabelText(FIELD(1, 'stage rule')), 'All stages');
 
     await user.selectOptions(screen.getByLabelText(FIELD(3, 'last set')), 'Rest-pause');
     expect(screen.queryByLabelText(FIELD(3, 'drop percent'))).not.toBeInTheDocument();
@@ -61,7 +60,7 @@ describe('ProgramEditor — last set', () => {
     await user.type(screen.getByLabelText(FIELD(3, 'stage reps')), '4');
 
     const specs = await savedSpecs(user);
-    const drop: LastSetPlan = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'all' };
+    const drop: LastSetPlan = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'first' };
     const restPause: LastSetPlan = { style: 'rest_pause', stages: 3, reps: 4, restSeconds: 15, rule: 'first' };
     expect(specs.map((s) => [s.week, s.lastSet])).toEqual([
       [1, drop],
@@ -82,6 +81,51 @@ describe('ProgramEditor — last set', () => {
       await screen.findByText('Week 2, Day 1, Bench Press: A drop set needs a Drop %, a whole number from 1 to 90.'),
     ).toBeInTheDocument();
     expect(createCustomProgram).not.toHaveBeenCalled();
+  });
+
+  // No client logs a set's stages until #1741, so a new plan can't pick All stages, which would
+  // never let the lift's max move.
+  it('offers only the First stage rule on a new plan', async () => {
+    const user = userEvent.setup();
+    await renderNew(user);
+    await user.selectOptions(screen.getByLabelText(FIELD(1, 'last set')), 'Drop');
+    const rule = screen.getByLabelText(FIELD(1, 'stage rule'));
+    expect([...rule.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['First stage']);
+  });
+
+  // The Drop % and Stage rest boxes sit in one place; switching style must not carry one's text
+  // into the other.
+  it('clears the Drop % box on a switch to rest-pause, and saves the default rest', async () => {
+    const user = userEvent.setup();
+    await renderNew(user);
+    await user.selectOptions(screen.getByLabelText(FIELD(1, 'last set')), 'Drop');
+    await user.type(screen.getByLabelText(FIELD(1, 'stages')), '2');
+    await user.type(screen.getByLabelText(FIELD(1, 'drop percent')), '20');
+
+    await user.selectOptions(screen.getByLabelText(FIELD(1, 'last set')), 'Rest-pause');
+    const rest = screen.getByLabelText(FIELD(1, 'stage rest seconds'));
+    expect(rest).toHaveValue(null);
+    expect(rest).toHaveAttribute('placeholder', '15');
+
+    const specs = await savedSpecs(user);
+    expect(specs[0]?.lastSet).toEqual({ style: 'rest_pause', stages: 2, reps: null, restSeconds: 15, rule: 'first' });
+  });
+
+  // A number box reports text that isn't a number yet ("3e") as '' with validity.badInput set,
+  // which jsdom doesn't model, so the test sets it. That is still typing, not a cleared box.
+  it('keeps the last number committed while the box holds text that is not a number yet', async () => {
+    const user = userEvent.setup();
+    await renderNew(user);
+    await user.selectOptions(screen.getByLabelText(FIELD(1, 'last set')), 'Rest-pause');
+    await user.type(screen.getByLabelText(FIELD(1, 'stages')), '2');
+    const reps = screen.getByLabelText(FIELD(1, 'stage reps'));
+    await user.type(reps, '4');
+
+    Object.defineProperty(reps, 'validity', { value: { badInput: true }, configurable: true });
+    fireEvent.change(reps, { target: { value: '' } });
+
+    const specs = await savedSpecs(user);
+    expect(specs[0]?.lastSet).toMatchObject({ reps: 4 });
   });
 });
 

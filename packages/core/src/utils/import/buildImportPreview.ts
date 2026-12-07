@@ -1,4 +1,5 @@
 import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
+import { LAST_SET_FIELDS } from '../../constants/schema';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -331,11 +332,17 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     // Null and false both move the max (#1527), so a blank cell matches a stored false.
     holdsMax: r.holdsMax === true,
     group: r.group ?? null,
-    // In one field order, so a stored plan and a file's equal one compare equal (#1740).
-    lastSet: r.lastSet
-      ? [r.lastSet.style, r.lastSet.stages, r.lastSet.reps, r.lastSet.dropPct ?? null, r.lastSet.restSeconds ?? null, r.lastSet.rule]
-      : null,
+    lastSet: lastSetComparable(r.lastSet),
   });
+}
+
+/**
+ * A last-set plan as the preview compares it (#1740): each of its fields in one order, a field the
+ * plan leaves out as null, so a stored plan and a file's equal one compare equal, and a field added
+ * to the plan is compared without another change here.
+ */
+function lastSetComparable(plan: LiftingProgramSpec['lastSet']): unknown[] | null {
+  return plan ? LAST_SET_FIELDS.map((field) => plan[field] ?? null) : null;
 }
 
 /** Classify one program-spec row vs the stored rows (keyed by natural key). */

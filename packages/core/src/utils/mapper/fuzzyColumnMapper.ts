@@ -14,7 +14,7 @@ import {
   LIFT_RECORD_SET_STYLE_HEADER,
   LIFT_RECORD_STAGES_HEADER,
 } from '../export/serializeExportCsv';
-import { LAST_SET_HEADERS } from '../../services/sets/lastSetPlan';
+import { LAST_SET_HEADERS } from '../../constants/schema';
 
 const SET_STRUCTURE_HEADERS = [LIFT_RECORD_GROUP_HEADER, LIFT_RECORD_SET_STYLE_HEADER, LIFT_RECORD_STAGES_HEADER];
 /** A program row's group column (#1739), a key of {@link LIFTING_PROGRAM_SPEC_HEADER_MAP}. */

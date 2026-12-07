@@ -123,9 +123,11 @@ type OptionalNumberFieldProps = Omit<
   onCommit: (value: number | null) => void;
 };
 
-// A number a last-set plan may leave blank (#1740): blank commits null, any other number commits
-// as typed, and partial text ("-") stays uncommitted. It doesn't clamp: the plan check before a save
-// names a value out of range, as the CSV import does.
+// A number a last-set plan may leave blank (#1740): an empty box commits null and any other number
+// commits as typed. Text that isn't a number yet ("3e", "-") is still typing and commits nothing: a
+// number input reports it as '' with `validity.badInput` set, as collectSpecs reads the length box,
+// so it isn't taken for a cleared box. It doesn't clamp: the plan check before a save names a value
+// out of range, as the CSV import does.
 function OptionalNumberField({ value, onCommit, ...inputProps }: OptionalNumberFieldProps) {
   const shown = (v: number | null | undefined) => (v == null ? '' : String(v));
   const [draft, setDraft] = useState(shown(value));
@@ -137,6 +139,7 @@ function OptionalNumberField({ value, onCommit, ...inputProps }: OptionalNumberF
       onChange={(e) => {
         const raw = e.target.value;
         setDraft(raw);
+        if (e.target.validity.badInput) return;
         const n = Number(raw);
         if (raw.trim() === '') onCommit(null);
         else if (Number.isFinite(n)) onCommit(n);
@@ -145,6 +148,12 @@ function OptionalNumberField({ value, onCommit, ...inputProps }: OptionalNumberF
     />
   );
 }
+
+/**
+ * The headers of a slot's per-week table, one per cell of a week's row. The last-set plan's fields
+ * span the whole row beneath it (#1740).
+ */
+const WEEK_COLUMNS = ['Week', 'Sets', 'Reps', 'AMRAP', 'Increment', 'Warmup %', 'Load %', 'Holds Max', 'Last set'] as const;
 
 /** The Last set select's options (#1740). Never the bare words "drop set" as a control's name. */
 const LAST_SET_STYLES: readonly { value: SetStyle; label: string }[] = [
@@ -181,7 +190,7 @@ function lastSetError(days: readonly WorkoutDayModel[], label: (lift: string) =>
   for (const [dayIdx, day] of days.entries()) {
     for (const inst of day.instances) {
       for (const week of WEEKS) {
-        const problem = lastSetDraftProblem(inst.weeks[week].lastSet);
+        const problem = lastSetDraftProblem(inst.weeks[week].lastSet, inst.lift);
         if (problem !== null) return `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: ${problem}`;
       }
     }
@@ -489,6 +498,13 @@ export default function ProgramEditor({
       );
       return null;
     }
+    // Before the days are flattened: a last-set draft that can't be saved is refused here, never
+    // sent as no plan (#1740).
+    const lastSet = lastSetError(days, liftLabel);
+    if (lastSet !== null) {
+      setError(lastSet);
+      return null;
+    }
     const specs = specsFromDays(days);
     if (specs.length === 0) {
       setError('Add at least one lift to a workout day.');
@@ -502,11 +518,6 @@ export default function ProgramEditor({
     const loneGroup = loneGroupError(days);
     if (loneGroup !== null) {
       setError(loneGroup);
-      return null;
-    }
-    const lastSet = lastSetError(days, liftLabel);
-    if (lastSet !== null) {
-      setError(lastSet);
       return null;
     }
     setError(null);
@@ -695,15 +706,9 @@ export default function ProgramEditor({
                       <table className={styles.specTable}>
                         <thead>
                           <tr>
-                            <th>Week</th>
-                            <th>Sets</th>
-                            <th>Reps</th>
-                            <th>AMRAP</th>
-                            <th>Increment</th>
-                            <th>Warmup %</th>
-                            <th>Load %</th>
-                            <th>Holds Max</th>
-                            <th>Last set</th>
+                            {WEEK_COLUMNS.map((column) => (
+                              <th key={column}>{column}</th>
+                            ))}
                           </tr>
                         </thead>
                         <tbody>
@@ -804,7 +809,7 @@ export default function ProgramEditor({
                               </tr>
                               {plan?.style != null && (
                                 <tr>
-                                  <td colSpan={9}>
+                                  <td colSpan={WEEK_COLUMNS.length}>
                                     <div className={styles.lastSetFields} role="group" aria-label={`${field} last set plan`}>
                                       <label>
                                         Stages{' '}
@@ -830,8 +835,10 @@ export default function ProgramEditor({
                                           onCommit={(v) => editPlan({ reps: v })}
                                         />
                                       </label>
+                                      {/* Distinct keys, so a style switch mounts a fresh field
+                                          rather than keeping the other one's typed text. */}
                                       {plan.style === 'drop' ? (
-                                        <label>
+                                        <label key="drop-pct">
                                           Drop %{' '}
                                           <OptionalNumberField
                                             className={styles.specInput}
@@ -844,7 +851,7 @@ export default function ProgramEditor({
                                           />
                                         </label>
                                       ) : (
-                                        <label>
+                                        <label key="stage-rest">
                                           Stage rest{' '}
                                           <OptionalNumberField
                                             className={styles.specInput}
@@ -867,7 +874,10 @@ export default function ProgramEditor({
                                           onChange={(e) => editPlan({ rule: e.target.value })}
                                         >
                                           <option value="first">First stage</option>
-                                          <option value="all">All stages</option>
+                                          {/* No client logs a set's stages until #1741, so a new plan
+                                              can't pick All stages, which would hold the max for good.
+                                              #1741 offers it again; a stored `all` stays shown. */}
+                                          {plan.rule === 'all' && <option value="all">All stages</option>}
                                         </select>
                                       </label>
                                     </div>

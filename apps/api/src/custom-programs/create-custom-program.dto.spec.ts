@@ -188,6 +188,17 @@ describe('CreateCustomProgramDto validation', () => {
     expect(row?.constraints).toEqual({ isLastSetPlan: `lastSet: ${message}` });
   });
 
+  // A complex round is one weight for every lift and can't have stages, so a complex row plans none.
+  it('refuses any last-set plan on a complex row, and takes none', async () => {
+    const plan = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'first' };
+    const [error] = await validate(dtoWith({ lift: 'complex:c1', lastSet: plan }), { whitelist: true });
+    const row = error?.children?.[0]?.children?.find((c) => c.property === 'lastSet');
+    expect(row?.constraints).toEqual({
+      isLastSetPlan: "lastSet: A complex can't plan a last set: a complex round is one weight for every lift, with no stages.",
+    });
+    expect(await validate(dtoWith({ lift: 'complex:c1', lastSet: null }), { whitelist: true })).toHaveLength(0);
+  });
+
   // #1187: weekType is the closed WeekType set; an omitted one is fine.
   it.each(['training', 'test', 'deload'])('accepts the weekType %s', async (weekType) => {
     expect(await validate(dtoWith({ weekType }), { whitelist: true })).toHaveLength(0);

@@ -80,6 +80,39 @@ export const CUSTOM_LIFT_HEADER_MAP: Record<
   Complexity: { key: "complexity", type: "string" },
   Bodyweight: { key: "isBodyweightComponent", type: "string" },
 };
+/**
+ * The program CSV's columns for a row's last-set plan (#1740), by the plan field each carries.
+ * Defined once here: the header map below, the parser, the validator, the export and the column
+ * mapper all read them.
+ */
+export const LAST_SET_HEADERS = {
+  style: "Last Set",
+  stages: "Stages",
+  reps: "Stage Reps",
+  dropPct: "Drop %",
+  restSeconds: "Stage Rest",
+  rule: "Stage Rule",
+} as const;
+
+/** A last-set plan field, as {@link LAST_SET_HEADERS} keys it. */
+export type LastSetField = keyof typeof LAST_SET_HEADERS;
+
+/** The plan's fields in the CSV's column order (#1740). */
+export const LAST_SET_FIELDS: readonly LastSetField[] = ["style", "stages", "reps", "dropPct", "restSeconds", "rule"];
+
+/**
+ * Each last-set column's key in {@link LIFTING_PROGRAM_SPEC_HEADER_MAP} (#1740), by plan field:
+ * the key the parser skips and a validation error names.
+ */
+export const LAST_SET_COLUMN_KEYS: Readonly<Record<LastSetField, string>> = {
+  style: "lastSetStyle",
+  stages: "lastSetStages",
+  reps: "lastSetReps",
+  dropPct: "lastSetDropPct",
+  restSeconds: "lastSetRestSeconds",
+  rule: "lastSetRule",
+};
+
 // LiftingProgramSpec header mapping for parsing
 export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   string,
@@ -112,14 +145,11 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // uppercase, a blank cell for a row in no group, and no column keeps what is stored.
   Group: { key: "group", type: "string" },
   // Optional (#1740): the row's last-set plan, read by the parser itself (`readLastSetCells`) as one
-  // `lastSet`. These headers are core's LAST_SET_HEADERS. Every cell blank is no plan, and no
-  // `Last Set` column keeps what is stored.
-  "Last Set": { key: "lastSetStyle", type: "string" },
-  Stages: { key: "lastSetStages", type: "string" },
-  "Stage Reps": { key: "lastSetReps", type: "string" },
-  "Drop %": { key: "lastSetDropPct", type: "string" },
-  "Stage Rest": { key: "lastSetRestSeconds", type: "string" },
-  "Stage Rule": { key: "lastSetRule", type: "string" },
+  // `lastSet`. Built from LAST_SET_HEADERS and LAST_SET_COLUMN_KEYS, so a header and its key can't
+  // drift apart. Every cell blank is no plan, and no `Last Set` column keeps what is stored.
+  ...Object.fromEntries(
+    LAST_SET_FIELDS.map((field) => [LAST_SET_HEADERS[field], { key: LAST_SET_COLUMN_KEYS[field], type: "string" }]),
+  ),
 };
 
 export const WEEKDAY_MAP: Record<string, number> = {

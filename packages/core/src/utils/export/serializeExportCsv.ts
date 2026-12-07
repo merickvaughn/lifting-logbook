@@ -1,5 +1,6 @@
 import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
-import { LAST_SET_FIELDS, LAST_SET_HEADERS, lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
+import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
+import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
 import { formatStages, styleLabel } from '../../services/sets/setStages';
 import { withSetStructure } from '../import/liftRecordNaturalKey';
 import {
@@ -319,16 +320,19 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
   // The row's group letter on its day (#1739), blank for a row in no group.
   ['Group', (r) => r.group ?? ''],
-  // The row's last-set plan (#1740), six columns, all blank for a row with none.
-  ...LAST_SET_FIELDS.map(
-    (field) => [LAST_SET_HEADERS[field], (r: ProgramSpecExportRow) => lastSetCells(readLastSetPlan(r.lastSet))[field]] as const,
-  ),
 ];
 
+/**
+ * The program spec as CSV: {@link PROGRAM_SPEC_COLUMNS}, then the row's last-set plan (#1740) in
+ * its six columns, all blank for a row with none. A row's plan is read and checked once, for all six.
+ */
 export function serializeProgramSpec(rows: readonly ProgramSpecExportRow[]): string {
   return serializeCsvText([
-    PROGRAM_SPEC_COLUMNS.map(([header]) => header),
-    ...rows.map((r) => PROGRAM_SPEC_COLUMNS.map(([, value]) => value(r))),
+    [...PROGRAM_SPEC_COLUMNS.map(([header]) => header), ...LAST_SET_FIELDS.map((field) => LAST_SET_HEADERS[field])],
+    ...rows.map((r) => {
+      const lastSet = lastSetCells(readLastSetPlan(r.lastSet));
+      return [...PROGRAM_SPEC_COLUMNS.map(([, value]) => value(r)), ...LAST_SET_FIELDS.map((field) => lastSet[field])];
+    }),
   ]);
 }
 

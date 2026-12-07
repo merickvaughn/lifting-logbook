@@ -326,6 +326,22 @@ describe('planLift — a row’s last-set plan (#1740)', () => {
   it('plans no stages for a row with no plan', () => {
     expect(planLift(makeSpec({ sets: 2 }), 200).every((s) => s.stages === undefined)).toBe(true);
   });
+
+  // A bodyweight lift plans in total load (#1608). The drop cuts the 20 lb added, not the 180 lb body.
+  it('cuts only the added load of a bodyweight lift, keeping the body weight', () => {
+    // 20 × 0.75 = 15; 15 × 0.75 = 11.25 → 10. Cutting the total would plan 150, then 112.5 → 115.
+    const row = makeSpec({ lift: 'Dip', warmUpPct: '', sets: 1, increment: 5, lastSet: drop });
+    expect(planLift(row, 200, { bodyWeight: 180 })[0]?.stages).toEqual([
+      { weight: 195, reps: null },
+      { weight: 190, reps: null },
+    ]);
+  });
+
+  // A complex round is one weight for every lift and can't have stages.
+  it('plans no stages for a complex row', () => {
+    const row = makeSpec({ lift: 'complex:c1', warmUpPct: '', sets: 2, lastSet: drop });
+    expect(planLift(row, 200).every((s) => s.stages === undefined)).toBe(true);
+  });
 });
 
 describe('planLift — the one plan the logger, the detail page and the timer share (#1153)', () => {

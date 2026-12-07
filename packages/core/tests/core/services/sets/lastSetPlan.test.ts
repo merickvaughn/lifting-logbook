@@ -1,11 +1,17 @@
 import {
   checkLastSetPlan,
   completeLastSetPlan,
+  LAST_SET_COLUMN_KEYS,
+  LAST_SET_FIELDS,
+  LAST_SET_HEADERS,
   lastSetCells,
   lastSetPlanProblem,
+  lastSetRowProblem,
+  LIFTING_PROGRAM_SPEC_HEADER_MAP,
   plannedStages,
   readLastSetCells,
   readLastSetPlan,
+  sessionMeetsLastSetPlan,
   stagesMeetPlan,
   type LastSetCells,
 } from '@src/core';
@@ -122,6 +128,21 @@ describe('plannedStages (#1740)', () => {
     expect(plannedStages({ ...DROP, dropPct: 5, stages: 5 }, 20, 5).map((s) => s.weight)).toEqual([15, 10, 5, 0, 0]);
   });
 
+  // A bodyweight lift plans in total load (#1608): the drop cuts the added load, not the body weight.
+  it('cuts only the added load of a bodyweight lift, keeping the body weight', () => {
+    // 180 lb body weight + 40 added = 220. 40 × 0.75 = 30; 30 × 0.75 = 22.5 → 22.5; 22.5 × 0.75 = 16.875 → 17.5.
+    expect(plannedStages({ ...DROP, dropPct: 25, stages: 3 }, 220, 2.5, 180).map((s) => s.weight)).toEqual([
+      210, 202.5, 197.5,
+    ]);
+  });
+
+  it('never takes a bodyweight lift below its body weight', () => {
+    // 20 added drops 20% to 15, then 10, 5, and the body weight alone, where it stays.
+    expect(plannedStages({ ...DROP, dropPct: 20, stages: 5 }, 200, 5, 180).map((s) => s.weight)).toEqual([
+      195, 190, 185, 180, 180,
+    ]);
+  });
+
   it("keeps a rest-pause stage at the set's weight, with the plan's rest and reps", () => {
     expect(plannedStages(REST_PAUSE, 185, 5)).toEqual([
       { weight: 185, reps: null, restSeconds: 15 },
@@ -153,5 +174,60 @@ describe('stagesMeetPlan (#1740)', () => {
 
   it('takes any reps when the plan leaves them blank', () => {
     expect(stagesMeetPlan({ setStyle: 'rest_pause', stages: [stage(1), stage(1), stage(1)] }, REST_PAUSE)).toBe(true);
+  });
+});
+
+// The one stage test updateMaxes and Finish workout's reset share: the row's last working set.
+describe('sessionMeetsLastSetPlan (#1740)', () => {
+  const stage = (reps: number) => ({ weight: 100, reps });
+  const done = { setStyle: 'drop' as const, stages: [stage(8), stage(8)] };
+  const sets = (last: object) => [{ setNum: 1 }, { setNum: 2 }, { setNum: 3, ...last }];
+
+  it('is met with the last set numbered as the row plans it, with its stages done', () => {
+    expect(sessionMeetsLastSetPlan(sets(done), DROP, 3)).toBe(true);
+  });
+
+  it.each([
+    ['its last set short of a stage', sets({ setStyle: 'drop', stages: [stage(8), stage(7)] }), 3],
+    ['its last set logged with no stages', sets({}), 3],
+    ['its last set not logged', sets(done).filter((s) => s.setNum !== 3), 3],
+    ['the stages on another set than the last', sets(done), 2],
+    ['no last set number known', sets(done), undefined],
+  ])('is not met under rule all with %s', (_label, logged, lastSetNum) => {
+    expect(sessionMeetsLastSetPlan(logged, DROP, lastSetNum)).toBe(false);
+  });
+
+  it('fails when any set logged under the last number missed its stages', () => {
+    expect(sessionMeetsLastSetPlan([...sets(done), { setNum: 3 }], DROP, 3)).toBe(false);
+  });
+
+  it('is met whatever was logged under rule first, or with no plan', () => {
+    expect(sessionMeetsLastSetPlan([], { ...DROP, rule: 'first' }, 3)).toBe(true);
+    expect(sessionMeetsLastSetPlan([], undefined, 3)).toBe(true);
+    expect(sessionMeetsLastSetPlan([], null, undefined)).toBe(true);
+  });
+});
+
+describe('lastSetRowProblem (#1740)', () => {
+  it("refuses a plan on a complex row, which can't have stages", () => {
+    expect(lastSetRowProblem('complex:c1', DROP)).toEqual({
+      field: 'style',
+      message: "A complex can't plan a last set: a complex round is one weight for every lift, with no stages.",
+    });
+  });
+
+  it("takes no plan on any row, and a lift's plan by the plan check", () => {
+    expect(lastSetRowProblem('complex:c1', null)).toBeUndefined();
+    expect(lastSetRowProblem('Bench Press', undefined)).toBeUndefined();
+    expect(lastSetRowProblem('Bench Press', DROP)).toBeUndefined();
+    expect(lastSetRowProblem('Bench Press', { ...DROP, dropPct: undefined })?.field).toBe('dropPct');
+  });
+});
+
+// The six headers and their keys are defined once (constants/schema.ts); the parser's header map is
+// built from them, so a header renamed in one place can't silently lose its column.
+describe('the last-set columns in the program-spec header map (#1740)', () => {
+  it.each(LAST_SET_FIELDS.map((field) => [field]))('maps the %s header to its column key', (field) => {
+    expect(LIFTING_PROGRAM_SPEC_HEADER_MAP[LAST_SET_HEADERS[field]]).toEqual({ key: LAST_SET_COLUMN_KEYS[field], type: 'string' });
   });
 });

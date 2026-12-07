@@ -425,6 +425,38 @@ describe("updateMaxes — progression type per lift (#1211)", () => {
       const rows = spec("all", { weekType: "test" });
       expect(run(rows, records(undefined))).toEqual([max("Bench Press", 200, "2026-01-05")]);
     });
+
+    // Set 1 decides an amrap_gated row, but rule `all` still reads its last working set's stages.
+    it("reads the last set's stages on a three-set amrap_gated row", () => {
+      const rows = spec("all", { progression: "amrap_gated" });
+      expect(run(rows, records([8, 8]))).toEqual(moved);
+      expect(run(rows, records([8, 7]))).toEqual(unmoved);
+      expect(run(rows, records(undefined))).toEqual(unmoved);
+    });
+
+    it("holds the max under rule all when the last set wasn't logged", () => {
+      // Sets 1, 2 and 4: three sets reaching the target, but none numbered 3, the row's last.
+      const noLast = session("Bench Press", 1, "2026-01-05", 200, [5, 5, 5, 5]).filter((r) => r.setNum !== 3);
+      expect(run(spec("all"), noLast)).toEqual(unmoved);
+      expect(run(spec("first"), noLast)).toEqual(moved);
+    });
+
+    // Day 1 plans Bench Press with a drop set under rule `all`; Day 2 plans Squat alone, and the
+    // lifter adds Bench Press there. The added sets fall back to Day 1's row for their progression,
+    // but not for its last-set plan: the workout gave them none.
+    describe("an added lift on a day that doesn't plan it", () => {
+      const twoDays = [...spec("all"), row("Squat", { offset: 1, progression: "linear" })];
+      const added = session("Bench Press", 2, "2026-01-07", 200, [5, 5, 5]);
+
+      it("moves the max as usual, with no stages", () => {
+        expect(run(twoDays, added)).toEqual([max("Bench Press", 202.5, "2026-01-07")]);
+      });
+
+      it("isn't held by the plan its fallback row has for its own day's sets", () => {
+        // Day 1's sets, logged with no stages, hold the max; Day 2's added sets then move it.
+        expect(run(twoDays, [...records(undefined), ...added])).toEqual([max("Bench Press", 202.5, "2026-01-07")]);
+      });
+    });
   });
 
   // #1527: the owner's OH Press-HV slot, 5×12 beside a main 3×8 on one training max.

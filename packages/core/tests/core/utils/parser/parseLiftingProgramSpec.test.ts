@@ -277,4 +277,21 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: the last-set colu
     );
     expect(errors.map((e) => [e.field, e.code])).toEqual([["lastSetDropPct", "last-set-invalid"]]);
   });
+
+  // A complex round is one weight for every lift and can't have stages, so its row can't plan any.
+  it("refuses a plan on a complex row, and takes a complex row with none", () => {
+    const rows = parseLiftingProgramSpec(withLastSet(["drop", "2", "", "20", "", ""], ["", "", "", "", "", ""])).map(
+      (r) => ({ ...r, lift: "complex:c1" }),
+    );
+    const { errors, valid } = validateProgramSpecImport(rows);
+    expect(errors).toEqual([
+      {
+        row: 1,
+        field: "lastSetStyle",
+        code: "last-set-invalid",
+        message: "A complex can't plan a last set: a complex round is one weight for every lift, with no stages.",
+      },
+    ]);
+    expect(valid.map((r) => r.lastSet)).toEqual([null]);
+  });
 });

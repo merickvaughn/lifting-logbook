@@ -322,6 +322,32 @@ describe('proposeMaxReset — a planned last set and its stage rule (#1740)', ()
     expect(proposeMaxReset(squat({ lastSet: plan('first'), logged: at210() }))).toMatchObject({ targetHit: true });
   });
 
+  // A descending row (`wtDecrementPct`): the last set is lighter than the top set, and still the
+  // one the rule reads.
+  it('reads the last set under rule all when it is lighter than the top set', () => {
+    const descending = (stages?: number[]) =>
+      logged([220, 5], [210, 5], [200, 5]).map((s) =>
+        s.setNum === 3 && stages
+          ? { ...s, setStyle: 'drop' as const, stages: stages.map((reps, i) => ({ weight: 160 - i * 30, reps })) }
+          : s,
+      );
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: descending([8, 6]) }))).toMatchObject({
+      targetHit: false,
+      proposedMax: 220,
+    });
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: descending([8, 8]) }))).toMatchObject({
+      targetHit: true,
+      proposedMax: 225,
+    });
+  });
+
+  it("misses the target under rule all when the plan's last set wasn't logged", () => {
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: logged([210, 5], [210, 5]) }))).toMatchObject({
+      targetHit: false,
+      proposedMax: 210,
+    });
+  });
+
   it("reads the stages of the plan's last set only", () => {
     // The drops were logged on set 2, which isn't the plan's last set; set 3 has none.
     const sets = at210([8, 8]).map((s) => ({ ...s, setNum: s.setNum === 3 ? 2 : s.setNum === 2 ? 3 : s.setNum }));

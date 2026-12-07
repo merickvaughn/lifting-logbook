@@ -1,6 +1,7 @@
 import { ImportError, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
 import { LiftingProgramSpec } from '../../models';
-import { lastSetPlanProblem } from '../../services/sets/lastSetPlan';
+import { LAST_SET_COLUMN_KEYS } from '../../constants/schema';
+import { lastSetRowProblem } from '../../services/sets/lastSetPlan';
 import { PROGRAM_GROUP_PATTERN, singletonGroups } from '../../services/sets/programGroups';
 import { integerColumnError } from './validateLiftImport';
 
@@ -10,12 +11,6 @@ export interface ProgramSpecImportValidationResult {
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && !isNaN(v);
-
-/**
- * The column a last-set problem is in (#1740), by its key in `LIFTING_PROGRAM_SPEC_HEADER_MAP`:
- * `stages` is `lastSetStages`, the `Stages` column.
- */
-const lastSetColumnKey = (field: string): string => `lastSet${field.charAt(0).toUpperCase()}${field.slice(1)}`;
 
 /** The numeric fields stored in integer columns. `week` is checked against 1 to 3 instead. */
 const INTEGER_FIELDS = [
@@ -78,10 +73,16 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
     if (r.group != null && !PROGRAM_GROUP_PATTERN.test(r.group))
       rowErrors.push({ row, field: 'group', code: 'group-invalid', message: 'Group must be one letter, A to Z, or blank' });
-    // The last-set plan (#1740): the parser's problem with the row's cells, or the plan's own.
-    const lastSetProblem = r.lastSetProblem ?? (r.lastSet != null ? lastSetPlanProblem(r.lastSet) : undefined);
+    // The last-set plan (#1740): the parser's problem with the row's cells, or the row's own (a
+    // complex row has none), named by its column's key.
+    const lastSetProblem = r.lastSetProblem ?? lastSetRowProblem(String(r.lift ?? ''), r.lastSet);
     if (lastSetProblem)
-      rowErrors.push({ row, field: lastSetColumnKey(lastSetProblem.field), code: 'last-set-invalid', message: lastSetProblem.message });
+      rowErrors.push({
+        row,
+        field: LAST_SET_COLUMN_KEYS[lastSetProblem.field],
+        code: 'last-set-invalid',
+        message: lastSetProblem.message,
+      });
 
     if (rowErrors.length > 0) {
       errors.push(...rowErrors);

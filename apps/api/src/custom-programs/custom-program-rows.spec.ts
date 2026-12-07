@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { CustomProgramSpecRow, LastSetPlan } from '@lifting-logbook/types';
 import { InvalidRequestError } from '../ports/errors';
 import {
@@ -8,6 +9,7 @@ import {
   lastSetColumn,
   loadPctColumn,
   progressionColumns,
+  readStoredLastSet,
   storedRow,
   toLiftingSpec,
   toSpecRow,
@@ -102,6 +104,31 @@ describe('custom-program-rows', () => {
     it('reads a stored value that is not a whole plan as none', () => {
       expect(toSpecRow({ ...STORED, lastSet: { style: 'drop', stages: 2 } }).lastSet).toBeUndefined();
       expect(toLiftingSpec({ ...STORED, lastSet: 'drop' }).lastSet).toBeUndefined();
+    });
+
+    // The next save would write null over it, so a failing stored plan is logged, by ids only.
+    describe('a stored value that fails the plan check', () => {
+      let warn: jest.SpyInstance;
+      beforeEach(() => {
+        warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      });
+      afterEach(() => warn.mockRestore());
+
+      it('warns naming the program and the row, and nothing else', () => {
+        const row = { ...STORED, id: 'row-1', programId: 'prog-1', lastSet: { style: 'drop', stages: 2 } };
+        expect(readStoredLastSet(row)).toBeNull();
+        expect(toLiftingSpec(row).lastSet).toBeUndefined();
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalledWith(
+          'Stored last-set plan fails the plan check and reads as none (#1740): program prog-1, row row-1',
+        );
+      });
+
+      it('stays quiet for no plan and for a whole one', () => {
+        expect(readStoredLastSet({ lastSet: null })).toBeNull();
+        expect(readStoredLastSet({ lastSet: PLAN, id: 'row-1', programId: 'prog-1' })).toEqual(PLAN);
+        expect(warn).not.toHaveBeenCalled();
+      });
     });
   });
 

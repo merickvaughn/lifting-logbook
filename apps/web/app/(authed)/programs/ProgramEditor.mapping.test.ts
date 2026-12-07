@@ -257,14 +257,33 @@ describe('daysFromSpecs', () => {
   });
 
   it('completes a draft with the defaults a blank field takes, and reports one that does not hold together', () => {
-    expect(lastSetDraftProblem({ style: 'rest_pause', stages: 2, reps: null })).toBeNull();
+    expect(lastSetDraftProblem({ style: 'rest_pause', stages: 2, reps: null }, 'Bench Press')).toBeNull();
     const day = makeDay('Bench Press');
     const inst = day.instances[0];
     if (!inst) throw new Error('no instance');
     inst.weeks[1] = { ...inst.weeks[1], lastSet: { style: 'rest_pause', stages: 2, reps: null } };
     expect(specsFromDays([day])[0]?.lastSet).toEqual({ style: 'rest_pause', stages: 2, reps: null, restSeconds: 15, rule: 'first' });
-    expect(lastSetDraftProblem({ style: 'drop', stages: null })).toBe('Stages must be a whole number from 1 to 10.');
-    expect(lastSetDraftProblem(undefined)).toBeNull();
+    expect(lastSetDraftProblem({ style: 'drop', stages: null }, 'Bench Press')).toBe('Stages must be a whole number from 1 to 10.');
+    expect(lastSetDraftProblem(undefined, 'Bench Press')).toBeNull();
+  });
+
+  // A save replaces every row: a draft that doesn't hold together must never be sent as null, which
+  // would clear the stored plan. collectSpecs refuses it first; reaching a save is a bug.
+  it('throws for a draft that does not hold together rather than saving it as no plan', () => {
+    const day = makeDay('Bench Press');
+    const inst = day.instances[0];
+    if (!inst) throw new Error('no instance');
+    inst.weeks[2] = { ...inst.weeks[2], lastSet: { style: 'drop', stages: 2 } };
+    expect(() => specsFromDays([day])).toThrow('An unchecked last-set plan reached a save: A drop set needs a Drop %');
+  });
+
+  // A complex round is one weight for every lift and can't have stages.
+  it('refuses any last-set plan on a complex, and takes none', () => {
+    const plan = { style: 'drop' as const, stages: 2, dropPct: 20 };
+    expect(lastSetDraftProblem(plan, 'complex:c1')).toBe(
+      "A complex can't plan a last set: a complex round is one weight for every lift, with no stages.",
+    );
+    expect(lastSetDraftProblem(undefined, 'complex:c1')).toBeNull();
   });
 
   it('collapses a legacy all-offset-0 program to a single populated day', () => {

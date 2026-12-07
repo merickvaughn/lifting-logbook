@@ -7,27 +7,15 @@ import {
   type StageRule,
 } from "@lifting-logbook/types";
 import { MROUND } from "../../constants/config";
+import { LAST_SET_FIELDS, LAST_SET_HEADERS, type LastSetField } from "../../constants/schema";
+import { roundToDisplay } from "../../utils/weightUnit";
+import { offeredAddedLoad } from "../bodyWeight";
+import { complexIdOf } from "../maxes/complexMax";
 import { parseSetStyle, styleLabel } from "./setStages";
 
 // A program row's plan for its last working set (#1740): a drop or rest-pause set. See
 // docs/proposals/2026-12-06-grouped-and-staged-sets.md, "Planned in a program on the row's last
-// working set".
-
-/** The program CSV's columns for a row's last-set plan, by the plan field each carries. */
-export const LAST_SET_HEADERS = {
-  style: "Last Set",
-  stages: "Stages",
-  reps: "Stage Reps",
-  dropPct: "Drop %",
-  restSeconds: "Stage Rest",
-  rule: "Stage Rule",
-} as const satisfies Record<keyof LastSetPlan, string>;
-
-/** A plan field, as a problem names it. */
-export type LastSetField = keyof LastSetPlan;
-
-/** The plan's fields in the CSV's column order. */
-export const LAST_SET_FIELDS: readonly LastSetField[] = ["style", "stages", "reps", "dropPct", "restSeconds", "rule"];
+// working set". The CSV's six headers and their keys are in constants/schema.ts.
 
 /** Why a plan doesn't hold together: the field, and a message naming it as the CSV and editor do. */
 export interface LastSetPlanProblem {
@@ -108,6 +96,21 @@ export function checkLastSetPlan(value: unknown): { plan: LastSetPlan } | { prob
 export function lastSetPlanProblem(value: unknown): LastSetPlanProblem | undefined {
   const checked = checkLastSetPlan(value);
   return "problem" in checked ? checked.problem : undefined;
+}
+
+/** Why a complex row can't carry a last-set plan (#1740), as `setStructureProblem` refuses a complex set's stages. */
+export const COMPLEX_LAST_SET_MESSAGE = "A complex can't plan a last set: a complex round is one weight for every lift, with no stages.";
+
+/**
+ * Why the row planning `lift` can't carry `plan` (#1740), or `undefined` when it can: no plan
+ * (null or undefined) always can; a complex row (`complex:<id>`) never has one; otherwise the plan's
+ * own problem ({@link lastSetPlanProblem}). The program CSV, the custom-program API and the editor
+ * check a row with it.
+ */
+export function lastSetRowProblem(lift: string, plan: unknown): LastSetPlanProblem | undefined {
+  if (plan === null || plan === undefined) return undefined;
+  if (complexIdOf(lift) !== undefined) return { field: "style", message: COMPLEX_LAST_SET_MESSAGE };
+  return lastSetPlanProblem(plan);
 }
 
 /** A stored plan read back (#1740): the plan `value` holds, or null for none, or anything that isn't one. */
@@ -204,10 +207,15 @@ export function lastSetCells(plan: LastSetPlan | null | undefined): LastSetCells
  * keep it there, it is one increment lighter. No stage goes below 0. A rest-pause stage keeps the
  * set's weight and carries the plan's rest. Each aims for the plan's `reps`, null for as many as
  * possible.
+ *
+ * For a bodyweight lift, `weight` is the total load (#1608) and `bodyWeight` the lifter's that day:
+ * a drop cuts the added load and the body weight stays, so each stage is the body weight plus the
+ * added load before it cut and rounded as above, and never below the body weight.
  */
-export function plannedStages(plan: LastSetPlan, weight: number, increment: number): PlannedStage[] {
+export function plannedStages(plan: LastSetPlan, weight: number, increment: number, bodyWeight?: number): PlannedStage[] {
   const stages: PlannedStage[] = [];
-  let previous = weight;
+  // The load a drop cuts: the whole weight, or a bodyweight lift's added load.
+  let previous = bodyWeight === undefined ? weight : offeredAddedLoad(weight, bodyWeight);
   for (let i = 0; i < plan.stages; i++) {
     if (plan.style === "rest_pause") {
       stages.push({ weight, reps: plan.reps, ...(plan.restSeconds !== undefined && { restSeconds: plan.restSeconds }) });
@@ -216,7 +224,7 @@ export function plannedStages(plan: LastSetPlan, weight: number, increment: numb
     const cut = MROUND(previous * (1 - (plan.dropPct ?? 0) / 100), increment);
     const lighter = cut < previous ? cut : previous - increment;
     previous = Math.max(0, lighter);
-    stages.push({ weight: previous, reps: plan.reps });
+    stages.push({ weight: bodyWeight === undefined ? previous : roundToDisplay(bodyWeight + previous), reps: plan.reps });
   }
   return stages;
 }
@@ -236,4 +244,30 @@ export function stagesMeetPlan(
   if (done.length < plan.stages) return false;
   const target = plan.reps;
   return target === null || done.slice(0, plan.stages).every((s) => s.reps >= target);
+}
+
+/** A logged set as a stage rule reads it: its set number, and its style and later stages if staged. */
+export interface StagedSetRecord {
+  setNum: number;
+  setStyle?: SetStyle | null | undefined;
+  stages?: readonly SetStage[] | null | undefined;
+}
+
+/**
+ * Whether a session's logged sets meet a row's last-set plan (#1740). The one stage test
+ * `updateMaxes` and Finish workout's reset both apply, on top of reading the sets' reps against the
+ * target as each does. With no plan, or the stage rule `first`, it is met: only a set's own reps
+ * count. Under `all`, the row's last working set is the set numbered `lastSetNum`, the row's `sets`
+ * (which is also the highest set number its plan has). That set must have been logged, and every
+ * set logged under that number must have done the plan's stages ({@link stagesMeetPlan}), whatever
+ * its weight. A last set that wasn't logged fails, as does an unknown `lastSetNum`.
+ */
+export function sessionMeetsLastSetPlan(
+  sets: readonly StagedSetRecord[],
+  plan: LastSetPlan | null | undefined,
+  lastSetNum: number | undefined,
+): boolean {
+  if (!plan || plan.rule !== "all") return true;
+  const last = sets.filter((s) => s.setNum === lastSetNum);
+  return last.length > 0 && last.every((s) => stagesMeetPlan(s, plan));
 }

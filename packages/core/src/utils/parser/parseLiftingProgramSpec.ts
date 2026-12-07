@@ -1,15 +1,13 @@
 import { WeekType } from "@lifting-logbook/types";
-import { LIFTING_PROGRAM_SPEC_HEADER_MAP } from "@src/core/constants";
+import { LAST_SET_COLUMN_KEYS, LAST_SET_HEADERS, LIFTING_PROGRAM_SPEC_HEADER_MAP } from "@src/core/constants";
 import { LiftingProgramSpec, SpreadsheetCell } from "@src/core/models";
-import { LAST_SET_HEADERS, readLastSetCells } from "../../services/sets/lastSetPlan";
+import { readLastSetCells } from "../../services/sets/lastSetPlan";
 import { PROGRAM_GROUP_PATTERN } from "../../services/sets/programGroups";
 import { unescapeCsvFormula } from "../export/serializeExportCsv";
 import { tableToObjects } from "./tableToObjects";
 
 /** The header map's keys of the last-set columns (#1740), which the parser reads as one `lastSet`. */
-const LAST_SET_KEYS: ReadonlySet<string> = new Set(
-  Object.values(LAST_SET_HEADERS).flatMap((header) => LIFTING_PROGRAM_SPEC_HEADER_MAP[header]?.key ?? []),
-);
+const LAST_SET_KEYS: ReadonlySet<string> = new Set(Object.values(LAST_SET_COLUMN_KEYS));
 
 /**
  * Reads a `Weight %` list (each set's weight as a share of the top set) as the single

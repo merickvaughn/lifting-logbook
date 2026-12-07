@@ -1,7 +1,7 @@
 import type { LastSetPlan, ProgressionType, SetStage, SetStyle } from "@lifting-logbook/types";
 import { roundToDisplay } from "../../utils/weightUnit";
 import { offeredAddedLoad } from "../bodyWeight";
-import { stagesMeetPlan } from "../sets/lastSetPlan";
+import { sessionMeetsLastSetPlan } from "../sets/lastSetPlan";
 import { NEEDS_TARGET, setWeightAsMax } from "./updateMaxes";
 
 /**
@@ -28,9 +28,9 @@ export interface FinishedLift {
   /** Each set the plan has today, by number, at the weight it was planned at (the total load). */
   planned: readonly { setNum: number; weight: number }[];
   /**
-   * The row's last-set plan (#1740). With the stage rule `all`, the plan's last set (its highest
-   * set number) reaches the target only with its planned stages done, as `updateMaxes` reads it.
-   * Absent for none.
+   * The row's last-set plan (#1740). With the stage rule `all`, the target is reached only when the
+   * plan's last set (its highest set number in `planned`) was logged with its planned stages done,
+   * as `updateMaxes` reads it. Absent for none.
    */
   lastSet?: LastSetPlan;
   /**
@@ -88,8 +88,9 @@ function changedToday(lift: FinishedLift): boolean {
 /**
  * The training-max reset Finish workout offers for a lift whose working sets changed today
  * (#1580), or null for none. The heaviest weight logged decides. If every set at that weight
- * reached the target (with its planned stages done, for the plan's last set under a stage rule of
- * `all`, #1740), the new max is that weight read as a max plus the increment. Otherwise it is
+ * reached the target (and, under a stage rule of `all`, the plan's last set was logged with its
+ * planned stages done, whatever its weight, #1740), the new max is that weight read as a max plus
+ * the increment. Otherwise it is
  * that weight read as a max. A weight is read as a max as `updateMaxes` reads a set
  * ({@link setWeightAsMax}). A bodyweight lift is read in total load: its body weight plus the
  * added load logged (#1608).
@@ -105,12 +106,13 @@ export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
   if (trainingMax === null || target === null || !NEEDS_TARGET.has(lift.type)) return null;
   if (lift.logged.length === 0 || !changedToday(lift)) return null;
   const topLogged = Math.max(...lift.logged.map((s) => s.weight));
-  // Under a stage rule of `all`, the plan's last set needs its planned stages done (#1740).
-  const allStages = lift.lastSet?.rule === 'all' ? lift.lastSet : undefined;
-  const lastPlanned = Math.max(0, ...lift.planned.map((p) => p.setNum));
-  const targetHit = lift.logged
-    .filter((s) => sameWeight(s.weight, topLogged))
-    .every((s) => s.reps >= target && (!allStages || s.setNum !== lastPlanned || stagesMeetPlan(s, allStages)));
+  // Under a stage rule of `all`, the plan's last set (its highest set number, the row's `sets`) must
+  // also have been logged with its planned stages done, whatever its weight (#1740), as
+  // `updateMaxes` reads it.
+  const lastPlanned = lift.planned.length > 0 ? Math.max(...lift.planned.map((p) => p.setNum)) : undefined;
+  const targetHit =
+    lift.logged.filter((s) => sameWeight(s.weight, topLogged)).every((s) => s.reps >= target) &&
+    sessionMeetsLastSetPlan(lift.logged, lift.lastSet, lastPlanned);
   // A body weight entered in kg converts with float noise, which rounding for display drops.
   const topWeight = bodyWeight === undefined ? topLogged : roundToDisplay(topLogged + bodyWeight);
   const asMax = setWeightAsMax(topWeight, lift.loadShare, lift.increment);

@@ -7,7 +7,9 @@
 ALTER TABLE "custom_program_spec" ADD COLUMN "lastSet" JSONB;
 
 -- An object whose style and rule are ones the app knows. The API checks the rest of a plan (core
--- checkLastSetPlan), and a read takes a stored value that isn't a whole plan as none.
+-- checkLastSetPlan), and a read takes a stored value that isn't a whole plan as none, logging a
+-- warning, and the row's next save writes null over it. So tightening a plan limit, or renaming a
+-- field, needs a data migration that rewrites or clears the stored plans it would fail.
 ALTER TABLE "custom_program_spec"
   ADD CONSTRAINT "custom_program_spec_last_set_check" CHECK (
     jsonb_typeof("lastSet") = 'object'

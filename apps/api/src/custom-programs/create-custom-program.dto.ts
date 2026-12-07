@@ -31,7 +31,7 @@ import {
   WeekType,
 } from '@lifting-logbook/types';
 import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
-import { PROGRAM_GROUP_PATTERN, lastSetPlanProblem } from '@lifting-logbook/core';
+import { PROGRAM_GROUP_PATTERN, lastSetRowProblem } from '@lifting-logbook/core';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -57,14 +57,18 @@ export class WtDecrementWithinSetBound implements ValidatorConstraintInterface {
 }
 
 // A row's last-set plan (#1740), checked by the core check the CSV import and the editor share,
-// so the API refuses what they refuse, with the same message.
+// so the API refuses what they refuse, with the same message: a plan that doesn't hold together,
+// or any plan on a complex row.
+const rowLift = (args: ValidationArguments): string =>
+  'lift' in args.object && typeof args.object.lift === 'string' ? args.object.lift : '';
+
 @ValidatorConstraint({ name: 'isLastSetPlan', async: false })
 export class IsLastSetPlan implements ValidatorConstraintInterface {
-  validate(value: unknown): boolean {
-    return lastSetPlanProblem(value) === undefined;
+  validate(value: unknown, args: ValidationArguments): boolean {
+    return lastSetRowProblem(rowLift(args), value) === undefined;
   }
   defaultMessage(args: ValidationArguments): string {
-    return `${args.property}: ${lastSetPlanProblem(args.value)?.message ?? 'not a last-set plan'}`;
+    return `${args.property}: ${lastSetRowProblem(rowLift(args), args.value)?.message ?? 'not a last-set plan'}`;
   }
 }
 

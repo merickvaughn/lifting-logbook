@@ -10,7 +10,7 @@
 // editor's three weeks; only the loading params (sets/reps/etc.) vary per week.
 // These helpers convert between the two shapes. They are kept free of React /
 // Next imports so they can be unit-tested directly. See issue #751.
-import { completeLastSetPlan, type LastSetPlanDraft } from '@lifting-logbook/core';
+import { completeLastSetPlan, lastSetRowProblem, type LastSetPlanDraft } from '@lifting-logbook/core';
 import type { CustomProgramSpecRow } from '@lifting-logbook/types';
 
 /** The editor edits exactly these three weeks (matches the API DTO's `@IsIn([1,2,3])`). */
@@ -139,20 +139,27 @@ function pickWeekParams(row: CustomProgramSpecRow): WeekParams {
 
 /**
  * A week's last-set plan as saved (#1740): the draft completed with the defaults a blank field
- * takes, or null for none. A draft that doesn't hold together is null too, so `collectSpecs` checks
- * every draft with {@link lastSetDraftProblem} first.
+ * takes, or null for none. A draft that doesn't hold together throws rather than saving as null,
+ * which would clear the stored plan: `collectSpecs` checks every draft with
+ * {@link lastSetDraftProblem}, and refuses the save, before it flattens the days.
  */
 function savedLastSet(draft: LastSetPlanDraft | undefined): CustomProgramSpecRow['lastSet'] {
   if (draft === undefined) return null;
   const checked = completeLastSetPlan(draft);
-  return 'plan' in checked ? checked.plan : null;
+  if ('problem' in checked) throw new Error(`An unchecked last-set plan reached a save: ${checked.problem.message}`);
+  return checked.plan;
 }
 
-/** Why a week's last-set draft can't be saved, or null when it can (#1740). */
-export function lastSetDraftProblem(draft: LastSetPlanDraft | undefined): string | null {
+/**
+ * Why a week's last-set draft on the slot planning `lift` can't be saved, or null when it can
+ * (#1740): the plan's own problem, or any plan on a complex, by core's row check.
+ */
+export function lastSetDraftProblem(draft: LastSetPlanDraft | undefined, lift: string): string | null {
   if (draft === undefined) return null;
   const checked = completeLastSetPlan(draft);
-  return 'problem' in checked ? checked.problem.message : null;
+  if ('problem' in checked) return checked.problem.message;
+  const rowProblem = lastSetRowProblem(lift, checked.plan);
+  return rowProblem === undefined ? null : rowProblem.message;
 }
 
 /**

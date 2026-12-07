@@ -618,10 +618,16 @@ rounded to the row's increment (never at or above it), each rest-pause stage at 
 and the web plan (`computePlannedSets`) puts them on that set.
 
 `rule` says what the plan asks of the lift's max. Under `first` the record's own weight and reps
-decide, as for any set. Under `all`, in a training week, a linear, double or AMRAP-gated lift's last
-working set reaches its target only when it was also logged in the plan's style with at least the
-plan's stages, each of the first `stages` reaching the plan's reps; a last set logged with no
-stages doesn't. `updateMaxes` and Finish workout's `proposeMaxReset` both read it that way.
+decide, as for any set. Under `all`, in a training week, a linear, double or AMRAP-gated lift's
+session reaches its target only when its last working set (set number `sets`, whatever its weight)
+was also logged in the plan's style with at least the plan's stages, each of the first `stages`
+reaching the plan's reps; a last set logged with no stages, or not logged, doesn't. `updateMaxes`
+and Finish workout's `proposeMaxReset` both read it through one core check,
+`sessionMeetsLastSetPlan`. Only the day's own row plans it: a lift added on a day that doesn't plan
+it has no plan, even though its progression falls back to the lift's first row. A complex row
+can't have a plan (`lastSetRowProblem`), since a complex round has no stages. For a bodyweight lift,
+a drop stage cuts the added load and keeps the body weight. Until a client can log stages (#1741),
+the program editor offers only `first` on a new plan.
 
 ### Focus blocks sit beside the ladder, not on it
 
