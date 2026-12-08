@@ -2,6 +2,7 @@ import {
   PRESET_BASE_SPECS,
   parseProgramSpecFlexible,
   BUILT_IN_KNOWN_PROGRAMS,
+  BUILT_IN_MATCHED_PROGRAMS,
   KnownProgram,
   inferProgramFromLiftRecords,
   knownProgramFromSpec,
@@ -206,6 +207,28 @@ describe('inferProgramFromLiftRecords', () => {
 
   it('matches a lift under any of its spellings', () => {
     expect(inferProgramFromLiftRecords(['bench-press', 'Barbell Row'])).toBe('rpt');
+  });
+
+  // The 10x10 and Boring But Big stay out of matching (#1825, #1842): their lifts would make
+  // these accessories known, so a 5/3/1 or RPT history with them would match BBB or nothing.
+  it.each(['Lat Pulldown', 'Dumbbell Row', 'Front Squat', 'Cable Crunch'])(
+    'keeps a 5/3/1 history with %s on 5/3/1',
+    (accessory) => {
+      expect(inferProgramFromLiftRecords([...LIFTS_531, accessory])).toBe('5-3-1');
+    },
+  );
+
+  it('keeps an RPT history with Dumbbell Row on RPT', () => {
+    expect(inferProgramFromLiftRecords([...LIFTS_RPT, 'Dumbbell Row'])).toBe('rpt');
+  });
+
+  it('never infers the 10x10 or Boring But Big from their own lifts', () => {
+    for (const id of ['gvt-10x10', '531-bbb']) {
+      const program = BUILT_IN_KNOWN_PROGRAMS.find((p) => p.id === id);
+      expect(program).toBeDefined();
+      expect(BUILT_IN_MATCHED_PROGRAMS.map((p) => p.id)).not.toContain(id);
+      expect(inferProgramFromLiftRecords([...(program?.lifts ?? [])])).not.toBe(id);
+    }
   });
 });
 

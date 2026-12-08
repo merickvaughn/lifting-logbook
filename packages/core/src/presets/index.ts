@@ -204,16 +204,32 @@ export const BUILT_IN_KNOWN_PROGRAMS: readonly KnownProgram[] = Object.entries(
   PRESET_BASE_SPECS,
 ).map(([id, spec]) => knownProgramFromSpec(id, spec, AUTHOR_SET_ORDER[id]));
 
-const BUILT_IN_LIFTS: ReadonlySet<string> = new Set(BUILT_IN_KNOWN_PROGRAMS.flatMap((p) => [...p.lifts]));
+/**
+ * Built-in programs an import never infers from its lifts. Matching counts every lift some
+ * program plans as known, and needs one program holding all of a stretch's known lifts, so
+ * these programs' lifts (Lat Pulldown, Dumbbell Row, Front Squat) would stop a 5/3/1 or RPT
+ * history with those accessories matching the program it was run under (#1825). They are
+ * still named by a `Program` column, and offered when the lifter assigns a stretch. #1842
+ * tracks matching that lets them back in.
+ */
+const UNMATCHED_BUILT_INS: ReadonlySet<string> = new Set(['gvt-10x10', '531-bbb']);
+
+/** The built-in programs an import's lifts can match: {@link BUILT_IN_KNOWN_PROGRAMS} without {@link UNMATCHED_BUILT_INS}. */
+export const BUILT_IN_MATCHED_PROGRAMS: readonly KnownProgram[] = BUILT_IN_KNOWN_PROGRAMS.filter(
+  (p) => !UNMATCHED_BUILT_INS.has(p.id),
+);
+
+const BUILT_IN_LIFTS: ReadonlySet<string> = new Set(BUILT_IN_MATCHED_PROGRAMS.flatMap((p) => [...p.lifts]));
 
 /**
  * The built-in program a lift history belongs to: the smallest one containing every lift in
- * it that some built-in program has ({@link matchProgramForLifts}). A lift in none of them
+ * it that some matched built-in program has ({@link BUILT_IN_MATCHED_PROGRAMS},
+ * {@link matchProgramForLifts}). A lift in none of them
  * (an accessory) is left out, as import segmentation does. `null` when no built-in program
  * contains the rest, or there are none.
  */
 export function inferProgramFromLiftRecords(liftHistory: string[]): string | null {
   const known = liftHistory.filter((lift) => BUILT_IN_LIFTS.has(liftKey(lift)));
-  const match = matchProgramForLifts(known, BUILT_IN_KNOWN_PROGRAMS);
+  const match = matchProgramForLifts(known, BUILT_IN_MATCHED_PROGRAMS);
   return match ? match.program.id : null;
 }

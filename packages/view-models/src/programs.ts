@@ -241,7 +241,9 @@ const PROGRAM_CATALOG: Program[] = [
       { day: 'Thursday (Lower)', lifts: ['Front Squat 10×6', 'Romanian Deadlift 10×6'] },
       { day: 'Saturday (Upper)', lifts: ['Superset: Lat Pulldown 10×10 + Dumbbell Bench Press 10×10'] },
     ],
-    available: true,
+    // Its preset plans every set at 100% of the training max, which onboarding sets at 90% of a
+    // one-rep max, so it stays unavailable until it plans weights a lifter can lift (#1841).
+    available: false,
   },
   {
     id: '531',
