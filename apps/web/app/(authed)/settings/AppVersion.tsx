@@ -32,6 +32,7 @@ export function AppVersion() {
         )}
       </p>
       <p className={styles.versionLinks}>
+        <span>On GitHub:</span>
         {isBuild ? (
           <a href={`${REPO_URL}/compare/${sha}...main`} target="_blank" rel="noopener noreferrer">
             Merged but not yet deployed
