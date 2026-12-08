@@ -13,6 +13,8 @@ import type {
 /** A flattened `(lift, set)` pair, in performance order. */
 export interface TimerQueueSet {
   lift: string;
+  /** Carried down from {@link TimerLiftPlan.name}. Display only. */
+  name?: string | undefined;
   /**
    * Carried down from the {@link TimerLiftPlan} this set came from.
    *
@@ -72,6 +74,7 @@ export function flattenSets(
       if (skipWarmups && set.type === 'warmup') return;
       out.push({
         lift: lift.lift,
+        ...(lift.name !== undefined && { name: lift.name }),
         classification: lift.classification,
         tm: lift.tm,
         activation: lift.activation,
@@ -130,8 +133,20 @@ export function buildTimerQueue(
   const queue: TimerPhase[] = [];
 
   sets.forEach(
-    ({ lift, classification, tm, activation, durations, intervals, liftIndex, setOrdinal, firstOfLift, set }, setIndex) => {
-      const common = { lift, tm, set, setIndex, liftIndex, setOrdinal, next: null };
+    (
+      { lift, name, classification, tm, activation, durations, intervals, liftIndex, setOrdinal, firstOfLift, set },
+      setIndex,
+    ) => {
+      const common = {
+        lift,
+        ...(name !== undefined && { name }),
+        tm,
+        set,
+        setIndex,
+        liftIndex,
+        setOrdinal,
+        next: null,
+      };
       // The lift's own durations, when it brings any, win over the settings chain.
       const resolve = (field: TimerDurationField): number =>
         durations?.[field] ?? resolveDuration(settings, lift, field, classification);
@@ -227,7 +242,12 @@ export function buildTimerQueue(
     if (!phase) continue;
     phase.next = upcoming;
     if (phase.kind === 'set') {
-      upcoming = { lift: phase.lift, setLabel: phase.set.setLabel, spec: phase.set.spec };
+      upcoming = {
+        lift: phase.lift,
+        ...(phase.name !== undefined && { name: phase.name }),
+        setLabel: phase.set.setLabel,
+        spec: phase.set.spec,
+      };
     }
   }
 

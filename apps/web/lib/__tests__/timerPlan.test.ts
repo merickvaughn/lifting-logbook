@@ -31,6 +31,41 @@ describe('toTimerLiftPlans', () => {
     expect(plan?.lift).toBe('Bear');
   });
 
+  describe('a lift stored under an id (#1811)', () => {
+    const CUSTOM = [{ id: 'custom-lift-7f3a', name: 'Landmine Press', classification: 'compound' as const }];
+
+    it('names a custom lift and a catalog lift, keeping the stored lift as the key', () => {
+      const plans = toTimerLiftPlans([detail('custom-lift-7f3a'), detail('barbell-row')], 'lbs', CUSTOM, null);
+      expect(plans.map(({ lift, name }) => ({ lift, name }))).toEqual([
+        { lift: 'custom-lift-7f3a', name: 'Landmine Press' },
+        { lift: 'barbell-row', name: 'Barbell Row' },
+      ]);
+    });
+
+    it('names a focus lift stored under an id', () => {
+      const plans = toTimerLiftPlans(
+        [detail('Squat')],
+        'lbs',
+        CUSTOM,
+        focusPlan({ groups: [planGroup({ items: [planItem('custom-lift-7f3a')] })] }),
+      );
+      expect(plans.map((plan) => plan.name)).toEqual(['Squat', 'Landmine Press']);
+    });
+
+    it('carries the name onto every phase and up next, and applies an override saved under the stored lift', () => {
+      const settings = defaultTimerSettings();
+      settings.overrides['custom-lift-7f3a'] = { workSet: 90 };
+      const queue = buildTimerQueue(toTimerLiftPlans([detail('custom-lift-7f3a')], 'lbs', CUSTOM, null), settings);
+
+      expect(queue.map((phase) => phase.name)).toEqual(queue.map(() => 'Landmine Press'));
+      expect(queue.find((phase) => phase.kind === 'set')?.dur).toBe(90);
+      expect(queue.find((phase) => phase.kind === 'prep')?.next).toMatchObject({
+        lift: 'custom-lift-7f3a',
+        name: 'Landmine Press',
+      });
+    });
+  });
+
   it('keeps a lift with no planned sets as an empty plan, so positions stay aligned', () => {
     // Position is a lift occurrence's identity for the timer (issue #980): a
     // dropped entry would shift every later lift's `liftIndex` away from the
@@ -230,6 +265,7 @@ describe('toTimerLiftPlans', () => {
       );
       expect(plans[2]).toEqual({
         lift: 'Lateral Raise',
+        name: 'Lateral Raise',
         classification: 'accessory',
         durations: { prep: 5, workSet: 40, restWork: 75 },
         sets: [
