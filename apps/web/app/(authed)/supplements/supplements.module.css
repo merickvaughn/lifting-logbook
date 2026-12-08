@@ -49,16 +49,24 @@
 .flaggedCell { background: var(--color-warn-bg); }
 
 /* Add/Edit form (#1409) */
-.form { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
-.form label { display: grid; gap: 0.25rem; font-size: 0.85rem; }
-.form input:not([type='checkbox']), .form select, .form textarea { font: inherit; padding: 0.35rem 0.5rem; }
+/* minmax(0, …) and min-width: 0 let a column shrink below an input's built-in width, so the dialog never scrolls sideways (#1875). */
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; margin-top: 0.75rem; }
+.form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; font-size: 0.85rem; }
+.form input:not([type='checkbox']), .form select, .form textarea { font: inherit; padding: 0.35rem 0.5rem; min-width: 0; }
 .form textarea { min-height: 4rem; resize: vertical; }
-.form fieldset { border: 1px solid var(--color-border); border-radius: 8px; padding: 0.5rem 0.75rem; display: grid; gap: 0.5rem; }
-.doseRow { display: grid; grid-template-columns: 2fr 2fr 1fr auto; gap: 0.5rem; align-items: end; }
+.form fieldset { border: 1px solid var(--color-border); border-radius: 8px; padding: 0.5rem 0.75rem; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.doseRow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr) auto; gap: 0.5rem; align-items: end; }
 .dayTypes { grid-column: 1 / -1; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 .form .check { display: flex; align-items: center; gap: 0.25rem; }
-.twoCol { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-.linkRow { display: grid; grid-template-columns: 1fr 2fr auto; gap: 0.5rem; }
+.twoCol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
+.linkRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 0.5rem; }
+/* At phone width the slot and the link label each take their own line. */
+@media (max-width: 480px) {
+  .doseRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .doseRow > label:first-child, .linkRow > input:first-child { grid-column: 1 / -1; }
+  .twoCol { grid-template-columns: minmax(0, 1fr); }
+  .linkRow { grid-template-columns: minmax(0, 1fr) auto; }
+}
 .suggestedTag { color: var(--color-accent); font-size: 0.65rem; letter-spacing: 0.06em; }
 .aiTag { color: var(--color-ai); font-size: 0.65rem; letter-spacing: 0.06em; }
 /* AI-suggested fields (#1381): purple until the lifter confirms the item. */
@@ -91,7 +99,7 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .replaceGroup .replaceRow { display: flex; gap: 0.5rem; align-items: flex-start; }
 .replaceRow .line2 { display: block; }
 .replaceHow { display: grid; gap: 0.25rem; border-top: 1px solid var(--color-border); padding-top: 0.5rem; }
-.dayRow { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0.5rem; align-items: end; }
+.dayRow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 0.5rem; align-items: end; }
 .dayBar { display: flex; gap: 0.75rem; align-items: flex-start; flex-wrap: wrap; margin-bottom: 1rem; }
 .dayBar .switcher { margin-bottom: 0; }
 .removeDay:hover, .removeDay:focus-visible { color: var(--color-error-text); }

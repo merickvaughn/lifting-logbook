@@ -142,6 +142,18 @@
   background: var(--color-surface);
 }
 
+/* The Lift column stays at the left edge while the other columns scroll under it (#1875). */
+.setsTable th:nth-child(2),
+.setsTable td:nth-child(2) {
+  position: sticky;
+  left: 0;
+  background: var(--color-bg);
+}
+
+.setsTable tbody tr:hover td:nth-child(2) {
+  background: var(--color-surface);
+}
+
 .prBadge {
   display: inline-block;
   padding: 0.125rem 0.375rem;

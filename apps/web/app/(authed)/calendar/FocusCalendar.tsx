@@ -142,6 +142,8 @@ export default function FocusCalendar({
     </>
   );
 
+  const programInView = phases.some((p) => barPlacement(p.start, p.end, view));
+  const hasBars = programInView || lanes.length > 0;
   const selectedPhase = selection?.kind === 'phase' ? phases[selection.index] : undefined;
   const selectedBlock =
     selection?.kind === 'block' ? blocks?.find((b) => b.id === selection.id) : undefined;
@@ -150,7 +152,7 @@ export default function FocusCalendar({
     <main className={styles.page}>
       <h1 className={styles.title}>Calendar</h1>
       <p className={styles.sub}>
-        The program and focus blocks run on separate timelines. Tap a bar for details.
+        The program and focus blocks run on separate timelines.{hasBars && ' Tap a bar for details.'}
       </p>
 
       <div className={styles.gantt}>
@@ -179,15 +181,17 @@ export default function FocusCalendar({
           </span>
           <div className={styles.track}>
             {grid}
-            {!phases.some((p) => barPlacement(p.start, p.end, view)) && (
+            {!programInView && (
               <span className={styles.trackNote}>
-                {phases.length === 0 ? (
-                  <>
-                    No current macrocycle. <Link href="/programs">Choose a program</Link>
-                  </>
-                ) : (
-                  'No program phases in this window.'
-                )}
+                <span>
+                  {phases.length === 0 ? (
+                    <>
+                      No current macrocycle. <Link href="/programs">Choose a program</Link>
+                    </>
+                  ) : (
+                    'No program phases in this window.'
+                  )}
+                </span>
               </span>
             )}
             {phases.map((phase, index) => {
@@ -361,7 +365,7 @@ function BodyWeightRow({
         {grid}
         {points.length === 0 ? (
           <span className={styles.trackNote}>
-            {failed ? 'Couldn’t load your weigh-ins.' : 'No weigh-ins in this window.'}
+            <span>{failed ? 'Couldn’t load your weigh-ins.' : 'No weigh-ins in this window.'}</span>
           </span>
         ) : (
           <div className={styles.weightPlot}>

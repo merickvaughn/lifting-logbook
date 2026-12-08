@@ -1,6 +1,7 @@
 import { fetchUserSettings } from '@/lib/api';
 import type { UserSettingsResponse } from '@lifting-logbook/types';
 import UnitForm from './UnitForm';
+import styles from '../settings.module.css';
 
 const DEFAULT_SETTINGS: UserSettingsResponse = {
   activeProgram: null,
@@ -16,5 +17,9 @@ export default async function UnitsPage() {
   // when no API is running.
   // fallback-covered-by: apps/web/app/(authed)/settings/units/page.test.tsx
   const settings = await fetchUserSettings().catch(() => DEFAULT_SETTINGS);
-  return <UnitForm initialUnit={settings.unit} />;
+  return (
+    <div className={styles.plain}>
+      <UnitForm initialUnit={settings.unit} />
+    </div>
+  );
 }

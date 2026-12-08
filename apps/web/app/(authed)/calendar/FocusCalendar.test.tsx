@@ -264,6 +264,17 @@ describe('FocusCalendar', () => {
     expect(screen.getByRole('link', { name: 'Choose a program' })).toHaveAttribute('href', '/programs');
   });
 
+  it('offers "Tap a bar" only when there is a bar to tap', async () => {
+    mockFetchBlocks.mockResolvedValue([]);
+    const { unmount } = render(<FocusCalendar phases={[]} unit="lbs" />);
+    await screen.findByText(/No focus blocks yet/);
+    expect(screen.queryByText(/Tap a bar/)).not.toBeInTheDocument();
+    unmount();
+
+    renderCalendar();
+    expect(await screen.findByText(/Tap a bar/)).toBeInTheDocument();
+  });
+
   it('queues a different area with that area’s default pool', async () => {
     const user = userEvent.setup();
     mockCreate.mockResolvedValue(makeBlock());
