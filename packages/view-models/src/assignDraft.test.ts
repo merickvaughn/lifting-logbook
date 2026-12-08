@@ -23,6 +23,7 @@ import {
   setProgram,
   setStatus,
   splitAtLargestGap,
+  storedPlacement,
   withoutWithdrawnContinue,
 } from './assignDraft';
 
@@ -381,5 +382,46 @@ describe('continuing the last run as current (#1180)', () => {
     expect(continueTarget(back, r)?.id).toBe('s1');
     expect(back.continued).toBeNull();
     expect(buildBreakdown(back, r).continue).toBeUndefined();
+  });
+});
+
+describe('where a stretch meets stored macrocycles (#1294)', () => {
+  const joins = { kind: 'joins', macrocycleNum: 3, newWorkouts: 2 } as const;
+  const placed = (stored: AssignStretch['stored'], status: AssignStretch['status'] = 'completed') =>
+    res({
+      stretches: [stretch(['2026-01-01', '2026-01-03'], { stored, status }), stretch(['2026-02-01', '2026-02-03'])],
+    });
+
+  it('keeps the server’s placement while the stretch is as suggested', () => {
+    const r = placed(joins);
+    expect(storedPlacement(effectiveStretches(initialDraft(r), r)[0]!)).toEqual(joins);
+  });
+
+  it('drops it once the lifter moves the start, changes the program or files a session with it', () => {
+    const r = placed(joins);
+    const first = (draft: ReturnType<typeof initialDraft>) => effectiveStretches(draft, r)[0]!;
+    expect(storedPlacement(first(moveStart(initialDraft(r), 's1', 'earlier')))).toBeNull();
+    expect(storedPlacement(first(setProgram(initialDraft(r), 's0', '5-3-1')))).toBeNull();
+    expect(storedPlacement(first(fileSession(initialDraft(r), '2026-01-20', 'earlier')))).toBeNull();
+    // Filing it with the other stretch leaves this one as suggested.
+    expect(storedPlacement(first(fileSession(initialDraft(r), '2026-01-20', 'later')))).toEqual(joins);
+  });
+
+  it('asks for no status on an already-imported stretch, which writes nothing', () => {
+    const r = placed({ kind: 'already-imported' }, null);
+    const draft = fileSession(initialDraft(r), '2026-01-20', 'later');
+    expect(openDecisions(draft, r)).toBe(0);
+    expect(isSettled(effectiveStretches(draft, r)[0]!, new Set(), draft, r)).toBe(true);
+
+    const fresh = placed({ kind: 'new' }, null);
+    const undecided = fileSession(initialDraft(fresh), '2026-01-20', 'later');
+    expect(openDecisions(undecided, fresh)).toBe(1);
+    expect(isSettled(effectiveStretches(undecided, fresh)[0]!, new Set(), undecided, fresh)).toBe(false);
+  });
+
+  it('asks for the status again once the lifter changes an already-imported stretch', () => {
+    const r = placed({ kind: 'already-imported' }, null);
+    const changed = setProgram(fileSession(initialDraft(r), '2026-01-20', 'later'), 's0', '5-3-1');
+    expect(openDecisions(changed, r)).toBe(1);
   });
 });
