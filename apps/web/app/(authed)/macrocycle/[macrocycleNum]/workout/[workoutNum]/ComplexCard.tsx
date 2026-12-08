@@ -9,6 +9,7 @@ import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { createLiftRecord, deleteLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import GroupCard, { COMPLEX_MAXES_NOTE } from './GroupCard';
 import type { ComplexSlot, LoggedComplexSet } from './types';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
@@ -247,10 +248,14 @@ export default function ComplexCard({
   }
 
   return (
-    <section className={styles.complexCard} aria-labelledby={`complex-${ordinal}-heading`}>
-      <h3 id={`complex-${ordinal}-heading`} className={styles.complexName} ref={headingRef} tabIndex={-1}>
-        {name}
-      </h3>
+    // A complex is the kind of group done at one weight (#1744), on the card every group is logged on.
+    <GroupCard
+      id={`complex-${ordinal}-heading`}
+      heading={name}
+      kind="Complex"
+      maxesNote={COMPLEX_MAXES_NOTE}
+      headingRef={headingRef}
+    >
       <ComplexSummary complex={complex} tm={tm} unit={unit} />
       {/* A timed complex is done in rounds at one weight, which the details page times (#1556). */}
       {complex.interval === undefined ?
@@ -369,6 +374,6 @@ export default function ComplexCard({
           </p>
         </>
       )}
-    </section>
+    </GroupCard>
   );
 }

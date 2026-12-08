@@ -1,7 +1,8 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { occurrenceKey, type LiftData } from '@lifting-logbook/view-models';
-import { CatalogPicker, ComplexPicker } from './DayEditPickers';
+import { CatalogPicker } from './DayEditPickers';
 import rowStyles from './SetRows.module.css';
 import type { DayPicker } from './useDayLiftChanges';
 import type { DraftWorkout } from './workoutDraftStorage';
@@ -18,20 +19,24 @@ interface DayChangeControls {
 }
 
 /**
- * + Lift and + Complex for the day (#1579), shown on a workout still being logged, and the picker
- * open for them or for a lift's Swap.
+ * + Lift and + Group for the day (#1579, #1744), shown on a workout still being logged, and the
+ * picker open for them or for a lift's Swap. + Group's picker is the logger's (`groupPicker`), which
+ * knows the day's groups.
  */
 export default function DayChanges({
   workout,
   changes,
   isReadOnly,
   liftName,
+  groupPicker,
 }: {
   workout: DraftWorkout;
   changes: DayChangeControls;
   isReadOnly: boolean;
   /** What to show a stored `lift` as, which can be an id (#1760). */
   liftName: (lift: string) => string;
+  /** + Group's picker, while it is open. */
+  groupPicker: ReactNode;
 }) {
   const { picker, refreshing } = changes;
   const swapping = picker?.kind === 'swap' ? picker.lift : null;
@@ -51,9 +56,9 @@ export default function DayChanges({
             className={rowStyles.modAdd}
             type="button"
             disabled={refreshing}
-            onClick={() => changes.open({ kind: 'complex' })}
+            onClick={() => changes.open({ kind: 'group' })}
           >
-            + Complex
+            + Group
           </button>
         </div>
       )}
@@ -72,9 +77,7 @@ export default function DayChanges({
       {picker?.kind === 'lift' && (
         <CatalogPicker workout={workout} onChanged={changes.changed} onClose={changes.close} />
       )}
-      {picker?.kind === 'complex' && (
-        <ComplexPicker workout={workout} onChanged={changes.changed} onClose={changes.close} />
-      )}
+      {picker?.kind === 'group' && groupPicker}
     </>
   );
 }

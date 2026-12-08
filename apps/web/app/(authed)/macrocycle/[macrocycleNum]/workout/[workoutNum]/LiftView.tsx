@@ -7,6 +7,7 @@ import {
   setKey,
   type LiftData,
   type LoggedSet,
+  type WorkingSetData,
 } from '@lifting-logbook/view-models';
 import { AddModification, ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
@@ -17,7 +18,7 @@ import loggerStyles from './WorkoutLogger.module.css';
  * The day's changes to a lift (#1579): which of its sets are held, which are dropped, and the
  * controls that change them.
  */
-interface LiftDayEdits {
+export interface LiftDayEdits {
   isHeld: (setNum: number) => boolean;
   isDropped: (setNum: number) => boolean;
   onDrop: (setNum: number) => void;
@@ -27,10 +28,115 @@ interface LiftDayEdits {
   /** Absent on focus work, which no override reaches. */
   onSwap?: () => void;
   onRemove?: () => void;
+  /** Opens + Group's New group with this lift chosen (#1744); absent where it can't be grouped. */
+  onSupersetWith?: () => void;
   removing: boolean;
   /** A change to the day's lifts is still being written or loaded: Swap and Remove wait for it. */
   busy: boolean;
   error: string | null;
+}
+
+/** What every working set of the workout is logged with: the workout, the lifter's state and the handlers. */
+export interface SetContext {
+  bodyWeight: number | null;
+  isReadOnly: boolean;
+  loggedSets: ReadonlyMap<string, LoggedSet>;
+  editingSet: string | null;
+  program: string;
+  macrocycleNum: number;
+  macrocycleId: string | undefined;
+  workoutNum: number;
+  date: string;
+  unit: WeightUnit;
+  onLogged: (key: string, record: LoggedSet) => void;
+  onEditStart: (key: string) => void;
+  onEditSave: (key: string, record: LoggedSet) => void;
+}
+
+/** A lift's own modifications, which its sets log with. */
+export interface LiftModificationsProps {
+  /** The lift's modifications; `null` when the fetch failed and absent while it runs, both hiding the toggles. */
+  modifications: readonly LiftModificationResponse[] | null | undefined;
+  activeModifications: readonly string[];
+  onRefreshModifications: () => Promise<LiftModificationResponse[] | null>;
+}
+
+/** What a drop added in a set's form steps down by (#1741): the lift's row's, else its progression's. */
+function incrementOf(lift: LiftData): number {
+  // The row comes first on purpose, as planned drops round to the row's increment (`plannedStages`).
+  // `missingMaxStep` (view-models finish.ts) reads only the progression's, which steps a training
+  // max, so the two orders differ and aren't one helper.
+  return lift.plan?.spec.increment ?? lift.progressionRule?.increment ?? DEFAULT_WEIGHT_INCREMENT;
+}
+
+/**
+ * One working set of a lift: dropped for today, with Undo, or its row to log or edit. On a group's
+ * card (#1744) `liftLabel` names the lift on the row, and `setGroup` is logged with the set.
+ */
+export function WorkingSetItem({
+  lift,
+  set: ws,
+  edits,
+  context,
+  mods,
+  liftLabel,
+  setGroup,
+}: {
+  lift: LiftData;
+  set: WorkingSetData;
+  edits: LiftDayEdits | undefined;
+  context: SetContext;
+  mods: LiftModificationsProps;
+  liftLabel?: string;
+  setGroup?: string;
+}) {
+  const key = setKey(lift, ws.setNum);
+  const setName = liftLabel === undefined ? `set ${ws.setNum}` : `${liftLabel} set ${ws.setNum}`;
+  if (edits?.isDropped(ws.setNum)) {
+    return (
+      <li className={`${styles.setRow} ${styles.setRowDropped}`}>
+        <span className={styles.setNum}>{liftLabel === undefined ? `Set ${ws.setNum}` : `${liftLabel}, set ${ws.setNum}`}</span>
+        <span className={styles.setSummary}>Dropped today</span>
+        <button
+          className={styles.editBtn}
+          type="button"
+          onClick={() => edits.onUndoDrop(ws.setNum)}
+          aria-label={`Undo dropping ${setName}`}
+        >
+          Undo
+        </button>
+      </li>
+    );
+  }
+  return (
+    <WorkingSetRow
+      lift={lift.lift}
+      occurrence={lift.occurrence}
+      set={ws}
+      held={edits?.isHeld(ws.setNum) ?? false}
+      onDrop={() => edits?.onDrop(ws.setNum)}
+      increment={incrementOf(lift)}
+      bodyWeight={context.bodyWeight}
+      isBodyweightComponent={lift.isBodyweightComponent}
+      isReadOnly={context.isReadOnly}
+      loggedRecord={context.loggedSets.get(key)}
+      isEditing={context.editingSet === key}
+      program={context.program}
+      macrocycleNum={context.macrocycleNum}
+      macrocycleId={context.macrocycleId}
+      workoutNum={context.workoutNum}
+      date={context.date}
+      unit={context.unit}
+      modifications={mods.modifications}
+      activeModifications={mods.activeModifications}
+      onRefreshModifications={mods.onRefreshModifications}
+      onLogged={(record) => context.onLogged(key, record)}
+      onEditStart={() => context.onEditStart(key)}
+      onEditSave={(record) => context.onEditSave(key, record)}
+      setGroup={setGroup}
+      liftLabel={liftLabel}
+    />
+  );
 }
 
 function WarmUpRow({
@@ -59,30 +165,21 @@ function WarmUpRow({
   );
 }
 
-/** One lift of the workout: its day controls, modification toggles, warm-ups and working sets. */
+/**
+ * One lift of the workout: its day controls, modification toggles, warm-ups and working sets. On a
+ * group's card (`inGroup`, #1744) it is one member: its heading is a level lower, and its working
+ * sets are listed in the card's rounds instead, so only **+ Set** stays here.
+ */
 export default function LiftView({
   lift,
   name,
-  bodyWeight,
-  isReadOnly,
-  loggedSets,
-  editingSet,
-  program,
-  macrocycleNum,
-  macrocycleId,
-  workoutNum,
-  date,
-  unit,
-  modifications,
-  activeModifications,
+  edits,
   ownMaxNote,
   onToggleModification,
   onModificationAdded,
-  onRefreshModifications,
-  onLogged,
-  onEditStart,
-  onEditSave,
-  edits,
+  context,
+  mods,
+  inGroup = false,
 }: {
   lift: LiftData;
   /** What to show the lift as; writes keep `lift.lift`, which can be an id (#1760). */
@@ -91,35 +188,21 @@ export default function LiftView({
   edits?: LiftDayEdits;
   /** Which max an `own` toggle planned the lift from, when one is on (#1153). */
   ownMaxNote: string | null;
-  bodyWeight: number | null;
-  isReadOnly: boolean;
-  loggedSets: ReadonlyMap<string, LoggedSet>;
-  editingSet: string | null;
-  program: string;
-  macrocycleNum: number;
-  macrocycleId: string | undefined;
-  workoutNum: number;
-  date: string;
-  unit: WeightUnit;
-  /** The lift's modifications; `null` when the fetch failed and absent while it runs, both hiding the toggles. */
-  modifications: readonly LiftModificationResponse[] | null | undefined;
-  activeModifications: readonly string[];
   onToggleModification: (id: string) => void;
   onModificationAdded: (modification: LiftModificationResponse) => void;
-  onRefreshModifications: () => Promise<LiftModificationResponse[] | null>;
-  onLogged: (key: string, record: LoggedSet) => void;
-  onEditStart: (key: string) => void;
-  onEditSave: (key: string, record: LoggedSet) => void;
+  context: SetContext;
+  mods: LiftModificationsProps;
+  inGroup?: boolean;
 }) {
-  // What a drop added in a set's form steps down by (#1741): the lift's row's, else its progression's.
-  // The row comes first on purpose, as planned drops round to the row's increment (`plannedStages`).
-  // `missingMaxStep` (view-models finish.ts) reads only the progression's, which steps a training
-  // max, so the two orders differ and aren't one helper.
-  const increment = lift.plan?.spec.increment ?? lift.progressionRule?.increment ?? DEFAULT_WEIGHT_INCREMENT;
+  const { isReadOnly, bodyWeight, unit, program } = context;
+  const { modifications, activeModifications } = mods;
+  const Heading = inGroup ? 'h3' : 'h2';
   return (
     <div className={styles.liftView}>
-      <h2 className={styles.liftName}>{name}</h2>
-      {edits && (edits.onSwap || edits.onRemove) && (
+      <Heading className={styles.liftName} tabIndex={-1} {...(!inGroup && { 'data-position-heading': '' })}>
+        {name}
+      </Heading>
+      {edits && (edits.onSwap || edits.onRemove || edits.onSupersetWith) && (
         <div className={loggerStyles.liftActions} role="group" aria-label={`Change ${name} today`}>
           {edits.onSwap && (
             <button className={styles.editBtn} type="button" onClick={edits.onSwap} disabled={edits.busy}>
@@ -129,6 +212,11 @@ export default function LiftView({
           {edits.onRemove && (
             <button className={styles.editBtn} type="button" onClick={edits.onRemove} disabled={edits.busy}>
               {edits.removing ? '…' : 'Remove'}
+            </button>
+          )}
+          {edits.onSupersetWith && (
+            <button className={styles.editBtn} type="button" onClick={edits.onSupersetWith} disabled={edits.busy}>
+              Superset with…
             </button>
           )}
         </div>
@@ -169,7 +257,7 @@ export default function LiftView({
       )}
 
       {lift.warmUpSets.length > 0 && (
-        <section className={styles.warmUpSection} aria-label="Warm-up sets">
+        <section className={styles.warmUpSection} aria-label={inGroup ? `${name} warm-up sets` : 'Warm-up sets'}>
           {lift.warmUpImplement && (
             <p className={styles.warmUpImplement}>
               Warm-up on: <strong>{lift.warmUpImplement}</strong>
@@ -191,62 +279,25 @@ export default function LiftView({
         </section>
       )}
 
-      <section className={styles.workingSection} aria-label="Working sets">
-        <ul className={styles.setList}>
-          {lift.workingSets.map((ws) => {
-            const key = setKey(lift, ws.setNum);
-            if (edits?.isDropped(ws.setNum)) {
-              return (
-                <li key={key} className={`${styles.setRow} ${styles.setRowDropped}`}>
-                  <span className={styles.setNum}>Set {ws.setNum}</span>
-                  <span className={styles.setSummary}>Dropped today</span>
-                  <button
-                    className={styles.editBtn}
-                    type="button"
-                    onClick={() => edits.onUndoDrop(ws.setNum)}
-                    aria-label={`Undo dropping set ${ws.setNum}`}
-                  >
-                    Undo
-                  </button>
-                </li>
-              );
-            }
-            return (
-              <WorkingSetRow
-                key={key}
-                lift={lift.lift}
-                occurrence={lift.occurrence}
-                set={ws}
-                held={edits?.isHeld(ws.setNum) ?? false}
-                onDrop={() => edits?.onDrop(ws.setNum)}
-                increment={increment}
-                bodyWeight={bodyWeight}
-                isBodyweightComponent={lift.isBodyweightComponent}
-                isReadOnly={isReadOnly}
-                loggedRecord={loggedSets.get(key)}
-                isEditing={editingSet === key}
-                program={program}
-                macrocycleNum={macrocycleNum}
-                macrocycleId={macrocycleId}
-                workoutNum={workoutNum}
-                date={date}
-                unit={unit}
-                modifications={modifications}
-                activeModifications={activeModifications}
-                onRefreshModifications={onRefreshModifications}
-                onLogged={(record) => onLogged(key, record)}
-                onEditStart={() => onEditStart(key)}
-                onEditSave={(record) => onEditSave(key, record)}
-              />
-            );
-          })}
-        </ul>
-        {edits?.onAddSet && (
-          <button className={styles.modAdd} type="button" onClick={edits.onAddSet}>
+      {inGroup ?
+        edits?.onAddSet && (
+          <button className={styles.modAdd} type="button" onClick={edits.onAddSet} aria-label={`+ Set of ${name}`}>
             + Set
           </button>
-        )}
-      </section>
+        )
+      : <section className={styles.workingSection} aria-label="Working sets">
+          <ul className={styles.setList}>
+            {lift.workingSets.map((ws) => (
+              <WorkingSetItem key={setKey(lift, ws.setNum)} lift={lift} set={ws} edits={edits} context={context} mods={mods} />
+            ))}
+          </ul>
+          {edits?.onAddSet && (
+            <button className={styles.modAdd} type="button" onClick={edits.onAddSet}>
+              + Set
+            </button>
+          )}
+        </section>
+      }
     </div>
   );
 }

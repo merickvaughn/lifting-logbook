@@ -234,6 +234,8 @@ export default async function WorkoutLoggingPage({
       // A staged set's style and stages, which a stage rule of `all` reads (#1740).
       ...(s.setStyle !== undefined && { setStyle: s.setStyle }),
       ...(s.stages !== undefined && { stages: s.stages }),
+      // The group the set was done in, which groups the day again on reload (#1744).
+      ...(s.setGroup !== undefined && { setGroup: s.setGroup }),
     });
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
@@ -299,6 +301,9 @@ export default async function WorkoutLoggingPage({
       ...(spec && { plan: { spec, liftMax: tm, ...(progression && { progression }) } }),
       ...(progression && { progressionRule: { type: progression.rule.type, increment: progression.rule.increment } }),
       ...(wl.added && { added: true }),
+      // The superset or circuit the workout plans it in, logged on one card (#1744).
+      ...(wl.group !== undefined && { group: wl.group }),
+      ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
       ...(basis && { resetBasis: basis }),
     };
   });
@@ -325,6 +330,8 @@ export default async function WorkoutLoggingPage({
     macrocycleNum,
     ...(workout.macrocycleId !== undefined && { macrocycleId: workout.macrocycleId }),
     workoutNum,
+    // The day of the program week, which + Group pairs lifts on for every Day N (#1744).
+    ...(typeof workout.offset === 'number' && { offset: workout.offset }),
     date: workout.date,
     lifts,
     // Names only: the Finish dialog shows a lift stored under a custom lift's id by name (#1758).

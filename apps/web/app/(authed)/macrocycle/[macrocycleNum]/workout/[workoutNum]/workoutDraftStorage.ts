@@ -18,7 +18,7 @@
 // for a benign, expected browser condition rather than a production incident.
 
 import { liftRecordSetSegment, withOccurrence } from '@lifting-logbook/core';
-import type { AddedSet, LiftData, SetEntryDraft, WorkoutDayEdits } from '@lifting-logbook/view-models';
+import type { AddedSet, DayPairing, LiftData, SetEntryDraft, WorkoutDayEdits } from '@lifting-logbook/view-models';
 
 /** A set form's draft, the shape `initialSetEntry` reads (#1666). */
 export type WorkoutSetDraft = SetEntryDraft;
@@ -159,6 +159,20 @@ function isAddedSet(value: unknown): value is AddedSet {
   return typeof v.setNum === 'number' && typeof v.totalLoad === 'number' && typeof v.reps === 'number';
 }
 
+function isDayPairing(value: unknown): value is DayPairing {
+  if (typeof value !== 'object' || value === null) return false;
+  const { label, members } = value as Record<string, unknown>;
+  return (
+    typeof label === 'string' &&
+    Array.isArray(members) &&
+    members.every((m: unknown) => {
+      if (typeof m !== 'object' || m === null) return false;
+      const { lift, occurrence } = m as Record<string, unknown>;
+      return typeof lift === 'string' && (occurrence === undefined || typeof occurrence === 'number');
+    })
+  );
+}
+
 /** The day's edits saved at `key`, or none when there are none or they can't be read. */
 export function readDayEdits(key: string): WorkoutDayEdits {
   const none: WorkoutDayEdits = { added: {}, dropped: [] };
@@ -168,7 +182,7 @@ export function readDayEdits(key: string): WorkoutDayEdits {
     if (raw === null) return none;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return none;
-    const { added, dropped, answered } = parsed as Record<string, unknown>;
+    const { added, dropped, answered, pairings } = parsed as Record<string, unknown>;
     if (typeof added !== 'object' || added === null || !Array.isArray(dropped)) return none;
     const sets: Record<string, AddedSet[]> = {};
     for (const [lift, list] of Object.entries(added)) {
@@ -179,7 +193,9 @@ export function readDayEdits(key: string): WorkoutDayEdits {
     // Saved before #1608, or unreadable: no answers, which at worst asks again.
     const ids =
       Array.isArray(answered) && answered.every((id): id is string => typeof id === 'string') ? answered : [];
-    return { added: sets, dropped, ...(ids.length > 0 && { answered: ids }) };
+    // Saved before #1744, or unreadable: no pairings, which at worst leaves the lifts ungrouped.
+    const paired = Array.isArray(pairings) && pairings.every(isDayPairing) ? pairings : [];
+    return { added: sets, dropped, ...(ids.length > 0 && { answered: ids }), ...(paired.length > 0 && { pairings: paired }) };
   } catch {
     return none;
   }

@@ -51,6 +51,8 @@ export interface TimerPlanInput {
   complex?: { name: string; interval?: ComplexInterval };
   /** Set for a bodyweight-component lift (#1326): its sets show as added weight. */
   bodyweight?: WorkoutLiftDetail['bodyweight'];
+  /** The group the workout plans the lift in (#1744), which the timer runs round by round. */
+  group?: string;
 }
 
 /**
@@ -125,6 +127,8 @@ export function toTimerLiftPlans(
         durations: { prep: 0, workSet: interval.workSeconds, restWork: interval.restSeconds },
         intervals: true,
       }),
+      // A superset or circuit the workout plans (#1744): the queue runs its lifts round by round.
+      ...(detail.group !== undefined && { group: detail.group }),
     };
   });
   if (focus === null) return planned;

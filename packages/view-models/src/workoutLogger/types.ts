@@ -40,6 +40,7 @@ export type LoggedSet = Pick<
   | 'loggedBodyWeight'
   | 'setStyle'
   | 'stages'
+  | 'setGroup'
 > &
   Pick<SetResponse, 'storedLift'>;
 
@@ -104,6 +105,13 @@ export interface LiftData {
    */
   added?: true;
   /**
+   * The group the workout response plans the lift in (`WorkoutLiftResponse.group`, #1739, #1743):
+   * a row's group or a program-day group, by its letter. Absent for a lift in none.
+   */
+  group?: string;
+  /** The program-day group `group` comes from (`WorkoutLiftResponse.dayGroupId`, #1743). */
+  dayGroupId?: string;
+  /**
    * What Finish workout's training-max reset reads for the lift (#1580): its rule, target, load
    * share and max, and the weight each set is planned at. Absent where no reset is offered.
    */
@@ -159,6 +167,20 @@ export interface WorkoutDayEdits {
    * Kept on this device only.
    */
   answered?: string[];
+  /**
+   * Supersets and circuits made in the logger for this workout only (#1744). Kept on the device
+   * until a set is logged; from then on the logged sets' `setGroup` holds the pairing too.
+   */
+  pairings?: DayPairing[];
+}
+
+/**
+ * A superset or circuit the lifter made for this workout only (#1744): its label, which its sets
+ * log as `setGroup`, and its lifts, each by its stored `lift` and its occurrence on the day.
+ */
+export interface DayPairing {
+  label: string;
+  members: { lift: string; occurrence?: number }[];
 }
 
 /**

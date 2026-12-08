@@ -20,6 +20,11 @@ export interface WorkoutLoggerProps {
    */
   macrocycleId?: string;
   workoutNum: number;
+  /**
+   * The workout's day in the program week (`WorkoutResponse.offset`), which + Group pairs lifts on
+   * for every Day N (#1744). Absent where the program has no day for the workout.
+   */
+  offset?: number;
   /** ISO date string for this workout (used when creating lift records). */
   date: string;
   lifts: LiftData[];
