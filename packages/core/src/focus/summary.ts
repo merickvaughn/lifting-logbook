@@ -1,7 +1,9 @@
 import type { FocusBlock } from '@lifting-logbook/types';
 import { lookupByStoredId } from '../catalog/liftIdentity';
 import type { LiftRecord } from '../models/LiftRecord';
-import { blockRange, toIsoDate } from './dates';
+import { setVolume } from '../services/sets/setStages';
+import { toIsoDate } from '../utils/dates';
+import { blockRange } from './dates';
 
 /** A pool lift's best set inside a block, beating its best before the block. */
 export interface FocusPr {
@@ -66,7 +68,8 @@ export function summarizeBlock(
     if (before) continue;
     days.add(day);
     sets += 1;
-    volume += record.weight * record.reps;
+    // A drop or rest-pause set's later stages are work done too (#1738); its best is its first.
+    volume += setVolume(record);
   }
 
   const prs: FocusPr[] = [];

@@ -1,3 +1,4 @@
+import { isIsoDate } from '@lifting-logbook/core';
 import type { SupplementChange, SupplementDayType, SupplementItem, SupplementStackResponse } from '@lifting-logbook/types';
 import { clock12, placementText } from './supplementsView';
 
@@ -21,9 +22,7 @@ export function shortDay(iso: string, today: string): string {
  * `0002-01-01` part-way through typing a year, and that isn't a day anyone means.
  */
 export function isIsoDay(s: string | undefined): s is string {
-  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s) || s < '1000') return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  return !!s && s >= '1000' && isIsoDate(s);
 }
 
 /** The link from a lift or PR on `date` to the History dialog, open at the stack of that day. */

@@ -93,6 +93,30 @@ describe('StrengthGoalsForm — cross-unit progress', () => {
     // the same aria-label as the 'absolute' branch's.
     expect(screen.getByLabelText('Unit for Back Squat')).toHaveValue('kg');
   });
+
+  // The selected goal type is shown only through aria-pressed, which the shared button style
+  // paints with the accent (#1557).
+  it('marks the selected goal type pressed, and moves it on a click', async () => {
+    const user = userEvent.setup();
+    render(
+      <StrengthGoalsForm
+        program="5-3-1"
+        trainingMaxes={[SQUAT_TM]}
+        goals={[]}
+        bodyWeight={null}
+        preferredUnit="kg"
+        customLifts={[]}
+      />,
+    );
+    const relative = screen.getByRole('button', { name: 'Relative (× BW)' });
+    const absolute = screen.getByRole('button', { name: 'Absolute (lbs/kg)' });
+    expect(relative).toHaveAttribute('aria-pressed', 'true');
+    expect(absolute).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(absolute);
+    expect(relative).toHaveAttribute('aria-pressed', 'false');
+    expect(absolute).toHaveAttribute('aria-pressed', 'true');
+  });
 });
 
 // #1179: a goal no card reaches is listed under the cards, so it can be seen and removed.
@@ -232,7 +256,7 @@ describe('StrengthGoalsForm — write failures are reported', () => {
     await user.type(screen.getByLabelText('Body weight'), '180');
     await user.click(screen.getByRole('button', { name: '✓' }));
     expect(await screen.findByText('Save failed')).toBeInTheDocument();
-    expect(logClientError).toHaveBeenCalledWith('saveBodyWeight', failure, { program: '5-3-1' });
+    expect(logClientError).toHaveBeenCalledWith('saveBodyWeight', failure);
   });
 
   it('reports a failed goal save', async () => {

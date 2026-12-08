@@ -14,7 +14,7 @@ const path = require("path");
 // Registers the transpile-on-require hook and `@src/core` alias.
 const { CORE_SRC } = require("./registerTsRequire");
 
-const { getNextDate } = require(path.join(CORE_SRC, "utils", "jsUtil.ts"));
+const { getNextDate } = require(path.join(CORE_SRC, "utils", "dates.ts"));
 const { updateMacrocycle } = require(
   path.join(CORE_SRC, "services", "dashboard", "updateMacrocycle.ts"),
 );

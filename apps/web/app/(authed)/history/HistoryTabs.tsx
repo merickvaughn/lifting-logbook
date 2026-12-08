@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
+  BodyWeightResponse,
   ImportBatchSummary,
   MacrocycleOrigin,
   MacrocycleSummaryResponse,
@@ -19,12 +20,15 @@ import { undoSummary } from '@/lib/importUndo';
 import { logClientError } from '@/lib/log-client-error';
 import { formatDay, supplementsOnHref } from '@/lib/supplementHistory';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
+import { complexTag } from '@/lib/complexTag';
 import type { EnrichedRecord } from './page';
+import BodyWeightTab from './BodyWeightTab';
 import styles from './history.module.css';
 
-type Tab = 'history' | 'timeline' | 'macrocycles';
+type Tab = 'history' | 'timeline' | 'macrocycles' | 'bodyWeight';
 
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
+const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
 
 export default function HistoryTabs({
   records,
@@ -32,6 +36,8 @@ export default function HistoryTabs({
   macrocycles,
   imports = [],
   customLifts = NO_CUSTOM_LIFTS,
+  bodyWeights = NO_BODY_WEIGHTS,
+  bodyWeightsFailed = false,
   unit,
 }: {
   records: EnrichedRecord[];
@@ -41,9 +47,31 @@ export default function HistoryTabs({
   imports?: ImportBatchSummary[];
   /** The lifter's custom lifts, to name sets stored under a custom lift's id (#1503). */
   customLifts?: CustomLiftName[];
+  /** The lifter's weigh-ins, whichever program is shown (#1629). */
+  bodyWeights?: BodyWeightResponse[];
+  /** The page couldn't read the weigh-ins, which the Body weight tab says. */
+  bodyWeightsFailed?: boolean;
   unit: WeightUnit;
 }) {
   const [tab, setTab] = useState<Tab>('history');
+  // The lifter's saved changes by date (null for a delete), held here, not in the tab, which
+  // unmounts on a tab switch, and laid over the page's list. A refresh of the page can have read its
+  // list before a save (the time zone cookie's first-visit refresh, #1732), so a change stays until a
+  // list shows it; a list that does is newer than the change, and is taken as it is (an import's Undo).
+  const [changes, setChanges] = useState<ReadonlyMap<string, BodyWeightResponse | null>>(new Map());
+  const [loadedWeighIns, setLoadedWeighIns] = useState(bodyWeights);
+  if (loadedWeighIns !== bodyWeights) {
+    setLoadedWeighIns(bodyWeights);
+    setChanges((held) => withoutShown(held, bodyWeights));
+  }
+  const weighIns = useMemo(() => {
+    if (changes.size === 0) return bodyWeights;
+    const saved = [...changes.values()].filter((e): e is BodyWeightResponse => e !== null);
+    return [...bodyWeights.filter((e) => !changes.has(e.date)), ...saved];
+  }, [bodyWeights, changes]);
+  const onSaved = (saved: BodyWeightResponse[]) =>
+    setChanges((held) => new Map([...held, ...saved.map((e) => [e.date, e] as const)]));
+  const onDeleted = (date: string) => setChanges((held) => new Map([...held, [date, null]]));
 
   return (
     <div>
@@ -75,15 +103,49 @@ export default function HistoryTabs({
         >
           Macrocycles
         </button>
+        <button
+          type="button"
+          role="tab"
+          className={`${styles.tab} ${tab === 'bodyWeight' ? styles.tabActive : ''}`}
+          onClick={() => setTab('bodyWeight')}
+          aria-selected={tab === 'bodyWeight'}
+        >
+          Body weight
+        </button>
       </div>
 
       <div role="tabpanel">
         {tab === 'history' && <LiftHistoryTab records={records} customLifts={customLifts} unit={unit} />}
         {tab === 'timeline' && <TmTimelineTab entries={tmEntries} customLifts={customLifts} unit={unit} />}
         {tab === 'macrocycles' && <MacrocyclesTab macrocycles={macrocycles} imports={imports} />}
+        {tab === 'bodyWeight' && (
+          <BodyWeightTab
+            entries={weighIns}
+            onSaved={onSaved}
+            onDeleted={onDeleted}
+            unit={unit}
+            loadFailed={bodyWeightsFailed}
+          />
+        )}
       </div>
     </div>
   );
+}
+
+/** The changes `list` doesn't show yet: a saved weigh-in it lacks, or a deleted one it still has. */
+function withoutShown(
+  changes: ReadonlyMap<string, BodyWeightResponse | null>,
+  list: BodyWeightResponse[],
+): ReadonlyMap<string, BodyWeightResponse | null> {
+  const byDate = new Map(list.map((e) => [e.date, e]));
+  const held = new Map(changes);
+  for (const [date, change] of changes) {
+    const listed = byDate.get(date);
+    const shown =
+      change === null ? listed === undefined : listed?.weight === change.weight && listed.unit === change.unit;
+    if (shown) held.delete(date);
+  }
+  return held.size === changes.size ? changes : held;
 }
 
 const ORIGIN_LABEL: Record<MacrocycleOrigin, string> = {
@@ -338,7 +400,8 @@ function LiftHistoryTab({
         );
         const matchesDate = r.date.includes(q);
         const matchesNotes = r.notes.toLowerCase().includes(q);
-        if (!matchesLift && !matchesDate && !matchesNotes) return false;
+        const matchesComplex = r.complex?.toLowerCase().includes(q) ?? false;
+        if (!matchesLift && !matchesDate && !matchesNotes && !matchesComplex) return false;
       }
       return true;
     });
@@ -349,7 +412,7 @@ function LiftHistoryTab({
       <div className={styles.filters}>
         <input
           type="text"
-          placeholder="Search lift, date, or notes…"
+          placeholder="Search lift, date, complex, or notes…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className={styles.searchInput}
@@ -407,6 +470,7 @@ function LiftHistoryTab({
                         Macrocycle {r.macrocycleNum}, Workout {r.workoutNum}
                       </>
                     )}
+                    {complexTag(r) && <div className={styles.complexTag}>{complexTag(r)}</div>}
                   </td>
                   <td>{r.notes || '—'}</td>
                   <td>

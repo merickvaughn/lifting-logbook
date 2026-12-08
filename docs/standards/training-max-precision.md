@@ -62,7 +62,7 @@ persisted/displayed value itself.
 
 ### Good: full precision through the import pipeline
 
-`apps/web/app/(authed)/import/ImportWizard.tsx`'s `buildTrainingMaxesCsv()` rebuilds a CSV
+`packages/view-models/src/trainingMaxCommit.ts`'s `buildTrainingMaxesCsv()` rebuilds a CSV
 from user-edited rows for the commit API — `${Number(r.weight)}`, no rounding.
 
 ### Good: floor-to-increment for an estimate

@@ -1,3 +1,4 @@
+import { LIFT_RECORD_EXPORT_HEADERS } from '../export/serializeExportCsv';
 import { fuzzyColumnMapper } from './fuzzyColumnMapper';
 
 describe('fuzzyColumnMapper', () => {
@@ -69,12 +70,166 @@ describe('fuzzyColumnMapper', () => {
       expect(unmapped[0]?.transformationNote).toMatch(/not found/i);
     });
 
+    // The wizard renames every mapped column to its field's header, and the parser reads the
+    // last of two same-named columns, so two columns mapped to one field would let the second
+    // replace the first (#1603).
+    describe('one column per field', () => {
+      it('gives the field to the column headed as it, not one that matches it by token', () => {
+        const result = fuzzyColumnMapper(['Bodyweight', 'Weight', 'Reps'], 'lift-records');
+
+        expect(result).toContainEqual(expect.objectContaining({ sourceHeader: 'Weight', destinationField: 'weight' }));
+        expect(result).toContainEqual(expect.objectContaining({
+          sourceHeader: 'Bodyweight', destinationField: '', confidence: 0, required: false,
+          transformationNote: 'Weight is read from Weight',
+        }));
+      });
+
+      it('gives the field to the closer match, then to the earlier column', () => {
+        const closer = fuzzyColumnMapper(['Wt', 'Weight lbs'], 'training-maxes');
+        expect(closer.find((m) => m.sourceHeader === 'Weight lbs')?.destinationField).toBe('weight');
+        expect(closer.find((m) => m.sourceHeader === 'Wt')?.destinationField).toBe('');
+
+        const earlier = fuzzyColumnMapper(['Lift name', 'Lift used'], 'training-maxes');
+        expect(earlier.find((m) => m.sourceHeader === 'Lift name')?.destinationField).toBe('lift');
+        expect(earlier.find((m) => m.sourceHeader === 'Lift used')).toEqual(
+          expect.objectContaining({ destinationField: '', transformationNote: 'Lift is read from Lift name' }),
+        );
+      });
+
+      // The parser reads `Macrocycle #` before `Cycle #`, and the last of two same-named columns.
+      it('gives the field to the column the parser reads', () => {
+        const owner = (headers: string[], field: string) =>
+          fuzzyColumnMapper(headers, 'lift-records').findIndex((m) => m.destinationField === field);
+
+        expect(owner(['Cycle #', 'Macrocycle #'], 'macrocycleNum')).toBe(1);
+        expect(owner(['Macrocycle #', 'Cycle #'], 'macrocycleNum')).toBe(0);
+        expect(owner(['Weight', 'weight'], 'weight')).toBe(0);
+        expect(owner(['complex', 'Complex'], 'complex')).toBe(1);
+        expect(owner(['Weight', 'Weight'], 'weight')).toBe(1);
+      });
+
+      it('maps no field from two columns in a real header row', () => {
+        const headers = ['Program', 'Cycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps', 'Notes', 'Complex', 'Round'];
+        const fields = fuzzyColumnMapper(headers, 'lift-records').map((m) => m.destinationField).filter((f) => f !== '');
+        expect(new Set(fields).size).toBe(fields.length);
+      });
+    });
+
     it('handles special chars in headers (Cycle# Workout-Num)', () => {
       const headers = ['Program', 'Cycle#', 'Workout-Num', 'Date', 'Lift', 'Set#', 'Weight', 'Reps'];
       const result = fuzzyColumnMapper(headers, 'lift-records');
 
       expect(result.find((m) => m.sourceHeader === 'Cycle#')?.destinationField).toBe('macrocycleNum');
       expect(result.find((m) => m.sourceHeader === 'Workout-Num')?.destinationField).toBe('workoutNum');
+    });
+
+    // parseLiftRecords reads these in any file (#1494, #1578), so the mapping must not call them
+    // ignored (#1591). None is required: a file without them is still complete.
+    describe('optional Complex, Round and Holds Max? columns (#1591)', () => {
+      const OPTIONAL_FIELDS = ['complex', 'complexRound', 'holdsMax', 'setGroup', 'setStyle', 'stages'];
+
+      it.each([
+        ['Complex', 'complex'],
+        ['Round', 'complexRound'],
+        ['Holds Max?', 'holdsMax'],
+        // A set's group and stages (#1738).
+        ['Group', 'setGroup'],
+        ['Set Style', 'setStyle'],
+        ['Stages', 'stages'],
+      ])('maps %s to %s at full confidence, not required', (header, field) => {
+        expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(expect.objectContaining({
+          sourceHeader: header, destinationField: field, confidence: 1, required: false,
+        }));
+      });
+
+      it.each([false, true])('leaves nothing unmatched in the 2026-11-26 complex file (assign: %s)', (assign) => {
+        const headers = ['Program', 'Cycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps', 'Notes', 'Complex', 'Round'];
+        const result = fuzzyColumnMapper(headers, 'lift-records', { assign });
+
+        expect(result.filter((m) => m.transformationNote === 'No matching field found')).toEqual([]);
+        expect(result.find((m) => m.sourceHeader === 'Complex')?.destinationField).toBe('complex');
+        expect(result.find((m) => m.sourceHeader === 'Round')?.destinationField).toBe('complexRound');
+      });
+
+      // The wizard now applies every mapping it shows (#1603), so a near match is suggested here
+      // as it is for any other field, rather than only the parser's own header (#1591).
+      it.each([
+        ['Complex name', 'complex'],
+        ['Rounds', 'complexRound'],
+        ['Holds  Max?', 'holdsMax'],
+        ['Circuit Round', 'complexRound'],
+      ])('suggests %s as %s', (header, field) => {
+        expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(
+          expect.objectContaining({ sourceHeader: header, destinationField: field, required: false }),
+        );
+      });
+
+      // A set's group and stages map only from their own header, in any case (#1738): a lifter's
+      // `Muscle Group` or `Stage` column means something else, and read as one would store "Chest"
+      // as a superset or fail every row.
+      it.each(['Muscle Group', 'Groups', 'Stage', 'Training Stage', 'Style', 'Set'])(
+        'suggests no group or stage field for %s',
+        (header) => {
+          const [mapping] = fuzzyColumnMapper([header], 'lift-records').filter((m) => m.sourceHeader === header);
+          expect(['setGroup', 'setStyle', 'stages']).not.toContain(mapping?.destinationField);
+        },
+      );
+
+      it.each([['group', 'setGroup'], ['SET STYLE', 'setStyle'], [' stages ', 'stages']])(
+        'maps %j to %s in any case',
+        (header, field) => {
+          expect(fuzzyColumnMapper([header], 'lift-records')).toContainEqual(
+            expect.objectContaining({ destinationField: field, confidence: 1 }),
+          );
+        },
+      );
+
+      // #1643: the export's body weight column maps to its field, beside `Weight`, which keeps its own.
+      it('maps the export header set, Logged Body Weight included, each to its own field', () => {
+        const result = fuzzyColumnMapper([...LIFT_RECORD_EXPORT_HEADERS], 'lift-records', { assign: true });
+        expect(result.find((m) => m.sourceHeader === 'Logged Body Weight')).toEqual(expect.objectContaining({
+          destinationField: 'loggedBodyWeight', confidence: 1, required: false,
+        }));
+        expect(result.find((m) => m.sourceHeader === 'Weight')?.destinationField).toBe('weight');
+      });
+
+      // A lifter's own body weight column is a weigh-in beside a whole-load `Weight`. Read as
+      // Logged Body Weight, it would add the weigh-in to every set.
+      it.each(['Body Weight', 'Bodyweight', 'BW'])('suggests no logged body weight for %s', (header) => {
+        for (const m of fuzzyColumnMapper(['Weight', header], 'lift-records')) {
+          expect(m.destinationField).not.toBe('loggedBodyWeight');
+          for (const alt of m.alternatives ?? []) expect(alt.field).not.toBe('loggedBodyWeight');
+        }
+      });
+
+      // A `Max` column of weights read as Holds Max? would fail every row.
+      it.each(['Max', 'Hold'])('suggests no optional field for %s, which has only some of its words', (header) => {
+        for (const m of fuzzyColumnMapper([header], 'lift-records')) {
+          expect(OPTIONAL_FIELDS).not.toContain(m.destinationField);
+          for (const alt of m.alternatives ?? []) expect(OPTIONAL_FIELDS).not.toContain(alt.field);
+        }
+      });
+
+      it('matches a header the parser reads as the column: trimmed, in any case', () => {
+        expect(fuzzyColumnMapper([' complex ', 'ROUND', 'holds max?'], 'lift-records').map((m) => m.destinationField))
+          .toEqual(expect.arrayContaining(['complex', 'complexRound', 'holdsMax']));
+      });
+
+      // A file without them maps as it did before they were added: they're the last fields
+      // scored and the sort is stable, so they can only change a mapping by appearing in it.
+      it.each([
+        [['Program', 'Cycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps', 'Notes']],
+        [['Program', 'Macrocycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps', 'Notes', 'Occurrence', 'Modifications', 'Status']],
+        [['Prog', 'Cycle', 'Workout', 'Date', 'Lift', 'Set', 'Wt', 'Reps']],
+        [['program', 'cycle#', 'workout-num', 'DATE', 'Exercise', 'set#', 'weight', 'reps', 'Comments', 'RPE', 'Rest']],
+      ])('names no optional field for %j', (headers) => {
+        for (const assign of [false, true]) {
+          for (const m of fuzzyColumnMapper(headers, 'lift-records', { assign })) {
+            expect(OPTIONAL_FIELDS).not.toContain(m.destinationField);
+            for (const alt of m.alternatives ?? []) expect(OPTIONAL_FIELDS).not.toContain(alt.field);
+          }
+        }
+      });
     });
   });
 
@@ -121,6 +276,51 @@ describe('fuzzyColumnMapper', () => {
       expect(result.find((m) => m.sourceHeader === 'Reps')?.required).toBe(true);
       expect(result.find((m) => m.sourceHeader === 'AMRAP?')?.required).toBe(false);
       expect(result.find((m) => m.sourceHeader === 'Activation')?.required).toBe(false);
+    });
+
+    // A program row's group maps only from its own header, in any case (#1739): a `Muscle Group`
+    // column read as one would fail every row, and `Groups` group the day's lifts.
+    it.each(['Muscle Group', 'Groups', 'Grouping', 'Superset Group'])(
+      'suggests no group field for %s',
+      (header) => {
+        const [mapping] = fuzzyColumnMapper([header], 'program-spec').filter((m) => m.sourceHeader === header);
+        expect(mapping?.destinationField).not.toBe('group');
+        expect(mapping?.alternatives?.map((a) => a.field) ?? []).not.toContain('group');
+      },
+    );
+
+    it.each(['Group', 'group', ' GROUP '])('maps %j to group in any case', (header) => {
+      expect(fuzzyColumnMapper([header], 'program-spec')).toContainEqual(
+        expect.objectContaining({ destinationField: 'group', confidence: 1 }),
+      );
+    });
+
+    // The last-set columns (#1740) map only from their own headers, in any case, as `Group` does:
+    // a `Stage` or `Rest` column read as one would plan a staged set on every row, or refuse it.
+    const LAST_SET_FIELDS = ['lastSetStyle', 'lastSetStages', 'lastSetReps', 'lastSetDropPct', 'lastSetRestSeconds', 'lastSetRule'];
+    it.each([
+      ['Last Set', 'lastSetStyle'],
+      ['stages', 'lastSetStages'],
+      ['STAGE REPS', 'lastSetReps'],
+      ['Drop %', 'lastSetDropPct'],
+      [' stage rest ', 'lastSetRestSeconds'],
+      ['Stage Rule', 'lastSetRule'],
+    ])('maps %j to %s in any case', (header, field) => {
+      expect(fuzzyColumnMapper([header], 'program-spec')).toContainEqual(
+        expect.objectContaining({ destinationField: field, confidence: 1 }),
+      );
+    });
+
+    it.each(['Stage', 'Training Stage', 'Rest', 'Last', 'Drop', 'Rule', 'Set'])('suggests no last-set field for %s', (header) => {
+      const [mapping] = fuzzyColumnMapper([header], 'program-spec').filter((m) => m.sourceHeader === header);
+      expect(LAST_SET_FIELDS).not.toContain(mapping?.destinationField);
+      expect((mapping?.alternatives ?? []).filter((a) => LAST_SET_FIELDS.includes(a.field))).toEqual([]);
+    });
+
+    it('still maps Reps to the row reps beside Stage Reps', () => {
+      const result = fuzzyColumnMapper(['Reps', 'Stage Reps'], 'program-spec');
+      expect(result.find((m) => m.sourceHeader === 'Reps')?.destinationField).toBe('reps');
+      expect(result.find((m) => m.sourceHeader === 'Stage Reps')?.destinationField).toBe('lastSetReps');
     });
 
     describe('the yearly workbooks\' real header rows (#1401)', () => {

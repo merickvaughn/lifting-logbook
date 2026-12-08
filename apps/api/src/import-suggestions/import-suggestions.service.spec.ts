@@ -4,14 +4,11 @@ import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { SpanStatusCode } from '@opentelemetry/api';
 import type { LiftRecord } from '@lifting-logbook/core';
-import { IMPORT_SUGGESTION_DEADLINE_MS, IMPORT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_DEADLINE_MS, IMPORT_SUGGESTION_HOURLY_LIMIT, IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import type { PrismaService } from '../adapters/prisma/prisma.service';
-import type {
-  IImportSuggestionProvider,
-  ImportSuggestionCall,
-  ImportSuggestionCallResult,
-} from '../ports/IImportSuggestionProvider';
+import type { LlmStructuredCall as ImportSuggestionCall, LlmStructuredResult as ImportSuggestionCallResult } from '../ports/ILlmClient';
+import { FakeLlmClient } from '../testing/fake-llm-client';
 import { IMPORT_DATE, PROGRAMS, rowsOf, fiveThreeOne, segment, twoRuns, ymdOf } from '../testing/import-suggestion-fixtures';
 import { InMemoryImportSuggestionUsage, PrismaImportSuggestionUsage } from './import-suggestion-usage';
 import { ImportSuggestionsService, type SuggestionSource } from './import-suggestions.service';
@@ -25,20 +22,23 @@ const CUSTOM_LIFT = 'Zercher Hold';
 const REASON = 'the weights reset here so a new run started';
 
 /** A provider that records what it was sent and answers with whatever the test gives it. */
-class FakeProvider implements IImportSuggestionProvider {
-  readonly label = 'Fake model at test';
-  readonly kind = 'fake';
-  readonly calls: ImportSuggestionCall[] = [];
+class FakeProvider extends FakeLlmClient {
+  readonly calls: ImportSuggestionCall[];
   /** Open transactions when the call arrived. */
-  readonly openAtCall: number[] = [];
+  readonly openAtCall: number[];
   constructor(
-    private readonly answer: (call: ImportSuggestionCall, signal: AbortSignal) => Promise<ImportSuggestionCallResult>,
-    private readonly prisma?: FakePrisma,
-  ) {}
-  suggest(call: ImportSuggestionCall, signal: AbortSignal) {
-    this.calls.push(call);
-    this.openAtCall.push(this.prisma?.open ?? 0);
-    return this.answer(call, signal);
+    answer: (call: ImportSuggestionCall, signal: AbortSignal) => Promise<ImportSuggestionCallResult>,
+    prisma?: FakePrisma,
+  ) {
+    const calls: ImportSuggestionCall[] = [];
+    const openAtCall: number[] = [];
+    super((call, signal) => {
+      calls.push(call);
+      openAtCall.push(prisma?.open ?? 0);
+      return answer(call, signal);
+    });
+    this.calls = calls;
+    this.openAtCall = openAtCall;
   }
 }
 
@@ -152,13 +152,13 @@ describe('ImportSuggestionsService (#1174)', () => {
       dropped: { malformed: 0, 'unknown-lift': 0, 'out-of-range': 0 },
     });
     expect(provider.calls[0]?.maxOutputTokens).toBe(2_000);
-    expect(JSON.stringify(provider.calls[0]?.payload)).not.toContain(NOTE);
+    expect(provider.calls[0]?.user).not.toContain(NOTE);
   });
 
   it('sends notes only when the lifter opts in', async () => {
     const provider = new FakeProvider(answering({ suggestions: [] }));
     await serviceWith(provider).suggest({ userId: 'user-1', notes: true, load: async () => source() });
-    expect(JSON.stringify(provider.calls[0]?.payload)).toContain(NOTE);
+    expect(provider.calls[0]?.user).toContain(NOTE);
   });
 
   describe('a bad answer leaves the rules’ grouping unchanged', () => {
@@ -394,7 +394,7 @@ describe('ImportSuggestionsService (#1174)', () => {
 
       const result = await serviceWith(provider, prisma).suggest({ userId: 'user-1', notes: false, load: async () => source(rows) });
 
-      expect(result).toEqual({ status: 'too-large', sets: 1_800, limit: 1_500 });
+      expect(result).toEqual({ status: 'too-large', sets: 1_800, limit: IMPORT_SUGGESTION_MAX_SETS });
       expect(provider.calls).toHaveLength(0);
       expect(prisma.usage).toHaveLength(0);
     });

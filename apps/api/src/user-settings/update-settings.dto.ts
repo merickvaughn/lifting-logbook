@@ -25,7 +25,12 @@ import {
   WEIGHT_UNIT_OPTIONS,
   isValidSchedule,
 } from '@lifting-logbook/types';
-import type { LiftProgressionType, UserWorkoutSchedule, WeightUnit } from '@lifting-logbook/types';
+import type {
+  LiftProgressionType,
+  UpdateUserSettingsRequest,
+  UserWorkoutSchedule,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import { IsLiftProgression, IsProgressionIncrement, IsProgressionReps } from '../lifts/progression.validation';
 import type { DefaultProgressionPatch } from '../ports/IUserSettingsRepository';
 
@@ -102,7 +107,7 @@ export class DefaultProgressionDto implements DefaultProgressionPatch {
   repsHigh?: number | null;
 }
 
-export class UpdateSettingsDto {
+export class UpdateSettingsDto implements UpdateUserSettingsRequest {
   // Unlike the other three fields, activeProgram has no clear-via-null semantics — it's
   // switched by POST /programs/:program/switch, not cleared here. @IsOptional() would let
   // `null` through unvalidated (class-validator skips every check when the value is exactly

@@ -1,5 +1,6 @@
+import type { SetStage, SetStyle } from '@lifting-logbook/types';
 import { liftSpellings } from '../../catalog/builtInLift';
-import { formatDateYYYYMMDD, parseYYYYMMDD } from '../jsUtil';
+import { formatDateYYYYMMDD, parseYYYYMMDD } from '../dates';
 import type { ClassifiedRow } from './classifyAndCount';
 
 /** The fields that identify one logged set within a (userId, program) scope. */
@@ -282,12 +283,59 @@ export function complexColumns(r: { complex?: string | null; complexRound?: numb
   return { complex, complexRound };
 }
 
+/** Whether `value` is a non-empty list of `{ weight, reps, restSeconds? }` stages (#1738). */
+function isStageList(value: unknown): value is SetStage[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (s: unknown) =>
+        typeof s === 'object' &&
+        s !== null &&
+        'weight' in s &&
+        typeof s.weight === 'number' &&
+        'reps' in s &&
+        typeof s.reps === 'number' &&
+        (!('restSeconds' in s) || s.restSeconds === undefined || typeof s.restSeconds === 'number'),
+    )
+  );
+}
+
+/**
+ * A set's `setGroup`, `setStyle` and `stages` (#1738), each left absent when it has none, so a set
+ * done on its own in one stage keeps the shape it had before they existed. Takes a stored row's
+ * nulls, and its `stages` JSON, as absent. Stages are kept only beside a style, and only when every
+ * one has the shape of a stage. Spread it into the object.
+ */
+export function withSetStructure(
+  setGroup: string | null | undefined,
+  setStyle: string | null | undefined,
+  stages: unknown,
+): { setGroup?: string; setStyle?: SetStyle; stages?: SetStage[] } {
+  const style = setStyle === 'drop' || setStyle === 'rest_pause' ? setStyle : undefined;
+  const list = style && isStageList(stages) ? stages : undefined;
+  return {
+    ...(setGroup ? { setGroup } : {}),
+    ...(style && list ? { setStyle: style, stages: list } : {}),
+  };
+}
+
 /**
  * `{ holdsMax: true }` for a set that never moves a training max, else `{}` (#1578), so a set that
  * moves one keeps the shape it had before the flag existed. Spread it into the object.
  */
 export function withHoldsMax(holdsMax: boolean | null | undefined): { holdsMax?: true } {
   return holdsMax ? { holdsMax: true } : {};
+}
+
+/** A set's `loggedBodyWeight` (#1613), left absent when it has none. Spread it into the object. */
+export function withLoggedBodyWeight(loggedBodyWeight: number | null | undefined): { loggedBodyWeight?: number } {
+  return loggedBodyWeight == null ? {} : { loggedBodyWeight };
+}
+
+/** A set's `plannedWeight` (#1609), left absent when it has none. */
+export function withPlannedWeight(plannedWeight: number | null | undefined): { plannedWeight?: number } {
+  return plannedWeight === null || plannedWeight === undefined ? {} : { plannedWeight };
 }
 
 /** Inverse of {@link liftRecordSetSegment}; null when malformed. Occurrence 0 is left absent. */

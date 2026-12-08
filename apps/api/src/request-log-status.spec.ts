@@ -7,15 +7,13 @@ import {
   NotFoundException,
   Res,
 } from '@nestjs/common';
-import { APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
-import {
-  FastifyAdapter,
-  NestFastifyApplication,
-} from '@nestjs/platform-fastify';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { FastifyReply } from 'fastify';
 import { LoggerModule } from 'nestjs-pino';
 import { AppModule, pinoHttpOptions } from './app.module';
 import { ThrownErrorInterceptor } from './observability/thrown-error.interceptor';
+import { createTestApp } from './testing/create-test-app';
 
 // Regression coverage for #1127: every API request log line recorded
 // res.statusCode as null. pino-http applies the standard serializers before
@@ -75,11 +73,7 @@ describe('request log lines through the real logging setup', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(
-      ProbeModule,
-      new FastifyAdapter(),
-      { logger: false },
-    );
+    app = await createTestApp(ProbeModule);
     await app.listen(0, '127.0.0.1');
     const { port } = app.getHttpServer().address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${port}`;

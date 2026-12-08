@@ -12,7 +12,7 @@ import { getUserSettings } from '@/lib/active-program';
 import { fetchAllLiftMetadata, fetchCustomLifts } from '@/lib/api';
 import type { WorkoutPlanCaller } from '@/lib/loadWorkoutPlan';
 import { getUserToday } from '@/lib/userToday';
-import type { ProgressionPlan } from '@/lib/workoutPlan';
+import type { ProgressionPlan } from '@lifting-logbook/view-models';
 import { effectiveDateOf } from '@/lib/workoutStatus';
 
 /**

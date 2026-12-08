@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import {
   AssignContinueOffer,
   AssignLift,
@@ -23,8 +22,11 @@ import {
   type ProgressionSettings,
   type SegmentedLiftHistory,
   type TrainingMax,
+  isIsoDate,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import type { RepositoryBundle } from '../ports/factory';
+import { InvalidRequestError } from '../ports/errors';
 
 /**
  * Whether the import wizard's Assign step is on (#1253, proposal Rollout step 2). Off unless
@@ -49,13 +51,13 @@ const DAY_MS = 86_400_000;
 export function assignImportDate(today: string | undefined, now: Date = new Date()): Date {
   const serverDay = toUTCMidnight(now);
   if (today === undefined || today === '') return serverDay;
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(today) ? new Date(`${today}T00:00:00Z`) : new Date(NaN);
-  // A day past the month's end (`2026-02-30`) rolls into the next month rather than failing.
-  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== today) {
-    throw new BadRequestException('today must be a calendar date, YYYY-MM-DD');
+  // A day past the month's end (`2026-02-30`) is not a calendar date either.
+  if (!isIsoDate(today)) {
+    throw new InvalidRequestError('today must be a calendar date, YYYY-MM-DD');
   }
+  const day = new Date(`${today}T00:00:00Z`);
   if (Math.abs(day.getTime() - serverDay.getTime()) > DAY_MS) {
-    throw new BadRequestException(`today ${today} is more than a day from the server's date. Check your device's clock.`);
+    throw new InvalidRequestError(`today ${today} is more than a day from the server's date. Check your device's clock.`);
   }
   return day;
 }
@@ -178,16 +180,13 @@ export async function planSplitMaxes(
   return { byProgram, changes, olderThanCurrent };
 }
 
-// `YYYY-MM-DD`: lift-record dates are UTC midnight.
-const ymd = (date: Date) => date.toISOString().slice(0, 10);
-
 function assignSession(
   session: { date: Date; rows: readonly LiftHistoryRecord[] },
   workoutNum: number | null,
   liftNames: ReadonlyMap<string, string>,
 ): AssignSession {
   const lifts = [...new Set(session.rows.map((r) => r.lift))].map((lift) => liftNames.get(lift) ?? lift);
-  return { date: ymd(session.date), workoutNum, lifts, sets: session.rows.length };
+  return { date: toIsoDate(session.date), workoutNum, lifts, sets: session.rows.length };
 }
 
 /** A session with no workout number of its own: the file's number on its rows, if one. */
@@ -235,8 +234,8 @@ function assignStretch(
     candidateProgram: stretch.candidateProgram ?? null,
     fileMacrocycleNum: stretch.fileMacrocycleNum ?? null,
     fileGroup: stretch.fileGroup ?? null,
-    startDate: ymd(stretch.startDate),
-    endDate: ymd(stretch.endDate),
+    startDate: toIsoDate(stretch.startDate),
+    endDate: toIsoDate(stretch.endDate),
     sessions: stretch.sessions.map((s: HistorySession<AssignRecord>) => assignSession(s, s.workoutNum, liftNames)),
     completedWorkouts: stretch.completedWorkouts,
     expectedWorkouts: stretch.expectedWorkouts,
@@ -284,7 +283,7 @@ export function assignResponse(
     return assignStretch(s, stored, liftNames);
   });
   return {
-    importDate: ymd(extra.importDate),
+    importDate: toIsoDate(extra.importDate),
     sessions:
       stretches.reduce((n, s) => n + s.sessions.length, 0) + segmented.lone.length + nonCycle.length + unnumbered.length,
     stretches,
@@ -296,7 +295,7 @@ export function assignResponse(
     nonCycle,
     unnumbered,
     conflicts: segmented.conflicts.map((c) =>
-      c.kind === 'gap-inside-number' ? { ...c, from: ymd(c.from), to: ymd(c.to) } : c,
+      c.kind === 'gap-inside-number' ? { ...c, from: toIsoDate(c.from), to: toIsoDate(c.to) } : c,
     ),
     undatedRows: extra.undatedRows,
     exported: extra.exported,

@@ -3,22 +3,17 @@
 // security; `prisma` is the owner connection, used only to seed, inspect and clean up. The
 // in-memory suite (snapshots.e2e.spec.ts) covers the rest of the API behaviour.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
-import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core';
+import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core/csv';
 import type { ClearTrainingDataResponse, LiftRecordExportPartsResponse, TrainingDataCounts } from '@lifting-logbook/types';
 import { MACROCYCLE_LOCK_NAMESPACE } from '../adapters/prisma/macrocycle.repository';
 import { PrismaService } from '../adapters/prisma/prisma.service';
-import { AppModule } from '../app.module';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
 import { NUMBERED_TRAINING_TABLES, TRAINING_TABLES, TrainingTable } from '../ports/ITrainingDataRepository';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { ExpiryLogEntry, runExpiryJob } from './expire-snapshots.job';
 import { TRAINING_DATA_TX_TIMEOUT_MS } from './snapshots.controller';
+import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run. The tests
 // clear and restore whole histories, so they take it too.
@@ -58,7 +53,8 @@ const CLEARED = [
 ];
 /**
  * Setup Clear data keeps, plus the hourly count of import suggestion requests and the Google Sheet
- * link, which Clear data leaves alone along with the stack it mirrors (ADR-047 decision 14).
+ * link, which Clear data leaves alone along with the stack it mirrors (ADR-047 decision 14), and
+ * idempotency keys (#1662), so a write retried across a clear still gets its first response.
  */
 const KEPT = [
   'BodyWeight',
@@ -66,6 +62,9 @@ const KEPT = [
   'LiftMetadata',
   'CustomLift',
   'BarbellComplex',
+  'SavedGroup',
+  'ProgramDayGroup',
+  'LiftAlias',
   'LiftModification',
   'MissingMaxDismissal',
   'UserSettings',
@@ -79,6 +78,7 @@ const KEPT = [
   'CustomProgramSpec',
   'ImportSuggestionUsage',
   'SupplementSuggestionUsage',
+  'IdempotencyKey',
   'GoogleSheetLink',
   'GoogleOauthRequest',
 ];
@@ -111,7 +111,11 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   LiftModificationMax: ['dateUpdated', 'id', 'modificationId', 'program', 'userId', 'weight'],
   // `complex` and `complexRound` are nullable (#1494), so a snapshot taken before them restores
   // its sets as ordinary ones. `holdsMax` defaults to false (#1578), so one taken before it
-  // restores its sets as moving the max, as they did.
+  // restores its sets as moving the max, as they did. `plannedWeight` is nullable (#1609), so one
+  // taken before it restores its sets with no stored offer, as sets logged before it have.
+  // `loggedBodyWeight` is nullable (#1613), so one taken before it restores its sets as whole loads.
+  // `setGroup`, `setStyle` and `stages` are nullable (#1738), so one taken before them restores its
+  // sets ungrouped and in one stage, as every set logged before them was.
   LiftRecord: [
     'complex',
     'complexRound',
@@ -119,13 +123,18 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'holdsMax',
     'id',
     'lift',
+    'loggedBodyWeight',
     'macrocycleNum',
     'modifications',
     'notes',
     'occurrence',
+    'plannedWeight',
     'program',
     'reps',
+    'setGroup',
     'setNum',
+    'setStyle',
+    'stages',
     'userId',
     'weight',
     'workoutNum',
@@ -175,7 +184,24 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'weight',
   ],
   WorkoutDateOverride: ['createdAt', 'id', 'macrocycleNum', 'newDate', 'program', 'userId', 'workoutNum'],
-  WorkoutLiftOverride: ['action', 'createdAt', 'id', 'lift', 'macrocycleNum', 'program', 'replacedBy', 'userId', 'workoutNum'],
+  // `occurrence` defaults to 0 (#1109), so a snapshot taken before it restores every override as
+  // occurrence 0, which is what each row was; an add of a lift the day already plans then still
+  // changes nothing, as when it was saved (applyLiftOverrides). `replacedByOccurrence` is
+  // nullable (#1637), so one taken before it restores each replace without it, and replay numbers
+  // the swapped slot as it did when the snapshot was taken.
+  WorkoutLiftOverride: [
+    'action',
+    'createdAt',
+    'id',
+    'lift',
+    'macrocycleNum',
+    'occurrence',
+    'program',
+    'replacedBy',
+    'replacedByOccurrence',
+    'userId',
+    'workoutNum',
+  ],
   WorkoutSkipOverride: ['id', 'macrocycleNum', 'program', 'reason', 'skippedAt', 'userId', 'workoutNum'],
 };
 
@@ -286,7 +312,7 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
       preImage: { [`1:1:2025-01-06:Squat:1`]: { kind: 'created', wrote: { weight: 999 } } },
     },
   });
-  await prisma.bodyWeight.create({ data: { userId, program, date: day('2025-06-01'), weight: 180, unit: 'lbs' } });
+  await prisma.bodyWeight.create({ data: { userId, date: day('2025-06-01'), weight: 180, unit: 'lbs' } });
   await prisma.strengthGoal.create({ data: { userId, program, lift: 'Squat', goalType: 'absolute', target: 400, unit: 'lbs' } });
   await prisma.liftMetadata.create({ data: { userId, lift: 'Squat', muscleGroups: ['legs'], substitutions: [] } });
   await prisma.customLift.create({
@@ -295,6 +321,11 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
   await prisma.barbellComplex.create({
     data: { userId, name: 'Bear', components: [{ lift: 'Squat', reps: 5 }, { lift: 'Bench Press', reps: 5 }] },
   });
+  await prisma.savedGroup.create({ data: { userId, name: 'Push pair', lifts: ['Bench Press', 'Barbell Row'] } });
+  await prisma.programDayGroup.create({
+    data: { userId, program, offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }] },
+  });
+  await prisma.liftAlias.create({ data: { userId, name: 'Sqaut', liftId: 'back-squat' } });
   await prisma.missingMaxDismissal.create({ data: { userId, program, liftId: 'romanian-deadlift' } });
   await prisma.userSettings.create({ data: { userId, activeProgram: program } });
   await prisma.focusBlock.create({
@@ -354,6 +385,7 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
   }
   await prisma.importSuggestionUsage.create({ data: { userId } });
   await prisma.supplementSuggestionUsage.create({ data: { userId } });
+  await prisma.idempotencyKey.create({ data: { userId, key: `key-${userId}`, fingerprint: 'f', status: 201 } });
   await prisma.googleSheetLink.create({
     data: {
       userId,
@@ -419,11 +451,7 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
     await cleanUsers(prisma);
     for (const user of USERS) await seedUser(prisma, user);
 
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

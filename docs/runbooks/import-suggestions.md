@@ -30,7 +30,7 @@ here:
   A timeout or a provider error is logged with `outcome: "timeout"` or `"error"` and shown to the
   lifter as unavailable.
 - **The hourly limit.** Each lifter gets 10 requests an hour, counted in `import_suggestion_usage`.
-- **A file too long to send.** Over 1,500 sets after summarizing, no request is made.
+- **A file too long to send.** Over 1,300 sets after summarizing, no request is made; the Assign step says so and suggests a shorter range. Summarizing drops the sessions near a break or flag too when keeping them wouldn't fit (#1348).
 
 ## Diagnosis
 
@@ -122,7 +122,7 @@ point a hosted provider at real data to test.
    IMPORT_SUGGESTIONS_BASE_URL=http://127.0.0.1:11434/v1
    ```
 
-   Use `127.0.0.1`, not `localhost`, for the reason the Playwright section of `CLAUDE.md` gives.
+   Use `127.0.0.1`, not `localhost`, for the reason [the Playwright `ECONNREFUSED` troubleshooting](playwright-e2e.md#troubleshooting--econnrefused-on-windows-all-e2e-tests-fail-at-once) gives.
 4. Start the API and web app (`npm run dev`) and import a file. The first request after the model
    loads is slow; warm it with any request first.
 
@@ -139,8 +139,9 @@ files only):
 | 2 | 1,392 sets, four stretches | 31,318 | 1,072 | 60–83 s with no cached prompt; 38 s reusing one | Past the 60-second deadline unless cached |
 | 3 | First request after loading the model | | | about 85 s | Past the deadline |
 
-About 22 input tokens per set, so a file at the 1,500-set cap is about 34,000 tokens: more than a
-32,768-token window. qwen3:14b's own limit, 40,960, fits that, but on a 16 GB GPU it put 10% of the
+About 22 input tokens per set, so a file at the old 1,500-set cap was about 34,000 tokens: more than a
+32,768-token window. The cap is now 1,300 sets (about 29,900 tokens at 23 a set, with the 2,000-token
+output cap free in 32,768) ([#1348](https://github.com/merickvaughn/lifting-logbook/issues/1348)). qwen3:14b's own limit, 40,960, fits that, but on a 16 GB GPU it put 10% of the
 model on the CPU. On this hardware, files near the cap time out, and the comparison in
 [#1175](https://github.com/merickvaughn/lifting-logbook/issues/1175) is where the cap and
 deadline get revisited.
@@ -188,7 +189,7 @@ out; the lookup is unavailable only when the search fails or every label does.
 
 **Traces.** The outgoing search's span has its query values replaced (`q=:value`) before it starts,
 the way a Google Sheets call's spreadsheet ID is
-(`apps/api/src/supplement-suggestions/span-redaction.ts`, wired in `apps/api/src/otel.ts`). Both
+(`apps/api/src/span-redaction.ts`, wired in `apps/api/src/otel.ts`). Both
 routes are POSTs with the name in the body, so it isn't in the request log line or the inbound
 span's URL.
 

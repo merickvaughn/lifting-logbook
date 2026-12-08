@@ -1,26 +1,21 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
 import {
-  FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
-import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainNotFoundFilter } from './not-found.filter';
 import type { GoogleSheetWorkbookResponse, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
 import { liftIdFor } from '@lifting-logbook/core';
 import { buildXlsx, dateSerial, zipFixture } from '../adapters/google-sheets/xlsx.fixture';
 import { MAX_XLSX_PART_BYTES } from '../adapters/google-sheets/xlsx-to-tables';
 import { RLS_SKIP_TX } from '../adapters/prisma/rls-context';
-import { ImportController, suggestedKindFor } from './import.controller';
+import { ImportController } from './import.controller';
+import { suggestedKindFor } from './import-use-cases/google-sheet-workbook';
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS } from './import-file.util';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 // By path, not package name: apps/api does not depend on the client, and the
 // package resolves to a dist/ this suite should not need built.
 import { createApiClient } from '../../../../packages/api-client/src/index';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * In-memory E2E for the unified Smart Import endpoint (#477):
@@ -31,21 +26,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(
-      AppModule,
-      new FastifyAdapter(),
-      { logger: false },
-    );
-    // main.ts registers @fastify/multipart in production; NestFactory.create here
-    // bypasses that bootstrap, so register it explicitly for the upload endpoint.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter());
-    // Was `{ whitelist: true }` only — didn't match main.ts's production pipe.
-    // Sourced from the shared constant so it can't silently diverge (#893 review).
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {
@@ -308,6 +289,164 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // The commit stores Complex and Round from any file (#1494), so the preview's column mapping
+  // has to know them rather than report them ignored, and an override has to be able to point
+  // another column at them (#1591).
+  describe('complex columns in the column mapping (#1591)', () => {
+    const HEADER = 'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes';
+    const rows = (lift: string) => [
+      `5-3-1,1,1,2026-11-26,${lift},1,95,5,,Bear,1`,
+      `5-3-1,1,1,2026-11-26,${lift},2,95,5,,Bear,2`,
+    ];
+    const storedRecords = async (program: string) => {
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      return repos.liftRecord.getLiftRecords(program, 1);
+    };
+
+    it('maps Complex and Round in the preview, not as "No matching field found"', async () => {
+      const csv = [`${HEADER},Complex,Round`, ...rows('Barbell Row')].join('\n');
+      const res = await importCsv('p1591-preview', csv, '?mode=preview&destination=lift-records');
+      expect(res.statusCode).toBe(200);
+      const { columnMappings } = res.json() as ImportPreviewResponse;
+      expect(columnMappings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ sourceHeader: 'Complex', destinationField: 'complex', confidence: 1, required: false }),
+          expect.objectContaining({ sourceHeader: 'Round', destinationField: 'complexRound', confidence: 1, required: false }),
+        ]),
+      );
+      expect(columnMappings?.filter((m) => m.transformationNote === 'No matching field found')).toEqual([]);
+    });
+
+    it("stores a column remapped onto complex and round as the sets' complex", async () => {
+      const csv = [`${HEADER},Circuit,Rnd`, ...rows('Barbell Row')].join('\n');
+      const overrides = encodeURIComponent(JSON.stringify({ Circuit: 'complex', Rnd: 'complexRound' }));
+
+      const res = await importCsv('p1591-override', csv, `?mode=commit&destination=lift-records&overrides=${overrides}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+
+      const stored = await storedRecords('p1591-override');
+      expect(stored.map((r) => [r.setNum, r.complex, r.complexRound]).sort()).toEqual([
+        [1, 'Bear', 1],
+        [2, 'Bear', 2],
+      ]);
+    });
+
+    it('stores no complex from that column without the override', async () => {
+      const csv = [`${HEADER},Circuit,Rnd`, ...rows('Barbell Row')].join('\n');
+
+      const res = await importCsv('p1591-no-override', csv, '?mode=commit&destination=lift-records');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+
+      const stored = await storedRecords('p1591-no-override');
+      expect(stored).toHaveLength(2);
+      for (const r of stored) expect(r.complex ?? null).toBeNull();
+    });
+  });
+
+  // The wizard now sends every mapping Map columns shows, the mapper's near matches as well as
+  // the lifter's choices, and '' for an unmapped column the parser would read anyway (#1603).
+  describe('the column mapping the wizard sends (#1603)', () => {
+    const storedRecords = async (program: string) => {
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      return repos.liftRecord.getLiftRecords(program, 1);
+    };
+    const commitWith = (program: string, csv: string, overrides: Record<string, string>) =>
+      importCsv(
+        program,
+        csv,
+        `?mode=commit&destination=lift-records&overrides=${encodeURIComponent(JSON.stringify(overrides))}`,
+      );
+
+    // The preview's suggestion, sent back as the wizard now sends it, stores the weights. The
+    // header is padded, as in a file written `a, b, c`: the mapper reports it trimmed, and the
+    // rename has to find it by that.
+    it('stores the weights of a column headed Wt, sent with the rename the mapper suggested', async () => {
+      const csv = [
+        'Program,Cycle #,Workout #,Date,Lift,Set #, Wt,Reps,Notes',
+        '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5,',
+        '5-3-1,1,1,2026-11-26,Barbell Row,2,100,5,',
+      ].join('\n');
+
+      const preview = (await importCsv('p1603-wt', csv, '?mode=preview&destination=lift-records')).json() as ImportPreviewResponse;
+      const wt = preview.columnMappings?.find((m) => m.sourceHeader === 'Wt');
+      expect(wt).toEqual(expect.objectContaining({ destinationField: 'weight' }));
+      expect(wt?.confidence).toBeLessThan(1);
+
+      const res = await commitWith('p1603-wt', csv, { Wt: 'weight' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+      expect((await storedRecords('p1603-wt')).map((r) => [r.setNum, r.weight]).sort()).toEqual([
+        [1, 95],
+        [2, 100],
+      ]);
+    });
+
+    it("reads nothing from a column sent as ''", async () => {
+      const csv = [
+        'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes,Complex,Round',
+        '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5,,Bear,1',
+      ].join('\n');
+
+      const res = await commitWith('p1603-unmapped', csv, { Complex: '', Round: '' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 1 });
+      const stored = await storedRecords('p1603-unmapped');
+      expect(stored).toHaveLength(1);
+      expect(stored.map((r) => [r.weight, r.complex, r.complexRound])).toEqual([[95, undefined, undefined]]);
+    });
+  });
+
+  // A file written `a, b, c` pads every header after the first. Map columns shows each trimmed,
+  // as its field's own name, so the wizard sends no override, and the parsers must read the
+  // padded header as that name (#1656).
+  describe('headers with spaces around a field’s own name (#1656)', () => {
+    it('commits a padded lift-records file with every weight and reps', async () => {
+      const program = 'p1656-lr';
+      const csv = [
+        'Program, Cycle #, Workout #, Date, Lift, Set #, Weight, Reps',
+        '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5',
+        '5-3-1,1,1,2026-11-26,Barbell Row,2,100,4',
+      ].join('\n');
+
+      const res = await importCsv(program, csv, '?mode=commit&destination=lift-records');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      const stored = await repos.liftRecord.getLiftRecords(program, 1);
+      expect(stored.map((r) => [r.setNum, r.weight, r.reps]).sort()).toEqual([
+        [1, 95, 5],
+        [2, 100, 4],
+      ]);
+    });
+
+    it('commits a padded training-maxes file with its weight', async () => {
+      const program = 'p1656-tm';
+      const res = await importCsv(
+        program,
+        ['Date Updated, Lift, Weight', '12/29/2025,Bench P.,182.5'].join('\n'),
+        '?mode=commit&destination=training-maxes',
+      );
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 1 });
+      const maxes = (
+        await app.getHttpAdapter().getInstance().inject({
+          method: 'GET',
+          url: `/programs/${program}/training-maxes`,
+          headers: AUTH,
+        })
+      ).json() as Array<{ lift: string; weight: number }>;
+      expect(maxes.map((m) => [m.lift, m.weight])).toEqual([['bench-press', 182.5]]);
+    });
+  });
+
   // A lifter ahead of UTC is already on the server's tomorrow. Their `today` bounds a row's date,
   // in Review and at the commit, not the server's day (#1427).
   describe("the date bound uses the lifter's today (#1427)", () => {
@@ -341,7 +480,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
 
       const commit = await importCsv('tz-none', rowOn(tomorrow), COMMIT);
       expect(commit.statusCode).toBe(400);
-      expect(commit.json().errors).toEqual([expect.objectContaining({ row: 1, field: 'date', code: 'DATE_INVALID' })]);
+      expect(commit.json().errors).toEqual([expect.objectContaining({ row: 1, field: 'date', code: 'date-invalid' })]);
     });
 
     it("rejects a row dated after the lifter's today, naming the row", async () => {
@@ -352,7 +491,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const commit = await importCsv('tz-later', rowOn(dayAfter), COMMIT, { today: tomorrow });
       expect(commit.statusCode).toBe(400);
       const [error] = commit.json().errors;
-      expect(error).toMatchObject({ row: 1, field: 'date', code: 'DATE_INVALID' });
+      expect(error).toMatchObject({ row: 1, field: 'date', code: 'date-invalid' });
       expect(error.message).toContain(dayAfter);
     });
   });
@@ -578,12 +717,12 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const preview = (
         await importCsv(
           program,
-          ['Date Updated,Lift,Weight', '1/5/2026,Incline Bench P.,132.5'].join('\n'),
+          ['Date Updated,Lift,Weight', '1/5/2026,Incl. Bench P.,132.5'].join('\n'),
           '?mode=preview&destination=training-maxes',
         )
       ).json() as ImportPreviewResponse;
       // The file's own spelling is no lift the import knows, so it passes through as written.
-      expect(preview.preview?.deltas.map((d) => d.key)).toEqual(['Incline Bench P.']);
+      expect(preview.preview?.deltas.map((d) => d.key)).toEqual(['Incl. Bench P.']);
 
       const commit = (
         await importCsv(
@@ -604,7 +743,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(
         maxes.filter((m) => liftIdFor(m.lift) === 'incline-bench-press').map((m) => [m.lift, m.weight]),
       ).toEqual([['Incline Bench Press', 132.5]]);
-      expect(maxes.map((m) => m.lift)).not.toContain('Incline Bench P.');
+      expect(maxes.map((m) => m.lift)).not.toContain('Incl. Bench P.');
     });
 
     // #1117: the real Lifting_Logbook_2026 sheet lists `OH Press-HV` (2024) above
@@ -1224,12 +1363,12 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
 
         const preview = (await importCsv(program, SQUATS, '?mode=preview&destination=strength-goals', fields)).json();
         expect(preview.preview).toBeNull();
-        expect(preview.errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+        expect(preview.errors).toEqual([expect.objectContaining({ row: 1, code: 'unrecognized-lift' })]);
 
         for (const mode of ['dry-run', 'commit']) {
           const res = await importCsv(program, SQUATS, `?mode=${mode}&destination=strength-goals`, fields);
           expect(res.statusCode).toBe(400);
-          expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+          expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'unrecognized-lift' })]);
         }
         expect(await storedGoals(program)).toEqual([]);
       });
@@ -1551,6 +1690,61 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         await importCsv('p3-undo-lr', LIFT_CSV, '?mode=commit&destination=lift-records')
       ).json();
       expect(reCommit.created).toBe(1);
+    });
+
+    // #1739: undo deletes the rows it created, which can leave a row it can't restore alone in its
+    // group. The row is flagged, as the update it can't undo is.
+    it('flags a program-spec row an undo leaves alone in its group', async () => {
+      const program = '44444444-4444-4444-4444-444444441739';
+      const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
+      const commit = async (...rows: string[]) =>
+        (await importCsv(program, [header, ...rows].join('\n'), '?mode=commit&destination=program-spec')).json();
+      await commit('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,');
+      const grouped = await commit('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,A', '1,0,Bench P.,2.5,2,3,8,TRUE,.6,0.05,Band Flye,A');
+      expect(grouped).toMatchObject({ created: 1, updated: 1 });
+
+      const undo = (await undoImport(program, grouped.batchId)).json();
+
+      expect(undo).toMatchObject({ restored: 1, skipped: 1 });
+      const [updated, alone] = undo.flagged;
+      expect(updated.reason).toBe('program-spec row updates cannot be undone automatically');
+      expect(alone).toEqual({
+        key: updated.key,
+        reason:
+          'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit. ' +
+          'Undo deleted the rows grouped with it: edit the program to group it again or clear its group.',
+      });
+      expect(undo.flagged).toHaveLength(2);
+    });
+
+    // #1739: a partial file can re-letter one of a stored pair. The file's own groups are whole,
+    // but the stored partner is left alone, which the commit refuses; the preview and the dry run
+    // say so first, against the program's stored rows.
+    it('reports at preview and dry run a stored group a partial program-spec file leaves with one row', async () => {
+      const program = '55555555-5555-4555-8555-555555551739';
+      const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
+      const csv = (...rows: string[]) => [header, ...rows].join('\n');
+      const stored = await importCsv(
+        program,
+        csv('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,A', '1,0,Bench P.,2.5,2,3,8,TRUE,.6,0.05,Band Flye,A'),
+        '?mode=commit&destination=program-spec',
+      );
+      expect(stored.statusCode).toBe(200);
+      const partial = csv('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,B', '1,0,Deadlift,5,3,3,8,TRUE,.6,0.05,Band Flye,B');
+      const error = {
+        row: 1,
+        field: 'group',
+        code: 'group-too-small',
+        message: 'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+      };
+
+      const preview = (await importCsv(program, partial, '?mode=preview&destination=program-spec')).json();
+      expect(preview.errors).toEqual([error]);
+      expect(preview.preview).toBeNull();
+
+      const dryRun = await importCsv(program, partial, '?mode=dry-run&destination=program-spec');
+      expect(dryRun.statusCode).toBe(400);
+      expect(dryRun.json().errors).toEqual([error]);
     });
 
     it('undoes an updated training max by restoring the prior weight', async () => {

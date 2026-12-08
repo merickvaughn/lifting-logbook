@@ -1,4 +1,7 @@
-import type { LiftingProgramSpec } from '@lifting-logbook/core';
+import { programSpecNaturalKey, type LiftingProgramSpec } from '@lifting-logbook/core';
+import type { LastSetPlan } from '@lifting-logbook/types';
+import { InvalidRequestError } from '../../ports/errors';
+import { InMemoryCustomProgramRepository } from './custom-program.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
 
 const PROGRAM = '11111111-1111-4111-8111-111111111111';
@@ -116,5 +119,152 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec holds max (#1527)
       ['Bench Press', true],
       ['Deadlift', undefined],
     ]);
+  });
+});
+
+// The same for a row's group and the `Group` column (#1739).
+describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec group (#1739)', () => {
+  it('keeps a stored group for a file without the column, and sets or clears it for one with it', async () => {
+    const repo = new SeededRepository();
+    repo.seed(PROGRAM, [spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5), spec('Deadlift', 5, { group: 'A' })]);
+
+    await repo.saveProgramSpec(PROGRAM, [
+      spec('Squat', 4),
+      spec('Bench Press', 4, { group: 'A' }),
+      spec('Deadlift', 4, { group: null }),
+    ]);
+
+    const rows = await repo.getProgramSpec(PROGRAM);
+    expect(rows.map((r) => [r.lift, r.group])).toEqual([
+      ['Squat', 'A'],
+      ['Bench Press', 'A'],
+      ['Deadlift', undefined],
+    ]);
+  });
+
+  // The file's own groups are whole, but the program's aren't: the stored Bench Press would be
+  // left alone in group A. Refused before anything is written.
+  it.each([
+    ['clears', { group: null }],
+    ['moves', { group: 'B' }],
+  ])('refuses a file that %s a stored group member, leaving its partner alone', async (_how, extra) => {
+    const repo = new SeededRepository();
+    const stored = [spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5, { group: 'A' }), spec('Deadlift', 5, { group: 'B' })];
+    repo.seed(PROGRAM, stored);
+
+    await expect(repo.saveProgramSpec(PROGRAM, [spec('Squat', 4, extra)])).rejects.toThrow(
+      new InvalidRequestError(
+        'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+      ),
+    );
+    expect(await repo.getProgramSpec(PROGRAM)).toEqual(stored);
+  });
+
+  it('accepts a file that leaves every group of the program with two or more rows', async () => {
+    const repo = new SeededRepository();
+    repo.seed(PROGRAM, [spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5, { group: 'A' }), spec('Deadlift', 5)]);
+
+    await repo.saveProgramSpec(PROGRAM, [spec('Deadlift', 4, { group: 'A' })]);
+
+    expect((await repo.getProgramSpec(PROGRAM)).map((r) => r.group)).toEqual(['A', 'A', 'A']);
+  });
+});
+
+// The same for a row's last-set plan and the `Last Set` column (#1740).
+describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec last-set plan (#1740)', () => {
+  const DROP: LastSetPlan = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'all' };
+  const REST_PAUSE: LastSetPlan = { style: 'rest_pause', stages: 3, reps: 3, restSeconds: 15, rule: 'first' };
+
+  it('keeps a stored plan for a file without the column, and sets or clears it for one with it', async () => {
+    const repo = new SeededRepository();
+    repo.seed(PROGRAM, [spec('Squat', 5, { lastSet: DROP }), spec('Bench Press', 5), spec('Deadlift', 5, { lastSet: DROP })]);
+
+    await repo.saveProgramSpec(PROGRAM, [
+      spec('Squat', 4),
+      spec('Bench Press', 4, { lastSet: REST_PAUSE }),
+      spec('Deadlift', 4, { lastSet: null }),
+    ]);
+
+    const rows = await repo.getProgramSpec(PROGRAM);
+    expect(rows.map((r) => [r.lift, r.lastSet])).toEqual([
+      ['Squat', DROP],
+      ['Bench Press', REST_PAUSE],
+      ['Deadlift', undefined],
+    ]);
+  });
+
+  it("never stores a row's parse-only problem", async () => {
+    const repo = new SeededRepository();
+    await repo.saveProgramSpec(PROGRAM, [spec('Squat', 4, { lastSetProblem: { field: 'stages', message: 'x' } })]);
+    const [row] = await repo.getProgramSpec(PROGRAM);
+    expect(row).not.toHaveProperty('lastSetProblem');
+  });
+});
+
+// #1667: with the bundle's custom-program store, a custom program's rows are that store's, as the
+// Prisma adapters share the CustomProgramSpec table.
+describe('InMemoryLiftingProgramSpecRepository with a custom-program store (#1667)', () => {
+  const ROW = {
+    week: 1 as const,
+    offset: 0,
+    lift: 'Squat',
+    increment: 5,
+    order: 1,
+    sets: 5,
+    reps: 5,
+    amrap: false,
+    warmUpPct: '0.65',
+    wtDecrementPct: 0,
+    activation: 'main',
+  };
+
+  const setup = async () => {
+    const store = new InMemoryCustomProgramRepository();
+    const repo = new InMemoryLiftingProgramSpecRepository(false, store);
+    const { id } = await store.create({ name: 'Mine', lengthWeeks: 4, specs: [{ ...ROW, progression: 'amrap_gated' }] });
+    return { store, repo, id };
+  };
+
+  it('reads a created program with its length on each row', async () => {
+    const { repo, id } = await setup();
+    expect(await repo.getProgramSpec(id)).toEqual([{ ...ROW, progression: 'amrap_gated', lengthWeeks: 4 }]);
+  });
+
+  it('still holds an import into an id the store does not have, as before the port', async () => {
+    const { store, repo } = await setup();
+    await repo.saveProgramSpec(PROGRAM, [spec('Squat', 4)]);
+    expect(await repo.getProgramSpec(PROGRAM)).toEqual([spec('Squat', 4)]);
+    expect(store.has(PROGRAM)).toBe(false);
+  });
+
+  it("writes an import into the store, keeping the stored row's progression", async () => {
+    const { store, repo, id } = await setup();
+    const result = await repo.saveProgramSpec(id, [spec('Squat', 4, { reps: 5 }), spec('Bench Press', 3, { order: 2 })]);
+    expect(result).toMatchObject({ created: 1, updated: 1 });
+    const { specs } = await store.get(id);
+    expect(specs).toEqual([
+      expect.objectContaining({ lift: 'Squat', sets: 4, progression: 'amrap_gated' }),
+      expect.objectContaining({ lift: 'Bench Press', sets: 3 }),
+    ]);
+  });
+
+  it('deletes rows from the store', async () => {
+    const { store, repo, id } = await setup();
+    await repo.deleteSpecRows(id, [programSpecNaturalKey(ROW)]);
+    expect((await store.get(id)).specs).toEqual([]);
+  });
+
+  it('exports custom programs by name', async () => {
+    const { repo, id } = await setup();
+    await repo.saveProgramSpec(PROGRAM, [spec('Bench Press', 3)]);
+    expect(repo.customPrograms()).toEqual([
+      { id, name: 'Mine', specs: [expect.objectContaining({ lift: 'Squat' })] },
+      { id: PROGRAM, name: PROGRAM, specs: [spec('Bench Press', 3)] },
+    ]);
+  });
+
+  it('still serves the built-in programs from the seed', async () => {
+    const { repo } = await setup();
+    expect((await repo.getProgramSpec('leangains')).length).toBeGreaterThan(0);
   });
 });

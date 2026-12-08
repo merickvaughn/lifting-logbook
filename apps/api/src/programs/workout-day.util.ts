@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import {
   AppliedLiftOverrides,
   LiftingProgramSpec,
@@ -12,6 +11,7 @@ import { RepositoryBundle } from '../ports/factory';
 import { ScheduledWorkout } from '../ports/IMacrocycleScheduledWorkoutRepository';
 import { dashboardOrNull, nextMacrocycleNumber } from './macrocycle-history.util';
 import { workoutKeyForWorkoutNum } from './mappers';
+import { InvalidRequestError } from '../ports/errors';
 
 /**
  * The program's current macrocycle dashboard or, before one exists, the number the first
@@ -37,6 +37,21 @@ export interface WorkoutDay extends AppliedLiftOverrides {
 }
 
 /**
+ * The workout's program day and that day's spec rows (none for a workout past the program's
+ * end): what {@link resolveWorkoutDay} plans from, and what an add's occurrence is numbered
+ * against (#1109), so the two count the same list.
+ */
+export function workoutDayRows(
+  program: string,
+  workoutNum: number,
+  spec: LiftingProgramSpec[],
+): { workoutKey: ReturnType<typeof workoutKeyForWorkoutNum>; dayRows: LiftingProgramSpec[] } {
+  const workoutKey = workoutKeyForWorkoutNum(spec, workoutNum, program);
+  const dayRows = workoutKey ? specRowsForWorkoutDay(spec, workoutKey.week, workoutKey.offset) : [];
+  return { workoutKey, dayRows };
+}
+
+/**
  * Resolves a workout to its program day and planned lifts — the derivation the workout
  * page and a workout's focus plan must share, so focus overlap is judged against the lifts
  * the page lists.
@@ -59,14 +74,13 @@ export function resolveWorkoutDay(
   scheduledWorkouts: readonly ScheduledWorkout[],
   liftOverrides: readonly LiftOverride[],
 ): WorkoutDay {
-  const workoutKey = workoutKeyForWorkoutNum(spec, workoutNum, program);
+  const { workoutKey, dayRows } = workoutDayRows(program, workoutNum, spec);
   const week = workoutKey?.week ?? scheduledWorkouts.find((s) => s.workoutNum === workoutNum)?.weekNum;
   if (week === undefined) {
-    throw new BadRequestException(
+    throw new InvalidRequestError(
       `workoutNum ${workoutNum} exceeds the program's ${programLengthWeeks(program, spec)}-week schedule`,
     );
   }
-  const dayRows = workoutKey ? specRowsForWorkoutDay(spec, workoutKey.week, workoutKey.offset) : [];
-  const { planned, renamed, removed } = resolveDayPrescriptions(dayRows, liftOverrides);
-  return { workoutKey, week, dayRows, planned, renamed, removed };
+  const { planned, renamed, removed, combined, duplicates } = resolveDayPrescriptions(dayRows, liftOverrides);
+  return { workoutKey, week, dayRows, planned, renamed, removed, combined, duplicates };
 }

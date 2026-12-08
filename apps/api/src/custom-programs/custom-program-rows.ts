@@ -1,0 +1,262 @@
+import {
+  CustomProgramSpecRow,
+  ImportError,
+  LastSetPlan,
+  WeekNumber,
+  WeekType,
+  isLiftProgressionType,
+} from '@lifting-logbook/types';
+import {
+  GroupedRow,
+  LiftingProgramSpec,
+  baseSpecMesocycleWeeks,
+  programSpecNaturalKey,
+  readLastSetPlan,
+  singletonGroups,
+} from '@lifting-logbook/core';
+import { Logger } from '@nestjs/common';
+import { InvalidRequestError } from '../ports/errors';
+
+/**
+ * How a custom program's spec rows are stored and read back, shared by its Prisma and in-memory
+ * adapters (#1667), so both store a row the same way.
+ */
+
+type ProgressionColumns = { progression: string | null; repsLow: number | null; modifications: string[] };
+export type StoredColumns = ProgressionColumns & {
+  loadPct: number | null;
+  holdsMax: boolean | null;
+  group: string | null;
+  lastSet: LastSetPlan | null;
+};
+
+/** A spec row as stored: every optional field is a column, null when unset. */
+export interface StoredSpecRow extends StoredColumns {
+  week: number;
+  offset: number;
+  lift: string;
+  increment: number;
+  order: number;
+  sets: number;
+  reps: number;
+  amrap: boolean;
+  warmUpPct: string;
+  wtDecrementPct: number;
+  activation: string;
+  weekType: string | null;
+}
+
+/**
+ * A spec row as a read returns it: the database hands `lastSet` back as JSON, which the read
+ * mappings take through {@link readStoredLastSet} (#1740), so a value that isn't a whole plan reads
+ * as none. A database row also has its own id and its program's, which that warning names.
+ */
+export type ReadSpecRow = Omit<StoredSpecRow, 'lastSet'> & { lastSet: unknown; id?: string; programId?: string };
+
+const logger = new Logger('CustomProgramRows');
+
+/**
+ * A stored row's last-set plan read back (#1740): the plan, or null for none. A stored value that
+ * isn't null but fails the plan check (a limit tightened since, a renamed field, a hand edit) reads
+ * as none too, and the next save of the row would write null over it, so it is logged as a warning
+ * naming the program and the row, and nothing else.
+ */
+export function readStoredLastSet(s: { lastSet: unknown; id?: string; programId?: string }): LastSetPlan | null {
+  const plan = readLastSetPlan(s.lastSet);
+  if (plan === null && s.lastSet !== null && s.lastSet !== undefined) {
+    logger.warn(
+      `Stored last-set plan fails the plan check and reads as none (#1740): program ${s.programId ?? 'unknown'}, row ${s.id ?? 'unknown'}`,
+    );
+  }
+  return plan;
+}
+
+/** The natural key of a spec row, `@@unique([programId, week, offset, lift, order])`. */
+export const specKey = (s: { week: number; offset: number; lift: string; order: number }): string =>
+  `${s.week}|${s.offset}|${s.lift}|${s.order}`;
+
+/**
+ * The progression columns as written (#1210). A field the row leaves out keeps the stored
+ * row's value, and null clears it, so a client that predates the fields (an older web bundle,
+ * during a deploy) can't undo the `amrap_gated` backfill. With no stored row, a field left
+ * out is stored as null. A kept `repsLow` the row's new `reps` falls below is cleared, since
+ * the bottom of a range can't be above its top; a sent one the DTO has already checked.
+ */
+export function progressionColumns(s: CustomProgramSpecRow, stored?: ProgressionColumns): ProgressionColumns {
+  const keptRepsLow = stored?.repsLow ?? null;
+  return {
+    progression: s.progression === undefined ? stored?.progression ?? null : s.progression,
+    modifications: [...(s.modifications ?? stored?.modifications ?? [])],
+    repsLow:
+      s.repsLow !== undefined ? s.repsLow : keptRepsLow !== null && keptRepsLow <= s.reps ? keptRepsLow : null,
+  };
+}
+
+/**
+ * The load percentage as written (#1526): like the progression columns, a row that leaves it out
+ * keeps the stored row's value and null clears it, so a client that predates the field can't
+ * reset every row to the whole max. With no stored row, left out is null.
+ */
+export function loadPctColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number | null {
+  return s.loadPct === undefined ? stored?.loadPct ?? null : s.loadPct;
+}
+
+/**
+ * Whether the row holds the max (#1527), kept and cleared the way {@link loadPctColumn} is. Stored
+ * as true or null, so false and null are one stored meaning, "moves the max".
+ */
+export function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns): true | null {
+  const value = s.holdsMax === undefined ? stored?.holdsMax : s.holdsMax;
+  return value === true ? true : null;
+}
+
+/** The row's group letter (#1739), kept and cleared the way {@link loadPctColumn} is. */
+export function groupColumn(s: CustomProgramSpecRow, stored?: StoredColumns): string | null {
+  return s.group === undefined ? stored?.group ?? null : s.group;
+}
+
+/**
+ * The row's last-set plan (#1740), kept and cleared the way {@link loadPctColumn} is. A sent plan,
+ * which the DTO has checked, is stored as `checkLastSetPlan` builds it: its own fields only.
+ */
+export function lastSetColumn(s: CustomProgramSpecRow, stored?: StoredColumns): LastSetPlan | null {
+  return s.lastSet === undefined ? stored?.lastSet ?? null : readLastSetPlan(s.lastSet);
+}
+
+/**
+ * A group with one row on its day is refused (#1739): a group needs two or more, and the spec
+ * import refuses the same. `rows` are the rows as stored, so a group an update keeps counts.
+ */
+export function assertGroupsHaveMembers(rows: ReadonlyArray<GroupedRow>): void {
+  const [lone] = singletonGroups(rows);
+  if (lone) throw new InvalidRequestError(lone.message);
+}
+
+/**
+ * A program's rows after a spec import, for {@link assertGroupsHaveMembers} (#1739): the stored
+ * rows, each with the first imported row of its key over it, as the import's dedupe keeps the
+ * first. An imported row from a file with no `Group` column keeps its stored group, as the import
+ * stores it. A file checks its own groups, but only the program's rows show a stored group the
+ * file leaves with one row.
+ */
+export function rowsAfterImport(
+  existingByKey: ReadonlyMap<string, GroupedRow>,
+  rows: ReadonlyArray<LiftingProgramSpec>,
+): GroupedRow[] {
+  const after = new Map(existingByKey);
+  const imported = new Set<string>();
+  for (const r of rows) {
+    const key = programSpecNaturalKey(r);
+    if (imported.has(key)) continue;
+    imported.add(key);
+    after.set(key, { week: r.week, offset: r.offset, group: r.group === undefined ? existingByKey.get(key)?.group : r.group });
+  }
+  return [...after.values()];
+}
+
+/**
+ * The import errors for the groups a spec import would leave with one row, against the program's
+ * stored rows (#1739), so the preview and dry run report what `saveProgramSpec` refuses at commit.
+ * In the form the validator's `group-too-small` takes. Each names the file's row with the lone
+ * letter on that day, or its first row on that day when the lone row is a stored one the file
+ * left behind; the message names the day, as a stored row has no row in the file.
+ */
+export function storedGroupErrors(
+  stored: ReadonlyArray<LiftingProgramSpec>,
+  rows: ReadonlyArray<LiftingProgramSpec>,
+): ImportError[] {
+  const existingByKey = new Map(stored.map((r) => [programSpecNaturalKey(r), r]));
+  return singletonGroups(rowsAfterImport(existingByKey, rows)).map(({ week, offset, group, message }) => {
+    const onDay = (r: LiftingProgramSpec) => r.week === week && r.offset === offset;
+    const lone = rows.findIndex((r) => onDay(r) && r.group === group);
+    const index = lone >= 0 ? lone : rows.findIndex(onDay);
+    return { row: Math.max(index, 0) + 1, field: 'group', code: 'group-too-small', message };
+  });
+}
+
+/**
+ * A set length shorter than the block would be ignored (the block always runs whole), so it is
+ * refused rather than stored and silently overridden (#1552).
+ */
+export function assertLengthCoversBlock(lengthWeeks: number | null, specs: ReadonlyArray<{ week: number }>): void {
+  const block = baseSpecMesocycleWeeks(specs);
+  if (lengthWeeks !== null && lengthWeeks < block) {
+    throw new InvalidRequestError(
+      `Macrocycle length ${lengthWeeks} is shorter than the program's ${block}-week block.`,
+    );
+  }
+}
+
+/** A spec row's stored columns, keeping `stored`'s values for the fields the row leaves out. */
+export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): StoredSpecRow {
+  return {
+    week: s.week,
+    offset: s.offset,
+    lift: s.lift,
+    increment: s.increment,
+    order: s.order,
+    sets: s.sets,
+    reps: s.reps,
+    amrap: s.amrap,
+    warmUpPct: s.warmUpPct,
+    wtDecrementPct: s.wtDecrementPct,
+    activation: s.activation,
+    weekType: s.weekType ?? null,
+    loadPct: loadPctColumn(s, stored),
+    holdsMax: holdsMaxColumn(s, stored),
+    group: groupColumn(s, stored),
+    lastSet: lastSetColumn(s, stored),
+    ...progressionColumns(s, stored),
+  };
+}
+
+/** A stored row as the workout code reads it, through `ILiftingProgramSpecRepository`. */
+export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
+  const lastSet = readStoredLastSet(s);
+  return {
+    week: s.week as WeekNumber,
+    offset: s.offset,
+    lift: s.lift,
+    increment: s.increment,
+    order: s.order,
+    sets: s.sets,
+    reps: s.reps,
+    amrap: s.amrap,
+    warmUpPct: s.warmUpPct,
+    wtDecrementPct: s.wtDecrementPct,
+    activation: s.activation,
+    ...(s.weekType !== null && { weekType: s.weekType as WeekType }),
+    ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
+    ...(s.repsLow !== null && { repsLow: s.repsLow }),
+    ...(s.loadPct !== null && { loadPct: s.loadPct }),
+    ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.group !== null && { group: s.group }),
+    ...(lastSet && { lastSet }),
+    ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
+  };
+}
+
+export function toSpecRow(s: ReadSpecRow): CustomProgramSpecRow {
+  const lastSet = readStoredLastSet(s);
+  return {
+    week: s.week,
+    offset: s.offset,
+    lift: s.lift,
+    increment: s.increment,
+    order: s.order,
+    sets: s.sets,
+    reps: s.reps,
+    amrap: s.amrap,
+    warmUpPct: s.warmUpPct,
+    wtDecrementPct: s.wtDecrementPct,
+    activation: s.activation,
+    ...(s.weekType !== null && { weekType: s.weekType }),
+    ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
+    ...(s.repsLow !== null && { repsLow: s.repsLow }),
+    ...(s.loadPct !== null && { loadPct: s.loadPct }),
+    ...(s.holdsMax === true && { holdsMax: true }),
+    ...(s.group !== null && { group: s.group }),
+    ...(lastSet && { lastSet }),
+    ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
+  };
+}

@@ -60,7 +60,7 @@ test('records a set with no plan, and History lists it', async ({ page }) => {
 
   await expect(page.getByRole('heading', { level: 1, name: 'Non-cycle workout 1' })).toBeVisible();
   await expect(page).toHaveURL(/\/non-cycle\/1$/);
-  await expect(main(page).getByText('squat set 1: 245 lbs × 3')).toBeVisible();
+  await expect(main(page).getByText('Squat set 1: 245 lbs × 3')).toBeVisible();
 
   await page.goto('/history');
   const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Non-cycle workout 1' }) });
@@ -83,7 +83,25 @@ test('shows the workout, not an empty new one, on going back to it', async ({ pa
   await page.goBack();
   await expect(page).toHaveURL(/\/non-cycle\/1$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Non-cycle workout 1' })).toBeVisible();
-  await expect(main(page).getByText('squat set 1: 245 lbs × 3')).toBeVisible();
+  await expect(main(page).getByText('Squat set 1: 245 lbs × 3')).toBeVisible();
+});
+
+// Next.js serves Back from its cache of each page, so a set added to a workout opened at its number
+// came back missing until the page refreshed after the save (#1773).
+test('shows a set added to an opened workout on going back to it', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
+  await page.goto('/non-cycle/1');
+  await expect(main(page).getByText('Squat set 3: 225 lbs × 5')).toBeVisible();
+  await main(page).getByLabel('Weight (lbs)').fill('235');
+  await main(page).getByLabel('Reps').fill('3');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(main(page).getByText('Squat set 4: 235 lbs × 3')).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'History' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+  await expect(main(page).getByText('Squat set 4: 235 lbs × 3')).toBeVisible();
 });
 
 test('records and edits a set by keyboard alone', async ({ page }) => {
@@ -101,30 +119,99 @@ test('records and edits a set by keyboard alone', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Non-cycle workout 1' })).toBeVisible();
 
-  await tabTo(page, main(page).getByRole('button', { name: 'Edit bench-press set 1' }));
+  await tabTo(page, main(page).getByRole('button', { name: 'Edit Bench Press set 1' }));
   await page.keyboard.press('Enter');
   const reps = main(page).getByRole('listitem').getByLabel('Reps');
   await tabTo(page, reps);
   await page.keyboard.press('Control+A');
   await page.keyboard.type('6');
   await page.keyboard.press('Enter');
-  await expect(main(page).getByText('bench-press set 1: 185 lbs × 6')).toBeVisible();
+  await expect(main(page).getByText('Bench Press set 1: 185 lbs × 6')).toBeVisible();
 });
 
 test('fits a phone screen with no horizontal scroll', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/non-cycle/1');
-  await expect(main(page).getByText('squat set 3: 225 lbs × 5')).toBeVisible();
+  await expect(main(page).getByText('Squat set 3: 225 lbs × 5')).toBeVisible();
   await expectNoHorizontalScroll(page);
 
-  await main(page).getByRole('button', { name: 'Edit squat set 1' }).click();
+  await main(page).getByRole('button', { name: 'Edit Squat set 1' }).click();
   await expect(main(page).getByRole('listitem').getByLabel('Reps')).toBeVisible();
   await expectNoHorizontalScroll(page);
 
   await page.goto('/non-cycle/new');
   await expect(main(page).getByLabel('Lift')).toBeVisible();
   await expectNoHorizontalScroll(page);
+});
+
+test('logs a complex at its own max, tags its sets with the complex and round, and times its rounds (#1571)', async ({
+  page,
+  request,
+}) => {
+  await request.get(`${MOCK_API}/__reset?withComplex=true`);
+  // The mock's Bear, given a max of its own and interval timing.
+  await request.patch(`${MOCK_API}/v1/lifts/complexes/complex-bear`, {
+    data: { trainingMax: 67.5, interval: { workSeconds: 60, restSeconds: 30, rounds: 10 } },
+  });
+  await page.goto('/non-cycle/new');
+  // The date fills in once the page has hydrated; a choice made before then is lost.
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+
+  await main(page).getByLabel('Add a complex').selectOption({ label: 'Bear' });
+  await main(page).getByRole('button', { name: 'Add complex' }).click();
+  const card = main(page).getByRole('region', { name: 'Bear' });
+  await expect(card.getByLabel('Weight (lbs) for Bear')).toHaveValue('67.5');
+  await expect(card.getByText('Intervals: 60 s work, 30 s rest, up to 10 rounds')).toBeVisible();
+
+  await card.getByRole('button', { name: 'Add a round of Bear' }).click();
+  await card.getByRole('button', { name: 'Save Bear rounds' }).click();
+  await expect(card.getByText(/Round 1: deadlift × 1, squat × 2 at 67\.5 lbs/)).toBeVisible();
+  // The first set started the workout.
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+  const records = (await (await request.get(`${MOCK_API}/v1/non-cycle-workouts`)).json()) as {
+    lift: string;
+    setNum: number;
+    complex?: string;
+    complexRound?: number;
+  }[];
+  expect(records.map((r) => [r.lift, r.setNum, r.complex, r.complexRound]).sort()).toEqual([
+    ['deadlift', 1, 'Bear', 1],
+    ['squat', 2, 'Bear', 1],
+  ]);
+
+  await card.getByRole('button', { name: '▶ Time the rounds' }).click();
+  await expect(page.getByRole('button', { name: 'Expand timer' })).toBeVisible();
+  await expect(page.getByRole('timer').first()).toBeVisible();
+});
+
+test('Finish workout offers to raise the program’s max, and Yes writes it and holds the set (#1719)', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/non-cycle/new');
+  // The date fills in once the page has hydrated; a set saved before then has none.
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+  await main(page).getByLabel('Lift').fill('squat');
+  await main(page).getByLabel('Weight (lbs)').fill('315');
+  await main(page).getByLabel('Reps').fill('5');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(main(page).getByText('Squat set 1: 315 lbs × 5')).toBeVisible();
+
+  await main(page).getByRole('button', { name: 'Finish workout' }).click();
+  // The mock's 5-3-1 plans squat at 5 reps, 5 lb steps, from a 300 lb max: 315 × 5 hits the target.
+  const dialog = page.getByRole('dialog', { name: 'Reset training maxes?' });
+  await expect(dialog.getByRole('listitem', { name: 'squat' })).toContainText('300 lbs → 320 lbs');
+  await dialog.getByRole('button', { name: 'Yes, set 320 lbs' }).click();
+  await expect(page).toHaveURL(/\/history$/);
+
+  const maxes = (await (await request.get(`${MOCK_API}/v1/programs/5-3-1/training-maxes`)).json()) as {
+    lift: string;
+    weight: number;
+  }[];
+  expect(maxes.find((m) => m.lift === 'squat')?.weight).toBe(320);
+  const records = (await (await request.get(`${MOCK_API}/v1/non-cycle-workouts`)).json()) as { holdsMax?: boolean }[];
+  expect(records.map((r) => r.holdsMax)).toEqual([true]);
 });
 
 test('deletes a workout and returns to History', async ({ page, request }) => {

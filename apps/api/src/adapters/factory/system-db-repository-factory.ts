@@ -7,19 +7,25 @@ import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { PrismaBarbellComplexRepository } from '../prisma/barbell-complex.repository';
 import { PrismaBodyWeightRepository } from '../prisma/body-weight.repository';
 import { PrismaCustomLiftRepository } from '../prisma/custom-lift.repository';
+import { PrismaCustomProgramRepository } from '../prisma/custom-program.repository';
 import { PrismaFocusRepository } from '../prisma/focus.repository';
+import { HybridLiftingProgramSpecRepository } from '../prisma/hybrid-program-spec.repository';
 import { PrismaGoogleSheetLinkRepository } from '../prisma/google-sheet-link.repository';
 import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-link.adapter';
+import { InMemoryIdempotencyKeyRepository } from '../in-memory/idempotency-key.adapter';
 import { PrismaSupplementRepository } from '../prisma/supplement.repository';
 import { InMemorySupplementRepository } from '../in-memory/supplement.adapter';
 import { PrismaImportBatchRepository } from '../prisma/import-batch.repository';
 import { PrismaLiftModificationRepository } from '../prisma/lift-modification.repository';
 import { PrismaLiftRecordRepository } from '../prisma/lift-record.repository';
+import { PrismaProgramDayGroupRepository } from '../prisma/program-day-group.repository';
+import { PrismaSavedGroupRepository } from '../prisma/saved-group.repository';
 import { PrismaStrengthGoalRepository } from '../prisma/strength-goal.repository';
 import { PrismaTrainingMaxRepository } from '../prisma/training-max.repository';
 import { PrismaTrainingMaxHistoryRepository } from '../prisma/training-max-history.repository';
 import { PrismaMacrocycleDashboardRepository } from '../prisma/macrocycle-dashboard.repository';
 import { PrismaMacrocycleRepository } from '../prisma/macrocycle.repository';
+import { PrismaLiftAliasRepository } from '../prisma/lift-alias.repository';
 import { PrismaLiftMetadataRepository } from '../prisma/lift-metadata.repository';
 import { PrismaWorkoutDateOverrideRepository } from '../prisma/workout-date-override.repository';
 import { PrismaWorkoutLiftOverrideRepository } from '../prisma/workout-lift-override.repository';
@@ -27,15 +33,19 @@ import { PrismaWorkoutRepository } from '../prisma/workout.repository';
 import { InMemoryBarbellComplexRepository } from '../in-memory/barbell-complex.adapter';
 import { InMemoryBodyWeightRepository } from '../in-memory/body-weight.adapter';
 import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
+import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
 import { InMemoryFocusRepository } from '../in-memory/focus.adapter';
 import { InMemoryMacrocycleDashboardRepository } from '../in-memory/macrocycle-dashboard.adapter';
 import { InMemoryMacrocycleRepository } from '../in-memory/macrocycle.adapter';
 import { InMemoryImportBatchRepository } from '../in-memory/import-batch.adapter';
+import { InMemoryLiftAliasRepository } from '../in-memory/lift-alias.adapter';
 import { InMemoryLiftMetadataRepository } from '../in-memory/lift-metadata.adapter';
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
 import { InMemoryLiftModificationRepository } from '../in-memory/lift-modification.adapter';
 import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
+import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
+import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
 import { InMemoryTrainingMaxHistoryRepository } from '../in-memory/training-max-history.adapter';
@@ -113,17 +123,23 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         barbellComplex: new PrismaBarbellComplexRepository(prisma, userId),
         bodyWeight: new PrismaBodyWeightRepository(prisma, userId),
         customLift: new PrismaCustomLiftRepository(prisma, userId),
+        customProgram: new PrismaCustomProgramRepository(prisma, userId),
         focus: new PrismaFocusRepository(prisma, userId),
         googleSheetLink: new PrismaGoogleSheetLinkRepository(prisma, userId),
+        // No request transaction runs here, which the Postgres key store needs (#1662).
+        idempotencyKey: new InMemoryIdempotencyKeyRepository(),
         supplement: new PrismaSupplementRepository(prisma, userId),
         macrocycle: new PrismaMacrocycleRepository(prisma, userId),
         macrocycleDashboard: new PrismaMacrocycleDashboardRepository(prisma, userId),
         macrocycleScheduledWorkout: new PrismaMacrocycleScheduledWorkoutRepository(prisma, userId),
         importBatch: new PrismaImportBatchRepository(prisma, userId),
+        liftAlias: new PrismaLiftAliasRepository(prisma, userId),
         liftMetadata: new PrismaLiftMetadataRepository(prisma, userId),
         liftModification: new PrismaLiftModificationRepository(prisma, userId),
         liftRecord: new PrismaLiftRecordRepository(prisma, userId),
+        programDayGroup: new PrismaProgramDayGroupRepository(prisma, userId),
         programPhilosophy: this.philosophyRepo,
+        savedGroup: new PrismaSavedGroupRepository(prisma, userId),
         strengthGoal: new PrismaStrengthGoalRepository(prisma, userId),
         trainingMax: new PrismaTrainingMaxRepository(prisma, userId),
         trainingMaxHistory: new PrismaTrainingMaxHistoryRepository(prisma, userId),
@@ -135,7 +151,8 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         workoutDateOverride: new PrismaWorkoutDateOverrideRepository(prisma, userId),
         workoutLiftOverride: new PrismaWorkoutLiftOverrideRepository(prisma, userId),
         workoutSkipOverride: new PrismaWorkoutSkipOverrideRepository(prisma, userId),
-        liftingProgramSpec: this.programSpecRepo,
+        // Custom programs' rows from the same database as `customProgram`, built-ins from the seed.
+        liftingProgramSpec: new HybridLiftingProgramSpecRepository(prisma, userId, this.programSpecRepo),
       };
     }
 
@@ -145,6 +162,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     const sharedRecords: Map<string, LiftRecord[]> = new Map();
     const customLift = new InMemoryCustomLiftRepository(userId);
     const barbellComplex = new InMemoryBarbellComplexRepository(userId);
+    const savedGroup = new InMemorySavedGroupRepository(userId);
     const strengthGoal = new InMemoryStrengthGoalRepository();
     const trainingMax = new InMemoryTrainingMaxRepository();
     const userSettings = new InMemoryUserSettingsRepository();
@@ -152,24 +170,33 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     const trainingData = new InMemoryTrainingDataRepository();
     const supplement = new InMemorySupplementRepository();
     const googleSheetLink = new InMemoryGoogleSheetLinkRepository();
+    // One store for custom programs and their spec rows, as Prisma has one table (#1667). Per user,
+    // unlike the shared seed, since custom programs belong to their owner.
+    const customProgram = new InMemoryCustomProgramRepository();
+    const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(false, customProgram);
     const bundle: RepositoryBundle = {
       dataSnapshot: new InMemoryDataSnapshotRepository(),
       trainingData,
       barbellComplex,
       bodyWeight: new InMemoryBodyWeightRepository(),
       customLift,
+      customProgram,
       focus: new InMemoryFocusRepository(),
       googleSheetLink,
+      idempotencyKey: new InMemoryIdempotencyKeyRepository(),
       supplement,
       macrocycle,
       macrocycleDashboard: new InMemoryMacrocycleDashboardRepository(),
       macrocycleScheduledWorkout: new InMemoryMacrocycleScheduledWorkoutRepository(),
       importBatch: new InMemoryImportBatchRepository(),
+      liftAlias: new InMemoryLiftAliasRepository(userId),
       liftMetadata: new InMemoryLiftMetadataRepository(),
-      liftingProgramSpec: this.programSpecRepo,
+      liftingProgramSpec,
       liftModification: new InMemoryLiftModificationRepository(userId, sharedRecords),
       liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
+      programDayGroup: new InMemoryProgramDayGroupRepository(userId),
       programPhilosophy: this.philosophyRepo,
+      savedGroup,
       strengthGoal,
       trainingMax,
       trainingMaxHistory: new InMemoryTrainingMaxHistoryRepository(),
@@ -179,9 +206,11 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         strengthGoal,
         customLift,
         barbellComplex,
+        savedGroup,
         userSettings,
         supplement,
         googleSheetLink,
+        liftingProgramSpec,
       ),
       userSettings,
       workout: new InMemoryWorkoutRepository(sharedRecords),

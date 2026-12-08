@@ -2,12 +2,11 @@
 // parts, and a round trip back through `/import`'s Assign step. Tenant isolation under row-level
 // security is proven against Postgres in data-export.db.e2e.spec.ts.
 import 'reflect-metadata';
-import { Logger, ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { Logger } from '@nestjs/common';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { InjectOptions } from 'fastify';
-import { LIFT_RECORD_EXPORT_HEADERS, LiftRecord, parseCsvText } from '@lifting-logbook/core';
+import { LiftRecord } from '@lifting-logbook/core';
+import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core/csv';
 import type {
   ImportAssignResponse,
   ImportBreakdown,
@@ -16,13 +15,10 @@ import type {
   MacrocycleStatus,
 } from '@lifting-logbook/types';
 import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
-import { AppModule } from '../app.module';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { DomainConflictFilter } from '../programs/conflict.filter';
 import { MAX_IMPORT_ROWS } from '../programs/import-file.util';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 const FLAG = 'IMPORT_ASSIGN_ENABLED';
 const DAY_MS = 86_400_000;
@@ -49,12 +45,7 @@ describe('Filtered sets download (#1308, e2e, in-memory adapters)', () => {
 
   beforeAll(async () => {
     process.env[FLAG] = 'true';
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {
@@ -319,9 +310,11 @@ describe('Filtered sets download (#1308, e2e, in-memory adapters)', () => {
     const fixture = (modificationId: string) => {
       const line = (cells: Array<string | number>) => cells.join(',');
       const set = (program: string, m: number, w: number, d: number, lift: string, extra: { occ?: number; notes?: string; mods?: string; status?: string } = {}) =>
-        // The last three cells are Complex and Round (#1494), empty: none of these sets is in a
-        // complex; and Holds Max? (#1578), empty: none is held.
-        line([program, m, w, day(d), lift, 1, 100, 5, extra.notes ?? '', extra.occ ?? 0, extra.mods ?? '', extra.status ?? '', '', '', '']);
+        // The last seven cells are Complex and Round (#1494), empty: none of these sets is in a
+        // complex; Holds Max? (#1578), empty: none is held; Logged Body Weight (#1643), empty: each
+        // weight is the whole load; and Group, Set Style and Stages (#1738), empty: none is grouped
+        // or staged.
+        line([program, m, w, day(d), lift, 1, 100, 5, extra.notes ?? '', extra.occ ?? 0, extra.mods ?? '', extra.status ?? '', '', '', '', '', '', '', '']);
       const rptOne = (w: number, d: number, extra: { occ?: number; notes?: string; mods?: string } = {}) =>
         ['Bench Press', 'Barbell Row', 'Overhead Press'].map((lift, i) =>
           set('rpt', 1, w, d, lift, {
@@ -385,6 +378,28 @@ describe('Filtered sets download (#1308, e2e, in-memory adapters)', () => {
       expect(await (await repos()).trainingMax.getTrainingMaxes('rpt')).toEqual([]);
     });
 
+    // #1643: a set logged as added load keeps its body weight, so it reads at the same total load.
+    it("keeps a bodyweight set's logged body weight, and a whole-load set's absence of one", async () => {
+      await seed('rpt', 1, 'completed', [
+        { day: 0, lift: 'dip', weight: 30, reps: 8, loggedBodyWeight: 180 },
+        { day: 0, lift: 'dip', setNum: 2, weight: 210, reps: 8 },
+      ]);
+      const exported = await csvOf();
+      expect(rowsOf(exported).map((r) => [r.Weight, r['Logged Body Weight']])).toEqual([
+        ['30', '180'],
+        ['210', ''],
+      ]);
+
+      await clearSets();
+      expect((await reimport(exported)).created).toBe(2);
+      const stored = await (await repos()).liftRecord.getLiftRecords('rpt', 1);
+      expect(stored.map((r) => [r.weight, r.loggedBodyWeight])).toEqual([
+        [30, 180],
+        [210, undefined],
+      ]);
+      expect(canonical(await csvOf())).toEqual(canonical(exported));
+    });
+
     it('drops and counts a modification id the account no longer has', async () => {
       const { id } = await modification();
       // The fixture's one modified set names a known id and an unknown one.
@@ -415,7 +430,7 @@ describe('Filtered sets download (#1308, e2e, in-memory adapters)', () => {
 
     it('checks the ids on a commit sent without a breakdown too', async () => {
       const { id } = await modification();
-      const row = ['rpt', 1, 1, day(0), 'Bench Press', 1, 100, 5, '', 0, `${id};00000000-0000-4000-8000-000000000000`, '', '', '', ''];
+      const row = ['rpt', 1, 1, day(0), 'Bench Press', 1, 100, 5, '', 0, `${id};00000000-0000-4000-8000-000000000000`, '', '', '', '', '', '', '', ''];
       const csv = [LIFT_RECORD_EXPORT_HEADERS.join(','), row.join(',')].join('\n');
       expect((await upload(csv, 'commit')).statusCode).toBe(200);
       const stored = await (await repos()).liftRecord.getLiftRecords('rpt', 1);
@@ -494,6 +509,29 @@ describe('Filtered sets download (#1308, e2e, in-memory adapters)', () => {
       for (const file of files) await reimport(file);
       expect(await allParts()).toEqual(before.sets);
       expect((await statuses()).sort()).toEqual(before.macrocycles.sort());
+    }, 120_000);
+
+    it('reads only the rows of the part asked for (#1341)', async () => {
+      await seed('rpt', 1, 'completed', sessions(0));
+      await seed('rpt', 2, 'abandoned', sessions(140));
+      await seed('rpt', 3, 'overran', sessions(280));
+      // Three macrocycles of 2,100 sets: parts of 4,200 and 2,100. A fourth makes three parts.
+      await seed('rpt', 4, 'completed', sessions(420));
+      await seed('rpt', 5, 'completed', sessions(560));
+      const { parts, split } = await partsOf();
+      expect(parts.map((p) => p.rows)).toEqual([4200, 4200, 2100]);
+
+      const store = (await repos()).userDataExport;
+      const read = jest.spyOn(store, 'readLiftRecords');
+      const second = await download({ part: 2, split });
+      expect(second.statusCode).toBe(200);
+      const numbers = rowsOf(second.body).map((r) => r['Macrocycle #']);
+      expect(new Set(numbers)).toEqual(new Set(['3', '4']));
+      // Every row read was in part 2, and nothing from parts 1 or 3 was.
+      const readRows = (await Promise.all(read.mock.results.map((r) => r.value))).flat();
+      expect(readRows).toHaveLength(4200);
+      expect(new Set(readRows.map((r) => r.macrocycleNum))).toEqual(new Set([3, 4]));
+      read.mockRestore();
     }, 120_000);
   });
 });

@@ -1,11 +1,15 @@
-import { LiftRecord, LiftRecordExportRow } from '@lifting-logbook/core';
+import { LiftRecord } from '@lifting-logbook/core';
+import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { IBarbellComplexRepository } from '../../ports/IBarbellComplexRepository';
 import { ICustomLiftRepository } from '../../ports/ICustomLiftRepository';
+import { ISavedGroupRepository } from '../../ports/ISavedGroupRepository';
+import { groupsOf } from '../../data-export/lift-record-export';
 import { InMemoryGoogleSheetLinkRepository } from './google-sheet-link.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
 import {
   IUserDataExportRepository,
   LiftRecordExportFilter,
+  LiftRecordGroup,
   UserDataRows,
 } from '../../ports/IUserDataExportRepository';
 import { IUserSettingsRepository } from '../../ports/IUserSettingsRepository';
@@ -14,7 +18,7 @@ import { InMemorySupplementRepository } from './supplement.adapter';
 import { InMemoryTrainingMaxRepository } from './training-max.adapter';
 
 /**
- * Lift records, training maxes, strength goals, custom programs, custom lifts, complexes, settings, supplements and the Google
+ * Lift records, training maxes, strength goals, custom programs, custom lifts, complexes, saved groups, settings, supplements and the Google
  * Sheet link, which is
  * what the endpoint's in-memory tests read. Every other table is empty here, and row shapes and order
  * follow the in-memory stores. Only Postgres is authoritative for `logbook.json`, which is proven
@@ -27,6 +31,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     private readonly strengthGoal: InMemoryStrengthGoalRepository,
     private readonly customLift: ICustomLiftRepository,
     private readonly barbellComplex: IBarbellComplexRepository,
+    private readonly savedGroup: ISavedGroupRepository,
     private readonly userSettings: IUserSettingsRepository,
     private readonly supplement: InMemorySupplementRepository,
     private readonly googleSheetLink: InMemoryGoogleSheetLinkRepository,
@@ -46,14 +51,37 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     );
   }
 
-  async readLiftRecords(filter: LiftRecordExportFilter): Promise<LiftRecordExportRow[]> {
+  private takenBy(filter: LiftRecordExportFilter): LiftRecordExportRow[] {
     return this.allLiftRecords().filter(
       (r) =>
         (filter.program === undefined || r.program === filter.program) &&
         (filter.macrocycleNum === undefined || r.macrocycleNum === filter.macrocycleNum) &&
+        (filter.workoutNums === undefined || filter.workoutNums.includes(r.workoutNum)) &&
         (filter.from === undefined || r.date.getTime() >= filter.from.getTime()) &&
         (filter.to === undefined || r.date.getTime() <= filter.to.getTime()),
     );
+  }
+
+  async readLiftRecords(
+    filter: LiftRecordExportFilter,
+    slice?: { skip: number; take: number },
+  ): Promise<LiftRecordExportRow[]> {
+    // The Prisma adapter's LIFT_RECORD_ORDER, which a slice counts in.
+    const rows = this.takenBy(filter).sort(
+      (a, b) =>
+        a.program.localeCompare(b.program) ||
+        a.macrocycleNum - b.macrocycleNum ||
+        a.date.getTime() - b.date.getTime() ||
+        a.workoutNum - b.workoutNum ||
+        a.lift.localeCompare(b.lift) ||
+        a.occurrence - b.occurrence ||
+        a.setNum - b.setNum,
+    );
+    return slice ? rows.slice(slice.skip, slice.skip + slice.take) : rows;
+  }
+
+  async readLiftRecordGroups(filter: LiftRecordExportFilter): Promise<LiftRecordGroup[]> {
+    return groupsOf(this.takenBy(filter));
   }
 
   async readAll(): Promise<UserDataRows> {
@@ -75,9 +103,16 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
         createdAt: lift.createdAt,
       })),
       barbellComplexes: (await this.barbellComplex.list()).map((complex) => {
-        const { userId: _userId, ...rest } = complex;
-        return rest;
+        // As the table stores it: the timing in its three columns (#1556).
+        const { userId: _userId, interval, ...rest } = complex;
+        const columns =
+          interval === null ? { workSeconds: null, restSeconds: null, rounds: null } : { ...interval };
+        return { ...rest, ...columns };
       }),
+      savedGroups: (await this.savedGroup.list()).map(({ userId: _userId, ...rest }) => rest),
+      // Empty, as `macrocycles` and the other tables below are: the port lists one program's groups,
+      // and no in-memory test reads them from an export. data-export.db.e2e.spec.ts proves them.
+      programDayGroups: [],
       userSettings: settings,
       macrocycles: [],
       macrocycleDashboards: [],
@@ -88,6 +123,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       workoutSkipOverrides: [],
       workoutLiftOverrides: [],
       liftMetadata: [],
+      liftAliases: [],
       liftModifications: [],
       liftModificationMaxes: [],
       missingMaxDismissals: [],

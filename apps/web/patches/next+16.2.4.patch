@@ -1,0 +1,61 @@
+diff --git a/node_modules/next/dist/server/lib/router-utils/setup-dev-bundler.js b/node_modules/next/dist/server/lib/router-utils/setup-dev-bundler.js
+index 2924899..511fa3d 100644
+--- a/node_modules/next/dist/server/lib/router-utils/setup-dev-bundler.js
++++ b/node_modules/next/dist/server/lib/router-utils/setup-dev-bundler.js
+@@ -297,7 +297,45 @@ async function startWatcher(opts) {
+         const routeTypesFilePath = _path.default.join(distDir, 'types', 'routes.d.ts');
+         const validatorFilePath = _path.default.join(distDir, 'types', 'validator.ts');
+         let initialWatchTime = performance.now() + performance.timeOrigin;
+-        wp.on('aggregated', async ()=>{
++        // lifting-logbook#1723: backport of vercel/next.js#102735 (serialize route watcher scans).
++        // Watchpack doesn't await this listener, so overlapping scans let an older, incomplete
++        // scan publish the route list last. Runs never overlap; triggers during a run coalesce
++        // into one trailing run that reads the latest filesystem state.
++        const serializeAndCoalesce = (task)=>{
++            let isRunning = false;
++            let pendingRun;
++            const start = async ()=>{
++                isRunning = true;
++                try {
++                    await task();
++                } finally{
++                    if (pendingRun) {
++                        const { resolve } = pendingRun;
++                        pendingRun = undefined;
++                        resolve(start());
++                    } else {
++                        isRunning = false;
++                    }
++                }
++            };
++            return function trigger() {
++                if (!isRunning) {
++                    return start();
++                }
++                if (!pendingRun) {
++                    let resolve;
++                    const promise = new Promise((r)=>{
++                        resolve = r;
++                    });
++                    pendingRun = {
++                        promise,
++                        resolve
++                    };
++                }
++                return pendingRun.promise;
++            };
++        };
++        const scanRoutes = async ()=>{
+             var _serverFields_middleware, _serverFields_middleware1;
+             let writeEnvDefinitions = false;
+             let typescriptStatusFromLastAggregation = enabledTypeScript;
+@@ -856,7 +894,8 @@ async function startWatcher(opts) {
+                     _log.warn('Failed to reload dynamic routes:', e);
+                 }
+             }
+-        });
++        };
++        wp.on('aggregated', serializeAndCoalesce(scanRoutes));
+         wp.watch({
+             directories: [
+                 dir

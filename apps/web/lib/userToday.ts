@@ -2,7 +2,8 @@ import 'server-only';
 
 import { cache } from 'react';
 import { cookies } from 'next/headers';
-import { calendarDayIn, TIME_ZONE_COOKIE } from './calendarDay';
+import { todayIn } from '@lifting-logbook/core';
+import { TIME_ZONE_COOKIE } from './calendarDay';
 
 /**
  * The user's calendar day as an ISO date, for Server Components and Server Actions.
@@ -14,5 +15,5 @@ import { calendarDayIn, TIME_ZONE_COOKIE } from './calendarDay';
  */
 export const getUserToday = cache(async (): Promise<string> => {
   const zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
-  return calendarDayIn(zone);
+  return todayIn(zone);
 });

@@ -2,7 +2,7 @@ import type { ImportError } from '@lifting-logbook/types';
 
 /**
  * True when an {@link ImportError} is about the lift/exercise name itself — either
- * missing entirely (`LIFT_EMPTY`) or present but not recognized (`UNRECOGNIZED_LIFT`)
+ * missing entirely (`lift-empty`) or present but not recognized (`unrecognized-lift`)
  * — the two cases the Smart Import Wizard's interactive remap step can help resolve.
  *
  * Branches that need to react to this (e.g. LiftRecordsImportForm's Wizard-link CTA)
@@ -12,5 +12,5 @@ import type { ImportError } from '@lifting-logbook/types';
  * fails to compile here instead of silently stopping the branch from ever matching. See #913.
  */
 export function isLiftNameError(err: ImportError): boolean {
-  return err.code === 'UNRECOGNIZED_LIFT' || err.code === 'LIFT_EMPTY';
+  return err.code === 'unrecognized-lift' || err.code === 'lift-empty';
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { GLOSSARY } from '@/lib/glossary';
+import { GLOSSARY } from '@lifting-logbook/view-models';
 import TargetHighlight from './TargetHighlight';
 import styles from './glossary.module.css';
 
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 /**
  * The in-app glossary (`/glossary`). Static — no data fetch — so it renders
  * regardless of API state. Each term's `id` is an anchor that `GlossaryLink`
- * targets from headings across the app; the content lives in `lib/glossary.ts`.
+ * targets from headings across the app; the content lives in `@lifting-logbook/view-models` (`glossary.ts`).
  */
 export default function GlossaryPage() {
   return (

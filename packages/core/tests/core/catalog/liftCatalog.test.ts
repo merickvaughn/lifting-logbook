@@ -463,6 +463,73 @@ describe("buildImportSlotMap", () => {
     expect(Object.prototype.hasOwnProperty.call(merged, 'toString')).toBe(false);
   });
 
+  describe("with the lifter's aliases (#1574)", () => {
+    it("resolves an alias to what its lift's id resolves to", () => {
+      const merged = buildImportSlotMap([customLift('Belt Squat', 'custom-belt-squat')], [
+        { name: 'Sqaut', liftId: 'back-squat' },
+        { name: 'Incl. Bench', liftId: 'incline-bench-press' },
+        { name: 'BSq', liftId: 'custom-belt-squat' },
+      ]);
+      expect(merged['Sqaut']).toBe('back-squat');
+      expect(merged['Incl. Bench']).toBe('Incline Bench Press');
+      expect(merged['BSq']).toBe('custom-belt-squat');
+    });
+
+    it("skips an alias whose lift is gone", () => {
+      const merged = buildImportSlotMap([], [{ name: 'BSq', liftId: 'deleted-custom-lift' }]);
+      expect(Object.prototype.hasOwnProperty.call(merged, 'BSq')).toBe(false);
+    });
+
+    it("ranks an alias below DEFAULT_SLOT_MAP and custom lifts, and above the catalog", () => {
+      const merged = buildImportSlotMap([customLift('Belt Squat', 'custom-belt-squat')], [
+        { name: 'Squat', liftId: 'deadlift' },
+        { name: 'Belt Squat', liftId: 'deadlift' },
+        { name: 'Front Squat', liftId: 'deadlift' },
+      ]);
+      expect(merged['Squat']).toBe('back-squat');
+      expect(merged['Belt Squat']).toBe('custom-belt-squat');
+      expect(merged['Front Squat']).toBe('deadlift');
+    });
+
+    // A preset's spelling is stored as written (#947), so an alias meaning it must store it too.
+    it("resolves an alias of a catalog per-entry alias to that spelling, not its lift's name", () => {
+      const merged = buildImportSlotMap([], [{ name: 'Wtd Pullups', liftId: 'Weighted Pull-ups' }]);
+      expect(merged['Wtd Pullups']).toBe(merged['Weighted Pull-ups']);
+      expect(merged['Wtd Pullups']).toBe('Weighted Pull-ups');
+    });
+
+    // A custom lift may be named like a catalog id outside DEFAULT_SLOT_MAP (#1590 review).
+    it("resolves a catalog id to the catalog lift even when a custom lift is named like it", () => {
+      const merged = buildImportSlotMap([customLift('incline-bench-press', 'custom-1')], [
+        { name: 'Incl. Bench', liftId: 'incline-bench-press' },
+      ]);
+      expect(merged['Incl. Bench']).toBe('Incline Bench Press');
+    });
+
+    // Import stores `Back Squat` as written, but its id as the id (#1590 re-review).
+    it("resolves an alias of a catalog name to what import stores for that name", () => {
+      const merged = buildImportSlotMap([], [{ name: 'Sqaut', liftId: 'Back Squat' }]);
+      expect(merged['Sqaut']).toBe(merged['Back Squat']);
+      expect(merged['Sqaut']).toBe('Back Squat');
+    });
+
+    it("does not resolve an alias through a custom lift's name, only its id", () => {
+      const merged = buildImportSlotMap([customLift('Belt Squat', 'custom-belt-squat')], [
+        { name: 'BSq', liftId: 'Belt Squat' },
+      ]);
+      expect(Object.prototype.hasOwnProperty.call(merged, 'BSq')).toBe(false);
+    });
+
+    it("does not resolve an alias through a name that is itself an alias", () => {
+      const merged = buildImportSlotMap([], [
+        { name: 'A', liftId: 'deadlift' },
+        { name: 'B', liftId: 'A' },
+      ]);
+      expect(merged['A']).toBe('deadlift');
+      expect(Object.prototype.hasOwnProperty.call(merged, 'B')).toBe(false);
+    });
+  });
+
   // Catalog names are recognized by import without becoming reserved: reserving them
   // would refuse custom lifts the guard has always allowed, flip the logger's bodyweight
   // detection for Pull-up, and take "Cable Row" away from a custom lift (#1015).

@@ -47,20 +47,41 @@ const PHILOSOPHIES: ProgramPhilosophy[] = [
       `This app runs 5/3/1 as one 12-week macrocycle of four 3-week mesocycles: the 5s, 3s and 5/3/1 weeks, repeated. No deload week is scheduled, so do not plan or recommend one. Training maxes do not rise between mesocycles. ${APP_MAX_UPDATES}`,
   },
   {
-    programType: '5-3-1-bbb',
+    // Keyed by the catalog id the macrocycle dashboard carries (#1825); it was '5-3-1-bbb',
+    // which nothing scheduled.
+    programType: '531-bbb',
     displayName: '5/3/1 Boring But Big (BBB)',
     summary:
-      'Wendler 5/3/1 main work plus 5×10 supplemental sets of the same lift at 50–60% of TM. High-volume hypertrophy template stacked on the strength base.',
+      'As Wendler wrote it: 5/3/1 main work, then 5×10 of the same lift (or its pair) at 50–60% of the training max, then lat work or abs. High-volume template stacked on the strength base.',
     progressionRules:
-      'Same as 5/3/1 for main work (+5 upper, +10 lower per cycle). Supplemental 5×10 percentage steps up gradually (50% → 60% → 70%) over multi-cycle blocks; back off if recovery suffers.',
+      'As Wendler wrote it: same as 5/3/1 for main work (+5 lb upper, +10 lb lower per cycle). Beginners start the 5×10 near 30% of the training max and work up over three cycles (30% → 45% → 60%).',
     trainingMaxGuidance:
       'Same TM rules as 5/3/1: 90% of true 1RM, conservative; reset on second stall.',
     deloadGuidance:
-      'Standard 5/3/1 deload week — drop the BBB volume entirely on deload weeks.',
+      'As Wendler wrote it: in the deload week, do the 5×10 or cut it to 3×10, by judgment.',
     notes: [
       'High systemic fatigue — eat and sleep accordingly.',
       'Often run for 3 cycles then switched to a different supplemental template.',
     ],
+    appModel:
+      `This app runs Boring But Big as one 12-week macrocycle of three 4-week mesocycles: the 5s, 3s and 5/3/1 weeks at 85%, 90% and 95% of the training max for the top set, then a deload week at 60%, with the heaviest set first. The 5×10 is the same lift at 50% of its training max, 3×10 in the deload week, and never moves the max. Lat Pulldown follows press and bench, and Cable Crunch follows deadlift and squat, 5×10 each, at a weight the lifter sets. Each main lift's training max rises by its increment once per mesocycle, applied when the next macrocycle starts. ${APP_MAX_UPDATES}`,
+  },
+  {
+    programType: 'gvt-10x10',
+    displayName: '10×10 (German Volume Training, Experience Life version)',
+    summary:
+      'As Nicole Radziszewski wrote it, after Charles Poliquin: ten sets of every lift at one weight. Lower days are 10×6 straight sets; upper days are 10×10 supersets. Rest 90 seconds. Six weeks, four days a week.',
+    progressionRules:
+      'As the article wrote it: when every set and rep is done in strict form, add 5 lb.',
+    trainingMaxGuidance:
+      'No percentage of a one-rep max: start lower-body lifts at a 12-rep max and upper-body lifts at a 20-rep max.',
+    deloadGuidance: 'No deload in the 6 weeks.',
+    notes: [
+      'Very high volume per lift; stop a set rather than lose form.',
+      'Poliquin’s own German Volume Training uses antagonist pairs on every day; this version uses straight sets on the lower days.',
+    ],
+    appModel:
+      `This app runs the 10×10 as one 6-week macrocycle of identical 1-week mesocycles. Every set of a lift uses its training max, which is its working weight. The two upper days are each one superset. A lift's training max rises by 5 lb when every set of a session reaches its reps; that is recalculated from logged sets when the next macrocycle starts, not between sessions. No deload is scheduled. ${APP_MAX_UPDATES}`,
   },
   {
     programType: '5-3-1-boring-but-strong',

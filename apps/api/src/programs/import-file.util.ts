@@ -1,5 +1,7 @@
 import { BadRequestException, HttpException, PayloadTooLargeException } from '@nestjs/common';
-import { CsvParseError, parseCsvText, SpreadsheetCell } from '@lifting-logbook/core';
+import { InvalidRequestError } from '../ports/errors';
+import { SpreadsheetCell } from '@lifting-logbook/core';
+import { CsvParseError, parseCsvText } from '@lifting-logbook/core/csv';
 import { FastifyRequest } from 'fastify';
 
 /**
@@ -8,17 +10,17 @@ import { FastifyRequest } from 'fastify';
  */
 export const MAX_IMPORT_ROWS = 5_000;
 
-/** Upload size limit for one import file; `main.ts` registers multipart with it. */
+/** Upload size limit for one import file; `configureApp` registers multipart with it. */
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 
 /**
- * Most form fields one Smart Import request may carry. A commit reads five (`excludeKeys`,
- * `liftOverrides`, `today`, `breakdown`, `notes`). multipart buffers every field in memory,
+ * Most form fields one Smart Import request may carry. A commit reads seven (`excludeKeys`,
+ * `liftOverrides`, `liftNames`, `today`, `breakdown`, `notes`, `rememberLifts`). multipart buffers every field in memory,
  * so the count is what bounds that memory. It is counted here rather than through multipart's
  * `limits.fields`, which destroys the file stream when it trips before the file arrives and
  * leaves a bare `ERR_STREAM_PREMATURE_CLOSE` (a 500) instead of a status code (#1146).
  */
-export const MAX_IMPORT_FIELDS = 5;
+export const MAX_IMPORT_FIELDS = 7;
 
 /** An uploaded file as `@fastify/multipart` exposes it. */
 interface UploadedFile {
@@ -39,7 +41,7 @@ type MultipartPart =
  * 413 (whether `@fastify/multipart` throws `FST_REQ_FILE_TOO_LARGE` or truncates).
  */
 export async function readUploadedCsv(req: FastifyRequest): Promise<string> {
-  // req.file() is provided by @fastify/multipart registered in main.ts.
+  // req.file() is provided by @fastify/multipart registered in configureApp.
   const file = await (req as FastifyRequest & {
     file(): Promise<UploadedFile | null>;
   }).file();
@@ -95,6 +97,47 @@ export async function readImportForm(
   }
   if (csvText === null) throw new BadRequestException('No file uploaded');
   return { csvText, fields };
+}
+
+/** Parses a JSON form field. The message names the field but not its value, which can run to megabytes. */
+export function parseJsonField(name: string, field: string): unknown {
+  try {
+    return JSON.parse(field);
+  } catch {
+    throw new InvalidRequestError(`Invalid JSON in form field: ${name}`);
+  }
+}
+
+/**
+ * Parses a form field holding a JSON object of string to string, such as `liftOverrides`,
+ * `liftNames` or `rememberLifts`; absent is empty. `what` describes its entries for the 400, and
+ * `max` caps how many it may hold.
+ */
+export function parseStringRecordField(
+  name: string,
+  field: string | undefined,
+  what: string,
+  max?: number,
+): Record<string, string> {
+  if (field === undefined) return {};
+  const parsed = parseJsonField(name, field);
+  if (
+    parsed === null ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    !Object.values(parsed).every((value) => typeof value === 'string')
+  ) {
+    throw new InvalidRequestError(`\`${name}\` must be a JSON object of ${what}`);
+  }
+  if (max !== undefined && Object.keys(parsed).length > max) {
+    throw new InvalidRequestError(`\`${name}\` may hold at most ${max} entries`);
+  }
+  return parsed as Record<string, string>;
+}
+
+/** Parses Review's `liftOverrides` form field (row position to lift); absent is empty. */
+export function parseLiftOverrides(field: string | undefined): Record<string, string> {
+  return parseStringRecordField('liftOverrides', field, 'row index to lift');
 }
 
 /** Parses an uploaded file's text; text that isn't valid CSV is a 400 naming the line (#1497). */

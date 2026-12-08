@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import BrowseTab from './BrowseTab';
-import { PROGRAMS, type Goal } from '@/lib/programs';
+import { PROGRAMS, type Goal } from '@lifting-logbook/view-models';
 
 // BrowseTab statically imports SwitchProgramDialog, which transitively pulls in
 // the server-only `./actions` module (switchProgram). The dialog only renders

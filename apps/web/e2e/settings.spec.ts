@@ -243,3 +243,27 @@ test('schedule section re-dates the current macrocycle on save, and clearing uns
   await page.getByRole('button', { name: 'Save schedule' }).click();
   await expect(page.getByRole('status')).toHaveText('Your current macrocycle is no longer scheduled.');
 });
+
+// ---------------------------------------------------------------------------
+// Strength goals follow the active theme (#1600): the page's colors come from the
+// globals.css tokens, not from navy's values copied into inline styles.
+// ---------------------------------------------------------------------------
+
+for (const [theme, surface, borderStrong] of [
+  ['iron', 'rgb(245, 245, 245)', 'rgb(204, 204, 204)'],
+  ['navy', 'rgb(248, 249, 250)', 'rgb(221, 221, 221)'],
+] as const) {
+  test(`strength goals uses the ${theme} theme's colors`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+    await page.goto('/settings/strength-goals');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+
+    const main = page.getByRole('main');
+    await expect(main.getByRole('button', { name: 'Record new body weight' })).toHaveCSS(
+      'background-color',
+      surface,
+    );
+    const goalCard = main.getByText(/^Current max:/).first().locator('xpath=../..');
+    await expect(goalCard).toHaveCSS('border-top-color', borderStrong);
+  });
+}

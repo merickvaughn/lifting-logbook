@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode, Ref } from 'react';
-import styles from './BusyButton.module.css';
+import buttons from '@/components/button.module.css';
 
 /**
  * A button that ignores presses while `busy`. It's marked aria-disabled rather than disabled: a
@@ -24,7 +24,7 @@ export default function BusyButton({
     <button
       ref={ref}
       type="button"
-      className={styles.button}
+      className={buttons.button}
       aria-disabled={busy || undefined}
       onClick={busy ? undefined : onClick}
     >

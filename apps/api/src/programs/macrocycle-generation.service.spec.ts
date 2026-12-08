@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { PRESET_BASE_SPECS, Weekday, distributeWorkouts, programWorkoutKeys } from '@lifting-logbook/core';
 import { DAY_INDEX, UserWorkoutSchedule } from '@lifting-logbook/types';
 
@@ -19,7 +19,7 @@ import {
 import { IWorkoutLiftOverrideRepository } from '../ports/IWorkoutLiftOverrideRepository';
 import { IMacrocycleScheduledWorkoutRepository } from '../ports/IMacrocycleScheduledWorkoutRepository';
 import { IUserSettingsRepository } from '../ports/IUserSettingsRepository';
-import { HistoryEntryNotFoundError, ProgramNotFoundError } from '../ports/errors';
+import { HistoryEntryNotFoundError, ProgramNotFoundError, InvalidRequestError, RequestConflictError } from '../ports/errors';
 import { InMemoryTrainingMaxHistoryRepository } from '../adapters/in-memory/training-max-history.adapter';
 import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/in-memory/macrocycle.adapter';
 import { InMemoryImportBatchRepository } from '../adapters/in-memory/import-batch.adapter';
@@ -28,6 +28,7 @@ import { InMemoryLiftMetadataRepository } from '../adapters/in-memory/lift-metad
 import { InMemoryCustomLiftRepository } from '../adapters/in-memory/custom-lift.adapter';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { buildHistoryEntries, MacrocycleGenerationService, redatedScheduledWorkouts } from './macrocycle-generation.service';
+import { rejectionBody } from '../testing/request-error-body';
 
 const PROGRAM = '5-3-1';
 
@@ -309,10 +310,7 @@ describe('MacrocycleGenerationService', () => {
       trainingMaxRepo.getTrainingMaxes.mockResolvedValue(stubTrainingMaxes());
       macrocycleRepo.seed(macrocycleRow(4, { origin: 'imported', status: 'completed' }));
 
-      await expect(service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 4 }, 'm-4')).rejects.toMatchObject({
-        status: 409,
-        response: { code: 'macrocycle-read-only' },
-      });
+      await expect(rejectionBody(service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 4 }, 'm-4'))).resolves.toMatchObject({ statusCode: 409, code: 'macrocycle-read-only' });
       expect(trainingMaxRepo.saveTrainingMaxes).not.toHaveBeenCalled();
       expect(macrocycleDashboardRepo.saveMacrocycleDashboard).not.toHaveBeenCalled();
     });
@@ -320,10 +318,7 @@ describe('MacrocycleGenerationService', () => {
     it('rejects a source macrocycle id the program does not list with 404', async () => {
       macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
 
-      await expect(service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 9 }, 'm-9')).rejects.toMatchObject({
-        status: 404,
-        response: { code: 'macrocycle-not-found' },
-      });
+      await expect(rejectionBody(service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 9 }, 'm-9'))).resolves.toMatchObject({ statusCode: 404, code: 'macrocycle-not-found' });
       expect(trainingMaxRepo.saveTrainingMaxes).not.toHaveBeenCalled();
     });
 
@@ -363,7 +358,7 @@ describe('MacrocycleGenerationService', () => {
       expect(await macrocycleRepo.findByNumber(PROGRAM, 1)).toMatchObject({ status: 'overran' });
     });
 
-    it('throws BadRequestException when fromMacrocycleNum has no records', async () => {
+    it('throws InvalidRequestError when fromMacrocycleNum has no records', async () => {
       macrocycleRepo.seed(macrocycleRow(5));
       macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
       programSpecRepo.getProgramSpec.mockResolvedValue(stubProgramSpec());
@@ -372,7 +367,7 @@ describe('MacrocycleGenerationService', () => {
 
       await expect(
         service.startNewMacrocycle(repos, PROGRAM, { fromMacrocycleNum: 5 }, 'm-5'),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(InvalidRequestError);
     });
 
     it('pins macrocycleDate when macrocycleDate override is provided', async () => {
@@ -566,24 +561,24 @@ describe('MacrocycleGenerationService', () => {
       expect(result.macrocycleDate.getTime()).toBeLessThanOrEqual(after.getTime() + 1000);
     });
 
-    it('throws ConflictException when a macrocycle already exists', async () => {
+    it('throws RequestConflictError when a macrocycle already exists', async () => {
       macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
 
       await expect(
         service.initializeFirstMacrocycle(repos, PROGRAM),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toThrow(RequestConflictError);
 
       expect(macrocycleDashboardRepo.saveMacrocycleDashboard).not.toHaveBeenCalled();
     });
 
-    it('throws BadRequestException for an unrecognized program', async () => {
+    it('throws InvalidRequestError for an unrecognized program', async () => {
       macrocycleDashboardRepo.getMacrocycleDashboard.mockRejectedValue(
         new ProgramNotFoundError('unknown-program'),
       );
 
       await expect(
         service.initializeFirstMacrocycle(repos, 'unknown-program'),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(InvalidRequestError);
 
       expect(macrocycleDashboardRepo.saveMacrocycleDashboard).not.toHaveBeenCalled();
     });
@@ -947,6 +942,39 @@ describe('MacrocycleGenerationService', () => {
         expect.objectContaining({ lift: 'Hammer Curl', weight: 42.5 }),
       ]);
     });
+  });
+
+  // A bodyweight lift's max is in total load, and the logger stores its sets as added load with the
+  // body weight it subtracted (#1613).
+  it('reads a logged bodyweight set as its added load plus the body weight subtracted', async () => {
+    macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
+    programSpecRepo.getProgramSpec.mockResolvedValue(
+      stubProgramSpec().map((row) => ({ ...row, lift: 'Dips', reps: 8, amrap: false })),
+    );
+    trainingMaxRepo.getTrainingMaxes.mockResolvedValue([
+      { lift: 'Dips', weight: 200, dateUpdated: new Date('2026-04-18T00:00:00.000Z') },
+    ]);
+    liftRecordRepo.getLiftRecords.mockResolvedValue([
+      {
+        program: PROGRAM,
+        macrocycleNum: 1,
+        workoutNum: 1,
+        date: new Date('2026-04-20T00:00:00.000Z'),
+        lift: 'Dips',
+        setNum: 1,
+        weight: 30,
+        reps: 8,
+        notes: '',
+        loggedBodyWeight: 180,
+      },
+    ]);
+
+    await service.startNewMacrocycle(repos, PROGRAM);
+
+    // 30 + 180 = 210 at target, so 210 + 5.
+    expect(trainingMaxRepo.saveTrainingMaxes).toHaveBeenLastCalledWith(PROGRAM, [
+      expect.objectContaining({ lift: 'Dips', weight: 215 }),
+    ]);
   });
 
   describe('recalculateMaxes', () => {

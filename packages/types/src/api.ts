@@ -1,26 +1,15 @@
-import { BodyWeightEntry, ComplexComponent, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, WeekType } from './domain';
-import { DefaultProgressionSetting, LiftProgressionType } from './progression';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan } from './domain';
+import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
 // Training Maxes
 // ---------------------------------------------------------------------------
 
 /** Serialized training max as returned by the API. */
-export interface TrainingMaxResponse {
-  lift: LiftName;
-  weight: number;
-  unit: WeightUnit;
-  dateUpdated: string; // ISO 8601 date string
-}
+export type TrainingMaxResponse = Serialized<TrainingMax> & { unit: WeightUnit };
 
-/** A TM reduction that was blocked and requires explicit user review (mirrors core's MaxReductionFlag). */
-export interface MaxReductionFlagResponse {
-  lift: LiftName;
-  currentWeight: number;
-  proposedWeight: number;
-  /** Set when the max is a modification's own (#1153); `lift` is then the set's lift. */
-  modificationId?: string;
-}
+/** A TM reduction that was blocked and requires explicit user review. */
+export type MaxReductionFlagResponse = Serialized<MaxReductionFlag>;
 
 /** A lift recalculation left alone (mirrors core's SkippedLift, #1150). */
 export interface SkippedLiftResponse {
@@ -65,6 +54,32 @@ export interface RecalculateMaxesResponse {
   skipped: SkippedLiftResponse[];
 }
 
+/** Request body for POST /programs/:program/macrocycles/initialize. */
+export interface InitializeMacrocycleRequest {
+  /** The first workout's date (YYYY-MM-DD). Defaults to today. */
+  macrocycleDate?: string;
+}
+
+/** Request body for POST /programs/:program/macrocycles: starts the next macrocycle. */
+export interface StartNewMacrocycleRequest {
+  /** The macrocycle to carry training maxes forward from. Defaults to the current one. */
+  fromMacrocycleNum?: number;
+  /** The first workout's date (YYYY-MM-DD). */
+  macrocycleDate?: string;
+}
+
+/** Request body for POST /macrocycle-plan: asks the planning agent for a macrocycle plan. */
+export interface MacrocyclePlanRequest {
+  program: string;
+  goal: string;
+  macrocycleNum: number;
+}
+
+/** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/skip. */
+export interface SkipWorkoutRequest {
+  reason?: string;
+}
+
 /** Request body for POST /programs/:program/macrocycles/current/redate (#1032). */
 export interface RedateMacrocycleRequest {
   /** The lifter's local date (YYYY-MM-DD). The re-dated workouts start on or after it. */
@@ -101,19 +116,14 @@ export interface UpdateTrainingMaxesRequest {
 // Training Max History
 // ---------------------------------------------------------------------------
 
-export type TrainingMaxHistorySource = 'test' | 'program';
-
-/** A single entry in the training max history timeline. */
-export interface TrainingMaxHistoryEntryResponse {
-  id: string;
-  lift: LiftName;
-  weight: number;
-  unit: WeightUnit;
-  date: string; // ISO 8601 date string
-  isPR: boolean;
-  source: TrainingMaxHistorySource;
-  goalMet: boolean;
-}
+/**
+ * A single entry in the training max history timeline. The history reads leave out a
+ * modification's own maxes, so `modificationId` never appears, and the set's `reps` isn't sent.
+ */
+export type TrainingMaxHistoryEntryResponse = Omit<
+  Serialized<TrainingMaxHistoryEntry>,
+  'reps' | 'modificationId'
+> & { unit: WeightUnit };
 
 /** Response from GET /training-maxes/history. */
 export interface TrainingMaxHistoryResponse {
@@ -151,13 +161,29 @@ export interface SetResponse {
   complex?: string;
   /** Which round of {@link complex}, from 1, when known. */
   complexRound?: number;
+  /** The group of the day the set was done in (#1738), as {@link LiftRecord.setGroup}. */
+  setGroup?: string;
+  /** How the set continued past its first stage (#1738), with {@link stages}. */
+  setStyle?: SetStyle;
+  /** The set's stages after the first (#1738), present exactly when {@link setStyle} is. */
+  stages?: SetStage[];
   /**
    * The component lift, as stored, on a set listed under a complex slot (#1496): that slot's sets
    * are of several lifts. Absent on a lift's own sets.
    */
   lift?: LiftName;
+  /**
+   * The lift the set is stored under, present only when that is another lift than the one listing
+   * it: a set logged under a slot's earlier lift before a Manage Lifts swap (#1014). The set moves
+   * that lift's training max, not the listing lift's (#1608).
+   */
+  storedLift?: LiftName;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
+  /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
+  plannedWeight?: number;
+  /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
+  loggedBodyWeight?: number;
 }
 
 /** A single lift's sets within a workout. */
@@ -175,11 +201,39 @@ export interface WorkoutLiftResponse {
    */
   replaces?: LiftName;
   /**
+   * Which occurrence of `replaces` the slot is, present only above 0: where the day plans that
+   * lift twice, the slot takes that occurrence's prescription (#1637).
+   */
+  replacesOccurrence?: number;
+  /**
    * Present, and true, on a lift a Manage Lifts `add` put in this workout (#1578), and on a lift
    * swapped into such a lift's slot: the day's plan has no slot of its own for it. Its sets are
    * logged with `holdsMax`.
    */
   added?: true;
+  /**
+   * The group the program day plans this lift in (#1739), one letter: the day's lifts with the same
+   * letter are done together, in list order, two as a superset and three or more as a circuit. A
+   * swapped-in lift keeps its slot's group; an added or logged-only lift has none. Absent for a
+   * lift in no group, and for every member of a group the day's overrides left with one.
+   *
+   * A program-day group (#1743) letters its members too, with the first letters no row group on
+   * this workout uses, and names itself in {@link dayGroupId}.
+   */
+  group?: string;
+  /**
+   * The program-day group this lift's `group` comes from (#1743): a pairing the lifter made for
+   * every workout on this day of the program. Absent for a row's group and for a lift in none. An
+   * `ungroup` lift override with this id as its `lift` opts this workout out of it.
+   */
+  dayGroupId?: string;
+  /**
+   * The plan the program day's row has for this lift's last working set (#1740): a drop or
+   * rest-pause set whose stages follow its first. A swapped-in lift keeps its slot's plan; an added
+   * or logged-only lift has none. The stage weights are planned from the set's own weight, with
+   * core's `plannedStages`, as the set's weight is planned from the training max.
+   */
+  lastSet?: LastSetPlan;
   /**
    * Which occurrence of `lift` in this workout, from 0, present only above 0: a
    * program can plan one lift twice in a day, and each occurrence lists its own
@@ -202,6 +256,17 @@ export interface WorkoutLiftResponse {
  * ({@link WorkoutResponse.macrocycleId}, #1198). The API's CORS config allows it.
  */
 export const MACROCYCLE_ID_HEADER = 'X-Macrocycle-Id';
+
+/**
+ * The request header a client sends a write's idempotency key in (draft-ietf-httpapi-idempotency-key-header,
+ * #1662). A retry with the same key gets the first request's response instead of running again;
+ * a write the user means to make twice sends a new key. Lift-override writes honour it; #1697
+ * extends it to the other writes.
+ */
+export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
+
+/** The response header set to `true` on a response replayed for a repeated idempotency key. */
+export const IDEMPOTENT_REPLAYED_HEADER = 'Idempotent-Replayed';
 
 /** Serialized workout as returned by the API. */
 export interface WorkoutResponse {
@@ -231,6 +296,11 @@ export interface WorkoutResponse {
   overrideDate?: string; // ISO 8601 date string; present when the user has rescheduled
   skipped: boolean;
   lifts: WorkoutLiftResponse[];
+  /**
+   * Lifts the workout lists more than once although the program doesn't plan them so, which the
+   * lifter hasn't answered Combine or Leave as-is for (#1109). Absent when there are none.
+   */
+  duplicateLifts?: string[];
   bodyWeightEntry?: Pick<BodyWeightEntry, 'weight' | 'unit'>;
 }
 
@@ -254,29 +324,17 @@ export interface RescheduleRequest {
 // Lift Records
 // ---------------------------------------------------------------------------
 
-/** Serialized lift record as returned by the API. */
-export interface LiftRecordResponse {
+/**
+ * Serialized lift record as returned by the API. `occurrence` is present only above 0 (#1027),
+ * `modifications` only when there are any, and `holdsMax` only when true (#1578).
+ */
+export type LiftRecordResponse = Omit<Serialized<LiftRecord>, 'modifications' | 'holdsMax'> & {
   id: string;
-  program: string;
-  macrocycleNum: MacrocycleNumber;
-  workoutNum: number;
-  date: string; // ISO 8601 date string
-  lift: LiftName;
-  /** Which occurrence of `lift` in its workout, from 0; present only above 0 (#1027). */
-  occurrence?: number;
-  setNum: number;
-  weight: number;
-  reps: number;
-  notes: string;
   /** The modifications on for this set, present only when there are any. */
   modifications?: LiftModificationRef[];
-  /** The barbell complex this set was done in, present only for a complex set (#1494). */
-  complex?: string;
-  /** Which round of {@link complex}, from 1, when known. */
-  complexRound?: number;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
-}
+};
 
 /** Request body for logging a new lift record. */
 export interface CreateLiftRecordRequest {
@@ -305,10 +363,37 @@ export interface CreateLiftRecordRequest {
   /** Which round of {@link complex}, from 1. Only with `complex`. */
   complexRound?: number;
   /**
+   * The group of the day the set was done in, by its label (#1738): a superset or circuit. Omit for
+   * a set done on its own.
+   */
+  setGroup?: string;
+  /**
+   * How the set continued past its first stage (#1738): `weight` and `reps` are the first stage,
+   * and {@link stages} the rest. Send both or neither. A complex set has no stages.
+   */
+  setStyle?: SetStyle;
+  /**
+   * The stages after the first, in order. A drop stage is lighter than the stage before it and has
+   * no rest; a rest-pause stage is at the set's weight and may give its rest.
+   */
+  stages?: SetStage[];
+  /**
    * The set never moves a training max (#1578): an extra set past the plan, or a set of a lift
    * added for the day. It still counts for PRs and volume. Omit, or false, for a planned set.
    */
   holdsMax?: boolean;
+  /**
+   * The weight the plan offered the set at when it was logged, in the terms `weight` is in: the
+   * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it.
+   * Omit for a set with no plan slot.
+   */
+  plannedWeight?: number;
+  /**
+   * The body weight, in lbs, subtracted to log `weight` as the added load alone (#1613): the
+   * workout logger sends it for a bodyweight lift's program set, whose total load the plan offered.
+   * Omit when `weight` is the whole load: every other lift, and a complex, non-cycle or focus set.
+   */
+  loggedBodyWeight?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -329,6 +414,16 @@ export interface CreateNonCycleWorkoutRequest {
   reps: number;
   notes?: string;
   modifications?: string[];
+  /** The complex the first set was done in (#1571), as {@link CreateLiftRecordRequest.complex}. */
+  complex?: string;
+  /** Which round of {@link complex}, from 1. Only with `complex`. */
+  complexRound?: number;
+  /** As {@link CreateLiftRecordRequest.setGroup} (#1738). */
+  setGroup?: string;
+  /** As {@link CreateLiftRecordRequest.setStyle} (#1738). */
+  setStyle?: SetStyle;
+  /** As {@link CreateLiftRecordRequest.stages} (#1738). */
+  stages?: SetStage[];
 }
 
 /** One non-cycle workout and its sets. */
@@ -361,18 +456,30 @@ export interface UpdateLiftRecordRequest {
   modifications?: string[];
   /** Sets {@link CreateLiftRecordRequest.holdsMax}: Finish workout holds a lift's sets once its max is decided (#1580). */
   holdsMax?: boolean;
+  /** Sets the set's group label (#1738); `null` takes it out of its group. */
+  setGroup?: string | null;
+  /**
+   * Replaces the set's stages (#1738), under the rules on {@link CreateLiftRecordRequest.stages},
+   * checked against the set's weight after this update. Send both or neither; `null` for both
+   * makes it a set of one stage.
+   */
+  setStyle?: SetStyle | null;
+  stages?: SetStage[] | null;
 }
 
 // ---------------------------------------------------------------------------
 // Body Weight
 // ---------------------------------------------------------------------------
 
-/** Request body for recording a body weight observation. */
+/** A weigh-in to record: the lifter has one per date, and recording a date again replaces it. */
 export interface RecordBodyWeightRequest {
-  date: string; // Bare calendar date ("YYYY-MM-DD", no time/offset — see RecordBodyWeightDto.date in apps/api)
+  date: string; // Bare calendar date ("YYYY-MM-DD", no time/offset)
   weight: number;
   unit: WeightUnit;
 }
+
+/** Body of `PUT /body-weight/:date`; the date is in the path. */
+export type PutBodyWeightRequest = Omit<RecordBodyWeightRequest, 'date'>;
 
 /** Serialized body weight entry as returned by the API. */
 export interface BodyWeightResponse {
@@ -381,19 +488,34 @@ export interface BodyWeightResponse {
   unit: WeightUnit;
 }
 
+/**
+ * A weigh-in found in the notes of a bodyweight lift's sets (#1630), returned by
+ * `GET /body-weight/note-candidates`. Nothing is saved until the lifter saves it.
+ */
+export interface BodyWeightNoteCandidate {
+  date: string; // "YYYY-MM-DD"
+  /** The number the notes start with, read in `unit`, the lifter's preferred unit. */
+  weight: number;
+  unit: WeightUnit;
+  /** Each set note it was read from, sorted by lift, then note. */
+  sources: { lift: string; note: string }[];
+  /** Another candidate on the same date has a different weight. */
+  conflict: boolean;
+  /** The weigh-in already recorded for the date, if there is one. */
+  recorded?: BodyWeightResponse;
+}
+
+/** `POST /body-weight/batch`: records each weigh-in, replacing any already recorded for its date. */
+export interface RecordBodyWeightsRequest {
+  entries: BodyWeightResponse[];
+}
+
 // ---------------------------------------------------------------------------
 // Strength Goals
 // ---------------------------------------------------------------------------
 
 /** Serialized strength goal as returned by the API. */
-export interface StrengthGoalResponse {
-  lift: string;
-  goalType: 'absolute' | 'relative';
-  target?: number;
-  unit: 'lbs' | 'kg';
-  ratio?: number;
-  updatedAt: string; // ISO 8601 date string
-}
+export type StrengthGoalResponse = Serialized<StrengthGoalEntry>;
 
 /** Request body for PUT /programs/:program/strength-goals/:lift. */
 export interface UpsertStrengthGoalRequest {
@@ -510,14 +632,26 @@ export interface MacrocyclePlanResponse {
 // Lift Overrides (Manage Lifts)
 // ---------------------------------------------------------------------------
 
-export type LiftOverrideAction = 'add' | 'remove' | 'replace';
+/**
+ * `ungroup` opts one workout out of a program-day group (#1743): its `lift` is the group's id
+ * ({@link WorkoutLiftResponse.dayGroupId}), and deleting the override groups the workout again.
+ */
+export type LiftOverrideAction = 'add' | 'remove' | 'replace' | 'combine' | 'keep' | 'ungroup';
 
 /** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides. */
 export interface CreateLiftOverrideRequest {
   action: LiftOverrideAction;
+  /** The lift, or for `ungroup` the program-day group's id. */
   lift: string;
   /** Required when action is 'replace'. */
   replacedBy?: string;
+  /**
+   * For a `replace` or `remove`: which occurrence of `lift` it acts on, the workout lift's
+   * {@link WorkoutLiftResponse.occurrence}; omit for its first occurrence (#1637). The other
+   * occurrences of a lift the workout lists twice are left alone. Ignored for the other actions:
+   * the API numbers an add itself, and a Combine or Keep answer is for the lift.
+   */
+  occurrence?: number;
 }
 
 /** A single lift override as returned by the API. */
@@ -596,6 +730,18 @@ export interface LiftingProgramSpecResponse {
   loadPct?: number;
   /** True for a row whose logged sets don't move the lift's max (#1527). Absent moves it. */
   holdsMax?: boolean;
+  /**
+   * The row's group on its day, one letter from `A` to `Z` (#1739): rows of one day with the same
+   * letter are done together, in row order. Absent for a row in no group.
+   */
+  group?: string;
+  /** The row's plan for its last working set (#1740). Absent for a row with none. */
+  lastSet?: LastSetPlan;
+  /**
+   * A test or deload week's row, whose sets `updateMaxes` reads its own way (#1580). Absent for a
+   * training week.
+   */
+  weekType?: Exclude<WeekType, 'training'>;
   /** Ids of the modifications this slot starts with on (#1155). Absent means none. */
   modifications?: string[];
   /**
@@ -699,7 +845,7 @@ export interface UpdateUserSettingsRequest {
   defaultWeightIncrement?: number | null;
   unit?: WeightUnit | null;
   /** Replaces the whole default; `null` clears it so the catalog applies again. */
-  defaultProgression?: DefaultProgressionSetting | null;
+  defaultProgression?: DefaultProgressionRequest | null;
 }
 
 /** The only values `defaultWeightIncrement` may take, matching plate sizes users actually have. */
@@ -735,6 +881,11 @@ export interface CustomProgramSpecRow {
   warmUpPct: string;
   wtDecrementPct: number;
   activation: string;
+  /**
+   * One of `WEEK_TYPES` in a request: the create and update DTOs refuse any other value (#1187).
+   * It stays `string` because this type is also the response row, and a row stored before #1187
+   * reads back with whatever value it was saved with (#1685).
+   */
   weekType?: string;
   /**
    * The row's progression override (#1210). Unset means the lift's own value applies. A
@@ -759,6 +910,20 @@ export interface CustomProgramSpecRow {
    * stored value, as `loadPct` does.
    */
   holdsMax?: boolean | null;
+  /**
+   * The row's group on its day, one letter from `A` to `Z` (#1739). Rows of one day (the same
+   * `week` and `offset`) with the same letter are done together, in row order: two make a
+   * superset, three or more a circuit, and one alone is refused. A response leaves it out when
+   * unset. In a request, null sets it unset; an update that leaves it out keeps the stored value,
+   * as `holdsMax` does.
+   */
+  group?: string | null;
+  /**
+   * The row's plan for its last working set (#1740): a drop or rest-pause set. A response leaves
+   * it out when unset. In a request, null sets it unset; an update that leaves it out keeps the
+   * stored value, as `group` does.
+   */
+  lastSet?: LastSetPlan | null;
   /**
    * Ids of the modifications this slot starts with on (#1155). Left out keeps the stored row's
    * list, so a client that predates the field can't clear it; `[]` clears it.
@@ -826,42 +991,59 @@ export interface SwitchProgramResponse {
  * omitting `field` altogether on a new error site, silently breaking any branch keyed
  * off it. `code` is required on every `ImportError`, closing that gap: a UI branch
  * that needs to react to a specific failure (e.g. gating an affordance) should key off
- * `code`, not `field`. See #913.
+ * `code`, not `field`. See #913. Kebab-case, like the response-level `ApiErrorCode` (#1659).
  */
 export type ImportErrorCode =
-  | 'MACROCYCLE_NUM_INVALID'
-  | 'WORKOUT_NUM_INVALID'
-  | 'SET_NUM_INVALID'
-  | 'WEIGHT_INVALID'
-  | 'REPS_INVALID'
-  | 'DATE_INVALID'
-  | 'UNRECOGNIZED_LIFT'
-  | 'LIFT_EMPTY'
-  | 'GOAL_TYPE_INVALID'
-  | 'TARGET_INVALID'
-  | 'RATIO_INVALID'
-  | 'UNIT_INVALID'
-  | 'WEEK_INVALID'
-  | 'OFFSET_INVALID'
-  | 'INCREMENT_INVALID'
-  | 'ORDER_INVALID'
-  | 'SETS_INVALID'
-  | 'WT_DECREMENT_PCT_INVALID'
-  | 'WEEK_TYPE_INVALID'
-  | 'LOAD_PCT_INVALID'
-  | 'HOLDS_MAX_INVALID'
-  | 'FILE_PARSE_FAILED'
-  | 'ROW_LIMIT_EXCEEDED'
-  | 'OCCURRENCE_INVALID'
-  | 'STATUS_INVALID'
-  | 'COMPLEX_ROUND_INVALID'
-  | 'COMPLEX_NAME_INVALID'
-  | 'COMPONENT_INVALID'
-  | 'LIFT_NAME_INVALID'
-  | 'CLASSIFICATION_INVALID'
-  | 'MOVEMENT_PROFILE_INVALID'
-  | 'BODYWEIGHT_INVALID'
-  | 'UNEXPECTED_ERROR';
+  | 'macrocycle-num-invalid'
+  | 'workout-num-invalid'
+  | 'set-num-invalid'
+  | 'weight-invalid'
+  | 'reps-invalid'
+  | 'date-invalid'
+  | 'unrecognized-lift'
+  | 'lift-empty'
+  | 'goal-type-invalid'
+  | 'target-invalid'
+  | 'ratio-invalid'
+  | 'unit-invalid'
+  | 'week-invalid'
+  | 'offset-invalid'
+  | 'increment-invalid'
+  | 'order-invalid'
+  | 'sets-invalid'
+  | 'wt-decrement-pct-invalid'
+  | 'week-type-invalid'
+  | 'load-pct-invalid'
+  | 'holds-max-invalid'
+  /** A program row's `Group` that isn't one letter, `A` to `Z` (#1739). */
+  | 'group-invalid'
+  /** A program row alone in its group on its day: a group needs two or more rows (#1739). */
+  | 'group-too-small'
+  /** A program row's last-set plan (`Last Set` to `Stage Rule`) that is missing a field or contradicts itself (#1740). */
+  | 'last-set-invalid'
+  | 'logged-body-weight-invalid'
+  | 'file-parse-failed'
+  | 'row-limit-exceeded'
+  | 'occurrence-invalid'
+  | 'status-invalid'
+  | 'complex-round-invalid'
+  | 'set-group-invalid'
+  | 'set-style-invalid'
+  | 'stages-invalid'
+  | 'complex-name-invalid'
+  | 'component-invalid'
+  | 'complex-interval-invalid'
+  /** A `groups.csv` group with a blank or overlong name (#1742). */
+  | 'saved-group-name-invalid'
+  /** A `groups.csv` group with too few or too many lifts, a lift twice, or a position twice (#1742). */
+  | 'saved-group-lifts-invalid'
+  | 'lift-name-invalid'
+  | 'classification-invalid'
+  | 'movement-profile-invalid'
+  | 'bodyweight-invalid'
+  /** A goal Review mapped onto a lift another row of the file sets a goal for (#1575). */
+  | 'goal-lift-duplicate'
+  | 'unexpected-error';
 
 /** A single validation error from a CSV import attempt. */
 export interface ImportError {
@@ -940,8 +1122,9 @@ export interface ImportLiftRecordsResponse {
 /**
  * The destinations the Smart Import wizard can route a CSV to. Mirrors the CSV files Download My
  * Data writes: lift history, training maxes, strength goals, a program spec, and the lifter's
- * barbell complexes (#1514) and custom lifts (#1531). Complexes and custom lifts belong to the
- * lifter, not a program, so those imports ignore the program they're made in.
+ * barbell complexes (#1514), custom lifts (#1531) and saved supersets and circuits (`groups`,
+ * #1742). Those three belong to the lifter, not a program, so their imports ignore the program
+ * they're made in.
  */
 export type ImportKind =
   | 'lift-records'
@@ -949,7 +1132,8 @@ export type ImportKind =
   | 'strength-goals'
   | 'program-spec'
   | 'complexes'
-  | 'custom-lifts';
+  | 'custom-lifts'
+  | 'groups';
 
 /** Confidence bucket for a classification, derived from per-type thresholds. */
 export type ImportConfidenceBucket = 'high' | 'medium' | 'low';
@@ -1047,6 +1231,23 @@ export interface ImportPreview {
   spellingCollisions?: ImportSpellingCollision[];
   /** Strength-goal rows under different spellings of one lift; absent when there are none. */
   goalSpellingCollisions?: ImportGoalSpellingCollision[];
+  /**
+   * Program-spec, complexes and strength-goal files only: each lift name the account doesn't know,
+   * in file order, which Review maps to a lift and the commit sends as `liftNames` (#1575). Absent
+   * when there are none.
+   */
+  unknownLifts?: ImportUnknownLift[];
+}
+
+/** A lift name a file uses that resolves to no lift on the account (#1575). */
+export interface ImportUnknownLift {
+  /** The name as the file writes it. */
+  spelling: string;
+  /**
+   * The preview deltas whose rows use it, never empty. Once all of them are excluded, it needs no
+   * lift.
+   */
+  keys: string[];
 }
 
 /**
@@ -1238,6 +1439,18 @@ export interface LiftRecordExportQuery {
   from?: string;
   to?: string;
 }
+
+/**
+ * Which part of a split sets download to send, as query-string values: `part` counts from 1, and
+ * `split` is the value the parts listing returned. A `split` that has changed since is a 409.
+ */
+export interface LiftRecordPartQuery {
+  part?: string;
+  split?: string;
+}
+
+/** Query for GET /users/me/export/lift-records: the filter and the part. */
+export interface LiftRecordExportDownloadQuery extends LiftRecordExportQuery, LiftRecordPartQuery {}
 
 /** One file of a filtered sets download: at most the importer's row limit, cut between macrocycles. */
 export interface LiftRecordExportPart {
@@ -1650,8 +1863,17 @@ export interface AssignContinueMax {
   computed: number | null;
 }
 
-/** Most sets one suggestion request carries (proposal decision 11). */
-export const IMPORT_SUGGESTION_MAX_SETS = 1500;
+/**
+ * Most sets one suggestion request carries (proposal decision 11). Sized so a request fits a
+ * 32,768-token context with the output cap free: the #1175 comparison measured about 22.5 tokens a
+ * set (1,390 sets, 31,200 tokens), so 1,300 sets at {@link IMPORT_SUGGESTION_TOKENS_PER_SET} leaves
+ * room for the answer. 1,500 did not (#1348).
+ */
+export const IMPORT_SUGGESTION_MAX_SETS = 1300;
+/** Context window the suggestion models are sized for. */
+export const IMPORT_SUGGESTION_CONTEXT_TOKENS = 32_768;
+/** Estimated prompt tokens per set sent, rounded up from the measured 22.5 (#1348). */
+export const IMPORT_SUGGESTION_TOKENS_PER_SET = 23;
 /** Suggestion requests each user may make per hour (proposal decision 12). */
 export const IMPORT_SUGGESTION_HOURLY_LIMIT = 10;
 /** Supplement AI suggestions a lifter may request per hour (#1381). */
@@ -1873,6 +2095,21 @@ export interface UpdateLiftModificationRequest {
 }
 
 // ---------------------------------------------------------------------------
+// Lift aliases (#1574)
+// ---------------------------------------------------------------------------
+
+/**
+ * A lifter's alias as GET /lifts/aliases returns it: the sheet's spelling, the lift's id, and `lift`,
+ * that lift's current name to show. The import commit saves aliases from its `rememberLifts` field.
+ */
+export interface LiftAliasResponse {
+  id: string;
+  name: string;
+  liftId: string;
+  lift: string;
+}
+
+// ---------------------------------------------------------------------------
 // Barbell complexes (#1495)
 // ---------------------------------------------------------------------------
 
@@ -1881,6 +2118,13 @@ export interface BarbellComplexResponse {
   id: string; // uuid — the REST key, and what a program row names as `complex:<id>`
   name: string;
   components: ComplexComponentResponse[];
+  /** Its interval timing (#1556), or `null` for none. */
+  interval: ComplexInterval | null;
+  /**
+   * Its own training max in lbs (#1571), or `null` for none. When set it is the complex's training
+   * max in place of its weakest component's.
+   */
+  trainingMax: number | null;
   createdAt: string; // ISO 8601 date string
 }
 
@@ -1896,12 +2140,103 @@ export interface ComplexComponentResponse extends ComplexComponent {
 export interface CreateBarbellComplexRequest {
   name: string;
   components: ComplexComponent[];
+  /** Interval timing (#1556); absent or `null` for none. */
+  interval?: ComplexInterval | null;
+  /** Its own training max in lbs (#1571); absent or `null` for none. */
+  trainingMax?: number | null;
 }
 
-/** Request body for PATCH /lifts/complexes/:id. Components, when given, replace the list. */
+/**
+ * Request body for PATCH /lifts/complexes/:id. Components, when given, replace the list. `interval`
+ * absent keeps the stored timing, `null` clears it.
+ */
 export interface UpdateBarbellComplexRequest {
   name?: string;
   components?: ComplexComponent[];
+  interval?: ComplexInterval | null;
+  /** Its own training max in lbs (#1571): absent keeps it, `null` clears it. */
+  trainingMax?: number | null;
+}
+
+// ---------------------------------------------------------------------------
+// Saved supersets and circuits (#1742)
+// ---------------------------------------------------------------------------
+
+/**
+ * A saved superset or circuit as the API returns it. `userId` is left out. Two lifts are a
+ * superset and three or more a circuit (`groupKindOf` in core), so the kind isn't sent.
+ */
+export interface SavedGroupResponse {
+  id: string;
+  name: string;
+  /** In the order they are done. */
+  lifts: SavedGroupLiftResponse[];
+  createdAt: string; // ISO 8601 date string
+}
+
+/**
+ * A saved group's lift as the API returns it: `lift` as stored (a custom lift's id), and `name`,
+ * the lift's current name to show. A custom lift deleted since has the name `Deleted lift`.
+ */
+export interface SavedGroupLiftResponse {
+  lift: string;
+  name: string;
+}
+
+/** Request body for POST /lifts/groups. Each lift must be a lift, and none twice. */
+export interface CreateSavedGroupRequest {
+  name: string;
+  lifts: string[];
+}
+
+/** Request body for PATCH /lifts/groups/:id. `lifts`, when given, replaces the list. */
+export interface UpdateSavedGroupRequest {
+  name?: string;
+  lifts?: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Program-day groups (#1743)
+// ---------------------------------------------------------------------------
+
+/**
+ * A program-day group as the API returns it: a superset or circuit the lifter made for every
+ * workout on one day of a program. `userId` is left out.
+ */
+export interface ProgramDayGroupResponse {
+  id: string;
+  program: string;
+  /** The program day's offset in its week, as the program's spec rows and the workout response name it. */
+  offset: number;
+  /** In the order they were picked; the workout lists them in the day's order. */
+  lifts: ProgramDayGroupLiftResponse[];
+  createdAt: string; // ISO 8601 date string
+}
+
+/**
+ * A program-day group's member as the API returns it: `lift` as stored (a custom lift's id), the
+ * lift's current `name` to show (`Deleted lift` for a custom lift deleted since), and which
+ * occurrence of it on the day, present only above 0.
+ */
+export interface ProgramDayGroupLiftResponse {
+  lift: string;
+  name: string;
+  occurrence?: number;
+}
+
+/** One member of a program-day group in a request: a lift, and its occurrence on the day (omit for 0). */
+export interface ProgramDayGroupLiftRequest {
+  lift: string;
+  occurrence?: number;
+}
+
+/**
+ * Request body for POST /programs/:program/day-groups. The offset must be a day of the program,
+ * the lifts 2 to 10 with none twice, and none of them already in another group of the same day.
+ */
+export interface CreateProgramDayGroupRequest {
+  offset: number;
+  lifts: ProgramDayGroupLiftRequest[];
 }
 
 /**

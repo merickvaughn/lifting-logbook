@@ -6,15 +6,14 @@
 // What this proves that the in-memory suite can't: the link read runs inside the write's own RLS
 // transaction, as the writer, and the enqueue happens once that transaction has committed.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { PrismaGoogleSheetLinkRepository } from '../adapters/prisma/google-sheet-link.repository';
 import { PrismaService } from '../adapters/prisma/prisma.service';
 import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
 import { ISheetMirrorQueue, MirrorTaskKind, SHEET_MIRROR_QUEUE } from './sheet-mirror-queue';
+import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -89,10 +88,7 @@ describeOrSkip('Supplement sheet mirror trigger (e2e, real Postgres, lifting_app
       .overrideProvider(SHEET_MIRROR_QUEUE)
       .useValue(queue)
       .compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp(moduleRef);
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

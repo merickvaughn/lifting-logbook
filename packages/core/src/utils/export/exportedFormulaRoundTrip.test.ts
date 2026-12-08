@@ -1,4 +1,5 @@
-import { parseCsvText, parseLiftingProgramSpec, parseStrengthGoals, parseTrainingMaxes } from '../parser';
+import { parseLiftingProgramSpec, parseStrengthGoals, parseTrainingMaxes } from '../parser';
+import { parseCsvText } from '../parser/parseCsvText';
 import { serializeProgramSpec, serializeStrengthGoals, serializeTrainingMaxes } from './serializeExportCsv';
 
 // #1342: the export escapes a formula-looking name; each parser must give it back as written.

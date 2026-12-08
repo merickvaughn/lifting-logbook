@@ -13,8 +13,9 @@ test.beforeEach(async ({ request }) => {
 });
 
 /**
- * Logs every planned set of workout 1 (squat, then deadlift), so Finish workout shows. Each set
- * gets a typed weight: with no max, the deadlift plans at 0.
+ * Logs every planned set of workout 1 (squat, then deadlift), so Finish workout shows. The squat
+ * logs as planned, so Finish has no max reset to offer for it (#1580). The deadlift gets a typed
+ * weight: with no max, it plans at 0.
  */
 async function logEverySet(page: Page) {
   await page.goto('/macrocycle/1/workout/1');
@@ -24,7 +25,7 @@ async function logEverySet(page: Page) {
     const log = sets.getByRole('button', { name: 'Log' });
     for (let left = 3; left > 0; left--) {
       await expect(log).toHaveCount(left);
-      await sets.getByLabel('Weight in lbs').first().fill('250');
+      if (lift === 'deadlift') await sets.getByLabel('Weight in lbs').first().fill('250');
       await log.first().click();
     }
     await expect(log).toHaveCount(0);

@@ -2,12 +2,8 @@
 
 import { useId, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import {
-  parseCsvText,
-  classifyImport,
-  parseTrainingMaxes,
-  type TrainingMax,
-} from '@lifting-logbook/core';
+import { classifyImport, parseTrainingMaxes, type TrainingMax } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import type { ImportClassification } from '@lifting-logbook/types';
 import styles from '../onboarding.module.css';
 import type { LiftRow } from '../lib';
@@ -26,6 +22,7 @@ const KIND_LABEL: Record<string, string> = {
   'strength-goals': 'strength goals',
   'program-spec': 'a program definition',
   complexes: 'barbell complexes',
+  groups: 'supersets and circuits',
   'custom-lifts': 'custom lifts',
 };
 

@@ -1,4 +1,5 @@
-import { LiftName, LiftProgressionType, WeekNumber, WeekType } from '@lifting-logbook/types';
+import { LastSetPlan, LiftName, LiftProgressionType, WeekNumber, WeekType } from '@lifting-logbook/types';
+import type { LastSetField } from '../constants/schema';
 
 // RptProgramSpec interface for RPT program specification objects
 export interface LiftingProgramSpec {
@@ -41,6 +42,26 @@ export interface LiftingProgramSpec {
    * without the column, which an import reads as "keep the stored value".
    */
   holdsMax?: boolean | null;
+  /**
+   * The row's group on its day, one letter from `A` to `Z` (#1739). Rows of one day (the same
+   * `week` and `offset`) with the same letter are done together, in row order: two make a
+   * superset, three or more a circuit. Absent or null is no group. From a spec file, null is a
+   * blank `Group` cell and absent is a file without the column, which an import reads as "keep
+   * the stored value".
+   */
+  group?: string | null;
+  /**
+   * The row's plan for its last working set (#1740): a drop or rest-pause set, and how its
+   * stages move the max. Absent or null is none. From a spec file, null is a row whose six
+   * last-set cells are blank and absent is a file without a `Last Set` column, which an import
+   * reads as "keep the stored value".
+   */
+  lastSet?: LastSetPlan | null;
+  /**
+   * Why a spec file's last-set cells don't make a plan (#1740), set by the parser in place of
+   * `lastSet` so the validator can report it against the row, as `weightPct` is kept. Never stored.
+   */
+  lastSetProblem?: { field: LastSetField; message: string };
   /**
    * Ids of the lift modifications this slot starts with on (#1155). Absent means none. They
    * belong to the slot's lift, so a Manage Lifts `replace` doesn't carry them over.

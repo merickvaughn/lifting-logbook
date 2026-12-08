@@ -7,10 +7,13 @@ jest.mock('@clerk/nextjs', () => ({
   SignIn: function SignIn() {
     return null;
   },
+  GoogleOneTap: function GoogleOneTap() {
+    return null;
+  },
 }));
 
 import Page from './page';
-import { SignIn } from '@clerk/nextjs';
+import { GoogleOneTap, SignIn } from '@clerk/nextjs';
 
 /** Recursively true if any element in the tree has `.type === type`. */
 function containsType(node: React.ReactNode, type: React.ElementType): boolean {
@@ -51,6 +54,7 @@ describe('sign-in page — dev-auth guard (#834)', () => {
     const element = Page() as React.ReactElement;
 
     expect(containsType(element, SignIn)).toBe(false);
+    expect(containsType(element, GoogleOneTap)).toBe(false);
     expect(textOf(element)).toMatch(/dev-auth mode is active/i);
   });
 
@@ -59,5 +63,11 @@ describe('sign-in page — dev-auth guard (#834)', () => {
     const element = Page() as React.ReactElement;
 
     expect(containsType(element, SignIn)).toBe(true);
+  });
+
+  it('real-Clerk mode: offers Google One Tap (#1646)', () => {
+    const element = Page() as React.ReactElement;
+
+    expect(containsType(element, GoogleOneTap)).toBe(true);
   });
 });

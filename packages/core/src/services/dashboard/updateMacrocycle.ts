@@ -1,6 +1,6 @@
 import { WEEKDAY_MAP } from "@src/core/constants";
 import { MacrocycleDashboard, UpdateMacrocycleOverrides, Weekday } from "@src/core/models";
-import { formatDateYYYYMMDD, getNextDate } from "@src/core/utils/jsUtil";
+import { formatDateYYYYMMDD, getNextDate } from "@src/core/utils/dates";
 
 export function updateMacrocycle(
   prevMacrocycle: MacrocycleDashboard,

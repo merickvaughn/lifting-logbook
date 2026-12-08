@@ -1,77 +1,15 @@
-import type { LiftingProgramSpecResponse, LiftRecordResponse, SetResponse, WeightUnit } from '@lifting-logbook/types';
-import type { ComplexPlan, ProgressionPlan } from '@/lib/workoutPlan';
+import type { WeightUnit } from '@lifting-logbook/types';
+import type { ComplexSlot, LiftData } from '@lifting-logbook/view-models';
+import type { CustomLiftName } from '@/lib/liftNames';
 
-export interface WarmUpSetData {
-  /** Number of reps for this warm-up set. */
-  reps: number;
-  /**
-   * Total planned load in lbs (TM × pct, MROUND'd).
-   * For bodyweight-component lifts this is the total load —
-   * the UI derives added weight after the bodyweight gate.
-   */
-  totalLoad: number;
-}
-
-/**
- * What the logger needs from an already-logged set: the id to PATCH, and the
- * values it displays and pre-fills, with the modifications that were on (#1152). Sourced from `SetResponse` on the
- * workout itself (issue #978), so the page no longer fetches the whole macrocycle's
- * lift records to recover them; a freshly logged `LiftRecordResponse` is a
- * structural superset and flows into the same slot.
- */
-export type LoggedSet = Pick<LiftRecordResponse, 'id' | 'weight' | 'reps' | 'notes' | 'modifications'>;
-
-export interface WorkingSetData {
-  setNum: number;
-  /** Total planned load (barbell: bar weight; BW-component: targetLoad). */
-  totalLoad: number;
-  reps: number;
-  amrap: boolean;
-  /** Pre-populated when a logged record already exists for this set. */
-  existing?: LoggedSet;
-}
-
-export interface LiftData {
-  lift: string;
-  /**
-   * Which occurrence of `lift` in the workout, from 0 (`WorkoutLiftResponse.occurrence`);
-   * absent means 0. A program can plan one lift twice in a day, and each occurrence logs
-   * its own sets, so the logger keys a set by occurrence as well as lift (#1027).
-   */
-  occurrence?: number;
-  isBodyweightComponent: boolean;
-  /**
-   * For bodyweight-component lifts, the warm-up implement name shown
-   * above the warm-up set list (e.g. "lat pulldown", "dips").
-   */
-  warmUpImplement?: string;
-  warmUpSets: WarmUpSetData[];
-  workingSets: WorkingSetData[];
-  /**
-   * Set on a focus lift (#1060): its focus block's area and the prescription summary,
-   * e.g. "3 × 10–12". Absent on a planned lift.
-   */
-  focus?: { area: string; summary: string };
-  /**
-   * The lift's spec row and its own max, so turning on an `own` modification can re-plan it
-   * without a fetch (#1153). Absent where nothing plans the lift: a focus lift, or one with no spec
-   * row, which toggles label but don't re-plan. `progression` is what the page planned it by besides
-   * the row (#1211), so a re-plan keeps its type.
-   */
-  plan?: { spec: LiftingProgramSpecResponse; liftMax: number; progression?: ProgressionPlan };
-  /**
-   * The modification ids the slot starts this lift on with (#1155), left out when none. Absent
-   * after a Manage Lifts `replace` too: a modification belongs to one lift, so the slot's list
-   * doesn't follow a swap, and the logger offers the replacement's own toggles.
-   */
-  startOn?: string[];
-  /**
-   * The lift's resolved progression type and increment, with or without a spec row. Finishing the
-   * workout offers to set up a missing training max only for a lift that plans from one: any type
-   * but `manual` (#1211, #1246). The increment steps that offer's weight input.
-   */
-  progressionRule?: Pick<ProgressionPlan['rule'], 'type' | 'increment'>;
-}
+// The logger's data shapes live in the view-model package, shared with mobile (#1666).
+export type {
+  ComplexSlot,
+  LiftData,
+  LoggedComplexSet,
+  LoggedSet,
+  WorkingSetData,
+} from '@lifting-logbook/view-models';
 
 export interface WorkoutLoggerProps {
   program: string;
@@ -85,6 +23,8 @@ export interface WorkoutLoggerProps {
   /** ISO date string for this workout (used when creating lift records). */
   date: string;
   lifts: LiftData[];
+  /** The lifter's custom lifts, so the Finish dialog names a lift stored under its id (#1758). */
+  customLifts?: readonly CustomLiftName[];
   hasBodyweightComponent: boolean;
   isReadOnly: boolean;
   /**
@@ -92,7 +32,8 @@ export interface WorkoutLoggerProps {
    * page.tsx normalizes from the stored per-record unit so this is always lbs —
    * every added-load calculation subtracts it from an lbs plan load.
    * When set, the bodyweight gate is skipped and this value is used directly.
-   * When null, the gate fires on first render (unless isReadOnly or !hasBodyweightComponent).
+   * When null, the gate fires whenever `hasBodyweightComponent` is true and none has been entered,
+   * including after a swap or + Lift brings a bodyweight lift in (unless isReadOnly).
    */
   initialBodyWeight: number | null;
   /**
@@ -113,21 +54,4 @@ export interface WorkoutLoggerProps {
    * out of `lifts`, so nothing is logged under a `complex:<id>` key.
    */
   complexes?: ComplexSlot[];
-}
-
-/** A set logged in a complex, as the workout lists it under the complex's slot (#1496). */
-export type LoggedComplexSet = Pick<SetResponse, 'id' | 'setNum' | 'weight' | 'reps'> & {
-  /** The component lift, as stored. */
-  lift: string;
-  complexRound: number;
-};
-
-/** A complex slot as the logger shows it: what it is, its planned working weights in lbs, and its logged sets. */
-export interface ComplexSlot {
-  complex: ComplexPlan;
-  tm: number;
-  workWeights: number[];
-  /** Which complex slot of the workout it is, from 0, which places its sets (`complexSetKey`). */
-  ordinal: number;
-  logged: LoggedComplexSet[];
 }

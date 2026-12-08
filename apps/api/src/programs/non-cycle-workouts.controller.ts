@@ -17,9 +17,14 @@ import {
 import {
   LiftRecord,
   liftRecordNaturalKey,
+  lookupLift,
   nonCycleReference,
+  setStructureProblem,
+  withComplex,
   withModifications,
   withOccurrence,
+  withSetStructure,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import {
   LiftRecordResponse,
@@ -81,7 +86,7 @@ export class NonCycleWorkoutsController {
     const names = await modificationNamesFor(repos, records);
     return {
       workoutNum,
-      date: records[0].date.toISOString().slice(0, 10),
+      date: toIsoDate(records[0].date),
       macrocycleId: row.id,
       records: records.map((r) => toLiftRecordResponse(r, names)),
     };
@@ -97,6 +102,11 @@ export class NonCycleWorkoutsController {
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() body: CreateNonCycleWorkoutDto, @CurrentUser() user: AuthUser): Promise<NonCycleWorkoutResponse> {
     const date = nonCycleDate(body.date);
+    if (body.complexRound !== undefined && body.complex === undefined) {
+      throw new BadRequestException('complexRound needs complex');
+    }
+    const structureProblem = setStructureProblem(body);
+    if (structureProblem) throw new BadRequestException(structureProblem.message);
     const repos = await this.factory.forUser(user);
     await lockForRenumbering(repos);
     const modificationNames = await assertSetModifications(repos, body.lift, body.modifications ?? []);
@@ -114,12 +124,16 @@ export class NonCycleWorkoutsController {
       reps: body.reps,
       notes: body.notes ?? '',
       ...withModifications(body.modifications),
+      // A complex's first set can start the workout (#1571).
+      ...withComplex(body.complex, body.complexRound),
+      // So can a superset's, or a drop or rest-pause set (#1738).
+      ...withSetStructure(body.setGroup, body.setStyle, body.stages),
     };
     await repos.liftRecord.appendLiftRecords(NON_CYCLE_PROGRAM, [record]);
     this.logger.log({ sets: 1 }, 'Started a non-cycle workout');
     return {
       workoutNum,
-      date: date.toISOString().slice(0, 10),
+      date: toIsoDate(date),
       macrocycleId: row.id,
       records: [toLiftRecordResponse(record, modificationNames)],
     };
@@ -161,12 +175,24 @@ export class NonCycleReferenceController {
     const name = lift?.trim();
     if (!name || name.length > 100) throw new BadRequestException('lift is required, up to 100 characters');
     const repos = await this.factory.forUser(user);
-    const [trainingMaxes, history, sets] = await Promise.all([
+    // A custom lift's max, history and sets may be stored under its id, as import stores them,
+    // or under its name, so a custom lift is read under both and looked up by its id (#1737).
+    const { custom } = lookupLift(name, await repos.customLift.list());
+    const spellings = custom ? [custom.id, custom.name] : [name];
+    const [trainingMaxes, histories, sets] = await Promise.all([
       repos.trainingMax.getTrainingMaxes(program),
-      repos.trainingMaxHistory.getHistory(program, { lift: name }),
+      Promise.all(spellings.map((spelling) => repos.trainingMaxHistory.getHistory(program, { lift: spelling }))),
       // Sets dated up to the latest a non-cycle set can be.
-      repos.liftRecord.getRecordsForLifts([name], latestNonCycleDay()),
+      repos.liftRecord.getRecordsForLifts(spellings, latestNonCycleDay()),
     ]);
-    return { lift: name, reference: nonCycleReference({ lift: name, trainingMaxes, history, sets }) };
+    const byId = <T extends { lift: string }>(rows: readonly T[]): readonly T[] =>
+      custom ? rows.map((row) => (row.lift === custom.name ? { ...row, lift: custom.id } : row)) : rows;
+    const reference = nonCycleReference({
+      lift: custom?.id ?? name,
+      trainingMaxes: byId(trainingMaxes),
+      history: byId(histories.flat()),
+      sets: byId(sets),
+    });
+    return { lift: name, reference };
   }
 }

@@ -1,0 +1,26 @@
+{
+  // Whole-program type-check for the package source, run by the `typecheck` task. Resolves the
+  // workspace dependencies to their TypeScript SOURCE so the check needs no upstream build, as in
+  // packages/api-client/tsconfig.typecheck.json (#651). The source keeps tsconfig.json's lib
+  // (ES2020, no DOM, no @types).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // rootDir at the repo root + composite:false: the path mappings pull source from outside
+    // packages/view-models, so a narrower rootDir raises TS6059.
+    "composite": false,
+    "rootDir": "../../",
+    "baseUrl": ".",
+    "paths": {
+      "@src/core": ["../core/src/index.ts"],
+      "@src/core/*": ["../core/src/*"],
+      "@lifting-logbook/core": ["../core/src/index.ts"],
+      "@lifting-logbook/core/csv": ["../core/src/csv.ts"],
+      "@lifting-logbook/types": ["../types/src/index.ts"]
+    }
+  },
+  // Core's source uses `URL`, which this no-@types check gets from core's own declaration of the
+  // globals it may use (#1640).
+  "include": ["src/**/*.ts", "../core/platform-globals.d.ts"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+}

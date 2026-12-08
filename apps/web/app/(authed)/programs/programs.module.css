@@ -349,6 +349,9 @@
 .instanceSpec { overflow-x: auto; }
 .startOn { border: 0; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .startOn legend { font-size: 0.85rem; padding: 0; }
+.groupField { display: block; margin: 0 0 0.5rem; font-size: 0.85rem; }
+/* A week's last-set plan (#1740), on the row below its week. */
+.lastSetFields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; font-size: 0.85rem; }
 
 .addExerciseRow { display: flex; align-items: center; gap: 0.5rem; }
 

@@ -9,15 +9,10 @@
 // requests, so DB suites running alongside this one save their batches as usual. Seeding, the
 // policy and cleanup use the owner; every request runs as lifting_app.
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { Logger, ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Logger } from '@nestjs/common';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
-import multipart from '@fastify/multipart';
-import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from './conflict.filter';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
 const OWNER_TC_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
@@ -85,12 +80,7 @@ describeOrSkip('a failed undo-batch save on an import commit (full app, lifting_
        WITH CHECK (CASE WHEN current_setting('app.current_user_id', true) = '${USER}' THEN ${FUNCTION}() ELSE true END)`,
     );
     process.env.DATABASE_URL = APP_DB_URL;
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

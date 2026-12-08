@@ -1,12 +1,31 @@
-import { MacrocycleDashboard, LiftRecord, LiftingProgramSpec, Weekday } from '@lifting-logbook/core';
+import {
+  MacrocycleDashboard,
+  LiftOverride,
+  LiftRecord,
+  LiftingProgramSpec,
+  Weekday,
+  applyLiftOverrides,
+  buildLiftRecordId,
+  liftOccurrenceKey,
+} from '@lifting-logbook/core';
 import {
   buildMacrocycleDashboardResponse,
   scheduleCoverage,
+  toLiftingProgramSpecResponse,
   toLiftRecordResponse,
   toWorkoutResponse,
   workoutKeyForWorkoutNum,
 } from './mappers';
 import { ScheduledWorkout } from '../ports/IMacrocycleScheduledWorkoutRepository';
+
+/** `renamedLifts` for swaps `[from, to, occurrence]`, each keeping its occurrence (0 by default). */
+const renamed = (swaps: [string, string, number?][]) =>
+  new Map(
+    swaps.map(([from, to, occurrence = 0]) => [
+      liftOccurrenceKey(from, occurrence),
+      { from: { lift: from, occurrence }, to: { lift: to, occurrence } },
+    ]),
+  );
 
 const baseFields: Omit<LiftingProgramSpec, 'offset' | 'lift' | 'week'> = {
   increment: 5,
@@ -24,6 +43,18 @@ const spec = (offset: number, lift: string, week?: number): LiftingProgramSpec =
   offset,
   lift: lift as LiftingProgramSpec['lift'],
   ...(week !== undefined ? { week } : {}),
+});
+
+describe('toLiftingProgramSpecResponse — the week type (#1580)', () => {
+  it('names a test or deload week, which Finish workout offers no max reset in', () => {
+    expect(toLiftingProgramSpecResponse({ ...spec(0, 'Squat', 1), weekType: 'deload' }).weekType).toBe('deload');
+    expect(toLiftingProgramSpecResponse({ ...spec(0, 'Squat', 1), weekType: 'test' }).weekType).toBe('test');
+  });
+
+  it('leaves a training week out, as a row with no week type reads', () => {
+    expect(toLiftingProgramSpecResponse({ ...spec(0, 'Squat', 1), weekType: 'training' })).not.toHaveProperty('weekType');
+    expect(toLiftingProgramSpecResponse(spec(0, 'Squat', 1))).not.toHaveProperty('weekType');
+  });
 });
 
 describe('toLiftRecordResponse', () => {
@@ -203,6 +234,98 @@ describe('toWorkoutResponse with plannedLifts', () => {
     notes: '',
   });
 
+  describe('a lift the day lists twice, then a swap of another slot to it (#1637)', () => {
+    const at = (lift: string, weight: number, occurrence: number) => ({ ...record(lift, 1, weight), occurrence });
+    const spec = ['Squat', 'Bench Press', 'Squat'];
+    const swap: LiftOverride = { lift: 'Bench Press', action: 'replace', replacedBy: 'Squat' };
+    const respond = (records: LiftRecord[], overrides: LiftOverride[]) => {
+      const { planned, renamed: renamedLifts } = applyLiftOverrides(spec, overrides);
+      return toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, { plannedLifts: planned, renamedLifts })
+        .lifts.map((l) => ({ lift: l.lift, occurrence: l.occurrence ?? 0, weights: l.sets.map((s) => s.weight) }));
+    };
+    // Both planned Squats logged.
+    const logged = [at('Squat', 200, 0), at('Squat', 150, 1)];
+
+    it('lists each planned Squat with its own sets, and the swapped-in Squat with none', () => {
+      expect(respond(logged, [swap])).toEqual([
+        { lift: 'Squat', occurrence: 0, weights: [200] },
+        { lift: 'Squat', occurrence: 2, weights: [] },
+        { lift: 'Squat', occurrence: 1, weights: [150] },
+      ]);
+    });
+
+    it('undoing the swap leaves no set at occurrence 2: one logged on the swapped-in Squat goes with its slot', () => {
+      const undo: LiftOverride = { lift: 'Squat', action: 'replace', replacedBy: 'Bench Press', occurrence: 2 };
+      expect(respond([...logged, at('Squat', 100, 2)], [swap, undo])).toEqual([
+        { lift: 'Squat', occurrence: 0, weights: [200] },
+        { lift: 'Bench Press', occurrence: 0, weights: [100] },
+        { lift: 'Squat', occurrence: 1, weights: [150] },
+      ]);
+    });
+  });
+
+  describe('a combined lift (#1109)', () => {
+    const at = (lift: string, setNum: number, occurrence: number) => ({ ...record(lift, setNum, 100), occurrence });
+
+    it('lists both occurrences’ sets under the one occurrence, the later set numbers moved past the first’s', () => {
+      const records = [at('Squat', 1, 0), at('Squat', 2, 0), at('Squat', 1, 1), at('Squat', 2, 1)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }],
+        combinedLifts: new Set(['Squat']),
+      });
+      expect(result.lifts).toHaveLength(1);
+      expect(result.lifts[0]?.sets.map((s) => s.setNum)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('keeps a renamed set apart when it would take a combined lift’s set number, so no number repeats', () => {
+      // Squat's second occurrence holds set 1 under its own name; a set stored under Back Squat
+      // at the same occurrence and number, renamed to Squat, would otherwise join and clash.
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1), at('Back Squat', 1, 1)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }],
+        renamedLifts: renamed([['Back Squat', 'Squat', 1]]),
+        combinedLifts: new Set(['Squat']),
+      });
+      const squat = result.lifts.find((l) => l.lift === 'Squat');
+      expect(squat?.sets.map((s) => s.setNum)).toEqual([1, 2]);
+      expect(result.lifts.find((l) => l.lift === 'Back Squat')?.sets.map((s) => s.setNum)).toEqual([1]);
+    });
+
+    it('folds only the occurrences past the ones the plan keeps, for a lift the spec plans twice', () => {
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1), at('Squat', 2, 1), at('Squat', 1, 2)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }, { lift: 'Bench Press' }, { lift: 'Squat', occurrence: 1 }],
+        combinedLifts: new Set(['Squat']),
+      });
+      const squats = result.lifts.filter((l) => l.lift === 'Squat');
+      expect(squats.map((l) => l.sets.map((s) => s.setNum))).toEqual([[1], [1, 2, 3]]);
+    });
+
+    it('folds an occurrence between two the plan keeps into the last kept one, not by number (#1637)', () => {
+      // Occurrence identity can leave the kept ones apart: here 0 and 2 stay and 1 folds away.
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1), at('Squat', 1, 2)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }, { lift: 'Bench Press' }, { lift: 'Squat', occurrence: 2 }],
+        combinedLifts: new Set(['Squat']),
+      });
+      const squats = result.lifts.filter((l) => l.lift === 'Squat');
+      expect(squats.map((l) => [l.occurrence ?? 0, l.sets.map((s) => s.setNum)])).toEqual([
+        [0, [1]],
+        [2, [1, 2]],
+      ]);
+    });
+
+    it('keeps the occurrences apart when the lift is not combined, and reports the duplicate', () => {
+      const records = [at('Squat', 1, 0), at('Squat', 1, 1)];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: [{ lift: 'Squat' }, { lift: 'Squat', occurrence: 1 }],
+        duplicateLifts: ['Squat'],
+      });
+      expect(result.lifts.map((l) => l.sets.map((s) => s.setNum))).toEqual([[1], [1]]);
+      expect(result.duplicateLifts).toEqual(['Squat']);
+    });
+  });
+
   describe('a complex slot (#1496)', () => {
     const tagged = (lift: string, setNum: number, round: number | undefined, complex = 'Bear') => ({
       ...record(lift, setNum, 135),
@@ -237,7 +360,7 @@ describe('toWorkoutResponse with plannedLifts', () => {
     });
 
     it('gives each slot of a complex planned twice the sets stored at its occurrence, and the first any other', () => {
-      const twice = [{ lift: 'complex:c-bear' }, { lift: 'Squat' }, { lift: 'complex:c-bear' }];
+      const twice = [{ lift: 'complex:c-bear' }, { lift: 'Squat' }, { lift: 'complex:c-bear', occurrence: 1 }];
       // The logger stores the n-th complex slot's sets at occurrence 20 - n; an import keeps its own.
       const records = [
         tagged('Squat', 1, 1),
@@ -249,6 +372,53 @@ describe('toWorkoutResponse with plannedLifts', () => {
         ['complex:c-bear', [['Squat', 5], ['Deadlift', 5]]],
         ['Squat', []],
         ['complex:c-bear', [['Squat', 3]]],
+      ]);
+    });
+
+    it('lists both slots’ rounds once each when a complex planned twice is combined (#1661)', () => {
+      // Combine leaves one slot; the second slot's sets, stored at occurrence 19, fold into it.
+      const combined = [{ lift: 'complex:c-bear' }, { lift: 'Squat' }];
+      const first = [tagged('Squat', 1, 1), tagged('Deadlift', 2, 1), tagged('Squat', 3, 2), tagged('Deadlift', 4, 2)];
+      const second = [{ ...tagged('Squat', 1, 1), occurrence: 19, reps: 3 }, { ...tagged('Deadlift', 2, 1), occurrence: 19, reps: 3 }];
+      const records = [...first, ...second];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: combined,
+        complexNames,
+        combinedLifts: new Set(['complex:c-bear']),
+      });
+      const sets = result.lifts.find((l) => l.lift === 'complex:c-bear')?.sets ?? [];
+      expect(sets.map((s) => [s.complexRound, s.lift, s.setNum, s.reps])).toEqual([
+        [1, 'Squat', 1, 5],
+        [1, 'Deadlift', 2, 5],
+        [2, 'Squat', 3, 5],
+        [2, 'Deadlift', 4, 5],
+        [3, 'Squat', 5, 3],
+        [3, 'Deadlift', 6, 3],
+      ]);
+      // Each set still answers to its stored row.
+      expect(sets.map((s) => s.id)).toEqual(records.map((r) => buildLiftRecordId(program, r)));
+    });
+
+    it('keeps both blocks apart, in slot order, when the slot Combine keeps is not the first (#1661)', () => {
+      // Planned Bear, Pig, Bear; Combine kept the second Bear, so the plan's ordinals moved and
+      // neither Bear block is stored at the remaining slot's occurrence.
+      const combined = [{ lift: 'complex:c-pig' }, { lift: 'complex:c-bear' }];
+      const names = new Map([...complexNames, ['c-pig', 'Pig']]);
+      const records = [
+        tagged('Squat', 1, 1),
+        tagged('Deadlift', 2, 1),
+        { ...tagged('Squat', 1, 1, 'Pig'), occurrence: 19 },
+        { ...tagged('Squat', 1, 1), occurrence: 18, reps: 3 },
+        { ...tagged('Deadlift', 2, 1), occurrence: 18, reps: 3 },
+      ];
+      const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+        plannedLifts: combined,
+        complexNames: names,
+        combinedLifts: new Set(['complex:c-bear']),
+      });
+      expect(result.lifts.map((l) => [l.lift, l.sets.map((s) => [s.complexRound, s.lift, s.setNum, s.reps])])).toEqual([
+        ['complex:c-pig', [[1, 'Squat', 1, 5]]],
+        ['complex:c-bear', [[1, 'Squat', 1, 5], [1, 'Deadlift', 2, 5], [2, 'Squat', 3, 3], [2, 'Deadlift', 4, 3]]],
       ]);
     });
   });
@@ -280,13 +450,30 @@ describe('toWorkoutResponse with plannedLifts', () => {
     const records = [record('Squat', 1, 200)];
     const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
       plannedLifts: [{ lift: 'Front Squat', replaces: 'Squat' }],
-      renamedLifts: new Map([['Squat', 'Front Squat']]),
+      renamedLifts: renamed([['Squat', 'Front Squat']]),
     });
     expect(result.lifts).toHaveLength(1);
     // Logged or not, a replacement still names its slot (issue #1014).
     expect(result.lifts[0]).toMatchObject({ lift: 'Front Squat', planned: false, replaces: 'Squat' });
     // The row is still persisted as Squat, so that is the id PATCH must address.
     expect(result.lifts[0]?.sets[0]?.id).toBe('5-3-1-1-1-20260507-Squat-1');
+  });
+
+  it('says which listed sets are stored under another lift, and only those (#1608)', () => {
+    const records = [record('Squat', 1, 200), record('Front Squat', 2, 150)];
+    const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
+      plannedLifts: [{ lift: 'Front Squat', replaces: 'Squat' }],
+      renamedLifts: renamed([['Squat', 'Front Squat']]),
+    });
+    expect(result.lifts[0]?.sets.map((s) => [s.setNum, s.storedLift])).toEqual([
+      [1, 'Squat'],
+      [2, undefined],
+    ]);
+    // A record stored under the lift's catalog id is the same lift, so it names none.
+    const byId = toWorkoutResponse(program, macrocycleNum, workoutNum, week, [record('bench-press', 1, 200)], {
+      plannedLifts: [{ lift: 'Bench Press' }],
+    });
+    expect(byId.lifts[0]?.sets[0]).not.toHaveProperty('storedLift');
   });
 
   describe('a record stored by catalog id (#1118)', () => {
@@ -334,7 +521,7 @@ describe('toWorkoutResponse with plannedLifts', () => {
       const records = [record('A', 1, 100), record('B', 1, 110), record('C', 1, 120)];
       const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
         plannedLifts: [{ lift: 'C', replaces: 'B' }],
-        renamedLifts: new Map([['B', 'C'], ['A', 'B']]),
+        renamedLifts: renamed([['B', 'C'], ['A', 'B']]),
       });
       expect(result.lifts.map((l) => [l.lift, l.sets.map((s) => s.weight)])).toEqual([
         ['C', [120]],
@@ -347,7 +534,7 @@ describe('toWorkoutResponse with plannedLifts', () => {
       const records = [record('A', 1, 100), record('B', 1, 110)];
       const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
         plannedLifts: [{ lift: 'C', replaces: 'B' }],
-        renamedLifts: new Map([['B', 'C'], ['A', 'B']]),
+        renamedLifts: renamed([['B', 'C'], ['A', 'B']]),
       });
       expect(result.lifts.map((l) => [l.lift, l.sets.map((s) => s.weight)])).toEqual([
         ['C', [110]],
@@ -358,7 +545,7 @@ describe('toWorkoutResponse with plannedLifts', () => {
     it('follows a swap of the lift it was stored for', () => {
       const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, [record('bench-press', 1, 200)], {
         plannedLifts: [{ lift: 'Incline Bench Press', replaces: 'Bench Press' }],
-        renamedLifts: new Map([['Bench Press', 'Incline Bench Press']]),
+        renamedLifts: renamed([['Bench Press', 'Incline Bench Press']]),
       });
       expect(result.lifts.map((l) => l.lift)).toEqual(['Incline Bench Press']);
     });
@@ -394,7 +581,7 @@ describe('toWorkoutResponse with plannedLifts', () => {
   it('lists a lift planned twice as two occurrences, each with its own sets', () => {
     const records = [record('Squat', 1, 200), { ...record('Squat', 1, 135), occurrence: 1 }];
     const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
-      plannedLifts: [{ lift: 'Squat' }, { lift: 'Bench Press' }, { lift: 'Squat' }],
+      plannedLifts: [{ lift: 'Squat' }, { lift: 'Bench Press' }, { lift: 'Squat', occurrence: 1 }],
     });
     expect(result.lifts).toHaveLength(3);
     expect(result.lifts[0]).not.toHaveProperty('occurrence');
@@ -407,7 +594,7 @@ describe('toWorkoutResponse with plannedLifts', () => {
   it('leaves the second occurrence of a lift planned twice unlogged until its own set is logged (#1027)', () => {
     const records = [record('Squat', 1, 200)];
     const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, records, {
-      plannedLifts: [{ lift: 'Squat' }, { lift: 'Squat' }],
+      plannedLifts: [{ lift: 'Squat' }, { lift: 'Squat', occurrence: 1 }],
     });
     expect(result.lifts.map((l) => l.planned)).toEqual([false, true]);
     expect(result.lifts[1]).toEqual({ lift: 'Squat', sets: [], planned: true, occurrence: 1 });

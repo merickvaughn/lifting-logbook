@@ -37,5 +37,6 @@ export * from './validateCustomLiftImport';
 export * from './validateLiftImport';
 export * from './validateLiftImportSoft';
 export * from './validateProgramSpecImport';
+export * from './validateSavedGroupImport';
 export * from './validateStrengthGoalImport';
 export * from './validateTrainingMaxImport';

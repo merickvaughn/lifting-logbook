@@ -2,10 +2,7 @@
 // the preview and skipped, not failed, and undo removes what the import created. The round trip
 // from one account to another runs against Postgres in data-export.db.e2e.spec.ts.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { InjectOptions } from 'fastify';
 import type {
   BarbellComplexResponse,
@@ -13,12 +10,9 @@ import type {
   ImportPreviewResponse,
   ImportUndoResponse,
 } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 const PROGRAM = '5-3-1';
 const USER = 'complex-import-e2e';
@@ -73,13 +67,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
   const complexes = async () => (await json('GET', '/lifts/complexes')).json<BarbellComplexResponse[]>();
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
 
     const lift = await json('POST', '/lifts/custom', { name: 'Zercher Hold', classification: 'accessory' });
     expect(lift.statusCode).toBe(201);
@@ -119,7 +107,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json<ImportPreviewResponse>().errors).toEqual([
-      expect.objectContaining({ row: 1, code: 'COMPLEX_NAME_INVALID' }),
+      expect.objectContaining({ row: 1, code: 'complex-name-invalid' }),
     ]);
   });
 
@@ -143,6 +131,68 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect((await complexes()).map((c) => c.name).sort()).toEqual(['Bear', 'Pull flow']);
   });
 
+  // A file from before the timing and max columns (#1558): FILE has neither.
+  it('imports a file without the timing and max columns as complexes without them', async () => {
+    const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
+
+    const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
+    expect(zercher).toMatchObject({ interval: null, trainingMax: null });
+    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
+    expect(undo.json<ImportUndoResponse>()).toMatchObject({ restored: 1, skipped: 0 });
+  });
+
+  it("imports a complex's interval timing and own training max, and undo removes it (#1558)", async () => {
+    const timed = (rounds: number) =>
+      [
+        'Complex,Component,Lift,Reps,Work Seconds,Rest Seconds,Rounds,Training Max',
+        `Timed Pair,1,Deadlift,1,60,30,${rounds},95.5`,
+        `Timed Pair,2,Front Squat,1,60,30,${rounds},95.5`,
+        '',
+      ].join('\n');
+    const preview = (await upload('preview', timed(10), 'complexes')).json<ImportPreviewResponse>();
+    expect(preview.errors).toEqual([]);
+    expect(preview.preview?.deltas).toEqual([
+      expect.objectContaining({
+        kind: 'create',
+        after: 'Deadlift × 1, Front Squat × 1; 60 s work, 30 s rest, 10 rounds; training max 95.5 lbs',
+      }),
+    ]);
+
+    const commit = (await upload('commit', timed(10), 'complexes')).json<ImportCommitResponse>();
+    expect(commit).toMatchObject({ created: 1 });
+    expect((await complexes()).find((c) => c.name === 'Timed Pair')).toMatchObject({
+      interval: { workSeconds: 60, restSeconds: 30, rounds: 10 },
+      trainingMax: 95.5,
+    });
+
+    // The same file again is already imported; other timing under the name is the account's to keep.
+    const again = (await upload('preview', timed(10), 'complexes')).json<ImportPreviewResponse>().preview?.deltas;
+    expect(again).toEqual([expect.objectContaining({ kind: 'skip' })]);
+    expect(again?.[0]?.message).toBeUndefined();
+    const other = (await upload('preview', timed(12), 'complexes')).json<ImportPreviewResponse>().preview?.deltas;
+    expect(other).toEqual([
+      expect.objectContaining({ kind: 'skip', message: expect.stringContaining('already have a complex named "Timed Pair"') }),
+    ]);
+
+    // Undo compares the complex with the timing and max the import wrote, so it is unchanged.
+    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
+    expect(undo.json<ImportUndoResponse>()).toMatchObject({ restored: 1, skipped: 0 });
+    expect((await complexes()).map((c) => c.name)).not.toContain('Timed Pair');
+  });
+
+  it('fails a complex whose rows give it half its timing as a row error (#1558)', async () => {
+    const res = await upload(
+      'preview',
+      'Complex,Component,Lift,Reps,Work Seconds,Rest Seconds,Rounds\nHalf,1,Deadlift,1,60,,10\nHalf,2,Squat,1,60,,10\n',
+      'complexes',
+    );
+
+    expect(res.json<ImportPreviewResponse>().errors).toEqual([
+      expect.objectContaining({ row: 1, code: 'complex-interval-invalid' }),
+      expect.objectContaining({ row: 2, code: 'complex-interval-invalid' }),
+    ]);
+  });
+
   it('keeps a complex the lifter changed after the import when the import is undone', async () => {
     const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
     const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
@@ -161,6 +211,54 @@ describe('complexes import (e2e, in-memory adapters)', () => {
       flagged: [{ key: zercher?.id, reason: 'complex modified after import' }],
     });
     expect((await complexes()).map((c) => c.name)).toContain('Zercher Trio');
+  });
+
+  it('keeps a complex the lifter timed after the import when the import is undone (#1556)', async () => {
+    const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
+    const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
+    const patch = await inject({
+      method: 'PATCH',
+      url: `/lifts/complexes/${zercher?.id}`,
+      headers: { ...auth, 'content-type': 'application/json' },
+      payload: JSON.stringify({ interval: { workSeconds: 60, restSeconds: 30, rounds: 10 } }),
+    });
+    expect(patch.statusCode).toBe(200);
+
+    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
+    expect(undo.json<ImportUndoResponse>()).toMatchObject({
+      restored: 0,
+      skipped: 1,
+      flagged: [{ key: zercher?.id, reason: 'complex modified after import' }],
+    });
+    expect((await complexes()).find((c) => c.name === 'Zercher Pair')?.interval).toEqual({
+      workSeconds: 60,
+      restSeconds: 30,
+      rounds: 10,
+    });
+    // The account is shared with the tests below, whose imports create `Zercher Pair` afresh.
+    expect((await inject({ method: 'DELETE', url: `/lifts/complexes/${zercher?.id}`, headers: auth })).statusCode).toBe(204);
+  });
+
+  it('keeps a complex the lifter gave its own training max after the import when the import is undone (#1571)', async () => {
+    const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
+    const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
+    const patch = await inject({
+      method: 'PATCH',
+      url: `/lifts/complexes/${zercher?.id}`,
+      headers: { ...auth, 'content-type': 'application/json' },
+      payload: JSON.stringify({ trainingMax: 67.5 }),
+    });
+    expect(patch.statusCode).toBe(200);
+
+    const undo = await inject({ method: 'POST', url: `/programs/${PROGRAM}/import/${commit.batchId}/undo`, headers: auth });
+    expect(undo.json<ImportUndoResponse>()).toMatchObject({
+      restored: 0,
+      skipped: 1,
+      flagged: [{ key: zercher?.id, reason: 'complex modified after import' }],
+    });
+    expect((await complexes()).find((c) => c.name === 'Zercher Pair')?.trainingMax).toBe(67.5);
+    // The account is shared with the tests below, whose imports create `Zercher Pair` afresh.
+    expect((await inject({ method: 'DELETE', url: `/lifts/complexes/${zercher?.id}`, headers: auth })).statusCode).toBe(204);
   });
 
   // The round trip's commit, into a named custom program, is in data-export.db.e2e.spec.ts.
@@ -226,7 +324,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
       .get<IRepositoryFactory>(REPOSITORY_FACTORY)
       .forUser({ id: USER, email: `${USER}@example.com`, provider: 'dev' });
     for (const name of ['Duo', 'duo']) {
-      await repos.barbellComplex.create({ name, components: [{ lift: 'Deadlift', reps: 2 }, { lift: 'Squat', reps: 2 }] });
+      await repos.barbellComplex.create({ name, components: [{ lift: 'Deadlift', reps: 2 }, { lift: 'Squat', reps: 2 }], interval: null, trainingMax: null });
     }
     const spec = [
       'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Week Type',
@@ -276,5 +374,30 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     const names = (await complexes()).map((c) => c.name);
     expect(names).toContain('trio #2');
     expect(names).not.toContain('Trio #2');
+  });
+
+  // Settings → Groups lists complexes beside saved supersets and circuits, so one name can't be both (#1742).
+  it("skips a complex named like one of the account's supersets or circuits, ignoring case", async () => {
+    expect((await json('POST', '/lifts/groups', { name: 'Arms', lifts: ['Dip', 'Hammer Curl'] })).statusCode).toBe(201);
+
+    const res = await upload('preview', 'Complex,Component,Lift,Reps\nARMS,1,Deadlift,2\nARMS,2,Squat,2\n', 'complexes');
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json<ImportPreviewResponse>().preview?.deltas).toEqual([
+      expect.objectContaining({ key: 'ARMS', kind: 'skip', message: 'You already have a superset or circuit named "Arms"' }),
+    ]);
+  });
+
+  it('shows a deleted custom lift in a kept complex as deleted, not by its id (#1742)', async () => {
+    const lift = (await json('POST', '/lifts/custom', { name: 'Gone Lift', classification: 'accessory' })).json<{ id: string }>();
+    const body = { name: 'Leftover', components: [{ lift: 'Gone Lift', reps: 2 }, { lift: 'Squat', reps: 2 }] };
+    expect((await json('POST', '/lifts/complexes', body)).statusCode).toBe(201);
+    expect((await inject({ method: 'DELETE', url: `/lifts/custom/${lift.id}`, headers: auth })).statusCode).toBe(204);
+
+    const res = await upload('preview', 'Complex,Component,Lift,Reps\nLeftover,1,Dip,2\nLeftover,2,Squat,2\n', 'complexes');
+
+    expect(res.json<ImportPreviewResponse>().preview?.deltas).toEqual([
+      expect.objectContaining({ kind: 'skip', before: 'Deleted lift × 2, Squat × 2', after: 'Dip × 2, Squat × 2' }),
+    ]);
   });
 });

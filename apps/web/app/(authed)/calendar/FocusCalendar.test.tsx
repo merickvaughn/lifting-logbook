@@ -360,3 +360,78 @@ describe('FocusCalendar', () => {
     expect(await screen.findByRole('link', { name: 'Add one in Programs' })).toHaveAttribute('href', '/programs/focus');
   });
 });
+
+describe('FocusCalendar — Body weight line (#1631)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // Window Sep 1 2026 – Mar 31 2027.
+    mockToday.mockReturnValue('2026-10-23');
+    mockFetchBlocks.mockResolvedValue([]);
+  });
+
+  // Titled "Tue, Sep 1: 180 lbs", as the bars are dated.
+  const points = () => screen.queryAllByTitle(/^\w{3}, \w{3} \d{1,2}: /);
+
+  it('draws a line with one point per weigh-in in view, on the date axis', async () => {
+    render(
+      <FocusCalendar
+        phases={PHASES}
+        unit="lbs"
+        bodyWeights={[
+          { date: '2026-10-01', weight: 182, unit: 'lbs' },
+          { date: '2026-08-31', weight: 190, unit: 'lbs' }, // before the window
+          { date: '2026-09-01', weight: 180, unit: 'lbs' },
+          { date: '2026-10-31', weight: 81, unit: 'kg' },
+          { date: '2027-04-01', weight: 170, unit: 'lbs' }, // after it
+        ]}
+      />,
+    );
+
+    const line = await screen.findByRole('img', {
+      name: 'Body weight, 3 weigh-ins, Sep 1 – Oct 31, 2026, between 178.57 lbs and 182 lbs',
+    });
+    expect(line.querySelectorAll('polyline')).toHaveLength(1);
+    expect(points().map((p) => p.getAttribute('title'))).toEqual([
+      'Tue, Sep 1: 180 lbs',
+      'Thu, Oct 1: 182 lbs',
+      'Sat, Oct 31: 178.57 lbs',
+    ]);
+    // Oct 1 is day 30 of the window; the point sits in the middle of the day, like the Today line.
+    expect(parseFloat(points()[1].style.left)).toBeCloseTo(pct(30.5));
+    // The heaviest is at the top, the lightest at the bottom: 180 is (182 − 180) / (182 − 178.57) down.
+    expect(points().map((p) => parseFloat(p.style.top))).toEqual([expect.closeTo(58.4, 1), 0, 100]);
+  });
+
+  it('names a single weigh-in by its day, not as a range', async () => {
+    render(<FocusCalendar phases={PHASES} unit="kg" bodyWeights={[{ date: '2026-10-01', weight: 180, unit: 'lbs' }]} />);
+    expect(
+      await screen.findByRole('img', { name: 'Body weight, 1 weigh-in on Thu, Oct 1, 81.65 kg' }),
+    ).toBeInTheDocument();
+    // One weight sits in the middle of the row.
+    expect(points().map((p) => parseFloat(p.style.top))).toEqual([50]);
+  });
+
+  it('draws none when there are no weigh-ins in view, and says why', async () => {
+    const { unmount } = render(<FocusCalendar phases={PHASES} unit="lbs" />);
+    expect(await screen.findByText('No weigh-ins in this window.')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Body weight/ })).not.toBeInTheDocument();
+    expect(points()).toHaveLength(0);
+    unmount();
+
+    render(
+      <FocusCalendar
+        phases={PHASES}
+        unit="lbs"
+        bodyWeights={[{ date: '2026-08-31', weight: 190, unit: 'lbs' }]}
+      />,
+    );
+    expect(await screen.findByText('No weigh-ins in this window.')).toBeInTheDocument();
+    expect(points()).toHaveLength(0);
+  });
+
+  it('says the weigh-ins couldn’t be loaded rather than that there are none', async () => {
+    render(<FocusCalendar phases={PHASES} unit="lbs" bodyWeightsFailed />);
+    expect(await screen.findByText('Couldn’t load your weigh-ins.')).toBeInTheDocument();
+    expect(screen.queryByText('No weigh-ins in this window.')).not.toBeInTheDocument();
+  });
+});

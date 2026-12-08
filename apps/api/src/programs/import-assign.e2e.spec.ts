@@ -1,12 +1,8 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { Logger, ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { Logger } from '@nestjs/common';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { ImportAssignResponse, ImportPreviewResponse } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * In-memory E2E for the Assign step's read side (#1253): the `IMPORT_ASSIGN_ENABLED` flag on
@@ -18,12 +14,7 @@ describe('Import Assign step (#1253, e2e, in-memory adapters)', () => {
   const savedFlag = process.env[FLAG];
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {
@@ -255,7 +246,7 @@ describe('Import Assign step (#1253, e2e, in-memory adapters)', () => {
         const res = await importCsv('rpt', csvOf(rows), `?mode=${mode}&destination=lift-records`);
         expect(res.statusCode).toBe(400);
         const codes = (res.json<{ errors: Array<{ row: number; code: string }> }>().errors ?? []).map((e) => [e.row, e.code]);
-        expect(codes).toEqual(expect.arrayContaining([[2, 'MACROCYCLE_NUM_INVALID'], [3, 'WORKOUT_NUM_INVALID']]));
+        expect(codes).toEqual(expect.arrayContaining([[2, 'macrocycle-num-invalid'], [3, 'workout-num-invalid']]));
         expect(codes.some(([row]) => row === 1)).toBe(false);
       }
     });

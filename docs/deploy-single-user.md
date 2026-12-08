@@ -120,6 +120,8 @@ The script's `--help` flag prints the full header documentation.
    | After sign-in URL | `https://your-domain.com` |
    | After sign-up URL | `https://your-domain.com` |
 
+8. **Optional: one-click sign-in with Google.** On the free plan a session lasts a fixed 7 days, so you sign in about once a week ([Clerk pricing](https://clerk.com/pricing)). Only a paid plan can lengthen it, under **Sessions → Maximum lifetime** ([session options](https://clerk.com/docs/guides/secure/session-options)). To make the weekly sign-in one click, enable Google as a social connection with your own Google OAuth credentials, and add `https://your-domain.com` to that OAuth client's **Authorized JavaScript origins** in Google Cloud Console. The sign-in page then shows Google One Tap ([#1646](https://github.com/merickvaughn/lifting-logbook/issues/1646)).
+
 You'll load the API keys into Secret Manager in Step 7.
 
 ---

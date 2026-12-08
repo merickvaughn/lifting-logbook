@@ -1,6 +1,6 @@
 import { StrengthGoalEntry, SpreadsheetCell } from '../../models';
 import { unescapeCsvFormula } from '../export/serializeExportCsv';
-import { parseDateStringUTC, toUTCMidnight } from '../jsUtil';
+import { parseDateStringUTC, toUTCMidnight } from '../dates';
 
 /**
  * Parses the `Strength_Goals` CSV into `StrengthGoalEntry[]`.

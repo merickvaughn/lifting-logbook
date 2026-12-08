@@ -1,28 +1,17 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import type { ImportAssignResponse, ImportSuggestion, ImportSuggestionsResponse } from '@lifting-logbook/types';
+import type { ImportAssignResponse, ImportSuggestion } from '@lifting-logbook/types';
+import {
+  acceptSuggestion,
+  fmtDay,
+  suggestionApplies,
+  type AssignDraft,
+  type SuggestState,
+  type SuggestionAnswer,
+} from '@lifting-logbook/view-models/import';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
-import { fmtDay, type AssignDraft } from './assignDraft';
-import { acceptSuggestion, suggestionApplies } from './suggestionDraft';
 import styles from './AssignStep.module.css';
-
-/**
- * Where the lifter is with the Assign step's optional LLM suggestions (#1174). The wizard owns it,
- * so a pending request outlives a re-render and is aborted when the lifter leaves the step.
- *
- * - `unasked`: the question is showing. Nothing has been sent.
- * - `declined`: the lifter said not this time.
- * - `pending`: the request is out.
- * - `done`: it came back; `result` is null when the request itself failed.
- */
-export type SuggestState =
-  | { phase: 'unasked' }
-  | { phase: 'declined' }
-  | { phase: 'pending'; notes: boolean }
-  | { phase: 'done'; notes: boolean; result: ImportSuggestionsResponse | null };
-
-export type SuggestionAnswer = 'accepted' | 'dismissed';
 
 const CHOICE_TEXT = {
   earlier: 'with the earlier macrocycle',
@@ -188,7 +177,8 @@ export default function AssignSuggestions({
       <Panel labelledBy={EYEBROW_ID}>
         <p role="status">
           This file is too long to send for suggestions, even with summaries: {result.sets} sets, over the{' '}
-          {result.limit} a request can carry. Nothing was sent.
+          {result.limit} a request can carry. Nothing was sent. Import a shorter range, such as the latest
+          year, to get suggestions, or assign the macrocycles yourself below.
         </p>
       </Panel>
     );

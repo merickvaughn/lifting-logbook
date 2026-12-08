@@ -7,15 +7,11 @@
 //     backfill's effect in production is tested as a role like the migrator (#1236), last below.
 // That one user can't read another's values is proven in rls.db.e2e.spec.ts.
 import 'reflect-metadata';
-import { readFileSync } from 'fs';
-import { join } from 'path';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { CustomProgramResponse, LiftMetadataResponse, UserSettingsResponse } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
+import { migrationStatements } from '../testing/migration-statements';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -30,10 +26,7 @@ const describeOrSkip = APP_ROLE_URL && OWNER_DATABASE_URL ? describe : describe.
 // Only read inside the guarded describe, so the '' fallbacks never run (as in rls.db.e2e.spec.ts).
 const OWNER_URL = OWNER_DATABASE_URL ?? '';
 
-const BACKFILL_SQL = join(
-  __dirname,
-  '../../prisma/migrations/20261111000001_backfill_custom_spec_progression/migration.sql',
-);
+const BACKFILL_MIGRATION = '20261111000001_backfill_custom_spec_progression';
 
 const SPEC_ROW = {
   week: 1,
@@ -77,10 +70,7 @@ describeOrSkip('Progression storage HTTP (e2e, PrismaRepositoryFactory)', () => 
     owner = new PrismaClient({ datasources: { db: { url: OWNER_URL } } });
     await cleanUsers(owner);
 
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -301,15 +291,8 @@ describeOrSkip('Progression storage HTTP (e2e, PrismaRepositoryFactory)', () => 
     // can see, not whether the migrator sees them (it doesn't: see the #1236 test below). Inside
     // a transaction that is always rolled back: the UPDATE reaches every user's rows, so committing it would change
     // rows another suite running against the same database left null on purpose.
-    // Prisma runs one statement per call, so the file is split on `;` once its comments go.
-    const backfillStatements = (): string[] =>
-      readFileSync(BACKFILL_SQL, 'utf8')
-        .split('\n')
-        .filter((line) => !line.trimStart().startsWith('--'))
-        .join('\n')
-        .split(';')
-        .map((s) => s.trim())
-        .filter(Boolean);
+    // Prisma runs one statement per call, so the file is split into its statements.
+    const backfillStatements = (): string[] => migrationStatements(BACKFILL_MIGRATION);
 
     async function withBackfill(body: (tx: PrismaClient) => Promise<void>): Promise<void> {
       const statements = backfillStatements();
@@ -317,14 +300,7 @@ describeOrSkip('Progression storage HTTP (e2e, PrismaRepositoryFactory)', () => 
       try {
         await owner.$transaction(
           async (tx) => {
-            // The file's 5s lock timeout suits the migrate job, which has the database to itself.
-            // Here other suites may hold a row the UPDATE needs for a moment, so wait longer, but
-            // less than the transaction's own timeout, so a long wait fails as a lock timeout.
-            for (const statement of statements) {
-              await tx.$executeRawUnsafe(
-                /^SET LOCAL lock_timeout/i.test(statement) ? "SET LOCAL lock_timeout = '20s'" : statement,
-              );
-            }
+            for (const statement of statements) await tx.$executeRawUnsafe(statement);
             await body(tx as unknown as PrismaClient);
             throw new Rollback();
           },
@@ -391,26 +367,11 @@ describeOrSkip('Progression storage HTTP (e2e, PrismaRepositoryFactory)', () => 
   // created in one transaction that always rolls back. Reads in between reset to the superuser,
   // which sees every row whatever FORCE is set to.
   describe('the backfill rerun as an owner that FORCE ROW LEVEL SECURITY binds', () => {
-    const RERUN_SQL = join(
-      __dirname,
-      '../../prisma/migrations/20261127000000_backfill_custom_spec_progression_without_forced_rls/migration.sql',
-    );
     const PROBE = 'progression_migrator_probe';
 
-    const statementsOf = (file: string): string[] =>
-      readFileSync(file, 'utf8')
-        .split('\n')
-        .filter((line) => !line.trimStart().startsWith('--'))
-        .join('\n')
-        .split(';')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        // As above: wait longer than the migrate job would for a row another suite holds.
-        .map((s) => (/^SET LOCAL lock_timeout/i.test(s) ? "SET LOCAL lock_timeout = '20s'" : s));
-
     it('tags the null rows of programs created before 20261111000001, which matched none of them', async () => {
-      const original = statementsOf(BACKFILL_SQL);
-      const rerun = statementsOf(RERUN_SQL);
+      const original = migrationStatements(BACKFILL_MIGRATION);
+      const rerun = migrationStatements('20261127000000_backfill_custom_spec_progression_without_forced_rls');
       expect(rerun.filter((s) => /NO FORCE ROW LEVEL SECURITY/.test(s))).toHaveLength(2);
       expect(rerun.some((s) => s.startsWith('UPDATE'))).toBe(true);
 

@@ -11,28 +11,30 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { NamedLift, lookupLift } from '@lifting-logbook/core';
-import { BarbellComplex, BarbellComplexResponse, ComplexComponent } from '@lifting-logbook/types';
+import { NamedLift, maxComplexRounds } from '@lifting-logbook/core';
+import {
+  BarbellComplex,
+  BarbellComplexResponse,
+  ComplexComponent,
+  ComplexInterval,
+  SavedGroup,
+} from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
-import { BarbellComplexConflictError, BarbellComplexNotFoundError } from '../ports/errors';
+import { BarbellComplexConflictError, BarbellComplexNotFoundError, SavedGroupConflictError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { complexComponentLift, isLiftName } from './barbell-complex.util';
+import { complexComponentLift, isLiftName, isNameTaken, storedLiftName } from './barbell-complex.util';
 import { CreateBarbellComplexDto } from './create-barbell-complex.dto';
 import { UpdateBarbellComplexDto } from './update-barbell-complex.dto';
-
-/** The name a component shows when its custom lift has been deleted. */
-const DELETED_LIFT_NAME = 'Deleted lift';
 
 function toBarbellComplexResponse(complex: BarbellComplex, customLifts: readonly NamedLift[]): BarbellComplexResponse {
   return {
     id: complex.id,
     name: complex.name,
-    components: complex.components.map(({ lift, reps }) => {
-      const { builtIn, custom } = lookupLift(lift, customLifts);
-      return { lift, reps, name: custom?.name ?? (builtIn ? lift : DELETED_LIFT_NAME) };
-    }),
+    components: complex.components.map(({ lift, reps }) => ({ lift, reps, name: storedLiftName(lift, customLifts) })),
+    interval: complex.interval,
+    trainingMax: complex.trainingMax,
     createdAt: complex.createdAt.toISOString(),
   };
 }
@@ -61,27 +63,42 @@ function checkedComponents(
 }
 
 /**
+ * The timing, refused when it plans more rounds than a complex of these lifts can log: each round
+ * takes a set number per lift ({@link maxComplexRounds}).
+ */
+function checkedInterval(
+  interval: ComplexInterval | null,
+  components: readonly ComplexComponent[],
+): ComplexInterval | null {
+  const most = maxComplexRounds(components.length);
+  if (interval !== null && interval.rounds > most) {
+    throw new BadRequestException(`A complex of ${components.length} lifts can log at most ${most} rounds`);
+  }
+  return interval;
+}
+
+/**
  * A complex's name, trimmed. A lift's name is refused ({@link isLiftName}), and so is the name of
  * another of the account's complexes, `exceptId` aside, ignoring case (#1532): `Bear` and `bear`
  * would read as one complex in the editor, on the workout page and in a program row. The database
  * index on the name is case-sensitive, so the case-blind check is made here. It reads then writes,
  * so two concurrent saves of `Bear` and `bear` can both pass; a lifter's complexes come from their
- * own editor, so that is accepted rather than enforced by a case-blind index.
+ * own editor, so that is accepted rather than enforced by a case-blind index. A saved superset or
+ * circuit's name is refused the same way (#1742), since Settings → Groups lists both together.
  */
 function checkedName(
   name: string,
   customLifts: readonly NamedLift[],
   complexes: readonly BarbellComplex[],
+  groups: readonly SavedGroup[],
   exceptId?: string,
 ): string {
   const trimmed = name.trim();
   if (isLiftName(trimmed, customLifts)) {
     throw new BadRequestException(`'${trimmed}' is a lift's name; give the complex another`);
   }
-  const lower = trimmed.toLowerCase();
-  if (complexes.some((c) => c.id !== exceptId && c.name.toLowerCase() === lower)) {
-    throw new BarbellComplexConflictError(trimmed);
-  }
+  if (isNameTaken(trimmed, complexes, exceptId)) throw new BarbellComplexConflictError(trimmed);
+  if (isNameTaken(trimmed, groups)) throw new SavedGroupConflictError(trimmed);
   return trimmed;
 }
 
@@ -101,10 +118,19 @@ export class BarbellComplexController {
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateBarbellComplexDto, @CurrentUser() user: AuthUser): Promise<BarbellComplexResponse> {
     const repos = await this.factory.forUser(user);
-    const [customLifts, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
-    const name = checkedName(dto.name, customLifts, complexes);
+    const [customLifts, complexes, groups] = await Promise.all([
+      repos.customLift.list(),
+      repos.barbellComplex.list(),
+      repos.savedGroup.list(),
+    ]);
+    const name = checkedName(dto.name, customLifts, complexes, groups);
     const components = checkedComponents(customLifts, dto.components);
-    return toBarbellComplexResponse(await repos.barbellComplex.create({ name, components }), customLifts);
+    const interval = checkedInterval(dto.interval === undefined ? null : dto.interval, components);
+    const trainingMax = dto.trainingMax === undefined ? null : dto.trainingMax;
+    return toBarbellComplexResponse(
+      await repos.barbellComplex.create({ name, components, interval, trainingMax }),
+      customLifts,
+    );
   }
 
   @Patch(':id')
@@ -114,7 +140,11 @@ export class BarbellComplexController {
     @CurrentUser() user: AuthUser,
   ): Promise<BarbellComplexResponse> {
     const repos = await this.factory.forUser(user);
-    const [customLifts, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
+    const [customLifts, complexes, groups] = await Promise.all([
+      repos.customLift.list(),
+      repos.barbellComplex.list(),
+      repos.savedGroup.list(),
+    ]);
     const stored = complexes.find((c) => c.id === id);
     // Before the name check, which compares against every complex, so an unknown id is a 404.
     if (stored === undefined) throw new BarbellComplexNotFoundError(id);
@@ -125,14 +155,20 @@ export class BarbellComplexController {
         ? undefined
         : dto.name.trim() === stored.name
           ? stored.name
-          : checkedName(dto.name, customLifts, complexes, id);
+          : checkedName(dto.name, customLifts, complexes, groups, id);
     let components: ComplexComponent[] | undefined;
     if (dto.components !== undefined) {
       components = checkedComponents(customLifts, dto.components, stored.components);
     }
+    // Checked when the timing or the lifts change: more lifts leave room for fewer rounds.
+    if (dto.interval !== undefined || components !== undefined) {
+      checkedInterval(dto.interval === undefined ? stored.interval : dto.interval, components ?? stored.components);
+    }
     const updated = await repos.barbellComplex.update(id, {
       ...(name !== undefined ? { name } : {}),
       ...(components !== undefined ? { components } : {}),
+      ...(dto.interval !== undefined ? { interval: dto.interval } : {}),
+      ...(dto.trainingMax !== undefined ? { trainingMax: dto.trainingMax } : {}),
     });
     return toBarbellComplexResponse(updated, customLifts);
   }

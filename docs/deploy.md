@@ -281,6 +281,17 @@ an existing staging database.
 4. For each app, go to **Configure → API keys** and note:
    - **Publishable key** (`pk_test_...` for staging, `pk_live_...` for production)
    - **Secret key** (`sk_test_...` for staging, `sk_live_...` for production)
+5. For each app, go to **Sessions** (https://dashboard.clerk.com/~/sessions), and under
+   **Customize session token** add these claims to the **Claims** editor, keeping any already
+   there, then select **Save**:
+   ```json
+   { "email": "{{user.primary_email_address}}", "name": "{{user.full_name}}" }
+   ```
+   The API reads the user's email and display name from these claims rather than calling Clerk's
+   Backend API on every request ([#1694](https://github.com/merickvaughn/lifting-logbook/issues/1694)).
+   Without them the API still authenticates users, with an empty email and no display name.
+   Clerk refreshes session tokens every 60 seconds, so signed-in users get the claims within a
+   minute ([Clerk: Customize your session token](https://clerk.com/docs/guides/sessions/customize-session-tokens)).
 
 Store each key pair in GCP Secret Manager:
 
@@ -303,6 +314,78 @@ echo -n "pk_live_YOUR_KEY" | gcloud secrets versions add \
   lifting-logbook-prod-clerk-publishable-key --data-file=- \
   --project=lifting-logbook-prod
 ```
+
+Then store each environment's **JWT public key**, so the API verifies session tokens without
+calling Clerk ([#1753](https://github.com/merickvaughn/lifting-logbook/issues/1753),
+[Clerk: `verifyToken`](https://clerk.com/docs/references/backend/verify-token)). The API deploy
+creates the secrets, `lifting-logbook-stg-clerk-jwt-key` and `lifting-logbook-prod-clerk-jwt-key`,
+with a `REPLACE_ME` placeholder; they are not in Terraform, because staging applies each pull
+request's own Terraform and a branch without the resource would delete it.
+
+**Staging and production are different Clerk instances, and each has its own key.** Staging is a
+development instance (its publishable key starts `pk_test_`); production is a production instance
+(`pk_live_`). The dashboard shows one instance at a time, so you copy two different keys, one per
+instance. Never put the same key in both secrets: the environment holding the other instance's key
+rejects every sign-in ([#1806](https://github.com/merickvaughn/lifting-logbook/issues/1806)).
+
+For each environment, in this order:
+
+1. In the [Clerk dashboard](https://dashboard.clerk.com), pick the app and the instance with the
+   switchers at the top of the page (**Development** for staging, **Production** for production).
+2. Open [**API keys**](https://dashboard.clerk.com/last-active?path=api-keys) and confirm the
+   **Publishable key** shown is the one that environment uses: `pk_test_...` for staging,
+   `pk_live_...` for production. If it isn't, you're on the wrong instance; switch before going on.
+3. Select **Show JWT public key** and copy the **PEM Public Key**, from
+   `-----BEGIN PUBLIC KEY-----` to `-----END PUBLIC KEY-----`, into a file named for the
+   environment (`staging-jwt-key.pem` or `production-jwt-key.pem`).
+4. Add the file as a version of that environment's secret:
+
+   ```bash
+   gcloud secrets versions add lifting-logbook-stg-clerk-jwt-key \
+     --data-file=staging-jwt-key.pem --project=lifting-logbook-staging
+
+   gcloud secrets versions add lifting-logbook-prod-clerk-jwt-key \
+     --data-file=production-jwt-key.pem --project=lifting-logbook-prod
+   ```
+
+Then check each stored key against the key its instance publishes. The script takes the instance's
+host from the environment's publishable key and fetches the public keys Clerk serves at
+`/.well-known/jwks.json` there; it reads no secret key. Each line should end `match: true`:
+
+```bash
+check_jwt_key() { # $1 = stg | prod, $2 = GCP project
+  node -e '
+    const crypto = require("crypto");
+    const [pem, pk] = process.argv.slice(1);
+    if (!pem.startsWith("-----BEGIN PUBLIC KEY-----")) return console.log("no key set (placeholder)");
+    const n = crypto.createPublicKey(pem).export({ format: "jwk" }).n;
+    const host = Buffer.from(pk.trim().split("_")[2], "base64").toString().replace(/\$$/, "");
+    fetch(`https://${host}/.well-known/jwks.json`).then((r) => r.json()).then((j) =>
+      console.log(host, "match:", j.keys.some((k) => k.n === n)));
+  ' -- "$(gcloud secrets versions access latest --secret=lifting-logbook-$1-clerk-jwt-key --project=$2)" \
+    "$(gcloud secrets versions access latest --secret=lifting-logbook-$1-clerk-publishable-key --project=$2)"
+}
+check_jwt_key stg lifting-logbook-staging
+check_jwt_key prod lifting-logbook-prod
+```
+
+`no key set (placeholder)` means that secret still holds `REPLACE_ME`. If a line says
+`match: false`, add the right instance's key as a new version, then disable the
+wrong one (`gcloud secrets versions disable <version> --secret=... --project=...`).
+
+The API reads the key only when an instance starts, so a new key applies at the next deploy. To
+apply it now, start a new revision:
+
+```bash
+gcloud run services update lifting-logbook-stg-api --region=us-central1 \
+  --project=lifting-logbook-staging --update-labels=jwt-key-restart=$(date +%Y%m%d%H%M)
+gcloud run services update lifting-logbook-prod-api --region=us-central1 \
+  --project=lifting-logbook-prod --update-labels=jwt-key-restart=$(date +%Y%m%d%H%M)
+```
+
+Until a key is set, the API logs `CLERK_JWT_KEY is not a PEM public key` at startup and fetches
+Clerk's signing keys as before, so a token with an unknown key id still costs a call to Clerk. Once
+the new revision has started, that line should be gone from its logs.
 
 ### Google OAuth client for linking a supplement sheet (#1432)
 
@@ -899,6 +982,21 @@ DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back <migration
 ```
 
 Then re-run the failed deploy jobs (`gh run rerun <run-id> --failed`) when no import is running.
+
+#### If the logged body weight migration fails
+
+`20261205120000_lift_record_logged_body_weight` (#1613) adds `lift_record.loggedBodyWeight` and
+fills it on existing bodyweight sets. It locks `macrocycle`, `import_batch`, `focus_block`,
+`custom_lift`, `body_weight` and `lift_record` first, waiting up to 40 seconds for each, and holds
+them until it commits. It runs in one transaction, so a failure changes nothing and the previous API
+revision keeps serving. Approve its production deploy while nobody is using the app. A *deadlock
+detected* or *canceling statement due to lock timeout* means a request or import held one of the
+tables; retry while the app is idle. Mark it rolled back as above, naming this migration, then
+re-run the failed deploy jobs:
+
+```bash
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261205120000_lift_record_logged_body_weight
+```
 
 #### Connecting as the migrator
 

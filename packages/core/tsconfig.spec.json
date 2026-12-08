@@ -12,11 +12,16 @@
     "rootDir": "../../",
     "composite": false,
     "noEmit": true,
+    // The tests run in Node under Jest. tsconfig.json leaves these types out so non-test source
+    // can't use Node; tsconfig.typecheck.json checks that source on its own (#1640).
+    "types": ["jest", "node"],
     "paths": {
       "@src/core": ["src/index.ts"],
       "@src/core/*": ["src/*"],
       "@lifting-logbook/types": ["../types/src/index.ts"]
     }
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
+  "include": ["src/**/*.ts", "tests/**/*.ts"],
+  // Overrides tsconfig.json's exclude, which leaves out the colocated *.test.ts files.
+  "exclude": ["node_modules", "dist"]
 }

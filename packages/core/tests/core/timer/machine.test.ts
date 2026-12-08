@@ -1,0 +1,276 @@
+import {
+  STALE_CUE_MS,
+  activeTimerPhase,
+  buildTimerQueue,
+  defaultTimerSettings,
+  phaseKey,
+  reduceTimerRun,
+  startedNewPhase,
+  timerTickCue,
+} from '@src/core';
+import type {
+  TimerEvent,
+  TimerLiftPlan,
+  TimerMachineContext,
+  TimerPhase,
+  TimerRunState,
+  TimerWorkoutKey,
+} from '@src/core';
+
+/** The timer's state machine (#1634): a run and an event in, the next run out. */
+
+const WORKOUT: TimerWorkoutKey = { program: '531', macrocycleNum: 1, workoutNum: 1 };
+
+const PLAN: TimerLiftPlan[] = [
+  {
+    lift: 'Bench Press',
+    classification: 'compound',
+    activation: 'Band Pull-Apart',
+    sets: [
+      { type: 'warmup', setLabel: 'Warm-up 1', spec: '5 × 135 lbs' },
+      { type: 'work', setLabel: 'Set 1', spec: '5 × 200 lbs' },
+      { type: 'work', setLabel: 'Set 2', spec: '3 × 230 lbs' },
+    ],
+  },
+];
+
+const T0 = 1_700_000_000_000;
+
+function context(patch: Partial<TimerMachineContext> = {}): TimerMachineContext {
+  const settings = defaultTimerSettings();
+  return {
+    queue: buildTimerQueue(PLAN, settings),
+    lifts: PLAN,
+    workout: WORKOUT,
+    behavior: settings.behavior,
+    now: T0,
+    ...patch,
+  };
+}
+
+function pick<T>(list: readonly T[], index: number): T {
+  const value = list[index];
+  if (value === undefined) throw new Error(`nothing at index ${index}`);
+  return value;
+}
+
+function reduce(
+  run: TimerRunState | null,
+  events: TimerEvent[],
+  ctx = context(),
+): TimerRunState | null {
+  return events.reduce<TimerRunState | null>((r, e) => reduceTimerRun(r, e, ctx), run);
+}
+
+function started(index = 0, ctx = context()): TimerRunState {
+  const run = reduceTimerRun(null, { type: 'start', index }, ctx);
+  if (!run) throw new Error('did not start');
+  return run;
+}
+
+function indexOf(queue: readonly TimerPhase[], kind: TimerPhase['kind'], from = 0): number {
+  const index = queue.findIndex((p, i) => i >= from && p.kind === kind);
+  if (index < 0) throw new Error(`no ${kind}`);
+  return index;
+}
+
+describe('reduceTimerRun', () => {
+  it('starts at an index, anchored on that phase, and pins classifications', () => {
+    const ctx = context();
+    const run = started(1, ctx);
+    expect(run).toMatchObject({
+      idx: 1,
+      startedAt: T0,
+      pausedMs: 0,
+      pausedAt: null,
+      bonus: 0,
+      workout: WORKOUT,
+      classifications: { 'Bench Press': 'compound' },
+    });
+    expect(run.on).toEqual(phaseKey(pick(ctx.queue, 1)));
+  });
+
+  it('ends the session when started past the end', () => {
+    const ctx = context();
+    expect(reduceTimerRun(started(0, ctx), { type: 'start', index: ctx.queue.length }, ctx)).toBeNull();
+  });
+
+  it('carries the pinned classifications forward on every later start', () => {
+    const run = { ...started(0), classifications: { 'Bench Press': null } };
+    const next = reduceTimerRun(run, { type: 'next' }, context());
+    expect(next?.classifications).toBe(run.classifications);
+  });
+
+  it('starts a set at its first timed phase, skipping the activation', () => {
+    const ctx = context();
+    const run = reduceTimerRun(null, { type: 'startAtSet', setIndex: 0 }, ctx);
+    const phase = pick(ctx.queue, run?.idx ?? -1);
+    expect(phase.setIndex).toBe(0);
+    expect(phase.kind).not.toBe('activation');
+  });
+
+  it('moves forward and back, and does nothing stepping back from the start', () => {
+    const run = started(0);
+    expect(reduce(run, [{ type: 'previous' }])).toBe(run);
+    expect(reduce(run, [{ type: 'next' }])?.idx).toBe(1);
+    expect(reduce(run, [{ type: 'next' }, { type: 'next' }, { type: 'previous' }])?.idx).toBe(1);
+  });
+
+  it('folds a pause into pausedMs when it resumes', () => {
+    const run = started(0);
+    const paused = reduceTimerRun(run, { type: 'togglePause' }, context({ now: T0 + 1_000 }));
+    expect(paused?.pausedAt).toBe(T0 + 1_000);
+    const resumed = reduceTimerRun(paused, { type: 'togglePause' }, context({ now: T0 + 4_000 }));
+    expect(resumed).toMatchObject({ pausedAt: null, pausedMs: 3_000 });
+  });
+
+  it('clamps a rest nudge at minus the rest, and returns the same run when nothing changes', () => {
+    const ctx = context();
+    const rest = indexOf(ctx.queue, 'rest');
+    const run = started(rest, ctx);
+    const dur = pick(ctx.queue, rest).dur;
+    const floored = reduce(run, Array.from({ length: 40 }, () => ({ type: 'nudge', seconds: -30 }) as TimerEvent), ctx);
+    expect(floored?.bonus).toBe(-dur);
+    expect(reduceTimerRun(floored, { type: 'nudge', seconds: -30 }, ctx)).toBe(floored);
+  });
+
+  it('ends on end', () => {
+    expect(reduce(started(0), [{ type: 'end' }])).toBeNull();
+  });
+
+  describe('reanchor', () => {
+    it('re-points idx when the phase moved, keeping the clock', () => {
+      const ctx = context();
+      const run = started(3, ctx);
+      const moved = { ...run, idx: 7 };
+      const next = reduceTimerRun(moved, { type: 'reanchor' }, ctx);
+      expect(next).toEqual({ ...run, idx: 3 });
+      expect(next?.on).toBe(run.on);
+    });
+
+    it('returns the same run when it is already in place', () => {
+      const run = started(2);
+      expect(reduceTimerRun(run, { type: 'reanchor' }, context())).toBe(run);
+    });
+
+    it('starts the nearest surviving phase, still paused, when its phase is gone', () => {
+      const full = context();
+      const warmupSet = full.queue.findIndex((p) => p.kind === 'set' && p.set.type === 'warmup');
+      const run = { ...started(warmupSet, full), pausedAt: T0 };
+      const settings = defaultTimerSettings();
+      settings.behavior.skipWarmups = true;
+      const skipped = context({ queue: buildTimerQueue(PLAN, settings), now: T0 + 5_000 });
+      const next = reduceTimerRun(run, { type: 'reanchor' }, skipped);
+      expect(next?.startedAt).toBe(T0 + 5_000);
+      expect(next?.pausedAt).toBe(T0 + 5_000);
+      expect(next?.on).not.toEqual(run.on);
+    });
+
+    it('ends the session when the plan was reordered under the run', () => {
+      const run = started(1);
+      const other: TimerLiftPlan[] = [{ ...pick(PLAN, 0), lift: 'Squat' }];
+      const ctx = context({ queue: buildTimerQueue(other, defaultTimerSettings()) });
+      expect(reduceTimerRun(run, { type: 'reanchor' }, ctx)).toBeNull();
+    });
+  });
+
+  describe('tick', () => {
+    it('leaves a phase with time left alone', () => {
+      const run = started(0);
+      expect(reduceTimerRun(run, { type: 'tick' }, context({ now: T0 + 1_000 }))).toBe(run);
+    });
+
+    it('starts the next phase from the instant this one ended, not from now', () => {
+      const ctx = context();
+      const run = started(0, ctx);
+      const endedAt = T0 + pick(ctx.queue, 0).dur * 1000;
+      const next = reduceTimerRun(run, { type: 'tick' }, context({ now: endedAt + 300_000 }));
+      expect(next).toMatchObject({ idx: 1, startedAt: endedAt });
+    });
+
+    it('lets rest count up when countUp is on', () => {
+      const ctx = context();
+      const rest = indexOf(ctx.queue, 'rest');
+      const run = started(rest, ctx);
+      const later = T0 + (pick(ctx.queue, rest).dur + 10) * 1000;
+      const countUp = context({ now: later, behavior: { countUp: true } });
+      expect(reduceTimerRun(run, { type: 'tick' }, countUp)).toBe(run);
+      const autoAdvance = context({ now: later, behavior: { countUp: false } });
+      expect(reduceTimerRun(run, { type: 'tick' }, autoAdvance)?.idx).toBe(rest + 1);
+    });
+
+    it('does nothing while paused', () => {
+      const run = { ...started(0), pausedAt: T0 };
+      expect(reduceTimerRun(run, { type: 'tick' }, context({ now: T0 + 3_600_000 }))).toBe(run);
+    });
+  });
+});
+
+describe('startedNewPhase', () => {
+  it('is true for a start or an advance, false for a pause, a nudge or an idx re-point', () => {
+    const run = started(0);
+    expect(startedNewPhase(null, run)).toBe(true);
+    expect(startedNewPhase(run, reduce(run, [{ type: 'next' }]))).toBe(true);
+    expect(startedNewPhase(run, { ...run, pausedAt: T0 })).toBe(false);
+    expect(startedNewPhase(run, { ...run, idx: 5 })).toBe(false);
+    expect(startedNewPhase(run, null)).toBe(false);
+  });
+});
+
+describe('activeTimerPhase', () => {
+  it('reads the phase through the anchor, not the idx cache', () => {
+    const ctx = context();
+    const run = { ...started(2, ctx), idx: 0 };
+    expect(activeTimerPhase(ctx.queue, run)?.index).toBe(2);
+    expect(activeTimerPhase(ctx.queue, null)).toBeNull();
+  });
+});
+
+describe('timerTickCue', () => {
+  const behavior = defaultTimerSettings().behavior;
+  const ctx = context();
+  const setIndex = indexOf(ctx.queue, 'set');
+  const phase = pick(ctx.queue, setIndex);
+  const run = started(setIndex, ctx);
+  const endAt = T0 + phase.dur * 1000;
+  const cue = (now: number, alertedAt: number, isLast = false) =>
+    timerTickCue({ phase, run, now, alertedAt, isLast, behavior });
+
+  it('is quiet before the countdown', () => {
+    expect(cue(T0, -1)).toEqual({ alertedAt: -1, sound: null, vibrate: null });
+  });
+
+  it('ticks once per whole second of the countdown', () => {
+    const { countdown, tick } = behavior.sounds[phase.kind];
+    expect(countdown).toBeGreaterThan(0);
+    const first = cue(endAt - 1_500, -1);
+    expect(first).toEqual({ alertedAt: 2, sound: tick, vibrate: null });
+    expect(cue(endAt - 1_300, first.alertedAt).sound).toBeNull();
+  });
+
+  it('sounds the end once, with a vibration, and the session end on the last phase', () => {
+    const end = cue(endAt + 100, 1);
+    expect(end).toEqual({ alertedAt: 0, sound: behavior.sounds[phase.kind].end, vibrate: 200 });
+    expect(cue(endAt + 300, 0).sound).toBeNull();
+    expect(cue(endAt + 100, 1, true).sound).toBe(behavior.done);
+  });
+
+  it('settles a phase that ended long ago silently', () => {
+    expect(cue(endAt + STALE_CUE_MS + 1, 1)).toEqual({ alertedAt: 0, sound: null, vibrate: null });
+  });
+
+  it('vibrates the rest pattern at the end of a rest', () => {
+    const rest = indexOf(ctx.queue, 'rest');
+    const restPhase = pick(ctx.queue, rest);
+    const restRun = started(rest, ctx);
+    const result = timerTickCue({
+      phase: restPhase,
+      run: restRun,
+      now: T0 + restPhase.dur * 1000,
+      alertedAt: -1,
+      isLast: false,
+      behavior,
+    });
+    expect(result.vibrate).toEqual([120, 80, 120]);
+  });
+});

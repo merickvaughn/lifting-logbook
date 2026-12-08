@@ -3,7 +3,7 @@ import {
   ProgramSpecExportRow,
   StrengthGoalExportRow,
   TrainingMaxExportRow,
-} from '@lifting-logbook/core';
+} from '@lifting-logbook/core/csv';
 
 /** A stored row, without its user id, carried into `logbook.json` as it is. */
 export type StoredRow = Record<string, unknown>;
@@ -33,6 +33,16 @@ export interface UserDataRows {
    * lift is its id, as `customLifts` holds it.
    */
   barbellComplexes: StoredRow[];
+  /**
+   * Saved supersets and circuits (#1742): each a name and its lifts, where a custom lift is its id,
+   * as `customLifts` holds it.
+   */
+  savedGroups: StoredRow[];
+  /**
+   * Supersets and circuits for every workout on one program day (#1743): each a program, an offset
+   * and its members, where a custom lift is its id. In `logbook.json` only; no CSV writes them.
+   */
+  programDayGroups: StoredRow[];
   /** Null until the user changes a setting. */
   userSettings: { activeProgram: string | null } | null;
   /** Typed where the lift-record CSV reads each set's status (#1308). */
@@ -45,6 +55,8 @@ export interface UserDataRows {
   workoutSkipOverrides: StoredRow[];
   workoutLiftOverrides: StoredRow[];
   liftMetadata: StoredRow[];
+  /** The lifter's own spellings of lifts, for import (#1574). */
+  liftAliases: StoredRow[];
   liftModifications: StoredRow[];
   /** Own maxes of modifications (#1153), across programs. */
   liftModificationMaxes: StoredRow[];
@@ -70,14 +82,32 @@ export interface UserDataRows {
 export interface LiftRecordExportFilter {
   program?: string;
   macrocycleNum?: number;
+  /** Only these workouts of `macrocycleNum`, which a part of non-cycle workouts reads together. */
+  workoutNums?: number[];
   from?: Date;
   to?: Date;
+}
+
+/** One workout's sets that a filter takes: all a split (#1341) needs to place them in a part. */
+export interface LiftRecordGroup {
+  program: string;
+  macrocycleNum: number;
+  workoutNum: number;
+  rows: number;
+  /** The workout's earliest date. */
+  first: Date;
 }
 
 export interface IUserDataExportRepository {
   /** Reads every table for this user, across all programs. */
   readAll(): Promise<UserDataRows>;
 
-  /** This user's sets that `filter` takes, in `readAll`'s order. */
-  readLiftRecords(filter: LiftRecordExportFilter): Promise<LiftRecordExportRow[]>;
+  /**
+   * This user's sets that `filter` takes, in `readAll`'s order. `slice` keeps `take` of them after
+   * `skip`, so a part reads only its own rows (#1341).
+   */
+  readLiftRecords(filter: LiftRecordExportFilter, slice?: { skip: number; take: number }): Promise<LiftRecordExportRow[]>;
+
+  /** Counts, not rows: how many sets `filter` takes in each workout, and when each starts. */
+  readLiftRecordGroups(filter: LiftRecordExportFilter): Promise<LiftRecordGroup[]>;
 }

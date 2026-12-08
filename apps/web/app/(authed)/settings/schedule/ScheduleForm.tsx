@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import type { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
+import buttons from '@/components/button.module.css';
 import { redateMacrocycle, saveSchedule } from './actions';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -33,14 +35,6 @@ function toggleDay(days: number[], day: number): number[] {
   return days.includes(day)
     ? days.filter((d) => d !== day).sort((a, b) => a - b)
     : [...days, day].sort((a, b) => a - b);
-}
-
-// The lifter's own calendar date, which the re-dated workouts start on or after. The server's
-// UTC date is a day ahead in a US evening.
-function localToday(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 function formatDay(isoDate: string): string {
@@ -151,6 +145,8 @@ export default function ScheduleForm({
       // A schedule otherwise dates a macrocycle only when it starts (#1032).
       if (activeProgram && redate) {
         try {
+          // The lifter's own day, which the re-dated workouts start on or after: the server's
+          // UTC day is a day ahead in a US evening.
           setRedateNote(redateMessage(await redateMacrocycle(activeProgram, localToday())));
         } catch (err) {
           logClientError('redateMacrocycle', err, { program: activeProgram });
@@ -241,6 +237,7 @@ export default function ScheduleForm({
               {rotatingWeeks.length > 1 && (
                 <button
                   type="button"
+                  className={buttons.button}
                   onClick={() =>
                     setRotatingWeeks((weeks) => weeks.filter((_, i) => i !== weekIdx))
                   }
@@ -251,7 +248,7 @@ export default function ScheduleForm({
             </fieldset>
           ))}
           {rotatingWeeks.length < 8 && (
-            <button type="button" onClick={() => setRotatingWeeks((w) => [...w, []])}>
+            <button type="button" className={buttons.button} onClick={() => setRotatingWeeks((w) => [...w, []])}>
               Add week
             </button>
           )}
@@ -267,7 +264,7 @@ export default function ScheduleForm({
       )}
 
       <div>
-        <button type="button" onClick={handleSave} disabled={saving}>
+        <button type="button" className={buttons.primary} onClick={handleSave} disabled={saving}>
           {saving ? 'Saving…' : 'Save schedule'}
         </button>
         {error && <p role="alert">{error}</p>}

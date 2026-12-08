@@ -11,15 +11,20 @@ import {
   NotFoundException,
   Param,
   Post,
+  UseInterceptors,
 } from '@nestjs/common';
 import { LIFT_NAMES, LiftOverrideResponse, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { MAX_LIFT_OCCURRENCE, nextAddOccurrence, nextReplaceOccurrence, restoration } from '@lifting-logbook/core';
+import { LiftOverrideLimitError, ProgramDayGroupNotFoundError } from '../ports/errors';
 import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
+import { workoutDayRows } from './workout-day.util';
 import { LiftOverrideDto } from './lift-override.dto';
 import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
+import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 
 @Controller('programs/:program')
 export class ManageLiftsController {
@@ -41,6 +46,9 @@ export class ManageLiftsController {
 
   @Post('macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides')
   @HttpCode(HttpStatus.CREATED)
+  // A retried add after a lost response sends its key again and gets the first response, so it
+  // doesn't list the lift once more (#1662).
+  @UseInterceptors(IdempotencyInterceptor)
   async upsertOverride(
     @Param('program') program: string,
     @Param('macrocycleNum') macrocycleNumParam: string,
@@ -74,10 +82,54 @@ export class ManageLiftsController {
     const idRow = await checkMacrocycleId(repos, program, macrocycleNum, macrocycleId, 'POST lift-overrides');
     assertMacrocycleWritable(program, idRow);
 
+    // An opt-out names one of this program's program-day groups, of this workout's day (#1743).
+    if (dto.action === 'ungroup') {
+      const group = (await repos.programDayGroup.list(program)).find((g) => g.id === dto.lift);
+      if (!group) throw new ProgramDayGroupNotFoundError(dto.lift);
+      const { workoutKey } = workoutDayRows(program, workoutNum, spec);
+      if (!workoutKey) throw new BadRequestException(`Workout ${workoutNum} isn't a day of the program`);
+      if (workoutKey.offset !== group.offset) {
+        throw new BadRequestException(`Group '${dto.lift}' is for another day of the program`);
+      }
+    }
+
+    // An add always lists the lift once more, even one the workout already lists: it stands for
+    // the next occurrence, so it doesn't overwrite an earlier add (#1109). A replace or remove
+    // acts on the occurrence the client names (#1637); a Combine or Keep answer is for the lift.
+    // The occurrence a swapped slot becomes is chosen here and stored, not left to replay. Every
+    // override write takes the user's lock, held until the request's transaction commits, so
+    // another request can't number or restore from the same stored rows before this one is saved.
+    let occurrence = dto.action === 'replace' || dto.action === 'remove' ? (dto.occurrence ?? 0) : 0;
+    let replacedByOccurrence: number | undefined;
+    await workoutLiftOverride.lockOverrides();
+    if (dto.action === 'add' || dto.action === 'replace') {
+      const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
+      const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);
+      if (dto.action === 'add') {
+        // Adding a removed lift back restores the removed occurrence as it was (#1637): a spec or
+        // swapped slot by deleting its remove, an added one by storing its add again, which
+        // replaces the remove.
+        const restored = restoration(dayLifts, overrides, dto.lift);
+        if (restored && !restored.storesAdd) {
+          await workoutLiftOverride.restoreOccurrence(program, macrocycleNum, workoutNum, dto.lift, restored.occurrence);
+          return toLiftOverrideResponse({ lift: dto.lift, action: 'add' });
+        }
+        occurrence = restored ? restored.occurrence : nextAddOccurrence(dayLifts, overrides, dto.lift);
+      } else if (dto.replacedBy) {
+        replacedByOccurrence = nextReplaceOccurrence(dayLifts, overrides, { lift: dto.lift, occurrence }, dto.replacedBy);
+      }
+      // Only the number this override gives a lift: the target of a replace is already stored.
+      const given = dto.action === 'add' ? occurrence : (replacedByOccurrence ?? 0);
+      if (given > MAX_LIFT_OCCURRENCE) {
+        throw new LiftOverrideLimitError(dto.replacedBy ?? dto.lift);
+      }
+    }
     const override = {
       lift: dto.lift,
       action: dto.action,
       ...(dto.replacedBy !== undefined && { replacedBy: dto.replacedBy }),
+      ...(occurrence > 0 && { occurrence }),
+      ...(replacedByOccurrence !== undefined && { replacedByOccurrence }),
     };
     await workoutLiftOverride.upsertOverride(program, macrocycleNum, workoutNum, override);
     return toLiftOverrideResponse(override);
@@ -106,6 +158,7 @@ export class ManageLiftsController {
     const repos = await this.factory.forUser(user);
     const idRow = await checkMacrocycleId(repos, program, macrocycleNum, macrocycleId, 'DELETE lift-overrides');
     assertMacrocycleWritable(program, idRow);
+    await repos.workoutLiftOverride.lockOverrides();
     await repos.workoutLiftOverride.deleteOverride(program, macrocycleNum, workoutNum, decodeURIComponent(lift));
   }
 }

@@ -1,3 +1,4 @@
+import { toIsoDate } from '../dates';
 import { ImportError, ImportSpellingCollision, IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types';
 import { liftIdFor } from '../../catalog/liftIdentity';
 import { DEFAULT_SLOT_MAP } from '../../catalog/slotMaps';
@@ -36,11 +37,11 @@ export function validateTrainingMaxImport(
     const rowErrors: ImportError[] = [];
 
     const liftStr = String(m.lift ?? '').trim();
-    if (!liftStr) rowErrors.push({ row, field: IMPORT_ERROR_FIELD_LIFT, code: 'LIFT_EMPTY', message: 'lift is empty' });
+    if (!liftStr) rowErrors.push({ row, field: IMPORT_ERROR_FIELD_LIFT, code: 'lift-empty', message: 'lift is empty' });
     if (typeof m.weight !== 'number' || isNaN(m.weight))
-      rowErrors.push({ row, field: 'weight', code: 'WEIGHT_INVALID', message: 'Weight is not a number' });
+      rowErrors.push({ row, field: 'weight', code: 'weight-invalid', message: 'Weight is not a number' });
     if (!m.dateUpdated || isNaN(m.dateUpdated.getTime()))
-      rowErrors.push({ row, field: 'dateUpdated', code: 'DATE_INVALID', message: 'dateUpdated is invalid' });
+      rowErrors.push({ row, field: 'dateUpdated', code: 'date-invalid', message: 'dateUpdated is invalid' });
 
     if (rowErrors.length > 0) {
       errors.push(...rowErrors);
@@ -103,7 +104,7 @@ function spellingCollisionsOf(rows: readonly SpelledRow[]): TrainingMaxSpellingC
           spelling,
           lift: row.lift,
           weight: row.weight,
-          dateUpdated: row.dateUpdated.toISOString().slice(0, 10),
+          dateUpdated: toIsoDate(row.dateUpdated),
         })),
     }));
 }

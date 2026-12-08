@@ -119,7 +119,9 @@ const PROFILES: readonly KindProfile[] = [
     signatureTokens: ['complex', 'component', 'lift', 'reps'],
     distinctiveTokens: ['component'],
     antiTokens: ['date', 'weight', 'set', 'workout', 'cycle', 'program'],
-    expectedCols: 4,
+    // The export's eight: four per component, then the complex's timing and max (#1558). A file
+    // of the first four alone, from before them or by hand, still scores 0.9.
+    expectedCols: 8,
     usesLiftColumn: false,
     transposed: false,
     scanAllCells: false,
@@ -132,6 +134,19 @@ const PROFILES: readonly KindProfile[] = [
     distinctiveTokens: ['classification', 'joint actions'],
     antiTokens: ['date', 'set', 'reps', 'workout', 'cycle', 'program', 'component'],
     expectedCols: 6,
+    usesLiftColumn: false,
+    transposed: false,
+    scanAllCells: false,
+  },
+  {
+    // `groups.csv` (#1742): saved supersets and circuits. A lift record's and a program row's set
+    // group is a `Group` column, so `saved group` is the marker, and their other columns argue
+    // against this type. No lift hit rate: a group's lifts are often custom ones.
+    kind: 'groups',
+    signatureTokens: ['saved group', 'position', 'lift'],
+    distinctiveTokens: ['saved group'],
+    antiTokens: ['date', 'weight', 'set', 'reps', 'workout', 'cycle', 'program', 'component', 'complex'],
+    expectedCols: 3,
     usesLiftColumn: false,
     transposed: false,
     scanAllCells: false,

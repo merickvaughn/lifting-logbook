@@ -2,6 +2,8 @@ import type { ReactElement } from 'react';
 import type { NonCycleWorkoutResponse } from '@lifting-logbook/types';
 
 jest.mock('@/lib/api', () => ({
+  fetchBarbellComplexes: jest.fn(),
+  fetchCustomLifts: jest.fn(),
   fetchLiftCatalog: jest.fn(),
   fetchNonCycleWorkout: jest.fn(),
 }));
@@ -18,7 +20,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('./NonCycleWorkout', () => ({ __esModule: true, default: () => null }));
 
-import { fetchLiftCatalog, fetchNonCycleWorkout } from '@/lib/api';
+import { fetchBarbellComplexes, fetchCustomLifts, fetchLiftCatalog, fetchNonCycleWorkout } from '@/lib/api';
 import NewNonCycleWorkoutPage from './new/page';
 import NonCycleWorkoutPage from './[workoutNum]/page';
 
@@ -26,12 +28,43 @@ const WORKOUT: NonCycleWorkoutResponse = { workoutNum: 2, date: '2026-11-10', ma
 const props = (element: unknown) => (element as ReactElement<Record<string, unknown>>).props;
 
 describe('non-cycle workout pages (#1184)', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (fetchBarbellComplexes as jest.Mock).mockResolvedValue([]);
+    (fetchCustomLifts as jest.Mock).mockResolvedValue([]);
+  });
 
   it('passes the active program’s lifts and the preferred unit to a new workout', async () => {
     (fetchLiftCatalog as jest.Mock).mockResolvedValue(['Squat']);
-    expect(props(await NewNonCycleWorkoutPage())).toEqual({ program: '5-3-1', catalog: ['Squat'], unit: 'kg', workout: null });
+    expect(props(await NewNonCycleWorkoutPage())).toEqual({
+      program: '5-3-1',
+      catalog: ['Squat'],
+      complexes: [],
+      customLifts: [],
+      unit: 'kg',
+      workout: null,
+    });
     expect(fetchLiftCatalog).toHaveBeenCalledWith('5-3-1');
+  });
+
+  it('passes the custom lifts’ names, and opens with none when they can’t be loaded (#1718)', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    (fetchLiftCatalog as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);
+    (fetchCustomLifts as jest.Mock).mockResolvedValue([
+      { id: 'custom-lift-7', name: 'Banded Pull-Apart', classification: 'accessory', isCustom: true },
+    ]);
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      customLifts: [{ id: 'custom-lift-7', name: 'Banded Pull-Apart' }],
+    });
+
+    (fetchCustomLifts as jest.Mock).mockRejectedValue(new Error('API unavailable'));
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      customLifts: [],
+      workout: WORKOUT,
+    });
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('custom lifts fetch failed'), expect.any(Error));
+    errorSpy.mockRestore();
   });
 
   it('still opens with no suggestions when the lift list can’t be loaded', async () => {
@@ -42,6 +75,25 @@ describe('non-cycle workout pages (#1184)', () => {
       catalog: [],
       workout: WORKOUT,
     });
+  });
+
+  it('passes the lifter’s complexes, and opens with none when they can’t be loaded (#1571)', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    (fetchLiftCatalog as jest.Mock).mockResolvedValue([]);
+    const bear = { id: 'c-bear', name: 'Bear' };
+    (fetchBarbellComplexes as jest.Mock).mockResolvedValue([bear]);
+    expect(props(await NewNonCycleWorkoutPage())).toMatchObject({ complexes: [bear] });
+    (fetchNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({ complexes: [bear] });
+
+    (fetchBarbellComplexes as jest.Mock).mockRejectedValue(new Error('API unavailable'));
+    expect(props(await NewNonCycleWorkoutPage())).toMatchObject({ complexes: [], catalog: [] });
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      complexes: [],
+      workout: WORKOUT,
+    });
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('complexes fetch failed'), expect.any(Error));
+    errorSpy.mockRestore();
   });
 
   it('reads the workout by its number, and is a 404 when there is none', async () => {

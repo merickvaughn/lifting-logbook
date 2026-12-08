@@ -1,9 +1,11 @@
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsBoolean,
   IsDateString,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -14,10 +16,19 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
-import { COMPLEX_LIMITS, CreateLiftRecordRequest } from '@lifting-logbook/types';
+import {
+  COMPLEX_LIMITS,
+  CreateLiftRecordRequest,
+  CreateNonCycleWorkoutRequest,
+  SET_STRUCTURE_LIMITS,
+  SET_STYLES,
+  SetStage,
+  SetStyle,
+} from '@lifting-logbook/types';
 import {
   BARE_DATE_MESSAGE,
   BARE_DATE_PATTERN,
@@ -28,6 +39,28 @@ import {
   MAX_SET_MODIFICATIONS,
   MAX_WEIGHT,
 } from './lift-record.limits';
+
+/** One stage of a drop or rest-pause set after the first (#1738). */
+export class SetStageDto implements SetStage {
+  @IsNumber()
+  @Min(0)
+  @Max(MAX_WEIGHT)
+  weight!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(MAX_REPS)
+  reps!: number;
+
+  // The rest before this stage, in seconds: a rest-pause stage's pause. @ValidateIf, not
+  // @IsOptional(): a null rest is refused, where it would otherwise pass and leave a stage the
+  // stored set can't be read back with.
+  @ValidateIf((o: SetStageDto) => o.restSeconds !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(SET_STRUCTURE_LIMITS.MAX_STAGE_REST_SECONDS)
+  restSeconds?: number;
+}
 
 /** One set's fields, shared by a set logged into a workout and the set a non-cycle workout starts with. */
 export class LiftRecordSetDto {
@@ -85,6 +118,48 @@ export class LiftRecordSetDto {
   @ArrayUnique()
   @IsString({ each: true })
   modifications?: string[];
+
+  // The complex the set was done in, by name, as logged and imported sets name it (#1494, #1496),
+  // in a workout or in a non-cycle workout's first set (#1571).
+  // Not checked against the lifter's complexes: like an imported set's, the tag stands for the set
+  // even after the complex is renamed or deleted.
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(COMPLEX_LIMITS.MAX_NAME_LENGTH)
+  complex?: string;
+
+  // A round is at most the set number, since each round takes a set of its own. Refused without
+  // `complex` by LiftRecordsController.createLiftRecord and NonCycleWorkoutsController.create.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_SET_NUM)
+  complexRound?: number;
+
+  // The superset or circuit the set was done in, by its label in the workout (#1738).
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(SET_STRUCTURE_LIMITS.MAX_GROUP_LENGTH)
+  setGroup?: string;
+
+  // A drop or rest-pause set, with the stages after the first (#1738). How the stages relate to
+  // the set (lighter drops, a rest-pause at the set's weight, no stages on a complex set) is checked
+  // by core's `setStructureProblem` in the controllers, since it compares fields.
+  @IsOptional()
+  @IsIn(SET_STYLES)
+  setStyle?: SetStyle;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(SET_STRUCTURE_LIMITS.MAX_STAGES)
+  @ValidateNested({ each: true })
+  @Type(() => SetStageDto)
+  stages?: SetStageDto[];
 }
 
 // Implements the shared request contract in @lifting-logbook/types for every field
@@ -106,35 +181,33 @@ export class CreateLiftRecordDto
   // it's a declared part of the validated contract). Optional because existing
   // callers are inconsistent about sending it at all; still declared (and
   // type-checked when present) so clients that do send it — matching the documented
-  // interface — aren't rejected by `forbidNonWhitelisted` (main.ts's global
+  // interface — aren't rejected by `forbidNonWhitelisted` (configureApp's global
   // ValidationPipe).
   @IsOptional()
   @IsString()
   program?: string;
-
-  // The complex the set was done in, by name, as logged and imported sets name it (#1494, #1496).
-  // Not checked against the lifter's complexes: like an imported set's, the tag stands for the set
-  // even after the complex is renamed or deleted.
-  @IsOptional()
-  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(COMPLEX_LIMITS.MAX_NAME_LENGTH)
-  complex?: string;
-
-  // A round is at most the set number, since each round takes a set of its own. Refused without
-  // `complex` by LiftRecordsController.createLiftRecord.
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(MAX_SET_NUM)
-  complexRound?: number;
 
   // An extra set past the plan, or a set of a lift added for the day (#1578): it never moves a
   // training max.
   @IsOptional()
   @IsBoolean()
   holdsMax?: boolean;
+
+  // The weight the plan offered the set at, in the terms `weight` is in (#1609). Left out of a set
+  // with no plan slot.
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(MAX_WEIGHT)
+  plannedWeight?: number;
+
+  // The body weight, in lbs, subtracted to log `weight` as the added load alone (#1613). The logger
+  // sends it for a bodyweight lift's set.
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(MAX_WEIGHT)
+  loggedBodyWeight?: number;
 
   // Upper bounds are generous (well beyond any realistic program length) — they exist
   // to turn an obvious client bug (a stray digit, an off-by-orders-of-magnitude loop
@@ -184,7 +257,7 @@ export class CreateLiftRecordDto
    *
    * The `@Transform` maps an empty string to `undefined` before validation runs, so
    * `date: ''` — what `<input type="date">` sends when cleared, per
-   * WorkoutLogger.tsx — is treated as "not provided" (falls back to the scheduled
+   * the web logger's WorkoutDateRow.tsx, sent with each set by WorkingSetRow.tsx — is treated as "not provided" (falls back to the scheduled
    * date) rather than rejected, matching the controller's own `if (body.date)`
    * truthiness check, which already treated `''` that way before this DTO existed.
    */
@@ -201,7 +274,7 @@ export class CreateLiftRecordDto
  * workouts on one date stay separate. `date` is required, because a non-cycle workout has no
  * schedule to fall back on, and validated like `CreateLiftRecordDto.date`.
  */
-export class CreateNonCycleWorkoutDto extends LiftRecordSetDto {
+export class CreateNonCycleWorkoutDto extends LiftRecordSetDto implements CreateNonCycleWorkoutRequest {
   @Matches(BARE_DATE_PATTERN, { message: BARE_DATE_MESSAGE })
   @IsDateString(BARE_DATE_STRING_OPTIONS)
   date!: string;

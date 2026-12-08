@@ -3,6 +3,10 @@ import {
   ArrayMinSize,
   IsArray,
   IsNotEmpty,
+  IsNumber,
+  IsPositive,
+  Max,
+  IsObject,
   IsString,
   MaxLength,
   ValidateIf,
@@ -10,7 +14,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { COMPLEX_LIMITS, UpdateBarbellComplexRequest } from '@lifting-logbook/types';
-import { ComplexComponentDto } from './create-barbell-complex.dto';
+import { ComplexComponentDto, ComplexIntervalDto } from './create-barbell-complex.dto';
 import { trimString } from './create-lift-modification.dto';
 
 // @ValidateIf, not @IsOptional(): see UpdateCustomLiftDto's comment on why an explicit `null` must
@@ -30,4 +34,18 @@ export class UpdateBarbellComplexDto implements UpdateBarbellComplexRequest {
   @ValidateNested({ each: true })
   @Type(() => ComplexComponentDto)
   components?: ComplexComponentDto[];
+
+  /** Absent keeps the stored timing; `null` clears it (#1556). */
+  @ValidateIf((o: UpdateBarbellComplexDto) => o.interval !== undefined && o.interval !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ComplexIntervalDto)
+  interval?: ComplexIntervalDto | null;
+
+  /** Absent keeps the complex's own training max; `null` clears it (#1571). */
+  @ValidateIf((o: UpdateBarbellComplexDto) => o.trainingMax !== undefined && o.trainingMax !== null)
+  @IsNumber()
+  @IsPositive()
+  @Max(COMPLEX_LIMITS.MAX_TRAINING_MAX)
+  trainingMax?: number | null;
 }

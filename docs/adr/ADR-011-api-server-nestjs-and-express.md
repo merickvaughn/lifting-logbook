@@ -1,6 +1,6 @@
 # ADR-011: API Server — NestJS Primary with Express Legacy Comparison
 
-**Status:** Accepted
+**Status:** Partly superseded. NestJS on Fastify is in use; the Express comparison was removed and the GraphQL part was never built (amended 2026-12-05, see [Amendment](#amendment-2026-12-05-what-remains-in-force))
 **Date:** 2026-04-03
 **Reviewed:** 2026-04-07
 **Review outcome:** Pass with gaps — open items resolved: [#42](https://github.com/merickvaughn/lifting-logbook/issues/42) (archival policy section below)
@@ -180,6 +180,25 @@ At the v0.2 cutoff the comparison concluded. **Disposition executed 2026-06-09 (
    hexagonal-architecture point the comparison proved — swapping the entire transport layer
    requires zero `packages/core` changes — stands on this documented record, not on a live
    second codebase.
+
+---
+
+## Amendment (2026-12-05): what remains in force
+
+Two parts of this decision no longer describe the code:
+
+1. **The Express comparison is gone.** `apps/api-legacy/` was deleted on 2026-06-09 (Post-comparison
+   disposition above), so there is no second server.
+2. **NestJS does not serve GraphQL.** The Context and Decision assume `@nestjs/graphql` alongside
+   the REST controllers. The GraphQL transport was never built, and
+   [ADR-006](ADR-006-rest-and-graphql-dual-transport.md)'s 2026-12-05 amendment records it as not
+   implemented. `apps/api` has no GraphQL dependency, module or resolver.
+
+What stays in force is the choice of **NestJS on Fastify** for `apps/api`, with its DI container
+wiring ports to adapters through the tokens in `apps/api/src/ports/tokens.ts`. The source layout
+sketched in the Decision is also out of date: feature modules sit directly under `apps/api/src/`
+(`programs/`, `lifts/` and so on), not under `modules/`. `apps/api/README.md` describes the
+current layout. Amended in [#1621](https://github.com/merickvaughn/lifting-logbook/issues/1621).
 
 ---
 

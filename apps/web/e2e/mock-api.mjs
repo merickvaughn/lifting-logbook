@@ -3,6 +3,9 @@
 // No npm dependencies — plain Node.js http module only.
 import { createServer } from 'node:http';
 
+// The API version prefix; must match API_PATH_PREFIX in packages/api-client (#1658).
+const API_PATH_PREFIX = '/v1';
+
 // ---------------------------------------------------------------------------
 // Canned data
 // ---------------------------------------------------------------------------
@@ -67,6 +70,8 @@ const BEAR_COMPLEX = {
     { lift: 'deadlift', reps: 1 },
     { lift: 'squat', reps: 2 },
   ],
+  interval: null,
+  trainingMax: null,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 const COMPLEX_SLOT = `complex:${BEAR_COMPLEX.id}`;
@@ -133,7 +138,7 @@ const ASSIGN_PREVIEW = {
 // A long history: 30 macrocycles of three sessions, three weeks apart, with a one-lift
 // session in each of the first 20 breaks. The first has no status, so it stays open; the
 // rest are settled, so they collapse to one line.
-const ASSIGN_DAY = (offset) => new Date(Date.UTC(2024, 0, 1) + offset * 86400000).toISOString().slice(0, 10);
+const ASSIGN_DAY = (offset) => isoDay(new Date(Date.UTC(2024, 0, 1) + offset * 86400000));
 const ASSIGN_RESPONSE = {
   importDate: '2026-11-13',
   sessions: 110,
@@ -312,6 +317,9 @@ function createInitialState() {
     barbellComplexes: [],
     // Never reused, like focusSeq, so a complex created after a delete gets a fresh id.
     complexSeq: 0,
+    // /lifts/groups (#1742) — the user's saved supersets and circuits, as stored (lifts without names).
+    savedGroups: [],
+    groupSeq: 0,
     // /__reset?withComplex=true (#1496): workout 1 also plans COMPLEX_SLOT, and the sets logged in
     // it are kept here, as the API lists them under the slot (`toWorkoutResponse`).
     complexSlot: false,
@@ -336,6 +344,9 @@ function createInitialState() {
     focusDayStates: new Map(),
     // Non-cycle workouts (#1184): their sets, as the API's lift records under 'non-cycle'.
     nonCycleRecords: [],
+    // The lifter's weigh-ins by date (#1629). Kept, so a refresh of the page reads back what a
+    // spec saved, as the API would.
+    bodyWeights: new Map(),
   };
 }
 
@@ -348,18 +359,22 @@ function nonCycleWorkout(workoutNum) {
 }
 
 function nonCycleRecord(fields) {
-  const { lift, date, workoutNum, setNum } = fields;
+  const { lift, date, workoutNum, setNum, occurrence } = fields;
   return {
-    id: `non-cycle-1-${workoutNum}-${date}-${lift}-${setNum}`,
+    id: `non-cycle-1-${workoutNum}-${date}-${lift}-${occurrence ?? 0}-${setNum}`,
     program: 'non-cycle',
     macrocycleNum: 1,
     workoutNum,
     date,
     lift,
+    ...(occurrence ? { occurrence } : {}),
     setNum,
     weight: fields.weight,
     reps: fields.reps,
     notes: fields.notes ?? '',
+    // A complex's sets carry its name and round (#1571).
+    ...(fields.complex !== undefined ? { complex: fields.complex } : {}),
+    ...(fields.complexRound !== undefined ? { complexRound: fields.complexRound } : {}),
   };
 }
 
@@ -423,14 +438,19 @@ function seedFocusBlocks(today) {
 }
 
 let state = createInitialState();
+// A logged set's id. Counted, not timed: sets logged in one millisecond would share a timestamp.
+let nextLiftRecordId = 1;
 
 // ---------------------------------------------------------------------------
 // Focus blocks (#1057) — a small mirror of core's date math (packages/core/src/focus/
 // dates.ts), since this plain-Node mock cannot import the TypeScript packages.
 // ---------------------------------------------------------------------------
 
+// The UTC calendar day of `date`: a mirror of core's `toIsoDate` (packages/core/src/utils/dates.ts),
+// which slices at the `T` for the reason given there.
 function isoDay(date) {
-  return date.toISOString().slice(0, 10);
+  const iso = date.toISOString();
+  return iso.slice(0, iso.indexOf('T'));
 }
 
 function focusRange(block) {
@@ -898,6 +918,20 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // API version prefix (#1658). The real API serves every route under /v1/ (ADR-052), and
+  // packages/api-client adds it. Everything below matches unprefixed paths, so strip the prefix
+  // here, and answer a path without it with a 404, so a caller that skips the prefix fails
+  // here rather than in production once the API stops serving unversioned paths (#1709).
+  // -------------------------------------------------------------------------
+  if (!url.pathname.startsWith(`${API_PATH_PREFIX}/`)) {
+    console.warn(`[mock-api] Unversioned: ${method} ${url.pathname}`);
+    json(res, { statusCode: 404, message: `Not found: ${method} ${url.pathname} (API paths start with ${API_PATH_PREFIX}/)` }, 404);
+    return;
+  }
+  url.pathname = url.pathname.slice(API_PATH_PREFIX.length);
+  parts.shift();
+
+  // -------------------------------------------------------------------------
   // /focus/* — focus blocks and the daily focus guide (#1057)
   // -------------------------------------------------------------------------
   if (parts[0] === 'focus') {
@@ -1084,6 +1118,15 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // GET /lifts/aliases (#1574) — the lifter's lift aliases. The mock's import commit ignores
+  // `rememberLifts`, so there are never any.
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/lifts/aliases') {
+    json(res, []);
+    return;
+  }
+
+  // -------------------------------------------------------------------------
   // /lifts/complexes (#1495) — list, create, edit and delete barbell complexes; 409 on a taken
   // name. The mock doesn't check that each component names a lift.
   // -------------------------------------------------------------------------
@@ -1106,11 +1149,20 @@ const server = createServer(async (req, res) => {
       json(res, { statusCode: 409, message: `You already have a complex named "${body.name}"` }, 409);
       return;
     }
+    // As the API: a complex can't take a saved superset's or circuit's name (#1742).
+    if (state.savedGroups.some((g) => g.name === body.name)) {
+      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
+      return;
+    }
     state.complexSeq += 1;
     const created = {
       id: `complex-${state.complexSeq}`,
       name: body.name,
       components: body.components,
+      // Interval timing (#1556): `null` when the request sends none. PATCH sets or clears it below.
+      interval: body.interval === undefined ? null : body.interval,
+      // Its own training max (#1571), the same way.
+      trainingMax: body.trainingMax === undefined ? null : body.trainingMax,
       createdAt: '2026-01-01T00:00:00.000Z',
     };
     state.barbellComplexes.push(created);
@@ -1136,8 +1188,71 @@ const server = createServer(async (req, res) => {
       json(res, { statusCode: 409, message: `You already have a complex named "${body.name}"` }, 409);
       return;
     }
+    if (body.name !== undefined && state.savedGroups.some((g) => g.name === body.name)) {
+      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
+      return;
+    }
     Object.assign(existing, body);
     json(res, complexResponse(existing));
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // /lifts/groups (#1742) — list, create, edit and delete saved groups; 409 on a name a group or
+  // a complex has. The mock doesn't check the lifts.
+  // -------------------------------------------------------------------------
+  const groupResponse = (g) => ({
+    ...g,
+    lifts: g.lifts.map((lift) => ({ lift, name: state.customLifts.find((l) => l.id === lift)?.name ?? lift })),
+  });
+  // The API's two messages: a saved group's name, or a complex's (saved-group.controller.ts).
+  const groupNameConflict = (name, exceptId) => {
+    if (state.savedGroups.some((g) => g.id !== exceptId && g.name === name)) {
+      return `A superset or circuit named '${name}' already exists`;
+    }
+    if (state.barbellComplexes.some((c) => c.name === name)) return `A complex named '${name}' already exists`;
+    return null;
+  };
+  if (method === 'GET' && url.pathname === '/lifts/groups') {
+    json(res, state.savedGroups.map(groupResponse));
+    return;
+  }
+  if (method === 'POST' && url.pathname === '/lifts/groups') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const conflict = groupNameConflict(body.name);
+    if (conflict) {
+      json(res, { statusCode: 409, message: conflict }, 409);
+      return;
+    }
+    state.groupSeq += 1;
+    const created = { id: `group-${state.groupSeq}`, name: body.name, lifts: body.lifts, createdAt: '2026-01-01T00:00:00.000Z' };
+    state.savedGroups.push(created);
+    json(res, groupResponse(created), 201);
+    return;
+  }
+  const groupMatch = url.pathname.match(/^\/lifts\/groups\/([^/]+)$/);
+  if (groupMatch && (method === 'PATCH' || method === 'DELETE')) {
+    const id = decodeURIComponent(groupMatch[1]);
+    const existing = state.savedGroups.find((g) => g.id === id);
+    if (!existing) {
+      json(res, { statusCode: 404, message: `Group '${id}' not found` }, 404);
+      return;
+    }
+    if (method === 'DELETE') {
+      state.savedGroups = state.savedGroups.filter((g) => g.id !== id);
+      noContent(res);
+      return;
+    }
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const conflict = body.name === undefined ? null : groupNameConflict(body.name, id);
+    if (conflict) {
+      json(res, { statusCode: 409, message: conflict }, 409);
+      return;
+    }
+    Object.assign(existing, body);
+    json(res, groupResponse(existing));
     return;
   }
 
@@ -1705,8 +1820,57 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
-  // Program-scoped routes: /programs/:program/...
+  // /body-weight — the lifter's weigh-ins (#1627). The list keeps what a spec saves, since a
+  // refresh of the History page (a dev-server recompile can trigger one) replaces the Body weight
+  // tab's list with it (#1629). `latest` stays a 404, which the workout specs rely on.
   // -------------------------------------------------------------------------
+  if (parts[0] === 'body-weight') {
+    if (method === 'GET' && parts.length === 1) {
+      const from = url.searchParams.get('from') ?? '';
+      const to = url.searchParams.get('to') ?? '9999-12-31';
+      json(
+        res,
+        [...state.bodyWeights.values()]
+          .filter((e) => e.date >= from && e.date <= to)
+          .sort((a, b) => a.date.localeCompare(b.date)),
+      );
+      return;
+    }
+    if (method === 'GET' && parts[1] === 'latest') {
+      json(res, { statusCode: 404, message: 'Not found' }, 404);
+      return;
+    }
+    // Weigh-ins found in notes (#1630): one new date, and a date with two weights.
+    if (method === 'GET' && parts[1] === 'note-candidates') {
+      const source = (note) => [{ lift: 'Chin-up', note }];
+      json(res, [
+        { date: '2025-12-18', weight: 178.6, unit: 'lbs', sources: source('178.6'), conflict: false },
+        { date: '2025-12-20', weight: 179, unit: 'lbs', sources: source('179'), conflict: true },
+        { date: '2025-12-20', weight: 180, unit: 'lbs', sources: source('180, felt heavy'), conflict: true },
+      ]);
+      return;
+    }
+    if (method === 'POST' && parts[1] === 'batch') {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      for (const e of body.entries) state.bodyWeights.set(e.date, { date: e.date, weight: e.weight, unit: e.unit });
+      noContent(res);
+      return;
+    }
+    if (method === 'PUT' && parts.length === 2) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      state.bodyWeights.set(parts[1], { date: parts[1], weight: body.weight, unit: body.unit });
+      noContent(res);
+      return;
+    }
+    if (method === 'DELETE' && parts.length === 2) {
+      state.bodyWeights.delete(parts[1]);
+      noContent(res);
+      return;
+    }
+  }
+
   // -------------------------------------------------------------------------
   // /non-cycle-workouts — training outside any program (#1184)
   // -------------------------------------------------------------------------
@@ -1759,6 +1923,9 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // -------------------------------------------------------------------------
+  // Program-scoped routes: /programs/:program/...
+  // -------------------------------------------------------------------------
   if (parts[0] === 'programs' && parts.length >= 3) {
     const rest = parts.slice(2);
 
@@ -1946,7 +2113,7 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
       if (Array.isArray(body.maxes)) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = isoDay(new Date());
         for (const update of body.maxes) {
           const existing = state.trainingMaxes.find((m) => m.lift === update.lift);
           if (existing) {
@@ -2014,7 +2181,14 @@ const server = createServer(async (req, res) => {
         id,
         name: state.liftModifications.find((m) => m.id === id)?.name ?? id,
       }));
-      const record = { id: `r-${Date.now()}`, ...fields, ...(named.length > 0 && { modifications: named }) };
+      // The API always sends notes and the set's date, which a request may leave out (#1695).
+      const record = {
+        id: `r-${nextLiftRecordId++}`,
+        notes: '',
+        date: new Date().toISOString().slice(0, 10),
+        ...fields,
+        ...(named.length > 0 && { modifications: named }),
+      };
       // A complex's set is kept, as the workout lists it under the slot with its lift (#1496).
       if (state.complexSlot && body.complex !== undefined) {
         record.id = `r-complex-${body.occurrence}-${body.setNum}`;
@@ -2025,6 +2199,15 @@ const server = createServer(async (req, res) => {
         ];
       }
       json(res, record, 201);
+      return;
+    }
+
+    // PATCH /programs/:p/lift-records/:id: Finish workout's max reset holds a lift's sets (#1580).
+    // The mock keeps no logged set but a complex's, so it echoes the change.
+    if (method === 'PATCH' && rest[0] === 'lift-records' && rest.length === 2) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      json(res, { id: decodeURIComponent(rest[1]), ...body });
       return;
     }
 
@@ -2066,18 +2249,6 @@ const server = createServer(async (req, res) => {
     if (method === 'DELETE' && rest[0] === 'strength-goals' && rest.length === 2) {
       const lift = decodeURIComponent(rest[1]);
       state.strengthGoals = state.strengthGoals.filter((g) => g.lift !== lift);
-      noContent(res);
-      return;
-    }
-
-    // GET /programs/:p/body-weight/latest
-    if (method === 'GET' && rest[0] === 'body-weight' && rest[1] === 'latest') {
-      json(res, { statusCode: 404, message: 'Not found' }, 404);
-      return;
-    }
-
-    // POST /programs/:p/body-weight
-    if (method === 'POST' && rest[0] === 'body-weight' && rest.length === 1) {
       noContent(res);
       return;
     }
@@ -2455,11 +2626,12 @@ const server = createServer(async (req, res) => {
 
 // Port defaults to 3004 (what playwright.config expects); overridable via MOCK_API_PORT so a
 // unit test can spawn an isolated instance without colliding with a running Playwright/dev mock.
-const PORT = Number(process.env.MOCK_API_PORT) || 3004;
+// MOCK_API_PORT=0 takes a free port from the OS; the log line below reports the one bound (#1671).
+const PORT = process.env.MOCK_API_PORT ? Number(process.env.MOCK_API_PORT) : 3004;
 // Bind explicitly to 127.0.0.1 (IPv4 loopback) rather than the default all-interfaces
 // address: on Windows the default bind is non-deterministic (sometimes ::1-only), so a
 // client dialing 127.0.0.1 can get ECONNREFUSED. Pinning the bind and every client to
 // 127.0.0.1 keeps them in agreement on every platform. See CLAUDE.md / issue #741.
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[mock-api] Listening on http://127.0.0.1:${PORT}`);
+  console.log(`[mock-api] Listening on http://127.0.0.1:${server.address().port}`);
 });

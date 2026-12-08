@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import type { WeekRow } from '@/lib/workoutPlan';
+import type { WeekRow } from '@lifting-logbook/view-models';
 import MacrocycleDashboardGrid, { groupWeeksIntoBlocks } from './MacrocycleDashboardGrid';
 
 const weeksOf = (n: number): WeekRow[] =>

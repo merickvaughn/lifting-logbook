@@ -10,7 +10,7 @@ import { IWorkoutLiftOverrideRepository } from '../ports/IWorkoutLiftOverrideRep
 import { IWorkoutRepository } from '../ports/IWorkoutRepository';
 import { IWorkoutSkipOverrideRepository } from '../ports/IWorkoutSkipOverrideRepository';
 import { ILiftRecordRepository } from '../ports/ILiftRecordRepository';
-import { ProgramNotFoundError, WorkoutNotFoundError } from '../ports/errors';
+import { InvalidRequestError, ProgramNotFoundError, WorkoutNotFoundError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { WorkoutsController } from './workouts.controller';
@@ -92,6 +92,8 @@ describe('WorkoutsController', () => {
         workoutDateOverride: overrideRepo,
         workoutLiftOverride: liftOverrideRepo,
         workoutSkipOverride: skipOverrideRepo,
+        // No program-day groups (#1743).
+        programDayGroup: { list: jest.fn().mockResolvedValue([]) },
       }),
     };
     const module: TestingModule = await Test.createTestingModule({
@@ -327,7 +329,7 @@ describe('WorkoutsController', () => {
     workoutRepo.getWorkout.mockResolvedValue([]);
 
     await expect(controller.getWorkout('leangains', '37', MOCK_USER)).rejects.toBeInstanceOf(
-      BadRequestException,
+      InvalidRequestError,
     );
   });
 

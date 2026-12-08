@@ -23,12 +23,8 @@ export async function removeStrengthGoal(
   revalidatePath('/settings/strength-goals');
 }
 
-export async function saveBodyWeight(
-  program: string,
-  weight: number,
-  unit: 'lbs' | 'kg',
-): Promise<void> {
+export async function saveBodyWeight(weight: number, unit: 'lbs' | 'kg'): Promise<void> {
   const today = await getUserToday();
-  await recordBodyWeight(program, { date: today, weight, unit });
+  await recordBodyWeight({ date: today, weight, unit });
   revalidatePath('/settings/strength-goals');
 }

@@ -3,6 +3,7 @@ import {
   formatDuration,
   parseDuration,
   phaseDuration,
+  phaseEndedAt,
   phaseProgress,
   phaseRemaining,
 } from '@src/core';
@@ -97,6 +98,15 @@ describe('phaseRemaining', () => {
 
   it('goes negative on overrun — a real state, not an error', () => {
     expect(phaseRemaining(phase(), run(), T0 + 250_000)).toBe(-10);
+  });
+});
+
+describe('phaseEndedAt', () => {
+  it('is where phaseRemaining reaches zero, pauses included', () => {
+    const paused = run({ pausedMs: 15_000 });
+    const end = phaseEndedAt(phase(), paused);
+    expect(end).toBe(T0 + 255_000);
+    expect(phaseRemaining(phase(), paused, end)).toBe(0);
   });
 });
 

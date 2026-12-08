@@ -6,7 +6,7 @@ import {
   Logger,
   Param,
 } from '@nestjs/common';
-import { LiftRecord, complexIdOf, liftIdFor } from '@lifting-logbook/core';
+import { LiftRecord, applyDayGroups, complexIdOf, liftIdFor, liftOccurrenceKey, toIsoDate } from '@lifting-logbook/core';
 import { WorkoutResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { modificationNamesFor } from '../lifts/lift-modification.util';
@@ -17,6 +17,7 @@ import { ILiftRecordRepository } from '../ports/ILiftRecordRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { isValidWorkoutNum, toWorkoutResponse } from './mappers';
 import { currentMacrocycleOrFirst, resolveWorkoutDay } from './workout-day.util';
+import { dayGroupLiftKey } from './program-day-group.util';
 import { macrocycleIdFor } from './macrocycle-history.util';
 
 @Controller('programs/:program')
@@ -48,7 +49,7 @@ export class WorkoutsController {
       currentMacrocycleOrFirst(repos, program),
       liftingProgramSpec.getProgramSpec(program),
     ]);
-    const [records, overrideDate, liftOverrides, scheduledWorkouts, skippedNums] = await Promise.all([
+    const [records, overrideDate, liftOverrides, scheduledWorkouts, skippedNums, programDayGroups] = await Promise.all([
       // fallback-covered-by: apps/api/src/programs/workouts.controller.spec.ts
       workout
         .getWorkout(program, dashboard.macrocycleNum, workoutNum)
@@ -66,6 +67,7 @@ export class WorkoutsController {
       // or the commit would roll back a macrocycle row `macrocycleIdFor` created. A savepoint
       // could keep the fallback, but only for this read; failing matches the request's others.
       workoutSkipOverride.getSkipsForMacrocycle(program, dashboard.macrocycleNum),
+      repos.programDayGroup.list(program),
     ]);
     const scheduledWorkout = scheduledWorkouts.find((s) => s.workoutNum === workoutNum);
     const scheduledDate = scheduledWorkout?.scheduledDate;
@@ -75,13 +77,23 @@ export class WorkoutsController {
     // feeds the no-schedule detail date (issues #745, #1014). A scheduled workout past
     // the program's last day has no key, and so no day to plan; any sets logged against
     // it are still listed.
-    const { workoutKey, week, planned, renamed, removed } = resolveWorkoutDay(
+    const { workoutKey, week, planned: dayPlanned, renamed, removed, combined, duplicates } = resolveWorkoutDay(
       program,
       workoutNum,
       spec,
       scheduledWorkouts,
       liftOverrides,
     );
+    // The program-day groups of this workout's day (#1743), less any it opted out of with an
+    // `ungroup` override, applied after its swaps, removes and adds, so they group the members it
+    // has. The custom lifts are read only when there is a group, to match a member by its id.
+    const optedOut = new Set(liftOverrides.filter((o) => o.action === 'ungroup').map((o) => o.lift));
+    const dayGroups = workoutKey
+      ? programDayGroups.filter((g) => g.offset === workoutKey.offset && !optedOut.has(g.id))
+      : [];
+    const customLifts = dayGroups.length > 0 ? await repos.customLift.list() : [];
+    const planned =
+      dayGroups.length > 0 ? applyDayGroups(dayPlanned, dayGroups, (lift) => dayGroupLiftKey(lift, customLifts)) : dayPlanned;
     if (!workoutKey) {
       // Structured, so it is a plain `| json` query in Loki. It fires only when such a
       // workout is opened directly, since the web never links to one. The macrocycle
@@ -99,10 +111,16 @@ export class WorkoutsController {
     // `id` is still built from the row as stored (issue #978).
     // A record stored by catalog id goes with its lift too (#1118). A set logged in a complex
     // stays: removing the lift from the day removes its own sets, not the complex's (#1496).
-    const removedIds = new Set([...removed].map(liftIdFor));
-    const adjustedRecords = records.filter(
-      (r) => (r.complex && r.complexRound != null) || (!removed.has(r.lift) && !removedIds.has(r.lift)),
+    // Each by lift occurrence: removing one occurrence of a lift the day lists twice hides that
+    // occurrence's sets only (#1637).
+    const removedIds = new Set(
+      [...removed.values()].map(({ lift, occurrence }) => liftOccurrenceKey(liftIdFor(lift), occurrence)),
     );
+    const adjustedRecords = records.filter((r) => {
+      if (r.complex && r.complexRound != null) return true;
+      const key = liftOccurrenceKey(r.lift, r.occurrence);
+      return !removed.has(key) && !removedIds.has(key);
+    });
 
     // macrocycleDate is absent only on the ProgramNotFoundError fallback ({ macrocycleNum: 1 }),
     // where the spec is empty so the workoutNum guard above already 400'd. When
@@ -125,6 +143,8 @@ export class WorkoutsController {
       // The day's offset, or null: no key means the program has no day for it.
       offset: workoutKey ? workoutKey.offset : null,
       renamedLifts: renamed,
+      combinedLifts: combined,
+      duplicateLifts: duplicates,
       modificationNames: await modificationNamesFor(repos, adjustedRecords),
       complexNames,
     });
@@ -160,7 +180,7 @@ export class WorkoutsController {
       const sets = sessions.get(liftIdFor(wl.lift));
       if (!sets) return wl;
       const latest = sets.reduce((a, b) => (b.date > a.date ? b : a));
-      return { ...wl, lastSession: { date: latest.date.toISOString().slice(0, 10), reps: sets.map((r) => r.reps) } };
+      return { ...wl, lastSession: { date: toIsoDate(latest.date), reps: sets.map((r) => r.reps) } };
     });
     return { ...workout, lifts };
   }

@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { complexIdOf, liftOccurrenceKey } from '@lifting-logbook/core';
 import { upsertLiftOverride } from '@/lib/client-api';
+import { NO_CUSTOM_LIFTS, plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, withMacrocycleId, writeFailureMessage } from '@/lib/macrocycleUrl';
-import { liftDisplayName } from '@/lib/workoutPlan';
+import { liftDisplayName } from '@lifting-logbook/view-models';
 import type { BarbellComplexResponse, WorkoutLiftResponse } from '@lifting-logbook/types';
 import styles from './ManageLiftsActions.module.css';
 
@@ -20,6 +21,8 @@ interface Props {
   lifts: WorkoutLiftResponse[];
   /** The lifter's complexes, which name a complex slot (#1495). */
   complexes?: readonly Pick<BarbellComplexResponse, 'id' | 'name'>[];
+  /** The lifter's custom lifts, which name a lift stored under a custom lift's id (#1807). */
+  customLifts?: readonly CustomLiftName[];
 }
 
 export default function ManageLiftsActions({
@@ -29,30 +32,43 @@ export default function ManageLiftsActions({
   workoutNum,
   lifts,
   complexes = [],
+  customLifts = NO_CUSTOM_LIFTS,
 }: Props) {
   const router = useRouter();
+  // A row can store a custom lift's id or a catalog id (#1807); the row's writes and links keep
+  // the stored `lift`.
+  const liftName = plannedLiftName(lifts, customLifts);
+  const nameOf = (lift: string) =>
+    complexIdOf(lift) === undefined ? liftName(lift) : liftDisplayName(lift, complexes);
   // The row being removed, by its occurrence key: a day can plan one lift twice (#1027).
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleRemove(lift: string, rowKey: string) {
+  async function handleRemove(lift: string, occurrence: number | undefined, rowKey: string) {
     setPending(rowKey);
     setError(null);
     try {
-      await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'remove', lift }, macrocycleId);
+      // The row's occurrence, so a lift the day lists twice loses only this one (#1637).
+      await upsertLiftOverride(
+        program,
+        macrocycleNum,
+        workoutNum,
+        { action: 'remove', lift, ...(occurrence ? { occurrence } : {}) },
+        macrocycleId,
+      );
       router.refresh();
     } catch (err) {
-      logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift });
+      logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift, occurrence });
       if (followMovedMacrocycle(err)) return;
-      setError(writeFailureMessage(err, `Failed to remove ${liftDisplayName(lift, complexes)}. Please try again.`));
+      setError(writeFailureMessage(err, `Failed to remove ${nameOf(lift)}. Please try again.`));
     } finally {
       setPending(null);
     }
   }
 
-  const replaceUrl = (lift: string) =>
+  const replaceUrl = (lift: string, occurrence: number | undefined) =>
     withMacrocycleId(
-      `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts/pick?action=replace&replacing=${encodeURIComponent(lift)}`,
+      `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts/pick?action=replace&replacing=${encodeURIComponent(lift)}${occurrence ? `&occurrence=${occurrence}` : ''}`,
       macrocycleId,
     );
 
@@ -72,7 +88,7 @@ export default function ManageLiftsActions({
           return (
             <li key={rowKey} className={styles.liftItem}>
               <span className={styles.liftName}>
-                {liftDisplayName(lift, complexes)}
+                {nameOf(lift)}
                 {planned && <span className={styles.plannedBadge}>planned</span>}
               </span>
               <span className={styles.actions}>
@@ -82,14 +98,14 @@ export default function ManageLiftsActions({
                     Edit
                   </Link>
                 )}
-                <Link href={replaceUrl(lift)} className={styles.btnSecondary}>
+                <Link href={replaceUrl(lift, occurrence)} className={styles.btnSecondary}>
                   Replace
                 </Link>
                 <button
                   type="button"
                   className={styles.btnDanger}
                   disabled={pending !== null}
-                  onClick={() => void handleRemove(lift, rowKey)}
+                  onClick={() => void handleRemove(lift, occurrence, rowKey)}
                 >
                   {pending === rowKey ? '…' : 'Remove'}
                 </button>

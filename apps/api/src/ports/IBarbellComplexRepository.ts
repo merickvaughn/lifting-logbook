@@ -1,13 +1,19 @@
-import { BarbellComplex, ComplexComponent } from '@lifting-logbook/types';
+import { BarbellComplex, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
 
 export interface CreateBarbellComplexInput {
   name: string;
   components: ComplexComponent[];
+  interval: ComplexInterval | null;
+  trainingMax: number | null;
 }
 
 export interface UpdateBarbellComplexPatch {
   name?: string;
   components?: ComplexComponent[];
+  /** `null` clears the timing; absent keeps it. */
+  interval?: ComplexInterval | null;
+  /** `null` clears the complex's own training max; absent keeps it. */
+  trainingMax?: number | null;
 }
 
 /**

@@ -101,6 +101,11 @@ it (or someone force-cancels it manually).
   explicit `timeout-minutes` sized to ~2–4× its normal runtime (see [#566](https://github.com/merickvaughn/lifting-logbook/issues/566)).
   A wedge now auto-cancels in minutes instead of consuming a 6h slot. If you add a **new** job to
   any of these workflows, give it a `timeout-minutes` too.
+- **Step limits in `ci.yml` (#1597):** the `Lint & Test` job's lockfile check, `npm ci` and
+  `Lint, Typecheck & Test` steps have their own `timeout-minutes` (3, 5 and 10), so a stall there
+  fails at that step, and the annotation names it. A job cut off at its limit can have a cut-off
+  log, so find the stuck step from the step statuses, not the log: see [*`Lint & Test` hit its 20-minute
+  limit*](ci-and-merge-queue.md#lint--test-hit-its-20-minute-limit-find-the-stuck-step-before-reading-the-log).
 - **If it recurs anyway:** cancel the run, then `gh run rerun <run-id> --failed`. If the same
   step wedges repeatedly (not a one-off), investigate that step's network dependency rather than
   raising the timeout.

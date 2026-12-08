@@ -1,9 +1,10 @@
 import { ArrayMinSize, IsArray, IsInt, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CUSTOM_PROGRAM_LENGTH_MAX, CUSTOM_PROGRAM_LENGTH_MIN } from '@lifting-logbook/types';
+import type { UpdateCustomProgramRequest } from '@lifting-logbook/types';
 import { CustomProgramSpecRowDto } from './create-custom-program.dto';
 
-export class UpdateCustomProgramDto {
+export class UpdateCustomProgramDto implements UpdateCustomProgramRequest {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() description?: string;
   // How many weeks a macrocycle runs (#1552). Left out keeps the stored length; null clears it.
