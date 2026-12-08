@@ -1,11 +1,13 @@
 import { NO_DAY_EDITS, type DayState } from './dayEdits';
 import {
+  dayGroupLetters,
   dayGroups,
   groupRounds,
   groupTitle,
   labelledSets,
   loggerPositions,
   nextGroupLabel,
+  programDayNumber,
   withoutPairing,
   withPairing,
 } from './groups';
@@ -156,5 +158,50 @@ describe('loggerPositions (#1744)', () => {
       'Superset A',
       'Curl',
     ]);
+  });
+});
+
+describe('dayGroupLetters (#1744)', () => {
+  const squat = { lift: 'Squat', sets: [] };
+  const bench = { lift: 'Bench Press', sets: [] };
+  const row = { lift: 'Barbell Row', sets: [] };
+
+  it('gives the timer a pairing kept on the device for this workout', () => {
+    const paired: WorkoutDayEdits = {
+      ...NO_DAY_EDITS,
+      pairings: [{ label: 'A', members: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }] }],
+    };
+    expect(dayGroupLetters([squat, bench, row], NO_DAY_EDITS)).toEqual([undefined, undefined, undefined]);
+    expect(dayGroupLetters([squat, bench, row], paired)).toEqual([undefined, 'A', 'A']);
+  });
+
+  it('gives it a planned group, and lifts whose logged sets carry one letter', () => {
+    const lifts = [
+      { ...squat, group: 'A', dayGroupId: 'dg-1' },
+      { lift: 'Deadlift', group: 'A', dayGroupId: 'dg-1', sets: [] },
+      { ...bench, sets: [{ setNum: 1, setGroup: 'B' }] },
+      { ...row, sets: [{ setNum: 1, setGroup: 'B' }, { setNum: 2 }] },
+    ];
+    expect(dayGroupLetters(lifts, NO_DAY_EDITS)).toEqual(['A', 'A', 'B', 'B']);
+  });
+
+  it('keeps each occurrence of a lift the day lists twice apart', () => {
+    const paired: WorkoutDayEdits = {
+      ...NO_DAY_EDITS,
+      pairings: [{ label: 'A', members: [{ lift: 'Squat', occurrence: 1 }, { lift: 'Bench Press' }] }],
+    };
+    expect(dayGroupLetters([squat, bench, { ...squat, occurrence: 1 }], paired)).toEqual([undefined, 'A', 'A']);
+  });
+});
+
+describe('programDayNumber (#1744)', () => {
+  it("numbers a workout's day by its place among the program's days, as the program editor does", () => {
+    // Leangains plans offsets 0, 2 and 4, each in every week.
+    const leangains = [0, 2, 4, 0, 2, 4].map((offset) => ({ offset }));
+    expect([0, 2, 4].map((offset) => programDayNumber(leangains, offset))).toEqual([1, 2, 3]);
+  });
+
+  it('gives no number for an offset no row is on', () => {
+    expect(programDayNumber([{ offset: 0 }, { offset: 2 }], 1)).toBeUndefined();
   });
 });

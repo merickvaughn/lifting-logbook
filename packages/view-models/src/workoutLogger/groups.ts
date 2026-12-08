@@ -83,6 +83,55 @@ export function dayGroups(lifts: readonly LiftData[], state: DayState): LoggerGr
     .map((g) => ({ ...g, kind: groupKindOf(g.members.length) }));
 }
 
+/** A workout lift as the workout response gives it, which is all {@link dayGroupLetters} reads. */
+export interface GroupingLift {
+  lift: string;
+  occurrence?: number | undefined;
+  /** `WorkoutLiftResponse.group`: the group the workout plans the lift in. */
+  group?: string | undefined;
+  dayGroupId?: string | undefined;
+  /** Its logged sets, each with the group it was done in, if any. */
+  sets: readonly { setNum: number; setGroup?: string | undefined }[];
+}
+
+/**
+ * Each lift's group letter by {@link dayGroups}, index-aligned with `lifts`, `undefined` for a lift
+ * in none: the groups the logger's card shows, a pairing kept on the device in `dayEdits` included,
+ * so the rest timer runs the same groups round by round (#1744).
+ */
+export function dayGroupLetters(lifts: readonly GroupingLift[], dayEdits: WorkoutDayEdits): (string | undefined)[] {
+  const asLogged: LiftData[] = lifts.map(({ lift, occurrence, group, dayGroupId, sets }) => ({
+    lift,
+    ...(occurrence !== undefined && { occurrence }),
+    ...(group !== undefined && { group }),
+    ...(dayGroupId !== undefined && { dayGroupId }),
+    isBodyweightComponent: false,
+    warmUpSets: [],
+    workingSets: sets.map(({ setNum }) => ({ setNum, totalLoad: 0, reps: 0, amrap: false })),
+  }));
+  const loggedSets = new Map<string, LoggedSet>();
+  asLogged.forEach((lift, i) => {
+    for (const { setNum, setGroup } of lifts[i]?.sets ?? []) {
+      if (setGroup !== undefined) loggedSets.set(setKey(lift, setNum), { id: '', weight: 0, reps: 0, notes: '', setGroup });
+    }
+  });
+  const letterOf = new Map(
+    dayGroups(asLogged, { loggedSets, dayEdits }).flatMap((g) => g.members.map((m) => [occurrenceKey(m), g.label] as const)),
+  );
+  return asLogged.map((lift) => letterOf.get(occurrenceKey(lift)));
+}
+
+/**
+ * The program day a workout is, from 1, as the program editor numbers its days: the place of the
+ * workout's `offset` among the distinct offsets of the program's rows (#1744). Leangains plans
+ * offsets 0, 2 and 4, which are Days 1, 2 and 3. `undefined` for an offset no row is on.
+ */
+export function programDayNumber(specs: readonly { offset: number }[], offset: number): number | undefined {
+  const offsets = [...new Set(specs.map((s) => s.offset))].sort((a, b) => a - b);
+  const at = offsets.indexOf(offset);
+  return at === -1 ? undefined : at + 1;
+}
+
 /** "Superset A", "Circuit B". */
 export function groupTitle(group: Pick<LoggerGroup, 'kind' | 'label'>): string {
   return `${GROUP_KIND_LABELS[group.kind]} ${group.label}`;

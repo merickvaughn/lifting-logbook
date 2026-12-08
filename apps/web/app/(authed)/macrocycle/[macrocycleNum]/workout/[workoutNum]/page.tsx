@@ -26,7 +26,7 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
-import { liftSets, liftSpecsForWorkout, planComplex, planLift } from '@lifting-logbook/view-models';
+import { liftSets, liftSpecsForWorkout, planComplex, planLift, programDayNumber } from '@lifting-logbook/view-models';
 import { getUserToday } from '@/lib/userToday';
 import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
@@ -324,6 +324,8 @@ export default async function WorkoutLoggingPage({
   const hasBodyweightComponent = lifts.some((l) => l.isBodyweightComponent);
 
   const isReadOnly = allSetsLogged(lifts);
+  // The Day N the + Group labels name, as the program editor numbers the days (#1744).
+  const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
 
   const props: WorkoutLoggerProps = {
     program,
@@ -332,6 +334,7 @@ export default async function WorkoutLoggingPage({
     workoutNum,
     // The day of the program week, which + Group pairs lifts on for every Day N (#1744).
     ...(typeof workout.offset === 'number' && { offset: workout.offset }),
+    ...(dayNumber !== undefined && { dayNumber }),
     date: workout.date,
     lifts,
     // Names only: the Finish dialog shows a lift stored under a custom lift's id by name (#1758).

@@ -55,6 +55,8 @@ jest.mock('./WorkoutLogger', () => ({
     complexes,
     initialBodyWeight,
     customLifts,
+    offset,
+    dayNumber,
   }: {
     lifts: LiftData[];
     isReadOnly: boolean;
@@ -63,8 +65,11 @@ jest.mock('./WorkoutLogger', () => ({
     complexes?: unknown[];
     initialBodyWeight: number | null;
     customLifts?: unknown[];
+    offset?: number;
+    dayNumber?: number;
   }) => (
     <div
+      data-day={JSON.stringify({ offset: offset ?? null, dayNumber: dayNumber ?? null })}
       data-custom-lifts={JSON.stringify(customLifts ?? [])}
       data-initial-body-weight={JSON.stringify(initialBodyWeight)}
       data-complexes={JSON.stringify(complexes ?? [])}
@@ -252,6 +257,28 @@ describe('WorkoutLoggingPage — two records with one set number (#1135)', () =>
     const { lifts } = await renderPage();
 
     expect(lifts.map((l) => l.workingSets.map((s) => s.existing?.id))).toEqual([['name-row'], ['id-row']]);
+  });
+});
+
+describe('WorkoutLoggingPage — the Day N + Group names (#1744)', () => {
+  async function dayOf(offset: number | undefined) {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), ...(offset !== undefined && { offset }) });
+    // Leangains' days: offsets 0, 2 and 4.
+    mockedSpec.mockResolvedValue([0, 2, 4].map((o) => ({ ...spec('Squat'), offset: o })));
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    return attrOf(renderToStaticMarkup(element), 'data-day');
+  }
+
+  it('numbers the day as the program editor does, by its place among the days, not by its offset', async () => {
+    expect(await dayOf(2)).toEqual({ offset: 2, dayNumber: 2 });
+    expect(await dayOf(4)).toEqual({ offset: 4, dayNumber: 3 });
+  });
+
+  it('gives no day number to a workout with no program day', async () => {
+    expect(await dayOf(undefined)).toEqual({ offset: null, dayNumber: null });
   });
 });
 

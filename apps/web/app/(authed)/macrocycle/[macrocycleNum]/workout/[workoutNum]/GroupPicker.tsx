@@ -66,6 +66,7 @@ export default function GroupPicker({
   lifts,
   customLifts,
   offset,
+  dayNumber,
   startWith,
   onPair,
   onChanged,
@@ -76,6 +77,8 @@ export default function GroupPicker({
   customLifts: readonly CustomLiftOption[];
   /** The workout's day in the program week, which a program-day group is for; `null`/absent for none. */
   offset: number | null | undefined;
+  /** The Day N that day is called, as the program editor numbers it; absent for none. */
+  dayNumber: number | undefined;
   /** The occurrence key of a lift to open **New group** with. */
   startWith?: string;
   onPair: (pairing: MadePairing) => void;
@@ -101,6 +104,7 @@ export default function GroupPicker({
           lifts={lifts}
           customLifts={customLifts}
           offset={offset}
+          dayNumber={dayNumber}
           initial={form}
           onPair={onPair}
           onChanged={onChanged}
@@ -254,6 +258,7 @@ function NewGroupForm({
   lifts,
   customLifts,
   offset,
+  dayNumber,
   initial,
   onPair,
   onChanged,
@@ -262,6 +267,7 @@ function NewGroupForm({
   lifts: readonly PickableLift[];
   customLifts: readonly CustomLiftOption[];
   offset: number | null | undefined;
+  dayNumber: number | undefined;
   initial: { chosen: string[]; extras: string[] };
   onPair: (pairing: MadePairing) => void;
   onChanged: (made?: { focusKey: string; message: string }) => void;
@@ -279,7 +285,6 @@ function NewGroupForm({
   const firstField = useRef<HTMLFieldSetElement>(null);
   useEffect(() => firstField.current?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus(), []);
 
-  const dayNumber = typeof offset === 'number' ? offset + 1 : undefined;
   const nameOf = (lift: string) =>
     lookupLift(lift, customLifts).custom?.name ?? lifts.find((l) => l.lift === lift)?.name ?? lift;
   // In the day's order, then the lifts added, in the order added.
@@ -485,7 +490,7 @@ function NewGroupForm({
             />{' '}
             This workout only
           </label>
-          {dayNumber !== undefined && (
+          {typeof offset === 'number' && dayNumber !== undefined && (
             <label className={styles.complexNote}>
               <input
                 type="radio"

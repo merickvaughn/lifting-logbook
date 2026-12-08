@@ -71,6 +71,7 @@ function makeProps(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerPr
     macrocycleNum: 1,
     workoutNum: 1,
     offset: 0,
+    dayNumber: 1,
     date: '2026-12-03',
     lifts: [BENCH, ROW, SQUAT],
     hasBodyweightComponent: false,
@@ -355,9 +356,36 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
     expect(readDayEdits(dayEditsKey).pairings).toBeUndefined();
   });
 
+  it("names the day as the program editor does, not by its offset, where the program's days skip offsets", async () => {
+    // Leangains plans offsets 0, 2 and 4, Days 1, 2 and 3: offset 2 is Day 2, never Day 3.
+    const user = userEvent.setup();
+    mockCreateProgramDayGroup.mockResolvedValue({
+      ok: true,
+      data: { id: 'dg-1', label: 'A', offset: 2, lifts: [] } as never,
+    });
+    const { unmount } = render(<WorkoutLogger {...makeProps({ offset: 2, dayNumber: 2 })} />);
+
+    await newGroup(user, ['Bench Press', 'Barbell Row']);
+    await user.click(screen.getByRole('radio', { name: 'Every Day 2 of this program' }));
+    await user.click(screen.getByRole('button', { name: 'Group' }));
+    await waitFor(() => expect(mockCreateProgramDayGroup).toHaveBeenCalledWith('5-3-1', {
+      offset: 2,
+      lifts: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }],
+    }));
+    unmount();
+
+    const dayGroup = [{ ...BENCH, group: 'A', dayGroupId: 'dg-1' }, { ...ROW, group: 'A', dayGroupId: 'dg-1' }, SQUAT];
+    render(<WorkoutLogger {...makeProps({ offset: 2, dayNumber: 2, lifts: dayGroup })} />);
+    const card = screen.getByRole('region', { name: 'Superset A' });
+    expect(within(card).getByText('Paired for every Day 2 of this program.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ungroup Superset A' }));
+    const question = screen.getByRole('group', { name: 'Ungroup Superset A for this workout or every Day 2?' });
+    expect(within(question).getByRole('button', { name: 'Every Day 2' })).toBeInTheDocument();
+  });
+
   it('offers no Every Day N where the workout has no program day', async () => {
     const user = userEvent.setup();
-    render(<WorkoutLogger {...makeProps({ offset: undefined })} />);
+    render(<WorkoutLogger {...makeProps({ offset: undefined, dayNumber: undefined })} />);
 
     await newGroup(user, ['Bench Press', 'Barbell Row']);
 

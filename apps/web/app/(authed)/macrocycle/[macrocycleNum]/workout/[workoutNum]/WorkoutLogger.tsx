@@ -64,6 +64,7 @@ export default function WorkoutLogger({
   macrocycleId,
   workoutNum,
   offset,
+  dayNumber,
   date,
   lifts,
   customLifts,
@@ -387,6 +388,7 @@ export default function WorkoutLogger({
         }))}
       customLifts={customLifts ?? NO_CUSTOM_LIFTS}
       offset={offset}
+      dayNumber={dayNumber}
       {...(changes.picker.startWith !== undefined && { startWith: changes.picker.startWith })}
       onPair={handlePair}
       onChanged={(made) => {
@@ -437,7 +439,7 @@ export default function WorkoutLogger({
           key={position.group.label}
           group={position.group}
           members={position.group.members.map(shown)}
-          dayNumber={offset === undefined ? undefined : offset + 1}
+          dayNumber={dayNumber}
           isReadOnly={isReadOnly}
           busy={ungroup.isBusy(position.group.label)}
           error={ungroup.errorFor(position.group.label)}

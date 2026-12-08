@@ -654,8 +654,9 @@ carry one letter, then the pairings made on the device. **+ Group** lists the li
 complexes, which add a `complex:<id>` slot as + Complex did, and saved supersets and circuits,
 which open **New group** with their lifts chosen. **New group** asks for the lifts and **One bar,
 one weight for every lift?** Yes saves a complex in Settings → Groups and adds it for the day. No
-groups the lifts for this workout only, or for every Day *N* (the workout's `offset` plus one) as a
-program-day group. A lift the day doesn't have is added for the day with an `add` override, as
+groups the lifts for this workout only, or for every Day *N* as a program-day group. *N* is the
+day as the program editor numbers it, the place of the workout's `offset` among the program's
+offsets (`programDayNumber`), so Leangains' offsets 0, 2 and 4 are Days 1, 2 and 3. A lift the day doesn't have is added for the day with an `add` override, as
 + Lift adds one. A pairing for this workout only is kept on the device with the day's other edits
 (`WorkoutDayEdits.pairings`) and takes the first letter no group, logged set or pairing of the day
 uses (`nextGroupLabel`); once its sets are logged their `setGroup` groups them again on any
@@ -664,11 +665,13 @@ this workout (the `ungroup` override) or every Day *N* (deleting the group). Eit
 group's logged sets lose their `setGroup`, so a reload doesn't group them again. A row's group has
 no Ungroup ([#1846](https://github.com/merickvaughn/lifting-logbook/issues/1846)). The card says
 what the kind does to training maxes: a complex's doesn't change them, a superset's or circuit's
-lifts move theirs as usual. The rest timer runs a planned group round by round: a member's set
+lifts move theirs as usual. The rest timer runs the day's groups round by round: a member's set
 leads straight into the next member's, with no rest between, and one rest follows each round, the
 longest any member's row sets (`buildTimerQueue`); it resumes inside a round by the set's place
-(`TimerPhaseKey.lead` and `round`). A pairing made for this workout only isn't in the workout
-response, so the timer runs its lifts one after another.
+(`TimerPhaseKey.lead` and `round`). It groups the lifts as the card does: the timer and the
+detail page's dock read the device's pairings after mount and give each lift the letter
+`dayGroupLetters` (the same `dayGroups`) finds, so a pairing made for this workout only is timed
+round by round as soon as it is made.
 
 ### A row can plan its last set
 

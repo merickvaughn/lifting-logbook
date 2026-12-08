@@ -25,6 +25,11 @@ export interface WorkoutLoggerProps {
    * for every Day N (#1744). Absent where the program has no day for the workout.
    */
   offset?: number;
+  /**
+   * The Day N the labels name for `offset`, numbered as the program editor numbers its days
+   * (`programDayNumber`), so Leangains' offsets 0, 2 and 4 are Days 1, 2 and 3 (#1744).
+   */
+  dayNumber?: number;
   /** ISO date string for this workout (used when creating lift records). */
   date: string;
   lifts: LiftData[];

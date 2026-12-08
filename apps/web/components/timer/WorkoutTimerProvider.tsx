@@ -3,6 +3,8 @@
 import { createContext, useContext, useMemo } from 'react';
 import { doneThroughIndex, flattenSets, formatDuration, queueSummary } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
+import type { TimerGrouping } from '@/lib/timerPlan';
+import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 import { playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
 import WorkoutTimerDock from './WorkoutTimerDock';
@@ -73,6 +75,8 @@ export function useTimerRowState(): TimerRowState | null {
 
 interface Props {
   lifts: TimerLiftPlan[];
+  /** How the workout's lifts group (#1744), with the day's pairings kept on the device. */
+  grouping?: TimerGrouping;
   program: string;
   macrocycleNum: number;
   /** The macrocycle's stable id, which keys the persisted run (#1198). */
@@ -91,7 +95,8 @@ interface Props {
  * session started here survives navigating there and back.
  */
 export default function WorkoutTimerProvider({
-  lifts,
+  lifts: planned,
+  grouping,
   program,
   macrocycleNum,
   macrocycleId,
@@ -104,6 +109,7 @@ export default function WorkoutTimerProvider({
     [program, macrocycleNum, workoutNum, macrocycleId],
   );
 
+  const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer: UseWorkoutTimerResult = useWorkoutTimer(lifts, workout);
   const { effectiveLifts, phase, running, queue, settings, startAtSet, startAt } = timer;
 
