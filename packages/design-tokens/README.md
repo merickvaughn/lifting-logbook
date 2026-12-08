@@ -15,7 +15,7 @@ It re-exports [`src/tokens.ts`](src/tokens.ts):
 | # | Export | What it is |
 |---|---|---|
 | 1 | `sharedTokens` | The `:root` tokens that are the same in every theme |
-| 2 | `themes` | `{ navy, iron }`, each a `ThemeTokens` object |
+| 2 | `themes` | `navy`, `iron` and their dark variants `navy-dark`, `iron-dark`, each a `ThemeTokens` object (ADR-057) |
 | 3 | `ThemeTokens` | The keys every theme defines; a theme missing one is a type error |
 | 4 | `THEME_NAMES`, `ThemeName` | The theme names, as `[data-theme="…"]` writes them |
 | 5 | `DEFAULT_THEME` | `navy`, the theme `globals.css` applies to `:root` |

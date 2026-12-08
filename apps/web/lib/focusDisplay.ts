@@ -12,10 +12,7 @@ const FOCUS_AREA_HUE: Record<FocusArea, number> = {
   Core: 115,
 };
 
-/**
- * An area's color (#1053). The default lightness is the solid bar and dot color, dark
- * enough for white text; a lower one gives a darker shade of the same hue.
- */
-export function focusAreaColor(area: FocusArea, lightness = 0.52): string {
-  return `oklch(${lightness} 0.12 ${FOCUS_AREA_HUE[area]})`;
+/** An area's solid bar and dot color (#1053), dark enough for white text in every theme. */
+export function focusAreaColor(area: FocusArea): string {
+  return `oklch(0.52 0.12 ${FOCUS_AREA_HUE[area]})`;
 }

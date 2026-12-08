@@ -1,0 +1,94 @@
+/**
+ * @jest-environment jsdom
+ */
+import { resolveTheme, themeInitScript } from '../color-mode';
+
+const accents = ['navy', 'iron'] as const;
+const modes = ['auto', 'light', 'dark'] as const;
+
+// Every combination, written out rather than computed by the rule under test.
+const expected = {
+  navy: { auto: ['navy', 'navy-dark'], light: ['navy', 'navy'], dark: ['navy-dark', 'navy-dark'] },
+  iron: { auto: ['iron', 'iron-dark'], light: ['iron', 'iron'], dark: ['iron-dark', 'iron-dark'] },
+} as const;
+
+const cases = accents.flatMap((accent) =>
+  modes.flatMap((mode) =>
+    [false, true].map((systemDark) => ({
+      accent: accent as string | null,
+      mode: mode as string | null,
+      systemDark,
+      theme: expected[accent][mode][systemDark ? 1 : 0] as string,
+    })),
+  ),
+);
+
+// Missing or unknown stored values read as navy, and as auto.
+for (const unknown of [null, '', 'neon', 'navy-dark']) {
+  cases.push(
+    { accent: unknown, mode: unknown, systemDark: false, theme: 'navy' },
+    { accent: unknown, mode: unknown, systemDark: true, theme: 'navy-dark' },
+  );
+}
+
+describe('resolveTheme', () => {
+  it.each(cases)(
+    'accent=$accent mode=$mode systemDark=$systemDark gives $theme',
+    ({ accent, mode, systemDark, theme }) => {
+      expect(resolveTheme(accent, mode, systemDark)).toBe(theme);
+    },
+  );
+});
+
+describe('themeInitScript', () => {
+  function runScript(systemDark: boolean) {
+    let listener: () => void = () => {};
+    const query = {
+      matches: systemDark,
+      addEventListener: (_: string, fn: () => void) => {
+        listener = fn;
+      },
+    };
+    window.matchMedia = jest.fn().mockReturnValue(query);
+    new Function(themeInitScript)();
+    return {
+      theme: () => document.documentElement.getAttribute('data-theme'),
+      setDeviceDark(dark: boolean) {
+        query.matches = dark;
+        listener();
+      },
+    };
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each(cases)(
+    'agrees with resolveTheme for accent=$accent mode=$mode systemDark=$systemDark',
+    ({ accent, mode, systemDark, theme }) => {
+      if (accent !== null) window.localStorage.setItem('theme', accent);
+      if (mode !== null) window.localStorage.setItem('color-mode', mode);
+      expect(runScript(systemDark).theme()).toBe(theme);
+    },
+  );
+
+  it('follows a device change in auto, and holds against it once a mode is stored', () => {
+    const page = runScript(false);
+    page.setDeviceDark(true);
+    expect(page.theme()).toBe('navy-dark');
+
+    window.localStorage.setItem('color-mode', 'light');
+    page.setDeviceDark(true);
+    expect(page.theme()).toBe('navy');
+  });
+
+  it('still follows the device when storage throws', () => {
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(runScript(true).theme()).toBe('navy-dark');
+  });
+});

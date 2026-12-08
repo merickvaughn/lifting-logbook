@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { ClerkApiInitializer } from '@/components/ClerkApiInitializer';
 import { PublicConfigProvider } from '@/components/PublicConfigProvider';
 import { SignedInUserButton } from '@/components/SignedInUserButton';
+import { themeInitScript } from '@/lib/color-mode';
 import {
   publicConfigScript,
   readServerClerkPublishableKey,
@@ -24,12 +25,6 @@ export const metadata: Metadata = {
 // this makes the requirement explicit and also removes the build-time Clerk publishable
 // key that /_not-found prerendering previously required.
 export const dynamic = 'force-dynamic';
-
-const themeInitScript =
-  "(function(){try{var t=localStorage.getItem('theme');" +
-  "if(t!=='navy'&&t!=='iron')t='navy';" +
-  "document.documentElement.setAttribute('data-theme',t);}catch(e){" +
-  "document.documentElement.setAttribute('data-theme','navy');}})();";
 
 export default function RootLayout({
   children,

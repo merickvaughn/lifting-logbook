@@ -143,6 +143,9 @@ blocks differ from the TypeScript source. Generating it would have moved the tok
 rationale comments beside them, out of `globals.css`, and given web's build and the three guards a
 generation step to depend on.
 
+**Dark mode (#1801):** web's dark modes are themes of their own, `navy-dark` and `iron-dark`, in the
+same module. See [ADR-057](ADR-057-color-mode-as-dark-theme-variants.md).
+
 **Rejected: copying the values into a mobile constants file.** The copy would drift, and none of the
 guards above would see it. **Also rejected: a cross-platform styling library** (for example
 NativeWind or Tamagui). Web styles with CSS modules, not utility classes, so it would add a compiler

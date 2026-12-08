@@ -61,6 +61,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     description: 'Choose lbs or kg for how weights are displayed across the app.',
   },
   {
+    href: '/settings/appearance',
+    label: 'Appearance',
+    description: 'Choose a light or dark screen, or follow your device.',
+  },
+  {
     href: '/settings/data',
     label: 'Data',
     description: 'Download a copy of everything in your logbook.',

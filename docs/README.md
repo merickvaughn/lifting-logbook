@@ -192,6 +192,7 @@ monorepo/
 | [ADR-054](adr/ADR-054-api-rate-limiting.md) | Rate-Limit the API in the App, per User and per Address | Accepted |
 | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | An OpenAPI Spec Generated From the TypeScript Contract | Accepted |
 | [ADR-056](adr/ADR-056-api-response-validation.md) | Validate API Responses in the Client Against Shared zod Schemas | Accepted |
+| [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | Color Mode Is a Set of Dark Theme Variants | Accepted |
 
 ---
 
