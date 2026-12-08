@@ -502,7 +502,7 @@ side-tables keyed `(userId, program, macrocycleNum, workoutNum)`:
 |---|---|
 | `workout_date_override` | Rescheduled to a new date |
 | `workout_skip_override` | Explicitly skipped |
-| `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep` (+ `replacedBy`, and `occurrence`: which occurrence of the lift an `add` stands for, #1109, or a `replace` or `remove` acts on, #1637; and `replacedByOccurrence`: which occurrence of the replacement a `replace` made the slot, #1637) |
+| `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep \| ungroup` (`ungroup` opts the workout out of a [program-day group](#a-day-can-group-its-lifts), #1743) (+ `replacedBy`, and `occurrence`: which occurrence of the lift an `add` stands for, #1109, or a `replace` or `remove` acts on, #1637; and `replacedByOccurrence`: which occurrence of the replacement a `replace` made the slot, #1637) |
 | `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)) |
 
 This is the clearest structural evidence of the absent entity: three tables exist to
@@ -612,6 +612,26 @@ ignoring case, and a complex can't take a saved group's (409). Download My Data 
 back as the `groups` kind, skipping a group whose name is taken or whose lift the account lacks, as
 `complexes.csv` does. Undo deletes the groups an import created unless changed since. Clear data
 keeps saved groups.
+
+A lifter can also group lifts on **every Day *N* of a program**, which is how a preset program,
+whose rows can't be edited, gets a superset
+([#1743](https://github.com/merickvaughn/lifting-logbook/issues/1743)). A `program_day_group` row
+(`/programs/:program/day-groups`) holds the program, the day's `offset` in the program week (the
+offset of the workout's `(week, offset)` key, so every week and macrocycle of the program), and 2 to
+10 members, each a lift stored as a complex component's is and its `occurrence` on the day
+(`savedGroupLiftsProblem` again, so a lift is in it once). The offset must be a day of the program,
+and a member another group of that day has is refused (409); members aren't checked against the
+day's rows, which can differ by week. The workout response applies the day's groups after the
+workout's overrides (`applyDayGroups`): a member is the planned entry of its lift and occurrence, so
+a member swapped for another lift or removed isn't grouped; a lift in a row group stays there; a
+group with fewer than two members is dropped. No label is stored: each group applied takes the
+first letter no row group of the workout uses, and `WorkoutLiftResponse.dayGroupId` names it. A
+workout opts out of one with an `ungroup` lift override whose `lift` is the group's id, which
+`applyLiftOverrides` ignores; deleting the override groups the workout again. Program-day groups
+are setup, so Clear data keeps them, while an `ungroup` override is cleared with the workout's other
+overrides. `logbook.json` carries them; no CSV does. Deleting a custom lift or a custom program
+leaves them, and a deleted custom lift's member matches nothing. The non-cycle program has no
+program day, so it is refused.
 
 ### A row can plan its last set
 
