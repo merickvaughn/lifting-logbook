@@ -1,7 +1,7 @@
-import { LiftRecordExportRow, parseCsvText } from '@lifting-logbook/core/csv';
+import { LiftRecordExportRow, parseCsvText, serializeLiftRecords } from '@lifting-logbook/core/csv';
 import { strFromU8, unzipSync } from 'fflate';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
-import { buildExportFiles, exportFileName, rowCounts, zipExportFiles } from './build-data-export';
+import { buildExportFiles, exportFileName, planExportFiles, rowCounts, zipExportFiles } from './build-data-export';
 
 const NOW = new Date('2026-11-06T12:00:00.000Z');
 const DAY = new Date('2026-01-05T00:00:00.000Z');
@@ -360,11 +360,45 @@ describe('zipExportFiles', () => {
   it('produces an archive that reads back, a large file included', async () => {
     const large = 'row,'.repeat(200_000);
 
-    const archive = await zipExportFiles({ 'a.csv': 'a,b', 'folder/large.csv': large });
+    const archive = await zipExportFiles([
+      ['a.csv', () => ['a,b']],
+      ['folder/large.csv', () => [large]],
+    ]);
 
     const entries = unzipSync(archive);
     expect(strFromU8(entries['a.csv']!)).toBe('a,b');
     expect(strFromU8(entries['folder/large.csv']!)).toBe(large);
+  });
+});
+
+describe('a large export (#1188)', () => {
+  // More rows than one piece holds, in a table both the CSV and logbook.json write.
+  const big = () => {
+    const rows = emptyRows();
+    rows.liftRecords = Array.from({ length: 4_321 }, (_, i) => record({ setNum: i + 1, notes: i % 7 ? '' : 'a, "b"' }));
+    return rows;
+  };
+
+  it('writes the same text as serializing whole tables at once', () => {
+    const rows = big();
+
+    const files = buildExportFiles(rows, NOW);
+
+    expect(files['lift-records.csv']).toBe(serializeLiftRecords(rows.liftRecords));
+    expect(files['logbook.json']).toBe(
+      JSON.stringify({ schemaVersion: 1, exportedAt: NOW.toISOString(), tables: rows }),
+    );
+  });
+
+  it('lets a timer fire while it is serialized and zipped', async () => {
+    let fired = 0;
+    const timer = setInterval(() => fired++, 1);
+
+    const archive = await zipExportFiles(planExportFiles(big(), NOW));
+    clearInterval(timer);
+
+    expect(fired).toBeGreaterThan(0);
+    expect(strFromU8(unzipSync(archive)['lift-records.csv']!)).toBe(serializeLiftRecords(big().liftRecords));
   });
 });
 

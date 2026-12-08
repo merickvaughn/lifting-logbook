@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   HttpException,
+  HttpStatus,
   Inject,
   Logger,
   NotFoundException,
@@ -22,7 +23,7 @@ import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { LiftRecordExportFilter } from '../ports/IUserDataExportRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { RequestError } from '../ports/errors';
-import { buildExportFiles, exportFileName, rowCounts, zipExportFiles } from './build-data-export';
+import { exportFileName, planExportFiles, rowCounts, zipExportFiles } from './build-data-export';
 import {
   calendarDay,
   describeParts,
@@ -55,9 +56,33 @@ export class DataExportController {
     private readonly rlsContext: RlsContextService,
   ) {}
 
+  /** Users with a build running on this instance: one at a time each, so a retry can't stack (#1188). */
+  private readonly building = new Set<string>();
+
   @Get()
   @SkipRlsTransaction()
   async download(@CurrentUser() user: AuthUser): Promise<StreamableFile> {
+    if (this.building.has(user.id)) {
+      this.logger.warn('Data export refused, one is already running (#1188)');
+      throw new HttpException(
+        'Your download is still being prepared. Please wait for it to finish.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    this.building.add(user.id);
+    try {
+      const { zip, now } = await this.build(user);
+      // Made here, in the handler, so the OpenAPI generator reads its content type (ADR-055).
+      return new StreamableFile(Buffer.from(zip.buffer, zip.byteOffset, zip.length), {
+        type: 'application/zip',
+        disposition: `attachment; filename="${exportFileName(now)}"`,
+      });
+    } finally {
+      this.building.delete(user.id);
+    }
+  }
+
+  private async build(user: AuthUser): Promise<{ zip: Uint8Array; now: Date }> {
     const started = Date.now();
     this.logger.log('Data export started (#947)');
 
@@ -67,16 +92,13 @@ export class DataExportController {
         DATA_EXPORT_TX_TIMEOUT_MS,
       );
       const now = new Date();
-      const zip = await zipExportFiles(buildExportFiles(rows, now));
+      const zip = await zipExportFiles(planExportFiles(rows, now));
 
       this.logger.log(
         { rowCounts: rowCounts(rows), bytes: zip.length, durationMs: Date.now() - started },
         'Data export finished (#947)',
       );
-      return new StreamableFile(Buffer.from(zip.buffer, zip.byteOffset, zip.length), {
-        type: 'application/zip',
-        disposition: `attachment; filename="${exportFileName(now)}"`,
-      });
+      return { zip, now };
     } catch (err) {
       const code = err instanceof PrismaClientKnownRequestError ? err.code : undefined;
       this.logger.error({ durationMs: Date.now() - started, code }, 'Data export failed (#947)');
