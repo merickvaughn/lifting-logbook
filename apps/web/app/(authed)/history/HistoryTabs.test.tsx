@@ -120,7 +120,6 @@ describe('HistoryTabs — barbell complexes (#1721)', () => {
   });
 });
 
-// #1197: past macrocycles, newest first, with their dates, status and source.
 describe('HistoryTabs — grouped and staged sets (#1746)', () => {
   const set = (id: string, lift: string, extra: Partial<EnrichedRecord>): EnrichedRecord => ({
     ...RECORD,
@@ -201,6 +200,7 @@ describe('HistoryTabs — supplements link (#1378)', () => {
   });
 });
 
+// #1197: past macrocycles, newest first, with their dates, status and source.
 describe('HistoryTabs — Macrocycles', () => {
   const macrocycle = (overrides: Partial<MacrocycleSummaryResponse>): MacrocycleSummaryResponse => ({
     id: 'm',
