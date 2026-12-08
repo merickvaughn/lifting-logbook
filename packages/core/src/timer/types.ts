@@ -89,6 +89,12 @@ export interface TimerLiftPlan {
   /** Lift name — also the key used to look up a per-lift override. */
   lift: string;
   /**
+   * What the timer shows the lift as, `lift` when absent: a custom lift's name for its id, or a
+   * catalog lift's name for its catalog id (#1811). Display only, so `lift` stays the key for
+   * overrides, classification and the run's anchor. Read it through `liftLabel`.
+   */
+  name?: string | undefined;
+  /**
    * Training role, when it is known — what the accessory rest context keys on.
    *
    * `undefined` means "no opinion", not "compound": a lift absent from both the
@@ -232,6 +238,8 @@ export interface TimerPhase {
   /** Duration in seconds, already resolved through the override chain. */
   dur: number;
   lift: string;
+  /** Carried down from {@link TimerLiftPlan.name}. Display only. */
+  name?: string | undefined;
   tm?: string | undefined;
   /** The set this phase belongs to. */
   set: TimerSetPlan;
@@ -253,7 +261,7 @@ export interface TimerPhase {
    */
   setOrdinal: number;
   /** The next *set* phase after this one, for "Up next: …" copy. `null` at the end. */
-  next: { lift: string; setLabel: string; spec: string } | null;
+  next: { lift: string; name?: string | undefined; setLabel: string; spec: string } | null;
   /**
    * Set on an interval rest (see {@link TimerLiftPlan.intervals}) and on a rest-pause set's stage
    * rest (#1741): the timer moves on when it runs out, whatever `behavior.countUp` says.
