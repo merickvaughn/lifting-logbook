@@ -1,6 +1,7 @@
 import { IsIn, IsNumber, IsOptional, IsString } from 'class-validator';
+import type { UpsertStrengthGoalRequest } from '@lifting-logbook/types';
 
-export class UpsertStrengthGoalDto {
+export class UpsertStrengthGoalDto implements UpsertStrengthGoalRequest {
   @IsString()
   @IsIn(['absolute', 'relative'])
   goalType!: 'absolute' | 'relative';

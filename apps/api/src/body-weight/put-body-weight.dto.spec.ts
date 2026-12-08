@@ -51,7 +51,7 @@ describe('PutBodyWeightDto validation', () => {
 
   // ----- invalid-input rejection (issue #897) -----
 
-  // Matches the client's own validation (WorkoutLogger.tsx's BodyWeightGate rejects
+  // Matches the client's own validation (the web logger's BodyWeightGate.tsx rejects
   // `weight <= 0`): a body weight of 0 is not meaningful the way a lift's *added* weight
   // of 0 is (bodyweight-only exercises).
   it('rejects a zero weight', async () => {

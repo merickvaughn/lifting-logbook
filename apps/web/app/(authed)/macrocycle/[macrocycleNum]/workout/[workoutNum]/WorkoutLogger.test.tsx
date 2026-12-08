@@ -25,8 +25,9 @@ import { browserNavigation } from '@/lib/macrocycleUrl';
 // jest.mock is hoisted above the imports, so `createLiftRecord`/`recordBodyWeight`
 // resolve to the jest.fn() mocks below.
 const mockPush = jest.fn();
+const mockRefresh = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
 }));
 
 jest.mock('@/lib/client-api', () => ({
@@ -439,6 +440,124 @@ describe('WorkoutLogger — mutation failure logging (#783)', () => {
       expect.objectContaining({ program: '5-3-1', lift: 'Back Squat', setNum: 1 }),
     );
     errorSpy.mockRestore();
+  });
+});
+
+// Next.js serves Back and Forward from its cache of each page, and only a refresh clears it, so
+// without one the logger and the pages around it come back as they were before this visit's sets.
+describe('WorkoutLogger — refreshes after each write, so Back shows what was saved (#1773)', () => {
+  it('refreshes after a set logs', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(LOGGED);
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("doesn't refresh when the set fails to log", async () => {
+    const user = userEvent.setup();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockCreateLiftRecord.mockRejectedValue(new Error('API 500 Internal Server Error for /lift-records'));
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+
+    expect(await screen.findByText('Failed to log set. Try again.')).toBeInTheDocument();
+    expect(mockRefresh).not.toHaveBeenCalled();
+    jest.mocked(console.error).mockRestore();
+  });
+
+  it('refreshes after an edit saves', async () => {
+    const user = userEvent.setup();
+    mockUpdateLiftRecord.mockResolvedValue({ ...LOGGED, reps: 6 });
+    render(
+      <WorkoutLogger
+        {...makeProps({
+          lifts: [
+            makeLift({
+              workingSets: [
+                { setNum: 1, totalLoad: 225, reps: 5, amrap: false, existing: { id: 'rec-1', weight: 225, reps: 5, notes: '' } },
+                { setNum: 2, totalLoad: 225, reps: 5, amrap: false },
+              ],
+            }),
+          ],
+        })}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockUpdateLiftRecord).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("doesn't refresh when an edit is cancelled", async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkoutLogger
+        {...makeProps({
+          lifts: [
+            makeLift({
+              workingSets: [
+                { setNum: 1, totalLoad: 225, reps: 5, amrap: false, existing: { id: 'rec-1', weight: 225, reps: 5, notes: '' } },
+                { setNum: 2, totalLoad: 225, reps: 5, amrap: false },
+              ],
+            }),
+          ],
+        })}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('button', { name: 'Edit set 1' })).toBeInTheDocument();
+    expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
+  it('refreshes once after a complex round saves, not once per set', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockImplementation(async (_program, body) => ({
+      ...LOGGED,
+      ...body,
+      id: `id-${body.setNum}`,
+    }) as LiftRecordResponse);
+    render(
+      <WorkoutLogger
+        {...makeProps({
+          complexes: [
+            {
+              complex: {
+                found: true,
+                name: 'Bear',
+                components: [
+                  { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
+                  { lift: 'Front Squat', reps: 2, name: 'Front Squat' },
+                ],
+                limitingLift: 'Deadlift',
+                missing: [],
+              },
+              tm: 150,
+              workWeights: [135],
+              ordinal: 0,
+              logged: [],
+              timerAvailable: false,
+            },
+          ],
+        })}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+
+    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2));
+    await screen.findByText('Saved round 1.');
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 });
 

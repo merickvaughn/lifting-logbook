@@ -28,9 +28,9 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
       'Set target weights or bodyweight ratios for each lift and track your progress toward them.',
   },
   {
-    href: '/settings/complexes',
-    label: 'Complexes',
-    description: 'Build barbell complexes from your lifts, to plan in a program like any lift.',
+    href: '/settings/groups',
+    label: 'Groups',
+    description: 'Build barbell complexes to plan in a program, and save supersets and circuits by name.',
   },
   {
     href: '/settings/lift-aliases',

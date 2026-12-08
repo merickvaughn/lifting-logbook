@@ -20,7 +20,13 @@ export interface CreateTestAppOptions extends ConfigureAppOptions {
  */
 export async function createTestApp(
   module?: Parameters<typeof NestFactory.create>[0] | TestingModule,
-  { pinoLogger = false, ...configureOptions }: CreateTestAppOptions = {},
+  {
+    pinoLogger = false,
+    // Specs send hundreds of requests as one user, so the production limits (or a low one set
+    // in apps/api/.env for manual testing) would 429 them; rate-limit.e2e.spec.ts passes its own.
+    rateLimit = { userMax: 1_000_000, addressMax: 1_000_000, windowMs: 60_000 },
+    ...configureOptions
+  }: CreateTestAppOptions = {},
 ): Promise<NestFastifyApplication> {
   const nestOptions = pinoLogger ? { bufferLogs: true } : { logger: false as const };
   // AppModule is loaded only when no module is given, so a spec with its own small probe
@@ -31,7 +37,7 @@ export async function createTestApp(
       ? entry.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), nestOptions)
       : await NestFactory.create<NestFastifyApplication>(entry, new FastifyAdapter(), nestOptions);
   if (pinoLogger) app.useLogger(app.get(Logger));
-  await configureApp(app, configureOptions);
+  await configureApp(app, { ...configureOptions, rateLimit });
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   return app;

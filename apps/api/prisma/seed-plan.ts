@@ -252,6 +252,7 @@ export async function resetSeedUser(tx: Prisma.TransactionClient): Promise<void>
   await tx.missingMaxDismissal.deleteMany({ where });
   await tx.importSuggestionUsage.deleteMany({ where });
   await tx.supplementSuggestionUsage.deleteMany({ where });
+  await tx.idempotencyKey.deleteMany({ where });
   await tx.macrocycleDashboard.deleteMany({ where });
   await tx.trainingMaxHistory.deleteMany({ where });
   await tx.bodyWeight.deleteMany({ where });
@@ -263,6 +264,8 @@ export async function resetSeedUser(tx: Prisma.TransactionClient): Promise<void>
   await tx.liftAlias.deleteMany({ where });
   await tx.customLift.deleteMany({ where });
   await tx.barbellComplex.deleteMany({ where });
+  await tx.savedGroup.deleteMany({ where });
+  await tx.programDayGroup.deleteMany({ where });
   await tx.liftModificationMax.deleteMany({ where });
   await tx.liftModification.deleteMany({ where });
   await tx.userSettings.deleteMany({ where });

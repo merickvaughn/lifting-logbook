@@ -61,6 +61,9 @@ interface WireLiftRecord {
   holdsMax?: true;
   plannedWeight?: number;
   loggedBodyWeight?: number;
+  setGroup?: string;
+  setStyle?: 'drop' | 'rest_pause';
+  stages?: { weight: number; reps: number; restSeconds?: number }[];
 }
 interface WireStrengthGoal {
   lift: string;

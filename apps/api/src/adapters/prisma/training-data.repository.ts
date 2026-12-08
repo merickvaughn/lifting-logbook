@@ -57,13 +57,16 @@ const TABLE_NAMES: Record<TrainingTable, string> = {
   importBatches: 'import_batch',
 };
 
+/** The nullable JSON columns among the cleared tables: `import_batch.macrocycles`, `lift_record.stages` (#1738). */
+const NULLABLE_JSON_COLUMNS = ['macrocycles', 'stages'] as const;
+
 /**
- * A row as `createMany` takes it: with the user id, and without a null `import_batch.macrocycles`,
- * which Prisma won't take as a plain `null` for a JSON column. Left out, it defaults to null.
+ * A row as `createMany` takes it: with the user id, and without a null in a nullable JSON column,
+ * which Prisma won't take as a plain `null`. Left out, it defaults to null.
  */
 function insertable(row: TrainingRow, userId: string): Record<string, unknown> {
   const out: Record<string, unknown> = { ...row, userId };
-  if (out.macrocycles === null) delete out.macrocycles;
+  for (const column of NULLABLE_JSON_COLUMNS) if (out[column] === null) delete out[column];
   return out;
 }
 

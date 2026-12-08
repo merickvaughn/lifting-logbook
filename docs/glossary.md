@@ -46,13 +46,15 @@ Program → Macrocycle → Mesocycle → Week (microcycle) → Workout → Lift 
 
 **Non-cycle workout** — a workout done outside any program, such as a session on vacation. You pick
 the lifts as you go. Its sets stay in your history whichever program you switch to and count toward
-personal records, but they never change a training max.
+personal records. They change your program's training max for a lift only if you say yes when you
+finish the workout.
 
 This definition is worded identically in the in-app glossary. In code it is a set of ordinary
 `lift_record` rows under the reserved program id `non-cycle` (`NON_CYCLE_PROGRAM`,
 `packages/types/src/domain.ts`), all in that program's one macrocycle row (number 1, origin
 `non-cycle`). Each workout takes the next `workoutNum`, with no cap of 1000. The reserved id is
-refused on every `:program` route except the lift-record writes (`ReservedProgramGuard`). Decision
+refused on every `:program` route except the lift-record writes (`ReservedProgramGuard`), so
+**Finish workout** writes a max to the active program, never to `non-cycle` (#1719). Decision
 23 of the [import macrocycle assignment proposal](proposals/2026-11-06-import-macrocycle-assignment.md)
 and [domain-model §3](domain-model.md#non-cycle-workouts-sit-outside-every-program) have the rest.
 
@@ -85,6 +87,18 @@ In code a complex is a `barbell_complex` row, and a lift slot plans one by namin
 `complex:<id>`. The weakest-link rule and what deleting one does are in
 [domain-model.md](domain-model.md#complexes-are-sets-of-their-component-lifts). The in-app glossary
 has the same entry.
+
+---
+
+## Superset and circuit
+
+**Superset** — two lifts done in turn, a set of one then a set of the other, round by round.
+**Circuit** — the same with three or more lifts. Unlike a complex, each lift keeps its own weight.
+
+In code both are a group: a program row's `group` letter, a logged set's `setGroup`, or a
+`saved_group` row saved by name in Settings → Groups. The kind isn't stored; it is the number of
+lifts (`groupKindOf`). See [domain-model.md](domain-model.md#a-day-can-group-its-lifts). The in-app
+glossary has the same entry.
 
 ---
 

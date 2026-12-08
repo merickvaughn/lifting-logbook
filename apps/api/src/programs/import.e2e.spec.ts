@@ -7,7 +7,8 @@ import { liftIdFor } from '@lifting-logbook/core';
 import { buildXlsx, dateSerial, zipFixture } from '../adapters/google-sheets/xlsx.fixture';
 import { MAX_XLSX_PART_BYTES } from '../adapters/google-sheets/xlsx-to-tables';
 import { RLS_SKIP_TX } from '../adapters/prisma/rls-context';
-import { ImportController, suggestedKindFor } from './import.controller';
+import { ImportController } from './import.controller';
+import { suggestedKindFor } from './import-use-cases/google-sheet-workbook';
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS } from './import-file.util';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
@@ -401,6 +402,51 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // A file written `a, b, c` pads every header after the first. Map columns shows each trimmed,
+  // as its field's own name, so the wizard sends no override, and the parsers must read the
+  // padded header as that name (#1656).
+  describe('headers with spaces around a field’s own name (#1656)', () => {
+    it('commits a padded lift-records file with every weight and reps', async () => {
+      const program = 'p1656-lr';
+      const csv = [
+        'Program, Cycle #, Workout #, Date, Lift, Set #, Weight, Reps',
+        '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5',
+        '5-3-1,1,1,2026-11-26,Barbell Row,2,100,4',
+      ].join('\n');
+
+      const res = await importCsv(program, csv, '?mode=commit&destination=lift-records');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 2 });
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      const stored = await repos.liftRecord.getLiftRecords(program, 1);
+      expect(stored.map((r) => [r.setNum, r.weight, r.reps]).sort()).toEqual([
+        [1, 95, 5],
+        [2, 100, 4],
+      ]);
+    });
+
+    it('commits a padded training-maxes file with its weight', async () => {
+      const program = 'p1656-tm';
+      const res = await importCsv(
+        program,
+        ['Date Updated, Lift, Weight', '12/29/2025,Bench P.,182.5'].join('\n'),
+        '?mode=commit&destination=training-maxes',
+      );
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ created: 1 });
+      const maxes = (
+        await app.getHttpAdapter().getInstance().inject({
+          method: 'GET',
+          url: `/programs/${program}/training-maxes`,
+          headers: AUTH,
+        })
+      ).json() as Array<{ lift: string; weight: number }>;
+      expect(maxes.map((m) => [m.lift, m.weight])).toEqual([['bench-press', 182.5]]);
+    });
+  });
+
   // A lifter ahead of UTC is already on the server's tomorrow. Their `today` bounds a row's date,
   // in Review and at the commit, not the server's day (#1427).
   describe("the date bound uses the lifter's today (#1427)", () => {
@@ -434,7 +480,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
 
       const commit = await importCsv('tz-none', rowOn(tomorrow), COMMIT);
       expect(commit.statusCode).toBe(400);
-      expect(commit.json().errors).toEqual([expect.objectContaining({ row: 1, field: 'date', code: 'DATE_INVALID' })]);
+      expect(commit.json().errors).toEqual([expect.objectContaining({ row: 1, field: 'date', code: 'date-invalid' })]);
     });
 
     it("rejects a row dated after the lifter's today, naming the row", async () => {
@@ -445,7 +491,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const commit = await importCsv('tz-later', rowOn(dayAfter), COMMIT, { today: tomorrow });
       expect(commit.statusCode).toBe(400);
       const [error] = commit.json().errors;
-      expect(error).toMatchObject({ row: 1, field: 'date', code: 'DATE_INVALID' });
+      expect(error).toMatchObject({ row: 1, field: 'date', code: 'date-invalid' });
       expect(error.message).toContain(dayAfter);
     });
   });
@@ -1317,12 +1363,12 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
 
         const preview = (await importCsv(program, SQUATS, '?mode=preview&destination=strength-goals', fields)).json();
         expect(preview.preview).toBeNull();
-        expect(preview.errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+        expect(preview.errors).toEqual([expect.objectContaining({ row: 1, code: 'unrecognized-lift' })]);
 
         for (const mode of ['dry-run', 'commit']) {
           const res = await importCsv(program, SQUATS, `?mode=${mode}&destination=strength-goals`, fields);
           expect(res.statusCode).toBe(400);
-          expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+          expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'unrecognized-lift' })]);
         }
         expect(await storedGoals(program)).toEqual([]);
       });
@@ -1644,6 +1690,61 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         await importCsv('p3-undo-lr', LIFT_CSV, '?mode=commit&destination=lift-records')
       ).json();
       expect(reCommit.created).toBe(1);
+    });
+
+    // #1739: undo deletes the rows it created, which can leave a row it can't restore alone in its
+    // group. The row is flagged, as the update it can't undo is.
+    it('flags a program-spec row an undo leaves alone in its group', async () => {
+      const program = '44444444-4444-4444-4444-444444441739';
+      const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
+      const commit = async (...rows: string[]) =>
+        (await importCsv(program, [header, ...rows].join('\n'), '?mode=commit&destination=program-spec')).json();
+      await commit('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,');
+      const grouped = await commit('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,A', '1,0,Bench P.,2.5,2,3,8,TRUE,.6,0.05,Band Flye,A');
+      expect(grouped).toMatchObject({ created: 1, updated: 1 });
+
+      const undo = (await undoImport(program, grouped.batchId)).json();
+
+      expect(undo).toMatchObject({ restored: 1, skipped: 1 });
+      const [updated, alone] = undo.flagged;
+      expect(updated.reason).toBe('program-spec row updates cannot be undone automatically');
+      expect(alone).toEqual({
+        key: updated.key,
+        reason:
+          'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit. ' +
+          'Undo deleted the rows grouped with it: edit the program to group it again or clear its group.',
+      });
+      expect(undo.flagged).toHaveLength(2);
+    });
+
+    // #1739: a partial file can re-letter one of a stored pair. The file's own groups are whole,
+    // but the stored partner is left alone, which the commit refuses; the preview and the dry run
+    // say so first, against the program's stored rows.
+    it('reports at preview and dry run a stored group a partial program-spec file leaves with one row', async () => {
+      const program = '55555555-5555-4555-8555-555555551739';
+      const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
+      const csv = (...rows: string[]) => [header, ...rows].join('\n');
+      const stored = await importCsv(
+        program,
+        csv('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,A', '1,0,Bench P.,2.5,2,3,8,TRUE,.6,0.05,Band Flye,A'),
+        '?mode=commit&destination=program-spec',
+      );
+      expect(stored.statusCode).toBe(200);
+      const partial = csv('1,0,Squat,5,1,3,8,TRUE,.6,0.05,Band Flye,B', '1,0,Deadlift,5,3,3,8,TRUE,.6,0.05,Band Flye,B');
+      const error = {
+        row: 1,
+        field: 'group',
+        code: 'group-too-small',
+        message: 'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+      };
+
+      const preview = (await importCsv(program, partial, '?mode=preview&destination=program-spec')).json();
+      expect(preview.errors).toEqual([error]);
+      expect(preview.preview).toBeNull();
+
+      const dryRun = await importCsv(program, partial, '?mode=dry-run&destination=program-spec');
+      expect(dryRun.statusCode).toBe(400);
+      expect(dryRun.json().errors).toEqual([error]);
     });
 
     it('undoes an updated training max by restoring the prior weight', async () => {

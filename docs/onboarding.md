@@ -153,6 +153,8 @@ npm test -w @lifting-logbook/api
 npm test -w @lifting-logbook/web
 ```
 
+Claude sessions run the full suite as `py -3 ~/.claude/scripts/test-slot.py -- npm test`, so several sessions on one machine don't run it at once (`CLAUDE.md` → Testing).
+
 > **Note:** `@lifting-logbook/web` has a pre-existing test environment issue (`jest-environment-jsdom` not installed). That failure is safe to ignore — `core` and `api` are the meaningful signal.
 
 Run `npm run build` first if you have touched compiled output (e.g., API controllers, shared

@@ -5,6 +5,7 @@ import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
 import { TIMER_STORAGE_KEY } from '@lifting-logbook/core';
 import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
+import { toTimerLiftPlans } from '@/lib/timerPlan';
 import WorkoutTimerView from './WorkoutTimerView';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -436,6 +437,77 @@ describe('WorkoutTimerView', () => {
 
       await user.click(screen.getByRole('button', { name: /Clear overrides for Bench Press/ }));
       expect(screen.getByText('Rest follows Standard')).toBeInTheDocument();
+    });
+  });
+
+  describe('a lift stored under an id (#1811)', () => {
+    const CUSTOM_ID = 'custom-lift-7f3a';
+
+    /** One planned lift stored as `lift`, mapped as the workout pages map it. */
+    function storedAs(lift: string): TimerLiftPlan[] {
+      return toTimerLiftPlans(
+        [
+          {
+            lift,
+            tm: 200,
+            activationMovement: undefined,
+            plannedSets: [
+              { type: 'work', setLabel: 'Set 1', weight: 150, reps: 5 },
+              { type: 'work', setLabel: 'Set 2', weight: 160, reps: 3 },
+            ],
+          },
+        ],
+        'lbs',
+        [{ id: CUSTOM_ID, name: 'Landmine Press', classification: 'compound' }],
+        null,
+      );
+    }
+
+    it.each([
+      ['a custom lift', CUSTOM_ID, 'Landmine Press'],
+      ['a catalog lift', 'barbell-row', 'Barbell Row'],
+    ])('shows %s by its name on the dial, the queue, the progress line and up next', async (_kind, stored, name) => {
+      const user = userEvent.setup();
+      const { container } = await renderView(storedAs(stored));
+
+      // The lift line, and each setup row in the queue.
+      expect(screen.getAllByText(name, { exact: true }).length).toBeGreaterThan(0);
+      const queue = screen.getByRole('list');
+      expect(within(queue).getAllByText(new RegExp(`^${name}`)).length).toBeGreaterThan(0);
+
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      expect(screen.getByText(`Set 1 of 2 · ${name}`)).toBeInTheDocument();
+      // The polite live region announces each phase with the lift.
+      expect(screen.getByText(`Prepare, ${name}`)).toBeInTheDocument();
+
+      // Prepare, then the set, then its rest, which says what comes next.
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(screen.getByText(`Up next: ${name} · Set 2`)).toBeInTheDocument();
+
+      expect(container).not.toHaveTextContent(stored);
+    });
+
+    it('names the override row, and applies an override saved under the stored lift', async () => {
+      const user = userEvent.setup();
+      // Saved before the timer named the lift: its key is the lift as stored.
+      window.localStorage.setItem(
+        TIMER_STORAGE_KEY,
+        JSON.stringify({ settings: { overrides: { [CUSTOM_ID]: { workSet: 90 } } }, run: null }),
+      );
+      await renderView(storedAs(CUSTOM_ID));
+
+      // 2 sets: prep 10 + work 90 + rest 240 + prep 10 + work 90 = 440s, where the preset's
+      // working set (60s) would make it 6:20.
+      expect(screen.getByText(/2 timed sets · 7:20 estimated/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      await user.click(screen.getByRole('button', { name: /Landmine Press/ }));
+      expect(screen.getByText('1 override')).toBeInTheDocument();
+      expect(screen.getByLabelText('Working set (Landmine Press)')).toHaveValue('1:30');
+
+      await user.click(screen.getByRole('button', { name: 'Clear overrides for Landmine Press' }));
+      expect(screen.getByText(/2 timed sets · 6:20 estimated/)).toBeInTheDocument();
     });
   });
 

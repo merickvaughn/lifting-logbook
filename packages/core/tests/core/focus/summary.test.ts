@@ -48,6 +48,17 @@ describe('summarizeBlock', () => {
     ]);
   });
 
+  it("adds a drop set's later stages to the volume, and counts it as one set (#1738)", () => {
+    const dropSet: LiftRecord = {
+      ...record('Hammer Curl', '2026-09-01', 40, 10),
+      setStyle: 'drop',
+      stages: [{ weight: 30, reps: 8 }, { weight: 20, reps: 6 }],
+    };
+    const summary = summarizeBlock([dropSet], b);
+    expect(summary.sets).toBe(1);
+    expect(summary.volume).toBe(400 + 240 + 120);
+  });
+
   it('counts the first and last day and excludes the days either side', () => {
     const summary = summarizeBlock(
       [

@@ -12,6 +12,7 @@ import type {
   NonCycleWorkoutResponse,
   WeightUnit,
 } from '@lifting-logbook/types';
+import { nonCycleMaxResets, type MaxResetRow } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import {
   createLiftRecord,
@@ -21,9 +22,13 @@ import {
   updateLiftRecord,
 } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
+import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
+import MaxResetDialog from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
+import { useRefreshAfterWrite } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useRefreshAfterWrite';
+import { readNonCycleMaxReset } from './actions';
 import {
   complexesOnPage,
   freeComplexSlot,
@@ -37,6 +42,12 @@ import styles from './NonCycleWorkout.module.css';
 /** The records of a workout not started yet: one array, so memos over it hold between renders. */
 const NO_RECORDS: readonly LiftRecordResponse[] = [];
 
+/** The name of the workout's last set's lift, as the set list shows it, or '' with no sets. */
+function lastLiftName(workout: NonCycleWorkoutResponse | null, customLifts: readonly CustomLiftName[]): string {
+  const last = workout?.records.at(-1)?.lift;
+  return last === undefined ? '' : liftListing(workout?.records.map((r) => r.lift) ?? [], customLifts)(last);
+}
+
 interface Props {
   /** The active program, whose training max the reference line shows. */
   program: string;
@@ -44,6 +55,8 @@ interface Props {
   catalog: string[];
   /** The lifter's barbell complexes, any of which can be added (#1571). */
   complexes: BarbellComplexResponse[];
+  /** The lifter's custom lifts, whose ids an imported set may be stored under (#1290). */
+  customLifts: readonly CustomLiftName[];
   unit: WeightUnit;
   /** The workout being added to; none on a new one, which its first set starts. */
   workout: NonCycleWorkoutResponse | null;
@@ -51,22 +64,33 @@ interface Props {
 
 /**
  * A non-cycle workout (proposal 2026-11-06, decision 23, #1184): sets done outside any
- * program, each saved as it's entered. Nothing here changes a training max.
+ * program, each saved as it's entered. Saving a set changes no training max. **Finish workout**
+ * offers to raise the active program's max for each lift whose sets went past it, and changes one
+ * only on a yes (#1719).
  *
  * A barbell complex can be added too (#1571), and logged on the card a program's workout uses,
  * with its rounds tagged with the complex. A timed complex's rounds are timed on this page: there
  * is no details page to time them on. The first set saved, single or complex, starts the workout.
  */
-export default function NonCycleWorkout({ program, catalog, complexes, unit, workout: initial }: Props) {
+export default function NonCycleWorkout({
+  program,
+  catalog,
+  complexes,
+  customLifts,
+  unit,
+  workout: initial,
+}: Props) {
   const router = useRouter();
+  const refreshAfterWrite = useRefreshAfterWrite();
   const pathname = usePathname();
   const ids = useId();
   const [workout, setWorkout] = useState(initial);
   const [date, setDate] = useState(initial?.date ?? '');
-  const [lift, setLift] = useState(initial?.records.at(-1)?.lift ?? '');
+  // The last set's lift, by name: import may have stored it under an id (#1737).
+  const [lift, setLift] = useState(() => lastLiftName(initial, customLifts));
   // The lift the reference line is for: set from a catalog name or when the field is left, so
   // a partly typed name isn't looked up.
-  const [referenceLift, setReferenceLift] = useState(initial?.records.at(-1)?.lift ?? '');
+  const [referenceLift, setReferenceLift] = useState(lift);
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
   const [reference, setReference] = useState('');
@@ -84,6 +108,12 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
   // The page's complex cards, in the order they appeared, each at its slot (see complexesOnPage).
   const [cards, setCards] = useState<AddedComplex[]>(() => initialCards(complexes, initial?.records ?? NO_RECORDS));
   const [complexChoice, setComplexChoice] = useState('');
+  // Saves in flight, from the form, a card or a set's edit, each settling to whether it saved.
+  // Finish workout waits for them, so a set saved just before it is read too (#1719).
+  const pendingRef = useRef(new Set<Promise<boolean>>());
+  // Finish workout reading the program's maxes, and the resets it asks about while its dialog is open (#1719).
+  const [finishing, setFinishing] = useState(false);
+  const [resets, setResets] = useState<{ program: string; rows: MaxResetRow[]; customLifts: CustomLiftName[] } | null>(null);
   // The timer's run is kept under the workout it's for. A new workout has no number until its
   // first set, which can be saved part way through a timed round, so a new page keys its run
   // provisionally, by a token no other new page shares. When the workout starts, the key becomes
@@ -137,6 +167,8 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
   const singleSets = records.filter(
     (r) => r.complex === undefined || !shownComplexes.some(({ complex }) => complex.name === r.complex),
   );
+  // Import stores a lift's sets under its catalog or custom lift id, shown by name as /history does (#1503).
+  const listing = useMemo(() => liftListing(records.map((r) => r.lift), customLifts), [records, customLifts]);
   // Only timed complexes are timed; each one's place among them is its `timerLiftIndex`.
   const timedIds = useMemo(
     () => shownComplexes.flatMap(({ complex }) => (complex.interval == null ? [] : [complex.id])),
@@ -157,14 +189,17 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
     event.preventDefault();
     if (!canSave) return;
     const name = lift.trim();
-    // Numbered among the lift's single sets; a complex's sets are numbered on their own slot.
+    // Numbered among the lift's single sets, by name, so sets stored under its id count (#1737);
+    // a complex's sets are numbered on their own slot.
+    const listed = listing(name);
     const setNum =
-      Math.max(0, ...records.filter((r) => r.lift === name && r.complex === undefined).map((r) => r.setNum)) + 1;
+      Math.max(0, ...records.filter((r) => listing(r.lift) === listed && r.complex === undefined).map((r) => r.setNum)) + 1;
     setSaving(true);
     setError(null);
     try {
       await addSet({ lift: name, setNum, weight: weightValue, reps: repsValue });
       setReps('');
+      refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
       logClientError(started ? 'createLiftRecord' : 'createNonCycleWorkout', err, {
@@ -181,7 +216,20 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
    * Saves one set, from the form or a complex card: the first starts the workout on the date
    * chosen, and the rest go into it. A save made while the start is in flight waits for it.
    */
-  async function addSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
+  function addSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
+    const save = saveOneSet(set);
+    track(save.then(() => true, () => false));
+    return save;
+  }
+
+  /** Keeps a save in `pendingRef` until it settles, for Finish workout to wait for. */
+  function track(saved: Promise<boolean>) {
+    const pending = pendingRef.current;
+    pending.add(saved);
+    void saved.then(() => pending.delete(saved));
+  }
+
+  async function saveOneSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
     // A failed start is reported by the save that made it; this one then starts the workout itself.
     // fallback-covered-by: apps/web/app/(authed)/non-cycle/NonCycleWorkout.complex.test.tsx
     while (!workoutRef.current && startingRef.current) await startingRef.current.catch(() => undefined);
@@ -229,6 +277,18 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
   }
 
   /**
+   * After a write, reloads the page so Back and Forward show it as saved (#1773), but only while
+   * it shows the workout it opened at. A page started at /non-cycle/new is still that page to the
+   * router after its address moved, so a reload would open the workout's own page in its place and
+   * lose unsaved rounds. Going back to it needs none: the copy Back finds has no workout, and the
+   * effect above reloads that. A complex card calls this once its save or removal ends, by when a
+   * workout its removal emptied is gone, so it isn't reloaded.
+   */
+  function refreshOwnPage() {
+    if (initial && workoutRef.current?.workoutNum === initial.workoutNum) refreshAfterWrite();
+  }
+
+  /**
    * Drops a set a complex card removed. A non-cycle workout is its sets, so with the last one gone
    * the workout is too, and the page goes back to a new one, which the next set starts.
    */
@@ -269,7 +329,13 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
     setComplexChoice('');
   }
 
-  async function saveEdit(record: LiftRecordResponse, changes: { weight: number; reps: number }) {
+  function saveEdit(record: LiftRecordResponse, changes: { weight: number; reps: number }): Promise<boolean> {
+    const saved = saveOneEdit(record, changes);
+    track(saved);
+    return saved;
+  }
+
+  async function saveOneEdit(record: LiftRecordResponse, changes: { weight: number; reps: number }) {
     if (!workout) return false;
     setError(null);
     try {
@@ -280,12 +346,49 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
       });
       if (workoutRef.current) workoutRef.current = update(workoutRef.current);
       setWorkout((current) => current && update(current));
+      refreshOwnPage();
       return true;
     } catch (err) {
       logClientError('updateLiftRecord', err, { program: NON_CYCLE_PROGRAM, workoutNum: workout.workoutNum });
       setError(writeFailureMessage(err, 'Couldn’t save the change. Please try again.'));
       return false;
     }
+  }
+
+  /**
+   * Asks, for each lift whose sets went past the active program's max, whether the max follows
+   * them (#1719), then goes to History. With nothing to ask, or no active program, it goes at once.
+   * The program and its maxes are read now, so Yes replaces the max the lifter has, and the sets
+   * are read once any save in flight has finished. If one of those saves failed, Finish stops there,
+   * leaving the save's own error on the page, or saying so when that error is on a complex's card:
+   * the set it was for isn't among the sets read. A failed read stays on the page and says so, for
+   * Finish to be tried again.
+   */
+  async function finishWorkout() {
+    setFinishing(true);
+    try {
+      const saved = await Promise.all([...pendingRef.current]);
+      if (saved.includes(false)) {
+        // The form's or an edit's save has put its own error here; a complex card's shows on the card.
+        setError((current) => current ?? 'A set didn’t save, so Finish workout stopped. Save it again, then finish.');
+        return;
+      }
+      setError(null);
+      const reset = await readNonCycleMaxReset();
+      const rows = reset ? nonCycleMaxResets(workoutRef.current?.records ?? NO_RECORDS, reset.lifts, reset.customLifts) : [];
+      if (reset && rows.length > 0) setResets({ program: reset.program, rows, customLifts: reset.customLifts });
+      else leaveWorkout();
+    } catch (err) {
+      logClientError('readNonCycleMaxReset', err, { workoutNum: workoutRef.current?.workoutNum });
+      setError('Couldn’t check your training maxes. Please try Finish workout again.');
+    } finally {
+      setFinishing(false);
+    }
+  }
+
+  function leaveWorkout() {
+    router.push('/history');
+    router.refresh();
   }
 
   async function deleteWorkout() {
@@ -308,7 +411,7 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
       </h1>
       <p className={styles.intro}>
         Training outside your program. These sets are kept in your history and count toward
-        PRs, but they never change a training max.
+        PRs, and they change a training max only if you say yes when you finish.
       </p>
 
       {error && <p className={styles.error} role="alert">{error}</p>}
@@ -406,6 +509,7 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
                   unit={unit}
                   saveSet={saveComplexSet}
                   onRemoved={removeRecord}
+                  onWritten={refreshOwnPage}
                   {...(timerLiftIndex >= 0 && { timerLiftIndex })}
                 />
               );
@@ -437,13 +541,30 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
           <h2 id={`${ids}-sets`} className={styles.subtitle}>Sets on {workout?.date}</h2>
           <ul className={styles.sets}>
             {singleSets.map((record) => (
-              <SetRow key={record.id} record={record} unit={unit} onSave={saveEdit} />
+              <SetRow key={record.id} record={record} name={listing(record.lift)} unit={unit} onSave={saveEdit} />
             ))}
           </ul>
-          <button type="button" className={styles.danger} onClick={() => void deleteWorkout()}>
-            Delete workout
-          </button>
+          <div className={styles.actions}>
+            <button type="button" className={styles.primary} disabled={finishing} onClick={() => void finishWorkout()}>
+              {finishing ? 'Checking maxes…' : 'Finish workout'}
+            </button>
+            <button type="button" className={styles.danger} onClick={() => void deleteWorkout()}>
+              Delete workout
+            </button>
+          </div>
         </section>
+      )}
+      {resets && (
+        <MaxResetDialog
+          program={resets.program}
+          setsProgram={NON_CYCLE_PROGRAM}
+          {...(workout && { macrocycleId: workout.macrocycleId })}
+          proposals={resets.rows}
+          customLifts={resets.customLifts}
+          unit={unit}
+          intro="You lifted past these lifts' training maxes in your program. Choose whether each one's max follows what you lifted. Either way, you won't be asked about these sets again."
+          onDone={leaveWorkout}
+        />
       )}
     </main>
   );
@@ -451,10 +572,13 @@ export default function NonCycleWorkout({ program, catalog, complexes, unit, wor
 
 function SetRow({
   record,
+  name,
   unit,
   onSave,
 }: {
   record: LiftRecordResponse;
+  /** The lift's name to show, which `record.lift` may be an id for. */
+  name: string;
   unit: WeightUnit;
   onSave: (record: LiftRecordResponse, changes: { weight: number; reps: number }) => Promise<boolean>;
 }) {
@@ -462,7 +586,7 @@ function SetRow({
   const [saving, setSaving] = useState(false);
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
-  const label = `${record.lift} set ${record.setNum}`;
+  const label = `${name} set ${record.setNum}`;
   // A set of a complex with no card here says which complex and round it was.
   const tag =
     record.complex === undefined || record.complexRound === undefined ? ''

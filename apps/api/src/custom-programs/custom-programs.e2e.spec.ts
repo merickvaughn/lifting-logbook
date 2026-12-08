@@ -6,9 +6,8 @@ import { createTestApp } from '../testing/create-test-app';
 
 // Regression coverage for #1479: /programs/custom 500'd with no DATABASE_URL because the
 // controller called this.prisma.clientForRequest() on a null PrismaService (null in this
-// in-memory jest environment — see jest.env.setup.js). Custom programs are Prisma-only
-// (docs/domain-model.md D17), so with no database there are none to list, and writes
-// can't be stored.
+// in-memory jest environment — see jest.env.setup.js). Since #1667 the controller reads custom
+// programs through the repository factory, so this environment uses the in-memory adapter.
 describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
 
@@ -52,24 +51,153 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
       ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
     });
 
-  it('GET /programs/custom returns an empty list without a database', async () => {
+  it('GET /programs/custom returns an empty list before any is created', async () => {
     const res = await request('GET', '/programs/custom');
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual([]);
   });
 
-  it('GET /programs/custom/:id returns 404 without a database', async () => {
-    const res = await request('GET', `/programs/custom/${ID}`);
-    expect(res.statusCode).toBe(404);
-  });
-
   it.each([
-    ['POST', '/programs/custom'],
+    ['GET', `/programs/custom/${ID}`],
     ['PUT', `/programs/custom/${ID}`],
     ['DELETE', `/programs/custom/${ID}`],
-  ] as const)('%s %s returns 503 with a clear message without a database', async (method, url) => {
-    const res = await request(method, url, method === 'DELETE' ? undefined : BODY);
-    expect(res.statusCode).toBe(503);
-    expect(res.json().message).toBe('Custom programs need a database');
+  ] as const)('%s %s returns 404 for an unknown id', async (method, url) => {
+    const res = await request(method, url, method === 'PUT' ? BODY : undefined);
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ statusCode: 404, error: 'Not Found', message: `Custom program ${ID} not found` });
+  });
+
+  // #1667: custom programs have an in-memory adapter, so they're stored without a database too.
+  it('creates, reads, updates and deletes a custom program', async () => {
+    const created = await request('POST', '/programs/custom', BODY);
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json();
+    expect(created.json()).toMatchObject({ name: BODY.name, lengthWeeks: null, specs: BODY.specs });
+
+    expect((await request('GET', '/programs/custom')).json()).toEqual([expect.objectContaining({ id, name: BODY.name })]);
+    expect((await request('GET', `/programs/custom/${id}`)).json()).toMatchObject({ id, specs: BODY.specs });
+
+    const updated = await request('PUT', `/programs/custom/${id}`, { name: 'Renamed' });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json()).toMatchObject({ id, name: 'Renamed', specs: BODY.specs });
+
+    expect((await request('DELETE', `/programs/custom/${id}`)).statusCode).toBe(204);
+    expect((await request('GET', `/programs/custom/${id}`)).statusCode).toBe(404);
+  });
+
+  // #1667 review: the spec repository reads a custom program's rows from the same in-memory store,
+  // so a created program has a spec, can be switched to, and has workouts.
+  it('serves a created program through the spec repository so it can be switched to', async () => {
+    const { id } = (await request('POST', '/programs/custom', BODY)).json();
+
+    const spec = await request('GET', `/programs/${id}/spec`);
+    expect(spec.statusCode).toBe(200);
+    expect(spec.json()).toEqual([expect.objectContaining({ week: 1, lift: 'Bench Press', sets: 3, reps: 5 })]);
+
+    const switched = await request('POST', `/programs/${id}/switch`);
+    expect(switched.statusCode).toBe(200);
+
+    const workout = await request('GET', `/programs/${id}/workouts/1`);
+    expect(workout.statusCode).toBe(200);
+    expect(JSON.stringify(workout.json())).toContain('Bench Press');
+  });
+
+  it('refuses a switch to a custom program the user does not have with a 403', async () => {
+    const res = await request('POST', `/programs/${ID}/switch`);
+    expect(res.statusCode).toBe(403);
+  });
+
+  // #1739: a day's rows with one group letter are a superset; the letter is stored, read back by
+  // the editor and the spec, and kept by an update that leaves it out.
+  describe('groups (#1739)', () => {
+    const ROW = BODY.specs[0];
+    const superset = [
+      { ...ROW, group: 'A' },
+      { ...ROW, lift: 'Barbell Row', order: 2, group: 'A' },
+      { ...ROW, lift: 'Squat', order: 3 },
+    ];
+
+    it('stores a group, returns it to the editor and the spec, and keeps it on an update that leaves it out', async () => {
+      const created = await request('POST', '/programs/custom', { ...BODY, specs: superset });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json();
+      const groups = (rows: Array<{ group?: string }>) => rows.map((r) => r.group);
+      expect(groups(created.json().specs)).toEqual(['A', 'A', undefined]);
+      expect(groups((await request('GET', `/programs/custom/${id}`)).json().specs)).toEqual(['A', 'A', undefined]);
+      expect(groups((await request('GET', `/programs/${id}/spec`)).json())).toEqual(['A', 'A', undefined]);
+
+      const kept = await request('PUT', `/programs/custom/${id}`, { specs: superset.map(({ group: _g, ...row }) => row) });
+      expect(kept.statusCode).toBe(200);
+      expect(groups(kept.json().specs)).toEqual(['A', 'A', undefined]);
+    });
+
+    it('refuses a group with one row on its day with a 400 naming the day, on create and update', async () => {
+      const message =
+        'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.';
+      const lone = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, group: 'A' }] });
+      expect(lone.statusCode).toBe(400);
+      expect(lone.json()).toEqual({ statusCode: 400, error: 'Bad Request', message });
+
+      // An update that clears one member's group leaves the other's kept group alone in it.
+      const { id } = (await request('POST', '/programs/custom', { ...BODY, specs: superset })).json();
+      const cleared = await request('PUT', `/programs/custom/${id}`, {
+        specs: [{ ...ROW }, { ...superset[1], group: null }, superset[2]],
+      });
+      expect(cleared.statusCode).toBe(400);
+      expect(cleared.json()).toEqual({ statusCode: 400, error: 'Bad Request', message });
+    });
+
+    it('refuses a group that is not one capital letter with a 400', async () => {
+      const res = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, group: 'a' }] });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toEqual(['specs.0.group must be one letter, A to Z']);
+    });
+  });
+
+  // #1740: a row's plan for its last working set is stored, read back by the editor and the spec,
+  // kept by an update that leaves it out, and cleared by null.
+  describe('last-set plans (#1740)', () => {
+    const ROW = BODY.specs[0];
+    const PLAN = { style: 'rest_pause', stages: 2, reps: 3, restSeconds: 15, rule: 'all' };
+
+    it('stores a plan, returns it to the editor and the spec, keeps it when left out, and clears it on null', async () => {
+      const created = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, lastSet: PLAN }] });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json();
+      expect(created.json().specs[0].lastSet).toEqual(PLAN);
+      expect((await request('GET', `/programs/custom/${id}`)).json().specs[0].lastSet).toEqual(PLAN);
+      expect((await request('GET', `/programs/${id}/spec`)).json()[0].lastSet).toEqual(PLAN);
+
+      const kept = await request('PUT', `/programs/custom/${id}`, { specs: [ROW] });
+      expect(kept.statusCode).toBe(200);
+      expect(kept.json().specs[0].lastSet).toEqual(PLAN);
+
+      const cleared = await request('PUT', `/programs/custom/${id}`, { specs: [{ ...ROW, lastSet: null }] });
+      expect(cleared.statusCode).toBe(200);
+      expect(cleared.json().specs[0]).not.toHaveProperty('lastSet');
+    });
+
+    it('refuses a plan that does not hold together with a 400 naming the field', async () => {
+      const res = await request('POST', '/programs/custom', {
+        ...BODY,
+        specs: [{ ...ROW, lastSet: { style: 'drop', stages: 2, reps: null, rule: 'first' } }],
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toEqual(['specs.0.lastSet: A drop set needs a Drop %, a whole number from 1 to 90.']);
+    });
+  });
+
+  it('refuses a length shorter than the block with a 400', async () => {
+    const res = await request('POST', '/programs/custom', {
+      ...BODY,
+      lengthWeeks: 1,
+      specs: [BODY.specs[0], { ...BODY.specs[0], week: 2 }],
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({
+      statusCode: 400,
+      error: 'Bad Request',
+      message: "Macrocycle length 1 is shorter than the program's 2-week block.",
+    });
   });
 });

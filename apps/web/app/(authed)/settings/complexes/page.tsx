@@ -1,18 +1,9 @@
-import { fetchBarbellComplexes, fetchCustomLifts } from '@/lib/api';
-import ComplexesEditor from './ComplexesEditor';
+import { permanentRedirect } from 'next/navigation';
 
-export default async function ComplexesPage() {
-  const [complexes, customLifts] = await Promise.all([
-    fetchBarbellComplexes(),
-    // Custom lifts only widen the lift choices, so the page still renders with the catalog's
-    // when they can't be read.
-    // fallback-covered-by: apps/web/app/(authed)/settings/complexes/page.test.tsx
-    fetchCustomLifts().catch((err: unknown) => {
-      console.error('[ComplexesPage] custom lifts fetch failed, offering catalog lifts only', err);
-      return [];
-    }),
-  ]);
-  return (
-    <ComplexesEditor initialComplexes={complexes} customLifts={customLifts.map(({ id, name }) => ({ id, name }))} />
-  );
+/**
+ * Settings → Complexes became Settings → Groups (#1742) for good, so an old link or bookmark lands
+ * with a permanent redirect.
+ */
+export default function ComplexesPage() {
+  permanentRedirect('/settings/groups');
 }

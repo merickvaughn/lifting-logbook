@@ -112,6 +112,18 @@
   color: var(--color-error);
 }
 
+/* Finish workout beside Delete workout (#1719). */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.actions > .danger {
+  margin-top: 0;
+}
+
 .error {
   color: var(--color-error);
   font-size: var(--font-size-sm);

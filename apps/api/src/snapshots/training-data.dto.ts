@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsDefined, IsInt, IsOptional, Matches, Min, ValidateNested } from 'class-validator';
-import { ClearTrainingDataRequest, TrainingDataCounts } from '@lifting-logbook/types';
+import { ClearTrainingDataRequest, LiftRecordPartQuery, TrainingDataCounts } from '@lifting-logbook/types';
 
 /** The counts the lifter confirmed, one per cleared table (#1309). */
 export class TrainingDataCountsDto implements TrainingDataCounts {
@@ -19,7 +19,7 @@ export class TrainingDataCountsDto implements TrainingDataCounts {
 }
 
 /** A snapshot sets download names one part, from 1, and may pass the listing's `split`. */
-export class SnapshotLiftRecordsQueryDto {
+export class SnapshotLiftRecordsQueryDto implements LiftRecordPartQuery {
   @IsOptional()
   @Matches(/^[1-9]\d{0,4}$/, { message: 'part must be a whole number from 1' })
   part?: string;

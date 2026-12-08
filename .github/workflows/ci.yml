@@ -92,6 +92,13 @@ jobs:
       - name: Validate analytics taxonomy
         run: node scripts/validate-analytics-taxonomy.mjs
 
+      # Regenerates the API's OpenAPI document and fails if apps/api/openapi/v1.json differs, so a
+      # route or contract type can't change without the spec (#1660). The failure names the paths
+      # and schemas that changed and the command that regenerates the file.
+      - name: Verify the OpenAPI spec matches the API (apps/api/openapi/v1.json)
+        timeout-minutes: 5
+        run: npm run openapi:check -w @lifting-logbook/api
+
       - name: Verify turbo version pin sync (Dockerfile ↔ package.json)
         run: node scripts/check-turbo-version-sync.mjs
 
@@ -348,7 +355,12 @@ jobs:
         if: failure()
         with:
           name: playwright-report
-          path: apps/web/playwright-report/
+          # test:e2e:ci reports with --reporter=github, which writes no HTML report, so the
+          # failure evidence is test-results/: each failed test's error context and its retry's
+          # trace (#1723).
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
 
   observability-smoke:
     name: Observability Stack Smoke Test

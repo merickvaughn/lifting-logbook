@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
 import {
   MacrocycleDashboard,
@@ -20,7 +20,7 @@ import {
 import { RepositoryBundle } from '../ports';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { ScheduledWorkout } from '../ports/IMacrocycleScheduledWorkoutRepository';
-import { ProgramNotFoundError } from '../ports/errors';
+import { ProgramNotFoundError, InvalidRequestError, RequestConflictError } from '../ports/errors';
 import { StartNewMacrocycleDto } from './start-new-macrocycle.dto';
 import {
   assertMacrocycleWritable,
@@ -90,6 +90,7 @@ export const PROGRAM_DEFAULTS: Record<string, { macrocycleUnit: string; programT
   'smolov': { macrocycleUnit: 'week', programType: 'smolov' },
   'juggernaut': { macrocycleUnit: 'week', programType: 'juggernaut' },
   'creeping-death-2': { macrocycleUnit: 'week', programType: 'creeping-death-2' },
+  'gvt-10x10': { macrocycleUnit: 'week', programType: 'gvt-10x10' },
 };
 
 /**
@@ -319,7 +320,7 @@ export class MacrocycleGenerationService {
     let prevDashboard = dashboard;
     if (dto.fromMacrocycleNum !== undefined) {
       if (liftRecords.length === 0) {
-        throw new BadRequestException(
+        throw new InvalidRequestError(
           `No lift records found for macrocycle ${dto.fromMacrocycleNum}`,
         );
       }
@@ -417,7 +418,7 @@ export class MacrocycleGenerationService {
     // Guard: fail fast if a macrocycle already exists for this user+program
     try {
       await repos.macrocycleDashboard.getMacrocycleDashboard(program);
-      throw new ConflictException(`A macrocycle for "${program}" already exists.`);
+      throw new RequestConflictError(`A macrocycle for "${program}" already exists.`);
     } catch (e) {
       if (!(e instanceof ProgramNotFoundError)) throw e;
       // ProgramNotFoundError is expected — no macrocycle exists yet, proceed
@@ -427,7 +428,7 @@ export class MacrocycleGenerationService {
     const defaults = PROGRAM_DEFAULTS[program] ??
       (UUID_PATTERN.test(program) ? { macrocycleUnit: 'week', programType: 'custom' } : null);
     if (!defaults) {
-      throw new BadRequestException(`Unknown program: "${program}"`);
+      throw new InvalidRequestError(`Unknown program: "${program}"`);
     }
 
     const macrocycleDate = dto.macrocycleDate ? new Date(dto.macrocycleDate) : new Date();

@@ -9,29 +9,45 @@ import { join } from 'node:path';
 // the mock over real HTTP (it starts a listener on import, so it is spawned as a child process
 // rather than imported). See #687 / #699.
 
-// Run the mock on a dedicated port so this unit test never collides with a running
-// Playwright/dev mock on the default 3004 (mock-api.mjs honours MOCK_API_PORT).
-const PORT = 3105;
+// MOCK_API_PORT=0 lets the OS pick a free port, so this test never collides with a running
+// Playwright/dev mock on 3004 or with this test running in another worktree (#1671). The port
+// is the one the spawned mock reports binding, so every request below reaches that mock and no
+// other server.
 // 127.0.0.1 (not localhost): IPv4-only mock bind + Windows localhost -> ::1 (#741, CLAUDE.md).
-const BASE = `http://127.0.0.1:${PORT}`;
+let BASE = '';
+// API paths carry the version prefix, as the real API's do (#1658); /__reset stays on BASE.
+let API = '';
 let mock: ChildProcess | undefined;
 
-async function waitForReady(timeoutMs = 15000): Promise<void> {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const res = await fetch(`${BASE}/__reset`);
-      if (res.ok) return;
-    } catch {
-      /* server not listening yet */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  throw new Error('mock-api did not become ready on :3004');
+// Resolves with the port in the mock's "Listening on" line, which it prints once bound.
+function listeningPort(child: ChildProcess, timeoutMs = 15000): Promise<number> {
+  return new Promise((resolve, reject) => {
+    let out = '';
+    let found = false;
+    const timer = setTimeout(
+      () => reject(new Error(`mock-api reported no listening port within ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+    // Keeps reading after the match too, so the mock never blocks on a full stdout pipe.
+    child.stdout?.on('data', (chunk: Buffer) => {
+      if (found) return;
+      out += chunk.toString();
+      const match = /Listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(out);
+      if (match) {
+        found = true;
+        clearTimeout(timer);
+        resolve(Number(match[1]));
+      }
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`mock-api exited (code ${code}) before reporting a listening port`));
+    });
+  });
 }
 
 function jsonRequest(path: string, method: string, body?: string): Promise<Response> {
-  return fetch(`${BASE}${path}`, {
+  return fetch(`${API}${path}`, {
     method,
     headers: { 'content-type': 'application/json' },
     ...(body !== undefined ? { body } : {}),
@@ -40,14 +56,30 @@ function jsonRequest(path: string, method: string, body?: string): Promise<Respo
 
 beforeAll(async () => {
   mock = spawn(process.execPath, [join(__dirname, 'mock-api.mjs')], {
-    stdio: 'ignore',
-    env: { ...process.env, MOCK_API_PORT: String(PORT) },
+    stdio: ['ignore', 'pipe', 'ignore'],
+    env: { ...process.env, MOCK_API_PORT: '0' },
   });
-  await waitForReady();
+  const port = await listeningPort(mock);
+  BASE = `http://127.0.0.1:${port}`;
+  API = `${BASE}/v1`;
+  const res = await fetch(`${BASE}/__reset`);
+  if (!res.ok) throw new Error(`mock-api on :${port} answered /__reset with ${res.status}`);
 }, 25000);
 
 afterAll(() => {
   mock?.kill();
+});
+
+describe('mock-api version prefix (#1658)', () => {
+  it('serves API routes under /v1', async () => {
+    expect((await fetch(`${API}/programs/5-3-1/training-maxes`)).status).toBe(200);
+  });
+
+  it('answers an unversioned API path with 404, so a caller missing the prefix fails', async () => {
+    const res = await fetch(`${BASE}/programs/5-3-1/training-maxes`);
+    expect(res.status).toBe(404);
+    expect((await res.json()).message).toMatch(/\/v1/);
+  });
 });
 
 describe('mock-api JSON body fidelity (#699)', () => {
@@ -110,7 +142,7 @@ describe('mock-api JSON body fidelity (#699)', () => {
     }
 
     it('requires today on block reads', async () => {
-      expect((await fetch(`${BASE}/focus/blocks`)).status).toBe(400);
+      expect((await fetch(`${API}/focus/blocks`)).status).toBe(400);
     });
 
     it('creates, lists with derived status, and patches focus blocks', async () => {
@@ -124,7 +156,7 @@ describe('mock-api JSON body fidelity (#699)', () => {
       );
       expect(await patched.json()).toMatchObject({ period: 'quarterly', rangeEnd: '2026-12-31' });
 
-      const list = await (await fetch(`${BASE}/focus/blocks?today=2027-01-05`)).json();
+      const list = await (await fetch(`${API}/focus/blocks?today=2027-01-05`)).json();
       expect(list).toEqual([expect.objectContaining({ id: created.id, status: 'ended' })]);
     });
 
@@ -144,14 +176,14 @@ describe('mock-api JSON body fidelity (#699)', () => {
       const next = await create({ ...NEW_BLOCK, series: shoulders.id, area: 'Back', start: '2026-11-01' });
       expect(next.status).toBe('queued');
 
-      expect((await fetch(`${BASE}/focus/blocks/${next.id}`, { method: 'DELETE' })).status).toBe(204);
-      const list = await (await fetch(`${BASE}/focus/blocks?today=${TODAY}`)).json();
+      expect((await fetch(`${API}/focus/blocks/${next.id}`, { method: 'DELETE' })).status).toBe(204);
+      const list = await (await fetch(`${API}/focus/blocks?today=${TODAY}`)).json();
       expect(list).toEqual([expect.objectContaining({ id: shoulders.id, onEnd: 'prompt' })]);
     });
 
     it('creates an auto-roll successor on read, once, as the API does', async () => {
       const shoulders = await create({ ...NEW_BLOCK, area: 'Shoulders', onEnd: 'autoroll', nextArea: 'Back' });
-      const read = async () => (await fetch(`${BASE}/focus/blocks?today=${TODAY}`)).json();
+      const read = async () => (await fetch(`${API}/focus/blocks?today=${TODAY}`)).json();
       const first = await read();
       expect(first).toEqual([
         expect.objectContaining({ id: shoulders.id }),
@@ -163,7 +195,7 @@ describe('mock-api JSON body fidelity (#699)', () => {
     it('stores the daily focus guide', async () => {
       const put = await jsonRequest('/focus/settings', 'PUT', JSON.stringify({ sets: 12, minutes: 25 }));
       expect(put.status).toBe(200);
-      expect(await (await fetch(`${BASE}/focus/settings`)).json()).toEqual({ sets: 12, minutes: 25 });
+      expect(await (await fetch(`${API}/focus/settings`)).json()).toEqual({ sets: 12, minutes: 25 });
     });
 
     it("plans a workout's focus work from the active blocks against the guide", async () => {
@@ -174,7 +206,7 @@ describe('mock-api JSON body fidelity (#699)', () => {
           { lift: 'Skull Crusher', include: 'off', ruleLift: '', swapTo: '', sets: 3, repsLow: 10, repsHigh: 12, weight: 25, trainingMax: 40, percent: 65, rpe: 8 },
         ],
       });
-      const plan = await (await fetch(`${BASE}/programs/rpt/workouts/2/focus?today=${TODAY}`)).json();
+      const plan = await (await fetch(`${API}/programs/rpt/workouts/2/focus?today=${TODAY}`)).json();
       expect(plan.groups[0].items.map((i: { lift: string }) => i.lift)).toEqual(['Rope Pushdown']);
       // 3 × (10 + 45) + 2 × 60 between sets + 60 after: 345 s.
       expect(plan).toMatchObject({ workoutNum: 2, sets: 3, seconds: 345, over: false });
@@ -196,34 +228,34 @@ describe('mock-api JSON body fidelity (#699)', () => {
     });
 
     it('requires today, as the real API does', async () => {
-      expect((await fetch(`${BASE}${FOCUS}`)).status).toBe(400);
-      expect((await fetch(`${BASE}${FOCUS}?today=2026-10-26`)).status).toBe(200);
+      expect((await fetch(`${API}${FOCUS}`)).status).toBe(400);
+      expect((await fetch(`${API}${FOCUS}?today=2026-10-26`)).status).toBe(200);
     });
 
     it('plans no focus work by default, so other specs see a plain workout', async () => {
-      const plan = await (await fetch(`${BASE}${FOCUS}?today=2026-10-26`)).json();
+      const plan = await (await fetch(`${API}${FOCUS}?today=2026-10-26`)).json();
       expect(plan.groups).toEqual([]);
       expect(plan.dayState).toEqual(DAY_STATE);
     });
 
     it('plans an over-guide focus block once opted in, and applies saved trims', async () => {
       await fetch(`${BASE}/__reset?withFocus=true`);
-      const before = await (await fetch(`${BASE}${FOCUS}?today=2026-10-26`)).json();
+      const before = await (await fetch(`${API}${FOCUS}?today=2026-10-26`)).json();
       expect(before.groups[0].items.map((i: { lift: string }) => i.lift)).toEqual(['Lateral Raise', 'Face Pull', 'Arnold Press']);
       expect(before).toMatchObject({ sets: 9, over: true, suggestion: { lift: 'Arnold Press', sets: 6 } });
 
       const trimmed = { ...DAY_STATE, trims: { 'fb-shoulders': ['Arnold Press'] } };
       expect((await jsonRequest(STATE, 'PUT', JSON.stringify(trimmed))).status).toBe(200);
 
-      const after = await (await fetch(`${BASE}${FOCUS}?today=2026-10-26`)).json();
+      const after = await (await fetch(`${API}${FOCUS}?today=2026-10-26`)).json();
       expect(after).toMatchObject({ sets: 6, over: false, suggestion: null, dayState: trimmed });
       expect(after.groups[0].trimmed).toEqual(['Arnold Press']);
-      expect(await (await fetch(`${BASE}${STATE}`)).json()).toEqual(trimmed);
+      expect(await (await fetch(`${API}${STATE}`)).json()).toEqual(trimmed);
     });
 
     it('fails the plan when asked to', async () => {
       await fetch(`${BASE}/__reset?withFocusError=true`);
-      expect((await fetch(`${BASE}${FOCUS}?today=2026-10-26`)).status).toBe(500);
+      expect((await fetch(`${API}${FOCUS}?today=2026-10-26`)).status).toBe(500);
     });
 
     it('rejects a malformed or invalid day state with 400', async () => {
@@ -248,7 +280,7 @@ describe('mock-api focus blocks (#1059)', () => {
     onEnd: string;
   }
   async function blocks(today: string): Promise<Block[]> {
-    const res = await fetch(`${BASE}/focus/blocks?today=${today}`);
+    const res = await fetch(`${API}/focus/blocks?today=${today}`);
     const data: Block[] = await res.json();
     return data;
   }
@@ -275,7 +307,7 @@ describe('mock-api focus blocks (#1059)', () => {
   });
 
   it('requires today', async () => {
-    expect((await fetch(`${BASE}/focus/blocks`)).status).toBe(400);
+    expect((await fetch(`${API}/focus/blocks`)).status).toBe(400);
   });
 
   it('creates a focus block in the given series', async () => {
@@ -293,7 +325,7 @@ describe('mock-api focus blocks (#1059)', () => {
   });
 
   it('cancels a queued successor and stops its predecessor rolling', async () => {
-    expect((await fetch(`${BASE}/focus/blocks/fb-back`, { method: 'DELETE' })).status).toBe(204);
+    expect((await fetch(`${API}/focus/blocks/fb-back`, { method: 'DELETE' })).status).toBe(204);
     const after = await blocks('2025-01-23');
     expect(after.map((b) => b.id)).not.toContain('fb-back');
     expect(after.find((b) => b.id === 'fb-shoulders')?.onEnd).toBe('prompt');
@@ -306,12 +338,12 @@ describe('mock-api focus blocks (#1059)', () => {
       'POST',
       JSON.stringify({ series: 'fs-1', area: 'Core', period: 'quarterly', align: 'calendar', start: '2025-07-01' }),
     );
-    await fetch(`${BASE}/focus/blocks/fb-back`, { method: 'DELETE' });
+    await fetch(`${API}/focus/blocks/fb-back`, { method: 'DELETE' });
     expect((await blocks('2025-01-23')).find((b) => b.id === 'fb-shoulders')?.onEnd).toBe('autoroll');
   });
 
   it('answers 404 for deleting an unknown focus block, like the API', async () => {
-    expect((await fetch(`${BASE}/focus/blocks/nope`, { method: 'DELETE' })).status).toBe(404);
+    expect((await fetch(`${API}/focus/blocks/nope`, { method: 'DELETE' })).status).toBe(404);
   });
 
   it('puts a new focus block below only the ones that have not ended', async () => {
@@ -336,14 +368,14 @@ describe('mock-api focus blocks (#1059)', () => {
       return created.id;
     };
     const first = await create();
-    await fetch(`${BASE}/focus/blocks/${first}`, { method: 'DELETE' });
+    await fetch(`${API}/focus/blocks/${first}`, { method: 'DELETE' });
     expect(await create()).not.toBe(first);
   });
 
   it('returns an ended focus block’s summary, and 404 for an unknown one', async () => {
-    const res = await fetch(`${BASE}/focus/blocks/fb-biceps-prev/summary`);
+    const res = await fetch(`${API}/focus/blocks/fb-biceps-prev/summary`);
     expect(await res.json()).toMatchObject({ blockId: 'fb-biceps-prev', rangeStart: '2024-12-01', sessions: 12 });
-    expect((await fetch(`${BASE}/focus/blocks/nope/summary`)).status).toBe(404);
+    expect((await fetch(`${API}/focus/blocks/nope/summary`)).status).toBe(404);
   });
 });
 
@@ -364,7 +396,7 @@ describe('mock-api barbell complexes (#1495)', () => {
   it('never reuses a created id after a delete', async () => {
     const first = await create('One');
     const second = await create('Two');
-    await fetch(`${BASE}/lifts/complexes/${first.id}`, { method: 'DELETE' });
+    await fetch(`${API}/lifts/complexes/${first.id}`, { method: 'DELETE' });
     const third = await create('Three');
     expect(third.id).not.toBe(second.id);
     expect(third.id).not.toBe(first.id);
@@ -385,7 +417,7 @@ describe('mock-api complex logging (#1496)', () => {
   });
 
   const slotSets = async () => {
-    const workout = (await (await fetch(`${BASE}/programs/5-3-1/workouts/1`)).json()) as {
+    const workout = (await (await fetch(`${API}/programs/5-3-1/workouts/1`)).json()) as {
       lifts: { lift: string; sets: { id: string; lift?: string; complexRound?: number }[] }[];
     };
     return workout.lifts.find((l) => l.lift === 'complex:complex-bear')?.sets;
@@ -398,7 +430,7 @@ describe('mock-api complex logging (#1496)', () => {
     const { id } = (await res.json()) as { id: string };
     expect(await slotSets()).toEqual([expect.objectContaining({ id, lift: 'squat', complexRound: 1 })]);
 
-    const del = () => fetch(`${BASE}/programs/5-3-1/lift-records/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const del = () => fetch(`${API}/programs/5-3-1/lift-records/${encodeURIComponent(id)}`, { method: 'DELETE' });
     expect((await del()).status).toBe(204);
     expect(await slotSets()).toEqual([]);
     expect((await del()).status).toBe(404);

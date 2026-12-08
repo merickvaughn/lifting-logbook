@@ -5,6 +5,8 @@ import type { LiftMetadataResponse } from '@lifting-logbook/types';
 import { fetchAllLiftMetadata, fetchWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import LiftEditor from '@/components/LiftEditor';
+import { plannedLiftName } from '@/lib/liftNames';
+import { loadCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 
 export default async function EditLiftPage({
@@ -44,9 +46,18 @@ export default async function EditLiftPage({
   );
   if (moved) redirect(moved);
 
+  // The heading shows a lift stored under a custom lift's id or a catalog id by its name, as
+  // Manage Lifts lists it (#1807); the editor and its writes keep the stored `lift`.
+  const [rows, customLifts] = await Promise.all([
+    fetchAllLiftMetadata(),
+    loadCustomLiftNames(
+      workout.lifts.map((l) => l.lift),
+      'EditLiftPage',
+    ),
+  ]);
+  const liftName = plannedLiftName(workout.lifts, customLifts)(lift);
   // The legacy row is the one stored under exactly the name the old editor saved, the same row
   // the API retires on save.
-  const rows = await fetchAllLiftMetadata();
   const encoded = encodeURIComponent(lift);
   const row =
     rows.find((meta) => meta.lift === lift) ?? (encoded === lift ? undefined : rows.find((meta) => meta.lift === encoded));
@@ -66,7 +77,7 @@ export default async function EditLiftPage({
       </Link>
 
       <h1 style={{ marginTop: '1rem', marginBottom: '1.5rem', fontSize: '1.25rem', fontWeight: 600 }}>
-        Edit Lift: {lift}
+        Edit Lift: {liftName}
       </h1>
 
       <LiftEditor
