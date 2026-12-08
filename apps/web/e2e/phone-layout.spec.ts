@@ -1,0 +1,78 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+// The phone-width layout problems of #1872, at the width they were found.
+test.use({ viewport: { width: 375, height: 812 } });
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * One rectangle around each element's rendered text, which can be wider than its own box. One
+ * each, because the two lines of a wrapped label overlap each other by a pixel or two.
+ */
+function textBoxes(locator: Locator): Promise<Box[]> {
+  return locator.evaluateAll((elements) =>
+    elements.map((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { x, y, width, height } = range.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
+}
+
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
+
+test('History keeps its tabs on screen and marks the link in its intro', async ({ page }) => {
+  await page.goto('/history');
+  await expect(page.getByRole('tab', { name: 'Body weight' })).toBeInViewport({ ratio: 1 });
+  expect(await pageWidth(page)).toBe(375);
+  await expect(page.getByRole('link', { name: 'Record a non-cycle workout' })).toHaveCSS(
+    'text-decoration-line',
+    'underline',
+  );
+});
+
+test('the header shows every destination in two rows of links', async ({ page }) => {
+  await page.goto('/history');
+  const nav = page.getByRole('navigation', { name: 'Primary' });
+  const tops = await nav.getByRole('link').evaluateAll((links) => links.map((l) => l.getBoundingClientRect().top));
+  expect(tops).toHaveLength(7);
+  expect(new Set(tops).size).toBe(2);
+  // The signed-in avatar floats from 16px to 44px down the right edge (SignedInUserButton).
+  // It isn't rendered under dev auth, so its space is asserted rather than the button.
+  expect(Math.min(...tops)).toBeGreaterThanOrEqual(44);
+});
+
+test('the calendar’s month names and Today label do not collide', async ({ page }) => {
+  // A day whose window holds a January, the one month labelled with its year.
+  await page.clock.setFixedTime(new Date('2026-12-08T12:00:00'));
+  await page.goto('/calendar');
+  const today = page.getByText('Today', { exact: true }).first();
+  await expect(today).toBeVisible();
+  const months = page.getByText(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)( ’\d\d)?$/);
+  await expect(months.filter({ hasText: 'Jan ’27' })).toBeVisible();
+  const boxes = [...(await textBoxes(months)), ...(await textBoxes(today))];
+  const collisions = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => overlaps(a, b)));
+  expect(collisions).toEqual([]);
+});
+
+test('Settings keeps its content off the screen edges', async ({ page }) => {
+  await page.goto('/settings');
+  const heading = await page.getByRole('heading', { level: 1, name: 'Settings' }).boundingBox();
+  expect(heading?.x).toBeGreaterThanOrEqual(16);
+});
+
+test('Supplements puts the add button below the Pending toggle', async ({ page }) => {
+  await page.goto('/supplements');
+  const toggle = await page.getByRole('button', { name: /Pending · / }).boundingBox();
+  const add = await page.getByRole('button', { name: '+ Add a pending item' }).boundingBox();
+  expect(add?.y).toBeGreaterThanOrEqual((toggle?.y ?? Infinity) + (toggle?.height ?? 0));
+});
+
+test('Programs says what a program is before it describes focus work', async ({ page }) => {
+  await page.goto('/programs');
+  await expect(page.getByText('A program sets your lifts, sets and reps.')).toBeVisible();
+});

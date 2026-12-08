@@ -55,17 +55,26 @@
   height: 44px;
 }
 
+/* Month names on top, "Today" on its own line below them. */
 .headRow .track {
-  height: 26px;
+  height: 36px;
 }
 
 .month {
   position: absolute;
-  top: 5px;
+  top: 3px;
   padding-left: 4px;
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
+  line-height: 1.15;
+}
+
+/* Narrow months wrap the January year, so the row needs a second line. */
+@media (max-width: 600px) {
+  .headRow .track {
+    height: 44px;
+  }
 }
 
 .todayLabel {
