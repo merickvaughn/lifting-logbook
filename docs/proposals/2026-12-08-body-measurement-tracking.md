@@ -51,7 +51,10 @@ a garment's flat measurement includes ease and so runs larger than half the body
 and that a size chart's "chest" without the word flat or ½ usually means around. Shoulder width
 and the other clothing lengths are point-to-point lengths, and their hints name both end points.
 
-**Sides.** The owner chose one value per limb by default (2026-12-08). Each limb has "add other side", which records left and right separately. A value's side is `none`, `left` or `right`.
+**Sides.** The owner chose one value per limb by default (2026-12-08). Each limb has "add other side", which records left and right separately. A value's side is `none`, `left` or `right`. On one date a
+limb has either one `none` value or `left` and `right` values, never both: recording a side
+replaces that date's `none` value, recording `none` replaces its sides, and a request that carries
+both for one limb is rejected.
 
 **Where it lives.** The owner chose a History → **Measurements** tab that renames and replaces the Body weight tab (2026-12-08). It keeps the weight chart, list and the Chin-up note scan from [`BodyWeightTab.tsx`](../../apps/web/app/(authed)/history/BodyWeightTab.tsx) and [`WeighInNoteScan.tsx`](../../apps/web/app/(authed)/history/WeighInNoteScan.tsx). It adds:
 
@@ -61,7 +64,7 @@ and the other clothing lengths are point-to-point lengths, and their hints name 
 
 **Storage.** The owner chose one table for every measurement, weight included, with one row per value (2026-12-08). A new Prisma model `BodyMeasurement` maps to table `body_measurement`: id, userId, date (`@db.Date`), kind, side, value (Float), unit (lb, kg, in, cm or %) and createdAt. It has `@@unique([userId, date, kind, side])` and an index on `[userId, kind, date]`. `side` is non-null with default `'none'`, because PostgreSQL treats nulls as distinct in a unique index, so a nullable side would let two "no side" values exist for the same date and kind. Every existing `body_weight` row moves into the new table as kind `weight`, side `none`, keeping its unit.
 
-**Length unit.** The owner chose a new in/cm setting that defaults from the weight unit, lb to in and kg to cm (2026-12-08). User settings get a nullable `lengthUnit`. Each value stores the unit it was entered in, and the display converts. Changing the setting never rewrites stored values.
+**Length unit.** The owner chose a new in/cm setting that defaults from the weight unit, lb to in and kg to cm (2026-12-08). User settings get a nullable `lengthUnit`; with neither unit set, it reads `in`, matching lb as the app's default weight unit. Each value stores the unit it was entered in, and the display converts. Changing the setting never rewrites stored values.
 
 **Weight keeps its contract.** [`IBodyWeightRepository`](../../apps/api/src/ports/IBodyWeightRepository.ts), the `/body-weight` endpoints in [`body-weight.controller.ts`](../../apps/api/src/body-weight/body-weight.controller.ts) and every caller stay as they are. Those callers are the workout pages, the session-start weigh-in prompt, body-weight-multiple strength goals, the note scan, snapshots and Download My Data. Only the Prisma adapter, [`body-weight.repository.ts`](../../apps/api/src/adapters/prisma/body-weight.repository.ts), changes, to read and write kind `weight` rows. This keeps the move away from features that shipped last week.
 
@@ -70,12 +73,12 @@ and the other clothing lengths are point-to-point lengths, and their hints name 
 | # | Endpoint | Behaviour |
 |---|---|---|
 | 1 | `GET /measurements?from=&to=&kind=` | The lifter's values in date order, optionally filtered by date range and kind |
-| 2 | `PUT /measurements/:date` | All of a date's values in one request; a value for an existing date, kind and side replaces it |
+| 2 | `PUT /measurements/:date` | Records several of a date's values in one request. Each value sent records or replaces the one stored for its date, kind and side; the date's other values are left alone, so a value is only removed through `DELETE` |
 | 3 | `DELETE /measurements/:date/:kind?side=` | Removes one value |
 
-A value outside its kind's bounds is rejected with 400. The settings endpoint gains `lengthUnit`. The api-client gets matching methods, and `apps/api/openapi/v1.json` is regenerated.
+A value is rejected with 400 when it is outside its kind's bounds, when its unit doesn't fit its kind's value type (lb or kg for weight, in or cm for lengths, % for body fat), or when it breaks the one-form-per-limb rule above. The settings endpoint gains `lengthUnit`. The api-client gets matching methods, and `apps/api/openapi/v1.json` is regenerated.
 
-**Privacy.** Body measurements are personal health data. The API logs counts and kinds, never values. They are exported in Download My Data only, as `bodyMeasurements` without userId, through [`user-data-export.repository.ts`](../../apps/api/src/adapters/prisma/user-data-export.repository.ts).
+**Privacy.** Body measurements are personal health data. The API logs counts and kinds, never values. They are exported in Download My Data only, through [`user-data-export.repository.ts`](../../apps/api/src/adapters/prisma/user-data-export.repository.ts). The bundle's existing `bodyWeights` key stays exactly as it is, and a new `bodyMeasurements` key, without userId, holds every kind except weight, so no weigh-in appears twice.
 
 **Copy, then drop later.** The first migration copies `body_weight` into `body_measurement` and leaves `body_weight` in place, so the move can be undone. A later PR drops `body_weight` once production reads correctly from the new table.
 
@@ -99,10 +102,12 @@ Docs change in the same PRs: [`docs/domain-model.md`](../domain-model.md) says m
 - [ ] The same spec records chest again for that date and finds one chest value with the new number, not two.
 - [ ] The same spec records left and right upper arm for one date and gets two values back.
 - [ ] The same spec deletes one value with `DELETE /measurements/:date/:kind?side=` and finds only that value gone.
-- [ ] The same spec sends a chest value of 400 and gets a 400 response, with nothing stored.
+- [ ] The same spec records only chest for a date that already has a weight and an upper arm value, and finds the weight and upper arm unchanged.
+- [ ] The same spec records upper arm `none` and then `left` and `right` for one date and finds only the two sides; a request carrying `none` and `left` for one limb gets 400.
+- [ ] The same spec sends a chest value of 400, a chest value in `kg`, and a body-fat value in `cm`, gets a 400 response for each, and finds nothing stored.
 - [ ] An API DB e2e test records a weigh-in through `PUT /measurements/:date` with kind `weight` and finds it in `GET /body-weight` (one store).
-- [ ] A settings test asserts `lengthUnit` reads `in` for a user whose weight unit is lb and `cm` for a kg user when unset, and that setting it to the other value is returned on the next read.
-- [ ] A data-export test asserts the Download My Data JSON contains `bodyMeasurements` in date order and that no entry has a `userId` field.
+- [ ] A settings test asserts `lengthUnit` reads `in` for a user whose weight unit is lb and `cm` for a kg user when unset, `in` when neither unit is set, and that setting it to the other value is returned on the next read.
+- [ ] A data-export test asserts the Download My Data JSON contains `bodyMeasurements` in date order with no entry of kind `weight` and no `userId` field, and `bodyWeights` with the same weigh-ins and shape as before.
 - [ ] An API test asserts that recording measurements logs counts and kinds and that no log line contains a recorded value.
 - [ ] `npm run openapi:check -w @lifting-logbook/api` passes with the regenerated `apps/api/openapi/v1.json`.
 - [ ] A web `HistoryTabs` test asserts a tab reads "Measurements", that no "Body weight" tab remains, and that the weight chart, list and note scan render inside the Measurements tab.
