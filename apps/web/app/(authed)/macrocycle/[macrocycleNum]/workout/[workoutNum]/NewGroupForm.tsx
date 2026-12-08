@@ -172,7 +172,7 @@ export default function NewGroupForm({
             <input
               type="checkbox"
               checked={choice.chosen.includes(l.key)}
-              disabled={busy || l.groupedIn !== undefined}
+              disabled={busy || createdComplex !== null || l.groupedIn !== undefined}
               onChange={() => toggle(l.key)}
             />{' '}
             {l.name}
@@ -185,7 +185,7 @@ export default function NewGroupForm({
             <button
               className={rowStyles.cancelBtn}
               type="button"
-              disabled={busy || added.includes(lift)}
+              disabled={busy || createdComplex !== null || added.includes(lift)}
               aria-label={`Don’t add ${nameOf(lift)}`}
               onClick={() => setChoice((c) => ({ ...c, extras: c.extras.filter((x) => x !== lift) }))}
             >
@@ -202,14 +202,14 @@ export default function NewGroupForm({
             customLifts={customLifts}
             onChange={setAnother}
           />{' '}
-          <button className={rowStyles.editBtn} type="button" disabled={busy || another === ''} onClick={addAnother}>
+          <button className={rowStyles.editBtn} type="button" disabled={busy || createdComplex !== null || another === ''} onClick={addAnother}>
             Add lift
           </button>
         </span>
       </fieldset>
 
       <label className={styles.complexNote}>
-        <input type="checkbox" checked={oneBar} disabled={busy} onChange={(e) => setOneBar(e.target.checked)} /> One
+        <input type="checkbox" checked={oneBar} disabled={busy || createdComplex !== null}onChange={(e) => setOneBar(e.target.checked)} /> One
         bar, one weight for every lift?
       </label>
 

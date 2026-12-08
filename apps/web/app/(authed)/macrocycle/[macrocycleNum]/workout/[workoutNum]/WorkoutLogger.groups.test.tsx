@@ -495,7 +495,27 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('Ungrouped, but 1 set still shows Superset A. Try again.');
       expect(mockUpdateLiftRecord.mock.calls.map(([, id]) => id)).toEqual(['rec-Bench Press-1', 'rec-Barbell Row-1']);
       expect(logClientError).toHaveBeenCalledWith('updateLiftRecord', expect.any(Error), expect.anything());
+      // Said on the card and on the status line, which outlives the card if the group goes.
+      expect(screen.getAllByText('Ungrouped, but 1 set still shows Superset A. Try again.')).toHaveLength(2);
     });
+  });
+
+  it('locks the lifts once a complex is saved but not yet added, so a retry adds what the form shows', async () => {
+    const user = userEvent.setup();
+    mockCreateBarbellComplex.mockResolvedValue({
+      ok: true,
+      data: { id: 'cx-9', name: 'Pair', components: [], interval: null, trainingMax: null, createdAt: '2026-12-03T00:00:00.000Z' },
+    });
+    mockUpsertLiftOverride.mockRejectedValueOnce(new Error('network'));
+    render(<WorkoutLogger {...makeProps()} />);
+    await newGroup(user, ['Bench Press', 'Barbell Row']);
+    await user.click(screen.getByRole('checkbox', { name: 'One bar, one weight for every lift?' }));
+
+    await user.click(screen.getByRole('button', { name: 'Add complex' }));
+    await screen.findByRole('alert');
+
+    expect(screen.getByRole('checkbox', { name: 'Back Squat' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'One bar, one weight for every lift?' })).toBeDisabled();
   });
 
   it('opens New group with a saved superset’s lifts chosen', async () => {

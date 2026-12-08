@@ -79,7 +79,10 @@ export function useUngroup({
     setBusy(null);
     if (failed.length > 0) {
       const sets = failed.length === 1 ? '1 set still shows' : `${failed.length} sets still show`;
-      setError({ label: group.label, message: `Ungrouped, but ${sets} ${title}. Try again.` });
+      const message = `Ungrouped, but ${sets} ${title}. Try again.`;
+      setError({ label: group.label, message });
+      // The group may be gone by now, and its card with it, so the status line says it too.
+      onDone(group, message);
       return;
     }
     // A program-day group says how far the ungrouping reached: the other answer keeps it elsewhere.
