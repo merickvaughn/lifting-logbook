@@ -102,10 +102,11 @@
 }
 
 /* At phone width the header is the brand and two rows of links, not three. Only the brand
-   shares a row with the floating UserButton, so the links can use the full width. */
+   shares a row with the floating UserButton, so the links can use the full width. The top
+   padding stays, which keeps the first row of links below the button. */
 @media (max-width: 600px) {
   .appHeader {
-    padding: var(--space-2) var(--space-4);
+    padding-right: var(--space-4);
   }
 
   .link,

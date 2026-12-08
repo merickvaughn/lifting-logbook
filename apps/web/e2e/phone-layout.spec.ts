@@ -41,6 +41,9 @@ test('the header shows every destination in two rows of links', async ({ page })
   const tops = await nav.getByRole('link').evaluateAll((links) => links.map((l) => l.getBoundingClientRect().top));
   expect(tops).toHaveLength(7);
   expect(new Set(tops).size).toBe(2);
+  // The signed-in avatar floats from 16px to 44px down the right edge (SignedInUserButton).
+  // It isn't rendered under dev auth, so its space is asserted rather than the button.
+  expect(Math.min(...tops)).toBeGreaterThanOrEqual(44);
 });
 
 test('the calendar’s month names and Today label do not collide', async ({ page }) => {
