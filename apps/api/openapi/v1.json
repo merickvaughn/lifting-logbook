@@ -6911,15 +6911,6 @@
           "stored"
         ]
       },
-      "AssignStretchStatus": {
-        "type": "string",
-        "enum": [
-          "abandoned",
-          "completed",
-          "in-progress",
-          "overran"
-        ]
-      },
       "BarbellComplexResponse": {
         "type": "object",
         "properties": {
@@ -10063,58 +10054,6 @@
               "from",
               "to",
               "text"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "program"
-                ]
-              },
-              "stretchStart": {
-                "type": "string"
-              },
-              "program": {
-                "type": "string"
-              },
-              "reason": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "stretchStart",
-              "program",
-              "reason"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "status"
-                ]
-              },
-              "stretchStart": {
-                "type": "string"
-              },
-              "status": {
-                "$ref": "#/components/schemas/AssignStretchStatus"
-              },
-              "reason": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "stretchStart",
-              "status",
-              "reason"
             ]
           }
         ]

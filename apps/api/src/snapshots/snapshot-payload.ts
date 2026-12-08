@@ -26,14 +26,28 @@ interface Payload {
 /** A snapshot's rows, and an overwrite's changes beside them. */
 export type SnapshotContents = Pick<StoredSnapshot, 'data' | 'overwrite'>;
 
-function isDateMarker(value: unknown): value is { $date: string } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Object.keys(value).length === 1 &&
-    typeof (value as { $date?: unknown }).$date === 'string'
-  );
+/** Rows revived between two yields to the event loop. */
+const ROWS_PER_TURN = 2_000;
+
+/**
+ * `value` with each `{"$date": ISO}` in it, as `encodeSnapshotRows` writes a `Date`, made a `Date`
+ * again, in place. A walk after a plain `JSON.parse` rather than a reviver, which calls back on
+ * every value and took about 880 ms on a 78,000-set payload (#1350).
+ */
+function reviveDates(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) value[i] = reviveDates(value[i]);
+    return value;
+  }
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length === 1 && keys[0] === '$date' && typeof record['$date'] === 'string') return new Date(record['$date']);
+  for (const key of keys) record[key] = reviveDates(record[key]);
+  return record;
 }
+
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export async function encodeSnapshotRows({ data, overwrite }: SnapshotContents): Promise<Buffer> {
   const payload: Payload = { version: PAYLOAD_VERSION, data, ...(overwrite ? { overwrite } : {}) };
@@ -48,11 +62,17 @@ export async function encodeSnapshotRows({ data, overwrite }: SnapshotContents):
 }
 
 export async function decodeSnapshotRows(rows: Buffer): Promise<SnapshotContents> {
-  const payload = JSON.parse((await gunzip(rows)).toString('utf8'), (_key, value: unknown) =>
-    isDateMarker(value) ? new Date(value.$date) : value,
-  ) as Payload;
+  const payload = JSON.parse((await gunzip(rows)).toString('utf8')) as Payload;
   if (payload.version !== PAYLOAD_VERSION) {
     throw new Error(`snapshot payload version ${payload.version} is not one this release reads`);
   }
+  // A long history's rows are revived a turn at a time, so other requests run in between.
+  for (const table of Object.values(payload.data) as unknown[][]) {
+    for (let i = 0; i < table.length; i++) {
+      if (i > 0 && i % ROWS_PER_TURN === 0) await nextTurn();
+      table[i] = reviveDates(table[i]);
+    }
+  }
+  reviveDates(payload.overwrite);
   return { data: payload.data, ...(payload.overwrite ? { overwrite: payload.overwrite } : {}) };
 }

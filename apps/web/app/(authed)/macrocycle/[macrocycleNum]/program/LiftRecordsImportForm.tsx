@@ -56,7 +56,7 @@ export default function LiftRecordsImportForm({ program }: Props) {
   return (
     <section style={{ marginTop: '2rem' }}>
       <h3>Import Historical Lift Records</h3>
-      <p style={{ color: '#666', fontSize: '0.9rem' }}>
+      <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem' }}>
         Upload a CSV file exported from Google Sheets. All rows are validated before
         any data is written — if any row fails, the entire upload is rejected.
       </p>

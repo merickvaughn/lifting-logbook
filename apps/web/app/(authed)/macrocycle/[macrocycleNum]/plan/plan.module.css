@@ -78,7 +78,7 @@
 
 /* Left border color by phase type */
 .phase_training {
-  border-left-color: #1d4ed8;
+  border-left-color: var(--color-phase-training);
 }
 
 .phase_deload {
@@ -86,7 +86,7 @@
 }
 
 .phase_test {
-  border-left-color: #b91c1c;
+  border-left-color: var(--color-phase-test);
 }
 
 /* Background tint by status */
@@ -133,8 +133,8 @@
 }
 
 .typeBadge_training {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: var(--color-phase-training-bg);
+  color: var(--color-phase-training);
 }
 
 .typeBadge_deload {
@@ -143,8 +143,8 @@
 }
 
 .typeBadge_test {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--color-phase-test-bg);
+  color: var(--color-phase-test);
 }
 
 .statusIcon {

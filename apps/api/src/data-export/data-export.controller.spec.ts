@@ -1,4 +1,4 @@
-import { Logger, ServiceUnavailableException } from '@nestjs/common';
+import { HttpException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { RLS_SKIP_TX } from '../adapters/prisma/rls-context';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
@@ -19,6 +19,7 @@ describe('DataExportController', () => {
 
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
   });
 
@@ -56,5 +57,27 @@ describe('DataExportController', () => {
     await expect(controller(jest.fn().mockRejectedValue(failure)).download(USER)).rejects.toBe(failure);
 
     expect(JSON.stringify(error.mock.calls)).not.toContain('private row contents');
+  });
+
+  it('refuses a second export for a user while one runs, without starting a build, and frees the user after', async () => {
+    let finishRead!: (err: Error) => void;
+    const withUserContext = jest
+      .fn()
+      .mockReturnValueOnce(new Promise((_, reject) => (finishRead = reject)))
+      .mockRejectedValue(new Error('later build'));
+    const c = controller(withUserContext);
+
+    const first = c.download(USER);
+    const second = c.download(USER);
+
+    await expect(second).rejects.toBeInstanceOf(HttpException);
+    await expect(second).rejects.toMatchObject({ status: 429 });
+    expect(withUserContext).toHaveBeenCalledTimes(1);
+    // Another user isn't held up by it.
+    await expect(c.download({ id: 'user-2' } as unknown as AuthUser)).rejects.toThrow('later build');
+
+    finishRead(new Error('first failed'));
+    await expect(first).rejects.toThrow('first failed');
+    await expect(c.download(USER)).rejects.toThrow('later build');
   });
 });

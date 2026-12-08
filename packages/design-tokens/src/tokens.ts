@@ -54,14 +54,13 @@ export const sharedTokens = {
   // Transitions
   transitionFast: '0.2s ease',
   transitionBase: '0.3s ease',
-  // Semantic colors that do not vary by theme
-  colorText: '#1a1a1a',
-  colorError: '#dc2626',
-  colorWarnText: '#856404',
 } as const;
 
 /** The default theme; `globals.css` applies it to `:root` and `[data-theme="navy"]`. */
 const navy = {
+  colorText: '#1a1a1a',
+  colorError: '#dc2626',
+  colorWarnText: '#856404',
   colorTextInverted: '#fff',
   colorOnAccent: '#fff',
   colorOnSuccess: '#fff',
@@ -90,6 +89,11 @@ const navy = {
   colorStatusAbandoned: '#5f6b6d',
   colorStatusUnknown: '#6c3483',
   colorStatusUnset: '#c0392b',
+  // Phase types on the macrocycle plan (#1800); a deload phase uses the warn tokens.
+  colorPhaseTraining: '#1d4ed8',
+  colorPhaseTrainingBg: '#dbeafe',
+  colorPhaseTest: '#b91c1c',
+  colorPhaseTestBg: '#fee2e2',
   // Focus-work areas (#1058).
   colorAreaShoulders: 'oklch(0.5 0.13 245)',
   colorAreaBiceps: 'oklch(0.5 0.13 150)',
@@ -120,6 +124,9 @@ const navy = {
 export type ThemeTokens = { readonly [K in keyof typeof navy]: string };
 
 const iron: ThemeTokens = {
+  colorText: '#1a1a1a',
+  colorError: '#dc2626',
+  colorWarnText: '#856404',
   colorTextInverted: '#fff',
   colorOnAccent: '#1a1a1a',
   colorOnSuccess: '#1a1a1a',
@@ -147,6 +154,10 @@ const iron: ThemeTokens = {
   colorStatusAbandoned: '#52525b',
   colorStatusUnknown: '#6d28d9',
   colorStatusUnset: '#dc2626',
+  colorPhaseTraining: '#1d4ed8',
+  colorPhaseTrainingBg: '#dbeafe',
+  colorPhaseTest: '#b91c1c',
+  colorPhaseTestBg: '#fee2e2',
   colorAreaShoulders: 'oklch(0.5 0.13 245)',
   colorAreaBiceps: 'oklch(0.5 0.13 150)',
   colorAreaTriceps: 'oklch(0.5 0.13 25)',

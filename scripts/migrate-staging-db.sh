@@ -6,8 +6,10 @@
 #   * PROJECT_ID=lifting-logbook-staging
 #   * PROXY_PORT=5434 (avoids conflict if the prod proxy is also running on 5433)
 #   * terraform workspace select staging
-#   * State bucket: lifting-logbook-tfstate (prefix=terraform/state) — staging uses
-#     the shared tfstate bucket, unlike prod which has its own lifting-logbook-prod-tfstate
+#   * State bucket: lifting-logbook-prod-tfstate (prefix=terraform/state), passed
+#     explicitly. Staging and production workspace state share that bucket (as CI's
+#     TF_STATE_BUCKET does); `${PROJECT_ID}-tfstate` would resolve to the stale
+#     lifting-logbook-staging-tfstate bucket.
 #   * Secret names use the -stg- suffix pattern (lifting-logbook-stg-database-url)
 #     rather than the full project name (${PROJECT_ID}-database-url)
 #   * PROXY_DB_URL has sslmode=disable appended (required for Prisma via Cloud SQL Auth Proxy)
@@ -145,7 +147,7 @@ fi
 
 echo "==> Getting Cloud SQL instance name from terraform output ..."
 cd "$TF_DIR"
-terraform init -backend-config="bucket=lifting-logbook-tfstate" -backend-config="prefix=terraform/state" -reconfigure -input=false >/dev/null 2>&1
+terraform init -backend-config="bucket=lifting-logbook-prod-tfstate"-backend-config="prefix=terraform/state" -reconfigure -input=false >/dev/null 2>&1
 terraform workspace select staging >/dev/null 2>&1
 INSTANCE_NAME=$(terraform output -raw database_instance_name)
 INSTANCE_CONNECTION_NAME="${PROJECT_ID}:${REGION}:${INSTANCE_NAME}"

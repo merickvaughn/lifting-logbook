@@ -96,11 +96,6 @@ a {
   /* Transitions */
   --transition-fast: 0.2s ease;
   --transition-base: 0.3s ease;
-
-  /* Semantic colors that do not vary by theme */
-  --color-text: #1a1a1a;
-  --color-error: #dc2626;
-  --color-warn-text: #856404;
 }
 
 /* ===========================================================================
@@ -109,6 +104,9 @@ a {
 
 :root,
 [data-theme="navy"] {
+  --color-text: #1a1a1a;
+  --color-error: #dc2626;
+  --color-warn-text: #856404;
   --color-text-inverted: #fff;
   --color-on-accent: #fff;
   --color-on-success: #fff;
@@ -143,6 +141,12 @@ a {
   --color-status-abandoned: #5f6b6d;
   --color-status-unknown: #6c3483;
   --color-status-unset: #c0392b;
+  /* Phase types on the macrocycle plan (#1800): a training phase's border and badge text,
+     a test phase's, and their badge backgrounds. A deload phase uses the warn tokens. */
+  --color-phase-training: #1d4ed8;
+  --color-phase-training-bg: #dbeafe;
+  --color-phase-test: #b91c1c;
+  --color-phase-test-bg: #fee2e2;
   /* Focus-work areas (#1058): one hue per area, dark enough to read as 11px
      text on a 14% tint of itself. */
   --color-area-shoulders: oklch(0.5 0.13 245);
@@ -175,6 +179,9 @@ a {
    =========================================================================== */
 
 [data-theme="iron"] {
+  --color-text: #1a1a1a;
+  --color-error: #dc2626;
+  --color-warn-text: #856404;
   --color-text-inverted: #fff;
   --color-on-accent: #1a1a1a;
   --color-on-success: #1a1a1a;
@@ -206,6 +213,11 @@ a {
   --color-status-abandoned: #52525b;
   --color-status-unknown: #6d28d9;
   --color-status-unset: #dc2626;
+  /* Phase types on the macrocycle plan (#1800), as in navy. */
+  --color-phase-training: #1d4ed8;
+  --color-phase-training-bg: #dbeafe;
+  --color-phase-test: #b91c1c;
+  --color-phase-test-bg: #fee2e2;
   /* Focus-work areas (#1058), as in navy: both themes are light. */
   --color-area-shoulders: oklch(0.5 0.13 245);
   --color-area-biceps: oklch(0.5 0.13 150);

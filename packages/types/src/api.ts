@@ -1897,15 +1897,14 @@ export type ImportSuggestionSessionChoice = 'earlier' | 'later' | 'non-cycle' | 
  *
  * - `boundary`: accepting adds (`add`) or removes (`remove`) a boundary at a session date.
  * - `lone`: answers a decision 5 flag for the lone or unnumbered session on `date`.
- * - `status`: sets the status of the stretch starting on `stretchStart`.
- * - `program`: sets the program of the stretch starting on `stretchStart`.
  * - `note`: changes nothing. It can only be dismissed.
+ *
+ * There are no status or program suggestions: in the #1175 comparison they were never helpful and
+ * often harmful (#1346).
  */
 export type ImportSuggestion =
   | { kind: 'boundary'; action: 'add' | 'remove'; date: string; reason: string }
   | { kind: 'lone'; date: string; choice: ImportSuggestionSessionChoice; reason: string }
-  | { kind: 'status'; stretchStart: string; status: AssignStretchStatus; reason: string }
-  | { kind: 'program'; stretchStart: string; program: string; reason: string }
   | { kind: 'note'; from: string | null; to: string | null; text: string };
 
 /**

@@ -1402,10 +1402,11 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
         expect(tables.filter((t) => !t.relforcerowsecurity).map((t) => t.relname)).toEqual([]);
       });
 
-      // 20261112000005 and 20261112000006: a step called directly by a role FORCE binds, like the
-      // migrator, raises an error instead of returning 0 having read nothing. The suite's owner
-      // is a superuser, so the call runs as a role without superuser or BYPASSRLS that is a
-      // member of the tables' owner, created in a transaction that rolls back. The check reads
+      // 20261112000005, 20261112000006 and 20261208200000: a step called directly by a role that
+      // FORCE binds, like the migrator, raises an error instead of returning 0 having read
+      // nothing. The suite's owner is a superuser, so the call runs as a role without superuser
+      // or BYPASSRLS that is a member of the tables' owner, created in a transaction that rolls
+      // back. The check reads
       // no table, so it takes no table lock other suites would wait on (#1237 covers the switch
       // itself). If the call returned, the throw after it still rolls the role back.
       it('refuses a direct renumbering call by an owner that FORCE ROW LEVEL SECURITY binds', async () => {
@@ -1424,9 +1425,17 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
               await tx.$queryRaw(call);
               throw new Error('The guard did not fire');
             }),
-          ).rejects.toThrow(/FORCE ROW LEVEL SECURITY is on for \w+, so macrocycle_force_probe sees no rows/);
+          ).rejects.toThrow(/Row-level security hides \w+ from macrocycle_force_probe, so it would see no rows/);
         }
       }, DB_E2E_HOOK_TIMEOUT_MS);
+
+      // #1238: the comment names macrocycle_forced_tables() as the list, not "the nine tables".
+      it("describes macrocycle_lock_every_user's held tables by macrocycle_forced_tables()", async () => {
+        const [{ comment }] = await owner.$queryRaw<{ comment: string }[]>`
+          SELECT obj_description('macrocycle_lock_every_user(text,boolean)'::regprocedure) AS comment`;
+        expect(comment).toContain('while the caller holds the tables in macrocycle_forced_tables()');
+        expect(comment).not.toContain('nine tables');
+      });
     });
   });
 
