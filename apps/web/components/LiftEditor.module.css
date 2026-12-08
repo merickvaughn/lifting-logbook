@@ -52,7 +52,7 @@
 }
 
 .error {
-  color: #dc2626;
+  color: var(--color-error);
   font-size: 0.875rem;
   margin: 0;
 }
