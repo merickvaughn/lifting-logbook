@@ -10,6 +10,7 @@ import { createLiftRecord, deleteLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import type { ComplexSlot, LoggedComplexSet } from './types';
+import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
 /**
@@ -55,6 +56,7 @@ export default function ComplexCard({
   saveSet,
   onRemoved,
   onSaved,
+  onWritten,
   timerLiftIndex,
 }: {
   slot: ComplexSlot;
@@ -74,6 +76,11 @@ export default function ComplexCard({
    * set whose save ends after the card has unmounted is still reported.
    */
   onSaved?: (set: LoggedComplexSet) => void;
+  /**
+   * Told once a save or a removal that wrote anything has ended, not per set, for a page that
+   * reloads after a write so Back shows it (#1773): one reload per save, however many sets it wrote.
+   */
+  onWritten?: () => void;
   timerLiftIndex?: number;
 }) {
   const timer = useTimerRowState();
@@ -142,6 +149,7 @@ export default function ComplexCard({
     setError(null);
     setStatus('');
     const done: number[] = [];
+    let wrote = false;
     // Round by round, so a failure leaves the rounds not yet saved to save again. A component
     // already saved isn't sent again.
     for (const p of pending) {
@@ -168,6 +176,7 @@ export default function ComplexCard({
           setLogged((list) => [...list.filter((s) => s.id !== set.id), set]);
           onSaved?.(set);
           markSaved(p.round, j, record.id);
+          wrote = true;
         } catch (err) {
           logClientError(saveSet ? 'saveComplexSet' : 'createLiftRecord', err, {
             program,
@@ -180,11 +189,13 @@ export default function ComplexCard({
           setPending((list) => list.filter((x) => !done.includes(x.round)));
           setError(writeFailureMessage(err, `Failed to save round ${p.round}. Try again.`));
           setBusy(false);
+          if (wrote) onWritten?.();
           return;
         }
       }
       done.push(p.round);
     }
+    if (wrote) onWritten?.();
     setPending((list) => list.filter((x) => !done.includes(x.round)));
     setStatus(done.length === 1 ? `Saved round ${done[0]}.` : `Saved ${done.length} rounds.`);
     setBusy(false);
@@ -201,9 +212,11 @@ export default function ComplexCard({
     setBusy(true);
     setError(null);
     setStatus('');
+    let wrote = false;
     for (const set of sets) {
       try {
         await deleteLiftRecord(program, set.id, macrocycleId);
+        wrote = true;
         setLogged((list) => list.filter((s) => s.id !== set.id));
         onRemoved?.(set.id);
         // A round saved part way sends this set again if it's saved again.
@@ -213,9 +226,11 @@ export default function ComplexCard({
         if (followMovedMacrocycle(err)) return;
         setError(writeFailureMessage(err, `Failed to remove round ${round}. Try again.`));
         setBusy(false);
+        if (wrote) onWritten?.();
         return;
       }
     }
+    if (wrote) onWritten?.();
     setStatus(`Removed round ${round}.`);
     setBusy(false);
     setRefocus((n) => n + 1);
@@ -249,7 +264,7 @@ export default function ComplexCard({
             {workWeights[0] !== undefined && <>Rounds at {formatWeight(workWeights[0], 'lbs', unit)}. </>}
             {slot.timerAvailable &&
               (timer ?
-                <button type="button" className={styles.editBtn} onClick={startTimer}>
+                <button type="button" className={rowStyles.editBtn} onClick={startTimer}>
                   ▶ Time the rounds
                 </button>
               : <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>)}
@@ -265,7 +280,7 @@ export default function ComplexCard({
           <label className={styles.complexNote}>
             Weight (lbs){' '}
             <input
-              className={styles.setInput}
+              className={rowStyles.setInput}
               type="number"
               inputMode="decimal"
               min={0}
@@ -278,16 +293,16 @@ export default function ComplexCard({
           </label>
 
           {rounds.length > 0 && (
-            <ol className={styles.setList} aria-label={`${name} logged rounds`}>
+            <ol className={rowStyles.setList} aria-label={`${name} logged rounds`}>
               {rounds.map(([round, sets]) => (
-                <li key={round} className={styles.setRowLogged}>
-                  <span className={styles.setSummary}>
+                <li key={round} className={rowStyles.setRowLogged}>
+                  <span className={rowStyles.setSummary}>
                     Round {round}: {sets.map((s) => `${nameOf(s.lift)} × ${s.reps}`).join(', ')} at{' '}
                     {formatWeight(sets[0]?.weight ?? 0, 'lbs', unit)}
                   </span>{' '}
                   <button
                     type="button"
-                    className={styles.cancelBtn}
+                    className={rowStyles.cancelBtn}
                     disabled={busy}
                     aria-label={`Remove ${name} round ${round}`}
                     onClick={() => void removeRound(round, sets)}
@@ -300,13 +315,13 @@ export default function ComplexCard({
           )}
 
           {pending.map((p) => (
-            <fieldset key={p.round} className={styles.setForm}>
+            <fieldset key={p.round} className={rowStyles.setForm}>
               <legend>Round {p.round}</legend>
               {components.map((c, j) => (
                 <label key={j} className={styles.complexNote}>
                   {c.name}{' '}
                   <input
-                    className={styles.setInput}
+                    className={rowStyles.setInput}
                     type="number"
                     inputMode="numeric"
                     min={1}
@@ -320,7 +335,7 @@ export default function ComplexCard({
               ))}
               <button
                 type="button"
-                className={styles.cancelBtn}
+                className={rowStyles.cancelBtn}
                 disabled={busy}
                 aria-label={`Discard ${name} round ${p.round}`}
                 onClick={() => discardRound(p.round)}
@@ -333,19 +348,19 @@ export default function ComplexCard({
           <button
             type="button"
             ref={addRef}
-            className={styles.editBtn}
+            className={rowStyles.editBtn}
             disabled={busy || !canAddRound}
             onClick={addRound}
           >
             Add a round of {name}
           </button>{' '}
           {pending.length > 0 && (
-            <button type="button" className={styles.logBtn} disabled={busy} onClick={() => void save()}>
+            <button type="button" className={rowStyles.logBtn} disabled={busy} onClick={() => void save()}>
               {busy ? 'Saving…' : `Save ${name} rounds`}
             </button>
           )}
           {error && (
-            <p className={styles.setError} role="alert">
+            <p className={rowStyles.setError} role="alert">
               {error}
             </p>
           )}

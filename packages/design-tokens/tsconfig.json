@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "composite": true,
+    // No @types, so Node's globals and built-ins are type errors: the package also runs on React
+    // Native's Hermes engine. tsconfig.base.json's "lib": ["ES2020"] already rules out the DOM (#1640).
+    "types": []
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

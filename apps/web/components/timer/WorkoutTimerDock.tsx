@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
+  liftLabel,
   phaseLabel,
   phaseSubLabel,
   primaryActionLabel,
   signedTime,
-} from '@/lib/timerLabels';
+} from '@lifting-logbook/core';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
 import TimerDial from './TimerDial';
@@ -67,8 +68,8 @@ export default function WorkoutTimerDock({
 
   if (!running || !phase) return null;
 
-  // Derived in @/lib/timerLabels so this and the timer page cannot drift — they
-  // are two views of one session, and they had already diverged on two controls.
+  // Derived in @lifting-logbook/core (`timer/labels`) so this and the timer page cannot
+  // drift — they are two views of one session, and they had already diverged on two controls.
   const time = signedTime(remaining, overrun);
   const label = phaseLabel(phase, paused);
   const sub = phaseSubLabel(phase);
@@ -100,7 +101,7 @@ export default function WorkoutTimerDock({
               {time}
             </span>
             <span className={styles.dockSub}>
-              {phase.lift} — {sub}
+              {liftLabel(phase)} — {sub}
             </span>
           </button>
 
@@ -156,7 +157,7 @@ export default function WorkoutTimerDock({
             </TimerDial>
 
             <div className={styles.sheetLift}>
-              <p className={styles.sheetLiftName}>{phase.lift}</p>
+              <p className={styles.sheetLiftName}>{liftLabel(phase)}</p>
               <p className={styles.sheetLiftSpec}>{phase.tm ?? phase.set.spec}</p>
             </div>
 

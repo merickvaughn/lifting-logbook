@@ -1,11 +1,13 @@
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { theme } from './theme';
+
 export default function App() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Lifting Logbook</Text>
-      <Text>Coming soon.</Text>
+      <Text style={styles.body}>Coming soon.</Text>
       <StatusBar style="auto" />
     </View>
   );
@@ -14,7 +16,7 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: theme.colorBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -22,5 +24,9 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     marginBottom: 8,
+    color: theme.colorTextHeading,
+  },
+  body: {
+    color: theme.colorText,
   },
 });

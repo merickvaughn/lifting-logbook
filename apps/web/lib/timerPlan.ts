@@ -4,6 +4,7 @@ import type { ComplexInterval, FocusDayPlanResponse, WeightUnit } from '@lifting
 import { describePrescription, workoutOrder } from './focusWorkout';
 import { formatPlannedWeight, slotName } from '@lifting-logbook/view-models';
 import type { PlannedSet, WorkoutLiftDetail } from '@lifting-logbook/view-models';
+import { plannedLiftName } from './liftNames';
 
 /**
  * How long the workout pages wait for the custom-lift list before rendering
@@ -88,10 +89,17 @@ export function toTimerLiftPlans(
   customLifts: readonly ClassifiableLift[],
   focus: FocusDayPlanResponse | null,
 ): TimerLiftPlan[] {
+  // Each lift is shown as the workout's pages show it (#1811), while `lift` stays the stored key
+  // that per-lift overrides are saved under.
+  const liftName = plannedLiftName(
+    details,
+    customLifts.flatMap(({ id, name }) => (id === undefined ? [] : [{ id, name }])),
+  );
   const planned = details.map((detail): TimerLiftPlan => {
     const interval = detail.complex?.interval;
     return {
       lift: slotName(detail),
+      name: slotName(detail, liftName),
       classification: liftClassificationFor(detail.lift, customLifts),
       tm: detail.tm > 0 ? `TM: ${formatWeight(detail.tm, 'lbs', unit)}` : undefined,
       activation: detail.activationMovement,
@@ -99,6 +107,15 @@ export function toTimerLiftPlans(
         type: set.type,
         setLabel: set.setLabel,
         spec: `${set.reps} × ${formatPlannedWeight(set, detail, unit)}`,
+        // A planned rest-pause set (#1741): the queue times its mini-sets on its stage rests. A drop
+        // set's drops follow with no rest, inside the set's one phase, so the queue needs none of them.
+        ...(set.stagePlan?.setStyle === 'rest_pause' && {
+          setStyle: set.stagePlan.setStyle,
+          stages: set.stagePlan.stages.map((stage) => ({
+            spec: `${stage.reps ?? 'AMRAP'} × ${formatPlannedWeight({ type: set.type, weight: stage.weight }, detail, unit)}`,
+            ...(stage.restSeconds !== undefined && { restSeconds: stage.restSeconds }),
+          })),
+        }),
       })),
       // A timed complex's rounds run on its own work and rest, back to back with no "Get set",
       // ahead of the lifter's preset and overrides, as a focus block's do. The durations are the
@@ -126,6 +143,7 @@ export function toTimerLiftPlans(
     return [
       {
         lift: item.lift,
+        name: liftName(item.lift),
         classification: liftClassificationFor(item.lift, customLifts),
         // Focus work runs on its focus block's own timer. A focus lift has no warm-ups,
         // so only the working-set fields are needed.

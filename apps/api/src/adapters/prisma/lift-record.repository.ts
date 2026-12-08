@@ -1,8 +1,9 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 // Prisma 5.x — error classes moved off the Prisma namespace
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import {
   LiftRecord,
+  NotedSet,
   SetSlot,
   complexColumns,
   liftSpellings,
@@ -14,14 +15,21 @@ import {
   withPlannedWeight,
   withLoggedBodyWeight,
   withOccurrence,
+  withSetStructure,
 } from '@lifting-logbook/core';
+import type { SetStage } from '@lifting-logbook/types';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import { PrismaExecutor, runInteractive } from './prisma-tx.util';
 import {
   DateRange,
   ILiftRecordRepository,
   LastSessionsBefore,
+  LiftRecordUpdates,
   latestWorkoutByLift,
   setsByLift,
 } from '../../ports/ILiftRecordRepository';
+
+const tracer = trace.getTracer('prisma-lift-record-repository');
 
 export class PrismaLiftRecordRepository implements ILiftRecordRepository {
   constructor(
@@ -108,6 +116,18 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
     return rows.map(rowToLiftRecord);
   }
 
+  async getNotedSets(lifts: readonly string[]): Promise<NotedSet[]> {
+    if (lifts.length === 0) return [];
+    return this.prisma.liftRecord.findMany({
+      where: {
+        userId: this.userId,
+        lift: { in: [...new Set(lifts.flatMap(liftSpellings))] },
+        notes: { not: '' },
+      },
+      select: { date: true, lift: true, notes: true },
+    });
+  }
+
   async getRecordedPrograms(): Promise<string[]> {
     // Grouped in SQL over the unique index's `(userId, program)` prefix: it returns no sets, but
     // scans one index entry per stored set the user holds, in every program.
@@ -163,6 +183,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         holdsMax: r.holdsMax ?? false,
         ...withPlannedWeight(r.plannedWeight),
         ...withLoggedBodyWeight(r.loggedBodyWeight),
+        ...setStructureData(r),
       })),
       skipDuplicates: true,
     });
@@ -210,36 +231,64 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
   async updateLiftRecord(
     program: string,
     id: string,
-    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>>,
+    updates: LiftRecordUpdates,
+    check?: (stored: LiftRecord) => Promise<void>,
   ): Promise<LiftRecord | null> {
     const parsed = parseLiftRecordId(program, id);
     if (!parsed) return null;
+    const where = {
+      userId_program_macrocycleNum_workoutNum_date_lift_occurrence_setNum: {
+        userId: this.userId,
+        program,
+        ...parsed,
+        occurrence: parsed.occurrence ?? 0,
+      },
+    };
+    const data = updateData(updates);
 
-    try {
-      const updated = await this.prisma.liftRecord.update({
-        where: {
-          userId_program_macrocycleNum_workoutNum_date_lift_occurrence_setNum: {
-            userId: this.userId,
-            program,
-            ...parsed,
-            occurrence: parsed.occurrence ?? 0,
-          },
-        },
-        data: {
-          ...(updates.weight !== undefined && { weight: updates.weight }),
-          ...(updates.reps !== undefined && { reps: updates.reps }),
-          ...(updates.notes !== undefined && { notes: updates.notes }),
-          ...(updates.modifications !== undefined && { modifications: updates.modifications }),
-          ...(updates.holdsMax !== undefined && { holdsMax: updates.holdsMax }),
-        },
-      });
-      return rowToLiftRecord(updated);
-    } catch (e) {
-      if (e instanceof PrismaClientKnownRequestError && e.code === 'P2025') {
-        return null;
+    if (!check) {
+      try {
+        return rowToLiftRecord(await this.prisma.liftRecord.update({ where, data }));
+      } catch (e) {
+        if (e instanceof PrismaClientKnownRequestError && e.code === 'P2025') {
+          return null;
+        }
+        throw e;
       }
-      throw e;
     }
+
+    // The check reads the row locked, so an overlapping update waits for this one's transaction
+    // and then checks against what it wrote (#1779). In a request that is the RLS transaction.
+    return runInteractive(this.prisma, async (tx) => {
+      const found = await tx.liftRecord.findUnique({ where, select: { id: true } });
+      if (!found) return null;
+      const stored = await this.lockRecord(tx, found.id);
+      if (!stored) return null;
+      await check(stored);
+      return rowToLiftRecord(await tx.liftRecord.update({ where: { id: found.id }, data }));
+    });
+  }
+
+  /** Locks the set with row id `id` until the transaction ends, and reads it once locked. */
+  private lockRecord(tx: PrismaExecutor, id: string): Promise<LiftRecord | null> {
+    // Raw SQL isn't auto-traced (ADR-024), hence the manual span. The userId guard keeps the lock
+    // to the caller's own row wherever RLS is not in force.
+    return tracer.startActiveSpan('lift_record.lock', async (span) => {
+      try {
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "lift_record" WHERE "id" = ${id} AND "userId" = ${this.userId} FOR UPDATE`;
+        span.setAttribute('lock.acquired', locked.length);
+        if (locked.length === 0) return null;
+        // A new statement, so under READ COMMITTED it reads what the lock waited for.
+        const row = await tx.liftRecord.findUnique({ where: { id } });
+        return row ? rowToLiftRecord(row) : null;
+      } catch (e) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: e instanceof Error ? e.message : String(e) });
+        throw e;
+      } finally {
+        span.end();
+      }
+    });
   }
 
   async deleteLiftRecordsByNaturalKeys(program: string, naturalKeys: string[]): Promise<number> {
@@ -305,6 +354,37 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
   }
 }
 
+/** The columns an update writes: only the fields it gives. */
+function updateData(updates: LiftRecordUpdates): Prisma.LiftRecordUpdateInput {
+  return {
+    ...(updates.weight !== undefined && { weight: updates.weight }),
+    ...(updates.reps !== undefined && { reps: updates.reps }),
+    ...(updates.notes !== undefined && { notes: updates.notes }),
+    ...(updates.modifications !== undefined && { modifications: updates.modifications }),
+    ...(updates.holdsMax !== undefined && { holdsMax: updates.holdsMax }),
+    ...(updates.setGroup !== undefined && { setGroup: updates.setGroup }),
+    ...(updates.setStyle !== undefined && { setStyle: updates.setStyle }),
+    ...(updates.stages !== undefined && { stages: updates.stages ? stagesJson(updates.stages) : Prisma.DbNull }),
+  };
+}
+
+/** A set's stages as the `stages` JSON column stores them: only the fields a stage has (#1738). */
+function stagesJson(stages: readonly SetStage[]): Prisma.InputJsonArray {
+  return stages.map(({ weight, reps, restSeconds }) => ({ weight, reps, ...(restSeconds === undefined ? {} : { restSeconds }) }));
+}
+
+/**
+ * A new row's group and stages (#1738), omitted when it has none so the columns stay null: a JSON
+ * column takes `Prisma.DbNull`, not `null`, for no value.
+ */
+export function setStructureData(r: LiftRecord): { setGroup?: string; setStyle?: string; stages?: Prisma.InputJsonArray } {
+  const { setGroup, setStyle, stages } = withSetStructure(r.setGroup, r.setStyle, r.stages);
+  return {
+    ...(setGroup ? { setGroup } : {}),
+    ...(setStyle && stages ? { setStyle, stages: stagesJson(stages) } : {}),
+  };
+}
+
 // Parses a pre-#884 natural key with no date segment:
 // "macrocycleNum:workoutNum:lift:setNum". Exists only so undo still works against
 // ImportBatch.preImage rows persisted before date joined the key — see the
@@ -341,6 +421,9 @@ export function rowToLiftRecord(row: {
   holdsMax?: boolean;
   plannedWeight?: number | null;
   loggedBodyWeight?: number | null;
+  setGroup?: string | null;
+  setStyle?: string | null;
+  stages?: unknown;
 }): LiftRecord {
   return {
     program: row.program,
@@ -360,5 +443,6 @@ export function rowToLiftRecord(row: {
     ...withHoldsMax(row.holdsMax),
     ...withPlannedWeight(row.plannedWeight),
     ...withLoggedBodyWeight(row.loggedBodyWeight),
+    ...withSetStructure(row.setGroup, row.setStyle, row.stages),
   };
 }

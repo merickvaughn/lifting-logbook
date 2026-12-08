@@ -45,7 +45,7 @@ describe('client-api runtime base URL', () => {
     await unskipWorkout('5-3-1', 1, 2);
 
     const [url] = firstCall();
-    expect(url).toBe('https://injected.example/programs/5-3-1/macrocycles/1/workouts/2/skip');
+    expect(url).toBe('https://injected.example/v1/programs/5-3-1/macrocycles/1/workouts/2/skip');
   });
 
   it('sends the dev bearer token only for a non-Cloud-Run (http) apiUrl', async () => {
@@ -59,7 +59,7 @@ describe('client-api runtime base URL', () => {
     await unskipWorkout('5-3-1', 1, 2);
 
     const [url, init] = firstCall();
-    expect(url).toBe('http://localhost:3004/programs/5-3-1/macrocycles/1/workouts/2/skip');
+    expect(url).toBe('http://localhost:3004/v1/programs/5-3-1/macrocycles/1/workouts/2/skip');
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer dev-user');
   });
 
@@ -97,5 +97,41 @@ describe('client-api runtime base URL', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+// #1695: a response that breaks its route's schema is reported once through logClientError, by
+// route and field, with nothing from the response body, and the call still rejects.
+describe('client-api invalid responses', () => {
+  afterEach(() => {
+    delete window.__PUBLIC_CONFIG__;
+    jest.resetModules();
+  });
+
+  it('reports a mismatched response through logClientError without its body', async () => {
+    window.__PUBLIC_CONFIG__ = { apiUrl: 'https://api.prod.example', defaultProgram: '5-3-1' };
+    const max = { dateUpdated: '2026-12-01', lift: 'Secret Lift', weight: '987', unit: 'lbs' };
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue({ ok: true, status: 200, json: async () => [max] }) as unknown as typeof fetch;
+    const logClientError = jest.fn();
+    let mod: typeof import('../client-api') | undefined;
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('../log-client-error', () => ({ ...jest.requireActual('../log-client-error'), logClientError }));
+      mod = await import('../client-api');
+    });
+    if (!mod) throw new Error('client-api module failed to load');
+
+    await expect(mod.fetchTrainingMaxes('5-3-1')).rejects.toThrow(
+      'Unexpected response from GET /programs/:program/training-maxes: [0].weight expected number, got string',
+    );
+    expect(logClientError).toHaveBeenCalledTimes(1);
+    const [operation, error, context] = logClientError.mock.calls[0] as [string, Error, Record<string, unknown>];
+    expect(operation).toBe('invalidApiResponse');
+    expect(error.name).toBe('ApiResponseError');
+    expect(context).toEqual({ route: 'GET /programs/:program/training-maxes', field: '[0].weight' });
+    const reported = JSON.stringify(context) + error.message;
+    expect(reported).not.toContain('Secret Lift');
+    expect(reported).not.toContain('987');
   });
 });

@@ -18,7 +18,21 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { INGREDIENT_UNITS, SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types';
-import type { IngredientUnit, SupplementSlot, SupplementStatus } from '@lifting-logbook/types';
+import type {
+  CreateSupplementMixBody,
+  IngredientUnit,
+  MoveSupplementDosesBody,
+  RemoveSupplementItemsBody,
+  SupplementImportBody,
+  SupplementImportRowBody,
+  SupplementItemBody,
+  SupplementNameBody,
+  SupplementSettingsBody,
+  SupplementSheetBody,
+  SupplementSlot,
+  SupplementStatus,
+  SupplementStatusBody,
+} from '@lifting-logbook/types';
 
 /** 24-hour `HH:MM`. */
 const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -66,7 +80,7 @@ class ItemDetailsDto {
   ingredients?: IngredientDto[];
 }
 
-export class CreateSupplementItemDto extends ItemDetailsDto {
+export class CreateSupplementItemDto extends ItemDetailsDto implements SupplementItemBody {
   @IsString() @MinLength(1) @MaxLength(NAME) name!: string;
   /** The catalog entry to copy reference content and blank fields from. Not settable on a PATCH. */
   @Optional() @IsString() @MaxLength(NAME) catalogKey?: string;
@@ -75,7 +89,7 @@ export class CreateSupplementItemDto extends ItemDetailsDto {
   @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
 }
 
-export class UpdateSupplementItemDto extends ItemDetailsDto {
+export class UpdateSupplementItemDto extends ItemDetailsDto implements SupplementItemBody {
   @Optional() @IsString() @MinLength(1) @MaxLength(NAME) name?: string;
   @Optional() @IsIn(STATUSES) status?: SupplementStatus;
   /** Only `false`: confirming an item against its label can't be undone. */
@@ -89,7 +103,7 @@ export class DayTypeDto {
   @Optional() @Matches(CLOCK_TIME, { message: 'sessionTime must be 24-hour HH:MM' }) sessionTime?: string;
 }
 
-export class SupplementSettingsDto {
+export class SupplementSettingsDto implements SupplementSettingsBody {
   @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DayTypeDto)
   dayTypes?: DayTypeDto[];
   @Optional() @Matches(CLOCK_TIME, { message: 'caffeineCutoff must be 24-hour HH:MM' }) caffeineCutoff?: string;
@@ -102,7 +116,7 @@ export class DoseRefDto {
   @IsIn(SUPPLEMENT_SLOTS) slot!: SupplementSlot;
 }
 
-export class MoveDosesDto {
+export class MoveDosesDto implements MoveSupplementDosesBody {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(LIST) @IsString({ each: true }) itemIds!: string[];
   /** Moves every dose of the items in this slot. Required unless `doses` names the doses. */
   @ValidateIf((o: MoveDosesDto) => o.doses === undefined) @IsIn(SUPPLEMENT_SLOTS) from?: SupplementSlot;
@@ -117,26 +131,26 @@ export class MoveDosesDto {
   @Optional() @IsArray() @ArrayMaxSize(LIST) @IsString({ each: true }) dayTypes?: string[];
 }
 
-export class SetStatusDto {
+export class SetStatusDto implements SupplementStatusBody {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(LIST) @IsString({ each: true }) itemIds!: string[];
   @IsIn(STATUSES) status!: SupplementStatus;
 }
 
-export class RemoveItemsDto {
+export class RemoveItemsDto implements RemoveSupplementItemsBody {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(LIST) @IsString({ each: true }) itemIds!: string[];
 }
 
-export class CreateMixDto {
+export class CreateMixDto implements CreateSupplementMixBody {
   @IsString() @MinLength(1) @MaxLength(NAME) name!: string;
   @IsArray() @ArrayMinSize(2) @ArrayMaxSize(LIST) @IsString({ each: true }) itemIds!: string[];
 }
 
-export class SupplementSheetDto {
+export class SupplementSheetDto implements SupplementSheetBody {
   /** A Google Sheets link or bare spreadsheet ID; shape is checked by `parseGoogleSheetUrl`. */
   @IsString() @MaxLength(2048) url!: string;
 }
 
-export class ImportRowDto {
+export class ImportRowDto implements SupplementImportRowBody {
   @IsString() @MinLength(1) @MaxLength(NAME) name!: string;
   @Optional() @IsString() @MaxLength(NAME) catalogKey?: string;
   @IsString() @MaxLength(NAME) amount!: string;
@@ -148,7 +162,7 @@ export class ImportRowDto {
   @IsIn(STATUSES) status!: SupplementStatus;
 }
 
-export class ImportSupplementsDto {
+export class ImportSupplementsDto implements SupplementImportBody {
   @IsString() @MinLength(1) @MaxLength(NAME) source!: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ImportRowDto) rows!: ImportRowDto[];
   /** Sheet rows the lifter skipped; logged, never stored. */
@@ -156,7 +170,7 @@ export class ImportSupplementsDto {
 }
 
 /** The catalog lookup request (#1458): the typed name, empty matching nothing. */
-export class SupplementCatalogLookupDto {
+export class SupplementCatalogLookupDto implements SupplementNameBody {
   @IsString() @MaxLength(NAME) name!: string;
 }
 
@@ -164,11 +178,11 @@ export class SupplementCatalogLookupDto {
  * The label lookup request (#1381): the typed name, in the body so it stays out of the request log
  * line and the inbound span's URL.
  */
-export class SupplementLabelLookupDto {
+export class SupplementLabelLookupDto implements SupplementNameBody {
   @IsString() @MinLength(1) @MaxLength(NAME) name!: string;
 }
 
 /** The AI suggestion request (#1381): the typed name, and nothing else. */
-export class SupplementAiSuggestionDto {
+export class SupplementAiSuggestionDto implements SupplementNameBody {
   @IsString() @MinLength(1) @MaxLength(NAME) name!: string;
 }

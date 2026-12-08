@@ -9,6 +9,7 @@ module.exports = {
     '^@src/core$': '<rootDir>/../core/src/index.ts',
     '^@src/core/(.*)$': '<rootDir>/../core/src/$1',
     '^@lifting-logbook/core$': '<rootDir>/../core/src/index.ts',
+    '^@lifting-logbook/core/csv$': '<rootDir>/../core/src/csv.ts',
     '^@lifting-logbook/types$': '<rootDir>/../types/src/index.ts',
   },
 };

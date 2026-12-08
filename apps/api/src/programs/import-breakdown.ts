@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import {
   ImportBreakdown,
   ImportBreakdownStretch,
@@ -34,6 +33,7 @@ import { programCoveringDate } from './import-assign';
 import { StoredPlacement, continuedWorkoutNum, placeOnStored, recomputeMacrocycles } from './import-stored';
 import { parseContinue } from './import-continue';
 import { parseOverwrite } from './import-overwrite';
+import { InvalidRequestError } from '../ports/errors';
 
 /**
  * An import through the Assign step (#1254, proposal decisions 3, 5, 13, 15 and 17): the lifter's
@@ -57,17 +57,17 @@ export type BreakdownMismatchReason =
   | 'stretches-overlap';
 
 /** The breakdown doesn't match the file: the wizard goes back to Assign for a fresh result. */
-export class BreakdownMismatchException extends BadRequestException {
+export class BreakdownMismatchError extends InvalidRequestError {
   constructor(
     readonly reason: BreakdownMismatchReason,
     message: string,
   ) {
-    super({ statusCode: 400, code: 'breakdown-mismatch', reason, message, error: 'Bad Request' });
+    super(message, { code: 'breakdown-mismatch', fields: { reason } });
   }
 }
 
-function mismatch(reason: BreakdownMismatchReason, message: string): BreakdownMismatchException {
-  return new BreakdownMismatchException(reason, message);
+function mismatch(reason: BreakdownMismatchReason, message: string): BreakdownMismatchError {
+  return new BreakdownMismatchError(reason, message);
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -82,30 +82,30 @@ export function parseBreakdown(field: string | undefined): ImportBreakdown | nul
   try {
     value = JSON.parse(field);
   } catch {
-    throw new BadRequestException('breakdown must be JSON');
+    throw new InvalidRequestError('breakdown must be JSON');
   }
   if (!isRecord(value) || !Array.isArray(value.stretches)) {
-    throw new BadRequestException('breakdown must have a list of stretches');
+    throw new InvalidRequestError('breakdown must have a list of stretches');
   }
   const dates = (list: unknown, name: string): string[] => {
     if (list === undefined) return [];
     if (!Array.isArray(list) || !list.every(isCalendarDate)) {
-      throw new BadRequestException(`breakdown.${name} must be a list of YYYY-MM-DD dates`);
+      throw new InvalidRequestError(`breakdown.${name} must be a list of YYYY-MM-DD dates`);
     }
     return list;
   };
   const stretches = value.stretches.map((raw: unknown, i): ImportBreakdownStretch => {
     const label = `breakdown stretch ${i + 1}`;
-    if (!isRecord(raw)) throw new BadRequestException(`${label} must be an object`);
+    if (!isRecord(raw)) throw new InvalidRequestError(`${label} must be an object`);
     const { program, status, statusChosen, file } = raw;
-    if (typeof program !== 'string' || program.trim() === '') throw new BadRequestException(`${label} has no program`);
+    if (typeof program !== 'string' || program.trim() === '') throw new InvalidRequestError(`${label} has no program`);
     if (!(MACROCYCLE_STATUSES as readonly unknown[]).includes(status)) {
-      throw new BadRequestException(`${label}'s status must be one of ${MACROCYCLE_STATUSES.join(', ')}`);
+      throw new InvalidRequestError(`${label}'s status must be one of ${MACROCYCLE_STATUSES.join(', ')}`);
     }
-    if (typeof statusChosen !== 'boolean') throw new BadRequestException(`${label}'s statusChosen must be true or false`);
+    if (typeof statusChosen !== 'boolean') throw new InvalidRequestError(`${label}'s statusChosen must be true or false`);
     const common = { program, status: status as MacrocycleStatus, statusChosen };
     if ((raw.dates === undefined) === (file === undefined)) {
-      throw new BadRequestException(`${label} must name its dates or its file macrocycle, not both`);
+      throw new InvalidRequestError(`${label} must name its dates or its file macrocycle, not both`);
     }
     if (file === undefined) return { ...common, dates: dates(raw.dates, `stretches[${i}].dates`) };
     if (
@@ -114,14 +114,14 @@ export function parseBreakdown(field: string | undefined): ImportBreakdown | nul
       typeof file.macrocycleNum !== 'number' ||
       !Number.isInteger(file.macrocycleNum)
     ) {
-      throw new BadRequestException(`${label}'s file must have a group and a whole macrocycle number`);
+      throw new InvalidRequestError(`${label}'s file must have a group and a whole macrocycle number`);
     }
     return { ...common, file: { group: file.group, macrocycleNum: file.macrocycleNum } };
   });
   const continued = parseContinue(value.continue);
   const overwrite = parseOverwrite(value.overwrite);
   if (continued && continued.stretch >= stretches.length) {
-    throw new BadRequestException(`breakdown.continue names stretch ${continued.stretch + 1} of ${stretches.length}`);
+    throw new InvalidRequestError(`breakdown.continue names stretch ${continued.stretch + 1} of ${stretches.length}`);
   }
   return {
     stretches,

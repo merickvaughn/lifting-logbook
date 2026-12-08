@@ -123,8 +123,8 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
       const refused = await commit(csv, 'program-spec');
       expect(refused.statusCode).toBe(400);
       expect(refused.json().errors).toEqual([
-        expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT', field: 'lift' }),
-        expect.objectContaining({ row: 3, code: 'UNRECOGNIZED_LIFT', field: 'lift' }),
+        expect.objectContaining({ row: 1, code: 'unrecognized-lift', field: 'lift' }),
+        expect.objectContaining({ row: 3, code: 'unrecognized-lift', field: 'lift' }),
       ]);
       expect(await storedSpecLifts()).toEqual([]);
 
@@ -200,7 +200,7 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
         const res = await commit(specCsv('Squat', UNKNOWN), 'program-spec', { liftNames: JSON.stringify({ [UNKNOWN]: lift }) });
 
         expect(res.statusCode).toBe(400);
-        expect(res.json().errors).toEqual([expect.objectContaining({ row: 2, code: 'UNRECOGNIZED_LIFT', field: 'lift' })]);
+        expect(res.json().errors).toEqual([expect.objectContaining({ row: 2, code: 'unrecognized-lift', field: 'lift' })]);
       }
       expect(await storedSpecLifts()).toEqual([]);
     });
@@ -213,7 +213,7 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
           liftNames: JSON.stringify({ [UNKNOWN]: 'Squat' }),
         });
         expect(res.statusCode).toBe(400);
-        expect(res.json().errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'LIFT_EMPTY' })]));
+        expect(res.json().errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'lift-empty' })]));
       }
     });
   });
@@ -287,7 +287,7 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
       const res = await commit(CSV, 'complexes', { liftNames: JSON.stringify({ [UNKNOWN]: 'Gone Custom Lift' }) });
 
       expect(res.statusCode).toBe(400);
-      expect(res.json().errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'UNRECOGNIZED_LIFT' })]));
+      expect(res.json().errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'unrecognized-lift' })]));
       expect(await complexes()).toEqual([]);
     });
   });
@@ -301,7 +301,7 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
 
       const refused = await commit(csv, 'strength-goals');
       expect(refused.statusCode).toBe(400);
-      expect(refused.json().errors).toEqual([expect.objectContaining({ row: 2, code: 'UNRECOGNIZED_LIFT' })]);
+      expect(refused.json().errors).toEqual([expect.objectContaining({ row: 2, code: 'unrecognized-lift' })]);
 
       const res = await commit(csv, 'strength-goals', { liftNames: JSON.stringify({ [UNKNOWN]: 'Incline Bench Press' }) });
       expect(res.statusCode).toBe(200);
@@ -338,7 +338,7 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
         const res = await commit(goalsCsv('Squat', UNKNOWN), 'strength-goals', { liftNames: JSON.stringify({ [UNKNOWN]: lift }) });
 
         expect(res.statusCode).toBe(400);
-        expect(res.json().errors).toEqual([expect.objectContaining({ row: 2, code: 'GOAL_LIFT_DUPLICATE', field: 'lift' })]);
+        expect(res.json().errors).toEqual([expect.objectContaining({ row: 2, code: 'goal-lift-duplicate', field: 'lift' })]);
       }
       expect(await (await repos()).strengthGoal.getGoals(PROGRAM)).toEqual([]);
 
@@ -354,7 +354,7 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
       const res = await commit(goalsCsv('complex:Bear'), 'strength-goals');
 
       expect(res.statusCode).toBe(400);
-      expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'UNRECOGNIZED_LIFT' })]);
+      expect(res.json().errors).toEqual([expect.objectContaining({ row: 1, code: 'unrecognized-lift' })]);
       expect((await commit(goalsCsv(UNKNOWN), 'strength-goals', { liftNames: JSON.stringify({ [UNKNOWN]: 'complex:Bear' }) })).statusCode).toBe(
         400,
       );

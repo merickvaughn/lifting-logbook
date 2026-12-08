@@ -1,5 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
 import { parseWriteDate, parseWriteToday } from './iso-date-param';
+import { InvalidRequestError } from './ports/errors';
 
 describe('parseWriteToday', () => {
   // 23:30 UTC on 20 November: already 21 November in UTC+14, still 20 November in UTC−12.
@@ -13,14 +13,14 @@ describe('parseWriteToday', () => {
 
   it('refuses a date more than a day past the server’s UTC date', () => {
     for (const today of ['2026-11-22', '2027-11-20', '2099-01-01']) {
-      expect(() => parseWriteToday(today, now)).toThrow(BadRequestException);
+      expect(() => parseWriteToday(today, now)).toThrow(InvalidRequestError);
     }
     expect(() => parseWriteToday('2026-11-22', now)).toThrow(/the latest it can be is 2026-11-21/);
   });
 
   it('still requires an ISO date', () => {
     for (const today of [undefined, '', '2026-11-31', '20261120']) {
-      expect(() => parseWriteToday(today, now)).toThrow(BadRequestException);
+      expect(() => parseWriteToday(today, now)).toThrow(InvalidRequestError);
     }
   });
 });

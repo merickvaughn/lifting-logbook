@@ -10,8 +10,12 @@ import {
 import {
   LIFT_RECORD_COMPLEX_HEADER,
   LIFT_RECORD_EXPORT_HEADERS,
+  LIFT_RECORD_GROUP_HEADER,
   LIFT_RECORD_HOLDS_MAX_HEADER,
+  LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER,
   LIFT_RECORD_ROUND_HEADER,
+  LIFT_RECORD_SET_STYLE_HEADER,
+  LIFT_RECORD_STAGES_HEADER,
 } from "@src/core/csv";
 import type { SpreadsheetCell } from "@src/core/models";
 
@@ -119,6 +123,10 @@ describe("applyColumnOverrides: optional lift-record columns", () => {
       LIFT_RECORD_COMPLEX_HEADER,
       LIFT_RECORD_ROUND_HEADER,
       LIFT_RECORD_HOLDS_MAX_HEADER,
+      LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER,
+      LIFT_RECORD_GROUP_HEADER,
+      LIFT_RECORD_SET_STYLE_HEADER,
+      LIFT_RECORD_STAGES_HEADER,
     ]);
     expect(LIFT_RECORD_EXPORT_HEADERS).toEqual(expect.arrayContaining(Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP)));
   });

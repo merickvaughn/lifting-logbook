@@ -66,14 +66,16 @@ function skip(value: Prisma.JsonValue): Removed<'skips'> | null {
 
 function liftOverride(value: Prisma.JsonValue): Removed<'liftOverrides'>['overrides'][number] | null {
   if (!isObject(value)) return null;
-  const { lift, action, replacedBy, occurrence } = value;
+  const { lift, action, replacedBy, occurrence, replacedByOccurrence } = value;
   if (!isString(lift) || !isLiftOverrideAction(action) || !(replacedBy === undefined || isString(replacedBy))) return null;
   if (!(occurrence === undefined || isWholeNumber(occurrence))) return null;
+  if (!(replacedByOccurrence === undefined || isWholeNumber(replacedByOccurrence))) return null;
   return {
     lift,
     action,
     ...(replacedBy !== undefined ? { replacedBy } : {}),
     ...(occurrence !== undefined ? { occurrence } : {}),
+    ...(replacedByOccurrence !== undefined ? { replacedByOccurrence } : {}),
   };
 }
 
@@ -84,7 +86,14 @@ function workoutLiftOverrides(value: Prisma.JsonValue): Removed<'liftOverrides'>
 }
 
 /** Every lift override action, so an action added to the type is a compile error until listed here. */
-const LIFT_OVERRIDE_ACTIONS: Record<LiftOverrideAction, true> = { add: true, remove: true, replace: true, combine: true, keep: true };
+const LIFT_OVERRIDE_ACTIONS: Record<LiftOverrideAction, true> = {
+  add: true,
+  remove: true,
+  replace: true,
+  combine: true,
+  keep: true,
+  ungroup: true,
+};
 
 const isLiftOverrideAction = (value: Prisma.JsonValue | undefined): value is LiftOverrideAction =>
   isString(value) && Object.prototype.hasOwnProperty.call(LIFT_OVERRIDE_ACTIONS, value);

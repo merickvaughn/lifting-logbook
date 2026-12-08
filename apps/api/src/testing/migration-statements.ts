@@ -1,0 +1,54 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+/**
+ * The lock timeout a DB e2e test runs a migration under, whatever the file sets for the migrate
+ * job (5s or 40s so far). When a migration sets one, run its statements in a transaction whose
+ * timeout is above this, as `DB_E2E_HOOK_TIMEOUT_MS` (30s) is, so a long wait fails as a lock
+ * timeout naming the lock rather than as the transaction's own timeout (#1652).
+ */
+const TEST_LOCK_TIMEOUT = "SET LOCAL lock_timeout = '20s'";
+
+/**
+ * Splits migration SQL into the statements Prisma's `$executeRawUnsafe` runs one at a time, and
+ * puts {@link TEST_LOCK_TIMEOUT} in place of any `SET LOCAL lock_timeout`. Comments go, and a `;`
+ * splits only outside a comment, a quoted string or a quoted identifier. A dollar-quoted body
+ * (`DO $$ ... $$`) isn't recognised, so a migration with one fails at that statement.
+ */
+export function splitMigrationSql(sql: string): string[] {
+  const statements: string[] = [];
+  let current = '';
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (ch === '-' && sql[i + 1] === '-') {
+      // A line comment runs to the end of the line, which stays to keep the tokens apart.
+      while (i + 1 < sql.length && sql[i + 1] !== '\n') i++;
+    } else if (ch === '/' && sql[i + 1] === '*') {
+      const end = sql.indexOf('*/', i + 2);
+      i = end === -1 ? sql.length : end + 1;
+      current += ' ';
+    } else if (ch === "'" || ch === '"') {
+      // A doubled quote inside is an escaped quote, which this reads as the end and the start
+      // of two adjacent quoted runs: the text is kept either way.
+      const end = sql.indexOf(ch, i + 1);
+      const stop = end === -1 ? sql.length : end + 1;
+      current += sql.slice(i, stop);
+      i = stop - 1;
+    } else if (ch === ';') {
+      statements.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  statements.push(current);
+  return statements
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => (/^SET LOCAL lock_timeout\b/i.test(s) ? TEST_LOCK_TIMEOUT : s));
+}
+
+/** The statements of `apps/api/prisma/migrations/<name>/migration.sql`, as {@link splitMigrationSql} gives them. */
+export function migrationStatements(name: string): string[] {
+  return splitMigrationSql(readFileSync(join(__dirname, '../../prisma/migrations', name, 'migration.sql'), 'utf8'));
+}

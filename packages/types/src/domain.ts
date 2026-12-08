@@ -195,6 +195,57 @@ export interface BarbellComplex {
 }
 
 /**
+ * The bounds a saved superset or circuit is held to, by the API, the import and the editor
+ * (#1742). A program group has no limit of its own, so a saved group takes a complex's.
+ */
+export const SAVED_GROUP_LIMITS = {
+  MAX_NAME_LENGTH: COMPLEX_LIMITS.MAX_NAME_LENGTH,
+  /** Two lifts make a superset, three or more a circuit, as a program group's rows do (#1739). */
+  MIN_LIFTS: 2,
+  MAX_LIFTS: COMPLEX_LIMITS.MAX_COMPONENTS,
+} as const;
+
+/**
+ * A saved superset or circuit (#1742): a name and two or more lifts done in turn, round by round,
+ * each lift at its own weight from its own max. Two lifts are a superset and three or more a
+ * circuit, so the kind isn't stored. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface SavedGroup {
+  id: string;
+  userId: string;
+  name: string;
+  /**
+   * The lifts in the order they are done, each stored as a complex component's lift is: a catalog
+   * lift by its name, a custom lift by its id.
+   */
+  lifts: string[];
+  createdAt: Date;
+}
+
+/** A program-day group's member (#1743): a lift, and which occurrence of it on the day. */
+export interface ProgramDayGroupLift {
+  /** Stored as a complex component's lift is: a catalog lift by its name, a custom lift by its id. */
+  lift: string;
+  /** Which occurrence of the lift on the day, from 0, present only above 0 (#1027, #1637). */
+  occurrence?: number;
+}
+
+/**
+ * A superset or circuit the lifter made for every workout on one day of a program (#1743): the
+ * program, the day's `offset` in its week, and two or more members. The workout response groups
+ * the members a workout has, after its swaps and removes, and letters the group itself, so no label
+ * is stored. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface ProgramDayGroup {
+  id: string;
+  userId: string;
+  program: string;
+  offset: number;
+  lifts: ProgramDayGroupLift[];
+  createdAt: Date;
+}
+
+/**
  * A lifter's own spelling of a lift (#1574): import resolves `name` to the lift `liftId` names, so a
  * sheet mapped once at Review needs no mapping the next time. `liftId` is a catalog id or one of the
  * lifter's custom lift ids; an alias whose custom lift was deleted since resolves nothing.
@@ -235,6 +286,193 @@ export const LIFT_NAMES = [
 
 /** Unit of measurement for weights. */
 export type WeightUnit = 'lbs' | 'kg';
+
+/**
+ * `T` as it crosses the wire: each top-level `Date` field becomes its ISO 8601 string. A `Date`
+ * nested in an object or array stays `Date`; none of the types it's used on has one. The API's
+ * response types are built from the domain types with it, so a field added to one can't be missed
+ * in the other (#987).
+ */
+export type Serialized<T> = { [K in keyof T]: SerializedValue<T[K]> };
+
+type SerializedValue<V> = V extends Date ? string : V;
+
+/**
+ * How a set continues past its first stage (#1738): a `drop` set goes on at lower weights with no
+ * rest, a `rest_pause` set (myo-reps and cluster sets too) at the same weight after short rests.
+ * See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export const SET_STYLES = ['drop', 'rest_pause'] as const;
+export type SetStyle = (typeof SET_STYLES)[number];
+
+/** One stage of a staged set after its first, which is the set's own weight and reps (#1738). */
+export interface SetStage {
+  weight: number;
+  reps: number;
+  /** The rest before this stage, in seconds: a rest-pause stage's. A drop stage has none. */
+  restSeconds?: number;
+}
+
+/** The bounds a set's group label and stages are held to, by the API and import (#1738). */
+export const SET_STRUCTURE_LIMITS = {
+  /** A group label is short: the logger writes `A`, `B`, …; an import keeps its sheet's own. */
+  MAX_GROUP_LENGTH: 20,
+  /** The most stages after the first one set can have. */
+  MAX_STAGES: 10,
+  /** The longest rest before a rest-pause stage, in seconds. */
+  MAX_STAGE_REST_SECONDS: 600,
+  /** The largest cut a planned drop stage makes, as a whole percentage of the stage before it (#1740). */
+  MAX_DROP_PCT: 90,
+  /** A planned rest-pause stage's rest when the program leaves it blank, in seconds (#1740). */
+  DEFAULT_STAGE_REST_SECONDS: 15,
+} as const;
+
+/**
+ * How a planned staged set moves the max (#1740): `first` reads its first stage alone, as any set
+ * is read, and `all` needs every planned stage logged with at least its planned reps too.
+ */
+export const STAGE_RULES = ['first', 'all'] as const;
+export type StageRule = (typeof STAGE_RULES)[number];
+
+/**
+ * A program row's plan for its last working set (#1740): a drop or rest-pause set of `stages`
+ * stages after the first. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface LastSetPlan {
+  style: SetStyle;
+  /** How many stages follow the first, 1 to {@link SET_STRUCTURE_LIMITS.MAX_STAGES}. */
+  stages: number;
+  /** The reps each later stage aims for; null for as many as possible. */
+  reps: number | null;
+  /** A drop stage's cut from the stage before it, as a whole percentage (20 is 20%). Drop only. */
+  dropPct?: number;
+  /** The rest before each rest-pause stage, in seconds. Rest-pause only. */
+  restSeconds?: number;
+  rule: StageRule;
+}
+
+/** A stage a plan gives a set after its first (#1740): its weight, its reps (null for as many as possible), and a rest-pause stage's rest. */
+export interface PlannedStage {
+  weight: number;
+  reps: number | null;
+  restSeconds?: number;
+}
+
+/** A logged set: one entry of a workout's lift log. */
+export interface LiftRecord {
+  program: string;
+  macrocycleNum: MacrocycleNumber;
+  workoutNum: number;
+  date: Date;
+  lift: LiftName;
+  /**
+   * Which occurrence of `lift` in its workout the set belongs to, from 0; absent
+   * means 0. A program can plan one lift twice in a day, and each occurrence logs
+   * its own sets (#1027). It is the occurrence's identity, not its position: see
+   * `PlannedLift.occurrence` (#1637).
+   */
+  occurrence?: number;
+  setNum: number;
+  weight: number;
+  reps: number;
+  notes: string;
+  /**
+   * The ids of the lift modifications on for this set; absent means none. Not part of the
+   * natural key or public id: it is still set N of this lift (ADR-041).
+   */
+  modifications?: string[];
+  /**
+   * The barbell complex this set was done in, by name; absent for an ordinary set (#1494). A
+   * complex set never moves or estimates a training max (`movesLiftMax`).
+   */
+  complex?: string;
+  /** Which round of {@link complex} the set belongs to, from 1; absent when the source doesn't say. */
+  complexRound?: number;
+  /**
+   * The group of the day the set was done in, by its label (`A`, `B`, …): a superset or circuit,
+   * whose lifts are done in turn round by round (#1738). Every set of the group in one workout
+   * carries the same label. A grouped set is an ordinary set of its lift: it moves maxes as any
+   * set does. Absent for a set done on its own.
+   */
+  setGroup?: string;
+  /**
+   * How the set continued past its first stage (#1738), with {@link stages}; absent for a set of
+   * one stage. `weight` and `reps` are the first stage, which is what every max reads.
+   */
+  setStyle?: SetStyle;
+  /**
+   * The stages after the first, in order, present exactly when {@link setStyle} is. They never
+   * move or estimate a training max; they count toward volume.
+   */
+  stages?: SetStage[];
+  /**
+   * The set never moves a training max, the lift's or a modification's own (#1578): an extra set
+   * past the plan, a set of a lift added for the day, or a set whose max the lifter decided at
+   * Finish workout. It still counts for PRs and volume, and still informs a missing max's
+   * estimate. Absent means false.
+   */
+  holdsMax?: boolean;
+  /**
+   * The weight the plan had for the set when it was logged, in the terms {@link weight} is in: the
+   * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it
+   * rather than with a plan rebuilt from today's max and body weight. Absent for a set with no plan
+   * slot (an extra set, a lift added for the day), an imported set, and one logged before it existed.
+   */
+  plannedWeight?: number;
+  /**
+   * The body weight, in lbs, that the workout logger subtracted to store {@link weight} as the added
+   * load alone (#1613). It logs a bodyweight lift's program set this way whenever it has a body
+   * weight. A bodyweight lift's max and plan are in total load, so the total is `weight` plus this.
+   * Absent when `weight` is the whole load: an imported set, a complex or non-cycle set, and a focus
+   * set, which the logger logs whole.
+   */
+  loggedBodyWeight?: number;
+}
+
+/** A lift's current training max. */
+export interface TrainingMax {
+  dateUpdated: Date;
+  lift: LiftName;
+  weight: number;
+}
+
+/** A computed training-max update that would reduce the current max, so it needs the lifter's review. */
+export interface MaxReductionFlag {
+  lift: LiftName;
+  currentWeight: number;
+  proposedWeight: number;
+  /** Set when the max is a modification's own (#1153); `lift` is then the set's lift. */
+  modificationId?: string;
+}
+
+/** A lifter's strength goal for one lift. */
+export interface StrengthGoalEntry {
+  lift: string;
+  goalType: 'absolute' | 'relative';
+  target?: number;
+  unit: WeightUnit;
+  ratio?: number;
+  updatedAt: Date;
+}
+
+export type TrainingMaxHistorySource = 'test' | 'program';
+
+/** One entry in a lift's training-max history. */
+export interface TrainingMaxHistoryEntry {
+  id: string;
+  lift: LiftName;
+  weight: number;
+  reps: number;
+  date: Date;
+  isPR: boolean;
+  source: TrainingMaxHistorySource;
+  goalMet: boolean;
+  /**
+   * Set on an entry for a modification's own max (#1153). The history reads leave these out, so a
+   * lift's history is the lift's max alone.
+   */
+  modificationId?: string;
+}
 
 /** A weigh-in: the lifter's body weight on one date. A lifter has at most one per date. */
 export interface BodyWeightEntry {

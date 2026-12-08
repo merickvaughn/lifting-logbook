@@ -14,6 +14,7 @@ import {
   Patch,
   Post,
   Req,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ImportLiftRecordsResponse,
@@ -25,10 +26,12 @@ import {
   LiftRecord,
   buildLiftRecordId,
   buildSkippedDetail,
+  formatStages,
   liftRecordLabel,
   liftRecordNaturalKey,
   parseLiftRecordId,
   parseLiftRecords,
+  setStructureProblem,
   toUTCMidnight,
   validateLiftImport,
   withComplex,
@@ -38,6 +41,7 @@ import {
   withLoggedBodyWeight,
   withModifications,
   withOccurrence,
+  withSetStructure,
   toIsoDate,
 } from '@lifting-logbook/core';
 import { FastifyRequest } from 'fastify';
@@ -62,11 +66,18 @@ import { liftNamesFor, effectiveSlotMapFor } from './effective-slot-map.util';
 import { writeFileNumberRows } from './import-handlers';
 import { RlsTxTimeout } from '../adapters/prisma/rls-context';
 import { IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
+import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 
 /** Whether two sets carry the same modifications, in any order. */
 function sameModifications(a: LiftRecord, b: LiftRecord): boolean {
   const ids = (r: LiftRecord) => [...(r.modifications ?? [])].sort().join();
   return ids(a) === ids(b);
+}
+
+/** Whether two sets are in the same group and have the same style and stages (#1738). */
+function sameSetStructure(a: LiftRecord, b: LiftRecord): boolean {
+  const stages = (r: LiftRecord) => formatStages(r.stages ?? []);
+  return a.setGroup === b.setGroup && a.setStyle === b.setStyle && stages(a) === stages(b);
 }
 
 @Controller('programs/:program')
@@ -92,6 +103,9 @@ export class LiftRecordsController {
   @Post('lift-records')
   @HttpCode(HttpStatus.CREATED)
   @AllowsNonCycleProgram()
+  // A retried write sent with its Idempotency-Key gets the first response instead of running again
+  // (#1697); the payload comparison below stays for clients that send no key.
+  @UseInterceptors(IdempotencyInterceptor)
   async createLiftRecord(
     @Param('program') program: string,
     @Body() body: CreateLiftRecordDto,
@@ -118,6 +132,8 @@ export class LiftRecordsController {
     if (body.complexRound !== undefined && body.complex === undefined) {
       throw new BadRequestException('complexRound needs complex');
     }
+    const structureProblem = setStructureProblem(body);
+    if (structureProblem) throw new BadRequestException(structureProblem.message);
 
     const repos = await this.factory.forUser(user);
     const { liftRecord, macrocycleScheduledWorkout } = repos;
@@ -177,13 +193,15 @@ export class LiftRecordsController {
       ...withHoldsMax(body.holdsMax),
       ...withPlannedWeight(body.plannedWeight),
       ...withLoggedBodyWeight(body.loggedBodyWeight),
+      ...withSetStructure(body.setGroup, body.setStyle, body.stages),
     };
     const written = await liftRecord.appendLiftRecords(program, [record]);
     if (written === 0) {
       // Same root cause as issue #884's import-path fix: skipDuplicates silently
       // no-ops when a record's natural key already exists. Surface that instead
-      // of returning 201 for a write that never happened — but this request
-      // carries no idempotency key, so a genuine retry of an earlier write whose
+      // of returning 201 for a write that never happened — but a request sent
+      // without an idempotency key (a keyed retry is replayed by the interceptor
+      // before reaching here, #1697) leaves a genuine retry of an earlier write whose
       // response was lost (timeout, dropped connection, backgrounded tab) is
       // indistinguishable from a real duplicate-submission attempt except by
       // comparing payloads: if the already-stored record's mutable fields
@@ -208,7 +226,8 @@ export class LiftRecordsController {
         existing.complexRound === record.complexRound &&
         Boolean(existing.holdsMax) === Boolean(record.holdsMax) &&
         existing.plannedWeight === record.plannedWeight &&
-        existing.loggedBodyWeight === record.loggedBodyWeight
+        existing.loggedBodyWeight === record.loggedBodyWeight &&
+        sameSetStructure(existing, record)
       ) {
         return toLiftRecordResponse(existing, modificationNames);
       }
@@ -316,6 +335,7 @@ export class LiftRecordsController {
    */
   @Delete('lift-records/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @UseInterceptors(IdempotencyInterceptor)
   async deleteLiftRecord(
     @Param('program') program: string,
     @Param('id') id: string,
@@ -333,6 +353,7 @@ export class LiftRecordsController {
 
   @Patch('lift-records/:id')
   @AllowsNonCycleProgram()
+  @UseInterceptors(IdempotencyInterceptor)
   async updateLiftRecord(
     @Param('program') program: string,
     @Param('id') id: string,
@@ -349,16 +370,32 @@ export class LiftRecordsController {
     assertMacrocycleWritable(program, idRow);
 
     let checkedNames: ReadonlyMap<string, string> | undefined;
-    if (body.modifications !== undefined) {
-      // The rule needs the set's lift and what it already has, so this reads the record first.
-      const stored = (await liftRecord.getLiftRecords(program, key.macrocycleNum)).find(
-        (r) => buildLiftRecordId(program, r) === id,
-      );
-      if (!stored) throw notFound();
-      checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
-    }
+    // A new weight can break a set's stages (a rest-pause stage is at the set's weight), so any
+    // change to them is checked against the set as it will be stored (#1738).
+    const structureChange =
+      body.weight !== undefined || body.setGroup !== undefined || body.setStyle !== undefined || body.stages !== undefined;
+    // These rules need what the set already has, so the repository runs them against the stored
+    // set and writes only if they pass, as one step: two overlapping PATCHes can't each pass
+    // against the old set and together store one these rules refuse (#1779).
+    const check =
+      body.modifications !== undefined || structureChange
+        ? async (stored: LiftRecord) => {
+            if (body.modifications !== undefined) {
+              checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
+            }
+            const merged = {
+              weight: body.weight ?? stored.weight,
+              complex: stored.complex,
+              setGroup: body.setGroup === undefined ? stored.setGroup : body.setGroup,
+              setStyle: body.setStyle === undefined ? stored.setStyle : body.setStyle,
+              stages: body.stages === undefined ? stored.stages : body.stages,
+            };
+            const structureProblem = setStructureProblem(merged);
+            if (structureProblem) throw new BadRequestException(structureProblem.message);
+          }
+        : undefined;
 
-    const updated = await liftRecord.updateLiftRecord(program, id, body);
+    const updated = await liftRecord.updateLiftRecord(program, id, body, check);
     if (!updated) throw notFound();
     return toLiftRecordResponse(updated, checkedNames ?? (await modificationNamesFor(repos, [updated])));
   }

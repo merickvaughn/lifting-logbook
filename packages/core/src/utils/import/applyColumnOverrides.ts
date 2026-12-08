@@ -7,6 +7,7 @@ import {
   LIFT_RECORD_HEADER_MAP,
   LIFT_RECORD_OPTIONAL_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
+  SAVED_GROUP_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
 } from '../../constants/schema';
 
@@ -23,6 +24,7 @@ const DESTINATION_KEY_TO_HEADER: Partial<Record<ImportKind, Map<string, string>>
   'program-spec': invertHeaderMap(LIFTING_PROGRAM_SPEC_HEADER_MAP),
   'complexes': invertHeaderMap(COMPLEX_HEADER_MAP),
   'custom-lifts': invertHeaderMap(CUSTOM_LIFT_HEADER_MAP),
+  'groups': invertHeaderMap(SAVED_GROUP_HEADER_MAP),
 };
 
 function invertHeaderMap(map: Record<string, { key: string }>): Map<string, string> {

@@ -130,11 +130,11 @@ when a component named a lift the account lacked.
    Next until each name whose rows aren't all excluded is mapped. The dry run and commit send the
    choices as `liftNames` (spelling → lift), applied to every row using the spelling before
    validation. Spelling, not row position, because a complex's rows share one preview delta.
-5. **The commit refuses** a program row or goal naming no lift it knows (`UNRECOGNIZED_LIFT`), where before
+5. **The commit refuses** a program row or goal naming no lift it knows (`unrecognized-lift`), where before
    it stored the name as written. A complex with such a component is still skipped with its reason,
    so one complex can't fail the import. A `liftNames` choice that names no lift, such as a custom
    lift deleted since Preview, is refused for every kind, on each row using its spelling, and so is a
-   goal mapped onto a lift another row of the file sets a goal for (`GOAL_LIFT_DUPLICATE`): goals
+   goal mapped onto a lift another row of the file sets a goal for (`goal-lift-duplicate`): goals
    keep one per lift, so one would be dropped, and the #1169 preview check can't see a lift chosen
    at Review.
 

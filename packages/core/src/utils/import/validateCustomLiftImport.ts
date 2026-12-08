@@ -68,11 +68,11 @@ type RowError = Omit<ImportError, 'row'>;
 function checkCustomLiftRow(r: CustomLiftImportRow): { lift?: ImportedCustomLift; errors: RowError[] } {
   const errors: RowError[] = [];
   if (!r.name) {
-    errors.push({ field: IMPORT_ERROR_FIELD_LIFT, code: 'LIFT_EMPTY', message: 'Custom Lift is empty' });
+    errors.push({ field: IMPORT_ERROR_FIELD_LIFT, code: 'lift-empty', message: 'Custom Lift is empty' });
   } else if (r.name.length > CUSTOM_LIFT_MAX_NAME_LENGTH) {
     errors.push({
       field: IMPORT_ERROR_FIELD_LIFT,
-      code: 'LIFT_NAME_INVALID',
+      code: 'lift-name-invalid',
       message: `Custom Lift is longer than ${CUSTOM_LIFT_MAX_NAME_LENGTH} characters`,
     });
   }
@@ -80,7 +80,7 @@ function checkCustomLiftRow(r: CustomLiftImportRow): { lift?: ImportedCustomLift
   if (!isClassification(classification)) {
     errors.push({
       field: 'classification',
-      code: 'CLASSIFICATION_INVALID',
+      code: 'classification-invalid',
       message: `Classification must be one of ${listed(CLASSIFICATION_SET)}`,
     });
   }
@@ -90,7 +90,7 @@ function checkCustomLiftRow(r: CustomLiftImportRow): { lift?: ImportedCustomLift
     const bad = patterns.filter((p) => !isPattern(p));
     errors.push({
       field: 'patterns',
-      code: 'MOVEMENT_PROFILE_INVALID',
+      code: 'movement-profile-invalid',
       message: `"${bad.join('", "')}" is not a pattern; patterns are ${listed(PATTERN_SET)}`,
     });
   }
@@ -100,19 +100,19 @@ function checkCustomLiftRow(r: CustomLiftImportRow): { lift?: ImportedCustomLift
     const bad = jointActions.filter((a) => !isJointAction(a));
     errors.push({
       field: 'jointActions',
-      code: 'MOVEMENT_PROFILE_INVALID',
+      code: 'movement-profile-invalid',
       message: `"${bad.join('", "')}" is not a joint action; joint actions are ${listed(JOINT_ACTION_SET)}`,
     });
   }
   if (!isComplexity(complexity)) {
     errors.push({
       field: 'complexity',
-      code: 'MOVEMENT_PROFILE_INVALID',
+      code: 'movement-profile-invalid',
       message: `Complexity must be one of ${listed(COMPLEXITY_SET)}`,
     });
   }
   if (isBodyweightComponent === null) {
-    errors.push({ field: 'isBodyweightComponent', code: 'BODYWEIGHT_INVALID', message: 'Bodyweight must be TRUE or FALSE' });
+    errors.push({ field: 'isBodyweightComponent', code: 'bodyweight-invalid', message: 'Bodyweight must be TRUE or FALSE' });
   }
   if (errors.length > 0 || !isClassification(classification) || !isComplexity(complexity) || isBodyweightComponent === null) {
     return { errors };

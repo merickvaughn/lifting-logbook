@@ -156,7 +156,7 @@ describe('LiftModificationsEditor (#1153)', () => {
 
   it("shows the API's reason for a 400, and logs it", async () => {
     const user = userEvent.setup();
-    const err = new ApiClientError('Only a modification with its own max has one.', 400, 'not-own');
+    const err = new ApiClientError('Only a modification with its own max has one.', 400, 'one-own-modification');
     mockPut.mockRejectedValue(err);
     renderEditor();
 

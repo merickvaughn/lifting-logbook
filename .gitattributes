@@ -14,6 +14,9 @@
 *.sh   text eol=lf
 *.bash text eol=lf
 *.env  text eol=lf
+# patch-package patches (apps/web/patches) apply to LF files under node_modules, so a CRLF
+# checkout on Windows would no longer match them (#1723).
+*.patch text eol=lf
 
 # Binaries: mark explicitly so `* text=auto` can never misdetect and line-ending-
 # mangle them. Git's content detection already handles these, but an explicit rule

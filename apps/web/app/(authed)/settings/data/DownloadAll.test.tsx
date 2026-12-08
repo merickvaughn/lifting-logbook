@@ -82,7 +82,7 @@ describe('Settings → Data', () => {
     render(<DownloadAll />);
 
     expect(screen.getByRole('link', { name: 'Import' })).toHaveAttribute('href', '/import');
-    for (const file of ['custom-lifts.csv', 'lift-records.csv', 'training-maxes.csv', 'strength-goals.csv', 'program-spec.csv', 'complexes.csv']) {
+    for (const file of ['custom-lifts.csv', 'lift-records.csv', 'training-maxes.csv', 'strength-goals.csv', 'program-spec.csv', 'complexes.csv', 'groups.csv']) {
       expect(screen.getByText(file)).toBeInTheDocument();
     }
     const [listed] = screen.getAllByText('logbook.json');

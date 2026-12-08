@@ -1,4 +1,5 @@
-import { ConflictException } from '@nestjs/common';
+import { requestErrorBody } from '../common/filters/request-error.filter';
+import { RequestConflictError } from '../ports/errors';
 import { TrainingDataCounts } from '@lifting-logbook/types';
 import { TRAINING_TABLES, TrainingData } from '../ports/ITrainingDataRepository';
 import { NON_CYCLE_ROW_KEY } from '../programs/macrocycle-history.util';
@@ -55,7 +56,7 @@ describe('clearTrainingData (#1309)', () => {
 
     const err = await clearTrainingData(bundle, counts(1), new Date()).catch((e: unknown) => e);
 
-    expect((err as ConflictException).getResponse()).toMatchObject({ statusCode: 409, code: 'data-changed' });
+    expect(requestErrorBody(err as RequestConflictError)).toMatchObject({ statusCode: 409, code: 'data-changed' });
     expect(create).not.toHaveBeenCalled();
     expect(clear).not.toHaveBeenCalled();
   });
@@ -66,8 +67,8 @@ describe('clearTrainingData (#1309)', () => {
     const err = await clearTrainingData(bundle, counts(1), new Date()).catch((e: unknown) => e);
 
     expect(clear).toHaveBeenCalled();
-    expect(err).toBeInstanceOf(ConflictException);
-    expect((err as ConflictException).getResponse()).toMatchObject({ statusCode: 409, code: 'data-changed' });
+    expect(err).toBeInstanceOf(RequestConflictError);
+    expect(requestErrorBody(err as RequestConflictError)).toMatchObject({ statusCode: 409, code: 'data-changed' });
   });
 });
 

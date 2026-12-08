@@ -107,7 +107,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json<ImportPreviewResponse>().errors).toEqual([
-      expect.objectContaining({ row: 1, code: 'COMPLEX_NAME_INVALID' }),
+      expect.objectContaining({ row: 1, code: 'complex-name-invalid' }),
     ]);
   });
 
@@ -188,8 +188,8 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     );
 
     expect(res.json<ImportPreviewResponse>().errors).toEqual([
-      expect.objectContaining({ row: 1, code: 'COMPLEX_INTERVAL_INVALID' }),
-      expect.objectContaining({ row: 2, code: 'COMPLEX_INTERVAL_INVALID' }),
+      expect.objectContaining({ row: 1, code: 'complex-interval-invalid' }),
+      expect.objectContaining({ row: 2, code: 'complex-interval-invalid' }),
     ]);
   });
 
@@ -374,5 +374,30 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     const names = (await complexes()).map((c) => c.name);
     expect(names).toContain('trio #2');
     expect(names).not.toContain('Trio #2');
+  });
+
+  // Settings → Groups lists complexes beside saved supersets and circuits, so one name can't be both (#1742).
+  it("skips a complex named like one of the account's supersets or circuits, ignoring case", async () => {
+    expect((await json('POST', '/lifts/groups', { name: 'Arms', lifts: ['Dip', 'Hammer Curl'] })).statusCode).toBe(201);
+
+    const res = await upload('preview', 'Complex,Component,Lift,Reps\nARMS,1,Deadlift,2\nARMS,2,Squat,2\n', 'complexes');
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json<ImportPreviewResponse>().preview?.deltas).toEqual([
+      expect.objectContaining({ key: 'ARMS', kind: 'skip', message: 'You already have a superset or circuit named "Arms"' }),
+    ]);
+  });
+
+  it('shows a deleted custom lift in a kept complex as deleted, not by its id (#1742)', async () => {
+    const lift = (await json('POST', '/lifts/custom', { name: 'Gone Lift', classification: 'accessory' })).json<{ id: string }>();
+    const body = { name: 'Leftover', components: [{ lift: 'Gone Lift', reps: 2 }, { lift: 'Squat', reps: 2 }] };
+    expect((await json('POST', '/lifts/complexes', body)).statusCode).toBe(201);
+    expect((await inject({ method: 'DELETE', url: `/lifts/custom/${lift.id}`, headers: auth })).statusCode).toBe(204);
+
+    const res = await upload('preview', 'Complex,Component,Lift,Reps\nLeftover,1,Dip,2\nLeftover,2,Squat,2\n', 'complexes');
+
+    expect(res.json<ImportPreviewResponse>().preview?.deltas).toEqual([
+      expect.objectContaining({ kind: 'skip', before: 'Deleted lift × 2, Squat × 2', after: 'Dip × 2, Squat × 2' }),
+    ]);
   });
 });

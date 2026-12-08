@@ -74,6 +74,8 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     await owner.focusDayState.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftModification.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.barbellComplex.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
+    await owner.savedGroup.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
+    await owner.programDayGroup.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftAlias.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftMetadata.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.missingMaxDismissal.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
@@ -168,6 +170,21 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     // Seed both users' barbell complexes (#1495).
     await owner.barbellComplex.createMany({
       data: [USER_ALICE, USER_BOB].map((userId) => ({ userId, name: 'Bear', components: [{ lift: 'Squat', reps: 5 }] })),
+    });
+
+    // Seed both users' saved groups (#1742).
+    await owner.savedGroup.createMany({
+      data: [USER_ALICE, USER_BOB].map((userId) => ({ userId, name: 'Push Pull', lifts: ['Bench Press', 'Barbell Row'] })),
+    });
+
+    // Seed both users' program-day groups (#1743).
+    await owner.programDayGroup.createMany({
+      data: [USER_ALICE, USER_BOB].map((userId) => ({
+        userId,
+        program: PROGRAM,
+        offset: 0,
+        lifts: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }],
+      })),
     });
 
     // Seed both users' lift aliases (#1574).
@@ -377,6 +394,50 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     expect(deleted.count).toBe(1);
     const bobRow = await owner.barbellComplex.findFirstOrThrow({ where: { userId: USER_BOB } });
     expect(bobRow.name).toBe('Bear');
+  });
+
+  it('isolates saved_group reads by GUC on an unscoped query, and fails closed (#1742)', async () => {
+    const rows = await asUser(appDb, USER_ALICE, (tx) => tx.savedGroup.findMany());
+    expect(rows.map((row) => row.userId)).toEqual([USER_ALICE]);
+    expect(await asUser(appDb, null, (tx) => tx.savedGroup.count())).toBe(0);
+  });
+
+  it("cannot write another user's saved_group rows (#1742)", async () => {
+    await expect(
+      asUser(appDb, USER_ALICE, (tx) =>
+        tx.savedGroup.create({ data: { userId: USER_BOB, name: 'Arm Circuit', lifts: ['Dip', 'Face Pull'] } }),
+      ),
+    ).rejects.toThrow();
+    // An unscoped update or delete reaches only Alice's own row.
+    const updated = await asUser(appDb, USER_ALICE, (tx) => tx.savedGroup.updateMany({ data: { name: 'Alice was here' } }));
+    expect(updated.count).toBe(1);
+    const deleted = await asUser(appDb, USER_ALICE, (tx) => tx.savedGroup.deleteMany());
+    expect(deleted.count).toBe(1);
+    const bobRow = await owner.savedGroup.findFirstOrThrow({ where: { userId: USER_BOB } });
+    expect(bobRow.name).toBe('Push Pull');
+  });
+
+  it('isolates program_day_group reads by GUC on an unscoped query, and fails closed (#1743)', async () => {
+    const rows = await asUser(appDb, USER_ALICE, (tx) => tx.programDayGroup.findMany());
+    expect(rows.map((row) => row.userId)).toEqual([USER_ALICE]);
+    expect(await asUser(appDb, null, (tx) => tx.programDayGroup.count())).toBe(0);
+  });
+
+  it("cannot write another user's program_day_group rows (#1743)", async () => {
+    await expect(
+      asUser(appDb, USER_ALICE, (tx) =>
+        tx.programDayGroup.create({
+          data: { userId: USER_BOB, program: PROGRAM, offset: 2, lifts: [{ lift: 'Dip' }, { lift: 'Face Pull' }] },
+        }),
+      ),
+    ).rejects.toThrow();
+    // An unscoped update or delete reaches only Alice's own row.
+    const updated = await asUser(appDb, USER_ALICE, (tx) => tx.programDayGroup.updateMany({ data: { offset: 4 } }));
+    expect(updated.count).toBe(1);
+    const deleted = await asUser(appDb, USER_ALICE, (tx) => tx.programDayGroup.deleteMany());
+    expect(deleted.count).toBe(1);
+    const bobRow = await owner.programDayGroup.findFirstOrThrow({ where: { userId: USER_BOB } });
+    expect(bobRow.offset).toBe(0);
   });
 
   it('isolates lift_alias reads by GUC on an unscoped query, and fails closed (#1574)', async () => {
@@ -602,8 +663,7 @@ describeOrSkip('RLS request wiring (interceptor + factory)', () => {
         Reflector,
         {
           provide: PrismaService,
-          useFactory: (clsService: ClsService) => new PrismaService(clsService),
-          inject: [ClsService],
+          useFactory: () => new PrismaService(),
         },
       ],
     }).compile();
@@ -658,25 +718,6 @@ describeOrSkip('RLS request wiring (interceptor + factory)', () => {
     const result = await lastValueFrom(interceptor.intercept(httpContextFor(USER_ALICE), handler));
     expect(result).toBe('ok');
     expect(observed.uid).toBe(USER_ALICE);
-  });
-
-  it('clientForRequest() returns the request tx client inside a request and the base client outside', async () => {
-    // Guards the path used by controllers that build repositories, or query user-scoped tables
-    // directly, OUTSIDE the factory (CustomProgramsController; SwitchProgramController's
-    // custom-program ownership check). If this routing regresses, those controllers' queries run
-    // on the base connection with no GUC and fail closed under lifting_app. Outside any CLS
-    // request, the base client must be returned.
-    expect(prisma.clientForRequest()).toBe(prisma);
-
-    // Inside a CLS context with the interceptor's tx stashed, the tx client must be returned.
-    await cls.run(async () => {
-      const sentinelTx = { marker: 'request-tx' } as unknown as PrismaClient;
-      cls.set(RLS_TX_CLIENT, sentinelTx);
-      expect(prisma.clientForRequest()).toBe(sentinelTx);
-    });
-
-    // After the request scope ends, it falls back to the base client again.
-    expect(prisma.clientForRequest()).toBe(prisma);
   });
 });
 
@@ -770,8 +811,8 @@ describeOrSkip('RLS request wiring (interceptor + factory, full app boot)', () =
   // got in #645 — otherwise this endpoint carries the same class of blind spot that let #644 ship
   // undetected. It has an existing create-new-macrocycle test in programs.db.e2e.spec.ts, but that
   // suite (like every DB E2E suite except this file) connects as the bootstrap superuser, which
-  // bypasses RLS. (The one branch still calling clientForRequest() directly — the custom-program
-  // ownership check — only runs for UUID program ids; 'leangains' below isn't one.)
+  // bypasses RLS. (The custom-program ownership check, which reads repos.customProgram through the
+  // same factory, only runs for UUID program ids; 'leangains' below isn't one.)
   it('switchProgram creates a first-time macrocycle and sets activeProgram under the restricted role', async () => {
     const userId = `rls-e2e-fullapp-switch-${Date.now()}`;
     const res = await inject({
@@ -990,6 +1031,38 @@ describeOrSkip('RLS request wiring (interceptor + factory, full app boot)', () =
       owner.macrocycleScheduledWorkout.deleteMany({ where: { userId } }),
       owner.workoutDateOverride.deleteMany({ where: { userId } }),
       owner.workoutSkipOverride.deleteMany({ where: { userId } }),
+      owner.workoutLiftOverride.deleteMany({ where: { userId } }),
+    ]);
+  });
+
+  // #1637: a swap's stored occurrence is numbered from the overrides read in the same request, so
+  // two swaps of different slots to one lift, sent at once, must not both read before either
+  // saves. The override lock serializes them, under the restricted role, through HTTP.
+  it('numbers two concurrent swaps to one lift apart (#1637)', async () => {
+    const userId = `rls-e2e-fullapp-override-race-${Date.now()}`;
+    const PROGRAM = 'leangains';
+    const AS_USER = { authorization: `Bearer ${userId}`, 'content-type': 'application/json' };
+    const override = (body: object) =>
+      inject({ method: 'POST', url: `/programs/${PROGRAM}/macrocycles/1/workouts/1/lift-overrides`, headers: AS_USER, payload: JSON.stringify(body) });
+
+    const init = await inject({ method: 'POST', url: `/programs/${PROGRAM}/macrocycles/initialize`, headers: AS_USER, payload: '{}' });
+    expect(init.statusCode).toBe(201);
+    expect((await override({ action: 'add', lift: 'Dips' })).statusCode).toBe(201);
+    expect((await override({ action: 'add', lift: 'Chin-up' })).statusCode).toBe(201);
+
+    const swaps = await Promise.all([
+      override({ action: 'replace', lift: 'Dips', replacedBy: 'Pull-up' }),
+      override({ action: 'replace', lift: 'Chin-up', replacedBy: 'Pull-up' }),
+    ]);
+    expect(swaps.map((res) => res.statusCode)).toEqual([201, 201]);
+
+    const rows = await owner.workoutLiftOverride.findMany({ where: { userId, action: 'replace' }, select: { replacedByOccurrence: true } });
+    expect(rows.map((r) => r.replacedByOccurrence).sort()).toEqual([0, 1]);
+
+    await Promise.all([
+      owner.macrocycleDashboard.deleteMany({ where: { userId } }),
+      owner.macrocycle.deleteMany({ where: { userId } }),
+      owner.macrocycleScheduledWorkout.deleteMany({ where: { userId } }),
       owner.workoutLiftOverride.deleteMany({ where: { userId } }),
     ]);
   });
