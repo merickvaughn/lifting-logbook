@@ -477,6 +477,8 @@ describe('WorkoutTimerView', () => {
 
       await user.click(screen.getByRole('button', { name: 'Start' }));
       expect(screen.getByText(`Set 1 of 2 · ${name}`)).toBeInTheDocument();
+      // The polite live region announces each phase with the lift.
+      expect(screen.getByText(`Prepare, ${name}`)).toBeInTheDocument();
 
       // Prepare, then the set, then its rest, which says what comes next.
       await user.click(screen.getByRole('button', { name: 'Skip' }));
