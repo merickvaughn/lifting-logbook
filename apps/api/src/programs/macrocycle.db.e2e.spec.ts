@@ -1402,10 +1402,11 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
         expect(tables.filter((t) => !t.relforcerowsecurity).map((t) => t.relname)).toEqual([]);
       });
 
-      // 20261112000005, 20261112000006 and 20261203120000: a step called directly by a role FORCE binds, like the
-      // migrator, raises an error instead of returning 0 having read nothing. The suite's owner
-      // is a superuser, so the call runs as a role without superuser or BYPASSRLS that is a
-      // member of the tables' owner, created in a transaction that rolls back. The check reads
+      // 20261112000005, 20261112000006 and 20261208200000: a step called directly by a role that
+      // FORCE binds, like the migrator, raises an error instead of returning 0 having read
+      // nothing. The suite's owner is a superuser, so the call runs as a role without superuser
+      // or BYPASSRLS that is a member of the tables' owner, created in a transaction that rolls
+      // back. The check reads
       // no table, so it takes no table lock other suites would wait on (#1237 covers the switch
       // itself). If the call returned, the throw after it still rolls the role back.
       it('refuses a direct renumbering call by an owner that FORCE ROW LEVEL SECURITY binds', async () => {

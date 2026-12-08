@@ -750,7 +750,7 @@ order:
   FORCE is on, and narrows what the report holds to the two tables it reads. It reads no rows.
 - `20261112000006_renumbering_forced_table_list` keeps the nine tables in one list, which the
   FORCE switch and that check both read. It reads no rows.
-- `20261203120000_renumbering_guard_wording` rewords that check's error and its function's
+- `20261208200000_renumbering_guard_wording` rewords that check's error and its function's
   comment. It reads no rows.
 
 **The migrator sees no rows with FORCE on.** It owns the tables but isn't a superuser or
