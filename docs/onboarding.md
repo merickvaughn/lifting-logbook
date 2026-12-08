@@ -56,7 +56,8 @@ Edit `apps/api/.env`:
 
 ```
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/lifting_logbook
-# Leave CLERK_SECRET_KEY unset — DevAuthProvider is used automatically in local dev
+# Leave CLERK_SECRET_KEY unset and opt in to DevAuthProvider (the API refuses to start without one or the other)
+AUTH_PROVIDER=dev
 DEV_USER_ID=dev-user
 DEV_USER_EMAIL=dev@example.com
 ```

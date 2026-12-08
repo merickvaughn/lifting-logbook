@@ -52,7 +52,8 @@ A high `droppedMalformed` count means the model isn't returning the JSON asked f
 `truncated` is true: then the answer ran out of room, and the fix is a model that thinks less
 before answering, or a higher limit (`SUGGESTION_MAX_OUTPUT_TOKENS` in
 `import-suggestions.service.ts`, a code constant rather than a setting), not the prompt. A high
-`droppedOutOfRange` count means it is suggesting dates or programs the file doesn't have.
+`droppedOutOfRange` count means it is suggesting dates the file doesn't have. Status and program
+suggestions are no longer asked for (#1346), so one the model sends anyway counts as malformed.
 
 `timeout` and `error` are logged at warn. `aborted`, a lifter leaving the step, is ordinary and
 logged at info; a request whose lifter left before it was counted isn't counted toward the

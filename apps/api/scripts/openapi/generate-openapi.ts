@@ -14,8 +14,11 @@ const REMEDY = 'npm run openapi -w @lifting-logbook/api';
 async function main(): Promise<void> {
   // Building AppModule needs no database or Clerk key, and must not start the OTel SDK. Without a
   // database URL the repository factory uses its in-memory adapters, so a URL in the developer's
-  // shell can't make the build connect to Postgres.
+  // shell can't make the build connect to Postgres. Without a Clerk key the API starts only with the
+  // AUTH_PROVIDER=dev opt-in (#1620); the auth provider doesn't affect the document.
   process.env.OTEL_SDK_AUTOSTART = 'false';
+  delete process.env.CLERK_SECRET_KEY;
+  process.env.AUTH_PROVIDER = 'dev';
   delete process.env.DATABASE_URL;
   delete process.env.SYSTEM_DATABASE_URL;
   const { buildOpenApiDocument } = await import('./build-document');

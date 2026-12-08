@@ -117,7 +117,22 @@ gsutil mb -p lifting-logbook-prod \
            gs://lifting-logbook-prod-tfstate
 
 gsutil versioning set on gs://lifting-logbook-prod-tfstate
+
+# Expire noncurrent .tflock versions (#1265). Every plan/apply that takes the state lock
+# leaves one; they have no recovery value. Run from the repo root.
+gcloud storage buckets update gs://lifting-logbook-prod-tfstate \
+  --lifecycle-file=scripts/tfstate-bucket-lifecycle.json
 ```
+
+The rule in [`scripts/tfstate-bucket-lifecycle.json`](../scripts/tfstate-bucket-lifecycle.json)
+deletes only noncurrent `*.tflock` versions. **`.tfstate` versions are kept without limit:** the
+owner hasn't chosen a retention for them, so no rule touches them. If one is chosen, add a rule
+for `.tfstate` with `isLive: false` and `numNewerVersions` (keep the latest N), and record it here.
+Applying the file replaces the bucket's whole lifecycle configuration. Check it with
+`gcloud storage buckets describe gs://lifting-logbook-prod-tfstate --format="yaml(lifecycle_config)"`.
+The bucket isn't managed by Terraform, so an existing bucket needs the `update` command run once
+by the owner. On 2026-12-08 `lifting-logbook-prod-tfstate` had no lifecycle rules, so that first
+run replaces nothing.
 
 After the first `terraform apply` (Step 3) creates the CI/CD service accounts, grant both SAs
 `roles/storage.objectAdmin` on the bucket. The bucket lives in the prod project, so neither
@@ -271,6 +286,30 @@ an existing staging database.
 
 ---
 
+### Local `terraform init`
+
+`infra/terraform/main.tf` declares a partial `backend "gcs"` block: it sets the prefix
+(`terraform/state`) but no bucket, so a bare `terraform init` stops with
+`"bucket": required field is not set` (or, at an interactive terminal, asks for the bucket) rather
+than initializing against an empty state. Pass the bucket every time, as CI does
+(`.github/actions/tf-init`, bucket from the `TF_STATE_BUCKET` secret). Staging, production and
+`default` workspace state all live in `lifting-logbook-prod-tfstate`:
+
+```bash
+cd infra/terraform
+terraform init -backend-config="bucket=lifting-logbook-prod-tfstate" \
+               -backend-config="prefix=terraform/state"
+terraform workspace select staging   # or production
+```
+
+The `prefix` flag repeats the committed value, as CI passes it; it's harmless. Add `-reconfigure`
+when switching from a previously initialized backend. The older `lifting-logbook-tfstate` and
+`lifting-logbook-staging-tfstate` buckets are not the source of truth: `lifting-logbook-tfstate`
+holds a staging state last written in May 2026, and initializing against either gives stale or
+empty state.
+
+---
+
 ### Step 4 — Sign up for Clerk and create two apps
 
 [Clerk](https://clerk.com) is the authentication provider. It has a free tier.
@@ -386,6 +425,28 @@ gcloud run services update lifting-logbook-prod-api --region=us-central1 \
 Until a key is set, the API logs `CLERK_JWT_KEY is not a PEM public key` at startup and fetches
 Clerk's signing keys as before, so a token with an unknown key id still costs a call to Clerk. Once
 the new revision has started, that line should be gone from its logs.
+
+**The API refuses to start without Clerk** ([#1620](https://github.com/merickvaughn/lifting-logbook/issues/1620)).
+With `CLERK_SECRET_KEY` unset, the API would use `DevAuthProvider`, which treats any bearer token
+as a user id. It now does so only with the explicit opt-in `AUTH_PROVIDER=dev`, and never under
+`NODE_ENV=production`; otherwise startup fails with an error naming the missing variable. A
+`CLERK_SECRET_KEY` that is set but empty also fails. Deployed environments never set
+`AUTH_PROVIDER`, so a deploy that loses its secret fails to start instead of running
+unauthenticated.
+
+**`CLERK_AUTHORIZED_PARTY`** (API, optional) is a comma-separated list of the origins whose Clerk
+session tokens the API accepts, checked against the token's `azp` claim. List every browser origin
+that signs in, for example two web hosts:
+
+```
+CLERK_AUTHORIZED_PARTY=https://lifting-logbook-web-xxxx.a.run.app,https://app.example.com
+```
+
+Clerk only rejects a token whose `azp` is present and not listed; a token with no `azp` claim
+passes whatever the list says. A native client such as the mobile app has no browser origin, so
+its tokens may carry no `azp`, and the list does not constrain them. Spaces around entries and
+empty entries are ignored. Unset or empty turns the check off, which is
+how staging and production run today: none of `deploy.yml`, `staging.yml` or `infra/` sets it.
 
 ### Google OAuth client for linking a supplement sheet (#1432)
 
@@ -750,6 +811,8 @@ order:
   FORCE is on, and narrows what the report holds to the two tables it reads. It reads no rows.
 - `20261112000006_renumbering_forced_table_list` keeps the nine tables in one list, which the
   FORCE switch and that check both read. It reads no rows.
+- `20261208200000_renumbering_guard_wording` rewords that check's error and its function's
+  comment. It reads no rows.
 
 **The migrator sees no rows with FORCE on.** It owns the tables but isn't a superuser or
 `BYPASSRLS` (`rolsuper` and `rolbypassrls` are false), and FORCE ROW LEVEL SECURITY binds the
@@ -757,8 +820,8 @@ owner, so with `app.current_user_id` unset every policy matches nothing. So each
 reads or changes users' rows calls a `macrocycle_runbook_*` function, which turns FORCE off, does
 the step, and turns FORCE back on, all in the one statement: the tables are held exclusively only
 while it runs, and an error rolls everything back, FORCE included. Calling
-`macrocycle_renumber_reverse()` or `macrocycle_renumber_by_date()` directly fails with *FORCE ROW
-LEVEL SECURITY is on*, since it would see no rows. The app role, `lifting_app`, isn't the owner,
+`macrocycle_renumber_reverse()` or `macrocycle_renumber_by_date()` directly fails with *Row-level
+security hides <table> from <role>, so it would see no rows*. The app role, `lifting_app`, isn't the owner,
 so RLS filters it either way.
 
 Run each step as the `psql` command shown, in place of the `psql` line in
@@ -1036,7 +1099,7 @@ proxy and removes the IP however the shell exits. From the repo root, for produc
 
 For staging, set `PROJECT=lifting-logbook-staging PREFIX=lifting-logbook-stg PORT=5434 IP_WAIT=30`
 (the wait `scripts/migrate-staging-db.sh` uses), initialize with
-`-backend-config="bucket=lifting-logbook-tfstate" -backend-config="prefix=terraform/state"` and
+`-backend-config="bucket=lifting-logbook-prod-tfstate" -backend-config="prefix=terraform/state"` and
 select the `staging` workspace, as `scripts/migrate-staging-db.sh` does. To run a command such as
 `prisma migrate resolve` instead of `psql`, put it in place of the `psql` line, after
 `cd ../../apps/api`.
@@ -1143,7 +1206,7 @@ GCS-backed remote state the pipeline uses (not a throwaway local state):
 
 ```bash
 cd infra/terraform
-terraform init -backend-config="bucket=lifting-logbook-tfstate" -backend-config="prefix=terraform/state"
+terraform init -backend-config="bucket=lifting-logbook-prod-tfstate" -backend-config="prefix=terraform/state"
 terraform workspace select staging   # then repeat for production before the prod cutover
 terraform import google_sql_user.app_rls "<project>/<instance>/lifting_app"
 ```

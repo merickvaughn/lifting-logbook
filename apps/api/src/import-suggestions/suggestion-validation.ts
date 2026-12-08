@@ -1,13 +1,12 @@
 import { isIsoDate, toIsoDate } from '@lifting-logbook/core';
 import type {
-  AssignStretchStatus,
   ImportSuggestion,
   ImportSuggestionDropReason,
   ImportSuggestionSessionChoice,
 } from '@lifting-logbook/types';
 import type { SegmentedLiftHistory } from '@lifting-logbook/core';
 import type { BuiltSuggestionPayload, SuggestionRow } from './suggestion-payload';
-import { BOUNDARY_ACTIONS, SESSION_CHOICES, STRETCH_STATUSES } from './suggestion-contract';
+import { BOUNDARY_ACTIONS, SESSION_CHOICES } from './suggestion-contract';
 
 /**
  * Checks what a model returned against the file's parsed rows and the rules' grouping (#1174,
@@ -32,7 +31,7 @@ export interface ValidatedSuggestions {
 export function validateSuggestions(
   output: unknown,
   segmented: SegmentedLiftHistory<SuggestionRow>,
-  built: Pick<BuiltSuggestionPayload, 'lifts' | 'programs' | 'placeholders'>,
+  built: Pick<BuiltSuggestionPayload, 'lifts' | 'placeholders'>,
   exported: boolean,
 ): ValidatedSuggestions {
   const dropped: Record<ImportSuggestionDropReason, number> = { malformed: 0, 'unknown-lift': 0, 'out-of-range': 0 };
@@ -123,21 +122,6 @@ export function validateSuggestions(
         if (exported && unnumbered.has(date) && (choice === 'earlier' || choice === 'later')) return 'out-of-range';
         return { kind: 'lone', date, choice, reason: text };
       }
-      case 'status': {
-        if (!isDate(item.stretchStart) || typeof item.status !== 'string') return 'malformed';
-        const stretch = startingOn(item.stretchStart);
-        if (!stretch || !(STRETCH_STATUSES as readonly string[]).includes(item.status)) return 'out-of-range';
-        // One that changes nothing isn't a suggestion.
-        if (stretch.status === item.status) return 'out-of-range';
-        return { kind: 'status', stretchStart: item.stretchStart, status: item.status as AssignStretchStatus, reason: text };
-      }
-      case 'program': {
-        if (!isDate(item.stretchStart) || typeof item.program !== 'string') return 'malformed';
-        const stretch = startingOn(item.stretchStart);
-        const program = built.programs.get(item.program.trim());
-        if (!stretch || program === undefined || stretch.program === program) return 'out-of-range';
-        return { kind: 'program', stretchStart: item.stretchStart, program, reason: text };
-      }
       case 'note': {
         const from = item.from ?? null;
         const to = item.to ?? null;
@@ -146,13 +130,10 @@ export function validateSuggestions(
         return { kind: 'note', from, to, text };
       }
       default:
+        // Status and program suggestions are no longer asked for (#1346): in the #1175 comparison they
+        // were never helpful and often harmful, so one a model sends anyway is dropped as unknown.
         return 'malformed';
     }
-  }
-
-  /** The one stretch starting on `date`, if exactly one does. */
-  function startingOn(date: string) {
-    return starts.get(date) === 1 ? segmented.stretches.find((s) => toIsoDate(s.startDate) === date) : undefined;
   }
 
   // A note may name any day from the file's first session to its last.

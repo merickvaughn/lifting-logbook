@@ -5,8 +5,6 @@ import {
   fileSession,
   joinWithPrevious,
   pendingSessions,
-  setProgram,
-  setStatus,
   splitAt,
   type AssignDraft,
   type DraftStretch,
@@ -47,18 +45,6 @@ export function suggestionApplies(s: ImportSuggestion, draft: AssignDraft, res: 
       if (!choicesFor(pending, res).includes(s.choice)) return false;
       return (s.choice !== 'earlier' && s.choice !== 'later') || canFile(draft, s.date, s.choice);
     }
-    case 'status': {
-      const found = untouchedStartingOn(draft, s.stretchStart);
-      return found !== null && !found.stretch.statusChosen && found.stretch.status !== s.status;
-    }
-    case 'program': {
-      const found = untouchedStartingOn(draft, s.stretchStart);
-      return (
-        found !== null &&
-        found.stretch.program === found.stretch.source?.program &&
-        found.stretch.program !== s.program
-      );
-    }
     case 'note':
       return true;
   }
@@ -78,14 +64,6 @@ export function acceptSuggestion(s: ImportSuggestion, draft: AssignDraft, res: I
     }
     case 'lone':
       return fileSession(draft, s.date, s.choice);
-    case 'status': {
-      const found = untouchedStartingOn(draft, s.stretchStart);
-      return found ? setStatus(draft, found.stretch.id, s.status) : draft;
-    }
-    case 'program': {
-      const found = untouchedStartingOn(draft, s.stretchStart);
-      return found ? setProgram(draft, found.stretch.id, s.program) : draft;
-    }
     case 'note':
       // A note changes nothing (decision 12): it can only be dismissed.
       return draft;

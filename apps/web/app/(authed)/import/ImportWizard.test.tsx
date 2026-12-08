@@ -5653,8 +5653,6 @@ describe('ImportWizard Assign suggestions (#1174)', () => {
         suggestions: [
           { kind: 'boundary', action: 'add', date: '2026-01-03', reason: 'Weights dropped back here.' },
           { kind: 'lone', date: '2026-01-20', choice: 'non-cycle', reason: 'A one-off test day.' },
-          { kind: 'status', stretchStart: '2026-02-01', status: 'abandoned', reason: 'It stops after two sessions.' },
-          { kind: 'program', stretchStart: '2026-02-01', program: '5-3-1', reason: 'These are 5/3/1’s lifts.' },
           { kind: 'note', from: '2026-01-01', to: '2026-01-05', text: 'Squat stalled for three sessions.' },
         ],
         dropped: { malformed: 1, 'unknown-lift': 2, 'out-of-range': 0 },
@@ -5663,7 +5661,7 @@ describe('ImportWizard Assign suggestions (#1174)', () => {
 
     expect(panel()).toHaveTextContent('Suggestions only. Nothing changes unless you accept it.');
     expect(panel()).toHaveTextContent('Your notes were included.');
-    expect(screen.getAllByTestId('assign-suggestion')).toHaveLength(5);
+    expect(screen.getAllByTestId('assign-suggestion')).toHaveLength(3);
     expect(screen.getByTestId('assign-suggestions-dropped-malformed')).toHaveTextContent('1 other suggestion was dropped because it wasn’t readable.');
     expect(screen.getByTestId('assign-suggestions-dropped-unknown-lift')).toHaveTextContent(
       '2 other suggestions were dropped because they named lifts that aren’t in this file.',
@@ -5671,7 +5669,7 @@ describe('ImportWizard Assign suggestions (#1174)', () => {
     expect(screen.queryByTestId('assign-suggestions-dropped-out-of-range')).not.toBeInTheDocument();
 
     // A note changes nothing, so it can only be dismissed.
-    const note = screen.getAllByTestId('assign-suggestion')[4]!;
+    const note = screen.getAllByTestId('assign-suggestion')[2]!;
     expect(within(note).queryByRole('button', { name: /^Accept/ })).not.toBeInTheDocument();
     await user.click(within(note).getByRole('button', { name: 'Dismiss: Note on Jan 1, 2026 to Jan 5, 2026' }));
     expect(note).toHaveTextContent('Dismissed.');
@@ -5682,11 +5680,9 @@ describe('ImportWizard Assign suggestions (#1174)', () => {
     await user.click(screen.getByRole('button', { name: 'Accept: File the Jan 20, 2026 workout as a non-cycle workout' }));
     expect(lone).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(screen.getByRole('button', { name: 'Accept: Mark RPT from Feb 1, 2026 as Unfinished' }));
-    await user.click(screen.getByRole('button', { name: 'Accept: Set the program of RPT from Feb 1, 2026 to Five Three One' }));
     await user.click(screen.getByRole('button', { name: 'Accept: Start a new macrocycle on Jan 3, 2026' }));
     expect(screen.getByTestId('assign-summary')).toHaveTextContent('in 3 macrocycles.');
-    expect(screen.getAllByText('Accepted.')).toHaveLength(4);
+    expect(screen.getAllByText('Accepted.')).toHaveLength(2);
 
     // The two halves of the split need a status; the rest is as accepted.
     await user.selectOptions(screen.getByLabelText('Status for RPT from Jan 1, 2026'), 'completed');
@@ -5699,7 +5695,7 @@ describe('ImportWizard Assign suggestions (#1174)', () => {
           stretches: [
             { program: 'rpt', status: 'completed', statusChosen: true, dates: ['2026-01-01'] },
             { program: 'rpt', status: 'completed', statusChosen: true, dates: ['2026-01-03', '2026-01-05'] },
-            { program: '5-3-1', status: 'abandoned', statusChosen: true, dates: ['2026-02-01', '2026-02-03'] },
+            { program: 'rpt', status: 'completed', statusChosen: false, dates: ['2026-02-01', '2026-02-03'] },
           ],
           excludedDates: [],
           nonCycleDates: ['2026-01-20'],
@@ -5721,7 +5717,7 @@ describe('ImportWizard Assign suggestions (#1174)', () => {
       ready({
         suggestions: [
           { kind: 'boundary', action: 'remove', date: '2026-02-01', reason: 'One run.' },
-          { kind: 'status', stretchStart: '2026-02-01', status: 'abandoned', reason: 'Stopped.' },
+          { kind: 'boundary', action: 'remove', date: '2026-02-01', reason: 'Still one run.' },
           { kind: 'lone', date: '2026-01-20', choice: 'exclude', reason: 'Not part of a run.' },
         ],
       }),

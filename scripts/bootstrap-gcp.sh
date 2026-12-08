@@ -153,6 +153,10 @@ fi
 echo "==> Enabling versioning on the state bucket"
 gsutil versioning set on "gs://$STATE_BUCKET"
 
+echo "==> Expiring noncurrent .tflock versions on the state bucket"
+gcloud storage buckets update "gs://$STATE_BUCKET" \
+  --lifecycle-file="$(dirname "$0")/tfstate-bucket-lifecycle.json"
+
 cat <<EOF
 
 Bootstrap complete for project '$PROJECT_ID'.
