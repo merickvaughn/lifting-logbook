@@ -16,7 +16,10 @@ jest.setTimeout(30_000);
 
 const USER = 'renumber-override-occurrences-e2e-user';
 const WORKOUT = { userId: USER, program: 'leangains', macrocycleNum: 1, workoutNum: 1 };
-const DEPLOYED_ON = new Date('2026-12-08T00:00:00Z');
+// The #1637 deploy, after every row these tests create: overrides take `createdAt` from the
+// database clock, and the script leaves a remove made on or after the deploy alone. A fixed date
+// stopped holding once the clock passed it (#1814).
+const DEPLOYED_ON = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
 describeOrSkip('renumber-override-occurrences (e2e, real Postgres, owner connection)', () => {
   let prisma: PrismaClient;
