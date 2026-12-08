@@ -145,6 +145,12 @@
   white-space: nowrap;
 }
 
+/* The stored placement wraps onto its own line, so the row's ellipsis can't cut it off. */
+.rowNote {
+  display: block;
+  white-space: normal;
+}
+
 .badge {
   display: inline-flex;
   gap: var(--space-1);

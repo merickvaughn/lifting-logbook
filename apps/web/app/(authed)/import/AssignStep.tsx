@@ -771,7 +771,7 @@ export default function AssignStep({
                 >
                   <span className={styles.rowText}>
                     {name(s.program)} · {span} · {s.sessions.length} workouts
-                    {note && ` · ${note}`}
+                    {note && <span className={styles.rowNote}>{note}</span>}
                   </span>
                   <Badge status={s.status} />
                 </button>
