@@ -9,11 +9,13 @@ import type {
 } from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
 import {
+  completeProgram,
   logWorkout,
   OPEN_STAGE_REPS,
   plannedWorkSets,
   programClient,
-  rowsOf,
+  slotsOf,
+  startBuiltInProgram,
   type LogWorkoutOptions,
   type ProgramClient,
 } from '../testing/program-completion';
@@ -23,7 +25,8 @@ import {
  * superset (the built-in 10×10), a circuit, a complex, a drop set and a rest-pause set. Each logs
  * every planned set at its planned weight and reps, reads the workout back complete, then starts
  * the next macrocycle and checks the training maxes moved by the program's rules. In-memory
- * adapters.
+ * adapters only, not the programs contract: each program logs hundreds of sets, which a Postgres
+ * run would make slow, and grouped-sets.db.e2e.spec.ts covers the grouped sets' storage there.
  */
 describe('Completing grouped workouts and programs (e2e, in-memory adapters, #1825)', () => {
   let app: NestFastifyApplication;
@@ -35,9 +38,6 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
   afterAll(async () => {
     await app.close();
   });
-
-  // A whole program is a few hundred writes.
-  jest.setTimeout(60_000);
 
   const ROW = {
     week: 1,
@@ -74,7 +74,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
     read: WorkoutResponse,
     { complexes = new Map(), withStages }: LogWorkoutOptions = {},
   ) => {
-    for (const { lift, row } of rowsOf(spec, read)) {
+    for (const { lift, row } of slotsOf(spec, read)) {
       expect(lift.planned).toBe(false);
       const complexId = complexIdOf(row.lift);
       const components = complexId === undefined ? 1 : complexes.get(complexId)?.components.length ?? 0;
@@ -89,25 +89,9 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
     }
   };
 
-  /**
-   * Logs every workout of the program in order, checks each reads back complete, starts the next
-   * macrocycle and resolves with the maxes after it and the new macrocycle's number.
-   */
-  const completeProgram = async (
-    client: ProgramClient,
-    maxes: Record<string, number>,
-    options: LogWorkoutOptions = {},
-  ) => {
-    const spec = await client.spec();
-    const workouts = await client.workouts();
-    expect(workouts.length).toBeGreaterThan(0);
-    for (const w of workouts) {
-      await logWorkout(client, spec, w, maxes, options);
-      expectComplete(spec, await client.workout(w.workoutNum), options);
-    }
-    const next = await client.startNextMacrocycle();
-    return { workouts, macrocycleNum: next.macrocycleNum, maxes: await client.maxes() };
-  };
+  /** Logs all `count` workouts of the program, checking each reads back complete, then starts the next macrocycle. */
+  const completeAll = (client: ProgramClient, maxes: Record<string, number>, count: number, options: LogWorkoutOptions = {}) =>
+    completeProgram(client, maxes, count, (spec, read) => expectComplete(spec, read, options), options);
 
   /** Each listed lift's max raised by `by`. */
   const raised = (maxes: Record<string, number>, by: number) =>
@@ -128,16 +112,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
     };
     const SUPERSET_LIFTS = new Set(['Incline Dumbbell Press', 'Dumbbell Row', 'Lat Pulldown', 'Dumbbell Bench Press']);
 
-    const start = async (user: string) => {
-      const client = programClient(app, user, PROGRAM);
-      expect(
-        (await client.inject('POST', `${client.base}/macrocycles/initialize`, { macrocycleDate: '2026-01-05' })).statusCode,
-      ).toBe(201);
-      expect((await client.inject('POST', `${client.base}/switch`)).statusCode).toBe(200);
-      await client.holdMacrocycleId();
-      await client.setMaxes(MAXES);
-      return client;
-    };
+    const start = (user: string) => startBuiltInProgram(app, user, PROGRAM, MAXES);
 
     it('logs a full upper day as one superset: every set saved in group A, every planned set logged', async () => {
       const client = await start('complete-gvt-workout');
@@ -149,7 +124,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
         ['Dumbbell Row', 'A'],
       ]);
       // Every set at the lift's working weight, 10 × 10.
-      for (const { lift, row } of rowsOf(spec, tuesday)) {
+      for (const { lift, row } of slotsOf(spec, tuesday)) {
         expect(plannedWorkSets(row, MAXES[lift.lift as keyof typeof MAXES])).toEqual(
           Array.from({ length: 10 }, (_, i) => ({ setNum: i + 1, weight: MAXES[lift.lift as keyof typeof MAXES], reps: 10 })),
         );
@@ -169,7 +144,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
 
     it('completes all 6 weeks: each lift gains 5 lb once, and the macrocycle number advances', async () => {
       const client = await start('complete-gvt-program');
-      const result = await completeProgram(client, MAXES);
+      const result = await completeAll(client, MAXES, 24);
 
       // Four days a week for six weeks.
       expect(result.workouts).toHaveLength(24);
@@ -203,7 +178,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
       for (const set of written) expect(set.setGroup).toBe('A');
       expectComplete(spec, await client.workout(1));
 
-      const result = await completeProgram(client, MAXES, { logs: (lift) => lift.sets.length === 0 });
+      const result = await completeAll(client, MAXES, 4, { logs: (lift) => lift.sets.length === 0 });
       expect(result.workouts).toHaveLength(4);
       expect(result.macrocycleNum).toBe(2);
       expect(result.maxes).toEqual(raised(MAXES, 5));
@@ -262,7 +237,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
         ['Deadlift', 3], ['Front Squat', 3], ['Push Press', 3],
       ]);
 
-      const result = await completeProgram(user, MAXES, { complexes, logs: (lift) => lift.sets.length === 0 });
+      const result = await completeAll(user, MAXES, 4, { complexes, logs: (lift) => lift.sets.length === 0 });
       expect(result.workouts).toHaveLength(4);
       expect(result.macrocycleNum).toBe(2);
       expect(result.maxes).toEqual({
@@ -319,7 +294,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
       expectComplete(spec, read);
       expect(read.lifts[0]?.sets[2]?.stages).toEqual(staged[0]?.stages);
 
-      const result = await completeProgram(client, MAXES, { logs: (lift) => lift.sets.length === 0 });
+      const result = await completeAll(client, MAXES, 4, { logs: (lift) => lift.sets.length === 0 });
       expect(result.workouts).toHaveLength(4);
       expect(result.macrocycleNum).toBe(2);
       expect(result.maxes).toEqual(raised(MAXES, 5));
@@ -330,7 +305,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
       await client.setMaxes(MAXES);
       // Every set logged, but each Bench Press session's last set as a plain set: every rep reached,
       // no stages. Any one session that did its stages would move the max.
-      const result = await completeProgram(client, MAXES, { withStages: (lift) => lift.lift !== 'Bench Press' });
+      const result = await completeAll(client, MAXES, 4, { withStages: (lift) => lift.lift !== 'Bench Press' });
       expect(result.macrocycleNum).toBe(2);
       expect(result.maxes).toEqual({ ...raised(MAXES, 5), 'Bench Press': MAXES['Bench Press'] });
     });

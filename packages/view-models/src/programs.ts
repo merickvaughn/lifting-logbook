@@ -234,7 +234,7 @@ const PROGRAM_CATALOG: Program[] = [
       'One 6-week phase. Rest 90 seconds between sets; the app doesn’t time the rest or the slow lowering the article asks for.',
     purposes: ['Hypertrophy'],
     goals: ['muscle-gain'],
-    lifts: ['Squat', 'Front Squat', 'Romanian Deadlift', 'Incline Dumbbell Press', 'Dumbbell Bench Press', 'Lat Pulldown', 'Dumbbell Row'],
+    lifts: ['Squat', 'Dumbbell Lunge', 'Front Squat', 'Romanian Deadlift', 'Incline Dumbbell Press', 'Dumbbell Bench Press', 'Lat Pulldown', 'Dumbbell Row'],
     schedule: [
       { day: 'Monday (Lower)', lifts: ['Squat 10×6', 'Dumbbell Lunge 10×6'] },
       { day: 'Tuesday (Upper)', lifts: ['Superset: Incline Dumbbell Press 10×10 + Dumbbell Row 10×10'] },

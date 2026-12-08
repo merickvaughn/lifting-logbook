@@ -133,7 +133,10 @@ function bbbRows(): LiftingProgramSpec[] {
     return days.flatMap(({ offset, lift, increment, assistance }) => [
       {
         week, offset, lift, increment, order: 1, sets: 3, reps, amrap: !deload,
-        warmUpPct: '0.4,0.5,0.6', loadPct: top, wtDecrementPct: 0.1 / top,
+        // Warm-ups are shares of the row's load (the max × loadPct), so 40/50/60% of the max is
+        // each divided by `top`. The deload's own sets are those three, so it has none.
+        warmUpPct: deload ? '' : [0.4, 0.5, 0.6].map((pct) => Number((pct / top).toFixed(4))).join(','),
+        loadPct: top, wtDecrementPct: 0.1 / top,
         activation: 'compound', progression: 'percent_wave' as const, ...weekType,
         // The deload holds the max, so the 5/3/1 week ends the wave and skipping a deload
         // doesn't cost the cycle's increase.

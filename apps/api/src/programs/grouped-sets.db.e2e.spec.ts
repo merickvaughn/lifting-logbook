@@ -5,11 +5,14 @@
 // Postgres comes from jest.global-setup.js, which exposes LIFTING_TC_DATABASE_URL (the restricted
 // lifting_app role) and LIFTING_TC_OWNER_DATABASE_URL (the owner). Every request runs as
 // lifting_app, under row-level security; the owner only cleans up and reads the stored rows.
+// Postgres only, not the programs contract: it reads the stored rows through the owner
+// connection, which the in-memory backend doesn't have.
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import type { LastSetPlan } from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
+import { deleteUserRows } from '../testing/db-cleanup';
 import { logWorkout, programClient } from '../testing/program-completion';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
@@ -25,21 +28,6 @@ const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
 /** This suite's users. Other db e2e specs use other `db-e2e-` prefixes. */
 const PREFIX = 'db-e2e-grouped-sets-';
 const USER = `${PREFIX}alice`;
-
-/**
- * Deletes the rows of every user whose id starts with `prefix`, from each table with a `userId`
- * column, as programs.db.e2e.spec.ts does. Every relation cascades on delete.
- */
-async function deleteUserRows(prisma: PrismaClient, prefix: string): Promise<void> {
-  const tables = await prisma.$queryRaw<{ table_name: string }[]>`
-    SELECT c.table_name FROM information_schema.columns c
-    JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-    WHERE c.table_schema = current_schema() AND c.column_name = 'userId' AND t.table_type = 'BASE TABLE'`;
-  for (const { table_name: table } of tables) {
-    // The table name comes from the catalog, not from input.
-    await prisma.$executeRawUnsafe(`DELETE FROM "${table}" WHERE starts_with("userId", $1)`, prefix);
-  }
-}
 
 describeOrSkip('a grouped and staged workout (full app, lifting_app role, #1825)', () => {
   let app: NestFastifyApplication;

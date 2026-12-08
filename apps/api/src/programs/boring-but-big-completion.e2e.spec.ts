@@ -1,13 +1,20 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createTestApp } from '../testing/create-test-app';
-import { logWorkout, plannedWorkSets, programClient, rowsOf, type LogWorkoutOptions } from '../testing/program-completion';
+import {
+  completeProgram,
+  plannedWorkSets,
+  slotsOf,
+  startBuiltInProgram,
+  type LogWorkoutOptions,
+} from '../testing/program-completion';
 
 /**
  * The built-in 5/3/1 Boring But Big completed through the API (#1825): all 12 weeks, every set at
  * its planned weight and reps, then the next macrocycle. Each main lift's training max rises by its
  * increment once per 4-week cycle; the 5×10 slots, which hold the max, and the assistance rows,
- * which are `manual`, move none. In-memory adapters.
+ * which are `manual`, move none. In-memory adapters only, not the programs contract: each run logs
+ * about 600 sets, which a Postgres run would make slow, and nothing here depends on storage.
  */
 describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
   const PROGRAM = '531-bbb';
@@ -21,9 +28,6 @@ describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
     await app.close();
   });
 
-  // The whole program is about 600 writes.
-  jest.setTimeout(60_000);
-
   // Chosen so each planned percentage lands on the lift's increment exactly.
   const MAXES = {
     'Overhead Press': 100,
@@ -34,44 +38,36 @@ describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
     'Cable Crunch': 50,
   };
 
-  const start = async (user: string) => {
-    const client = programClient(app, user, PROGRAM);
-    expect(
-      (await client.inject('POST', `${client.base}/macrocycles/initialize`, { macrocycleDate: '2026-01-05' })).statusCode,
-    ).toBe(201);
-    expect((await client.inject('POST', `${client.base}/switch`)).statusCode).toBe(200);
-    await client.holdMacrocycleId();
-    await client.setMaxes(MAXES);
-    return client;
-  };
+  const start = (user: string) => startBuiltInProgram(app, user, PROGRAM, MAXES);
 
-  /** Logs every workout of the program (or the slots `options.logs` keeps), then starts the next macrocycle. */
-  const complete = async (user: string, options: LogWorkoutOptions = {}) => {
-    const client = await start(user);
-    const spec = await client.spec();
-    const workouts = await client.workouts();
-    for (const w of workouts) {
-      await logWorkout(client, spec, w, MAXES, options);
-      // Read back: every slot it logged lists its planned sets.
-      for (const { lift, row } of rowsOf(spec, await client.workout(w.workoutNum))) {
-        const logged = options.logs?.(lift, row) ?? true;
-        expect([w.workoutNum, lift.lift, lift.occurrence, lift.sets.length]).toEqual([
-          w.workoutNum,
-          row.lift,
-          lift.occurrence,
-          logged ? row.sets : 0,
-        ]);
-      }
-    }
-    const next = await client.startNextMacrocycle();
-    return { workouts, spec, macrocycleNum: next.macrocycleNum, maxes: await client.maxes() };
-  };
+  /**
+   * Logs all 48 workouts (or the slots `options.logs` keeps), then starts the next macrocycle. Each
+   * workout read back lists its planned sets in every slot it logged, and none in the others.
+   */
+  const complete = async (user: string, options: LogWorkoutOptions = {}) =>
+    completeProgram(
+      await start(user),
+      MAXES,
+      48,
+      (spec, read) => {
+        for (const { lift, row } of slotsOf(spec, read)) {
+          const logged = options.logs?.(lift, row) ?? true;
+          expect([read.workoutNum, lift.lift, lift.occurrence, lift.sets.length]).toEqual([
+            read.workoutNum,
+            row.lift,
+            lift.occurrence,
+            logged ? row.sets : 0,
+          ]);
+        }
+      },
+      options,
+    );
 
   it('plans a week-1 main lift at 85/75/65% of its max, then its 5×10 at 50%, then lat work', async () => {
     const client = await start('bbb-week-1');
     const spec = await client.spec();
     const first = await client.workout(1);
-    const slots = rowsOf(spec, first);
+    const slots = slotsOf(spec, first);
     expect(slots.map(({ lift }) => [lift.lift, lift.occurrence])).toEqual([
       ['Overhead Press', undefined],
       ['Overhead Press', 1],
@@ -88,7 +84,7 @@ describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
     );
 
     // Deadlift's day plans the same shares of its own max.
-    const deadliftDay = rowsOf(spec, await client.workout(2));
+    const deadliftDay = slotsOf(spec, await client.workout(2));
     expect(deadliftDay.map(({ lift }) => lift.lift)).toEqual(['Deadlift', 'Deadlift', 'Cable Crunch']);
     expect(deadliftDay.slice(0, 2).map(({ row }) => plannedWorkSets(row, MAXES.Deadlift).map((s) => s.weight))).toEqual([
       [340, 300, 260],
@@ -104,7 +100,7 @@ describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
     const deloads = result.workouts.filter((w) => w.week % 4 === 0);
     expect(deloads).toHaveLength(12);
     for (const w of deloads) {
-      expect(rowsOf(result.spec, w).map(({ row }) => [row.weekType, row.sets])).toEqual([
+      expect(slotsOf(result.spec, w).map(({ row }) => [row.weekType, row.sets])).toEqual([
         ['deload', 3],
         ['deload', 3],
         ['deload', 5],

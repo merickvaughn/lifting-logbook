@@ -3,7 +3,9 @@ import {
   LiftingProgramSpec,
   LiftRecord,
   liftKey,
+  MROUND,
   PRESET_BASE_SPECS,
+  PROG_SPEC_WORK_PCTS,
   programWorkoutKeys,
   specRowsForWorkoutDay,
   TrainingMax,
@@ -96,12 +98,18 @@ const START = Date.UTC(2026, 0, 5); // a Monday
 
 /**
  * Every set of every workout of a built-in program, logged at its planned weight. `reps` gives a
- * set's reps (by default the row's target).
+ * set's reps (by default the row's target), and `keep` which rows are logged (by default all).
  */
 function completeProgram(
   program: string,
   maxes: readonly TrainingMax[],
-  reps: (row: LiftingProgramSpec, setNum: number) => number = (row) => row.reps,
+  {
+    reps = (row) => row.reps,
+    keep = () => true,
+  }: {
+    reps?: (row: LiftingProgramSpec, setNum: number) => number;
+    keep?: (row: LiftingProgramSpec) => boolean;
+  } = {},
 ): LiftRecord[] {
   const spec = PRESET_BASE_SPECS[program] ?? [];
   const maxOf = new Map(maxes.map((m) => [liftKey(m.lift), m.weight]));
@@ -112,15 +120,16 @@ function completeProgram(
       const key = liftKey(row.lift);
       const occurrence = seen.get(key) ?? 0;
       seen.set(key, occurrence + 1);
+      if (!keep(row)) return [];
       const top = (maxOf.get(key) ?? 0) * (row.loadPct ?? 1);
-      return Array.from({ length: row.sets }, (_, i): LiftRecord => ({
+      return PROG_SPEC_WORK_PCTS(row.sets, row.wtDecrementPct).map((pct: number, i: number): LiftRecord => ({
         program,
         macrocycleNum: 1,
         workoutNum: index + 1,
         date,
         lift: row.lift,
         setNum: i + 1,
-        weight: Math.round((top * (1 - i * row.wtDecrementPct)) / row.increment) * row.increment,
+        weight: MROUND(top * pct, row.increment),
         reps: reps(row, i + 1),
         notes: "",
         ...(occurrence > 0 ? { occurrence } : {}),
@@ -155,9 +164,9 @@ describe("updateMaxes over a whole built-in program (#1825)", () => {
     });
 
     it("holds a lift when a set in every session falls short, whichever superset member it is", () => {
-      const records = completeProgram("gvt-10x10", start, (row, setNum) =>
-        row.lift === "Dumbbell Row" && setNum === 10 ? row.reps - 1 : row.reps,
-      );
+      const records = completeProgram("gvt-10x10", start, {
+        reps: (row, setNum) => (row.lift === "Dumbbell Row" && setNum === 10 ? row.reps - 1 : row.reps),
+      });
       const result = updateMaxes(PRESET_BASE_SPECS["gvt-10x10"] ?? [], start, records, { ...BASE, program: "gvt-10x10" });
       expect(weights(result.maxes)).toMatchObject({ "Dumbbell Row": 50, "Incline Dumbbell Press": 50 });
     });
@@ -192,13 +201,14 @@ describe("updateMaxes over a whole built-in program (#1825)", () => {
 
     it("ends each cycle's wave with its 5/3/1 week, so the deload weeks alone move no max", () => {
       const spec = PRESET_BASE_SPECS["531-bbb"] ?? [];
-      const all = completeProgram("531-bbb", start);
-      // Four workouts a week, so workouts 13-16, 29-32 and 45-48 are the three deload weeks.
-      const isDeload = (r: LiftRecord) => (Math.ceil(r.workoutNum / 4) - 1) % 4 === 3;
-      const deloads = updateMaxes(spec, start, all.filter(isDeload), { ...BASE, program: "531-bbb" });
+      const deloadRecords = completeProgram("531-bbb", start, { keep: (row) => row.weekType === "deload" });
+      // Three cycles' deload weeks, four workouts each.
+      expect(new Set(deloadRecords.map((r) => r.workoutNum)).size).toBe(12);
+      const deloads = updateMaxes(spec, start, deloadRecords, { ...BASE, program: "531-bbb" });
       expect(weights(deloads.maxes)).toEqual(weights(start));
       // Skipping every deload still raises each main lift once per cycle.
-      const noDeloads = updateMaxes(spec, start, all.filter((r) => !isDeload(r)), { ...BASE, program: "531-bbb" });
+      const others = completeProgram("531-bbb", start, { keep: (row) => row.weekType !== "deload" });
+      const noDeloads = updateMaxes(spec, start, others, { ...BASE, program: "531-bbb" });
       expect(weights(noDeloads.maxes)).toMatchObject({ "Overhead Press": 115, Deadlift: 330, "Bench Press": 215, Squat: 280 });
     });
 

@@ -30,17 +30,64 @@ export interface ProgramClient {
   /** Reads workout `n`; fails the test on anything but a 200. */
   workout(n: number): Promise<WorkoutResponse>;
   /** Reads workout 1 and keeps its macrocycle id for the writes that follow. */
-  holdMacrocycleId(): Promise<string>;
+  holdMacrocycleId(): Promise<void>;
   /** Writes the program's training maxes, by lift. */
   setMaxes(maxes: Record<string, number>): Promise<void>;
   /** The program's training maxes, by lift as stored. */
   maxes(): Promise<Record<string, number>>;
   /** The program's spec rows, as the workout page reads them. */
   spec(): Promise<LiftingProgramSpecResponse[]>;
-  /** Every workout the program plans, in order: workout 1 up to the first past its last day. */
-  workouts(): Promise<WorkoutResponse[]>;
+  /** Workouts 1 to `count`, in order; fails unless workout `count + 1` is past the program's last day. */
+  workouts(count: number): Promise<WorkoutResponse[]>;
   /** Starts the next macrocycle, which runs the end-of-macrocycle max pass. */
   startNextMacrocycle(): Promise<MacrocycleDashboardResponse>;
+}
+
+/**
+ * Starts built-in `program` for `user`: its first macrocycle on Monday 2026-01-05, switched to,
+ * its macrocycle id held and `maxes` written.
+ */
+export async function startBuiltInProgram(
+  app: NestFastifyApplication,
+  user: string,
+  program: string,
+  maxes: Record<string, number>,
+): Promise<ProgramClient> {
+  const client = programClient(app, user, program);
+  const init = await client.inject('POST', `${client.base}/macrocycles/initialize`, { macrocycleDate: '2026-01-05' });
+  if (init.statusCode !== 201) throw new Error(`POST macrocycles/initialize: ${init.statusCode} ${init.body}`);
+  const switched = await client.inject('POST', `${client.base}/switch`);
+  if (switched.statusCode !== 200) throw new Error(`POST switch: ${switched.statusCode} ${switched.body}`);
+  await client.holdMacrocycleId();
+  await client.setMaxes(maxes);
+  return client;
+}
+
+/**
+ * Logs every one of the program's `count` workouts in order with {@link logWorkout}, passes each
+ * one's read-back to `check`, then starts the next macrocycle. Resolves with the spec, the
+ * workouts, the new macrocycle's number and the maxes after it.
+ */
+export async function completeProgram(
+  client: ProgramClient,
+  maxes: Readonly<Record<string, number>>,
+  count: number,
+  check: (spec: readonly LiftingProgramSpecResponse[], read: WorkoutResponse) => void,
+  options: LogWorkoutOptions = {},
+): Promise<{
+  spec: LiftingProgramSpecResponse[];
+  workouts: WorkoutResponse[];
+  macrocycleNum: number;
+  maxes: Record<string, number>;
+}> {
+  const spec = await client.spec();
+  const workouts = await client.workouts(count);
+  for (const w of workouts) {
+    await logWorkout(client, spec, w, maxes, options);
+    check(spec, await client.workout(w.workoutNum));
+  }
+  const next = await client.startNextMacrocycle();
+  return { spec, workouts, macrocycleNum: next.macrocycleNum, maxes: await client.maxes() };
 }
 
 export function programClient(app: NestFastifyApplication, user: string, program: string): ProgramClient {
@@ -78,7 +125,6 @@ export function programClient(app: NestFastifyApplication, user: string, program
       const id = (await workout(1)).macrocycleId;
       if (typeof id !== 'string') throw new Error('the workout read returned no macrocycle id');
       held.macrocycleId = id;
-      return id;
     },
     setMaxes: async (maxes) => {
       const res = await inject('PATCH', `${base}/training-maxes`, {
@@ -96,19 +142,16 @@ export function programClient(app: NestFastifyApplication, user: string, program
       expectStatus(res, 200, 'GET spec');
       return res.json() as LiftingProgramSpecResponse[];
     },
-    workouts: async () => {
+    workouts: async (count) => {
       const all: WorkoutResponse[] = [];
-      // A bound well past any program here, so a read that never ends the program fails instead.
-      for (let n = 1; n <= 200; n++) {
-        // Past the program's last day the read is a 400 naming its schedule's length.
-        const res = await inject('GET', `${base}/workouts/${n}`);
-        if (res.statusCode === 400 && /exceeds the program's/.test(res.body)) return all;
-        expectStatus(res, 200, `GET workouts/${n}`);
-        const w = res.json() as WorkoutResponse;
-        if (w.offset === null) return all;
+      for (let n = 1; n <= count; n++) {
+        const w = await workout(n);
+        if (w.offset === null || w.offset === undefined) throw new Error(`workout ${n} has no program day`);
         all.push(w);
       }
-      throw new Error(`${base} planned more than 200 workouts`);
+      // Past the program's last day the read is a 400.
+      expectStatus(await inject('GET', `${base}/workouts/${count + 1}`), 400, `GET workouts/${count + 1}`);
+      return all;
     },
     startNextMacrocycle: async () => {
       const res = await inject('POST', `${base}/macrocycles`);
@@ -119,7 +162,7 @@ export function programClient(app: NestFastifyApplication, user: string, program
 }
 
 /** The spec row of each lift the workout plans, in the workout's order, checked against its lift. */
-export function rowsOf(
+export function slotsOf(
   spec: readonly LiftingProgramSpecResponse[],
   workout: WorkoutResponse,
 ): { lift: WorkoutLiftResponse; row: LiftingProgramSpecResponse }[] {
@@ -148,7 +191,7 @@ export function plannedWorkSets(row: LiftingProgramSpecResponse, max: number): {
 }
 
 /** Workout `n`'s date, `YYYY-MM-DD`: one day apart, from tomorrow, so every set is newer than a max written today. */
-export function workoutDate(n: number): string {
+function workoutDate(n: number): string {
   return new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 }
 
@@ -196,7 +239,7 @@ export async function logWorkout(
   };
 
   let complexSlot = 0;
-  for (const { lift, row } of rowsOf(spec, workout)) {
+  for (const { lift, row } of slotsOf(spec, workout)) {
     const complexId = complexIdOf(row.lift);
     if (options.logs && !options.logs(lift, row)) {
       if (complexId !== undefined) complexSlot++;
