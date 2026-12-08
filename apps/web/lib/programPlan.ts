@@ -11,11 +11,10 @@ import {
 } from '@lifting-logbook/core';
 import { liftDisplayName, workoutDateResolver, type WorkoutDay } from '@lifting-logbook/view-models';
 
-// Phase rendering type. Built-in programs are autoregulated (Leangains, RPT) or a
-// no-deload mesocycle (5/3/1), so their presets tag no deload/test weeks and
-// buildPhaseTemplate currently only emits 'training'. 'deload'/'test' (and their
-// plan.module.css styles) are retained for programs that define weekType-tagged
-// weeks — not dead code until such a program exists. See issue #680.
+// Phase rendering type. buildPhaseTemplate only emits 'training': a phase is a whole
+// mesocycle, so Boring But Big's deload week (#1825) sits inside its mesocycle's phase.
+// 'deload'/'test' (and their plan.module.css styles) are retained for phases that are a
+// weekType-tagged week of their own. See issue #680.
 export type PhaseType = 'training' | 'deload' | 'test';
 export type PhaseStatus = 'completed' | 'in-progress' | 'upcoming';
 
@@ -76,13 +75,13 @@ export type PhaseTemplate = {
 
 /**
  * Builds the phase template from a program's canonical metadata — never from a
- * fabricated week count (issue #680). Built-in programs carry no per-week
- * deload/test markers, so every phase is a training phase:
+ * fabricated week count (issue #680). Every phase is a training phase:
  *
- *  - 'repeating' (Leangains, RPT): a single flat "Training" span. Progression is
- *    autoregulated (AMRAP-driven via updateMaxes from actual lift records), not a
- *    scheduled weekly deload or a test week — so we never invent a "Test" phase.
- *  - 'mesocycle' (5/3/1): one "Mesocycle N" training phase per repeating block.
+ *  - 'repeating' (Leangains, RPT, the 10×10): a single flat "Training" span.
+ *    Progression comes from actual lift records via updateMaxes, not a scheduled
+ *    weekly deload or a test week — so we never invent a "Test" phase.
+ *  - 'mesocycle' (5/3/1, Boring But Big): one "Mesocycle N" training phase per
+ *    repeating block, a deload week included.
  */
 export function buildPhaseTemplate(meta: ProgramLengthMeta): PhaseTemplate[] {
   const { lengthWeeks, mesocycleWeeks, phaseStyle } = meta;

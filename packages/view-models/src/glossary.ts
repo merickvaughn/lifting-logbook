@@ -86,7 +86,7 @@ export const GLOSSARY = [
         id: 'deload',
         term: 'Deload',
         definition:
-          'A planned lighter week to recover from accumulated fatigue. None of the built-in programs in this app schedules one yet.',
+          'A planned lighter week to recover from accumulated fatigue. Of the built-in programs in this app, only 5/3/1 Boring But Big schedules one, every fourth week.',
         otherMeanings: [
           'The original 5/3/1 makes every fourth week a deload. Many programs deload every 4–6 weeks.',
         ],

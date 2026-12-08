@@ -90,6 +90,7 @@ export const PROGRAM_DEFAULTS: Record<string, { macrocycleUnit: string; programT
   'smolov': { macrocycleUnit: 'week', programType: 'smolov' },
   'juggernaut': { macrocycleUnit: 'week', programType: 'juggernaut' },
   'creeping-death-2': { macrocycleUnit: 'week', programType: 'creeping-death-2' },
+  'gvt-10x10': { macrocycleUnit: 'week', programType: 'gvt-10x10' },
 };
 
 /**

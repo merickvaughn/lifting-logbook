@@ -159,8 +159,9 @@ fourth source for a lift's type and rep range, after the program's spec row, the
 and the lifter's default, and before the `amrap_gated` fallback. `updateMaxes` dispatches on its
 result and the workout logger plans by it
 ([#1211](https://github.com/merickvaughn/lifting-logbook/issues/1211); see
-[Progression](#progression)). Every built-in program row names `amrap_gated`, so these defaults
-apply to custom rows left blank and to lifts with no spec row
+[Progression](#progression)). Every built-in program row names its type (`amrap_gated` for
+Leangains, RPT and 5/3/1; `linear` for the 10×10; `percent_wave` and `manual` for Boring But Big),
+so these defaults apply to custom rows left blank and to lifts with no spec row
 ([proposal](proposals/2026-11-10-lift-progression-types.md)).
 
 ### Modifications change how a lift is performed
@@ -474,6 +475,8 @@ time — never in storage, so reverting is a pure code change.
 | `leangains` | 12 wk | 1 wk | `repeating` (autoregulated, AMRAP-driven) |
 | `rpt` | 8 wk | 1 wk | `repeating` |
 | `5-3-1` | 12 wk | 3 wk | `mesocycle` (4 mesocycles) |
+| `gvt-10x10` | 6 wk | 1 wk | `repeating` (linear: +5 lb when every set reaches its reps) |
+| `531-bbb` | 12 wk | 4 wk | `mesocycle` (3 mesocycles, each ending in a deload week) |
 | custom | `custom_program.lengthWeeks`, never less than the block; one block when null | its spec's weeks (the editor writes 3) | `repeating` |
 
 A custom program's length belongs to the program, but the spec repository copies it onto every
@@ -594,8 +597,9 @@ two make a **superset** and three or more a **circuit**. One row alone in a grou
 the spec import and the custom-program API alike (`singletonGroups`). Each member is still its
 own slot, with its own prescription, training max and set numbers, so a grouped row progresses
 its max exactly as it would alone; a program that wants a member to leave the max alone sets
-`Holds Max?`. The column is `custom_program_spec."specGroup"`; built-in programs are code and plan no
-groups. `resolveDayPrescriptions` gives each planned lift its row's group by the page rule, so a
+`Holds Max?`. The column is `custom_program_spec."specGroup"`. Built-in programs are code
+(`PRESET_BASE_SPECS`): the 10×10 plans a superset on each upper day, and no built-in program plans a
+circuit yet ([#1823](https://github.com/merickvaughn/lifting-logbook/issues/1823)). `resolveDayPrescriptions` gives each planned lift its row's group by the page rule, so a
 swapped-in lift keeps its slot's group and an added lift has none, and it drops a group the day's
 overrides (a remove, or a Combine) leave with one member. The workout response carries the result
 as `WorkoutLiftResponse.group`. A logged set's own group is `lift_record.setGroup` (below). The
@@ -1174,7 +1178,7 @@ through with its closing PR rather than deleted or renumbered.
 | **D2** | ~~**`deleteCurrentMacrocycle` does not delete the workout overrides.** Its docstring opens "the current macrocycle … and every row scoped to it", then enumerates five kinds; the `repos` parameter's `Pick<>` type structurally excludes the rest. `workout_date_override`, `workout_skip_override` and `workout_lift_override` are all `(program, macrocycleNum, workoutNum)`-scoped and survive, so after delete-then-initialize the old macrocycle 1's reschedules, skips and lift overrides resurface on the new macrocycle 1. No FK cascade covers it.~~ Resolved in [PR #1088](https://github.com/merickvaughn/lifting-logbook/pull/1088) ([#1084](https://github.com/merickvaughn/lifting-logbook/issues/1084)): the delete now also removes the three override tables and `focus_day_state` (keyed the same way), for every macrocycle number, since re-initializing always starts again at macrocycle 1. (`strength_goal`, `body_weight`, focus blocks and the focus budget still survive, which is arguably correct — they outlive a macrocycle. `import_batch` survives with a `preImage` referencing deleted rows.) | ~~`apps/api/src/programs/macrocycle-generation.service.ts:288`~~ |
 | **D3** | **Renaming a custom lift silently orphans its history.** `custom_lift.id` is the REST key, and `domain.ts` claims id is independent of name "so a lift can be renamed without breaking references" — but every training table keys lifts by name string, and `update()` writes only the `custom_lift` row. There is no `updateMany` in any repository. A rename leaves `lift_record`, `training_max`, `strength_goal`, `lift_metadata`, `workout_lift_override` and `custom_program_spec` pointing at the old name. | `apps/api/src/adapters/prisma/custom-lift.repository.ts:59` |
 | **D4** | **A `LiftRecord`'s public id is unstable.** The cuid PK is never exposed; `LiftRecordResponse.id` is the synthetic composite `program-macrocycleNum-workoutNum-YYYYMMDD-lift-setNum` (`setNum~occurrence` past a lift's first occurrence, #1027), parsed back to the compound unique index on `PATCH`. Editing a record's date therefore changes its id. The `LiftRecord` domain type (`packages/types/src/domain.ts`, re-exported by `packages/core`) declares no `id` field at all. | `packages/core/src/utils/import/liftRecordNaturalKey.ts:108` |
-| **D5** | **`WeekType` drives progression, and no shipped preset sets it.** For built-in programs `weekType` is always `undefined` → `'training'`, so only one of `updateMaxes`' three branches runs. The `test` and `deload` branches are **not dead code**: a custom program can set `weekType`, and the create DTO accepts it as an unconstrained `@IsString()` — so an arbitrary string reaches a field the domain types as a three-value union. `apps/web/lib/programPlan.ts` notes its own `deload`/`test` phase branches are unreachable. `docs/PRD.md` lists deload as a v1.0 **non-goal**; the user guide and the in-app glossary used to describe it as routine and, since ADR-038, say no shipped program schedules one. | `packages/core/src/presets/index.ts`, `create-custom-program.dto.ts` (`weekType`) |
+| **D5** | **`WeekType` drives progression, and only one shipped preset sets it.** Boring But Big tags week 4 of its block `deload` (#1825); every other built-in program leaves `weekType` `undefined` → `'training'`, and none sets `test`. The `test` branch is **not dead code**: a custom program can set `weekType`, and the create DTO accepts it as an unconstrained `@IsString()` — so an arbitrary string reaches a field the domain types as a three-value union. `apps/web/lib/programPlan.ts` never emits its own `deload`/`test` phase types: a deload week sits inside its mesocycle's phase. `docs/PRD.md` lists automatic deloads as a v1.0 **non-goal**; the user guide and the in-app glossary say only Boring But Big schedules one. | `packages/core/src/presets/index.ts`, `create-custom-program.dto.ts` (`weekType`) |
 | **D6** | ~~**`body_weight` is program-scoped with no uniqueness.** A weigh-in is a per-user fact, but scoping it by `program` makes it invisible after a program switch; duplicate same-day rows are legal; and the port exposes only `recordBodyWeight` + `getLatestBodyWeight`, so the accumulated series is write-only.~~ Resolved by [#1627](https://github.com/merickvaughn/lifting-logbook/issues/1627): `program` is dropped, rows are unique on `(userId, date)`, and the port lists and deletes weigh-ins (§3, *Weigh-ins belong to the lifter*). | ~~`apps/api/prisma/schema.prisma`, `IBodyWeightRepository`~~ |
 
 ### Built but unreachable

@@ -219,6 +219,33 @@ const PROGRAM_CATALOG: Program[] = [
     available: false,
   },
   {
+    id: 'gvt-10x10',
+    name: '10×10 (German Volume Training)',
+    experience: 'intermediate',
+    meta: '4 days/week · Supersets',
+    description:
+      'Ten sets of every lift with one weight: 10×6 for the lower days and 10×10 supersets for the upper days. The Experience Life version by Nicole Radziszewski, after Charles Poliquin.',
+    weeks: 6,
+    daysPerWeek: 4,
+    progression:
+      'Start lower-body lifts at a 12-rep max and upper-body lifts at a 20-rep max. When every set reaches its reps, add 5 lb.',
+    deloads: 'No planned deload: the program runs 6 weeks.',
+    periodization:
+      'One 6-week phase. Rest 90 seconds between sets; the app doesn’t time the rest or the slow lowering the article asks for.',
+    purposes: ['Hypertrophy'],
+    goals: ['muscle-gain'],
+    lifts: ['Squat', 'Dumbbell Lunge', 'Front Squat', 'Romanian Deadlift', 'Incline Dumbbell Press', 'Dumbbell Bench Press', 'Lat Pulldown', 'Dumbbell Row'],
+    schedule: [
+      { day: 'Monday (Lower)', lifts: ['Squat 10×6', 'Dumbbell Lunge 10×6'] },
+      { day: 'Tuesday (Upper)', lifts: ['Superset: Incline Dumbbell Press 10×10 + Dumbbell Row 10×10'] },
+      { day: 'Thursday (Lower)', lifts: ['Front Squat 10×6', 'Romanian Deadlift 10×6'] },
+      { day: 'Saturday (Upper)', lifts: ['Superset: Lat Pulldown 10×10 + Dumbbell Bench Press 10×10'] },
+    ],
+    // Its preset plans every set at 100% of the training max, which onboarding sets at 90% of a
+    // one-rep max, so it stays unavailable until it plans weights a lifter can lift (#1841).
+    available: false,
+  },
+  {
     id: '531',
     name: '5/3/1',
     experience: 'intermediate',
@@ -250,25 +277,25 @@ const PROGRAM_CATALOG: Program[] = [
     experience: 'intermediate',
     meta: '4 days/week · BBB volume template',
     description:
-      'Standard 5/3/1 main work followed by 5×10 of the same lift (or its complement) at 50–70% TM. High-volume hypertrophy template most lifters can recover from.',
-    weeks: 16,
+      'Jim Wendler’s template: each day’s main lift on the 5/3/1 wave, then 5×10 of the same lift at 50% of its training max, then lat work or abs. High volume most lifters can recover from.',
+    weeks: 12,
     daysPerWeek: 4,
     progression:
-      'Same 5/3/1 wave structure as the base program. BBB sets use a fixed percentage (50–70% TM) that can increase each 4-week cycle as strength improves.',
+      'The main sets climb through 85%, 90% and 95% of the training max over three weeks, then deload. The training max rises after each 4-week cycle: 5 lb for press and bench, 10 lb for deadlift and squat. The 5×10 sets never change it. Wendler builds each week up to the heaviest set; this app plans it first, with the same weights.',
     deloads:
-      'Week 4 planned deload covers the main sets. BBB sets drop to 5×5 at 50% TM during the deload week.',
+      'Week 4 of every cycle is a deload: main sets at 60/50/40% of the training max, and the 5×10 cut to 3×10.',
     periodization:
-      'Typically run for 2–3 of Wendler’s 4-week cycles (8–12 weeks) before switching to an intensity-focused template like FSL or SSL, then returning to BBB.',
+      'Wendler’s 4-week cycle (three work weeks and a deload), run three times in a 12-week macrocycle.',
     purposes: ['Strength', 'Hypertrophy'],
     goals: ['strength', 'muscle-gain'],
     lifts: ['Squat', 'Bench Press', 'Deadlift', 'Overhead Press'],
     schedule: [
-      { day: 'Monday', lifts: ['Overhead Press (5/3/1)', 'Bench Press 5×10 @ 50% TM', 'Rows'] },
-      { day: 'Tuesday', lifts: ['Deadlift (5/3/1)', 'Squat 5×10 @ 50% TM', 'Core'] },
-      { day: 'Thursday', lifts: ['Bench Press (5/3/1)', 'Overhead Press 5×10 @ 50% TM', 'Rows'] },
-      { day: 'Friday', lifts: ['Squat (5/3/1)', 'Deadlift 5×10 @ 50% TM', 'Core'] },
+      { day: 'Monday', lifts: ['Overhead Press (5/3/1)', 'Overhead Press 5×10 @ 50%', 'Lat Pulldown 5×10'] },
+      { day: 'Tuesday', lifts: ['Deadlift (5/3/1)', 'Deadlift 5×10 @ 50%', 'Cable Crunch 5×10'] },
+      { day: 'Thursday', lifts: ['Bench Press (5/3/1)', 'Bench Press 5×10 @ 50%', 'Lat Pulldown 5×10'] },
+      { day: 'Friday', lifts: ['Squat (5/3/1)', 'Squat 5×10 @ 50%', 'Cable Crunch 5×10'] },
     ],
-    available: false,
+    available: true,
   },
   {
     id: '531-forever',

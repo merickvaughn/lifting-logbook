@@ -61,6 +61,14 @@ describe('builtInLiftFor', () => {
       'Romanian Deadlift': 'romanian-deadlift',
       'Cable Row': 'cable-row',
       'Leg Curl': 'leg-curl',
+      // The 10×10 and Boring But Big (#1825)
+      'Dumbbell Lunge': 'dumbbell-lunge',
+      'Incline Dumbbell Press': 'incline-db-press',
+      'Dumbbell Row': 'db-row',
+      'Front Squat': 'front-squat',
+      'Lat Pulldown': 'lat-pulldown',
+      'Dumbbell Bench Press': 'dumbbell-bench-press',
+      'Cable Crunch': 'cable-crunch',
       // Per-entry aliases
       'Weighted Pull-ups': 'pull-up',
       'Incline DB Press': 'incline-db-press',
