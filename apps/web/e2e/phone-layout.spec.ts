@@ -5,13 +5,17 @@ test.use({ viewport: { width: 375, height: 812 } });
 
 type Box = { x: number; y: number; width: number; height: number };
 
-/** The rectangles of an element's rendered text, which can be wider than its own box. */
+/**
+ * One rectangle around each element's rendered text, which can be wider than its own box. One
+ * each, because the two lines of a wrapped label overlap each other by a pixel or two.
+ */
 function textBoxes(locator: Locator): Promise<Box[]> {
   return locator.evaluateAll((elements) =>
-    elements.flatMap((element) => {
+    elements.map((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
-      return Array.from(range.getClientRects(), ({ x, y, width, height }) => ({ x, y, width, height }));
+      const { x, y, width, height } = range.getBoundingClientRect();
+      return { x, y, width, height };
     }),
   );
 }
@@ -23,7 +27,7 @@ const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.s
 
 test('History keeps its tabs on screen and marks the link in its intro', async ({ page }) => {
   await page.goto('/history');
-  await expect(page.getByRole('button', { name: 'Body weight' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('tab', { name: 'Body weight' })).toBeInViewport({ ratio: 1 });
   expect(await pageWidth(page)).toBe(375);
   await expect(page.getByRole('link', { name: 'Record a non-cycle workout' })).toHaveCSS(
     'text-decoration-line',
