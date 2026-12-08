@@ -59,10 +59,14 @@ test('the calendar’s month names and Today label do not collide', async ({ pag
   expect(collisions).toEqual([]);
 });
 
-test('Settings keeps its content off the screen edges', async ({ page }) => {
+test('Settings lines its side margins up with the header', async ({ page }) => {
   await page.goto('/settings');
+  const brand = await page.getByRole('link', { name: 'Lifting Logbook' }).boundingBox();
   const heading = await page.getByRole('heading', { level: 1, name: 'Settings' }).boundingBox();
-  expect(heading?.x).toBeGreaterThanOrEqual(16);
+  const card = await page.getByRole('link', { name: /^Training Maxes View/ }).boundingBox();
+  expect(brand?.x).toBe(16);
+  expect(heading?.x).toBe(16);
+  expect((card?.x ?? 0) + (card?.width ?? 0)).toBe(375 - 16);
 });
 
 test('Supplements puts the add button below the Pending toggle', async ({ page }) => {

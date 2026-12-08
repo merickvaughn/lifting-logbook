@@ -1,8 +1,9 @@
-/* The same edge spacing as the History page. */
+/* The side padding matches the header's (AppNav.module.css), so at phone width
+   the content lines up with the brand (#1880). */
 .page {
   max-width: 1100px;
   margin: 0 auto;
-  padding: var(--space-6);
+  padding: var(--space-6) var(--space-4);
 }
 
 /* Spacing for the pages written in plain elements (Units, Data): the global reset removes
