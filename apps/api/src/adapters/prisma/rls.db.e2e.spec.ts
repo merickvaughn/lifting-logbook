@@ -75,6 +75,7 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     await owner.liftModification.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.barbellComplex.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.savedGroup.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
+    await owner.programDayGroup.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftAlias.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftMetadata.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.missingMaxDismissal.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
@@ -174,6 +175,16 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     // Seed both users' saved groups (#1742).
     await owner.savedGroup.createMany({
       data: [USER_ALICE, USER_BOB].map((userId) => ({ userId, name: 'Push Pull', lifts: ['Bench Press', 'Barbell Row'] })),
+    });
+
+    // Seed both users' program-day groups (#1743).
+    await owner.programDayGroup.createMany({
+      data: [USER_ALICE, USER_BOB].map((userId) => ({
+        userId,
+        program: PROGRAM,
+        offset: 0,
+        lifts: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }],
+      })),
     });
 
     // Seed both users' lift aliases (#1574).
@@ -404,6 +415,29 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     expect(deleted.count).toBe(1);
     const bobRow = await owner.savedGroup.findFirstOrThrow({ where: { userId: USER_BOB } });
     expect(bobRow.name).toBe('Push Pull');
+  });
+
+  it('isolates program_day_group reads by GUC on an unscoped query, and fails closed (#1743)', async () => {
+    const rows = await asUser(appDb, USER_ALICE, (tx) => tx.programDayGroup.findMany());
+    expect(rows.map((row) => row.userId)).toEqual([USER_ALICE]);
+    expect(await asUser(appDb, null, (tx) => tx.programDayGroup.count())).toBe(0);
+  });
+
+  it("cannot write another user's program_day_group rows (#1743)", async () => {
+    await expect(
+      asUser(appDb, USER_ALICE, (tx) =>
+        tx.programDayGroup.create({
+          data: { userId: USER_BOB, program: PROGRAM, offset: 2, lifts: [{ lift: 'Dip' }, { lift: 'Face Pull' }] },
+        }),
+      ),
+    ).rejects.toThrow();
+    // An unscoped update or delete reaches only Alice's own row.
+    const updated = await asUser(appDb, USER_ALICE, (tx) => tx.programDayGroup.updateMany({ data: { offset: 4 } }));
+    expect(updated.count).toBe(1);
+    const deleted = await asUser(appDb, USER_ALICE, (tx) => tx.programDayGroup.deleteMany());
+    expect(deleted.count).toBe(1);
+    const bobRow = await owner.programDayGroup.findFirstOrThrow({ where: { userId: USER_BOB } });
+    expect(bobRow.offset).toBe(0);
   });
 
   it('isolates lift_alias reads by GUC on an unscoped query, and fails closed (#1574)', async () => {
