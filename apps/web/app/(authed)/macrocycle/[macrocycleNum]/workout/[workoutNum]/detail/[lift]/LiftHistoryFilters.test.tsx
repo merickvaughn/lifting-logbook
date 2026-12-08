@@ -51,3 +51,24 @@ describe('LiftHistoryFilters — barbell complexes (#1721)', () => {
     expect(plain?.textContent).not.toContain('Complex:');
   });
 });
+
+describe('LiftHistoryFilters — grouped and staged sets (#1746)', () => {
+  it('names the partners it is given and a staged set’s later stages', () => {
+    render(
+      <LiftHistoryFilters
+        unit="lbs"
+        partners={{ grouped: ['Barbell Row'] }}
+        records={[
+          record('grouped', { setGroup: 'A', setNum: 2 }),
+          record('drop', { setStyle: 'drop', stages: [{ weight: 50, reps: 6 }] }),
+          record('rest-pause', { setStyle: 'rest_pause', stages: [{ weight: 65, reps: 3 }] }),
+        ]}
+      />,
+    );
+
+    const [, grouped, drop, restPause] = screen.getAllByRole('row');
+    expect(grouped).toHaveTextContent('Superset with Barbell Row, round 2');
+    expect(drop).toHaveTextContent('Drop set: then 50 × 6');
+    expect(restPause).toHaveTextContent('Rest-pause: 65 × 10 + 3');
+  });
+});

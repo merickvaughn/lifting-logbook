@@ -11,6 +11,7 @@ import { fetchCustomLifts, fetchTrainingMaxes, fetchTrainingMaxHistory, fetchLif
 import { getActiveProgram } from '@/lib/active-program';
 import { liftListing } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
+import { groupPartners } from '@/lib/setStructureTags';
 import LiftHistoryFilters from './LiftHistoryFilters';
 import styles from './lift.module.css';
 
@@ -35,13 +36,12 @@ export default async function LiftDetailPage({
   // lift's id never is and which is known anyway, reads none. The read is unbounded like its
   // siblings, since it can decide the page is not found; a failed read shows the lift as stored.
   // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/[lift]/page.test.tsx
-  const customLiftsRead =
-    builtInLiftFor(lift) !== undefined
-      ? Promise.resolve([])
-      : fetchCustomLifts().catch((err: unknown): Awaited<ReturnType<typeof fetchCustomLifts>> => {
-          console.error('[LiftDetailPage] custom lifts fetch failed, showing the lift as stored', err);
-          return [];
-        });
+  const readCustomLifts = () =>
+    fetchCustomLifts().catch((err: unknown): Awaited<ReturnType<typeof fetchCustomLifts>> => {
+      console.error('[LiftDetailPage] custom lifts fetch failed, showing the lift as stored', err);
+      return [];
+    });
+  const customLiftsRead = builtInLiftFor(lift) !== undefined ? Promise.resolve([]) : readCustomLifts();
   const [maxes, history, allRecords, unit, customLifts] = await Promise.all([
     fetchTrainingMaxes(program),
     fetchTrainingMaxHistory(program),
@@ -69,6 +69,12 @@ export default async function LiftDetailPage({
     notFound();
   }
   const liftName = liftListing([lift], customLifts)(lift);
+  // A grouped set names its partners, which may be custom lifts even when this lift is built in.
+  const partnerLifts =
+    builtInLiftFor(lift) !== undefined && setHistory.some((r) => r.setGroup !== undefined)
+      ? await readCustomLifts()
+      : customLifts;
+  const partners = groupPartners(allRecords, liftListing(allRecords.map((r) => r.lift), partnerLifts));
 
   return (
     <main className={styles.container}>
@@ -126,7 +132,7 @@ export default async function LiftDetailPage({
         {setHistory.length === 0 ? (
           <p className={styles.empty}>No sets logged yet.</p>
         ) : (
-          <LiftHistoryFilters records={setHistory} unit={unit} />
+          <LiftHistoryFilters records={setHistory} unit={unit} partners={partners} />
         )}
       </section>
     </main>

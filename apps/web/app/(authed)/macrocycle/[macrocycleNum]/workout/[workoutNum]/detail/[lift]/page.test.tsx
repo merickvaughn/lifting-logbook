@@ -24,8 +24,13 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('./LiftHistoryFilters', () => ({
   __esModule: true,
-  default: ({ records }: { records: { date: string }[] }) => (
-    <div>history-filters:{records.map((r) => r.date).join(',')}</div>
+  default: ({ records, partners }: { records: { date: string }[]; partners: Record<string, string[]> }) => (
+    <div>
+      <p>history-filters:{records.map((r) => r.date).join(',')}</p>
+      {Object.entries(partners).map(([id, names]) => (
+        <p key={id}>{`partners-${id}=${names.join('+')};`}</p>
+      ))}
+    </div>
   ),
 }));
 
@@ -174,5 +179,24 @@ describe('LiftDetailPage — a lift stored under an id (#1807)', () => {
     expect(await renderLift('custom-lift-zc')).toContain('>custom-lift-zc</h1>');
     expect(errSpy).toHaveBeenCalledWith('[LiftDetailPage] custom lifts fetch failed, showing the lift as stored', expect.any(Error));
     errSpy.mockRestore();
+  });
+});
+
+describe('LiftDetailPage — grouped sets (#1746)', () => {
+  const ZERCHER = '0f8e2b1c-5d4a-4e7b-9c3f-2a1b6d8e9f00';
+
+  afterEach(() => {
+    mockedRecords.mockResolvedValue([]);
+  });
+
+  it('passes the other lifts’ names, a custom lift’s too, to this lift’s sets', async () => {
+    const set = (id: string, lift: string) => ({
+      id, lift, program: '5-3-1', macrocycleNum: 1, workoutNum: 1, date: '2026-01-12',
+      setNum: 1, weight: 180, reps: 8, notes: '', setGroup: 'A',
+    });
+    mockedCustomLifts.mockResolvedValue([{ id: ZERCHER, name: 'Zercher Carry' }]);
+    mockedRecords.mockResolvedValue([set('bench', 'Bench Press'), set('row', 'barbell-row'), set('carry', ZERCHER)]);
+
+    expect(await renderLift('Bench Press')).toContain('partners-bench=Barbell Row+Zercher Carry;');
   });
 });

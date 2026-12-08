@@ -44,7 +44,7 @@
   color: var(--color-text-muted);
 }
 
-/* Which barbell complex and round a set was done in, under its set number (#1721). */
+/* A set's complex, group or later stages, under its set number (#1721, #1746). */
 .complexTag {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);

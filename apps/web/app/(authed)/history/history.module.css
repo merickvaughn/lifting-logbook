@@ -239,7 +239,7 @@
 
 .supplementsLink { margin-left: 0.5rem; font-size: 0.85rem; }
 
-/* Which barbell complex and round a set was done in, under its workout (#1721). */
+/* A set's complex, group or later stages, under its workout (#1721, #1746). */
 .complexTag {
   font-size: 0.85rem;
   color: var(--color-text-muted, #6b7280);

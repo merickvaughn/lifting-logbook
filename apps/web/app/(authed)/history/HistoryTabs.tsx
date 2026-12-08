@@ -21,6 +21,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { formatDay, supplementsOnHref } from '@/lib/supplementHistory';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import { complexTag } from '@/lib/complexTag';
+import { groupPartners, setStructureTags } from '@/lib/setStructureTags';
 import type { EnrichedRecord } from './page';
 import BodyWeightTab from './BodyWeightTab';
 import styles from './history.module.css';
@@ -389,6 +390,8 @@ function LiftHistoryTab({
     () => Array.from(new Set(records.map((r) => listing(r.lift)))).sort(),
     [records, listing],
   );
+  // From every record, so a filter that hides a partner's sets still names it.
+  const partners = useMemo(() => groupPartners(records, listing), [records, listing]);
 
   const visible = useMemo(() => {
     const q = search.toLowerCase();
@@ -471,6 +474,9 @@ function LiftHistoryTab({
                       </>
                     )}
                     {complexTag(r) && <div className={styles.complexTag}>{complexTag(r)}</div>}
+                    {setStructureTags(r, partners[r.id] ?? [], unit).map((tag) => (
+                      <div key={tag} className={styles.complexTag}>{tag}</div>
+                    ))}
                   </td>
                   <td>{r.notes || '—'}</td>
                   <td>
