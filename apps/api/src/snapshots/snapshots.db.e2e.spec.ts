@@ -523,16 +523,11 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
       let started = Date.now();
       const snapshot = await clear(userId);
       const clearMs = Date.now() - started;
-      started = Date.now();
-      // A transaction past TRAINING_DATA_TX_TIMEOUT_MS fails the request with a 503.
-      expect((await inject(userId, 'POST', `/users/me/snapshots/${snapshot.id}/restore`)).statusCode).toBe(200);
-      const restoreMs = Date.now() - started;
-
-      expect(await apiCounts(userId)).toEqual(counts);
       if (process.env.SNAPSHOT_HISTORY_SETS) {
         // How long decoding the snapshot held the event loop (#1350): the gaps between turns of a
-        // heartbeat, the longest one and those over 1 ms added up.
-        const { rows: payload } = await prisma.dataSnapshot.findUniqueOrThrow({ where: { id: snapshot.id } });
+        // heartbeat, the longest one and those over 1 ms added up. Measured here, before the
+        // restore deletes the snapshot, and printed whether or not the restore then succeeds.
+        const stored = await prisma.dataSnapshot.findUniqueOrThrow({ where: { id: snapshot.id }, select: { rows: true } });
         let last = performance.now();
         let decodeLongestBlockMs = 0;
         let decodeBlockedMs = 0;
@@ -545,12 +540,21 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
           if (beating) setImmediate(beat);
         };
         setImmediate(beat);
-        await decodeSnapshotRows(Buffer.from(payload));
+        await decodeSnapshotRows(Buffer.from(stored.rows));
         beating = false;
         beat();
         process.stdout.write(
-          `${JSON.stringify({ sets: rows.length, clearMs, restoreMs, timeoutMs: TRAINING_DATA_TX_TIMEOUT_MS, decodeLongestBlockMs: Math.round(decodeLongestBlockMs), decodeBlockedMs: Math.round(decodeBlockedMs) })}\n`,
+          `${JSON.stringify({ sets: rows.length, decodeLongestBlockMs: Math.round(decodeLongestBlockMs), decodeBlockedMs: Math.round(decodeBlockedMs) })}\n`,
         );
+      }
+      started = Date.now();
+      // A transaction past TRAINING_DATA_TX_TIMEOUT_MS fails the request with a 503.
+      expect((await inject(userId, 'POST', `/users/me/snapshots/${snapshot.id}/restore`)).statusCode).toBe(200);
+      const restoreMs = Date.now() - started;
+
+      expect(await apiCounts(userId)).toEqual(counts);
+      if (process.env.SNAPSHOT_HISTORY_SETS) {
+        process.stdout.write(`${JSON.stringify({ sets: rows.length, clearMs, restoreMs, timeoutMs: TRAINING_DATA_TX_TIMEOUT_MS })}\n`);
       }
     },
     120_000,
