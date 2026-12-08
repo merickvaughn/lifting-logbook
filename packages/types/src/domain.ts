@@ -222,6 +222,29 @@ export interface SavedGroup {
   createdAt: Date;
 }
 
+/** A program-day group's member (#1743): a lift, and which occurrence of it on the day. */
+export interface ProgramDayGroupLift {
+  /** Stored as a complex component's lift is: a catalog lift by its name, a custom lift by its id. */
+  lift: string;
+  /** Which occurrence of the lift on the day, from 0, present only above 0 (#1027, #1637). */
+  occurrence?: number;
+}
+
+/**
+ * A superset or circuit the lifter made for every workout on one day of a program (#1743): the
+ * program, the day's `offset` in its week, and two or more members. The workout response groups
+ * the members a workout has, after its swaps and removes, and letters the group itself, so no label
+ * is stored. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface ProgramDayGroup {
+  id: string;
+  userId: string;
+  program: string;
+  offset: number;
+  lifts: ProgramDayGroupLift[];
+  createdAt: Date;
+}
+
 /**
  * A lifter's own spelling of a lift (#1574): import resolves `name` to the lift `liftId` names, so a
  * sheet mapped once at Review needs no mapping the next time. `liftId` is a catalog id or one of the

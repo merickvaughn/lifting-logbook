@@ -216,8 +216,17 @@ export interface WorkoutLiftResponse {
    * letter are done together, in list order, two as a superset and three or more as a circuit. A
    * swapped-in lift keeps its slot's group; an added or logged-only lift has none. Absent for a
    * lift in no group, and for every member of a group the day's overrides left with one.
+   *
+   * A program-day group (#1743) letters its members too, with the first letters no row group on
+   * this workout uses, and names itself in {@link dayGroupId}.
    */
   group?: string;
+  /**
+   * The program-day group this lift's `group` comes from (#1743): a pairing the lifter made for
+   * every workout on this day of the program. Absent for a row's group and for a lift in none. An
+   * `ungroup` lift override with this id as its `lift` opts this workout out of it.
+   */
+  dayGroupId?: string;
   /**
    * The plan the program day's row has for this lift's last working set (#1740): a drop or
    * rest-pause set whose stages follow its first. A swapped-in lift keeps its slot's plan; an added
@@ -623,11 +632,16 @@ export interface MacrocyclePlanResponse {
 // Lift Overrides (Manage Lifts)
 // ---------------------------------------------------------------------------
 
-export type LiftOverrideAction = 'add' | 'remove' | 'replace' | 'combine' | 'keep';
+/**
+ * `ungroup` opts one workout out of a program-day group (#1743): its `lift` is the group's id
+ * ({@link WorkoutLiftResponse.dayGroupId}), and deleting the override groups the workout again.
+ */
+export type LiftOverrideAction = 'add' | 'remove' | 'replace' | 'combine' | 'keep' | 'ungroup';
 
 /** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides. */
 export interface CreateLiftOverrideRequest {
   action: LiftOverrideAction;
+  /** The lift, or for `ungroup` the program-day group's id. */
   lift: string;
   /** Required when action is 'replace'. */
   replacedBy?: string;
@@ -2179,6 +2193,50 @@ export interface CreateSavedGroupRequest {
 export interface UpdateSavedGroupRequest {
   name?: string;
   lifts?: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Program-day groups (#1743)
+// ---------------------------------------------------------------------------
+
+/**
+ * A program-day group as the API returns it: a superset or circuit the lifter made for every
+ * workout on one day of a program. `userId` is left out.
+ */
+export interface ProgramDayGroupResponse {
+  id: string;
+  program: string;
+  /** The program day's offset in its week, as the program's spec rows and the workout response name it. */
+  offset: number;
+  /** In the order they were picked; the workout lists them in the day's order. */
+  lifts: ProgramDayGroupLiftResponse[];
+  createdAt: string; // ISO 8601 date string
+}
+
+/**
+ * A program-day group's member as the API returns it: `lift` as stored (a custom lift's id), the
+ * lift's current `name` to show (`Deleted lift` for a custom lift deleted since), and which
+ * occurrence of it on the day, present only above 0.
+ */
+export interface ProgramDayGroupLiftResponse {
+  lift: string;
+  name: string;
+  occurrence?: number;
+}
+
+/** One member of a program-day group in a request: a lift, and its occurrence on the day (omit for 0). */
+export interface ProgramDayGroupLiftRequest {
+  lift: string;
+  occurrence?: number;
+}
+
+/**
+ * Request body for POST /programs/:program/day-groups. The offset must be a day of the program,
+ * the lifts 2 to 10 with none twice, and none of them already in another group of the same day.
+ */
+export interface CreateProgramDayGroupRequest {
+  offset: number;
+  lifts: ProgramDayGroupLiftRequest[];
 }
 
 /**

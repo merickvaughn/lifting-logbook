@@ -93,6 +93,8 @@ const workoutLiftResponseSchema = z.object({
   added: z.exactOptional(z.literal(true)),
   occurrence: z.exactOptional(z.number()),
   group: z.exactOptional(z.string()),
+  // The program-day group the lift's group comes from (#1743).
+  dayGroupId: z.exactOptional(z.string()),
   // A row's plan for its last working set (#1740).
   lastSet: z.exactOptional(
     z.object({
