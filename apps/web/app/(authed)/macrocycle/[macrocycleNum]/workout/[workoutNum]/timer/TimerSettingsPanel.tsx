@@ -1,5 +1,4 @@
 'use client';
-
 import { useEffect, useId, useState } from 'react';
 import {
   MAX_TIMER_COUNTDOWN_SECONDS,
@@ -46,6 +45,9 @@ interface Props {
    * queue/dial about the same lift during a live run (issue #966).
    */
   lifts: readonly TimerLiftPlan[];
+  /** The name of the open override row. The caller holds it: this panel unmounts with its tab (#1839). */
+  openLift: string | null;
+  onOpenLift: (name: string | null) => void;
 }
 
 const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
@@ -293,9 +295,7 @@ function SegmentedRow<T extends string>({
 // Panel
 // ---------------------------------------------------------------------------
 
-export default function TimerSettingsPanel({ settings, onChange, lifts }: Props) {
-  const [openLift, setOpenLift] = useState<string | null>(null);
-
+export default function TimerSettingsPanel({ settings, onChange, lifts, openLift, onOpenLift }: Props) {
   const activePreset: TimerPresetDurations | undefined = settings.presets[settings.preset];
 
   function setPresetField(field: TimerDurationField, value: number) {
@@ -305,16 +305,31 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
     onChange(next);
   }
 
-  function setOverride(lift: string, field: TimerDurationField, value: number) {
+  // A row can cover one lift stored two ways (#1837), so both writers take every spelling and
+  // look each key up in `next`: spellings that share a key resolve to the one already written.
+  function setOverrides(stored: readonly string[], durations: Partial<TimerPresetDurations>) {
     const next = clone(settings);
-    next.overrides[lift] = { ...next.overrides[lift], [field]: value };
+    for (const lift of stored) next.overrides[timerOverrideKey(next, lift)] = { ...durations };
     onChange(next);
   }
 
-  function clearOverrides(lift: string) {
+  function clearOverrides(stored: readonly string[]) {
     const next = clone(settings);
-    delete next.overrides[lift];
+    for (const lift of stored) delete next.overrides[timerOverrideKey(next, lift)];
     onChange(next);
+  }
+
+  // One override row per name shown (#1837), over the lifts an override can control:
+  // - one with no planned sets (no training max yet) has nothing to override; the plan keeps
+  //   such entries only to hold each lift's position (see `toTimerLiftPlans`);
+  // - a focus lift runs on its focus block's own timer, which outranks any override (#1060).
+  const overrideRows = new Map<string, [TimerLiftPlan, ...TimerLiftPlan[]]>();
+  for (const lift of lifts) {
+    if (!hasTimedSets(lift) || lift.durations !== undefined) continue;
+    const name = liftLabel(lift);
+    const row = overrideRows.get(name);
+    if (row) row.push(lift);
+    else overrideRows.set(name, [lift]);
   }
 
   function setDeloadField(field: TimerDurationField, value: number) {
@@ -405,30 +420,23 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
 
       <h2 className={styles.sectionTitle}>Per-lift overrides</h2>
       <ul className={styles.overrideList}>
-        {lifts
-          // A lift with no planned sets (no training max yet) has nothing to
-          // override — the plan keeps such entries only to hold each lift's
-          // position (see `toTimerLiftPlans`).
-          .filter(hasTimedSets)
-          // A focus lift runs on its focus block's own timer, which outranks any
-          // override (#1060), so a row here would control nothing.
-          .filter((lift) => lift.durations === undefined)
-          // Overrides are keyed by lift *name*, so a lift that appears twice in
-          // the workout shares one row. Deduped over the *timed* lifts, so an
-          // occurrence with no sets cannot shadow a later one that has them.
-          .filter((lift, index, timed) => timed.findIndex((other) => other.lift === lift.lift) === index)
-          .map((lift) => {
-            const overrideKey = timerOverrideKey(settings, lift.lift);
-            const overrides = settings.overrides[overrideKey];
-            const count = overrides ? Object.keys(overrides).length : 0;
-            const isOpen = openLift === lift.lift;
-            const panelId = `override-${encodeURIComponent(lift.lift)}`;
-            const hasWarmups = lift.sets.some((s) => s.type === 'warmup');
+        {[...overrideRows].map(([name, slots]) => {
+            const [lift] = slots;
+            const stored = slots.map((slot) => slot.lift);
+            // The first spelling wins where two hold different values; any edit writes this to all.
+            const overrides = stored.reduceRight<Partial<TimerPresetDurations>>(
+              (all, spelling) => ({ ...all, ...settings.overrides[timerOverrideKey(settings, spelling)] }),
+              {},
+            );
+            const count = Object.keys(overrides).length;
+            const isOpen = openLift === name;
+            const panelId = `override-${encodeURIComponent(name)}`;
+            const hasWarmups = slots.some((slot) => slot.sets.some((s) => s.type === 'warmup'));
             // Activation only where the program actually names a movement — a row
             // for a lift with none would control nothing, which is the defect that
             // kept this field out of #959 in the first place.
             const fields: TimerDurationField[] = [
-              ...(lift.activation ? (['activation'] as const) : []),
+              ...(slots.some((slot) => slot.activation) ? (['activation'] as const) : []),
               ...(hasWarmups ?
                 (['warmupSet', 'workSet', 'restWarmup', 'restWork', 'prep'] as const)
               : (['workSet', 'restWork', 'prep'] as const)),
@@ -451,13 +459,13 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
             );
 
             return (
-              <li key={lift.lift} className={styles.overrideItem}>
+              <li key={name} className={styles.overrideItem}>
                 <button
                   type="button"
                   className={`${styles.overrideHead} focus-ring`}
                   aria-expanded={isOpen}
                   aria-controls={panelId}
-                  onClick={() => setOpenLift(isOpen ? null : lift.lift)}
+                  onClick={() => onOpenLift(isOpen ? null : name)}
                 >
                   <span
                     className={`${styles.overrideIcon} ${isOpen ? styles.overrideIconOpen : ''}`}
@@ -465,7 +473,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
                   >
                     ›
                   </span>
-                  <span className={styles.overrideName}>{liftLabel(lift)}</span>
+                  <span className={styles.overrideName}>{name}</span>
                   <span
                     className={`${styles.overrideState} ${count > 0 ? styles.overrideStateSet : ''}`}
                   >
@@ -484,19 +492,20 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
                       field,
                       lift.classification,
                     );
+                    const override = overrides[field];
                     return (
                       <DurationRow
                         key={field}
                         label={copy.label}
                         hint={
-                          entry.source === 'override' ?
+                          override !== undefined ?
                             'Overridden'
                           : `From ${sourceLabel(entry.source, settings.preset)}`
                         }
-                        context={liftLabel(lift)}
+                        context={name}
                         step={copy.step}
-                        value={entry.seconds}
-                        onChange={(value) => setOverride(overrideKey, field, value)}
+                        value={override ?? entry.seconds}
+                        onChange={(value) => setOverrides(stored, { ...overrides, [field]: value })}
                       />
                     );
                   })}
@@ -504,9 +513,9 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
                     <button
                       type="button"
                       className={`${styles.clearBtn} focus-ring`}
-                      onClick={() => clearOverrides(overrideKey)}
+                      onClick={() => clearOverrides(stored)}
                     >
-                      Clear overrides for {liftLabel(lift)}
+                      Clear overrides for {name}
                     </button>
                   )}
                 </div>

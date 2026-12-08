@@ -511,6 +511,87 @@ describe('WorkoutTimerView', () => {
     });
   });
 
+  describe('one lift stored two ways (#1837)', () => {
+    const CUSTOM_ID = 'custom-lift-7f3a';
+
+    /** A one-set slot per stored spelling, mapped as the workout pages map them. */
+    function storedTwice(...lifts: string[]): TimerLiftPlan[] {
+      return toTimerLiftPlans(
+        lifts.map((lift) => ({
+          lift,
+          tm: 200,
+          activationMovement: undefined,
+          plannedSets: [{ type: 'work' as const, setLabel: 'Set 1', weight: 150, reps: 5 }],
+        })),
+        'lbs',
+        [{ id: CUSTOM_ID, name: 'Landmine Press', classification: 'compound' }],
+        null,
+      );
+    }
+
+    async function typeWorkingSet(user: ReturnType<typeof userEvent.setup>, name: string, value: string) {
+      const input = screen.getByLabelText(`Working set (${name})`);
+      await user.clear(input);
+      await user.type(input, value);
+      await user.tab();
+    }
+
+    it.each([
+      ['a catalog lift', 'barbell-row', 'Barbell Row'],
+      ["a custom lift's id and name", CUSTOM_ID, 'Landmine Press'],
+    ])('shows one override row for %s, which edits and clears both occurrences', async (_kind, stored, name) => {
+      const user = userEvent.setup();
+      await renderView(storedTwice(stored, name));
+      // prep 10 + work 60 + rest 240 + prep 10 + work 60.
+      expect(screen.getByText(/2 timed sets · 6:20 estimated/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      await user.click(screen.getByRole('button', { name: new RegExp(name) }));
+      await typeWorkingSet(user, name, '1:30');
+      // Both occurrences' working sets grew by 30s.
+      expect(screen.getByText(/2 timed sets · 7:20 estimated/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: `Clear overrides for ${name}` }));
+      expect(screen.getByText(/2 timed sets · 6:20 estimated/)).toBeInTheDocument();
+    });
+
+    it('brings overrides saved separately under each spelling together on the next edit', async () => {
+      const user = userEvent.setup();
+      // As the two rows this list used to show could leave them.
+      window.localStorage.setItem(
+        TIMER_STORAGE_KEY,
+        JSON.stringify({
+          settings: { overrides: { [CUSTOM_ID]: { workSet: 90 }, 'Landmine Press': { prep: 20 } } },
+          run: null,
+        }),
+      );
+      await renderView(storedTwice(CUSTOM_ID, 'Landmine Press'));
+
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      await user.click(screen.getByRole('button', { name: /Landmine Press/ }));
+      expect(screen.getByText('2 overrides')).toBeInTheDocument();
+      await typeWorkingSet(user, 'Landmine Press', '2:00');
+
+      // Both: prep 20 + work 120, around one 240s rest.
+      expect(screen.getByText(/2 timed sets · 8:40 estimated/)).toBeInTheDocument();
+    });
+  });
+
+  // #1839: the panel unmounts with its tab, so the view holds which row is open.
+  it('keeps an override row open across a tab switch', async () => {
+    const user = userEvent.setup();
+    await renderView();
+    await user.click(screen.getByRole('tab', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: /Bench Press/ }));
+
+    await user.click(screen.getByRole('tab', { name: 'Timer' }));
+    await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+    // Anchored: an open row's steppers name the lift too.
+    expect(screen.getByRole('button', { name: /^Bench Press/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Working set (Bench Press)')).toBeVisible();
+  });
+
   describe('activation (#960)', () => {
     const WITH_ACTIVATION: TimerLiftPlan[] = LIFTS.map((lift) => ({
       ...lift,
