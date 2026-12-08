@@ -231,10 +231,10 @@ const PROGRAM_CATALOG: Program[] = [
     weeks: 6,
     daysPerWeek: 4,
     progression:
-      'Lower-body lifts plan at 75% of the training max (about a 12-rep max) and upper-body lifts at two thirds (about 60% of a one-rep max). When every set reaches its reps, the weight goes up 5 lb.',
+      'Lower-body lifts plan at 75% of the training max (about a 12-rep max) and upper-body lifts at two thirds of it (about 60% of a one-rep max). Weights stay the same through the 6 weeks. A lift that reached every rep goes up 5 lb when the next macrocycle recalculates training maxes, which the app can’t start yet.',
     deloads: 'No planned deload: the program runs 6 weeks.',
     periodization:
-      'One 6-week phase. Rest 90 seconds between sets; the app doesn’t time the rest or the slow lowering the article asks for.',
+      'One 6-week phase. Rest 90 seconds between sets and lower the weight slowly. The rest timer doesn’t take either from the program.',
     purposes: ['Hypertrophy'],
     goals: ['muscle-gain'],
     lifts: ['Squat', 'Dumbbell Lunge', 'Front Squat', 'Romanian Deadlift', 'Incline Dumbbell Press', 'Dumbbell Bench Press', 'Lat Pulldown', 'Dumbbell Row'],
