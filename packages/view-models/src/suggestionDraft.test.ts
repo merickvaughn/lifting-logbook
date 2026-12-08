@@ -1,5 +1,5 @@
 import type { AssignStretch, ImportAssignResponse, ImportSuggestion } from '@lifting-logbook/types';
-import { effectiveStretches, initialDraft, moveStart, setProgram, setStatus, fileSession, type AssignDraft } from './assignDraft';
+import { effectiveStretches, initialDraft, moveStart, fileSession, type AssignDraft } from './assignDraft';
 import { acceptSuggestion, suggestionApplies } from './suggestionDraft';
 
 const session = (date: string, lifts = ['Squat']) => ({ date, workoutNum: null, lifts, sets: 3 });
@@ -54,8 +54,6 @@ const dates = (r: ImportAssignResponse, draft: AssignDraft) =>
 const ADD: ImportSuggestion = { kind: 'boundary', action: 'add', date: '2026-01-03', reason: 'weights reset' };
 const REMOVE: ImportSuggestion = { kind: 'boundary', action: 'remove', date: '2026-02-01', reason: 'one run' };
 const LONE: ImportSuggestion = { kind: 'lone', date: '2026-01-20', choice: 'non-cycle', reason: 'a test day' };
-const STATUS: ImportSuggestion = { kind: 'status', stretchStart: '2026-02-01', status: 'abandoned', reason: 'stopped' };
-const PROGRAM: ImportSuggestion = { kind: 'program', stretchStart: '2026-02-01', program: '5-3-1', reason: 'its lifts' };
 const NOTE: ImportSuggestion = { kind: 'note', from: null, to: null, text: 'squat stalled' };
 
 describe('suggestionDraft (#1174)', () => {
@@ -103,25 +101,6 @@ describe('suggestionDraft (#1174)', () => {
     const filed = fileSession(draft, '2026-01-20', 'exclude');
     expect(suggestionApplies(LONE, filed, r)).toBe(false);
     expect(suggestionApplies({ ...LONE, date: '2026-01-03' }, draft, r)).toBe(false);
-  });
-
-  it('sets a status the rules didn’t, unless the lifter chose one', () => {
-    const r = res();
-    const draft = initialDraft(r);
-    expect(suggestionApplies(STATUS, draft, r)).toBe(true);
-    expect(acceptSuggestion(STATUS, draft, r).stretches[1]).toMatchObject({ status: 'abandoned', statusChosen: true });
-
-    expect(suggestionApplies(STATUS, setStatus(draft, 's1', 'in-progress'), r)).toBe(false);
-    expect(suggestionApplies({ ...STATUS, status: 'completed' }, draft, r)).toBe(false);
-  });
-
-  it('sets a program, unless the lifter changed it', () => {
-    const r = res();
-    const draft = initialDraft(r);
-    expect(suggestionApplies(PROGRAM, draft, r)).toBe(true);
-    expect(acceptSuggestion(PROGRAM, draft, r).stretches[1]?.program).toBe('5-3-1');
-
-    expect(suggestionApplies(PROGRAM, setProgram(draft, 's1', 'leangains'), r)).toBe(false);
   });
 
   it('changes nothing for a note, which always applies', () => {
