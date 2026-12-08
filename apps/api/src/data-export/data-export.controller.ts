@@ -71,13 +71,18 @@ export class DataExportController {
     }
     this.building.add(user.id);
     try {
-      return await this.build(user);
+      const { zip, now } = await this.build(user);
+      // Made here, in the handler, so the OpenAPI generator reads its content type (ADR-055).
+      return new StreamableFile(Buffer.from(zip.buffer, zip.byteOffset, zip.length), {
+        type: 'application/zip',
+        disposition: `attachment; filename="${exportFileName(now)}"`,
+      });
     } finally {
       this.building.delete(user.id);
     }
   }
 
-  private async build(user: AuthUser): Promise<StreamableFile> {
+  private async build(user: AuthUser): Promise<{ zip: Uint8Array; now: Date }> {
     const started = Date.now();
     this.logger.log('Data export started (#947)');
 
@@ -93,10 +98,7 @@ export class DataExportController {
         { rowCounts: rowCounts(rows), bytes: zip.length, durationMs: Date.now() - started },
         'Data export finished (#947)',
       );
-      return new StreamableFile(Buffer.from(zip.buffer, zip.byteOffset, zip.length), {
-        type: 'application/zip',
-        disposition: `attachment; filename="${exportFileName(now)}"`,
-      });
+      return { zip, now };
     } catch (err) {
       const code = err instanceof PrismaClientKnownRequestError ? err.code : undefined;
       this.logger.error({ durationMs: Date.now() - started, code }, 'Data export failed (#947)');
