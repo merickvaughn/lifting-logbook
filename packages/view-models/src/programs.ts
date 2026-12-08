@@ -228,7 +228,7 @@ const PROGRAM_CATALOG: Program[] = [
     weeks: 6,
     daysPerWeek: 4,
     progression:
-      'Start lower-body lifts at a 12-rep max and upper-body lifts at a 20-rep max. When every set reaches its reps, add 5 lb.',
+      'Lower-body lifts plan at 75% of the training max (about a 12-rep max) and upper-body lifts at two thirds (about a 20-rep max). When every set reaches its reps, the weight goes up 5 lb.',
     deloads: 'No planned deload: the program runs 6 weeks.',
     periodization:
       'One 6-week phase. Rest 90 seconds between sets; the app doesn’t time the rest or the slow lowering the article asks for.',
@@ -241,9 +241,7 @@ const PROGRAM_CATALOG: Program[] = [
       { day: 'Thursday (Lower)', lifts: ['Front Squat 10×6', 'Romanian Deadlift 10×6'] },
       { day: 'Saturday (Upper)', lifts: ['Superset: Lat Pulldown 10×10 + Dumbbell Bench Press 10×10'] },
     ],
-    // Its preset plans every set at 100% of the training max, which onboarding sets at 90% of a
-    // one-rep max, so it stays unavailable until it plans weights a lifter can lift (#1841).
-    available: false,
+    available: true,
   },
   {
     id: '531',

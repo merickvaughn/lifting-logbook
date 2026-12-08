@@ -22,6 +22,9 @@ export type { KnownProgram, ProgramMatch, SetOrder } from './programMatching';
  *
  * Every row without its own progression is tagged `amrap_gated` below, so a lifter's own lift
  * values or default never change how a built-in program progresses (#1210, ADR-043).
+ *
+ * A row of 8 or more reps without its own `loadPct` gets one below ({@link highRepLoadPct}), so no
+ * built-in row asks for more reps than its weight allows (#1843).
  */
 const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
   // inferProgramFromLiftRecords picks the smallest program containing a history's lifts, so
@@ -75,24 +78,26 @@ const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
     { week: 3, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
   ],
   // 10×10, the Experience Life version of German Volume Training (Nicole Radziszewski, after
-  // Charles Poliquin): https://experiencelife.lifetime.life/article/10-sets-10-reps/ (#1825). The
-  // training max is the working weight (a 12-rep max for the lower days, a 20-rep max for the
-  // upper), and every set uses it. Each upper day is one superset (group A). When every set reaches
-  // its reps, the lift gains 5 lb. Its 90 s rest and slow lowering aren't planned (#1822).
+  // Charles Poliquin): https://experiencelife.lifetime.life/article/10-sets-10-reps/ (#1825). Every
+  // set of a lift uses one weight. The article starts it at a 12-rep max on the lower days and a
+  // 20-rep max on the upper days; from a training max of 90% of a one-rep max that is 75% below
+  // and two thirds above (60% of a one-rep max, Poliquin's figure) (#1841). Each upper day is one
+  // superset (group A). When every set reaches its reps, the lift's weight gains 5 lb. Its 90 s
+  // rest and slow lowering aren't planned (#1822).
   'gvt-10x10': [
     // Monday (lower): straight sets.
-    { week: 1, offset: 0, lift: 'Squat',                  order: 1, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear' },
-    { week: 1, offset: 0, lift: 'Dumbbell Lunge',         order: 2, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear' },
+    { week: 1, offset: 0, lift: 'Squat',                  order: 1, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 0.75 },
+    { week: 1, offset: 0, lift: 'Dumbbell Lunge',         order: 2, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 0.75 },
     // Tuesday (upper): a superset.
-    { week: 1, offset: 1, lift: 'Incline Dumbbell Press', order: 1, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', group: 'A' },
-    { week: 1, offset: 1, lift: 'Dumbbell Row',           order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', group: 'A' },
+    { week: 1, offset: 1, lift: 'Incline Dumbbell Press', order: 1, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
+    { week: 1, offset: 1, lift: 'Dumbbell Row',           order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
     // Thursday (lower): straight sets.
-    { week: 1, offset: 3, lift: 'Front Squat',            order: 1, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear' },
-    { week: 1, offset: 3, lift: 'Romanian Deadlift',      order: 2, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear' },
+    { week: 1, offset: 3, lift: 'Front Squat',            order: 1, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 0.75 },
+    { week: 1, offset: 3, lift: 'Romanian Deadlift',      order: 2, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 0.75 },
     // Saturday (upper): a superset. The article's close-grip, palms-up pulldown is Lat Pulldown,
     // which doesn't record the grip.
-    { week: 1, offset: 5, lift: 'Lat Pulldown',           order: 1, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', group: 'A' },
-    { week: 1, offset: 5, lift: 'Dumbbell Bench Press',   order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', group: 'A' },
+    { week: 1, offset: 5, lift: 'Lat Pulldown',           order: 1, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
+    { week: 1, offset: 5, lift: 'Dumbbell Bench Press',   order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
   ],
   '531-bbb': bbbRows(),
 };
@@ -112,7 +117,8 @@ const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
  * - The 5×10 is the lift's second slot (`loadPct` 0.5, `holdsMax`), cut to 3×10 in the deload week,
  *   one of the two choices the page gives.
  * - The page names no lat or ab movement and no reps for abs: the preset plans Lat Pulldown and
- *   Cable Crunch, 5×10, at a load the lifter sets (`manual`).
+ *   Cable Crunch, 5×10, from a max the lifter sets (`manual`), at the high-rep share of it
+ *   ({@link highRepLoadPct}).
  */
 function bbbRows(): LiftingProgramSpec[] {
   const days = [
@@ -156,10 +162,28 @@ function bbbRows(): LiftingProgramSpec[] {
   });
 }
 
+/**
+ * The share of the training max a built-in row of `reps` reps plans at when it states none (#1843);
+ * undefined below 8 reps, where the row plans at the max. A training max is 90% of a one-rep max
+ * (`trainingMaxFromOneRepMax`), more than can be lifted for 8 reps or more. These shares put the
+ * sets at about 77%, 68% and 63% of a one-rep max, under the Brzycki estimate for the reps with
+ * room for several sets and for rounding to the bar. They don't cover 15 reps or more: the
+ * view-models test over every available preset fails for a row that goes past its estimate.
+ */
+function highRepLoadPct(reps: number): number | undefined {
+  if (reps >= 12) return 0.7;
+  if (reps >= 10) return 0.75;
+  if (reps >= 8) return 0.85;
+  return undefined;
+}
+
 export const PRESET_BASE_SPECS: Record<string, LiftingProgramSpec[]> = Object.fromEntries(
   Object.entries(PRESET_ROWS).map(([id, rows]) => [
     id,
-    rows.map((row) => ({ progression: 'amrap_gated' as const, ...row })),
+    rows.map((row) => {
+      const loadPct = row.loadPct ?? highRepLoadPct(row.reps);
+      return { progression: 'amrap_gated' as const, ...row, ...(loadPct !== undefined && { loadPct }) };
+    }),
   ]),
 );
 

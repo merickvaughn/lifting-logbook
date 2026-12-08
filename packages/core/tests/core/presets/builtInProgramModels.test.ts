@@ -69,7 +69,7 @@ describe("built-in program models (#1825)", () => {
       "deload week": ["531-bbb"],
       holdsMax: ["531-bbb"],
       "lift twice in a day": ["531-bbb"],
-      loadPct: ["531-bbb"],
+      loadPct: ["leangains", "rpt", "gvt-10x10", "531-bbb"],
       percent_wave: ["531-bbb"],
       superset: ["gvt-10x10"],
     });
@@ -154,13 +154,34 @@ describe("updateMaxes over a whole built-in program (#1825)", () => {
       max("Dumbbell Bench Press", 50),
     ];
 
+    /** Each lift's planned working weight: its row's share of its max, rounded to the bar. */
+    const planned = (maxes: readonly TrainingMax[]) =>
+      Object.fromEntries(
+        (PRESET_BASE_SPECS["gvt-10x10"] ?? []).map((row) => [
+          row.lift,
+          MROUND((maxes.find((m) => m.lift === row.lift)?.weight ?? 0) * (row.loadPct ?? 1), row.increment),
+        ]),
+      );
+
     it("runs 24 workouts and adds 5 lb to every lift whose sets all reached their reps", () => {
       const records = completeProgram("gvt-10x10", start);
       expect(new Set(records.map((r) => r.workoutNum)).size).toBe(24);
       const result = updateMaxes(PRESET_BASE_SPECS["gvt-10x10"] ?? [], start, records, { ...BASE, program: "gvt-10x10" });
-      expect(weights(result.maxes)).toEqual(Object.fromEntries(start.map((m) => [m.lift, m.weight + 5])));
+      expect(planned(result.maxes)).toEqual(
+        Object.fromEntries(Object.entries(planned(start)).map(([lift, weight]) => [lift, weight + 5])),
+      );
       expect(result.flagged).toEqual([]);
       expect(result.skipped).toEqual([]);
+    });
+
+    // #1841: whatever the training max, including the light dumbbell maxes a share used to stall.
+    it.each([40, 70, 100])("raises every lift's planned weight by 5 lb from a %d lb max (#1841)", (weight) => {
+      const light = start.map((m) => max(m.lift, weight));
+      const records = completeProgram("gvt-10x10", light);
+      const result = updateMaxes(PRESET_BASE_SPECS["gvt-10x10"] ?? [], light, records, { ...BASE, program: "gvt-10x10" });
+      expect(planned(result.maxes)).toEqual(
+        Object.fromEntries(Object.entries(planned(light)).map(([lift, w]) => [lift, w + 5])),
+      );
     });
 
     it("holds a lift when a set in every session falls short, whichever superset member it is", () => {

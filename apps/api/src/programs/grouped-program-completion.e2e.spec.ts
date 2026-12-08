@@ -99,7 +99,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
 
   describe('superset: the built-in 10×10', () => {
     const PROGRAM = 'gvt-10x10';
-    // Each lift's working weight, a multiple of its 5 lb increment, so every set is planned at it.
+    // Each lift's training max. Its sets plan at 75% of it below and two thirds above (#1841).
     const MAXES = {
       Squat: 200,
       'Dumbbell Lunge': 50,
@@ -123,10 +123,11 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
         ['Incline Dumbbell Press', 'A'],
         ['Dumbbell Row', 'A'],
       ]);
-      // Every set at the lift's working weight, 10 × 10.
+      // Every set at one weight, 10 × 10: two thirds of 60 and of 70, rounded to the bar.
+      const WEIGHTS: Record<string, number> = { 'Incline Dumbbell Press': 40, 'Dumbbell Row': 45 };
       for (const { lift, row } of slotsOf(spec, tuesday)) {
         expect(plannedWorkSets(row, MAXES[lift.lift as keyof typeof MAXES])).toEqual(
-          Array.from({ length: 10 }, (_, i) => ({ setNum: i + 1, weight: MAXES[lift.lift as keyof typeof MAXES], reps: 10 })),
+          Array.from({ length: 10 }, (_, i) => ({ setNum: i + 1, weight: WEIGHTS[lift.lift], reps: 10 })),
         );
       }
 
@@ -137,12 +138,12 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
       const read = await client.workout(2);
       expectComplete(spec, read);
       expect(read.lifts.map((l) => [l.lift, l.sets.map((s) => [s.weight, s.reps])])).toEqual([
-        ['Incline Dumbbell Press', Array.from({ length: 10 }, () => [60, 10])],
-        ['Dumbbell Row', Array.from({ length: 10 }, () => [70, 10])],
+        ['Incline Dumbbell Press', Array.from({ length: 10 }, () => [40, 10])],
+        ['Dumbbell Row', Array.from({ length: 10 }, () => [45, 10])],
       ]);
     });
 
-    it('completes all 6 weeks: each lift gains 5 lb once, and the macrocycle number advances', async () => {
+    it("completes all 6 weeks: each lift's weight gains 5 lb once, and the macrocycle number advances", async () => {
       const client = await start('complete-gvt-program');
       const result = await completeAll(client, MAXES, 24);
 
@@ -152,7 +153,18 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
         for (const lift of w.lifts) expect(lift.group).toBe(SUPERSET_LIFTS.has(lift.lift) ? 'A' : undefined);
       }
       expect(result.macrocycleNum).toBe(2);
-      expect(result.maxes).toEqual(raised(MAXES, 5));
+      // Each max is the one whose share plans 5 lb more than before (#1840): Squat's 150 becomes
+      // 155 from 205, and Dumbbell Row's 45 becomes 50 from 75.
+      expect(result.maxes).toEqual({
+        Squat: 205,
+        'Dumbbell Lunge': 60,
+        'Incline Dumbbell Press': 65,
+        'Dumbbell Row': 75,
+        'Front Squat': 160,
+        'Romanian Deadlift': 185,
+        'Lat Pulldown': 125,
+        'Dumbbell Bench Press': 75,
+      });
     });
   });
 

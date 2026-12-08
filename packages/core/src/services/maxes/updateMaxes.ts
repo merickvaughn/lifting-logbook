@@ -1,5 +1,5 @@
 import type { LastSetPlan, LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
-import { floorToIncrement } from "@src/core/constants";
+import { floorToIncrement, MROUND } from "@src/core/constants";
 import { LiftingProgramSpec, LiftOverride, LiftRecord, ModificationMax, TrainingMax } from "@src/core/models";
 import { lookupLift, NamedLift } from "../../catalog/builtInLift";
 import { currentMaxLookup, liftIdFor, lookupByLift } from "../../catalog/liftIdentity";
@@ -189,6 +189,8 @@ export const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'do
  *      - `linear` and `double`: every set of the session reaches the target (inside a program, at
  *        least the row's `sets` of them); new TM = set 1's weight + increment. For `double` the
  *        target is the top of the range.
+ *        On a row with a load percentage, "weight + increment" for the three types above is the max
+ *        whose share plans that weight ({@link progressedMax}, #1840).
  *      - `percent_wave`: no set moves it. The max moves by the increment once per wave: in the
  *        last spec week that plans the lift, once per pass through the spec's weeks, when the max
  *        is older than that week's first set; a program that tiles its spec twice has two waves.
@@ -501,6 +503,25 @@ export function setWeightAsMax(weight: number, loadShare: number, increment: num
 }
 
 /**
+ * The max after a set at `weight` reached its target: the one whose plan is `weight` plus one
+ * increment. Without a load percentage (`loadShare` 1) that is the sum. With one, a row plans its
+ * share of the max rounded to the increment (`MROUND`), so this is the smallest multiple of the
+ * increment whose share rounds to the next weight. Reading `weight` back with
+ * {@link setWeightAsMax}, which floors, and adding the increment to that could return the max the
+ * set was planned from, so a light lift never progressed (#1840). It rounds up where an estimate
+ * floors (docs/standards/training-max-precision.md): the weight planned from it is still exactly
+ * one increment heavier. Rounded to 6 places first, as {@link setWeightAsMax} is. The last step
+ * checks the planner's own arithmetic: 175 × 0.7 is 122.49999999999999, which rounds down, so
+ * that max would plan the old weight.
+ */
+export function progressedMax(weight: number, loadShare: number, increment: number): number {
+  if (loadShare === 1 || increment <= 0) return setWeightAsMax(weight, loadShare, increment) + increment;
+  const steps = (weight + increment / 2) / loadShare / increment;
+  const max = Math.ceil(Math.round(steps * 1e6) / 1e6) * increment;
+  return MROUND(max * loadShare, increment) > weight ? max : max + increment;
+}
+
+/**
  * A set's weight in the terms its max is in (#1613): the logger stores a bodyweight lift's set as
  * the added load and records the body weight it subtracted, so that is added back.
  */
@@ -552,7 +573,7 @@ function proposedMax(
   if (rule.lastSet && !sessionMeetsLastSetPlan(sessionSets(), rule.lastSet.plan, rule.sets, rule.lastSet.increment)) {
     return undefined;
   }
-  const updatedWeight = asMax(totalLoadOf(record)) + rule.increment;
+  const updatedWeight = progressedMax(totalLoadOf(record), rule.loadShare, rule.increment);
   if (typeof updatedWeight !== "number" || isNaN(updatedWeight)) {
     throw new Error(`Updated weight for ${record.lift} is not a valid number: ${updatedWeight}`);
   }

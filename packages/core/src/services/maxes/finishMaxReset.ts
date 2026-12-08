@@ -2,7 +2,7 @@ import type { LastSetPlan, ProgressionType, SetStage, SetStyle } from "@lifting-
 import { roundToDisplay } from "../../utils/weightUnit";
 import { offeredAddedLoad } from "../bodyWeight";
 import { sessionMeetsLastSetPlan } from "../sets/lastSetPlan";
-import { NEEDS_TARGET, setWeightAsMax } from "./updateMaxes";
+import { NEEDS_TARGET, progressedMax, setWeightAsMax } from "./updateMaxes";
 
 /**
  * One lift's working sets as Finish workout sees them (#1580). Weights are in lbs, as logged.
@@ -95,10 +95,9 @@ function changedToday(lift: FinishedLift): boolean {
  * The training-max reset Finish workout offers for a lift whose working sets changed today
  * (#1580), or null for none. The heaviest weight logged decides. If every set at that weight
  * reached the target (and, under a stage rule of `all`, the plan's last set was logged with its
- * planned stages done, whatever its weight, #1740), the new max is that weight read as a max plus
- * the increment. Otherwise it is
- * that weight read as a max. A weight is read as a max as `updateMaxes` reads a set
- * ({@link setWeightAsMax}). A bodyweight lift is read in total load: its body weight plus the
+ * planned stages done, whatever its weight, #1740), the new max is the one `updateMaxes` would
+ * progress to from that weight ({@link progressedMax}). Otherwise it is that weight read as a max,
+ * as `updateMaxes` reads a set ({@link setWeightAsMax}). A bodyweight lift is read in total load: its body weight plus the
  * added load logged (#1608).
  *
  * Nothing is offered for a lift with no training max (#1246's dialog asks for one), one whose type
@@ -121,8 +120,8 @@ export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
     sessionMeetsLastSetPlan(lift.logged, lift.lastSet, lastPlanned, lift.lastSetIncrement ?? lift.increment);
   // A body weight entered in kg converts with float noise, which rounding for display drops.
   const topWeight = bodyWeight === undefined ? topLogged : roundToDisplay(topLogged + bodyWeight);
-  const asMax = setWeightAsMax(topWeight, lift.loadShare, lift.increment);
-  const proposedMax = targetHit ? asMax + lift.increment : asMax;
+  const read = targetHit ? progressedMax : setWeightAsMax;
+  const proposedMax = read(topWeight, lift.loadShare, lift.increment);
   if (proposedMax === trainingMax) return null;
   return {
     lift: lift.lift,
