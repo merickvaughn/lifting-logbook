@@ -24,6 +24,12 @@ the value *comes from*:
    plate increment** (`floorToIncrement()` in `packages/core/src/constants/config.ts`,
    default 2.5 lbs) rather than round to nearest. Floor, not round: a lifter should never
    be told to load slightly more than their estimate supports.
+
+   One exception: progressing a row that plans a share of the max (`progressedMax()`,
+   [#1840](https://github.com/merickvaughn/lifting-logbook/issues/1840)) rounds the new training
+   max *up* to the increment. It is chosen so the planned weight, rounded as category 3 is, comes
+   out exactly one increment heavier. Flooring there returned the old max on light lifts, so
+   they never progressed.
 3. **Computed per-workout target weights** — a percentage of a training max, generated
    while planning a specific set (e.g. "70% of your squat TM this week") — must round to
    the nearest *loadable* plate combination. This is the one case where rounding to a

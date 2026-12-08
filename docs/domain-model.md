@@ -475,9 +475,19 @@ time — never in storage, so reverting is a pure code change.
 | `leangains` | 12 wk | 1 wk | `repeating` (autoregulated, AMRAP-driven) |
 | `rpt` | 8 wk | 1 wk | `repeating` |
 | `5-3-1` | 12 wk | 3 wk | `mesocycle` (4 mesocycles) |
-| `gvt-10x10` | 6 wk | 1 wk | `repeating` (linear: +5 lb when every set reaches its reps) |
+| `gvt-10x10` | 6 wk | 1 wk | `repeating` (linear: planned weight +5 lb when every set reaches its reps) |
 | `531-bbb` | 12 wk | 4 wk | `mesocycle` (3 mesocycles, each ending in a deload week) |
 | custom | `custom_program.lengthWeeks`, never less than the block; one block when null | its spec's weeks (the editor writes 3) | `repeating` |
+
+A built-in row of 8 or more reps plans a share of the training max (its `loadPct`): 85% at 8 or 9
+reps, 75% at 10 or 11, and 70% at 12 to 14, unless the program states its own. The training max is
+90% of a one-rep max, which can't be lifted for that many reps
+([#1843](https://github.com/merickvaughn/lifting-logbook/issues/1843)). The 10×10 states its own:
+75% on its lower days and two thirds on its upper days
+([#1841](https://github.com/merickvaughn/lifting-logbook/issues/1841)). When a row with a share
+progresses, the max rises far enough that the planned weight gains one increment
+([#1840](https://github.com/merickvaughn/lifting-logbook/issues/1840)). Custom programs plan what
+their rows say.
 
 A custom program's length belongs to the program, but the spec repository copies it onto every
 row it returns (`LiftingProgramSpec.lengthWeeks`, `withLengthWeeks`), and the spec endpoint passes
@@ -792,7 +802,7 @@ In a training week the type comes from `resolveProgression`
 |---|---|
 | `amrap_gated` | If set 1 met the target, `weight + increment`. Every built-in row's type |
 | `linear` | If every set of the session met the target (at least the row's `sets` of them), set 1's `weight + increment` |
-| `double` | As `linear`, with the target the top of the range |
+| `double` | As `linear`, with the target the top of the range. For these three types, on a row with a load percentage, `weight + increment` is the weight the new max *plans*: the max itself is the smallest multiple of the increment whose share rounds to it (`progressedMax`) |
 | `percent_wave` | No set moves it. Once per wave, `TM + increment`: in the last spec week that plans the lift, once per pass through the spec's weeks, when the max is older than that week's first set. A test week ending the wave sets the max by its attempt instead. Off-program, once when `startNewMacrocycle` runs |
 | `manual` | Never |
 

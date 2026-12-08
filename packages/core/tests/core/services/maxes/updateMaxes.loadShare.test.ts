@@ -1,0 +1,69 @@
+import { LiftingProgramSpec, LiftRecord, MROUND, TrainingMax, updateMaxes } from "@src/core";
+
+// #1840: a row with a load share plans a rounded share of the max. Reading that weight back as a
+// max and flooring it lost the rounding, so the increment only restored the old max and a light
+// lift never progressed. Progression now raises the planned weight by one increment.
+
+const SHARES = [2 / 3, 0.75, 0.5, 0.7, 0.85];
+const MAXES = Array.from({ length: 57 }, (_, i) => 20 + i * 5); // 20 to 300 lb
+
+const rowAt = (loadPct: number, progression: "linear" | "double" | "amrap_gated"): LiftingProgramSpec => ({
+  week: 1,
+  offset: 0,
+  lift: "Dumbbell Row",
+  order: 1,
+  sets: 3,
+  reps: 10,
+  amrap: false,
+  increment: 5,
+  warmUpPct: "",
+  wtDecrementPct: 0,
+  activation: "compound",
+  progression,
+  loadPct,
+});
+
+/** The new max after one session of `row` logged in full at `weight`. */
+function maxAfter(row: LiftingProgramSpec, trainingMax: number, weight: number): number {
+  const maxes: TrainingMax[] = [{ lift: row.lift, weight: trainingMax, dateUpdated: new Date("2026-01-01") }];
+  const records: LiftRecord[] = Array.from({ length: row.sets }, (_, i) => ({
+    program: "custom",
+    macrocycleNum: 1,
+    workoutNum: 1,
+    date: new Date("2026-01-05"),
+    lift: row.lift,
+    setNum: i + 1,
+    weight,
+    reps: row.reps,
+    notes: "",
+  }));
+  const result = updateMaxes([row], maxes, records, {
+    program: "custom",
+    liftOverrides: new Map(),
+    modificationModes: new Map(),
+    modificationMaxes: [],
+  });
+  return result.maxes[0]?.weight ?? NaN;
+}
+
+describe.each(["linear", "double", "amrap_gated"] as const)("updateMaxes with a load share (%s, #1840)", (progression) => {
+  it.each(SHARES)("raises the max and the planned weight by one increment at a share of %d", (share) => {
+    const row = rowAt(share, progression);
+    const wrong: string[] = [];
+    // Halves too: onboarding floors a training max to 2.5 lb.
+    for (const trainingMax of MAXES.flatMap((m) => [m, m + 2.5])) {
+      const planned = MROUND(trainingMax * share, row.increment);
+      const next = maxAfter(row, trainingMax, planned);
+      const nextPlanned = MROUND(next * share, row.increment);
+      if (!(next > trainingMax) || nextPlanned !== planned + row.increment) {
+        wrong.push(`${trainingMax}: ${planned} lb, then max ${next} plans ${nextPlanned} lb`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  // A kilogram lifter loads 20 kg for a planned 45 lb, which logs as 44.09 lb.
+  it("progresses a weight logged just under the planned one in kilograms", () => {
+    expect(maxAfter(rowAt(2 / 3, progression), 70, 44.09)).toBe(75);
+  });
+});
