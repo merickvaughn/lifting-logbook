@@ -18,13 +18,21 @@ import { MAX_LIFT_OCCURRENCE, savedGroupLiftsProblem } from '@lifting-logbook/co
 import { CreateProgramDayGroupRequest, ProgramDayGroupLiftRequest } from '@lifting-logbook/types';
 import { trimString } from '../lifts/create-lift-modification.dto';
 
-/** The member lifts' names, for the core check, whatever the body holds. */
-const liftsOf = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.map((member: unknown) =>
-        typeof member === 'object' && member !== null && 'lift' in member ? String(member.lift) : '',
-      )
-    : [];
+/**
+ * The member lifts' names, for the core check, or undefined when the value isn't a list of
+ * `{lift: string}` members, so a list of names gets "must be a list of lifts" rather than a core
+ * message about lifts it couldn't read.
+ */
+const liftsOf = (value: unknown): string[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  const members: unknown[] = value;
+  const names: string[] = [];
+  for (const member of members) {
+    if (typeof member !== 'object' || member === null || !('lift' in member) || typeof member.lift !== 'string') return undefined;
+    names.push(member.lift);
+  }
+  return names;
+};
 
 /**
  * A program-day group's members (#1743), held to a saved group's rule by the same core check: 2 to
@@ -35,10 +43,12 @@ const liftsOf = (value: unknown): string[] =>
 @ValidatorConstraint({ name: 'isProgramDayGroupLifts', async: false })
 export class IsProgramDayGroupLifts implements ValidatorConstraintInterface {
   validate(value: unknown): boolean {
-    return Array.isArray(value) && savedGroupLiftsProblem(liftsOf(value)) === undefined;
+    const names = liftsOf(value);
+    return names !== undefined && savedGroupLiftsProblem(names) === undefined;
   }
   defaultMessage(args: ValidationArguments): string {
-    return (Array.isArray(args.value) && savedGroupLiftsProblem(liftsOf(args.value))) || `${args.property} must be a list of lifts`;
+    const names = liftsOf(args.value);
+    return (names && savedGroupLiftsProblem(names)) || `${args.property} must be a list of lifts`;
   }
 }
 

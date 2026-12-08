@@ -110,6 +110,8 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
         return { ...rest, ...columns };
       }),
       savedGroups: (await this.savedGroup.list()).map(({ userId: _userId, ...rest }) => rest),
+      // Empty, as `macrocycles` and the other tables below are: the port lists one program's groups,
+      // and no in-memory test reads them from an export. data-export.db.e2e.spec.ts proves them.
       programDayGroups: [],
       userSettings: settings,
       macrocycles: [],

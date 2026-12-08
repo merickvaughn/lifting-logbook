@@ -11,8 +11,11 @@
 -- (ADR-027). The old API neither reads nor writes the table, so the window is harmless.
 --
 -- Rollback: reverting the API image alone is safe. The old code ignores the table, and its
--- applyLiftOverrides ignores an `ungroup` override. Dropping the table loses the groups made so
--- far, so leave it in place unless that is intended.
+-- applyLiftOverrides ignores an `ungroup` override. One thing it can't read: an import batch whose
+-- continued run removed an empty macrocycle holding an `ungroup` override reads that run as
+-- unreadable (`parseBatchMacrocycles`), so the old code refuses to undo that import rather than
+-- dropping the override. Dropping the table loses the groups made so far, so leave it in place
+-- unless that is intended.
 
 SET LOCAL lock_timeout = '5s';
 

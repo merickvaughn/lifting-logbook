@@ -86,7 +86,9 @@ export class ManageLiftsController {
     if (dto.action === 'ungroup') {
       const group = (await repos.programDayGroup.list(program)).find((g) => g.id === dto.lift);
       if (!group) throw new ProgramDayGroupNotFoundError(dto.lift);
-      if (workoutDayRows(program, workoutNum, spec).workoutKey?.offset !== group.offset) {
+      const { workoutKey } = workoutDayRows(program, workoutNum, spec);
+      if (!workoutKey) throw new BadRequestException(`Workout ${workoutNum} isn't a day of the program`);
+      if (workoutKey.offset !== group.offset) {
         throw new BadRequestException(`Group '${dto.lift}' is for another day of the program`);
       }
     }

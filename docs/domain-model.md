@@ -620,7 +620,8 @@ whose rows can't be edited, gets a superset
 offset of the workout's `(week, offset)` key, so every week and macrocycle of the program), and 2 to
 10 members, each a lift stored as a complex component's is and its `occurrence` on the day
 (`savedGroupLiftsProblem` again, so a lift is in it once). The offset must be a day of the program,
-and a member another group of that day has is refused (409); members aren't checked against the
+and a member another group of that day has at the same occurrence is refused (409), whichever
+spelling either names the lift by; members aren't checked against the
 day's rows, which can differ by week. The workout response applies the day's groups after the
 workout's overrides (`applyDayGroups`): a member is the planned entry of its lift and occurrence, so
 a member swapped for another lift or removed isn't grouped; a lift in a row group stays there; a
@@ -630,7 +631,10 @@ workout opts out of one with an `ungroup` lift override whose `lift` is the grou
 `applyLiftOverrides` ignores; deleting the override groups the workout again. Program-day groups
 are setup, so Clear data keeps them, while an `ungroup` override is cleared with the workout's other
 overrides. `logbook.json` carries them; no CSV does. Deleting a custom lift or a custom program
-leaves them, and a deleted custom lift's member matches nothing. The non-cycle program has no
+leaves them. A deleted custom lift's member keeps the id it was stored by as its key, so it still
+matches a planned entry that names that id, as a day that still plans the lift does, and not one
+that names the lift by its old name. Deleting a group leaves any `ungroup` override naming it,
+which then names nothing. The non-cycle program has no
 program day, so it is refused.
 
 ### A row can plan its last set

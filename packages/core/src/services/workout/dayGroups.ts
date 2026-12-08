@@ -34,13 +34,14 @@ export function applyDayGroups(
   const used = new Set(planned.flatMap(({ group }) => (group ? [group] : [])));
   const taken = new Map<number, { group: string; dayGroupId: string }>();
   const free = (i: number) => !planned[i]?.group && !taken.has(i);
+  const keys = planned.map(({ lift }) => keyOf(lift));
   for (const { id, lifts } of groups) {
     const members: number[] = [];
     for (const member of lifts) {
       const key = keyOf(member.lift);
       const i = planned.findIndex(
         (l, index) =>
-          free(index) && !members.includes(index) && (l.occurrence ?? 0) === (member.occurrence ?? 0) && keyOf(l.lift) === key,
+          free(index) && !members.includes(index) && (l.occurrence ?? 0) === (member.occurrence ?? 0) && keys[index] === key,
       );
       if (i >= 0) members.push(i);
     }
