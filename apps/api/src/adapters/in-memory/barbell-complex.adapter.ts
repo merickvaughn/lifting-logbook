@@ -23,6 +23,8 @@ export class InMemoryBarbellComplexRepository implements IBarbellComplexReposito
       userId: this.userId,
       name: input.name,
       components: input.components.map((c) => ({ ...c })),
+      interval: input.interval === null ? null : { ...input.interval },
+      trainingMax: input.trainingMax,
       createdAt: new Date(),
     };
     this.store.set(complex.id, complex);
@@ -37,6 +39,8 @@ export class InMemoryBarbellComplexRepository implements IBarbellComplexReposito
       ...existing,
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.components !== undefined ? { components: patch.components.map((c) => ({ ...c })) } : {}),
+      ...(patch.interval !== undefined ? { interval: patch.interval === null ? null : { ...patch.interval } } : {}),
+      ...(patch.trainingMax !== undefined ? { trainingMax: patch.trainingMax } : {}),
     };
     this.store.set(id, updated);
     return copy(updated);
@@ -53,5 +57,9 @@ export class InMemoryBarbellComplexRepository implements IBarbellComplexReposito
 }
 
 function copy(complex: BarbellComplex): BarbellComplex {
-  return { ...complex, components: complex.components.map((c) => ({ ...c })) };
+  return {
+    ...complex,
+    components: complex.components.map((c) => ({ ...c })),
+    interval: complex.interval === null ? null : { ...complex.interval },
+  };
 }

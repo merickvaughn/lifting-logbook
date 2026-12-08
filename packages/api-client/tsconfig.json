@@ -4,7 +4,10 @@
     "rootDir": "src",
     "outDir": "dist",
     "composite": true,
-    "lib": ["ES2020", "DOM"]
+    // No DOM lib and no @types (Node's included): the client also runs on React Native, so the
+    // platform globals it may use are declared in src/platform-globals.d.ts (#1619).
+    "lib": ["ES2020"],
+    "types": []
   },
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.spec.ts"]

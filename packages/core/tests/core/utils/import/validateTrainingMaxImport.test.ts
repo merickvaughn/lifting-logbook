@@ -76,13 +76,13 @@ describe("validateTrainingMaxImport", () => {
       TEST_SLOT_MAP,
     );
     expect(valid).toHaveLength(0);
-    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "LIFT_EMPTY" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "lift-empty" });
   });
 
   it("flags a non-numeric weight", () => {
     const { valid, errors } = validateTrainingMaxImport([makeMax({ weight: NaN })], TEST_SLOT_MAP);
     expect(valid).toHaveLength(0);
-    expect(errors[0]).toMatchObject({ row: 1, field: "weight", code: "WEIGHT_INVALID" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "weight", code: "weight-invalid" });
   });
 
   // Regression guard (#911 review): membership must be Object.hasOwnProperty,
@@ -125,5 +125,37 @@ describe("validateTrainingMaxImport", () => {
     expect(errors).toHaveLength(0);
     expect(valid[0]).toMatchObject({ lift: "Wide-Grip CBL Curls", weight: 65 });
     expect(builtInLiftFor(valid[0]!.lift)?.id).toBe("wide-grip-cable-curl");
+  });
+
+  // #1555: a Power Clean or Good Morning max imports as the catalog lift's, under its own name.
+  it.each([
+    ["Power Clean", "power-clean"],
+    ["Good Morning", "good-morning"],
+    // #1824: the built-in 10×10's dumbbell lifts.
+    ["Dumbbell Bench Press", "dumbbell-bench-press"],
+    ["Dumbbell Lunge", "dumbbell-lunge"],
+  ])("imports a %s max as the catalog lift %s's", (name, id) => {
+    const { valid, errors } = validateTrainingMaxImport(
+      [makeMax({ lift: name as TrainingMax["lift"], weight: 95 })],
+      buildImportSlotMap([]),
+    );
+    expect(errors).toHaveLength(0);
+    expect(valid[0]).toMatchObject({ lift: name, weight: 95 });
+    expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
+  });
+
+  // #1559: the LG_Modified sheet's maxes import as the catalog lifts they name.
+  it.each([
+    ["Spider Curls", "spider-curl", 45],
+    ["Reverse Lunge", "reverse-lunge", 115],
+    ["Incline Bench P.", "incline-bench-press", 132.5],
+  ])("imports a %s max as %s's", (name, id, weight) => {
+    const { valid, errors } = validateTrainingMaxImport(
+      [makeMax({ lift: name as TrainingMax["lift"], weight })],
+      buildImportSlotMap([]),
+    );
+    expect(errors).toHaveLength(0);
+    expect(valid[0]).toMatchObject({ weight });
+    expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
   });
 });

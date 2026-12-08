@@ -1,9 +1,9 @@
-import { BadRequestException } from '@nestjs/common';
 import type { TrainingMax } from '@lifting-logbook/core';
 import type { PrismaExecutor } from '../adapters/prisma/prisma-tx.util';
-import { CustomProgramsRepository } from '../custom-programs/custom-programs.repository';
+import { PrismaCustomProgramRepository } from '../adapters/prisma/custom-program.repository';
 import type { RepositoryBundle } from '../ports/factory';
 import { assignImportDate, assignLifts, assignProgramOptions, importAssignEnabled, splitMaxCounts } from './import-assign';
+import { InvalidRequestError } from '../ports/errors';
 
 describe('import-assign helpers (#1253)', () => {
   describe('importAssignEnabled', () => {
@@ -37,22 +37,22 @@ describe('import-assign helpers (#1253)', () => {
     });
 
     it('refuses a day further off, or something that is not a date', () => {
-      expect(() => assignImportDate('2026-03-12', now)).toThrow(BadRequestException);
-      expect(() => assignImportDate('2026-03-08', now)).toThrow(BadRequestException);
-      expect(() => assignImportDate('03/10/2026', now)).toThrow(BadRequestException);
+      expect(() => assignImportDate('2026-03-12', now)).toThrow(InvalidRequestError);
+      expect(() => assignImportDate('2026-03-08', now)).toThrow(InvalidRequestError);
+      expect(() => assignImportDate('03/10/2026', now)).toThrow(InvalidRequestError);
       // February 30 would otherwise roll into March 2, within a day of a March 1 server.
-      expect(() => assignImportDate('2026-02-30', new Date('2026-03-01T12:00:00Z'))).toThrow(BadRequestException);
+      expect(() => assignImportDate('2026-02-30', new Date('2026-03-01T12:00:00Z'))).toThrow(InvalidRequestError);
     });
   });
 
-  describe('CustomProgramsRepository.listKnownPrograms', () => {
+  describe('PrismaCustomProgramRepository.listKnownPrograms', () => {
     it('names each custom program, asks only for this user, and reads in a fixed order', async () => {
       const findMany = jest.fn().mockResolvedValue([
         { id: 'c1', name: 'My Split', specs: [{ week: 1, offset: 0, lift: 'Squat', wtDecrementPct: 0 }] },
       ]);
       const db = { customProgram: { findMany } } as unknown as PrismaExecutor;
 
-      const programs = await new CustomProgramsRepository(db, 'user-1').listKnownPrograms();
+      const programs = await new PrismaCustomProgramRepository(db, 'user-1').listKnownPrograms();
 
       const query = findMany.mock.calls[0]?.[0];
       expect(query.where).toEqual({ userId: 'user-1' });
@@ -75,7 +75,7 @@ describe('import-assign helpers (#1253)', () => {
       ]);
       const db = { customProgram: { findMany } } as unknown as PrismaExecutor;
 
-      const [program] = await new CustomProgramsRepository(db, 'user-1').listKnownPrograms();
+      const [program] = await new PrismaCustomProgramRepository(db, 'user-1').listKnownPrograms();
 
       expect(findMany.mock.calls[0]?.[0].select.lengthWeeks).toBe(true);
       expect(program).toEqual(expect.objectContaining({ lengthWeeks: 12, workoutCount: 12 }));

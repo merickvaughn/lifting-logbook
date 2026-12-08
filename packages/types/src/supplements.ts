@@ -330,3 +330,62 @@ export interface SupplementImportBody {
   /** How many sheet rows the lifter skipped, for the import's log line only. */
   skipped?: number;
 }
+
+/** The body of `POST /supplements/items` and `PATCH /supplements/items/:id` (#1409). */
+export type SupplementItemBody = Partial<SupplementItemDetails> & {
+  status?: SupplementStatus;
+  doses?: SupplementDose[];
+  /** Create only: the catalog entry to copy blanks and reference content from. */
+  catalogKey?: string;
+  /** Create only: save the item unverified, as an AI-suggested one is (#1381). Confirm it with `false`. */
+  unverified?: boolean;
+};
+
+/**
+ * The body of `POST /supplements/doses/move` (#1410): moves the items' doses in `from` to `to`, or
+ * exactly the doses `doses` names. A named dose no longer where the client saw it is a 400.
+ */
+export interface MoveSupplementDosesBody {
+  itemIds: string[];
+  from?: SupplementSlot;
+  doses?: { itemId: string; index: number; slot: SupplementSlot }[];
+  to: SupplementSlot;
+  /** Replaces the moved doses' day types when given; `[]` means every day. */
+  dayTypes?: string[];
+}
+
+/** The body of `PUT /supplements/settings` (#1411): the day types, and/or the caffeine cutoff, both 24-hour `HH:MM`. */
+export interface SupplementSettingsBody {
+  dayTypes?: SupplementDayType[];
+  caffeineCutoff?: string;
+}
+
+/** The body of `POST /supplements/items/status` (#1410): marks the items active or pending. */
+export interface SupplementStatusBody {
+  itemIds: string[];
+  status: SupplementStatus;
+}
+
+/** The body of `POST /supplements/items/remove` (#1414): removes all the items, or none. */
+export interface RemoveSupplementItemsBody {
+  itemIds: string[];
+}
+
+/** The body of `POST /supplements/mixes` (#1410): combines two or more items into a new mix. */
+export interface CreateSupplementMixBody {
+  name: string;
+  itemIds: string[];
+}
+
+/** The body of `POST /supplements/import/google-sheet` (#1379): a Google Sheets link or spreadsheet ID. */
+export interface SupplementSheetBody {
+  url: string;
+}
+
+/**
+ * The body of the catalog, label and AI lookups, `POST /supplements/catalog`, `/label-lookup` and
+ * `/ai-suggestion`: the typed name, in the body so it stays out of URLs and logs (#1381, #1458).
+ */
+export interface SupplementNameBody {
+  name: string;
+}

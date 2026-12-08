@@ -9,6 +9,7 @@ import {
 } from '@lifting-logbook/core';
 import { fetchCustomLifts, fetchTrainingMaxes, fetchTrainingMaxHistory, fetchLiftRecords } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
+import { liftListing } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import LiftHistoryFilters from './LiftHistoryFilters';
 import styles from './lift.module.css';
@@ -29,11 +30,24 @@ export default async function LiftDetailPage({
 
   const program = await getActiveProgram();
 
-  const [maxes, history, allRecords, unit] = await Promise.all([
+  // The lifter's custom lifts name a lift stored under a custom lift's id (#1807) and tell a
+  // custom lift with nothing logged from an unknown one (#1060). A catalog spelling, which a custom
+  // lift's id never is and which is known anyway, reads none. The read is unbounded like its
+  // siblings, since it can decide the page is not found; a failed read shows the lift as stored.
+  // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/[lift]/page.test.tsx
+  const customLiftsRead =
+    builtInLiftFor(lift) !== undefined
+      ? Promise.resolve([])
+      : fetchCustomLifts().catch((err: unknown): Awaited<ReturnType<typeof fetchCustomLifts>> => {
+          console.error('[LiftDetailPage] custom lifts fetch failed, showing the lift as stored', err);
+          return [];
+        });
+  const [maxes, history, allRecords, unit, customLifts] = await Promise.all([
     fetchTrainingMaxes(program),
     fetchTrainingMaxHistory(program),
     fetchLiftRecords(program),
     getPreferredUnit(),
+    customLiftsRead,
   ]);
 
   const currentMax = currentMaxLookup(maxes)(lift);
@@ -44,15 +58,17 @@ export default async function LiftDetailPage({
 
   // Unknown lift: no TM, no history, no sets — the URL is invalid or stale. A catalog or
   // custom lift is known even before its first set: a focus lift links here too (#1060).
-  // The custom-lift list is fetched only on that path; if it fails, the page 404s as before.
-  // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/[lift]/page.test.tsx
-  if (!currentMax && tmHistory.length === 0 && setHistory.length === 0 && !builtInLiftFor(lift)) {
-    const customLifts = await fetchCustomLifts().catch((err: unknown) => {
-      console.error('[LiftDetailPage] custom lifts fetch failed, treating the lift as unknown', err);
-      return [];
-    });
-    if (lookupLift(lift, customLifts).custom === undefined) notFound();
+  // If the custom-lift read failed, such a custom lift 404s as before.
+  if (
+    !currentMax &&
+    tmHistory.length === 0 &&
+    setHistory.length === 0 &&
+    !builtInLiftFor(lift) &&
+    lookupLift(lift, customLifts).custom === undefined
+  ) {
+    notFound();
   }
+  const liftName = liftListing([lift], customLifts)(lift);
 
   return (
     <main className={styles.container}>
@@ -63,7 +79,7 @@ export default async function LiftDetailPage({
         ← Back to Workout
       </Link>
 
-      <h1 className={styles.heading}>{lift}</h1>
+      <h1 className={styles.heading}>{liftName}</h1>
 
       <section className={styles.section}>
         <h2 className={styles.sectionHeading}>Current Training Max</h2>

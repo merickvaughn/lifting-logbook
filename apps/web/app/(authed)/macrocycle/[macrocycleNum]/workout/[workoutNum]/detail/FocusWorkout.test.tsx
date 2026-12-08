@@ -12,7 +12,8 @@ const refresh = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 
 jest.mock('@/lib/timerAlerts', () => ({
-  beep: jest.fn(),
+  playSound: jest.fn(),
+  supportsAudioSession: jest.fn(() => false),
   buzz: jest.fn(),
   requestWakeLock: jest.fn(async () => null),
   releaseWakeLock: jest.fn(async () => undefined),
@@ -555,5 +556,81 @@ describe('FocusWorkout — a failed save', () => {
     expect(moduleOrder()).toEqual(['Workout Summary', 'Focus work', 'Planned']);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(mockedLog).toHaveBeenCalledWith('saveFocusDayState', err, expect.any(Object));
+  });
+});
+
+describe('FocusWorkout — a lift stored under an id (#1780)', () => {
+  // A planned row stored under a custom lift's id (#1291), and focus work naming it and a
+  // catalog id (#1118).
+  const CUSTOM_ID = 'custom-lift-7f3a';
+  const customDetails: LiftDetail[] = [
+    {
+      lift: CUSTOM_ID,
+      tm: 100,
+      activationMovement: undefined,
+      warmUpCount: 0,
+      workCount: 1,
+      plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 80, reps: 5 }],
+    },
+  ];
+
+  function renderNamed(plan: FocusDayPlanResponse) {
+    return render(
+      <FocusWorkout
+        program="5-3-1"
+        macrocycleNum={1}
+        workoutNum={1}
+        week={2}
+        unit="lbs"
+        liftDetails={customDetails}
+        customLifts={[{ id: CUSTOM_ID, name: 'Landmine Press' }]}
+        plan={plan}
+      />,
+    );
+  }
+
+  it('names the lifts in focus entries, skips and overlap notes', () => {
+    renderNamed(
+      focusPlan({
+        groups: [
+          planGroup({
+            mode: 'pick',
+            overlap: { lifts: [CUSTOM_ID], mode: 'reduce' },
+            items: [planItem('barbell-row', 2, { reducedFrom: 3 })],
+            suggestions: [poolEntry('barbell-row')],
+            skipped: [{ lift: 'face-pull', reason: 'rule', detail: CUSTOM_ID }],
+            trimmed: [CUSTOM_ID],
+          }),
+        ],
+      }),
+    );
+
+    expect(screen.getByRole('button', { name: /^Landmine Press/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Barbell Row/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Barbell Row' })).toBeInTheDocument();
+    expect(screen.getByText('Landmine Press trains shoulders today, so one set fewer per lift.')).toBeInTheDocument();
+    expect(screen.getByText('Reduced 3 → 2 sets: Landmine Press trains shoulders today')).toBeInTheDocument();
+    expect(screen.getByText('Face Pull').parentElement).toHaveTextContent(
+      'Face Pull skipped: your rule: Landmine Press is planned',
+    );
+    expect(screen.getByText(/Trimmed today: Landmine Press\./)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(CUSTOM_ID))).not.toBeInTheDocument();
+  });
+
+  it('names the trim suggestion and saves the trim under the stored lift', async () => {
+    renderNamed(
+      focusPlan({
+        sets: 12,
+        seconds: 1500,
+        over: true,
+        groups: [planGroup({ items: [planItem(CUSTOM_ID)] })],
+        suggestion: { blockId: 'b-shoulders', lift: CUSTOM_ID, sets: 9, seconds: 1080 },
+      }),
+    );
+    expect(screen.getByRole('region', { name: 'Focus guide advice' })).toHaveTextContent('trimming Landmine Press');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Trim Landmine Press' }));
+
+    await expectSaved(dayState({ trims: { 'b-shoulders': [CUSTOM_ID] } }));
   });
 });

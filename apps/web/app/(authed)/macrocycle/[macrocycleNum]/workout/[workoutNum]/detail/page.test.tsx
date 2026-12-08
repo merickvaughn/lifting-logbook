@@ -10,6 +10,7 @@ jest.mock('@/lib/api', () => ({
   fetchTrainingMaxes: jest.fn(),
   fetchCustomLifts: jest.fn(),
   fetchFocusPlan: jest.fn(),
+  fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // A lift with no spec row reads the progression settings (#1249); none of the lifter's own.
   fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
 }));
@@ -49,8 +50,17 @@ jest.mock('@/components/timer/WorkoutTimerProvider', () => ({
 // assert on what reached the page rather than on a stub having rendered.
 jest.mock('./CollapsibleLiftList', () => ({
   __esModule: true,
-  default: ({ liftDetails }: { liftDetails: { lift: string }[] }) => (
-    <div>collapsible-lift-list: {liftDetails.map((d) => d.lift).join(', ')}</div>
+  default: ({
+    liftDetails,
+    customLifts = [],
+  }: {
+    liftDetails: { lift: string }[];
+    customLifts?: { id: string; name: string }[];
+  }) => (
+    <div>
+      collapsible-lift-list: {liftDetails.map((d) => d.lift).join(', ')} | custom lifts:{' '}
+      {customLifts.map((c) => `${c.id}=${c.name}`).join(', ')}
+    </div>
   ),
 }));
 jest.mock('./FocusWorkout', () => ({
@@ -60,6 +70,12 @@ jest.mock('./FocusWorkout', () => ({
       focus-workout: {plan.groups.map((g) => g.items.map((i) => i.lift).join(', ')).join('; ')} | planned:{' '}
       {liftDetails.map((d) => d.lift).join(', ')}
     </div>
+  ),
+}));
+jest.mock('./DuplicateLiftAdvisory', () => ({
+  __esModule: true,
+  default: ({ lifts }: { lifts: { lift: string; name: string }[] }) => (
+    <div>duplicate-advisory: {lifts.map((l) => `${l.lift}=${l.name}`).join(', ')}</div>
   ),
 }));
 jest.mock('./StartTimedWorkout', () => ({
@@ -202,7 +218,7 @@ describe('WorkoutDetailPage — accessory classification', () => {
     expect(html).toContain('Planned Lifts');
 
     expect(errSpy).toHaveBeenCalledWith(
-      '[WorkoutDetailPage] custom lifts fetch failed, classifying built-ins only',
+      '[WorkoutDetailPage] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id',
       expect.any(Error),
     );
     errSpy.mockRestore();
@@ -285,5 +301,54 @@ describe('WorkoutDetailPage — focus work (#1058)', () => {
     await renderPage();
 
     expect(mockedFocusPlan).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkoutDetailPage — duplicate lift advisory (#1109)', () => {
+  beforeEach(() => {
+    mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
+  });
+
+  it('shows the advisory for the lifts the API reports as duplicated', async () => {
+    seedWorkout(['Squat', 'Squat']);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), duplicateLifts: ['Squat'] });
+
+    expect(await renderPage()).toContain('duplicate-advisory: Squat=Squat');
+  });
+
+  it('shows it on a logged workout too, as Manage Lifts is offered there', async () => {
+    mockedCustomLifts.mockResolvedValue([]);
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date: '2020-01-01',
+      skipped: false,
+      lifts: [
+        { lift: 'Squat', sets: [{ setNum: 1, weight: 225, reps: 5, notes: '' }], planned: true },
+        { lift: 'Squat', sets: [], planned: true },
+      ],
+      duplicateLifts: ['Squat'],
+    });
+
+    expect(await renderPage()).toContain('duplicate-advisory: Squat=Squat');
+  });
+
+  it('shows none when the workout has no unanswered duplicate', async () => {
+    seedWorkout(['Squat', 'Cable Curls']);
+
+    expect(await renderPage()).not.toContain('duplicate-advisory');
+  });
+
+  it('names a duplicated lift stored under a custom lift’s id, and hands the list the custom lifts (#1780)', async () => {
+    seedWorkout(['custom-lift-7f3a', 'custom-lift-7f3a']);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), duplicateLifts: ['custom-lift-7f3a'] });
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-7f3a', name: 'Landmine Press', bodyweight: false }]);
+
+    const html = await renderPage();
+
+    expect(html).toContain('duplicate-advisory: custom-lift-7f3a=Landmine Press');
+    expect(html).toContain('custom lifts: custom-lift-7f3a=Landmine Press');
   });
 });

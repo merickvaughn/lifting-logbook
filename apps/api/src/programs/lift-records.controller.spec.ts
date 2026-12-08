@@ -5,9 +5,10 @@ import { FastifyRequest } from 'fastify';
 import { LiftRecord } from '@lifting-logbook/core';
 import { CustomLift, LiftModification, LiftModificationMaxMode, MacrocycleOrigin } from '@lifting-logbook/types';
 import { InMemoryImportBatchRepository } from '../adapters/in-memory/import-batch.adapter';
+import { InMemoryLiftAliasRepository } from '../adapters/in-memory/lift-alias.adapter';
 import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/in-memory/macrocycle.adapter';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
-import { ProgramNotFoundError } from '../ports/errors';
+import { InvalidRequestError, ProgramNotFoundError } from '../ports/errors';
 import { ICustomLiftRepository } from '../ports/ICustomLiftRepository';
 import { IMacrocycleDashboardRepository } from '../ports/IMacrocycleDashboardRepository';
 import { ILiftRecordRepository } from '../ports/ILiftRecordRepository';
@@ -16,6 +17,7 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { RLS_TX_TIMEOUT_KEY } from '../adapters/prisma/rls-context';
 import { IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 import { LiftRecordsController } from './lift-records.controller';
+import { rejectionBody } from '../testing/request-error-body';
 
 /** Builds a fake FastifyRequest whose req.file() resolves to the given CSV text. */
 function csvUploadRequest(csvText: string): FastifyRequest {
@@ -81,6 +83,7 @@ describe('LiftRecordsController', () => {
         macrocycleDashboard: dashboardRepo,
         customLift: customLiftRepo,
         importBatch: new InMemoryImportBatchRepository(),
+        liftAlias: new InMemoryLiftAliasRepository(MOCK_USER.id),
       }),
     };
     const module: TestingModule = await Test.createTestingModule({
@@ -147,14 +150,14 @@ describe('LiftRecordsController', () => {
 
     it('rejects a set with two `own` modifications, writing nothing', async () => {
       await expect(controller.createLiftRecord('5-3-1', body(['own-1', 'own-2']), MOCK_USER, 'm-4')).rejects.toThrow(
-        BadRequestException,
+        InvalidRequestError,
       );
       expect(liftRecordRepo.appendLiftRecords).not.toHaveBeenCalled();
     });
 
     it('rejects an unknown id and a modification of another lift', async () => {
-      await expect(controller.createLiftRecord('5-3-1', body(['nope']), MOCK_USER, 'm-4')).rejects.toThrow(BadRequestException);
-      await expect(controller.createLiftRecord('5-3-1', body(['squat-1']), MOCK_USER, 'm-4')).rejects.toThrow(BadRequestException);
+      await expect(controller.createLiftRecord('5-3-1', body(['nope']), MOCK_USER, 'm-4')).rejects.toThrow(InvalidRequestError);
+      await expect(controller.createLiftRecord('5-3-1', body(['squat-1']), MOCK_USER, 'm-4')).rejects.toThrow(InvalidRequestError);
       expect(liftRecordRepo.appendLiftRecords).not.toHaveBeenCalled();
     });
 
@@ -479,13 +482,41 @@ describe('LiftRecordsController', () => {
         MOCK_USER, 'm-4',
       );
 
+      // A new weight is checked against the set's stages, by the repository against the stored
+      // set as it writes (#1738, #1779), so the controller doesn't read the set itself.
       expect(liftRecordRepo.updateLiftRecord).toHaveBeenCalledWith(
         '5-3-1',
         '5-3-1-4-1-20260420-Bench Press-1',
         { weight: 185, reps: 4 },
+        expect.any(Function),
       );
+      expect(liftRecordRepo.getLiftRecords).not.toHaveBeenCalled();
       expect(result.weight).toBe(185);
       expect(result.reps).toBe(4);
+    });
+
+    // #1779: the check handed to the repository is what refuses a set; it judges the stored set.
+    it('hands the repository a check that refuses a set the update would break', async () => {
+      liftRecordRepo.updateLiftRecord.mockResolvedValue(null);
+      await expect(
+        controller.updateLiftRecord('5-3-1', '5-3-1-4-1-20260420-Bench Press-1', { weight: 160 }, MOCK_USER, 'm-4'),
+      ).rejects.toThrow(NotFoundException);
+      const check = liftRecordRepo.updateLiftRecord.mock.calls[0]?.[3];
+      if (!check) throw new Error('no check was passed');
+      const dropSet = { ...SEED_RECORD, weight: 200, setStyle: 'drop' as const, stages: [{ weight: 170, reps: 5 }] };
+      await expect(check(dropSet)).rejects.toThrow(BadRequestException);
+      await expect(check({ ...dropSet, stages: [{ weight: 150, reps: 5 }] })).resolves.toBeUndefined();
+    });
+
+    it('passes no check when the update changes nothing a rule reads', async () => {
+      liftRecordRepo.updateLiftRecord.mockResolvedValue({ ...SEED_RECORD, notes: 'easy' });
+      await controller.updateLiftRecord('5-3-1', '5-3-1-4-1-20260420-Bench Press-1', { notes: 'easy' }, MOCK_USER, 'm-4');
+      expect(liftRecordRepo.updateLiftRecord).toHaveBeenCalledWith(
+        '5-3-1',
+        '5-3-1-4-1-20260420-Bench Press-1',
+        { notes: 'easy' },
+        undefined,
+      );
     });
 
     it('throws NotFoundException when record does not exist', async () => {
@@ -514,10 +545,7 @@ describe('LiftRecordsController', () => {
       [3, 409, 'macrocycle-read-only'],
       [9, 404, 'macrocycle-not-found'],
     ])('rejects a set on macrocycle %i with %i', async (macrocycleNum, status, code) => {
-      await expect(controller.createLiftRecord('5-3-1', set(macrocycleNum), MOCK_USER, `m-${macrocycleNum}`)).rejects.toMatchObject({
-        status,
-        response: { code },
-      });
+      await expect(rejectionBody(controller.createLiftRecord('5-3-1', set(macrocycleNum), MOCK_USER, `m-${macrocycleNum}`))).resolves.toMatchObject({ statusCode: status, code });
       expect(liftRecordRepo.appendLiftRecords).not.toHaveBeenCalled();
     });
 
@@ -525,9 +553,9 @@ describe('LiftRecordsController', () => {
       [3, 409, 'macrocycle-read-only'],
       [9, 404, 'macrocycle-not-found'],
     ])('rejects an edit on macrocycle %i with %i', async (macrocycleNum, status, code) => {
-      await expect(
+      await expect(rejectionBody(
         controller.updateLiftRecord('5-3-1', `5-3-1-${macrocycleNum}-1-20260420-Bench Press-1`, { weight: 185 }, MOCK_USER, `m-${macrocycleNum}`),
-      ).rejects.toMatchObject({ status, response: { code } });
+      )).resolves.toMatchObject({ statusCode: status, code });
       expect(liftRecordRepo.updateLiftRecord).not.toHaveBeenCalled();
     });
   });

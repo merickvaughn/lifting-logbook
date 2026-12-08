@@ -1,17 +1,21 @@
 import {
   LiftRecord,
+  NotedSet,
   SetSlot,
   buildLiftRecordId,
   liftIdFor,
   liftRecordNaturalKey,
   liftSpellings,
+  withHoldsMax,
   withModifications,
+  withSetStructure,
 } from '@lifting-logbook/core';
 import {
   DateRange,
   dateRangesByMacrocycle,
   ILiftRecordRepository,
   LastSessionsBefore,
+  LiftRecordUpdates,
   latestWorkoutByLift,
   setsByLift,
 } from '../../ports/ILiftRecordRepository';
@@ -138,6 +142,14 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
       );
   }
 
+  async getNotedSets(lifts: readonly string[]): Promise<NotedSet[]> {
+    const wanted = new Set(lifts.flatMap(liftSpellings));
+    return [...this.store.values()]
+      .flat()
+      .filter((r) => wanted.has(r.lift) && r.notes !== '')
+      .map(({ date, lift, notes }) => ({ date, lift, notes }));
+  }
+
   async getRecordedPrograms(): Promise<string[]> {
     return [...this.store].filter(([, rows]) => rows.length > 0).map(([program]) => program);
   }
@@ -178,18 +190,35 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
   async updateLiftRecord(
     program: string,
     id: string,
-    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications'>>,
+    updates: LiftRecordUpdates,
+    check?: (stored: LiftRecord) => Promise<void>,
   ): Promise<LiftRecord | null> {
+    const find = () => (this.store.get(program) ?? []).find((r) => buildLiftRecordId(r.program, r) === id);
+    let stored = find();
+    // The check awaits, so another update can land while it runs: check again until the set it
+    // passed is still the stored one, then write with no await in between (#1779).
+    while (stored && check) {
+      await check(stored);
+      const now = find();
+      if (now === stored) break;
+      stored = now;
+    }
+    if (!stored) return null;
     const records = this.store.get(program) ?? [];
-    const idx = records.findIndex((r) => buildLiftRecordId(r.program, r) === id);
-    if (idx === -1) return null;
-    const { modifications, ...current } = records[idx] as LiftRecord;
+    const idx = records.indexOf(stored);
+    const { modifications, holdsMax, setGroup, setStyle, stages, ...current } = stored;
     const updated: LiftRecord = {
       ...current,
       weight: updates.weight ?? current.weight,
       reps: updates.reps ?? current.reps,
       notes: updates.notes ?? current.notes,
       ...withModifications(updates.modifications ?? modifications),
+      ...withHoldsMax(updates.holdsMax ?? holdsMax),
+      ...withSetStructure(
+        updates.setGroup === undefined ? setGroup : updates.setGroup,
+        updates.setStyle === undefined ? setStyle : updates.setStyle,
+        updates.stages === undefined ? stages : updates.stages,
+      ),
     };
     const next = [...records];
     next[idx] = updated;

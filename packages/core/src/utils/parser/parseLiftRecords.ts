@@ -6,12 +6,18 @@ import { LiftRecord, SpreadsheetCell } from "@src/core/models";
 import {
   LIFT_RECORD_COMPLEX_HEADER,
   LIFT_RECORD_EXPORT_TOKEN,
+  LIFT_RECORD_GROUP_HEADER,
+  LIFT_RECORD_HOLDS_MAX_HEADER,
+  LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER,
   LIFT_RECORD_MODIFICATION_SEPARATOR,
   LIFT_RECORD_ROUND_HEADER,
+  LIFT_RECORD_SET_STYLE_HEADER,
+  LIFT_RECORD_STAGES_HEADER,
   unescapeCsvFormula,
 } from "../export/serializeExportCsv";
+import { parseSetStyle, parseStages } from "../../services/sets/setStages";
 import { isLiftRecordExport } from "../import/liftHistoryRows";
-import { parseDateStringUTC, toUTCMidnight } from "../jsUtil";
+import { parseDateStringUTC, toUTCMidnight } from "../dates";
 import { tableToObjects } from "./tableToObjects";
 
 /** A field the Assign step reads as "the file doesn't say" when its cell is blank (#1253). */
@@ -30,7 +36,16 @@ export type AssignBlankField = "macrocycleNum" | "workoutNum" | "date";
  * (#1308): the ids the export joined, which the importer checks against the account.
  *
  * In any file, optional `Complex` and `Round` columns are read into `complex` and `complexRound`
- * (#1494), matched trimmed and in any case. A blank `Complex` cell leaves both absent.
+ * (#1494), matched trimmed and in any case. A blank `Complex` cell leaves both absent. An
+ * optional `Holds Max?` column reads `true`, in any case, as `holdsMax` (#1578), and `false` or a
+ * blank cell leaves it absent. Any other cell is kept as its text, which validation rejects. An
+ * optional `Logged Body Weight` column is read as `loggedBodyWeight` (#1643), saying `Weight` is
+ * the added load; a blank cell, or a file without the column, leaves it absent, so `Weight` is
+ * the whole load. A cell that isn't a number reads as `NaN`, which validation rejects.
+ *
+ * In any file, optional `Group`, `Set Style` and `Stages` columns (#1738) are read into
+ * `setGroup`, `setStyle` and `stages`. A blank cell leaves its field absent. A `Set Style` or
+ * `Stages` cell that can't be read is kept as its text, which validation rejects.
  *
  * In any exported file, `Program`, `Lift` and `Notes` lose the apostrophe the export put in front
  * of a formula character (decision 22, `unescapeCsvFormula`).
@@ -66,7 +81,8 @@ export function parseLiftRecords(
 ): ParsedLiftRecord[] {
   const headerMap = LIFT_RECORD_HEADER_MAP;
   const rawObjects = tableToObjects(data, undefined);
-  const headers = (data[0] ?? []).map((h) => String(h));
+  // Trimmed, as tableToObjects keys each row (#1656).
+  const headers = (data[0] ?? []).map((h) => String(h).trim());
   const isExport = isLiftRecordExport(headers);
   const exported = options.assign === true && isExport;
   const exportHeader = (name: string) =>
@@ -77,6 +93,11 @@ export function parseLiftRecords(
   const anyHeader = (name: string) => headers.find((h) => h.trim().toLowerCase() === name.toLowerCase());
   const complexHeader = anyHeader(LIFT_RECORD_COMPLEX_HEADER);
   const roundHeader = anyHeader(LIFT_RECORD_ROUND_HEADER);
+  const holdsMaxHeader = anyHeader(LIFT_RECORD_HOLDS_MAX_HEADER);
+  const loggedBodyWeightHeader = anyHeader(LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER);
+  const groupHeader = anyHeader(LIFT_RECORD_GROUP_HEADER);
+  const setStyleHeader = anyHeader(LIFT_RECORD_SET_STYLE_HEADER);
+  const stagesHeader = anyHeader(LIFT_RECORD_STAGES_HEADER);
   return rawObjects.map((obj) => {
     const result: Record<string, unknown> = {};
     const blankFields: AssignBlankField[] = [];
@@ -137,6 +158,22 @@ export function parseLiftRecords(
       const round = cell(roundHeader);
       if (round !== "") result.complexRound = Number(round);
     }
+    // TRUE holds the max; FALSE or blank moves it. Any other cell is kept as written, so
+    // validation rejects the row rather than reading it as moving the max.
+    const holdsMax = cell(holdsMaxHeader);
+    if (holdsMax.toLowerCase() === "true") result.holdsMax = true;
+    else if (holdsMax !== "" && holdsMax.toLowerCase() !== "false") result.holdsMax = holdsMax;
+    // A number says `Weight` is the added load; blank says it is the whole load (#1643).
+    const loggedBodyWeight = cell(loggedBodyWeightHeader);
+    if (loggedBodyWeight !== "") result.loggedBodyWeight = Number(loggedBodyWeight);
+    // A group label, and the stages past the first (#1738). A cell that can't be read is kept as
+    // its text, so validation rejects the row rather than dropping what the file said.
+    const group = cell(groupHeader);
+    if (group !== "") result.setGroup = isExport ? unescapeCsvFormula(group) : group;
+    const style = cell(setStyleHeader);
+    if (style !== "") result.setStyle = parseSetStyle(style) ?? style;
+    const stages = cell(stagesHeader);
+    if (stages !== "") result.stages = parseStages(stages) ?? stages;
     return result as unknown as ParsedLiftRecord;
   });
 }

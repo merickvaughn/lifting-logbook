@@ -3,13 +3,19 @@ import {
   complexIdOf,
   convertWeight,
   currentMaxLookup,
+  isBodyweightLift,
   lookupLift,
   withOccurrence,
 } from '@lifting-logbook/core';
-import type { CustomLiftResponse, SetResponse } from '@lifting-logbook/types';
 import {
+  DEFAULT_WEIGHT_INCREMENT,
+  type BodyWeightResponse,
+  type CustomLiftResponse,
+  type SetResponse,
+} from '@lifting-logbook/types';
+import {
+  fetchBodyWeights,
   fetchCustomLifts,
-  fetchLatestBodyWeight,
   fetchModificationMaxes,
   fetchProgramSpec,
   fetchTrainingMaxes,
@@ -20,8 +26,9 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
-import { liftSets, liftSpecsForWorkout, planComplex, planLift } from '@/lib/workoutPlan';
-import { effectiveDateOf } from '@/lib/workoutStatus';
+import { liftSets, liftSpecsForWorkout, planComplex, planLift } from '@lifting-logbook/view-models';
+import { getUserToday } from '@/lib/userToday';
+import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
 import type { ComplexSlot, LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
@@ -48,8 +55,8 @@ function bodyweightLift(
   liftName: string,
   customLifts: readonly CustomLiftResponse[],
 ): { implement: string | undefined } | undefined {
-  const { builtIn, custom } = lookupLift(liftName, customLifts);
-  if (!(custom?.isBodyweightComponent ?? builtIn?.isBodyweightComponent)) return undefined;
+  if (!isBodyweightLift(liftName, customLifts)) return undefined;
+  const { builtIn } = lookupLift(liftName, customLifts);
   // A custom lift sharing a built-in's name keeps that built-in's warm-up implement.
   return { implement: builtIn && WARMUP_IMPLEMENT[builtIn.id] };
 }
@@ -80,8 +87,10 @@ export default async function WorkoutLoggingPage({
   // plans (#1319). A failed read leaves bodyweight to the built-ins.
   const customLiftsRead = fetchCustomLifts();
 
-  const [workout, specs, maxes, ownMaxes, latestBodyWeight, unit, focus, customLifts] = await Promise.all([
-    fetchWorkout(program, workoutNum),
+  const workoutRead = fetchWorkout(program, workoutNum);
+
+  const [workout, specs, maxes, ownMaxes, dayBodyWeight, unit, focus, customLifts] = await Promise.all([
+    workoutRead,
     fetchProgramSpec(program),
     fetchTrainingMaxes(program),
     // Modifications' own maxes, which a toggle re-plans from without a fetch (#1153). A failed
@@ -94,7 +103,17 @@ export default async function WorkoutLoggingPage({
         return null;
       },
     ),
-    fetchLatestBodyWeight(program),
+    // The weigh-in for the workout's own date: "latest" is the latest date, so a past workout's
+    // would never be it once a later one exists. A failed read leaves the gate to ask, as when
+    // the day has none.
+    // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/page.test.tsx
+    workoutRead
+      .then((w) => (w ? fetchBodyWeights({ from: w.date, to: w.date }) : []))
+      .then((entries): BodyWeightResponse | null => entries[0] ?? null)
+      .catch((err: unknown) => {
+        console.error('[WorkoutLoggingPage] body weight read failed, the logger asks for it', err);
+        return null;
+      }),
     getPreferredUnit(),
     // The same focus work the details page and the timer show (#1060). A failed fetch
     // leaves the planned lifts to log.
@@ -114,6 +133,12 @@ export default async function WorkoutLoggingPage({
   const moved = movedWorkoutPath(`/macrocycle/${macrocycleNum}/workout/${workoutNum}`, macrocycleNum, workout.macrocycleNum);
   if (moved) redirect(moved);
 
+  // Re-use the workout day's body weight so the gate doesn't re-fire mid-session.
+  // If the day has none, pass null → gate fires again.
+  // Body weight may be stored in kg, but WorkoutLogger's added-load math runs in
+  // lbs, so normalize to lbs here (the per-record unit is preserved server-side).
+  const initialBodyWeight = dayBodyWeight ? convertWeight(dayBodyWeight.weight, dayBodyWeight.unit, 'lbs') : null;
+
   const maxFor = currentMaxLookup(maxes);
   const liftSpecs = liftSpecsForWorkout(workout, specs);
   // What each lift plans by besides its row: its progression type and last session (#1211).
@@ -122,16 +147,47 @@ export default async function WorkoutLoggingPage({
     loadProgressionPlans(workout, liftSpecs, maxes, 'WorkoutLoggingPage', () => customLiftsRead),
     loadComplexes(workout.lifts, 'WorkoutLoggingPage'),
   ]);
+  // A test or deload week, read from any row: a lift added for the day has none of its own (#1580).
+  const offWeek = liftSpecs.some((s) => s?.weekType !== undefined);
+
   const complexes: ComplexSlot[] = [];
+  // The details page leaves out the timer on a logged or skipped workout, so a card doesn't link there to time it.
+  const timerAvailable = isTimeable(statusOf(workout, await getUserToday()));
   workout.lifts.forEach((wl, liftIndex) => {
-    const planned = planComplex(wl.lift, liftSpecs[liftIndex], (l) => maxFor(l)?.weight, complexList);
+    const spec = liftSpecs[liftIndex];
+    const planned = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexList);
     if (planned === undefined) return;
     const workWeights = planned.plannedSets.filter((s) => s.type === 'work').map((s) => s.weight);
     // The API lists a complex's sets under its slot, each with its lift and round (#1496).
-    const logged = wl.sets.flatMap(({ id, setNum, weight, reps, lift, complexRound }) =>
-      lift !== undefined && complexRound !== undefined ? [{ id, setNum, weight, reps, lift, complexRound }] : [],
+    const logged = wl.sets.flatMap(({ id, setNum, weight, reps, lift, complexRound, holdsMax }) =>
+      lift !== undefined && complexRound !== undefined
+        ? [{ id, setNum, weight, reps, lift, complexRound, ...(holdsMax && { holdsMax }) }]
+        : [],
     );
-    complexes.push({ complex: planned.complex, tm: planned.tm, workWeights, ordinal: complexes.length, logged });
+    // What Finish workout's complex-max reset reads (#1594), for a complex with a max of its own,
+    // on a row that doesn't hold the max, in a training week. A complex added for the day has no
+    // row: it is done at its max. A complex the day plans twice is asked about once, by the logger.
+    const complexId = complexIdOf(wl.lift);
+    const resetBasis =
+      complexId !== undefined && planned.complex.ownMax && spec?.holdsMax !== true && !offWeek
+        ? {
+            complexId,
+            trainingMax: planned.tm,
+            loadShare: spec?.loadPct ?? 1,
+            increment: spec?.increment ?? DEFAULT_WEIGHT_INCREMENT,
+            added: wl.added === true,
+            planned: workWeights,
+          }
+        : undefined;
+    complexes.push({
+      complex: planned.complex,
+      tm: planned.tm,
+      workWeights,
+      ordinal: complexes.length,
+      logged,
+      timerAvailable,
+      ...(resetBasis && { resetBasis }),
+    });
   });
 
   const workoutLifts: LiftData[] = workout.lifts.flatMap((wl, liftIndex) => {
@@ -149,7 +205,14 @@ export default async function WorkoutLoggingPage({
     // Its progression type shapes it here too: a `double` lift plans its range, and a lift
     // with no row on `linear` or `amrap_gated` plans its `repsHigh` (#1211).
     const progression = progressions[liftIndex];
-    const { warmUpSets, workSets } = liftSets(planLift(spec, tm, { progression }));
+    const bodyweight = bodyweightLift(wl.lift, customLifts);
+    // A bodyweight lift's planned drops cut the added load and keep the day's body weight (#1741).
+    const { warmUpSets, workSets } = liftSets(
+      planLift(spec, tm, {
+        progression,
+        ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
+      }),
+    );
 
     // `planned: false` is the API's contract for "these sets are logged records".
     // Each brings its own record id and notes (issue #978), so the page no longer
@@ -163,6 +226,14 @@ export default async function WorkoutLoggingPage({
       reps: s.reps,
       notes: s.notes,
       ...(s.modifications && { modifications: s.modifications }),
+      ...(s.holdsMax && { holdsMax: true }),
+      ...(s.storedLift !== undefined && { storedLift: s.storedLift }),
+      ...(s.plannedWeight !== undefined && { plannedWeight: s.plannedWeight }),
+      // Whether a bodyweight set was stored as added load or as the total (#1628).
+      ...(s.loggedBodyWeight !== undefined && { loggedBodyWeight: s.loggedBodyWeight }),
+      // A staged set's style and stages, which a stage rule of `all` reads (#1740).
+      ...(s.setStyle !== undefined && { setStyle: s.setStyle }),
+      ...(s.stages !== undefined && { stages: s.stages }),
     });
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
@@ -180,6 +251,8 @@ export default async function WorkoutLoggingPage({
         reps: p.reps,
         amrap: Boolean(spec?.amrap) && i === amrapIndex,
         ...(record && { existing: toExisting(record) }),
+        // The last set's planned stages, which its form opens with (#1741).
+        ...(p.stagePlan && { stagePlan: p.stagePlan }),
       };
     });
     // A logged set the plan has no slot for (an extra set, or a lift with no
@@ -188,7 +261,31 @@ export default async function WorkoutLoggingPage({
       workingSets.push({ setNum: s.setNum, totalLoad: s.weight, reps: s.reps, amrap: s.amrap, existing: toExisting(s) });
     }
 
-    const bodyweight = bodyweightLift(wl.lift, customLifts);
+    // What Finish workout's training-max reset reads (#1580), for a lift whose sets the
+    // end-of-macrocycle pass would read as it does: a lift's first occurrence (#1027), on a row that
+    // moves its max (#1527), in a training week (`offWeek`). A swap's plan is the slot's row priced
+    // from its own max, as here, and the logger reads only the sets stored under it; a bodyweight
+    // lift is read in total load (#1608). `planned` is the plan's sets alone, before any logged past it.
+    const basis =
+      progression &&
+      !wl.occurrence &&
+      spec?.holdsMax !== true &&
+      !offWeek
+        ? {
+            type: progression.rule.type,
+            target: spec ? spec.reps : progression.rule.repsHigh,
+            increment: progression.rule.increment,
+            loadShare: spec?.loadPct ?? 1,
+            // A stored max of 0 is no max: #1246's dialog asks for one instead.
+            trainingMax: tm > 0 ? tm : null,
+            planned: workSets.map((p) => ({ setNum: p.setNum, weight: p.totalLoad })),
+            // The slot's last-set plan, which a swapped-in lift keeps (#1740).
+            ...(wl.lastSet && { lastSet: wl.lastSet }),
+            // The row's increment, which the plan's drops round to, so the reset reads the drops
+            // the set's plan could give it (#1741).
+            ...(spec && { lastSetIncrement: spec.increment }),
+          }
+        : undefined;
 
     return {
       lift: wl.lift,
@@ -201,6 +298,8 @@ export default async function WorkoutLoggingPage({
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
       ...(spec && { plan: { spec, liftMax: tm, ...(progression && { progression }) } }),
       ...(progression && { progressionRule: { type: progression.rule.type, increment: progression.rule.increment } }),
+      ...(wl.added && { added: true }),
+      ...(basis && { resetBasis: basis }),
     };
   });
 
@@ -221,15 +320,6 @@ export default async function WorkoutLoggingPage({
 
   const isReadOnly = allSetsLogged(lifts);
 
-  // Re-use a same-day body weight so the gate doesn't re-fire mid-session.
-  // If the stored entry is from a different day, pass null → gate fires again.
-  // Body weight may be stored in kg, but WorkoutLogger's added-load math runs in
-  // lbs, so normalize to lbs here (the per-record unit is preserved server-side).
-  const initialBodyWeight =
-    latestBodyWeight && latestBodyWeight.date === workout.date
-      ? convertWeight(latestBodyWeight.weight, latestBodyWeight.unit, 'lbs')
-      : null;
-
   const props: WorkoutLoggerProps = {
     program,
     macrocycleNum,
@@ -237,6 +327,8 @@ export default async function WorkoutLoggingPage({
     workoutNum,
     date: workout.date,
     lifts,
+    // Names only: the Finish dialog shows a lift stored under a custom lift's id by name (#1758).
+    ...(customLifts.length > 0 && { customLifts: customLifts.map(({ id, name }) => ({ id, name })) }),
     hasBodyweightComponent,
     isReadOnly,
     initialBodyWeight,

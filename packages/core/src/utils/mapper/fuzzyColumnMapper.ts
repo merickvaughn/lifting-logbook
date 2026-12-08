@@ -4,39 +4,24 @@ import {
   CUSTOM_LIFT_HEADER_MAP,
   LEGACY_LIFT_RECORD_HEADERS,
   LIFT_RECORD_HEADER_MAP,
+  LIFT_RECORD_OPTIONAL_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
+  SAVED_GROUP_HEADER_MAP,
 } from '../../constants';
-import { ImportKind } from '@lifting-logbook/types';
+import { ImportKind, type ColumnMapping } from '@lifting-logbook/types';
+import {
+  LIFT_RECORD_GROUP_HEADER,
+  LIFT_RECORD_SET_STYLE_HEADER,
+  LIFT_RECORD_STAGES_HEADER,
+} from '../export/serializeExportCsv';
+import { LAST_SET_HEADERS } from '../../constants/schema';
 
-/**
- * A single column mapping with confidence score and transformation notes.
- * Returned by fuzzyColumnMapper to guide the frontend UI.
- */
-export interface ColumnMapping {
-  /** Original CSV column header from the uploaded file. */
-  sourceHeader: string;
-  /** Canonical destination field name (e.g., "lift", "weight", "date"). */
-  destinationField: string;
-  /** Confidence score (0–1) that this mapping is correct. */
-  confidence: number;
-  /** True if this field must be mapped before progression. */
-  required: boolean;
-  /** Transformation description (e.g., "Split 'Weight x Reps' into fields"). */
-  transformationNote?: string;
-  /**
-   * The other destination fields that satisfy this requirement in place of
-   * `destinationField` — its one-of group (`EITHER_FIELDS`) less itself. Set only on a
-   * required field the file has no column for, so the Map columns gate accepts a column
-   * pointed at any one of them (#1442).
-   */
-  satisfiedBy?: string[];
-  /** Up to 2 alternative field matches with lower confidence. */
-  alternatives?: Array<{
-    field: string;
-    confidence: number;
-  }>;
-}
+const SET_STRUCTURE_HEADERS = [LIFT_RECORD_GROUP_HEADER, LIFT_RECORD_SET_STYLE_HEADER, LIFT_RECORD_STAGES_HEADER];
+/** A program row's group column (#1739), a key of {@link LIFTING_PROGRAM_SPEC_HEADER_MAP}. */
+const PROGRAM_SPEC_GROUP_HEADER = 'Group';
+
+export type { ColumnMapping };
 
 /**
  * Normalize a string for comparison: lowercase, trim, single spaces.
@@ -68,11 +53,18 @@ function isSubsequence(abbr: string, full: string): boolean {
  *   4. Subsequence match (abbreviations like "Wt" → "weight") → 0.4–0.65
  *   5. No match → 0
  */
+function tokenize(s: string): string[] {
+  return s.split(/[\s\-\.()#?%]+/).filter((t) => t.length > 0);
+}
+
+/** Whether every word of `canonicalField` matches a word of `sourceHeader`, as tier 2 matches them. */
+function hasEveryWord(sourceHeader: string, canonicalField: string): boolean {
+  const sourceTokens = tokenize(sourceHeader);
+  return tokenize(canonicalField).every((ft) => sourceTokens.some((t) => ft.includes(t) || t.includes(ft)));
+}
+
 function calculateSimilarity(sourceHeader: string, canonicalField: string): number {
   if (!sourceHeader || !canonicalField) return 0;
-
-  const tokenize = (s: string): string[] =>
-    s.split(/[\s\-\.()#?%]+/).filter((t) => t.length > 0);
 
   // Tier 1: exact normalized match
   if (sourceHeader === canonicalField) return 1.0;
@@ -154,6 +146,7 @@ function getRequiredFields(kind: ImportKind, assign: boolean): Set<string> {
     ['complexes', new Set(['complex', 'component', 'lift', 'reps'])],
     // The other columns have the defaults a lift created without them gets.
     ['custom-lifts', new Set(['name', 'classification'])],
+    ['groups', new Set(['group', 'position', 'lift'])],
   ]);
 
   return required.get(kind) ?? new Set();
@@ -165,7 +158,7 @@ function getRequiredFields(kind: ImportKind, assign: boolean): Set<string> {
 function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; type: string }> {
   switch (kind) {
     case 'lift-records':
-      return LIFT_RECORD_HEADER_MAP;
+      return { ...LIFT_RECORD_HEADER_MAP, ...LIFT_RECORD_OPTIONAL_HEADER_MAP };
     case 'training-maxes':
       return TRAINING_MAX_HEADER_MAP;
     case 'program-spec':
@@ -174,6 +167,8 @@ function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; ty
       return COMPLEX_HEADER_MAP;
     case 'custom-lifts':
       return CUSTOM_LIFT_HEADER_MAP;
+    case 'groups':
+      return SAVED_GROUP_HEADER_MAP;
     default:
       return {};
   }
@@ -189,11 +184,42 @@ function getAlternateHeadersForKind(kind: ImportKind): Readonly<Record<string, r
 }
 
 /**
+ * Headers of a kind suggested only for a column whose header has every word of them. These are
+ * optional, and a column sharing one word with them is more likely something else: a `Max`
+ * column would otherwise be read as `Holds Max?`, and its weights would fail every row (#1603).
+ */
+function getWholeWordHeadersForKind(kind: ImportKind): ReadonlySet<string> {
+  return new Set(kind === 'lift-records' ? Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP) : []);
+}
+
+/**
+ * Headers of a kind suggested only for a column with that exact header, in any case (#1738). Their
+ * words are common in a lifter's own sheet: `Muscle Group` has every word of `Group`, and `Stage`
+ * (a training phase) is a word of `Stages`, so either would otherwise be read as a set's group or
+ * stages, storing "Chest" as a superset or failing every row. A program row's `Group` (#1739) is
+ * the same: `Muscle Group` or `Groups` read as one would fail every row, or group the day's lifts.
+ * So are its last-set columns (#1740): `Stage` or `Rest`, or `Reps` beside `Stage Reps`, read as one
+ * would plan a staged set on every row or refuse every row.
+ */
+function getExactHeadersForKind(kind: ImportKind): ReadonlySet<string> {
+  if (kind === 'lift-records') return new Set(SET_STRUCTURE_HEADERS);
+  return new Set(kind === 'program-spec' ? [PROGRAM_SPEC_GROUP_HEADER, ...Object.values(LAST_SET_HEADERS)] : []);
+}
+
+/**
  * Fuzzy-map a list of source CSV headers to canonical destination fields.
  *
  * For each source header, finds the best-matching destination field with a
  * confidence score. Returns mappings for all source headers plus unmapped
  * required destination fields.
+ *
+ * One column feeds one field. The import wizard applies every mapping shown (#1603), and two
+ * columns renamed to one header would leave the parser reading only the last, so when several
+ * columns best match one field it goes to the one the parser reads: the field's own header, then
+ * an accepted alternate, then either in another case. Between two of those alike, it's the later
+ * column, as the parser keeps the last of two same-named columns; otherwise the higher score,
+ * then the earlier column. The others are left unmapped, saying which column feeds the field:
+ * `Bodyweight` beside `Weight` matches it fully by token, and would otherwise replace the weights.
  *
  * strength-goals uses a tier-ladder format parsed server-side (Lift / Current TM
  * / tier columns); per-column mapping is not applicable and returns [].
@@ -211,49 +237,85 @@ export function fuzzyColumnMapper(
   if (kind === 'strength-goals') return [];
   const headerMap = getHeaderMapForKind(kind);
   const alternateHeaders = getAlternateHeadersForKind(kind);
+  const wholeWordHeaders = getWholeWordHeadersForKind(kind);
+  const exactHeaders = getExactHeadersForKind(kind);
   const requiredFields = getRequiredFields(kind, options.assign === true);
   const mappings: ColumnMapping[] = [];
 
   // Normalize source headers
   const normalizedSources = sourceHeaders.map(normalize);
 
-  // For each source header, find the best matching destination field
+  // Each column's scores against every canonical field, best first. `rank` says how the parser
+  // reads the header as the field: 3 its own header, 2 an accepted alternate, 1 either in another
+  // case, 0 not at all.
+  const scored = normalizedSources.map((sourceHeader, i) => {
+    const raw = String(sourceHeaders[i] ?? '').trim();
+    return Object.entries(headerMap)
+      .map(([displayName, { key }]) => {
+        const alternates = alternateHeaders[displayName] ?? [];
+        const names = [displayName, ...alternates].map(normalize);
+        const partial =
+          (wholeWordHeaders.has(displayName) && !hasEveryWord(sourceHeader, normalize(displayName))) ||
+          (exactHeaders.has(displayName) && !names.includes(sourceHeader));
+        return {
+          key,
+          field: displayName,
+          score: sourceHeader && !partial ? Math.max(...names.map((name) => calculateSimilarity(sourceHeader, name))) : 0,
+          rank:
+            raw === displayName ? 3 : alternates.includes(raw) ? 2 : sourceHeader !== '' && names.includes(sourceHeader) ? 1 : 0,
+        };
+      })
+      .sort((a, b) => b.score - a.score);
+  });
+
+  // The column each field goes to when several best match it.
+  const ownerOf = new Map<string, number>();
+  scored.forEach(([best], i) => {
+    if (!best || best.score <= 0) return;
+    const owner = ownerOf.get(best.key);
+    const held = owner === undefined ? undefined : scored[owner]?.[0];
+    const better =
+      !held ||
+      best.rank > held.rank ||
+      (best.rank === held.rank && (best.rank > 0 || best.score > held.score));
+    if (better) ownerOf.set(best.key, i);
+  });
+
+  // For each source header, its best matching destination field
   const mappedDestinationFields = new Set<string>();
 
   normalizedSources.forEach((sourceHeader, i) => {
     if (!sourceHeader) return; // Skip empty headers
 
     const sourceHeaderDisplay = String(sourceHeaders[i] ?? '').trim();
-    const scores: Array<{ key: string; field: string; score: number }> = [];
-
-    // Score against each canonical field
-    Object.entries(headerMap).forEach(([displayName, { key }]) => {
-      const score = Math.max(
-        ...[displayName, ...(alternateHeaders[displayName] ?? [])].map((name) =>
-          calculateSimilarity(sourceHeader, normalize(name)),
-        ),
-      );
-      scores.push({ key, field: displayName, score });
-    });
-
-    // Sort by score and pick top match
-    scores.sort((a, b) => b.score - a.score);
+    const scores = scored[i] ?? [];
     const bestMatch = scores[0];
+    const alternatives = scores
+      .slice(1, 3)
+      .filter((s) => s.score > 0.3)
+      .map((s) => ({
+        field: s.key,
+        confidence: Math.round(s.score * 100) / 100,
+      }));
+    const owner = bestMatch ? ownerOf.get(bestMatch.key) : undefined;
 
-    if (bestMatch && bestMatch.score > 0) {
+    if (bestMatch && bestMatch.score > 0 && owner === i) {
       mappedDestinationFields.add(bestMatch.key);
       mappings.push({
         sourceHeader: sourceHeaderDisplay,
         destinationField: bestMatch.key,
         confidence: bestMatch.score,
         required: requiredFields.has(bestMatch.key),
-        alternatives: scores
-          .slice(1, 3)
-          .filter((s) => s.score > 0.3)
-          .map((s) => ({
-            field: s.key,
-            confidence: Math.round(s.score * 100) / 100,
-          })),
+        alternatives,
+      });
+    } else if (bestMatch && bestMatch.score > 0 && owner !== undefined) {
+      mappings.push({
+        sourceHeader: sourceHeaderDisplay,
+        destinationField: '',
+        confidence: 0,
+        required: false,
+        transformationNote: `${bestMatch.field} is read from ${String(sourceHeaders[owner] ?? '').trim()}`,
+        alternatives,
       });
     } else {
       // No matching destination field

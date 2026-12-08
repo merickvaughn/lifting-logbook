@@ -1,6 +1,7 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
-import { BarbellComplex, ComplexComponent } from '@lifting-logbook/types';
+import { BarbellComplex, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
+import { complexIntervalOf } from '@lifting-logbook/core';
 import {
   CreateBarbellComplexInput,
   IBarbellComplexRepository,
@@ -13,6 +14,10 @@ interface BarbellComplexRow {
   userId: string;
   name: string;
   components: Prisma.JsonValue;
+  workSeconds: number | null;
+  restSeconds: number | null;
+  rounds: number | null;
+  trainingMax: number | null;
   createdAt: Date;
 }
 
@@ -33,7 +38,13 @@ export class PrismaBarbellComplexRepository implements IBarbellComplexRepository
   async create(input: CreateBarbellComplexInput): Promise<BarbellComplex> {
     try {
       const row = await this.prisma.barbellComplex.create({
-        data: { userId: this.userId, name: input.name, components: toJson(input.components) },
+        data: {
+          userId: this.userId,
+          name: input.name,
+          components: toJson(input.components),
+          ...intervalColumns(input.interval),
+          trainingMax: input.trainingMax,
+        },
       });
       return toBarbellComplex(row);
     } catch (e) {
@@ -51,6 +62,8 @@ export class PrismaBarbellComplexRepository implements IBarbellComplexRepository
         data: {
           ...(patch.name !== undefined ? { name: patch.name } : {}),
           ...(patch.components !== undefined ? { components: toJson(patch.components) } : {}),
+          ...(patch.interval !== undefined ? intervalColumns(patch.interval) : {}),
+          ...(patch.trainingMax !== undefined ? { trainingMax: patch.trainingMax } : {}),
         },
       });
       return toBarbellComplex(row);
@@ -86,6 +99,18 @@ function toBarbellComplex(row: BarbellComplexRow): BarbellComplex {
     name: row.name,
     // Written only through `toJson`, under the DTO's checks.
     components: row.components as unknown as ComplexComponent[],
+    // The check constraint keeps the three columns set or null together.
+    interval: complexIntervalOf(row),
+    trainingMax: row.trainingMax,
     createdAt: row.createdAt,
   };
+}
+
+/** The timing as its three columns, all null for none. */
+function intervalColumns(
+  interval: ComplexInterval | null,
+): Pick<BarbellComplexRow, 'workSeconds' | 'restSeconds' | 'rounds'> {
+  if (interval === null) return { workSeconds: null, restSeconds: null, rounds: null };
+  const { workSeconds, restSeconds, rounds } = interval;
+  return { workSeconds, restSeconds, rounds };
 }

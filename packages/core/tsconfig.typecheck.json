@@ -1,0 +1,29 @@
+{
+  // Type-checks non-test source on its own, with tsconfig.json's "types": [], so a Node global or
+  // built-in in src is a type error. tsconfig.spec.json can't do this: it compiles src and the
+  // tests as one program with Node's types, which would reach src too (#1640). Resolves
+  // @lifting-logbook/types to its source, as tsconfig.spec.json does, so the `typecheck` task
+  // needs no upstream build (#651). Mirrors packages/api-client/tsconfig.typecheck.json.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // rootDir at the repo root + composite:false: the @lifting-logbook/types path mapping pulls
+    // source from outside packages/core, so a narrower rootDir raises TS6059.
+    "composite": false,
+    "rootDir": "../../",
+    "paths": {
+      "@src/core": ["src/index.ts"],
+      "@src/core/*": ["src/*"],
+      "@lifting-logbook/types": ["../types/src/index.ts"]
+    }
+  },
+  // platform-globals.d.ts declares the globals core may use beyond ES2020 (#1649 tracks `URL`).
+  "include": ["src/**/*.ts", "platform-globals.d.ts"],
+  // csv-parse's declarations reference Node's types (`/// <reference types="node" />`), so a
+  // program holding a file that imports it gets every Node global and the check would pass
+  // anything. The two files that reach csv-parse, both behind the `/csv` subpath, stay out of this
+  // check; the build and tsconfig.spec.json still type-check them. Nothing else may import
+  // parseCsvText, or it pulls csv-parse back in: rootBarrelWithoutBuffer.test.ts fails if the root
+  // barrel does.
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "src/csv.ts", "src/utils/parser/parseCsvText.ts"]
+}

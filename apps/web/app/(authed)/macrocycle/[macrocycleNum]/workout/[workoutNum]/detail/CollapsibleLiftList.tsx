@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { plannedRowIds } from '@/lib/focusWorkout';
-import { slotName, type PlannedSet, type WorkoutLiftDetail } from '@/lib/workoutPlan';
+import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
+import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import type { TimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { ComplexMissingMaxes, ComplexSummary } from '@/components/complex/ComplexPlanView';
@@ -39,6 +40,7 @@ export interface FocusLiftRow {
   id: string;
   /** The lift's position in the timer's plan (#1060); without one its sets have no ▶. */
   timerIndex?: number;
+  /** As stored; the list shows its name. */
   lift: string;
   /** Collapsed summary, e.g. "3 × 10–12". */
   summary: string;
@@ -63,6 +65,8 @@ export interface LiftListReorder {
 
 interface Props {
   liftDetails: LiftDetail[];
+  /** The lifter's custom lifts, to show a lift stored under a custom lift's id by its name (#1780). */
+  customLifts?: readonly CustomLiftName[] | undefined;
   macrocycleNum: number;
   workoutNum: number;
   unit: WeightUnit;
@@ -87,13 +91,14 @@ function timerIndexOf(row: LiftListRow): number | undefined {
  * offering a control that would jump somewhere else.
  */
 function SetRow({
-  lift,
+  name,
   timerIndex,
   setLabel,
   spec,
   timer,
 }: {
-  lift: string;
+  /** The lift as shown, which the ▶'s label names. */
+  name: string;
   /** Position of the lift in the timer's plan — the timer's identity for it, not the name. */
   timerIndex: number | undefined;
   setLabel: string;
@@ -121,7 +126,7 @@ function SetRow({
         <button
           type="button"
           className={`${styles.setPlay} focus-ring`}
-          aria-label={`Start timer at ${lift} ${setLabel}`}
+          aria-label={`Start timer at ${name} ${setLabel}`}
           onClick={() => timer.startAtSet(setIndex)}
         >
           <span aria-hidden="true">▶</span>
@@ -133,26 +138,27 @@ function SetRow({
 
 function PlannedPanel({
   detail,
+  name,
   timerIndex,
   unit,
   timer,
   program,
 }: {
   detail: LiftDetail;
+  name: string;
   timerIndex: number | undefined;
   unit: WeightUnit;
   timer: TimerRowState | null;
   program: string | undefined;
 }) {
   const { activationMovement: movement, plannedSets, complex } = detail;
-  const lift = slotName(detail);
   const setRow = (s: PlannedSet) => (
     <SetRow
       key={s.setLabel}
-      lift={lift}
+      name={name}
       timerIndex={timerIndex}
       setLabel={s.setLabel}
-      spec={`${s.reps} × ${formatWeight(s.weight, 'lbs', unit)}`}
+      spec={`${s.reps} × ${formatPlannedWeight(s, detail, unit)}`}
       timer={timer}
     />
   );
@@ -211,7 +217,7 @@ function PlannedPanel({
   );
 }
 
-function FocusPanel({ row, timer }: { row: FocusLiftRow; timer: TimerRowState | null }) {
+function FocusPanel({ row, name, timer }: { row: FocusLiftRow; name: string; timer: TimerRowState | null }) {
   return (
     <>
       <div className={styles.setGroup}>
@@ -220,7 +226,7 @@ function FocusPanel({ row, timer }: { row: FocusLiftRow; timer: TimerRowState | 
         {Array.from({ length: row.sets }, (_, k) => (
           <SetRow
             key={k}
-            lift={row.lift}
+            name={name}
             timerIndex={row.timerIndex}
             setLabel={`Set ${k + 1}`}
             spec={row.perSet}
@@ -235,6 +241,7 @@ function FocusPanel({ row, timer }: { row: FocusLiftRow; timer: TimerRowState | 
 
 export default function CollapsibleLiftList({
   liftDetails,
+  customLifts,
   macrocycleNum,
   workoutNum,
   unit,
@@ -245,6 +252,9 @@ export default function CollapsibleLiftList({
   const list: LiftListRow[] =
     rows ??
     plannedRowIds(liftDetails.map((d) => d.lift)).map((id, liftIndex) => ({ kind: 'planned', id, liftIndex }));
+  // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
+  // (#1780). The History link keeps the stored `lift`.
+  const liftName = useMemo(() => plannedLiftName(liftDetails, customLifts), [liftDetails, customLifts]);
   // Keyed by row id, not lift name: the same lift can appear twice in one
   // workout, so ids count occurrences, and a planned row also carries its
   // position, which is the identity the timer uses for it (issue #971).
@@ -294,12 +304,12 @@ export default function CollapsibleLiftList({
     });
   }
 
-  function moveByArrow(onMove: LiftListReorder['onMove'], row: LiftListRow, lift: string, from: number, to: number) {
+  function moveByArrow(onMove: LiftListReorder['onMove'], row: LiftListRow, name: string, from: number, to: number) {
     onMove(from, to);
     setMoved({
       id: row.id,
       direction: to < from ? 'up' : 'down',
-      message: `${lift} moved to position ${to + 1} of ${list.length}`,
+      message: `${name} moved to position ${to + 1} of ${list.length}`,
     });
   }
 
@@ -307,7 +317,9 @@ export default function CollapsibleLiftList({
     <>
     <ul className={styles.liftList} ref={listRef}>
       {list.map((row, position) => {
+        // `lift` as stored, which the History link is keyed by; `name` as shown.
         let lift: string;
+        let name: string;
         let label: ReactNode;
         let summary: string;
         let panel: ReactNode;
@@ -316,15 +328,24 @@ export default function CollapsibleLiftList({
         if (row.kind === 'planned') {
           const detail = liftDetails[row.liftIndex];
           if (detail === undefined) return null;
-          lift = slotName(detail);
+          lift = detail.lift;
+          name = slotName(detail, liftName);
           historyLink = detail.complex === undefined;
           label = detail.tm > 0 ? <span className={styles.liftTM}>TM: {formatWeight(detail.tm, 'lbs', unit)}</span> : null;
           summary = `${detail.warmUpCount > 0 ? `${detail.warmUpCount} warm-up • ` : ''}${detail.workCount} working`;
           panel = (
-            <PlannedPanel detail={detail} timerIndex={timerIndexOf(row)} unit={unit} timer={timer} program={program} />
+            <PlannedPanel
+              detail={detail}
+              name={name}
+              timerIndex={timerIndexOf(row)}
+              unit={unit}
+              timer={timer}
+              program={program}
+            />
           );
         } else {
           lift = row.lift;
+          name = liftName(row.lift);
           label =
             row.area !== null ?
               <span className={styles.areaTag} data-area={row.area}>
@@ -332,7 +353,7 @@ export default function CollapsibleLiftList({
               </span>
             : null;
           summary = row.summary;
-          panel = <FocusPanel row={row} timer={timer} />;
+          panel = <FocusPanel row={row} name={name} timer={timer} />;
         }
         const isExpanded = expanded.has(row.id);
         const panelId = `${idBase}-lift-${position}`;
@@ -393,7 +414,7 @@ export default function CollapsibleLiftList({
                 </span>
 
                 <span className={styles.liftName}>
-                  {lift}
+                  {name}
                   {label}
                 </span>
 
@@ -414,20 +435,20 @@ export default function CollapsibleLiftList({
                   <button
                     type="button"
                     className={`${styles.moveBtn} focus-ring`}
-                    aria-label={`Move ${lift} up`}
+                    aria-label={`Move ${name} up`}
                     data-move="up"
                     disabled={position === 0}
-                    onClick={() => moveByArrow(reorder.onMove, row, lift, position, position - 1)}
+                    onClick={() => moveByArrow(reorder.onMove, row, name, position, position - 1)}
                   >
                     ↑
                   </button>
                   <button
                     type="button"
                     className={`${styles.moveBtn} focus-ring`}
-                    aria-label={`Move ${lift} down`}
+                    aria-label={`Move ${name} down`}
                     data-move="down"
                     disabled={position === list.length - 1}
-                    onClick={() => moveByArrow(reorder.onMove, row, lift, position, position + 1)}
+                    onClick={() => moveByArrow(reorder.onMove, row, name, position, position + 1)}
                   >
                     ↓
                   </button>

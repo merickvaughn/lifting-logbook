@@ -8,7 +8,8 @@ jest.mock('@/lib/api', () => ({
   fetchTrainingMaxes: jest.fn(),
   // No modification has a max of its own unless a test says otherwise (#1153).
   fetchModificationMaxes: jest.fn().mockResolvedValue([]),
-  fetchLatestBodyWeight: jest.fn().mockResolvedValue(null),
+  // No weigh-in on the workout's date unless a test says otherwise.
+  fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // Never read: not to recover set ids (issue #978), nor for a `double` lift's last session, which
   // the workout carries (#1252). The assertions below prove both.
   fetchLiftRecords: jest.fn().mockResolvedValue([]),
@@ -52,14 +53,20 @@ jest.mock('./WorkoutLogger', () => ({
     macrocycleId,
     ownMaxes,
     complexes,
+    initialBodyWeight,
+    customLifts,
   }: {
     lifts: LiftData[];
     isReadOnly: boolean;
     macrocycleId?: string;
     ownMaxes: Record<string, number> | null;
     complexes?: unknown[];
+    initialBodyWeight: number | null;
+    customLifts?: unknown[];
   }) => (
     <div
+      data-custom-lifts={JSON.stringify(customLifts ?? [])}
+      data-initial-body-weight={JSON.stringify(initialBodyWeight)}
       data-complexes={JSON.stringify(complexes ?? [])}
       data-lifts={JSON.stringify(lifts)}
       data-readonly={String(isReadOnly)}
@@ -70,7 +77,11 @@ jest.mock('./WorkoutLogger', () => ({
 }));
 
 import { emptyFocusDayState } from '@lifting-logbook/types';
-import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
+import {
+  DEFAULT_WEIGHT_INCREMENT,
+  type BarbellComplexResponse,
+  type LiftingProgramSpecResponse,
+} from '@lifting-logbook/types';
 import { validateTrainingMaxImport, type TrainingMax } from '@lifting-logbook/core';
 import {
   fetchWorkout,
@@ -82,6 +93,7 @@ import {
   fetchAllLiftMetadata,
   fetchCustomLifts,
   fetchBarbellComplexes,
+  fetchBodyWeights,
 } from '@/lib/api';
 import { getUserSettings } from '@/lib/active-program';
 import { getUserToday } from '@/lib/userToday';
@@ -98,6 +110,7 @@ const mockedLiftMetadata = fetchAllLiftMetadata as unknown as jest.Mock;
 const mockedCustomLifts = fetchCustomLifts as unknown as jest.Mock;
 const mockedUserSettings = getUserSettings as unknown as jest.Mock;
 const mockedUserToday = getUserToday as unknown as jest.Mock;
+const mockedBodyWeights = fetchBodyWeights as unknown as jest.Mock;
 
 function spec(lift: string) {
   return {
@@ -151,13 +164,15 @@ async function renderPage(): Promise<{
     params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
   })) as ReactElement;
   const html = renderToStaticMarkup(element);
-  const attr = (name: string) => {
-    const encoded = html.match(new RegExp(`${name}="([^"]*)"`))?.[1];
-    if (encoded === undefined) throw new Error(`${name} attribute not found in rendered output`);
-    return JSON.parse(encoded.replace(/&quot;/g, '"'));
-  };
   const readOnly = html.match(/data-readonly="([^"]*)"/)?.[1] === 'true';
-  return { lifts: attr('data-lifts'), readOnly, ownMaxes: attr('data-own-maxes') };
+  return { lifts: attrOf(html, 'data-lifts'), readOnly, ownMaxes: attrOf(html, 'data-own-maxes') };
+}
+
+/** A JSON attribute the mocked logger rendered; throws when the page rendered none. */
+function attrOf(html: string, name: string) {
+  const encoded = html.match(new RegExp(`${name}="([^"]*)"`))?.[1];
+  if (encoded === undefined) throw new Error(`${name} attribute not found in rendered output`);
+  return JSON.parse(encoded.replace(/&quot;/g, '"'));
 }
 
 describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
@@ -187,6 +202,8 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
           { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
           { lift: 'Front Squat', reps: 1, name: 'Front Squat' },
         ],
+        interval: null,
+        trainingMax: null,
         createdAt: '2026-11-27T00:00:00.000Z',
       },
     ]);
@@ -215,6 +232,7 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
         workWeights: [150],
         ordinal: 0,
         logged: [{ id: 'bear-1', setNum: 2, weight: 150, reps: 1, lift: 'Front Squat', complexRound: 1 }],
+        timerAvailable: true,
       },
     ]);
   });
@@ -837,6 +855,45 @@ describe('WorkoutLoggingPage — bodyweight-component lifts by any of their name
   });
 });
 
+describe("WorkoutLoggingPage — the workout day's weigh-in (#1627)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    seedWorkout([{ lift: 'Weighted Pull-ups', planned: true, sets: [] }]);
+  });
+
+  async function initialBodyWeight(): Promise<number | null> {
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    return attrOf(renderToStaticMarkup(element), 'data-initial-body-weight');
+  }
+
+  // "Latest" is the latest date, so a past workout's weigh-in is never the latest once a later
+  // one exists; the page reads the workout's own date instead.
+  it("reads the weigh-in for the workout's own date, in lbs", async () => {
+    mockedBodyWeights.mockResolvedValueOnce([{ date: '2026-01-06', weight: 80, unit: 'kg' }]);
+
+    expect(await initialBodyWeight()).toBeCloseTo(176.37, 2);
+    expect(mockedBodyWeights).toHaveBeenCalledWith({ from: '2026-01-06', to: '2026-01-06' });
+  });
+
+  it('leaves the gate to ask when the day has no weigh-in', async () => {
+    expect(await initialBodyWeight()).toBeNull();
+  });
+
+  it('logs a failed read and leaves the gate to ask, rather than failing the page', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedBodyWeights.mockRejectedValueOnce(new Error('boom'));
+
+    expect(await initialBodyWeight()).toBeNull();
+    expect(errSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[WorkoutLoggingPage] body weight read failed'),
+      expect.any(Error),
+    );
+    errSpy.mockRestore();
+  });
+});
+
 describe("WorkoutLoggingPage — a custom lift's own bodyweight flag (#1319)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -901,5 +958,294 @@ describe("WorkoutLoggingPage — a custom lift's own bodyweight flag (#1319)", (
       expect.any(Error),
     );
     errSpy.mockRestore();
+  });
+
+  it("hands the logger each custom lift's id and name, so Finish names a lift stored under its id (#1758)", async () => {
+    seedWorkout([{ lift: 'id-Landmine Press', planned: true, sets: [] }]);
+    mockedCustomLifts.mockResolvedValueOnce([customLift('Landmine Press', false)]);
+
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+
+    expect(attrOf(renderToStaticMarkup(element), 'data-custom-lifts')).toEqual([
+      { id: 'id-Landmine Press', name: 'Landmine Press' },
+    ]);
+  });
+});
+
+describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)', () => {
+  const THREE_SETS = { sets: 3, reps: 5 };
+  const hammerCurl = { progression: 'linear', progressionIncrement: 2.5, repsLow: null, repsHigh: 10 };
+
+  function seed(lifts: Record<string, unknown>[], specs: Partial<LiftingProgramSpecResponse>[] = []) {
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date: '2026-01-06',
+      skipped: false,
+      lifts: lifts.map((l) => ({ planned: true, sets: [], ...l })),
+    });
+    mockedSpec.mockResolvedValue(specs.map((s) => ({ ...spec(String(s.lift)), ...THREE_SETS, ...s })));
+    mockedMaxes.mockResolvedValue([
+      { lift: 'Squat', weight: 200 },
+      { lift: 'Front Squat', weight: 150 },
+      { lift: 'Hammer Curl', weight: 30 },
+      { lift: 'Dips', weight: 20 },
+    ]);
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('gives a planned lift its rule, target, max and the weight each planned set is at', async () => {
+    seed([{ lift: 'Squat' }], [{ lift: 'Squat' }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[0]?.resetBasis).toEqual({
+      type: lifts[0]?.progressionRule?.type,
+      target: 5,
+      increment: 5,
+      // The row's own increment, which its last-set plan's drops round to (#1741).
+      lastSetIncrement: 5,
+      loadShare: 1,
+      trainingMax: 200,
+      planned: [1, 2, 3].map((setNum) => ({ setNum, weight: 200 })),
+    });
+  });
+
+  it('reads a stored max of 0 as no max, which the missing-max offer asks about instead', async () => {
+    seed([{ lift: 'Squat' }], [{ lift: 'Squat' }]);
+    mockedMaxes.mockResolvedValue([{ lift: 'Squat', weight: 0 }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[0]?.resetBasis?.trainingMax).toBeNull();
+  });
+
+  it('keeps a set logged past the plan out of the planned sets, so it still reads as changed', async () => {
+    const extra = { ...LOGGED_SET, id: 'extra', setNum: 4, weight: 220, reps: 3 };
+    seed([{ lift: 'Squat', planned: false, sets: [LOGGED_SET, extra] }], [{ lift: 'Squat' }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[0]?.workingSets.map((s) => s.setNum)).toEqual([1, 2, 3, 4]);
+    expect(lifts[0]?.resetBasis?.planned.map((p) => p.setNum)).toEqual([1, 2, 3]);
+  });
+
+  it('gives a lift added for the day, which has no row, its repsHigh as the target', async () => {
+    seed([{ lift: 'Squat' }, { lift: 'Hammer Curl', added: true }], [{ lift: 'Squat' }]);
+    mockedLiftMetadata.mockResolvedValueOnce([{ lift: 'Hammer Curl', ...hammerCurl }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[1]?.resetBasis).toMatchObject({ type: 'linear', target: 10, increment: 2.5, trainingMax: 30 });
+    // With no row there is no row increment: the reset falls back to the progression's (#1741).
+    expect(lifts[1]?.resetBasis).not.toHaveProperty('lastSetIncrement');
+  });
+
+  it('gives one to a bodyweight lift and a swap, but none to a second occurrence or a row that holds the max', async () => {
+    seed(
+      [
+        { lift: 'Squat' },
+        { lift: 'Squat', occurrence: 1 },
+        { lift: 'Dips' },
+        { lift: 'Front Squat', replaces: 'Squat' },
+      ],
+      [{ lift: 'Squat' }, { lift: 'Dips' }],
+    );
+
+    const { lifts } = await renderPage();
+
+    expect(lifts.map((l) => [l.lift, l.occurrence, Boolean(l.resetBasis)])).toEqual([
+      ['Squat', undefined, true],
+      ['Squat', 1, false],
+      ['Dips', undefined, true],
+      ['Front Squat', undefined, true],
+    ]);
+
+    seed([{ lift: 'Squat' }], [{ lift: 'Squat', holdsMax: true }]);
+    expect((await renderPage()).lifts[0]?.resetBasis).toBeUndefined();
+  });
+
+  it('gives a bodyweight lift its plan in total load (#1608)', async () => {
+    seed([{ lift: 'Dips' }], [{ lift: 'Dips' }]);
+
+    const { lifts } = await renderPage();
+
+    // The max is the total load, and so is each planned set; the logger subtracts the body weight.
+    expect(lifts[0]?.resetBasis).toMatchObject({
+      trainingMax: 20,
+      planned: [1, 2, 3].map((setNum) => ({ setNum, weight: 20 })),
+    });
+  });
+
+  it('gives a swap the slot’s row priced from its own max, and marks a set stored under the slot’s lift (#1608)', async () => {
+    const before = { ...LOGGED_SET, id: 'squat-1', weight: 210, storedLift: 'Squat' };
+    seed([{ lift: 'Front Squat', replaces: 'Squat', planned: false, sets: [before] }], [{ lift: 'Squat' }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts[0]?.resetBasis).toMatchObject({
+      target: 5,
+      trainingMax: 150,
+      planned: [1, 2, 3].map((setNum) => ({ setNum, weight: 150 })),
+    });
+    expect(lifts[0]?.workingSets[0]?.existing?.storedLift).toBe('Squat');
+  });
+
+  it('gives none in a deload or test week, even to a lift added for the day', async () => {
+    for (const weekType of ['deload', 'test'] as const) {
+      seed([{ lift: 'Squat' }, { lift: 'Hammer Curl', added: true }], [{ lift: 'Squat', weekType }]);
+      mockedLiftMetadata.mockResolvedValueOnce([{ lift: 'Hammer Curl', ...hammerCurl }]);
+
+      const { lifts } = await renderPage();
+
+      expect(lifts.map((l) => l.resetBasis)).toEqual([undefined, undefined]);
+    }
+  });
+});
+
+describe('WorkoutLoggingPage — lifts and complexes added for the day (#1579)', () => {
+  /** A workout with Squat planned and `added` after it, from the program's row for Squat alone. */
+  function seedWithAdded(added: string) {
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date: '2026-01-06',
+      skipped: false,
+      lifts: [
+        { lift: 'Squat', planned: true, sets: [] },
+        { lift: added, planned: true, added: true, sets: [] },
+      ],
+    });
+    mockedSpec.mockResolvedValue([spec('Squat')]);
+    mockedMaxes.mockResolvedValue([
+      { lift: 'Squat', weight: 200 },
+      { lift: 'Deadlift', weight: 300 },
+    ]);
+  }
+
+  it('marks a lift added for the day, so the logger logs its sets held', async () => {
+    seedWithAdded('Face Pulls');
+
+    const { lifts } = await renderPage();
+
+    expect(lifts.map((l) => [l.lift, l.added])).toEqual([
+      ['Squat', undefined],
+      ['Face Pulls', true],
+    ]);
+  });
+
+  it('hands a complex added for the day to the logger, which shows it on its card', async () => {
+    seedWithAdded('complex:c-snatch');
+    jest.mocked(fetchBarbellComplexes).mockResolvedValue([
+      {
+        id: 'c-snatch',
+        name: 'Snatch complex',
+        components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
+        interval: null,
+        trainingMax: null,
+        createdAt: '2026-11-27T00:00:00.000Z',
+      },
+    ]);
+
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    const html = renderToStaticMarkup(element);
+    const attr = (name: string): unknown =>
+      JSON.parse((html.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? 'null').replace(/&quot;/g, '"'));
+
+    expect((attr('data-lifts') as LiftData[]).map((l) => l.lift)).toEqual(['Squat']);
+    expect(attr('data-complexes')).toEqual([
+      expect.objectContaining({ complex: expect.objectContaining({ found: true, name: 'Snatch complex' }), tm: 300 }),
+    ]);
+  });
+});
+
+describe('WorkoutLoggingPage — what Finish workout’s complex-max reset reads (#1594)', () => {
+  const BEAR: BarbellComplexResponse = {
+    id: 'c-bear',
+    name: 'Bear',
+    components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
+    interval: null,
+    trainingMax: 100,
+    createdAt: '2026-11-27T00:00:00.000Z',
+  };
+  const ROW = { ...spec('complex:c-bear'), sets: 2, loadPct: 0.7 };
+
+  /** Each complex slot's reset basis, for a workout of Squat then `slots`, planned by `rows`. */
+  async function bases(
+    slots: { lift: string; added?: true }[],
+    rows: Partial<LiftingProgramSpecResponse>[] = [ROW],
+    complex: Partial<BarbellComplexResponse> = {},
+  ): Promise<unknown[]> {
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date: '2026-01-06',
+      skipped: false,
+      lifts: [{ lift: 'Squat', planned: true, sets: [] }, ...slots.map((s) => ({ ...s, planned: true, sets: [] }))],
+    });
+    mockedSpec.mockResolvedValue([spec('Squat'), ...rows.map((r) => ({ ...spec('complex:c-bear'), ...r }))]);
+    mockedMaxes.mockResolvedValue([
+      { lift: 'Squat', weight: 200 },
+      { lift: 'Deadlift', weight: 300 },
+    ]);
+    jest.mocked(fetchBarbellComplexes).mockResolvedValue([{ ...BEAR, ...complex }]);
+    const html = renderToStaticMarkup(
+      (await WorkoutLoggingPage({ params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }) })) as ReactElement,
+    );
+    return (attrOf(html, 'data-complexes') as { resetBasis?: unknown }[]).map((c) => c.resetBasis);
+  }
+
+  it('gives a planned complex with its own max its id, max, row load share and increment, and working weights', async () => {
+    // 70% of 100 plans each working set at 70.
+    expect(await bases([{ lift: 'complex:c-bear' }])).toEqual([
+      { complexId: 'c-bear', trainingMax: 100, loadShare: 0.7, increment: 5, added: false, planned: [70, 70] },
+    ]);
+  });
+
+  it('gives a complex added for the day, which has no row, the whole max and no planned weights', async () => {
+    expect(await bases([{ lift: 'complex:c-bear', added: true }], [])).toEqual([
+      {
+        complexId: 'c-bear',
+        trainingMax: 100,
+        loadShare: 1,
+        increment: DEFAULT_WEIGHT_INCREMENT,
+        added: true,
+        planned: [],
+      },
+    ]);
+  });
+
+  it('gives none to a complex with no max of its own, whose lifts’ maxes plan it', async () => {
+    expect(await bases([{ lift: 'complex:c-bear' }], [ROW], { trainingMax: null })).toEqual([undefined]);
+  });
+
+  it('gives each slot of a complex planned twice the same complex id, for the logger to ask once', async () => {
+    expect(await bases([{ lift: 'complex:c-bear' }, { lift: 'complex:c-bear' }], [ROW, ROW])).toEqual([
+      expect.objectContaining({ complexId: 'c-bear' }),
+      expect.objectContaining({ complexId: 'c-bear' }),
+    ]);
+  });
+
+  it('gives none to a row that holds the max', async () => {
+    expect(await bases([{ lift: 'complex:c-bear' }], [{ ...ROW, holdsMax: true }])).toEqual([undefined]);
+  });
+
+  it('gives none in a deload or test week', async () => {
+    for (const weekType of ['deload', 'test'] as const) {
+      expect(await bases([{ lift: 'complex:c-bear' }], [{ ...ROW, weekType }])).toEqual([undefined]);
+    }
   });
 });

@@ -1,4 +1,5 @@
 import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
+import { LAST_SET_FIELDS } from '../../constants/schema';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -7,9 +8,9 @@ import {
 } from '../../models';
 import { classifyImportRows } from './classifyAndCount';
 import { goalValue } from './goalValue';
-import { classifyLiftRecordRows } from './liftRecordNaturalKey';
+import { classifyLiftRecordRows, countChangedSkips } from './liftRecordNaturalKey';
 import { normalizeAmrap } from './normalize-amrap';
-import { formatDateYYYYMMDD } from '../jsUtil';
+import { formatDateYYYYMMDD, toIsoDate } from '../dates';
 import { LiftImportSoftResult } from './validateLiftImportSoft';
 
 /**
@@ -108,7 +109,8 @@ export function buildLiftRecordsPreview(
   const deltas: ImportDelta[] = [];
   const seenCounts = new Map<string, number>();
 
-  for (const { row: r, kind, key } of classifyLiftRecordRows(incoming, (r) => r, existing)) {
+  const classified = classifyLiftRecordRows(incoming, (r) => r, existing);
+  for (const { row: r, kind, key } of classified) {
     const displayKey = dedupeDisplayKey(key, seenCounts);
     const label = rowLabel(r.lift, r);
     const value = `${r.weight} × ${r.reps}`;
@@ -118,7 +120,7 @@ export function buildLiftRecordsPreview(
         : { key: displayKey, label, kind, after: value },
     );
   }
-  return tally(deltas);
+  return { ...tally(deltas), changed: countChangedSkips(classified, (r) => r) };
 }
 
 /**
@@ -136,11 +138,8 @@ export function buildLiftRecordsPreviewSoft(
   const seenCounts = new Map<string, number>();
 
   // Valid rows — normal create/skip classification
-  for (const { row: { record: r, rowIndex }, kind, key } of classifyLiftRecordRows(
-    softResult.validRows,
-    ({ record }) => record,
-    existing,
-  )) {
+  const classified = classifyLiftRecordRows(softResult.validRows, ({ record }) => record, existing);
+  for (const { row: { record: r, rowIndex }, kind, key } of classified) {
     const displayKey = dedupeDisplayKey(key, seenCounts);
     const label = liftRecordLabel(r, liftNames);
     const value = `${r.weight} × ${r.reps}`;
@@ -190,7 +189,7 @@ export function buildLiftRecordsPreviewSoft(
     });
   }
 
-  return tally(deltas);
+  return { ...tally(deltas), changed: countChangedSkips(classified, ({ record }) => record) };
 }
 
 /**
@@ -264,7 +263,7 @@ export function buildTrainingMaxPreview(
     const after = `${m.weight}`;
     const before = existingByLift.get(m.lift);
     // The parser stores the file's day as UTC midnight, so this is that day.
-    const date = m.dateUpdated.toISOString().slice(0, 10);
+    const date = toIsoDate(m.dateUpdated);
     deltas.push(
       before === undefined
         ? { key: displayKey, label, kind, after, date }
@@ -332,7 +331,18 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     loadPct: r.loadPct ?? null,
     // Null and false both move the max (#1527), so a blank cell matches a stored false.
     holdsMax: r.holdsMax === true,
+    group: r.group ?? null,
+    lastSet: lastSetComparable(r.lastSet),
   });
+}
+
+/**
+ * A last-set plan as the preview compares it (#1740): each of its fields in one order, a field the
+ * plan leaves out as null, so a stored plan and a file's equal one compare equal, and a field added
+ * to the plan is compared without another change here.
+ */
+function lastSetComparable(plan: LiftingProgramSpec['lastSet']): unknown[] | null {
+  return plan ? LAST_SET_FIELDS.map((field) => plan[field] ?? null) : null;
 }
 
 /** Classify one program-spec row vs the stored rows (keyed by natural key). */
@@ -343,11 +353,14 @@ export function programSpecRowKind(
   const prior = existingByKey.get(programSpecNaturalKey(r));
   if (!prior) return 'create';
   // A file with no `Load %` column keeps the stored value (#1526), so it can't differ on it.
-  // Nor can a file with no `Holds Max?` column (#1527).
+  // Nor can a file with no `Holds Max?` column (#1527), no `Group` column (#1739), or no `Last Set`
+  // column (#1740).
   const incoming = {
     ...r,
     ...(r.loadPct === undefined && { loadPct: prior.loadPct ?? null }),
     ...(r.holdsMax === undefined && { holdsMax: prior.holdsMax ?? null }),
+    ...(r.group === undefined && { group: prior.group ?? null }),
+    ...(r.lastSet === undefined && { lastSet: prior.lastSet ?? null }),
   };
   return programSpecComparable(prior) === programSpecComparable(incoming) ? 'skip' : 'update';
 }

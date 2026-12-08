@@ -3,10 +3,9 @@
 // download. The tables cleared, the failed-save rollback, row-level security and the expiry job
 // are proven against Postgres in snapshots.db.e2e.spec.ts.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import { LIFT_RECORD_EXPORT_HEADERS, LiftRecord, liftRecordNaturalKey, parseCsvText } from '@lifting-logbook/core';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { LiftRecord, liftRecordNaturalKey } from '@lifting-logbook/core';
+import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core/csv';
 import type {
   ClearTrainingDataResponse,
   DataSnapshotSummary,
@@ -18,16 +17,13 @@ import type {
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import { InMemoryDataSnapshotRepository } from '../adapters/in-memory/data-snapshot.adapter';
 import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
-import { AppModule } from '../app.module';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { TRAINING_TABLES, TrainingData } from '../ports/ITrainingDataRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { DomainConflictFilter } from '../programs/conflict.filter';
 import { LEGACY_ROW_KEY, NON_CYCLE_ROW_KEY } from '../programs/macrocycle-history.util';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
 import { NON_CYCLE_MACROCYCLE_NUM } from '../programs/non-cycle.util';
 import { injectPage } from '../testing/macrocycle-id';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 const PROGRAM = '5-3-1';
 const DAY_MS = 86_400_000;
@@ -51,11 +47,7 @@ describe('Clear data and snapshots (#1309, e2e, in-memory adapters)', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {

@@ -1,4 +1,4 @@
-import { PROGRAMS } from './programs';
+import { PROGRAMS } from '@lifting-logbook/view-models';
 import { userPrograms } from './user-programs';
 
 const custom = {

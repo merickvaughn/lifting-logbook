@@ -1,8 +1,13 @@
 import { WeekType } from "@lifting-logbook/types";
-import { LIFTING_PROGRAM_SPEC_HEADER_MAP } from "@src/core/constants";
+import { LAST_SET_COLUMN_KEYS, LAST_SET_HEADERS, LIFTING_PROGRAM_SPEC_HEADER_MAP } from "@src/core/constants";
 import { LiftingProgramSpec, SpreadsheetCell } from "@src/core/models";
+import { readLastSetCells } from "../../services/sets/lastSetPlan";
+import { PROGRAM_GROUP_PATTERN } from "../../services/sets/programGroups";
 import { unescapeCsvFormula } from "../export/serializeExportCsv";
 import { tableToObjects } from "./tableToObjects";
+
+/** The header map's keys of the last-set columns (#1740), which the parser reads as one `lastSet`. */
+const LAST_SET_KEYS: ReadonlySet<string> = new Set(Object.values(LAST_SET_COLUMN_KEYS));
 
 /**
  * Reads a `Weight %` list (each set's weight as a share of the top set) as the single
@@ -33,10 +38,13 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
   // Convert using tableToObjects, then cast/convert types
   const rawObjects = tableToObjects(data, undefined);
   // A one-week program repeats a single block, so its sheet has no Week column: every row is week 1.
-  const hasWeekColumn = (data[0] ?? []).some((h) => String(h) === "Week");
-  const headers = (data[0] ?? []).map((h) => String(h));
+  // Trimmed, as tableToObjects keys each row (#1656).
+  const headers = (data[0] ?? []).map((h) => String(h).trim());
+  const hasWeekColumn = headers.includes("Week");
   const hasLoadPctColumn = headers.includes("Load %");
   const hasHoldsMaxColumn = headers.includes("Holds Max?");
+  const hasGroupColumn = headers.includes("Group");
+  const hasLastSetColumn = headers.includes(LAST_SET_HEADERS.style);
   const useWeightPct = !headers.includes("WT Decrement %") && headers.includes("Weight %");
   const parsed = rawObjects.map((obj) => {
     const result: Record<string, unknown> = {};
@@ -47,7 +55,9 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       // sheet carrying both columns keeps `WT Decrement %` as its decrement, and an
       // always-set `weightPct` would re-point that column's validation error at
       // `weightPct` (validateProgramSpecImport).
-      if (key === "weightPct" || key === "loadPct" || key === "holdsMax") continue;
+      if (key === "weightPct" || key === "loadPct" || key === "holdsMax" || key === "group" || LAST_SET_KEYS.has(key)) {
+        continue;
+      }
       let value: unknown = key === "week" && !hasWeekColumn ? 1 : obj[header];
       if (type === "number") {
         value = Number(value);
@@ -80,6 +90,31 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
         : raw.toUpperCase() === "TRUE" ? true
         : raw.toUpperCase() === "FALSE" ? false
         : raw;
+    }
+    // `Group` (#1739), the same way: no column keeps the stored value and a blank cell is null, no
+    // group. One letter in either case is stored uppercase; anything else stays as written for the
+    // validator to name.
+    if (hasGroupColumn) {
+      const raw = String(obj["Group"] ?? "").trim();
+      const upper = raw.toUpperCase();
+      result.group = raw === "" ? null : PROGRAM_GROUP_PATTERN.test(upper) ? upper : raw;
+    }
+    // The last-set plan (#1740), from its six columns, the same way: no `Last Set` column keeps the
+    // stored plan, and a row whose six cells are blank is null, no plan. A missing column of the
+    // other five reads as a blank cell. Cells that don't make a plan leave `lastSetProblem` for the
+    // validator to name.
+    if (hasLastSetColumn) {
+      const cell = (header: string) => String(obj[header] ?? "");
+      const read = readLastSetCells({
+        style: cell(LAST_SET_HEADERS.style),
+        stages: cell(LAST_SET_HEADERS.stages),
+        reps: cell(LAST_SET_HEADERS.reps),
+        dropPct: cell(LAST_SET_HEADERS.dropPct),
+        restSeconds: cell(LAST_SET_HEADERS.restSeconds),
+        rule: cell(LAST_SET_HEADERS.rule),
+      });
+      if ("plan" in read) result.lastSet = read.plan;
+      else result.lastSetProblem = read.problem;
     }
     if (useWeightPct) {
       result.weightPct = String(obj["Weight %"] ?? "");

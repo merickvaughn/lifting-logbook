@@ -1,15 +1,15 @@
 import { AsyncZipDeflate, strToU8, Zip } from 'fflate';
+import { complexIdOf, complexIntervalOf, complexLift, toIsoDate } from '@lifting-logbook/core';
 import {
-  complexIdOf,
-  complexLift,
   serializeComplexes,
   serializeCustomLifts,
   serializeLiftRecords,
   serializeProgramSpec,
+  serializeSavedGroups,
   serializeStrengthGoals,
   serializeTrainingMaxes,
-} from '@lifting-logbook/core';
-import type { ComplexComponent } from '@lifting-logbook/types';
+} from '@lifting-logbook/core/csv';
+import type { ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import { exportParts } from './lift-record-export';
 
@@ -41,7 +41,8 @@ export function rowCounts(rows: UserDataRows): Record<string, number> {
  * either, but only the name means anything on another account. `complexes.csv` holds the lifter's
  * complexes, which belong to no program, and a spec row names a complex by name for the same
  * reason (#1514). `custom-lifts.csv` defines those named lifts, so an account without them can
- * import it first and the others then resolve (#1531).
+ * import it first and the others then resolve (#1531). `groups.csv` holds the lifter's saved
+ * supersets and circuits beside the complexes (#1742).
  */
 export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, string> {
   const names = new Map(rows.customLifts.map((lift) => [lift.id, lift.name]));
@@ -102,8 +103,13 @@ export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, 
   }
 
   files['custom-lifts.csv'] = serializeCustomLifts(rows.customLifts);
-  files['complexes.csv'] = serializeComplexes(
-    complexes.map((c) => ({ name: c.name, components: c.components.map(named) })),
+  files['complexes.csv'] = serializeComplexes(complexes.map((c) => ({ ...c, components: c.components.map(named) })));
+  files['groups.csv'] = serializeSavedGroups(
+    rows.savedGroups.map((row) => ({
+      name: String(row['name']),
+      // Written only by the saved-group repository, as a list of lifts.
+      lifts: (Array.isArray(row['lifts']) ? row['lifts'] : []).map((lift) => names.get(String(lift)) ?? String(lift)),
+    })),
   );
 
   files['logbook.json'] = JSON.stringify({
@@ -115,14 +121,26 @@ export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, 
 }
 
 /** The stored complexes, read from their rows as `PrismaBarbellComplexRepository` reads them. */
-function storedComplexes(
-  stored: UserDataRows['barbellComplexes'],
-): { id: string; name: string; components: readonly ComplexComponent[] }[] {
+function storedComplexes(stored: UserDataRows['barbellComplexes']): {
+  id: string;
+  name: string;
+  components: readonly ComplexComponent[];
+  interval: ComplexInterval | null;
+  trainingMax: number | null;
+}[] {
+  const numberOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
   return stored.map((row) => ({
     id: String(row['id']),
     name: String(row['name']),
     // Written only through the repository's `toJson`, under the DTO's checks.
     components: row['components'] as ComplexComponent[],
+    // The timing's three columns are all set or all null, which a check constraint holds (#1556).
+    interval: complexIntervalOf({
+      workSeconds: numberOrNull(row['workSeconds']),
+      restSeconds: numberOrNull(row['restSeconds']),
+      rounds: numberOrNull(row['rounds']),
+    }),
+    trainingMax: numberOrNull(row['trainingMax']),
   }));
 }
 
@@ -181,5 +199,5 @@ export async function zipExportFiles(files: Record<string, string>): Promise<Uin
 
 /** For the `Content-Disposition` header, for clients other than the web page, which names its own. */
 export function exportFileName(now: Date): string {
-  return `lifting-logbook-export-${now.toISOString().slice(0, 10)}.zip`;
+  return `lifting-logbook-export-${toIsoDate(now)}.zip`;
 }

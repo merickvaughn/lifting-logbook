@@ -88,6 +88,7 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [Screen Wake Lock API](https://www.w3.org/TR/screen-wake-lock/) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | W3C spec; §3.3 defines the release-on-hidden behaviour that makes re-acquisition on `visibilitychange` mandatory rather than optional. |
 | [MDN — `OscillatorNode`](https://developer.mozilla.org/en-US/docs/Web/API/OscillatorNode) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | The Web Audio primitive behind the end-of-phase beep, and the user-gesture requirement for resuming a suspended `AudioContext`. |
 | [MDN — `Navigator.vibrate()`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | Vibration-pattern support and the desktop no-op behaviour the alert wrapper relies on. |
+| [W3C Audio Session](https://w3c.github.io/audio-session/) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | The `ambient` / `transient` / `playback` session types behind the timer's "With music playing" setting (Amendment 6). |
 | [WAI-ARIA 1.2 — `timer` role](https://www.w3.org/TR/wai-aria-1.2/#timer) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | Defines `timer` as a live region with an implicit `aria-live="off"` — why the 200 ms countdown does not announce on every tick. |
 | [WAI-ARIA APG — Dialog (Modal) Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | Focus-management and Escape behaviour the expanded timer sheet implements. |
 
@@ -149,13 +150,80 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 
 | Source | Cited In | Relevance |
 |---|---|---|
-| [React Native — Getting Started](https://reactnative.dev/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Official React Native documentation. |
-| [Expo — Documentation](https://docs.expo.dev) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Expo managed workflow used in Phase 1; covers project structure, native modules, and OTA updates. |
+| [React Native — Getting Started](https://reactnative.dev/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md), [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Official React Native documentation; ADR-050 cites the 0.83 version `apps/mobile` uses (#1622). |
+| [Expo — Documentation](https://docs.expo.dev) | [ADR-008](adr/ADR-008-mobile-strategy.md), [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Expo managed workflow used in Phase 1; covers project structure, native modules, and OTA updates. |
 | [Expo EAS Build](https://docs.expo.dev/build/introduction/) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Cloud build service producing Android APKs without a local native toolchain. |
-| [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Navigation library used in the React Native client. |
+| [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) | [ADR-008](adr/ADR-008-mobile-strategy.md), [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Navigation library ADR-008 chose; ADR-050 replaces it with Expo Router as the configured-in-code option rejected (#1622). |
+| [Expo — Introduction to Expo Router](https://docs.expo.dev/router/introduction/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | File-based routing under `app/`, with every screen deep-linkable by default (#1622). |
+| [Clerk — Expo Quickstart](https://clerk.com/docs/quickstarts/expo), [Expo SDK reference](https://clerk.com/docs/references/expo/overview), [Session object](https://clerk.com/docs/expo/reference/objects/session.md) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | `@clerk/expo`, `ClerkProvider` and the secure-store `tokenCache`; the token that `getAuthHeaders` sends (#1622). |
+| [Expo — SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Keychain or keystore storage for the Clerk session (#1622). |
+| [Expo — AsyncStorage](https://docs.expo.dev/versions/latest/sdk/async-storage/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | The async key-value store behind the storage port (#1622). |
+| [react-native-mmkv](https://github.com/margelo/react-native-mmkv), [Expo — Introduction to development builds](https://docs.expo.dev/develop/development-builds/introduction/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | The synchronous native store rejected, and the development build native modules need (#1622). |
+| [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | The likely store for an offline queue, left to the sync ADR (#1632). |
+| [React Native — Appearance](https://reactnative.dev/docs/appearance) | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | `useColorScheme`, for when dark mode lands (#963). |
 | [Jetpack Compose — Documentation](https://developer.android.com/develop/ui/compose/documentation) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Native Android UI framework used in the Kotlin (Phase 2) client. |
 | [Kotlin — Documentation](https://kotlinlang.org/docs/home.html) | [ADR-008](adr/ADR-008-mobile-strategy.md) | Official Kotlin language reference. |
 | [Google Play — Manage Tracks](https://support.google.com/googleplay/android-developer/answer/9844487) | [ADR-008](adr/ADR-008-mobile-strategy.md) | How internal, closed testing, and production tracks work; the mechanism for deploying Phase 1 and Phase 2 builds simultaneously. |
+
+---
+
+## Offline Sync and Idempotency
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [IETF HTTPAPI — The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The header the API honours on writes: UUID keys, `422` for a reused key with a different payload, `409` while the first request runs, a published expiry (#1632). |
+| [Stripe — Idempotent requests](https://docs.stripe.com/api/idempotent_requests), [Low-level error handling: idempotency](https://docs.stripe.com/error-low-level#idempotency) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | A provider's published idempotency contract: pruning after 24 hours, saved results, parameter comparison, and the `Idempotent-Replayed` header (#1632). |
+| [RFC 9562 — UUIDs](https://www.rfc-editor.org/rfc/rfc9562), [Expo — Crypto](https://docs.expo.dev/versions/latest/sdk/crypto/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The client-generated `recordId` and idempotency keys, and `randomUUID()` on the device (#1632). |
+| [RFC 9110 — Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | Why `POST` needs a key while `PUT` and `DELETE` are idempotent by definition (#1632). |
+| [RFC 8288 — Web Linking](https://www.rfc-editor.org/rfc/rfc8288) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The `Link` header with `rel="next"` that pages `lift-records` without changing its body (#1632). |
+| [Prisma — Schema reference: `@updatedAt`](https://www.prisma.io/docs/orm/reference/prisma-schema-reference#updatedat), [Customizing migrations](https://www.prisma.io/docs/orm/prisma-migrate/workflows/customizing-migrations) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `@updatedAt` is set by Prisma Client, so raw SQL skips it; the triggers go in hand-edited migration SQL (#1632). |
+| [PostgreSQL — Current date/time functions](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT), [CREATE TRIGGER](https://www.postgresql.org/docs/current/sql-createtrigger.html) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | `now()` is the transaction's start, the reason for the delta's look-back; the update and delete triggers (#1632). |
+| [PostgreSQL — Advisory lock functions](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS), [`lock_timeout`](https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-LOCK-TIMEOUT) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The per-key transaction lock a second request with an idempotency key waits on, and its bounded wait (#1662). |
+| [NestJS — Interceptors](https://docs.nestjs.com/interceptors) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The route interceptor that honours the key inside the global RLS interceptor's transaction (#1662). |
+| [PowerSync — Source database setup](https://docs.powersync.com/configuration/source-db/setup.md) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The logical-replication sync service rejected (#1632). |
+| [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | The device store for the outbox and the local copy of the lifter's sets, written in one transaction (#1632). |
+| [`@fastify/rate-limit` — README](https://github.com/fastify/fastify-rate-limit#readme), [Fastify — Hooks](https://fastify.dev/docs/latest/Reference/Hooks/) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The plugin, its key and response options, and the `onRequest` hook that runs before Nest's guards (#1693). |
+| [RFC 6585 §4 — 429 Too Many Requests](https://www.rfc-editor.org/rfc/rfc6585#section-4), [RFC 9110 §10.2.3 — Retry-After](https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The status and header a limited request gets (#1693). |
+| [Google Cloud Armor — Rate limiting overview](https://cloud.google.com/armor/docs/rate-limiting-overview), [Cloud Run — Request headers](https://cloud.google.com/run/docs/container-contract#request-headers) | [ADR-054](adr/ADR-054-api-rate-limiting.md) | The edge option rejected, and the `X-Forwarded-For` entry the address key reads (#1693). |
+
+## API Error Contract
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [NestJS — Exception filters](https://docs.nestjs.com/exception-filters) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | The global filters and the default error body `ApiErrorBody` keeps (#1659). |
+| [TypeScript 4.9 — `satisfies`](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | Checks each coded throw site against `ApiErrorCode` (#1659). |
+| [RFC 9457 — Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) | [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | The standard error shape considered and deferred (#1659). |
+
+## OpenAPI Spec
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [OpenAPI Specification 3.0.3](https://spec.openapis.org/oas/v3.0.3) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | The format of `apps/api/openapi/v1.json` (#1660). |
+| [NestJS — OpenAPI introduction](https://docs.nestjs.com/openapi/introduction) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | `SwaggerModule.createDocument`, which lists the routes (#1660). |
+| [NestJS — OpenAPI CLI plugin](https://docs.nestjs.com/openapi/cli-plugin) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | The build-time schema alternative considered (#1660). |
+| [TypeScript Compiler API](https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API) | [ADR-055](adr/ADR-055-generated-openapi-spec.md) | The type checker the schemas are read from (#1660). |
+
+---
+
+## API Versioning
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [NestJS — Versioning](https://docs.nestjs.com/techniques/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | URI versioning, `defaultVersion`, `VERSION_NEUTRAL` and per-route `@Version`, set in `configureApp` (#1658). |
+| [Google AIP-185 — API Versioning](https://google.aip.dev/185) | [ADR-052](adr/ADR-052-api-route-versioning.md) | A major version in the path, and what counts as a breaking change (#1658). |
+| [Stripe — Versioning](https://docs.stripe.com/api/versioning) | [ADR-052](adr/ADR-052-api-route-versioning.md) | The date-based versioning alternative, rejected (#1658). |
+
+---
+
+## API Response Validation
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [Zod 4 — Zod Mini](https://zod.dev/packages/mini) | [ADR-056](adr/ADR-056-api-response-validation.md) | The smaller zod build the shared response schemas use (#1695). |
+| [Zod 4 — Basic usage](https://zod.dev/basics) | [ADR-056](adr/ADR-056-api-response-validation.md) | `safeParse`, which reports issues with their paths instead of throwing (#1695). |
+| [OpenAPI Specification 3.1](https://spec.openapis.org/oas/v3.1.0) | [ADR-056](adr/ADR-056-api-response-validation.md) | Validating against the generated spec (ADR-055, #1660), the alternative not taken (#1695). |
+| [Node.js — Package entry points](https://nodejs.org/api/packages.html#package-entry-points) | [ADR-056](adr/ADR-056-api-response-validation.md) | The `exports` subpath that keeps zod out of the main `@lifting-logbook/types` entry (#1695). |
+| [Hermes — Language features](https://github.com/facebook/hermes/blob/main/doc/Features.md) | [ADR-056](adr/ADR-056-api-response-validation.md) | The React Native engine the client and its checks must run on (#1695). |
 
 ---
 
@@ -250,6 +318,8 @@ References from [`docs/security-review-checklist.md`](security-review-checklist.
 | [class-validator — Validation decorators](https://github.com/typestack/class-validator#validation-decorators) | [ADR-048](adr/ADR-048-custom-program-length-on-spec-rows.md) | The `@IsInt`, `@Min` and `@Max` bounds on a custom program's length (#1552). |
 | [Alistair Cockburn — Hexagonal Architecture (2005)](https://alistair.cockburn.us/hexagonal-architecture/) | [ADR-048](adr/ADR-048-custom-program-length-on-spec-rows.md) | The spec repository adapter, not each caller, looks up the length (#1552). |
 | [PostgreSQL 16 — Advisory lock functions](https://www.postgresql.org/docs/16/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS) | [ADR-046](adr/ADR-046-supplement-storage.md) | The per-user supplement write lock, `pg_advisory_xact_lock`, that serializes writes (#1374). |
+| [PostgreSQL 16 — Row Security Policies](https://www.postgresql.org/docs/16/ddl-rowsecurity.html) | [ADR-049](adr/ADR-049-per-lifter-lift-aliases.md) | The `lift_alias_user_isolation` policy, forced for the table owner too (#1574). |
+| [Prisma — CRUD, create multiple records](https://www.prisma.io/docs/orm/prisma-client/queries/crud#create-multiple-records) | [ADR-049](adr/ADR-049-per-lifter-lift-aliases.md) | `createMany` with `skipDuplicates`, after deleting the names being saved: remembering a spelling again points it at the lift chosen last (#1574). |
 | [PostgreSQL 16 — GRANT](https://www.postgresql.org/docs/16/sql-grant.html), [REVOKE](https://www.postgresql.org/docs/16/sql-revoke.html) | [ADR-046](adr/ADR-046-supplement-storage.md) | The supplement change log is append-only for `lifting_app` (#1374). |
 | [Google Drive Help — Share files from Google Drive](https://support.google.com/drive/answer/2494822) | [ADR-040](adr/ADR-040-google-sheets-link-import.md) | "Anyone with the link" sharing, the access the Google Sheets import relies on instead of OAuth. |
 | [Google Visualization API — Query Language data types](https://developers.google.com/chart/interactive/docs/querylanguage#data-types) | [ADR-040](adr/ADR-040-google-sheets-link-import.md) | One data type per column, which is why the `gviz` CSV endpoint was rejected for the logbook's mixed Notes column. |
@@ -337,6 +407,9 @@ References from [`docs/security-review-checklist.md`](security-review-checklist.
 | [Pino — `serializers` option](https://getpino.io/#/docs/api?id=serializers-object) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | The serializer hook used to filter `req` / `res` headers down to an allowlist before serialization. |
 | [pino-std-serializers — README](https://github.com/pinojs/pino-std-serializers#readme) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | `pino.stdSerializers.req` / `.res`, the standard serializers the config runs first and then post-processes to replace `headers` while preserving method / url / statusCode. |
 | [pino-http — Custom serializers](https://github.com/pinojs/pino-http#custom-serializers) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | Default wrapping of custom serializers around the standard ones, and the `wrapSerializers: false` option the config sets (#1127). |
+| [pino-http — `customProps` option](https://github.com/pinojs/pino-http#pinohttpopts-stream) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | The hook that adds `user_tag` to the request log line, called again when the response finishes, after `AuthGuard` has run (#1759). |
+| [OpenTelemetry semantic conventions — End user](https://opentelemetry.io/docs/specs/semconv/registry/attributes/enduser/) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | Defines `enduser.pseudo.id`, the span attribute for a pseudonymous user identifier (#1759). |
+| [RFC 2104 — HMAC](https://www.rfc-editor.org/rfc/rfc2104) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | The keyed hash that makes the user tag stable per user but irreversible without the key (#1759). |
 | [OWASP — Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) | [ADR-033](adr/ADR-033-log-header-allowlist.md) | Normative guidance that access tokens, session identifiers, and authorization headers must never be written to logs — the rule ADR-033 enforces by default. |
 | [Terraform provider `grafana/grafana`](https://registry.terraform.io/providers/grafana/grafana/latest/docs), [Grafana Cloud — Infrastructure as code with Terraform](https://grafana.com/docs/grafana-cloud/developer-resources/infrastructure-as-code/terraform/) | [ADR-045](adr/ADR-045-monitoring-source-of-truth.md) | The chosen single writer of Grafana Cloud alert rules, Alertmanager config and dashboards (#843). |
 | [Grafana Mimir — `mimirtool`](https://grafana.com/docs/mimir/latest/manage/tools/mimirtool/) | [ADR-045](adr/ADR-045-monitoring-source-of-truth.md) | `rules load` / `alertmanager load`: the interim manual procedure, and the rejected deploy-step option (#843). |

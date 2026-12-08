@@ -34,7 +34,7 @@ test('no active macrocycle and no training maxes redirects to onboarding', async
 // next macrocycle from the stored maxes rather than sending the lifter through onboarding.
 test('no active macrocycle with training maxes starts the next one from them', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?noCurrentMacrocycle=true`);
-  const maxesBefore = await (await request.get(`${MOCK_API}/programs/5-3-1/training-maxes`)).json();
+  const maxesBefore = await (await request.get(`${MOCK_API}/v1/programs/5-3-1/training-maxes`)).json();
 
   await page.goto('/macrocycle');
   await expect(page.getByRole('heading', { name: 'Start your next macrocycle' })).toBeVisible();
@@ -42,7 +42,7 @@ test('no active macrocycle with training maxes starts the next one from them', a
   await page.getByRole('button', { name: 'Start macrocycle' }).click();
 
   await expect(page).toHaveURL(/\/macrocycle\/1/, { timeout: 15_000 });
-  const maxesAfter = await (await request.get(`${MOCK_API}/programs/5-3-1/training-maxes`)).json();
+  const maxesAfter = await (await request.get(`${MOCK_API}/v1/programs/5-3-1/training-maxes`)).json();
   expect(maxesAfter).toEqual(maxesBefore);
 });
 
@@ -185,11 +185,11 @@ test('workout logger adds a modification, toggles it on, and logs it with the se
 });
 
 test("workout logger re-plans the sets from a modification's own max (#1153)", async ({ page, request }) => {
-  const created = await request.post(`${MOCK_API}/lifts/modifications`, {
+  const created = await request.post(`${MOCK_API}/v1/lifts/modifications`, {
     data: { lift: 'squat', name: 'Wide stance', maxMode: 'own' },
   });
   const { id } = (await created.json()) as { id: string };
-  await request.put(`${MOCK_API}/programs/5-3-1/modification-maxes/${id}`, { data: { weight: 200 } });
+  await request.put(`${MOCK_API}/v1/programs/5-3-1/modification-maxes/${id}`, { data: { weight: 200 } });
   await page.goto('/macrocycle/1/workout/1');
 
   const weight = page.getByLabel('Weight in lbs').first();

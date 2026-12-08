@@ -10,6 +10,7 @@ jest.mock('@/lib/api', () => ({
   fetchAllLiftMetadata: jest.fn(),
   fetchLiftRecords: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
+  fetchBodyWeights: jest.fn(),
 }));
 
 jest.mock('@/lib/preferences', () => ({
@@ -26,6 +27,7 @@ import {
   fetchBarbellComplexes,
   fetchCustomLifts,
   fetchFocusPlan,
+  fetchBodyWeights,
   fetchLiftRecords,
   fetchProgramSpec,
   fetchTrainingMaxes,
@@ -34,8 +36,14 @@ import {
 } from '@/lib/api';
 import { CUSTOM_LIFTS_TIMEOUT_MS } from '@/lib/timerPlan';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { FOCUS_PLAN_TIMEOUT_MS, loadComplexes, loadFocusPlan, loadWorkoutPlan } from '@/lib/loadWorkoutPlan';
-import { UNKNOWN_COMPLEX, planLift } from '@/lib/workoutPlan';
+import {
+  FOCUS_PLAN_TIMEOUT_MS,
+  loadComplexes,
+  loadCustomLiftNames,
+  loadFocusPlan,
+  loadWorkoutPlan,
+} from '@/lib/loadWorkoutPlan';
+import { BODY_WEIGHT_UNKNOWN, UNKNOWN_COMPLEX, formatPlannedWeight, planLift } from '@lifting-logbook/view-models';
 import { focusPlan } from './focusPlanFixture';
 
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;
@@ -47,6 +55,7 @@ const mockedUserSettings = fetchUserSettings as unknown as jest.Mock;
 const mockedLiftMetadata = fetchAllLiftMetadata as unknown as jest.Mock;
 const mockedLiftRecords = fetchLiftRecords as unknown as jest.Mock;
 const mockedComplexes = fetchBarbellComplexes as unknown as jest.Mock;
+const mockedBodyWeight = fetchBodyWeights as unknown as jest.Mock;
 
 // Each row names its type, as every built-in preset's does, so a lift plans by its row and nothing
 // reads the progression settings unless a test clears it (#1249).
@@ -88,6 +97,7 @@ beforeEach(() => {
   mockedUserSettings.mockResolvedValue({ defaultProgression: null, defaultWeightIncrement: null });
   mockedLiftMetadata.mockResolvedValue([]);
   mockedLiftRecords.mockResolvedValue([]);
+  mockedBodyWeight.mockResolvedValue([]);
 });
 
 describe('loadWorkoutPlan', () => {
@@ -220,7 +230,7 @@ describe('loadWorkoutPlan', () => {
       ['Sissy Squat', undefined],
     ]);
     expect(errSpy).toHaveBeenCalledWith(
-      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only',
+      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id',
       expect.any(Error),
     );
     errSpy.mockRestore();
@@ -242,7 +252,7 @@ describe('loadWorkoutPlan', () => {
 
       expect((await lifts).map((l) => [l.lift, l.classification])).toEqual([['Squat', 'compound']]);
       expect(warnSpy).toHaveBeenCalledWith(
-        '[WorkoutTimerPage] custom lifts fetch slow, classifying built-ins only',
+        '[WorkoutTimerPage] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id',
       );
       expect(errSpy).not.toHaveBeenCalled();
     } finally {
@@ -409,7 +419,7 @@ describe('loadWorkoutPlan — the plan follows the lift’s progression type (#1
       const plan = await loading;
 
       expect(plan?.liftDetails[0]?.plannedSets).toEqual(planLift(row, 200));
-      expect(warnSpy).toHaveBeenCalledWith('[WorkoutDetailPage] custom lifts fetch slow, classifying built-ins only');
+      expect(warnSpy).toHaveBeenCalledWith('[WorkoutDetailPage] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id');
       expect((await plan?.timerLifts(null))?.map((l) => l.lift)).toEqual(['Squat']);
       expect(mockedCustomLifts).toHaveBeenCalledTimes(1);
     } finally {
@@ -548,5 +558,160 @@ describe('loadComplexes / a complex slot (#1495)', () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+});
+
+describe('loadCustomLiftNames (#1807)', () => {
+  it('makes no request for catalog spellings and complex slots, which no custom lift’s id can be', async () => {
+    // `Lateral Raise` is a catalog name a custom lift may share (`lookupLift` doesn't reserve it),
+    // but it is still not a custom lift's id.
+    await expect(
+      loadCustomLiftNames(['Back Squat', 'barbell-row', 'Lateral Raise', 'complex:c-bear'], 'ManageLiftsPage'),
+    ).resolves.toEqual([]);
+    expect(mockedCustomLifts).not.toHaveBeenCalled();
+  });
+
+  it('returns each custom lift’s id and name, and nothing else', async () => {
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-zc', name: 'Zercher Carry', bodyweight: false }]);
+
+    await expect(loadCustomLiftNames(['Squat', 'custom-lift-zc'], 'ManageLiftsPage')).resolves.toEqual([
+      { id: 'custom-lift-zc', name: 'Zercher Carry' },
+    ]);
+  });
+
+  it('logs a failed read and returns none', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      mockedCustomLifts.mockRejectedValue(new Error('boom'));
+
+      await expect(loadCustomLiftNames(['custom-lift-zc'], 'EditLiftPage')).resolves.toEqual([]);
+      expect(errorSpy).toHaveBeenCalledWith('[EditLiftPage] custom lifts fetch failed, showing custom lifts by id', expect.any(Error));
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('warns and returns none when the read outlasts its budget', async () => {
+    jest.useFakeTimers();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mockedCustomLifts.mockReturnValue(new Promise(() => undefined));
+
+      const loading = loadCustomLiftNames(['custom-lift-zc'], 'ManageLiftsPage');
+      await jest.advanceTimersByTimeAsync(CUSTOM_LIFTS_TIMEOUT_MS);
+
+      await expect(loading).resolves.toEqual([]);
+      expect(warnSpy).toHaveBeenCalledWith('[ManageLiftsPage] custom lifts fetch slow, showing custom lifts by id');
+    } finally {
+      warnSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logger does (#1326)', () => {
+  const DAY = '2026-10-30';
+
+  // Weighted Pull-ups at a 225 max: 180 body weight plus 45 added.
+  function seedPullUps() {
+    seedWorkout(['Weighted Pull-ups', 'Squat'], {}, DAY);
+    mockedMaxes.mockResolvedValue([
+      { lift: 'Weighted Pull-ups', weight: 225 },
+      { lift: 'Squat', weight: 225 },
+    ]);
+  }
+  type SetOf = { plannedSets: { type: 'warmup' | 'work'; weight: number }[] };
+  const firstOfType = (d: SetOf, type: 'warmup' | 'work') => {
+    const set = d.plannedSets.find((s) => s.type === type);
+    if (!set) throw new Error(`expected a ${type} set`);
+    return set;
+  };
+  const lastWork = (d: SetOf) => firstOfType(d, 'work');
+
+  it('shows "+45" on the page and in the timer for a 225 max at a 180 body weight', async () => {
+    seedPullUps();
+    mockedBodyWeight.mockResolvedValue([{ date: DAY, weight: 180, unit: 'lbs' }]);
+
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
+    if (!plan) throw new Error('expected a plan');
+    const pullUps = plan.liftDetails[0];
+    const squat = plan.liftDetails[1];
+    if (!pullUps || !squat) throw new Error('expected two lifts');
+
+    expect(formatPlannedWeight(lastWork(pullUps), pullUps, 'lbs')).toBe('+45 lbs');
+    // A lift without a bodyweight component keeps its plain load.
+    expect(formatPlannedWeight(lastWork(squat), squat, 'lbs')).toBe('225 lbs');
+    const timer = await plan.timerLifts(null);
+    expect(timer[0]?.sets.find((s) => s.type === 'work')?.spec).toBe('5 × +45 lbs');
+    expect(timer[1]?.sets.find((s) => s.type === 'work')?.spec).toBe('5 × 225 lbs');
+  });
+
+  it('shows "BW" for a warm-up at or under body weight', async () => {
+    seedPullUps();
+    // Warm-ups at 40-60% of a 225 max are 90-135, all under the 180 body weight.
+    mockedSpec.mockResolvedValue([
+      { ...spec('Weighted Pull-ups'), warmUpPct: '0.4,0.5,0.6' },
+      spec('Squat'),
+    ]);
+    mockedBodyWeight.mockResolvedValue([{ date: DAY, weight: 180, unit: 'lbs' }]);
+
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
+    const pullUps = plan?.liftDetails[0];
+    if (!pullUps) throw new Error('expected a plan');
+    const warmUp = firstOfType(pullUps, 'warmup');
+
+    expect(warmUp.weight).toBeLessThanOrEqual(180);
+    expect(formatPlannedWeight(warmUp, pullUps, 'lbs')).toBe('BW');
+  });
+
+  it("follows a same-named custom lift's own flag over a built-in alias, as the logger does", async () => {
+    seedPullUps();
+    mockedBodyWeight.mockResolvedValue([{ date: DAY, weight: 180, unit: 'lbs' }]);
+    mockedCustomLifts.mockResolvedValue([{ name: 'Weighted Pull-ups', isBodyweightComponent: false }]);
+
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
+    const pullUps = plan?.liftDetails[0];
+    if (!pullUps) throw new Error('expected a plan');
+
+    expect(pullUps.bodyweight).toBeUndefined();
+    expect(formatPlannedWeight(lastWork(pullUps), pullUps, 'lbs')).toBe('225 lbs');
+  });
+
+  it('says the body weight is not logged, not a total load, when the day has none', async () => {
+    seedPullUps();
+    // Weigh-ins on other days, later ones included, are not this workout's.
+    mockedBodyWeight.mockResolvedValue([]);
+
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    if (!plan) throw new Error('expected a plan');
+
+    expect((await plan.timerLifts(null))[0]?.sets.find((s) => s.type === 'work')?.spec).toBe(
+      `5 × ${BODY_WEIGHT_UNKNOWN}`,
+    );
+  });
+
+  // "Latest" is the latest date, so a past workout's weigh-in is never the latest once a later
+  // one exists. Reading the workout's own date finds it (#1627 review).
+  it("reads the weigh-in for the workout's own date", async () => {
+    seedPullUps();
+    mockedBodyWeight.mockResolvedValue([{ date: DAY, weight: 180, unit: 'lbs' }]);
+
+    await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
+
+    expect(mockedBodyWeight).toHaveBeenCalledWith({ from: DAY, to: DAY });
+  });
+
+  it('logs a failed body-weight read and shows the same fallback', async () => {
+    seedPullUps();
+    mockedBodyWeight.mockRejectedValue(new Error('boom'));
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
+    const pullUps = plan?.liftDetails[0];
+    if (!pullUps) throw new Error('expected a plan');
+
+    expect(formatPlannedWeight(lastWork(pullUps), pullUps, 'lbs')).toBe(BODY_WEIGHT_UNKNOWN);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('[WorkoutDetailPage] body weight fetch failed'), expect.any(Error));
+    error.mockRestore();
   });
 });

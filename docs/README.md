@@ -17,7 +17,10 @@ a multi-user, platform-agnostic version intended for deployment on modern cloud 
 The original application was built as a GAS project deployed against a single Google Sheets
 workbook. It evolved through a `legacy/` phase (monolithic script files) into a structured
 TypeScript codebase with a clean `core/` (pure domain logic) and `api/` (GAS adapter) separation.
-That separation is the key asset being carried forward.
+That separation is the key asset being carried forward. This repository kept a copy of that code
+(`legacy/` and a root `src/`) until [#1670](https://github.com/merickvaughn/lifting-logbook/issues/1670)
+deleted it; it remains in git history and in
+[brownm09/gas-lifting-logbook](https://github.com/brownm09/gas-lifting-logbook).
 
 ---
 
@@ -63,7 +66,7 @@ monorepo/
     core/          # Portable domain logic (services, models, parsers, mappers)
     types/         # Shared TypeScript types and API contracts
   apps/
-    api/           # Node.js HTTP server (NestJS primary, Express legacy comparison)
+    api/           # Node.js REST API (NestJS on Fastify)
     web/           # Next.js App Router frontend
     mobile/        # React Native (Expo) — first pass; native Kotlin to follow
   infra/
@@ -89,9 +92,10 @@ monorepo/
    This supports gradual migration and heterogeneous data store usage across users.
    See [ADR-003](adr/ADR-003-per-user-data-store-config.md).
 
-3. **Transport-layer neutrality:** The same service layer is exposed via both REST and GraphQL.
-   Neither transport has privileged access to domain logic.
-   See [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md).
+3. **Transport-layer neutrality:** Controllers hold no domain logic; they call core services and
+   reach data through ports, so another transport could be added without changing either. The
+   API is REST only: the GraphQL transport planned in
+   [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md) was not built (2026-12-05 amendment).
 
 4. **Infrastructure portability:** The application is containerized and can be deployed to
    Kubernetes or Cloud Run without code changes. Infrastructure differences are expressed
@@ -115,13 +119,13 @@ monorepo/
 | Data store (v1)      | Google Sheets                                     | Per-user spreadsheet ID           | [ADR-004](adr/ADR-004-multi-data-store-adapters.md)                                                         |
 | Data store (v2)      | PostgreSQL                                        | Shared schema, `user_id` scoping  | [ADR-004](adr/ADR-004-multi-data-store-adapters.md), [ADR-010](adr/ADR-010-multi-tenancy-data-isolation.md) |
 | Auth                 | Clerk (or Auth0) behind `IAuthProvider` interface | Swappable via adapter             | [ADR-005](adr/ADR-005-authentication-strategy.md)                                                           |
-| REST + GraphQL       | Dual transport                                    | Same service layer, two protocols | [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md)                                                   |
+| API transport        | REST                                              | GraphQL planned, not built        | [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md)                                                   |
 | Web frontend         | Next.js App Router                                | React Server Components           | [ADR-007](adr/ADR-007-nextjs-app-router-web-frontend.md)                                                    |
 | Mobile (v1)          | React Native (Expo)                               | Shared logic with web             | [ADR-008](adr/ADR-008-mobile-strategy.md)                                                                   |
 | Mobile (v2)          | Native Kotlin (Jetpack Compose)                   | A/B tested against RN             | [ADR-008](adr/ADR-008-mobile-strategy.md)                                                                   |
 | Analytics            | Firebase Analytics                                | Shared event taxonomy             | [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)                                                          |
 | A/B testing          | Optimizely                                        | Both RN and Kotlin SDKs           | [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)                                                          |
-| API server           | NestJS (primary) + Express (legacy comparison)    | Same core, different wiring       | [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)                                                     |
+| API server           | NestJS on Fastify                                 | Express comparison removed        | [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)                                                     |
 | Primary infra        | GKE Autopilot + Helm                              | Kubernetes-native                 | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md)                                               |
 | Comparison infra     | Google Cloud Run                                  | Same container image              | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md)                                               |
 | IaC                  | Terraform                                         | Shared across both targets        | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md)                                               |
@@ -137,12 +141,12 @@ monorepo/
 | [ADR-003](adr/ADR-003-per-user-data-store-config.md)          | Per-User Data Store Configuration                             | Accepted |
 | [ADR-004](adr/ADR-004-multi-data-store-adapters.md)           | Multi-Data-Store Adapter Strategy                             | Accepted |
 | [ADR-005](adr/ADR-005-authentication-strategy.md)             | Authentication Strategy                                       | Accepted |
-| [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md)     | Dual Transport Layer — REST and GraphQL                       | Accepted · GraphQL not implemented |
+| [ADR-006](adr/ADR-006-rest-and-graphql-dual-transport.md)     | Dual Transport Layer — REST and GraphQL                       | Not implemented · REST only (amended 2026-12-05) |
 | [ADR-007](adr/ADR-007-nextjs-app-router-web-frontend.md)      | Next.js App Router for Web Frontend                           | Accepted |
 | [ADR-008](adr/ADR-008-mobile-strategy.md)                     | Mobile Client Strategy — React Native to Native Kotlin        | Accepted |
 | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md) | Infrastructure — GKE Autopilot Primary, Cloud Run Comparison  | Accepted · 90/10 split not wired |
 | [ADR-010](adr/ADR-010-multi-tenancy-data-isolation.md)        | Multi-Tenancy Data Isolation Strategy                         | Accepted · RLS implemented ([#511](https://github.com/merickvaughn/lifting-logbook/issues/511)) |
-| [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)       | API Server — NestJS Primary with Express Legacy Comparison    | Accepted |
+| [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)       | API Server — NestJS Primary with Express Legacy Comparison    | Partly superseded · NestJS on Fastify in use; Express removed 2026-06-09; GraphQL never built (amended 2026-12-05) |
 | [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)            | Analytics and A/B Testing — Firebase Analytics and Optimizely | Accepted |
 | [ADR-013](adr/ADR-013-testing-strategy.md)                    | Testing Strategy                                              | Accepted |
 | [ADR-014](adr/ADR-014-credential-encryption-at-rest.md)       | Credential Encryption at Rest                                 | Accepted |
@@ -180,6 +184,14 @@ monorepo/
 | [ADR-046](adr/ADR-046-supplement-storage.md) | Supplement Storage — Normalized Current State Beside an Append-Only Change Log | Accepted |
 | [ADR-047](adr/ADR-047-supplement-sheet-mirror.md) | The Supplement Sheet Mirror Writes With a `drive.file` OAuth Grant, KMS-Encrypted Refresh Tokens and a Cloud Tasks Queue | Accepted |
 | [ADR-048](adr/ADR-048-custom-program-length-on-spec-rows.md) | A Custom Program's Macrocycle Length Travels on Its Spec Rows | Accepted |
+| [ADR-049](adr/ADR-049-per-lifter-lift-aliases.md) | A Lifter's Lift Aliases Are Per-Lifter Rows, Resolved Between Custom Lifts and the Catalog | Accepted |
+| [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Mobile Client Architecture — Navigation, Auth, Storage, Sync, Theming and Shared Logic | Accepted |
+| [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | Offline Logging and Sync — Client Record IDs, Change Tracking, Idempotency Keys and a Delta Endpoint | Accepted |
+| [ADR-052](adr/ADR-052-api-route-versioning.md) | API Route Versioning — `/v1/` URI Versions Set in `configureApp` | Accepted |
+| [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | One API Error Body and One Kebab-Case Code Union | Accepted |
+| [ADR-054](adr/ADR-054-api-rate-limiting.md) | Rate-Limit the API in the App, per User and per Address | Accepted |
+| [ADR-055](adr/ADR-055-generated-openapi-spec.md) | An OpenAPI Spec Generated From the TypeScript Contract | Accepted |
+| [ADR-056](adr/ADR-056-api-response-validation.md) | Validate API Responses in the Client Against Shared zod Schemas | Accepted |
 
 ---
 
@@ -199,6 +211,9 @@ sequences the runbooks below in reading order and explains what the signals mean
 | [Database unreachable](runbooks/database-unreachable.md) | DB connection error triage — SEV1 |
 | [Auth provider outage](runbooks/auth-provider-outage.md) | 401/403 surge + Clerk status incident — SEV2 |
 | [Deploy regression rollback](runbooks/deploy-regression-rollback.md) | Error rate spike correlated with a recent deploy — SEV2 |
+| [Staging CI flakiness](runbooks/staging-ci-flakiness.md) | `staging.yml` runs that go red or yellow on transient causes and pass when the failed jobs are re-run, or `Verify deploy prerequisites` failing with "deploy-api did not succeed" — SEV3 |
+| [Macrocycle rename rollback](runbooks/macrocycle-rename-rollback.md) | Reverting PR #1041 (ADR-038) after its `rename_cycle_to_macrocycle` migration has run, or that PR closed unmerged after its staging run migrated the staging database — SEV2 |
+| [Turn the import Assign step off](runbooks/import-assign-flag.md) | Stopping new assigned imports in an environment (`IMPORT_ASSIGN_ENABLED`): an Assign-step bug, a bad suggestion rate, or a rollout paused before production — SEV3 |
 | [Import suggestions from an AI model](runbooks/import-suggestions.md) | Turning the import wizard's AI suggestions on or off, a provider outage, or a local Ollama setup — SEV3 |
 
 ---
@@ -242,6 +257,17 @@ See [glossary.md](glossary.md) for the training vocabulary — macrocycle, mesoc
 microcycle, and **lift** (the app's one word for a trained movement in its own labels;
 "exercise" is a synonym, kept only where program catalog copy quotes its author) — and what "cycle", "wave" and "phase" mean in other programs and in coaching
 literature. The same content is in the app at `/glossary`.
+
+---
+
+## Research
+
+[`docs/research/`](research/) holds research behind catalog and design decisions, each report dated
+and citing its sources.
+
+| # | Report | Covers |
+|---|---|---|
+| 1 | [Grouped training programs](research/2026-12-07-grouped-training-programs.md) | What a program can plan today, credited programs that use supersets, circuits, complexes and staged sets, and the gaps between them (#1817) |
 
 ---
 

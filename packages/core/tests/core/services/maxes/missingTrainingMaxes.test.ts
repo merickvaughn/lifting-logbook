@@ -185,6 +185,28 @@ describe('missingTrainingMaxes (#1246)', () => {
     expect(missing[0]).toMatchObject({ lift: 'Romanian Deadlift', setCount: 1, estimate: { from: { weight: 100 } } });
   });
 
+  it("estimates from a staged set's first stage only (#1738)", () => {
+    // Read as 13 reps at 100, the rest-pause set would estimate higher than its first stage's 8.
+    const restPause = {
+      ...set({ weight: 100, reps: 8 }),
+      setStyle: 'rest_pause' as const,
+      stages: [{ weight: 100, reps: 3, restSeconds: 15 }, { weight: 100, reps: 2, restSeconds: 15 }],
+    };
+    const missing = missingTrainingMaxes({ trainingMaxes: [], records: [restPause], modificationModes: noModes });
+    expect(missing).toEqual([
+      expect.objectContaining({
+        estimate: { weight: estimateTrainingMax([set({ weight: 100, reps: 8 })])?.weight, from: expect.objectContaining({ weight: 100, reps: 8 }) },
+      }),
+    ]);
+    expect(estimateTrainingMax([set({ weight: 100, reps: 13 })])?.weight).not.toBe(missing[0]?.estimate?.weight);
+  });
+
+  it('estimates from a held set, which moves no max but is still a set the lifter did (#1578)', () => {
+    const held = { ...set({ weight: 120 }), holdsMax: true };
+    const missing = missingTrainingMaxes({ trainingMaxes: [], records: [held], modificationModes: noModes });
+    expect(missing).toEqual([expect.objectContaining({ lift: 'Romanian Deadlift', setCount: 1, estimate: expect.objectContaining({ from: expect.objectContaining({ weight: 120 }) }) })]);
+  });
+
   it("leaves out a later occurrence's sets, which never move the max (#1027)", () => {
     const missing = missingTrainingMaxes({
       trainingMaxes: [],

@@ -3,20 +3,14 @@
 // forced row-level security, and `prisma` is the owner connection, used only to seed and clean up
 // across synthetic users. The in-memory suite covers auth, the empty account and logging.
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { strFromU8, unzipSync } from 'fflate';
-import { parseCsvText } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import type { ImportCommitResponse, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
 import { PrismaService } from '../adapters/prisma/prisma.service';
-import { AppModule } from '../app.module';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
-import { DomainConflictFilter } from '../programs/conflict.filter';
-import { DomainNotFoundFilter } from '../programs/not-found.filter';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
+import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -53,6 +47,9 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   LiftMetadata: 'liftMetadata',
   CustomLift: 'customLifts',
   BarbellComplex: 'barbellComplexes',
+  SavedGroup: 'savedGroups',
+  ProgramDayGroup: 'programDayGroups',
+  LiftAlias: 'liftAliases',
   LiftModification: 'liftModifications',
   LiftModificationMax: 'liftModificationMaxes',
   MissingMaxDismissal: 'missingMaxDismissals',
@@ -72,10 +69,12 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
 // Internal undo state for an import, and the hourly count of import suggestion requests (#1174):
 // not the user's data. A Clear data snapshot (#1309) holds rows the lifter cleared, and its sets
 // download from the snapshot itself.
-// A pending Google link attempt (#1432) holds only a state hash and a PKCE verifier.
+// A pending Google link attempt (#1432) holds only a state hash and a PKCE verifier. An idempotency
+// key (#1662) holds a write's response, so a retry gets it again.
 const NOT_EXPORTED = [
   'DataSnapshot',
   'GoogleOauthRequest',
+  'IdempotencyKey',
   'ImportBatch',
   'ImportSuggestionUsage',
   'SupplementSuggestionUsage',
@@ -104,6 +103,9 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.liftMetadata.deleteMany({ where });
   await prisma.customLift.deleteMany({ where });
   await prisma.barbellComplex.deleteMany({ where });
+  await prisma.savedGroup.deleteMany({ where });
+  await prisma.programDayGroup.deleteMany({ where });
+  await prisma.liftAlias.deleteMany({ where });
   await prisma.liftModification.deleteMany({ where });
   await prisma.missingMaxDismissal.deleteMany({ where });
   await prisma.userSettings.deleteMany({ where });
@@ -118,6 +120,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.importBatch.deleteMany({ where });
   await prisma.importSuggestionUsage.deleteMany({ where });
   await prisma.supplementSuggestionUsage.deleteMany({ where });
+  await prisma.idempotencyKey.deleteMany({ where });
 }
 
 /** At least one row in every user-scoped table. `mark` lands in a text column of most. */
@@ -170,7 +173,9 @@ async function seedUser(
   await prisma.trainingMaxHistory.create({
     data: { userId, program, lift: mark, weight: 300, date: DAY, source: 'test' },
   });
-  await prisma.bodyWeight.create({ data: { userId, program: mark, date: DAY, weight: 180, unit: 'lbs' } });
+  // Two weigh-ins, the later date first, so the export's date order is visible (#1627).
+  await prisma.bodyWeight.create({ data: { userId, date: new Date('2026-01-06T00:00:00.000Z'), weight: 181, unit: 'lbs' } });
+  await prisma.bodyWeight.create({ data: { userId, date: DAY, weight: 180, unit: 'lbs' } });
   await prisma.strengthGoal.createMany({
     data: [
       { userId, program, lift: 'Squat', goalType: 'absolute', target: 400, unit: 'lbs' },
@@ -205,8 +210,20 @@ async function seedUser(
         { lift: 'Romanian Deadlift', reps: 6 },
         { lift: customLift.id, reps: 3 },
       ],
+      // Interval timing and an own max, which complexes.csv carries to the importing account (#1558).
+      workSeconds: 45,
+      restSeconds: 15,
+      rounds: 8,
+      trainingMax: 152.5,
     },
   });
+  // A custom lift in a saved group is stored by its id too (#1742).
+  await prisma.savedGroup.create({ data: { userId, name: `${mark} group`, lifts: ['Bench Press', customLift.id] } });
+  // A program-day group, in logbook.json only (#1743).
+  await prisma.programDayGroup.create({
+    data: { userId, program: mark, offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: customLift.id, occurrence: 1 }] },
+  });
+  await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
   const modification = await prisma.liftModification.create({ data: { userId, lift: 'bench-press', name: mark } });
   await prisma.liftModificationMax.create({
     data: { userId, program: mark, modificationId: modification.id, weight: 185, dateUpdated: DAY },
@@ -380,13 +397,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       data: { userId: USER_IMPORT, name: 'OWNER-MARKER ROW', classification: 'accessory', patterns: [], jointActions: [] },
     });
 
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await app.register(multipart as any, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
 
     const res = await app
       .getHttpAdapter()
@@ -469,9 +480,9 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
 
   it('writes complexes.csv and the row planning a complex by name, not id (#1514)', () => {
     expect(parseCsvText(files['complexes.csv']!)).toEqual([
-      ['Complex', 'Component', 'Lift', 'Reps'],
-      ['owner-marker complex', '1', 'Romanian Deadlift', '6'],
-      ['owner-marker complex', '2', 'owner-marker press', '3'],
+      ['Complex', 'Component', 'Lift', 'Reps', 'Work Seconds', 'Rest Seconds', 'Rounds', 'Training Max'],
+      ['owner-marker complex', '1', 'Romanian Deadlift', '6', '45', '15', '8', '152.5'],
+      ['owner-marker complex', '2', 'owner-marker press', '3', '45', '15', '8', '152.5'],
     ]);
     expect(files[`other-programs/owner-marker-plan-${OWNER_PROGRAM_ID.slice(0, 8)}/program-spec.csv`]).toContain(
       'complex:owner-marker complex',
@@ -540,6 +551,18 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     expect(files['logbook.json']).not.toContain('"userId"');
   });
 
+  it('exports weigh-ins in date order, without userId or program (#1627)', () => {
+    const rows = logbook.tables['bodyWeights'] as Record<string, unknown>[];
+    expect(rows.map((row) => [row['date'], row['weight']])).toEqual([
+      ['2026-01-05T00:00:00.000Z', 180],
+      ['2026-01-06T00:00:00.000Z', 181],
+    ]);
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('userId');
+      expect(row).not.toHaveProperty('program');
+    }
+  });
+
   it('writes the second program and the custom program to their own folders', () => {
     expect(files[`other-programs/${SECOND_PROGRAM}/training-maxes.csv`]).toContain('280');
     expect(files[`other-programs/owner-marker-plan-${OWNER_PROGRAM_ID.slice(0, 8)}/program-spec.csv`]).toContain(
@@ -555,6 +578,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     ['strength-goals.csv', 'strength-goals', () => files['strength-goals.csv']!, ACTIVE_PROGRAM],
     // Before the program spec, which names its complex (#1514).
     ['complexes.csv', 'complexes', () => files['complexes.csv']!, ACTIVE_PROGRAM],
+    ['groups.csv', 'groups', () => files['groups.csv'] ?? '', ACTIVE_PROGRAM],
     [
       'program-spec.csv',
       'program-spec',
@@ -627,8 +651,20 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       { lift: 'Romanian Deadlift', reps: 6 },
       { lift: press.id, reps: 3 },
     ]);
+    expect(restored).toMatchObject({ workSeconds: 45, restSeconds: 15, rounds: 8, trainingMax: 152.5 });
     const row = await prisma.customProgramSpec.findFirstOrThrow({ where: { programId: IMPORT_PROGRAM_ID, order: 2 } });
     expect(row.lift).toBe(`complex:${restored.id}`);
+  });
+
+  it("writes groups.csv with each lift by name, and restores the group on the importing account's lifts (#1742)", async () => {
+    expect(parseCsvText(files['groups.csv'] ?? '')).toEqual([
+      ['Saved Group', 'Position', 'Lift'],
+      ['owner-marker group', '1', 'Bench Press'],
+      ['owner-marker group', '2', 'owner-marker press'],
+    ]);
+    const press = await prisma.customLift.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker press' } });
+    const restored = await prisma.savedGroup.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker group' } });
+    expect(restored.lifts).toEqual(['Bench Press', press.id]);
   });
 
   it('restores the relative goal and the goal in kg as they were', async () => {

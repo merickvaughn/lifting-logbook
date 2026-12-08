@@ -2,31 +2,32 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  activeTimerPhase,
   applyClassifications,
   buildTimerQueue,
   defaultTimerSettings,
+  isProvisionalWorkoutKey,
+  liftLabel,
   phaseDuration,
-  phaseKey,
   phaseProgress,
   phaseRemaining,
   reanchorIndex,
+  reduceTimerRun,
   setProgress,
-  snapshotClassifications,
+  startedNewPhase,
+  timerTickCue,
 } from '@lifting-logbook/core';
 import type {
+  TimerEvent,
   TimerLiftPlan,
   TimerPhase,
   TimerRunState,
   TimerSettings,
+  TimerWakeLock,
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
-import { beep, buzz, releaseWakeLock, requestWakeLock } from './timerAlerts';
-import {
-  loadTimerRun,
-  loadTimerSettings,
-  saveTimerRun,
-  saveTimerSettings,
-} from './timerSettings';
+import { timerStorage } from './timerSettings';
+import { webTimerAlerts } from './webTimerAlerts';
 
 /**
  * How often the display re-renders.
@@ -36,12 +37,6 @@ import {
  * smoothness and nothing else. See `elapsedSeconds` in @lifting-logbook/core.
  */
 const TICK_MS = 200;
-
-/** Frequencies and durations tuned so rest and set endings are distinguishable. */
-const ALERT_SET_END = { hz: 940, ms: 400 } as const;
-const ALERT_REST_END = { hz: 520, ms: 260 } as const;
-const ALERT_COUNTDOWN = { hz: 760, ms: 90 } as const;
-const ALERT_START = { hz: 880, ms: 60 } as const;
 
 export interface WorkoutTimerView {
   /**
@@ -104,10 +99,12 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
 /**
  * Drives a timed workout session.
  *
- * Owns the tick loop, the alerts, the wake lock, and persistence; the pure queue
- * and clock math live in @lifting-logbook/core. Mounting this hook on two routes
- * (the timer page and the detail-page dock) is what makes a run continue across a
- * navigation — both read the same persisted run.
+ * Owns the tick loop, the wake lock, and when to persist; every decision about
+ * how the run moves and what a tick sounds is a pure function in
+ * @lifting-logbook/core (`reduceTimerRun`, `timerTickCue`), and the storage and
+ * alerts are the core ports' web implementations (`timerStorage`, `webTimerAlerts`).
+ * Mounting this hook on two routes (the timer page and the detail-page dock) is
+ * what makes a run continue across a navigation — both read the same persisted run.
  */
 export function useWorkoutTimer(
   lifts: readonly TimerLiftPlan[],
@@ -125,18 +122,68 @@ export function useWorkoutTimer(
   // Drives re-render only; every displayed value is derived from Date.now() below.
   const [, setTick] = useState(0);
 
+  // `runRef` is the run as of the latest commit, written synchronously by
+  // `commitRun` below, so a control fired before React re-renders reads the run it
+  // just produced rather than the last render's.
+  const runRef = useRef(run);
+  // Set once the lifter changes settings, so a load that resolves afterwards
+  // doesn't put the old ones back.
+  const settingsTouchedRef = useRef(false);
+  // Counts commits, so the async read below can tell whether the lifter started,
+  // moved or ended the run while it was in flight. Comparing the run itself can't:
+  // a run started and then ended reads `null` again, the same as before the read.
+  const runCommitsRef = useRef(0);
+
+  const commitRun = useCallback((next: TimerRunState | null) => {
+    runCommitsRef.current += 1;
+    runRef.current = next;
+    setRun(next);
+    void timerStorage.saveRun(next);
+  }, []);
+
   // Read persisted state after mount, never during render: the server has no
-  // localStorage, so seeding from it in the initial state would hydrate a dial
-  // that disagrees with the server-rendered markup.
+  // storage, so seeding from it in the initial state would hydrate a dial that
+  // disagrees with the server-rendered markup. The read is async (the storage
+  // port, ADR-050), so `hydrated` stays false until it resolves.
   //
   // `workout` is required to be referentially stable (callers memoize it on the
   // route params), so this settles once per workout rather than re-reading
   // storage on every render.
+  //
+  // A run started under a provisional key, before its workout had a number, carries on under
+  // the workout's key when it gets one (#1571). It moves from memory, not from storage, which a
+  // tick in between could have written under the old key, and it moves at once, before the read:
+  // a save between the key change and the read resolving would otherwise land under the
+  // provisional key, where no reload finds it. The run in memory was saved on every commit, so
+  // storage holds it rather than a run for the new key. A run the lifter started, moved or ended
+  // while the read was in flight is theirs, and is kept over whatever the read found.
   useEffect(() => {
-    setSettings(loadTimerSettings());
-    setRun(loadTimerRun(workout));
-    setHydrated(true);
-  }, [workout]);
+    let cancelled = false;
+    // Taken before the move, so a moved run counts as the lifter's and the read keeps it.
+    const commits = runCommitsRef.current;
+    const current = runRef.current;
+    if (
+      current !== null &&
+      isProvisionalWorkoutKey(current.workout) &&
+      !isProvisionalWorkoutKey(workout)
+    ) {
+      commitRun({ ...current, workout });
+    }
+    void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(
+      ([loaded, stored]) => {
+        if (cancelled) return;
+        if (!settingsTouchedRef.current) setSettings(loaded);
+        if (runCommitsRef.current === commits) {
+          runRef.current = stored;
+          setRun(stored);
+        }
+        setHydrated(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [workout, commitRun]);
 
   // A live run pins its lifts' classification (see `TimerRunState.classifications`
   // in @lifting-logbook/core) so that once a run exists, every queue rebuild — on
@@ -148,8 +195,8 @@ export function useWorkoutTimer(
   // same in-flight rest's duration — issue #966.
   //
   // Keyed on `run?.classifications` rather than `run` itself: that reference is
-  // stable across a pause, nudge, or phase advance (see `commitRun` and `startAt`
-  // below, both of which carry the existing map forward rather than rebuilding
+  // stable across a pause, nudge, or phase advance (`reduceTimerRun` in
+  // @lifting-logbook/core carries the existing map forward rather than rebuilding
   // it), and changes only when a run is freshly hydrated or freshly started — so
   // this does not rebuild the queue on every tick-driven state change.
   const runClassifications = run?.classifications;
@@ -178,7 +225,7 @@ export function useWorkoutTimer(
   const phase = anchored?.exact ? (queue[anchored.index] ?? null) : null;
   const activeIndex = anchored?.exact ? anchored.index : -1;
 
-  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const wakeLockRef = useRef<TimerWakeLock | null>(null);
   const acquiringRef = useRef<Promise<void> | null>(null);
   // Last whole second an alert fired for, so a 200ms tick beeps once per second
   // rather than five times. -1 means "nothing yet this phase".
@@ -195,14 +242,10 @@ export function useWorkoutTimer(
   // Persistence
   // ---------------------------------------------------------------------------
 
-  const commitRun = useCallback((next: TimerRunState | null) => {
-    setRun(next);
-    saveTimerRun(next);
-  }, []);
-
   const updateSettings = useCallback((next: TimerSettings) => {
+    settingsTouchedRef.current = true;
     setSettings(next);
-    saveTimerSettings(next);
+    void timerStorage.saveSettings(next);
   }, []);
 
   // ---------------------------------------------------------------------------
@@ -212,7 +255,7 @@ export function useWorkoutTimer(
   const releaseLock = useCallback(() => {
     const sentinel = wakeLockRef.current;
     wakeLockRef.current = null;
-    void releaseWakeLock(sentinel);
+    void webTimerAlerts.releaseWakeLock(sentinel);
   }, []);
 
   // Guard on *liveness*, not presence. Per Screen Wake Lock §3.3 the browser
@@ -231,11 +274,11 @@ export function useWorkoutTimer(
     if (held && !held.released) return;
     if (acquiringRef.current) return acquiringRef.current;
 
-    const pending = requestWakeLock().then((sentinel) => {
+    const pending = webTimerAlerts.requestWakeLock().then((sentinel) => {
       const current = wakeLockRef.current;
       if (current && !current.released) {
         // Another call won the race while this one awaited.
-        void releaseWakeLock(sentinel);
+        void webTimerAlerts.releaseWakeLock(sentinel);
         return;
       }
       wakeLockRef.current = sentinel;
@@ -275,145 +318,60 @@ export function useWorkoutTimer(
   // Controls
   // ---------------------------------------------------------------------------
 
-  const startAt = useCallback(
-    /**
-     * `startedAt` defaults to now, but the auto-advance passes the instant the
-     * previous phase actually ended so a phase boundary crossed while the tab
-     * was hidden does not silently grant a full fresh phase on return.
-     */
-    (index: number, startedAt?: number, opts?: { paused?: boolean }) => {
-      const target = queue[index];
-      if (!target) {
-        commitRun(null);
-        return;
-      }
-      alertedAtRef.current = -1;
-      const from = startedAt ?? Date.now();
-      commitRun({
-        idx: index,
-        // The shape-stable identity of the phase — what every later queue
-        // rebuild re-derives `idx` from (see the re-anchor effect below).
-        on: phaseKey(target),
-        startedAt: from,
-        pausedMs: 0,
-        // A re-anchor onto a surviving phase keeps a paused run paused — the
-        // lifter's explicit pause outranks the fresh start (see the effect below).
-        pausedAt: opts?.paused ? from : null,
-        bonus: 0,
+  // Every control is an event for `reduceTimerRun`. Its identity changes only when
+  // the queue, the plan or the workout does — not on a pause or a nudge — which the
+  // per-tick-stable context in `WorkoutTimerProvider` relies on.
+  const dispatch = useCallback(
+    (event: TimerEvent, now: number = Date.now()) => {
+      const previous = runRef.current;
+      const next = reduceTimerRun(previous, event, {
+        queue,
+        lifts,
         workout,
-        // Pinned once, the first time a session starts (`run` is still null),
-        // then carried forward unchanged by every later call this same run makes
-        // through here — advancing, jumping to a different set, resuming after a
-        // backgrounded tab. Re-snapshotting on every call would defeat the pin:
-        // a jump-to-set after the *other* route's fetch resolves differently
-        // would silently re-diverge the two surfaces mid-run.
-        //
-        // Reads `runClassifications`, not `run`: `run` gets a new reference on
-        // every `nudge`/`togglePause` (both spread it via `commitRun`), so
-        // depending on `run` here would give `startAt` — and everything
-        // downstream of it, including `WorkoutTimerProvider`'s per-tick-stable
-        // `rowState` context — a new identity on every ±30s or pause press. See
-        // `runClassifications` above: it carries the same reference forward
-        // across those calls, so keying on it keeps `startAt` stable exactly as
-        // it was before this field existed.
-        classifications: runClassifications ?? snapshotClassifications(lifts),
+        behavior: settingsRef.current.behavior,
+        now,
       });
+      if (next === previous) return;
+      // Last whole second an alert fired for belongs to the phase it fired in.
+      if (startedNewPhase(previous, next)) alertedAtRef.current = -1;
+      commitRun(next);
     },
-    // `queue` rather than `queue.length`: the key is read off the phase itself.
-    // Identity still changes only when settings or the plan change, so the
-    // stability `WorkoutTimerProvider`'s per-tick-safe context relies on holds.
-    [queue, commitRun, workout, runClassifications, lifts],
+    [queue, lifts, workout, commitRun],
+  );
+
+  const startAt = useCallback(
+    (index: number) => dispatch({ type: 'start', index }),
+    [dispatch],
   );
 
   const startAtSet = useCallback(
-    (setIndex: number) => {
-      // Skip the activation: it shares the `setIndex` of the lift's first timed
-      // set (as a prep does), so a plain match would land the per-set ▶ —
-      // labelled "Start timer at <lift> <set>" — on a hip-airplane countdown
-      // instead of on that set. Starting the whole session still reaches it,
-      // because that calls `startAt(0)`, the head of the queue.
-      const index = queue.findIndex((p) => p.setIndex === setIndex && p.kind !== 'activation');
-      startAt(index < 0 ? 0 : index);
-    },
-    [queue, startAt],
+    (setIndex: number) => dispatch({ type: 'startAtSet', setIndex }),
+    [dispatch],
   );
 
-  // Re-anchor a live run whenever the queue is (re)built underneath it.
-  //
-  // The queue is derived from `settings` and the plan, and the Settings tab sits
-  // on the same page as the running dial — so a mid-session change is one click
-  // away. Toggling `skipWarmups`, or moving `prep` or `activation` across zero,
-  // shifts every index; and a fresh mount builds the queue from *default*
-  // settings on its first render and from the persisted ones on the next, so a
-  // bare index recorded under one shape lands on the wrong phase under the
-  // other. In every case the run's persisted anchor (`run.on`, a shape-stable
-  // key — see `TimerPhaseKey`) is re-resolved against the queue as it now is:
-  //
-  // - same phase, maybe at a new index → keep the clock, re-point `idx`;
-  // - phase gone (its duration went to 0:00, its warm-up was skipped away) →
-  //   advance to the nearest surviving phase after it, as a fresh start that
-  //   stays paused if the run was paused, rather than ending the session
-  //   (issue #972);
-  // - nothing survives after it, or the plan was reordered under the run → the
-  //   session is over.
-  //
-  // `anchored` is the memo above, so this costs nothing on the pause/nudge
-  // renders that change `run` but not the anchor, and it converges in one pass:
-  // `startAt` writes the surviving phase's own key, which the next pass finds
-  // exactly at the index it just committed.
-  //
-  // Comparing against the *previous render's* queue, as this once did, could
-  // not see the mount-time case above and mis-anchored every restored run whose
-  // persisted settings changed the queue's shape (issue #980).
+  // Re-anchor a live run whenever the queue is (re)built underneath it: a
+  // settings change mid-session, or a fresh mount whose persisted settings build
+  // a different shape than the defaults did (issues #972, #980). `anchored` is
+  // the memo above, so this costs nothing on the pause/nudge renders that change
+  // `run` but not the anchor, and it converges in one pass.
   useEffect(() => {
     if (!run || !anchored) return;
-    if (anchored.index === -1) {
-      commitRun(null);
-    } else if (anchored.exact) {
-      if (anchored.index !== run.idx) commitRun({ ...run, idx: anchored.index });
-    } else {
-      startAt(anchored.index, undefined, { paused: run.pausedAt !== null });
-    }
-  }, [anchored, run, commitRun, startAt]);
+    if (anchored.exact && anchored.index === run.idx) return;
+    dispatch({ type: 'reanchor' });
+  }, [anchored, run, dispatch]);
 
-  const next = useCallback(() => {
-    startAt(run ? run.idx + 1 : 0);
-  }, [run, startAt]);
-
-  const previous = useCallback(() => {
-    if (run && run.idx > 0) startAt(run.idx - 1);
-  }, [run, startAt]);
-
-  const togglePause = useCallback(() => {
-    if (!run) return;
-    if (run.pausedAt !== null) {
-      // Fold the completed pause into the running total so elapsed stays a pure
-      // wall-clock subtraction rather than needing a list of pause intervals.
-      commitRun({ ...run, pausedMs: run.pausedMs + (Date.now() - run.pausedAt), pausedAt: null });
-    } else {
-      commitRun({ ...run, pausedAt: Date.now() });
-    }
-  }, [run, commitRun]);
-
+  const next = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
+  const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
+  const togglePause = useCallback(() => dispatch({ type: 'togglePause' }), [dispatch]);
   const nudge = useCallback(
-    (seconds: number) => {
-      if (!run) return;
-      // Clamp the bonus itself, not just its effect. `phaseDuration` floors the
-      // *result* at zero, so an unbounded negative bonus accumulates invisibly:
-      // after ten −30s presses on a 4:00 rest, the next two +30s presses change
-      // nothing on screen and the button reads as dead.
-      const floor = phase && phase.kind === 'rest' ? -phase.dur : 0;
-      const bonus = Math.max(floor, run.bonus + seconds);
-      if (bonus === run.bonus) return;
-      commitRun({ ...run, bonus });
-    },
-    [run, phase, commitRun],
+    (seconds: number) => dispatch({ type: 'nudge', seconds }),
+    [dispatch],
   );
 
   const end = useCallback(() => {
-    commitRun(null);
+    dispatch({ type: 'end' });
     setAnnouncement('');
-  }, [commitRun]);
+  }, [dispatch]);
 
   // ---------------------------------------------------------------------------
   // Tick
@@ -425,45 +383,27 @@ export function useWorkoutTimer(
 
   useEffect(() => {
     advanceRef.current = () => {
-      if (!run || run.pausedAt !== null || !phase) return;
-
+      const current = runRef.current;
+      const onPhase = activeTimerPhase(queue, current);
+      if (!current || !onPhase) return;
+      const now = Date.now();
       const behavior = settingsRef.current.behavior;
-      const left = phaseRemaining(phase, run, Date.now());
-
-      if (left > 0) {
-        // 3-2-1 before a set only: rest ending is not time-critical the way
-        // getting under the bar on time is.
-        if (behavior.countdown3 && phase.kind !== 'rest' && left <= 3) {
-          const second = Math.ceil(left);
-          if (second !== alertedAtRef.current) {
-            alertedAtRef.current = second;
-            beep(behavior.alert, ALERT_COUNTDOWN.hz, ALERT_COUNTDOWN.ms);
-          }
-        }
-        return;
-      }
-
-      // Phase end: fire once, then either advance or let rest count up.
-      if (alertedAtRef.current !== 0) {
-        alertedAtRef.current = 0;
-        const isRest = phase.kind === 'rest';
-        const tone = isRest ? ALERT_REST_END : ALERT_SET_END;
-        beep(behavior.alert, tone.hz, tone.ms);
-        buzz(behavior.alert, isRest ? [120, 80, 120] : 200);
-      }
-
-      if (phase.kind !== 'rest' || !behavior.countUp) {
-        // Start the next phase from the instant this one actually ended, not
-        // from now. A hidden tab's interval is throttled to ~1/s and stopped
-        // outright on mobile Safari, so `Date.now()` here would hand back a
-        // full fresh phase on return: lock the phone during a 60s set, unlock
-        // five minutes later, and the lifter is told to rest the full 4:00
-        // having already stood there for five.
-        const endedAt = run.startedAt + run.pausedMs + phaseDuration(phase, run) * 1000;
-        startAt(run.idx + 1, Math.min(endedAt, Date.now()));
-      }
+      const cue = timerTickCue({
+        phase: onPhase.phase,
+        run: current,
+        now,
+        alertedAt: alertedAtRef.current,
+        // The session's last phase ends the workout, which has its own sound.
+        isLast: onPhase.index === queue.length - 1,
+        behavior,
+      });
+      alertedAtRef.current = cue.alertedAt;
+      if (cue.sound) webTimerAlerts.play(cue.sound, behavior);
+      if (cue.vibrate !== null) webTimerAlerts.vibrate(behavior.alert, cue.vibrate);
+      // The same `now`, so the phase the cue just ended is the one the tick settles.
+      dispatch({ type: 'tick' }, now);
     };
-  }, [run, phase, startAt]);
+  }, [queue, dispatch]);
 
   const active = run !== null && run.pausedAt === null;
 
@@ -479,7 +419,7 @@ export function useWorkoutTimer(
   // Returning to a backgrounded tab: settle the phase that ended while hidden
   // immediately rather than waiting up to a full tick. One phase is settled per
   // call; because each new phase now starts from the previous one's true end
-  // (see `startAt` above), the interval walks through any further elapsed
+  // (the `tick` event in `reduceTimerRun`), the interval walks through any further elapsed
   // phases on its next few ticks rather than granting each a fresh clock.
   useEffect(() => {
     if (!active) return;
@@ -498,9 +438,8 @@ export function useWorkoutTimer(
   // update would make the page unusable with a screen reader.
   useEffect(() => {
     if (!phase) return;
-    setAnnouncement(`${phase.label}, ${phase.lift}`);
+    setAnnouncement(`${phase.label}, ${liftLabel(phase)}`);
   }, [phase]);
-
 
   // ---------------------------------------------------------------------------
   // Derived view
@@ -541,5 +480,5 @@ export function useWorkoutTimer(
 
 /** The gesture beep that unlocks the AudioContext. Call from the Start handler. */
 export function playStartChime(settings: TimerSettings): void {
-  beep(settings.behavior.alert, ALERT_START.hz, ALERT_START.ms);
+  webTimerAlerts.play('start', settings.behavior);
 }

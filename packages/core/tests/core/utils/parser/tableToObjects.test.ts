@@ -37,4 +37,14 @@ describe("tableToObjects", () => {
     const result = tableToObjects(data);
     expect(result).toEqual([{ Lift: "Squat", Weight: "100" }]);
   });
+
+  // A file written `a, b, c` pads its headers; each is read as the name it pads (#1656).
+  it("keys each row by its header trimmed", () => {
+    const data = [
+      ["Lift", " Weight", " Reps "],
+      ["Squat", "100", "5"],
+    ];
+    expect(tableToObjects(data)).toEqual([{ Lift: "Squat", Weight: "100", Reps: "5" }]);
+    expect(tableToObjects(data, { Weight: "weight" })).toEqual([{ Lift: "Squat", weight: "100", Reps: "5" }]);
+  });
 });

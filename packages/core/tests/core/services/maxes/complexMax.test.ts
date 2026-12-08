@@ -1,4 +1,14 @@
-import { MAX_SET_NUM, MAX_SET_OCCURRENCE, complexIdOf, complexLift, complexMax, complexSetKey } from '@src/core';
+import {
+  MAX_LIFT_OCCURRENCE,
+  MAX_SET_NUM,
+  MAX_SET_OCCURRENCE,
+  complexIdOf,
+  complexIntervalOf,
+  complexLift,
+  complexMax,
+  complexSetKey,
+  maxComplexRounds,
+} from '@src/core';
 
 const maxes = (byLift: Record<string, number>) => (lift: string) => byLift[lift];
 
@@ -46,6 +56,36 @@ describe('complexSetKey — where a logged complex set is stored (#1496)', () =>
     expect(complexSetKey(0, 25, 1, 2)).toEqual({ occurrence: MAX_SET_OCCURRENCE, setNum: MAX_SET_NUM });
     expect(complexSetKey(0, 26, 0, 2)).toBeUndefined();
     expect(complexSetKey(MAX_SET_OCCURRENCE, 1, 0, 2)).toBeUndefined();
+  });
+
+  it('gives no slot an occurrence a lift’s own slot can have (#1637)', () => {
+    expect(complexSetKey(MAX_SET_OCCURRENCE - MAX_LIFT_OCCURRENCE - 1, 1, 0, 2)?.occurrence).toBe(MAX_LIFT_OCCURRENCE + 1);
+    expect(complexSetKey(MAX_SET_OCCURRENCE - MAX_LIFT_OCCURRENCE, 1, 0, 2)).toBeUndefined();
+  });
+});
+
+describe('maxComplexRounds — the rounds a complex can log (#1556)', () => {
+  it.each([2, 3, 4, 7, 10])('gives the last round of %i lifts a key, and the next round none', (lifts) => {
+    const most = maxComplexRounds(lifts);
+    expect(complexSetKey(0, most, lifts - 1, lifts)).toBeDefined();
+    expect(complexSetKey(0, most + 1, lifts - 1, lifts)).toBeUndefined();
+  });
+
+  it('leaves a four-lift complex twelve rounds', () => {
+    expect(maxComplexRounds(4)).toBe(12);
+  });
+});
+
+describe('complexIntervalOf — timing from its three columns (#1558)', () => {
+  it('needs all three values, and is none when any one is missing', () => {
+    expect(complexIntervalOf({ workSeconds: 60, restSeconds: 30, rounds: 10 })).toEqual({
+      workSeconds: 60,
+      restSeconds: 30,
+      rounds: 10,
+    });
+    expect(complexIntervalOf({ workSeconds: null, restSeconds: null, rounds: null })).toBeNull();
+    expect(complexIntervalOf({ workSeconds: 60, restSeconds: 30, rounds: null })).toBeNull();
+    expect(complexIntervalOf({ workSeconds: null, restSeconds: 30, rounds: 10 })).toBeNull();
   });
 });
 

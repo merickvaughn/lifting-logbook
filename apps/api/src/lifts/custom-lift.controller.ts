@@ -11,7 +11,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { isComplexName, isReservedLiftName } from './custom-lift-name';
+import { builtInNameFor, isComplexName, isReservedLiftName } from './custom-lift-name';
 import { CustomLift, CustomLiftResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
@@ -78,7 +78,7 @@ export class CustomLiftController {
     // `complex:` is how a program row names a complex (#1495), so a lift by such a name would plan
     // as one and could not be logged.
     if (isReservedLiftName(dto.name)) {
-      throw new ReservedLiftNameConflictError(dto.name);
+      throw new ReservedLiftNameConflictError(dto.name, builtInNameFor(dto.name));
     }
 
     const repos = await this.factory.forUser(user);
@@ -91,6 +91,8 @@ export class CustomLiftController {
         ? { isBodyweightComponent: dto.isBodyweightComponent }
         : {}),
     });
+    // The lift outranks an alias of its name at import, so that alias no longer applies (#1574).
+    await repos.liftAlias.deleteFor({ name: created.name });
     return toCustomLiftResponse(created);
   }
 
@@ -107,14 +109,14 @@ export class CustomLiftController {
     // typeof === 'string') — UpdateCustomLiftDto's @ValidateIf means a
     // request carrying `name: null` already 400ed before reaching here; see
     // that DTO's own comment for why @IsOptional() alone wasn't sufficient.
-    if (dto.name !== undefined && isReservedLiftName(dto.name)) {
-      throw new ReservedLiftNameConflictError(dto.name);
-    }
-
     const repos = await this.factory.forUser(user);
     const { customLift } = repos;
-    // An unchanged name is kept unchecked, so a lift named before this check (#1506) stays editable.
+    // An unchanged name is kept unchecked, so a lift named before these checks (#1506, and #1555's
+    // catalog names) stays editable.
     if (dto.name !== undefined && (await customLift.list()).find((l) => l.id === id)?.name !== dto.name) {
+      if (isReservedLiftName(dto.name)) {
+        throw new ReservedLiftNameConflictError(dto.name, builtInNameFor(dto.name));
+      }
       await assertNotComplexName(dto.name, repos);
     }
     const patch: UpdateCustomLiftPatch = {};
@@ -125,13 +127,16 @@ export class CustomLiftController {
       patch.isBodyweightComponent = dto.isBodyweightComponent;
     }
     const updated = await customLift.update(id, patch);
+    if (dto.name !== undefined) await repos.liftAlias.deleteFor({ name: updated.name });
     return toCustomLiftResponse(updated);
   }
 
   @Delete('custom/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('id') id: string, @CurrentUser() user: AuthUser): Promise<void> {
-    const { customLift } = await this.factory.forUser(user);
+    const { customLift, liftAlias } = await this.factory.forUser(user);
     await customLift.delete(id);
+    // An alias meaning the lift would resolve nothing, and Settings couldn't list it to remove (#1574).
+    await liftAlias.deleteFor({ liftId: id });
   }
 }

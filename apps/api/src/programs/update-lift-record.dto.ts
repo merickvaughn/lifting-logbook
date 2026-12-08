@@ -1,5 +1,23 @@
-import { ArrayMaxSize, ArrayUnique, IsArray, IsInt, IsNumber, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
-import { UpdateLiftRecordRequest } from '@lifting-logbook/types';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { SET_STRUCTURE_LIMITS, SET_STYLES, SetStyle, UpdateLiftRecordRequest } from '@lifting-logbook/types';
+import { SetStageDto } from './create-lift-record.dto';
 import { MAX_NOTES_LENGTH, MAX_REPS, MAX_SET_MODIFICATIONS, MAX_WEIGHT } from './lift-record.limits';
 
 // `implements` is only weakly protective here: every member of
@@ -44,4 +62,32 @@ export class UpdateLiftRecordDto implements UpdateLiftRecordRequest {
   @ArrayUnique()
   @IsString({ each: true })
   modifications?: string[];
+
+  // Finish workout holds a lift's sets once the lifter has decided its max (#1578, #1580).
+  @ValidateIf((o: UpdateLiftRecordDto) => o.holdsMax !== undefined)
+  @IsBoolean()
+  holdsMax?: boolean;
+
+  // A set's group and stages (#1738). Unlike the fields above, these columns are nullable, so
+  // `null` is a value: it takes the set out of its group, or makes it a set of one stage (send
+  // `setStyle` and `stages` both null). Checked against the set by core's `setStructureProblem` in
+  // LiftRecordsController.updateLiftRecord.
+  @ValidateIf((o: UpdateLiftRecordDto) => o.setGroup != null)
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(SET_STRUCTURE_LIMITS.MAX_GROUP_LENGTH)
+  setGroup?: string | null;
+
+  @ValidateIf((o: UpdateLiftRecordDto) => o.setStyle != null)
+  @IsIn(SET_STYLES)
+  setStyle?: SetStyle | null;
+
+  @ValidateIf((o: UpdateLiftRecordDto) => o.stages != null)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(SET_STRUCTURE_LIMITS.MAX_STAGES)
+  @ValidateNested({ each: true })
+  @Type(() => SetStageDto)
+  stages?: SetStageDto[] | null;
 }

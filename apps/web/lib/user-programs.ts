@@ -1,5 +1,5 @@
 import type { CustomProgramSummaryResponse } from '@lifting-logbook/types';
-import { PROGRAMS } from './programs';
+import { PROGRAMS } from '@lifting-logbook/view-models';
 
 export type UserProgram = {
   id: string;

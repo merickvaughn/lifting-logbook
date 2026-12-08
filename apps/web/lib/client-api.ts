@@ -2,6 +2,7 @@
 // Auth token is provided by ClerkApiInitializer via setAuthTokenGetter.
 
 import { createApiClient } from '@lifting-logbook/api-client';
+import { INVALID_API_RESPONSE, logClientError } from './log-client-error';
 import { getClientPublicConfig } from './public-config';
 import { CLERK_TOKEN_TIMEOUT_MS, withTimeout } from './with-timeout';
 
@@ -77,6 +78,10 @@ export const {
   skipWorkout,
   unskipWorkout,
   recordBodyWeight,
+  deleteBodyWeight,
+  // A read the lifter starts from the Body weight tab, of notes the page didn't load (#1630).
+  fetchBodyWeightNoteCandidates,
+  recordBodyWeights,
   upsertLiftOverride,
   patchLiftMetadata,
   deleteLiftOverride,
@@ -153,10 +158,19 @@ export const {
   updateLiftModification,
   fetchModificationMaxes,
   putModificationMax,
-  // The complexes settings page edits the lifter's complexes (#1495).
+  // The logger's Swap, + Lift and + Complex read these when one opens (#1579), so a workout
+  // that changes nothing never reads them.
+  fetchLiftCatalog,
+  fetchBarbellComplexes,
+  // Settings → Groups edits the lifter's complexes (#1495) and saved groups (#1742).
   createBarbellComplex,
   updateBarbellComplex,
   deleteBarbellComplex,
+  createSavedGroup,
+  updateSavedGroup,
+  deleteSavedGroup,
+  // The lift aliases settings page removes an alias imports remember (#1574).
+  deleteLiftAlias,
   // Reads too: focus block status depends on the user's calendar day (`?today=`), which
   // only the browser knows (ADR-039 §5), so the focus setup page (#1057) and the calendar
   // page (#1059) load them client-side.
@@ -178,8 +192,19 @@ export const {
   // "Don't ask again" from the settings page, the workout logger and the import result.
   fetchMissingTrainingMaxes,
   updateTrainingMaxes,
+  // Finish workout's max reset reads the maxes back after a failed write, to tell whether it
+  // landed before undoing its holds (#1580).
+  fetchTrainingMaxes,
   dismissMissingTrainingMax,
   undismissMissingTrainingMax,
   // /macrocycle starts the next macrocycle from the stored maxes when none is current (#1550).
   initializeMacrocycle,
-} = createApiClient({ baseUrl: getApiUrl, getAuthHeaders: getClientAuthHeaders });
+} = createApiClient({
+  baseUrl: getApiUrl,
+  getAuthHeaders: getClientAuthHeaders,
+  // A response that breaks its schema is reported here once, by route and field, whichever form
+  // made the call: logClientError skips the same error when a caller's catch passes it on
+  // (#1695). Never the response itself: it can carry the lifter's notes.
+  onInvalidResponse: (error) =>
+    logClientError(INVALID_API_RESPONSE, error, { route: error.route, field: error.field }),
+});

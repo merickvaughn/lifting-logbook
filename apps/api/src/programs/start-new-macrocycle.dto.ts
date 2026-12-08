@@ -1,6 +1,7 @@
 import { IsDateString, IsInt, IsOptional, Min } from 'class-validator';
+import type { StartNewMacrocycleRequest } from '@lifting-logbook/types';
 
-export class StartNewMacrocycleDto {
+export class StartNewMacrocycleDto implements StartNewMacrocycleRequest {
   /** Use records from this macrocycle number instead of the current macrocycle. */
   @IsOptional()
   @IsInt()

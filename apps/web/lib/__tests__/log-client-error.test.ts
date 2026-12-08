@@ -1,4 +1,5 @@
-import { logClientError } from '../log-client-error';
+import { ApiResponseError } from '@lifting-logbook/api-client';
+import { INVALID_API_RESPONSE, logClientError } from '../log-client-error';
 
 // The shared chokepoint every client-side mutation form routes its failures through
 // (#783). These lock the contract the call sites and their tests depend on: a stable,
@@ -79,6 +80,18 @@ describe('logClientError', () => {
     });
   });
 
+  it("beacons a server action error's digest, the one way to find the server's log of it (#1719)", () => {
+    const err = Object.assign(new Error('An error occurred in the Server Components render.'), { digest: '2915317031' });
+    logClientError('readNonCycleMaxReset', err, { workoutNum: 4 });
+
+    expect(beaconPayload()).toEqual({
+      operation: 'readNonCycleMaxReset',
+      name: 'Error',
+      message: 'An error occurred in the Server Components render.',
+      context: { workoutNum: 4, digest: '2915317031' },
+    });
+  });
+
   it('serializes a non-Error thrown value via String() and omits name and empty context', () => {
     logClientError('undoImport', 'a string failure', {});
 
@@ -114,5 +127,20 @@ describe('logClientError', () => {
 
     expect(() => logClientError('patchLiftMetadata', hostile)).not.toThrow();
     expect(errorSpy).toHaveBeenCalledTimes(1);
+  });
+
+  // ---- an invalid API response is reported once (#1695) ---------------------
+
+  it('reports an ApiResponseError once: under its own operation, not again from a caller', () => {
+    const err = new ApiResponseError('GET /programs/:program/training-maxes', '[0].weight', 'expected number, got string');
+    logClientError(INVALID_API_RESPONSE, err, { route: err.route, field: err.field });
+    logClientError('fetchTrainingMaxes', err, { program: '5-3-1' });
+
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledWith('[client-mutation] invalidApiResponse failed', err, {
+      route: err.route,
+      field: err.field,
+    });
+    expect(beaconSpy).toHaveBeenCalledTimes(1);
   });
 });

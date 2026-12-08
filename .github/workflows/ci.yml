@@ -52,11 +52,18 @@ jobs:
         # Also runs on merge_group (#694): that's exactly the moment to catch drift
         # (including an upstream in-range float) one last time before landing on main.
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        # Step timeouts in this job (#1597): over 370 successful runs (2026-11-22 to 12-04) this
+        # step took at most 17 s, `npm ci` 1.6 min and the turbo step 3.9 min. A stalled step
+        # fails at its own limit, named in the annotation, instead of holding the job to its
+        # 20-minute limit. On 2026-12-03 this step stalled for 15 min on one registry request
+        # (npm's 5-minute fetch timeout, tried 3 times), and the merge queue dequeued the PR.
+        timeout-minutes: 3
         run: |
           # Regenerate the lockfile metadata from package.json without touching
           # node_modules, then fail with a clear message if it differs from the committed
           # lockfile. This surfaces drift before the cryptic `npm ci` EUSAGE error below.
-          npm install --package-lock-only --ignore-scripts
+          # --no-audit: this step only compares lockfiles, so the audit request is wasted.
+          npm install --package-lock-only --ignore-scripts --no-audit
           if ! git diff --exit-code package-lock.json; then
             echo "::error::package-lock.json is out of sync with package.json."
             echo "A dependency was changed without regenerating the lockfile (the diff above shows the delta)."
@@ -68,9 +75,13 @@ jobs:
       # step is needed (#845). It is the only source: turbo's db:generate outputs don't match where
       # the client is written, so its cache hits restore nothing (#1094).
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci
 
+      # Turbo prints each task's output only when the task finishes, so if this step times out,
+      # the task still running is the one whose output group is missing or has no summary (#1597).
       - name: Lint, Typecheck & Test
+        timeout-minutes: 10
         run: npx turbo run lint typecheck test --summarize
 
       # The cache is restored by prefix and saved whole, so without this every old task hash
@@ -80,6 +91,13 @@ jobs:
 
       - name: Validate analytics taxonomy
         run: node scripts/validate-analytics-taxonomy.mjs
+
+      # Regenerates the API's OpenAPI document and fails if apps/api/openapi/v1.json differs, so a
+      # route or contract type can't change without the spec (#1660). The failure names the paths
+      # and schemas that changed and the command that regenerates the file.
+      - name: Verify the OpenAPI spec matches the API (apps/api/openapi/v1.json)
+        timeout-minutes: 5
+        run: npm run openapi:check -w @lifting-logbook/api
 
       - name: Verify turbo version pin sync (Dockerfile ↔ package.json)
         run: node scripts/check-turbo-version-sync.mjs
@@ -140,6 +158,12 @@ jobs:
 
       - name: Unit test CSS custom-property check parsing
         run: node --test scripts/check-css-custom-properties.test.mjs
+
+      - name: Verify globals.css matches the design-token TypeScript source
+        run: node scripts/check-design-tokens.mjs
+
+      - name: Unit test design-token sync check
+        run: node --test scripts/check-design-tokens.test.mjs
 
       - name: Unit test turbo cache pruning
         run: node --test scripts/prune-turbo-cache.test.mjs
@@ -331,7 +355,12 @@ jobs:
         if: failure()
         with:
           name: playwright-report
-          path: apps/web/playwright-report/
+          # test:e2e:ci reports with --reporter=github, which writes no HTML report, so the
+          # failure evidence is test-results/: each failed test's error context and its retry's
+          # trace (#1723).
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
 
   observability-smoke:
     name: Observability Stack Smoke Test

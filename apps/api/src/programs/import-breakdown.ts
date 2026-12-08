@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import {
   ImportBreakdown,
   ImportBreakdownStretch,
@@ -13,6 +12,7 @@ import {
   LiftRecord,
   buildLiftRecordsPreImage,
   classifyLiftRecordRows,
+  countChangedSkips,
   fileMacrocycleKey,
   isNonCycleProgram,
   liftKey,
@@ -20,6 +20,8 @@ import {
   pairWithRowNumber,
   toUTCMidnight,
   withOccurrence,
+  isIsoDate,
+  toIsoDate,
 } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports/factory';
 import { BatchMacrocycles } from '../ports/IImportBatchRepository';
@@ -31,19 +33,15 @@ import { programCoveringDate } from './import-assign';
 import { StoredPlacement, continuedWorkoutNum, placeOnStored, recomputeMacrocycles } from './import-stored';
 import { parseContinue } from './import-continue';
 import { parseOverwrite } from './import-overwrite';
+import { InvalidRequestError } from '../ports/errors';
 
 /**
  * An import through the Assign step (#1254, proposal decisions 3, 5, 13, 15 and 17): the lifter's
  * confirmed breakdown of a lift-records file into macrocycles, checked against the file and stored.
  */
 
-// Lift-record dates are UTC midnights.
-const ymd = (date: Date) => date.toISOString().slice(0, 10);
-
 function isCalendarDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const day = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(day.getTime()) && ymd(day) === value;
+  return typeof value === 'string' && isIsoDate(value);
 }
 
 /** How a breakdown can fail to match its file. It names no date or program, so it can be logged. */
@@ -59,17 +57,17 @@ export type BreakdownMismatchReason =
   | 'stretches-overlap';
 
 /** The breakdown doesn't match the file: the wizard goes back to Assign for a fresh result. */
-export class BreakdownMismatchException extends BadRequestException {
+export class BreakdownMismatchError extends InvalidRequestError {
   constructor(
     readonly reason: BreakdownMismatchReason,
     message: string,
   ) {
-    super({ statusCode: 400, code: 'breakdown-mismatch', reason, message, error: 'Bad Request' });
+    super(message, { code: 'breakdown-mismatch', fields: { reason } });
   }
 }
 
-function mismatch(reason: BreakdownMismatchReason, message: string): BreakdownMismatchException {
-  return new BreakdownMismatchException(reason, message);
+function mismatch(reason: BreakdownMismatchReason, message: string): BreakdownMismatchError {
+  return new BreakdownMismatchError(reason, message);
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -84,30 +82,30 @@ export function parseBreakdown(field: string | undefined): ImportBreakdown | nul
   try {
     value = JSON.parse(field);
   } catch {
-    throw new BadRequestException('breakdown must be JSON');
+    throw new InvalidRequestError('breakdown must be JSON');
   }
   if (!isRecord(value) || !Array.isArray(value.stretches)) {
-    throw new BadRequestException('breakdown must have a list of stretches');
+    throw new InvalidRequestError('breakdown must have a list of stretches');
   }
   const dates = (list: unknown, name: string): string[] => {
     if (list === undefined) return [];
     if (!Array.isArray(list) || !list.every(isCalendarDate)) {
-      throw new BadRequestException(`breakdown.${name} must be a list of YYYY-MM-DD dates`);
+      throw new InvalidRequestError(`breakdown.${name} must be a list of YYYY-MM-DD dates`);
     }
     return list;
   };
   const stretches = value.stretches.map((raw: unknown, i): ImportBreakdownStretch => {
     const label = `breakdown stretch ${i + 1}`;
-    if (!isRecord(raw)) throw new BadRequestException(`${label} must be an object`);
+    if (!isRecord(raw)) throw new InvalidRequestError(`${label} must be an object`);
     const { program, status, statusChosen, file } = raw;
-    if (typeof program !== 'string' || program.trim() === '') throw new BadRequestException(`${label} has no program`);
+    if (typeof program !== 'string' || program.trim() === '') throw new InvalidRequestError(`${label} has no program`);
     if (!(MACROCYCLE_STATUSES as readonly unknown[]).includes(status)) {
-      throw new BadRequestException(`${label}'s status must be one of ${MACROCYCLE_STATUSES.join(', ')}`);
+      throw new InvalidRequestError(`${label}'s status must be one of ${MACROCYCLE_STATUSES.join(', ')}`);
     }
-    if (typeof statusChosen !== 'boolean') throw new BadRequestException(`${label}'s statusChosen must be true or false`);
+    if (typeof statusChosen !== 'boolean') throw new InvalidRequestError(`${label}'s statusChosen must be true or false`);
     const common = { program, status: status as MacrocycleStatus, statusChosen };
     if ((raw.dates === undefined) === (file === undefined)) {
-      throw new BadRequestException(`${label} must name its dates or its file macrocycle, not both`);
+      throw new InvalidRequestError(`${label} must name its dates or its file macrocycle, not both`);
     }
     if (file === undefined) return { ...common, dates: dates(raw.dates, `stretches[${i}].dates`) };
     if (
@@ -116,14 +114,14 @@ export function parseBreakdown(field: string | undefined): ImportBreakdown | nul
       typeof file.macrocycleNum !== 'number' ||
       !Number.isInteger(file.macrocycleNum)
     ) {
-      throw new BadRequestException(`${label}'s file must have a group and a whole macrocycle number`);
+      throw new InvalidRequestError(`${label}'s file must have a group and a whole macrocycle number`);
     }
     return { ...common, file: { group: file.group, macrocycleNum: file.macrocycleNum } };
   });
   const continued = parseContinue(value.continue);
   const overwrite = parseOverwrite(value.overwrite);
   if (continued && continued.stretch >= stretches.length) {
-    throw new BadRequestException(`breakdown.continue names stretch ${continued.stretch + 1} of ${stretches.length}`);
+    throw new InvalidRequestError(`breakdown.continue names stretch ${continued.stretch + 1} of ${stretches.length}`);
   }
   return {
     stretches,
@@ -196,7 +194,7 @@ export function placeBreakdown(
   });
 
   const fileRows = rows.filter((r) => !isNonCycleProgram(r.program));
-  const fileDates = new Set(fileRows.map((r) => ymd(r.date)));
+  const fileDates = new Set(fileRows.map((r) => toIsoDate(r.date)));
   const filePairs = new Set(fileKeys.filter((key) => key !== undefined));
   type Place = number | 'excluded' | 'non-cycle';
   const describe = (place: Place) => (typeof place === 'number' ? `stretch ${place + 1}` : `the ${place} dates`);
@@ -235,20 +233,20 @@ export function placeBreakdown(
   const kept: PlacedBreakdown['rows'] = [];
   const unplaced = new Set<string>();
   rows.forEach((r, i) => {
-    const dated = byDate.get(ymd(r.date));
+    const dated = byDate.get(toIsoDate(r.date));
     const fileKey = fileKeys[i];
     const paired = fileKey === undefined ? undefined : byPair.get(fileKey);
     // A date stretch can't take rows a file stretch names: they'd move without a word.
     if (typeof dated === 'number' && paired !== undefined && !isNonCycleProgram(r.program)) {
       throw mismatch(
         'date-takes-file-sessions',
-        `Stretch ${dated + 1} lists ${ymd(r.date)}, whose sessions stretch ${paired + 1} names by file macrocycle.`,
+        `Stretch ${dated + 1} lists ${toIsoDate(r.date)}, whose sessions stretch ${paired + 1} names by file macrocycle.`,
       );
     }
     const place = isNonCycleProgram(r.program) ? 'non-cycle' : (paired ?? dated);
     if (place === 'excluded') return;
     if (place === 'non-cycle') kept.push({ r: { ...r, program: NON_CYCLE_PROGRAM }, stretch: null });
-    else if (place === undefined) unplaced.add(ymd(r.date));
+    else if (place === undefined) unplaced.add(toIsoDate(r.date));
     else {
       stretchRows[place]?.push(r);
       kept.push({ r, stretch: place });
@@ -281,7 +279,7 @@ export function placeBreakdown(
   return {
     stretches,
     rows: kept,
-    nonCycleSessions: new Set(kept.filter((k) => k.stretch === null).map((k) => ymd(k.r.date))).size,
+    nonCycleSessions: new Set(kept.filter((k) => k.stretch === null).map((k) => toIsoDate(k.r.date))).size,
     excludedSessions: breakdown.excludedDates.length,
   };
 }
@@ -342,9 +340,7 @@ export async function planBreakdown(
     ({ r }) => r.r,
     await repos.liftRecord.findStoredSets(records),
   );
-  const changed = classified.filter(
-    ({ kind, paired, row: { r } }) => kind === 'skip' && paired && (paired.weight !== r.r.weight || paired.reps !== r.r.reps),
-  ).length;
+  const changed = countChangedSkips(classified, ({ r }) => r.r);
   // The rows to create, by stretch, with the occurrence each is stored under.
   const creatingIn = new Map<number | null, LiftRecord[]>();
   for (const c of classified) {

@@ -1,6 +1,12 @@
 import { PrismaClient } from '@prisma/client';
+import { parseIsoDate } from '@lifting-logbook/core';
 import { BodyWeightEntry, WeightUnit } from '@lifting-logbook/types';
 import { IBodyWeightRepository } from '../../ports/IBodyWeightRepository';
+import { PrismaExecutor, runBatch } from './prisma-tx.util';
+
+type Row = { date: Date; weight: number; unit: string };
+
+const toEntry = (row: Row): BodyWeightEntry => ({ date: row.date, weight: row.weight, unit: row.unit as WeightUnit });
 
 export class PrismaBodyWeightRepository implements IBodyWeightRepository {
   constructor(
@@ -8,29 +14,49 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
     private readonly userId: string,
   ) {}
 
-  async recordBodyWeight(program: string, entry: BodyWeightEntry): Promise<void> {
-    await this.prisma.bodyWeight.create({
-      data: {
-        userId: this.userId,
-        program,
-        date: entry.date,
-        weight: entry.weight,
-        unit: entry.unit,
-      },
+  async recordBodyWeight(entry: BodyWeightEntry): Promise<void> {
+    await this.upsert(entry);
+  }
+
+  /** All or none, on the request's transaction client or in a transaction of their own. */
+  async recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void> {
+    await runBatch(this.prisma, (db) => entries.map((entry) => this.upsert(entry, db)));
+  }
+
+  private upsert({ date, weight, unit }: BodyWeightEntry, db: PrismaExecutor = this.prisma) {
+    return db.bodyWeight.upsert({
+      where: { userId_date: { userId: this.userId, date } },
+      create: { userId: this.userId, date, weight, unit },
+      update: { weight, unit },
     });
   }
 
-  // Returns the most recently *recorded* entry (insertion order via createdAt), not the entry
-  // with the most recent `date` value. This preserves InMemoryBodyWeightRepository's pre-existing
-  // `entries[entries.length - 1]` contract exactly. Whether "latest" should instead mean "most
-  // recent by date" is a separate product question, out of scope for issue #904 (persistence +
-  // per-user isolation only, not a change to query semantics).
-  async getLatestBodyWeight(program: string): Promise<BodyWeightEntry | null> {
-    const row = await this.prisma.bodyWeight.findFirst({
-      where: { userId: this.userId, program },
-      orderBy: { createdAt: 'desc' },
+  async listBodyWeights(range: { from?: string; to?: string } = {}): Promise<BodyWeightEntry[]> {
+    const rows = await this.prisma.bodyWeight.findMany({
+      where: {
+        userId: this.userId,
+        date: {
+          ...(range.from !== undefined && { gte: parseIsoDate(range.from) }),
+          ...(range.to !== undefined && { lte: parseIsoDate(range.to) }),
+        },
+      },
+      orderBy: { date: 'asc' },
     });
-    if (!row) return null;
-    return { date: row.date, weight: row.weight, unit: row.unit as WeightUnit };
+    return rows.map(toEntry);
+  }
+
+  async getLatestBodyWeight(): Promise<BodyWeightEntry | null> {
+    const row = await this.prisma.bodyWeight.findFirst({
+      where: { userId: this.userId },
+      orderBy: { date: 'desc' },
+    });
+    return row ? toEntry(row) : null;
+  }
+
+  async deleteBodyWeight(date: string): Promise<boolean> {
+    const { count } = await this.prisma.bodyWeight.deleteMany({
+      where: { userId: this.userId, date: parseIsoDate(date) },
+    });
+    return count > 0;
   }
 }

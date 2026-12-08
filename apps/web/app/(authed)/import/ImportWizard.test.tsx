@@ -4,6 +4,7 @@ import type {
   AssignLift,
   AssignSession,
   AssignStretch,
+  ColumnMapping,
   CustomLiftResponse,
   CustomProgramSummaryResponse,
   ImportAssignResponse,
@@ -18,13 +19,14 @@ import {
   buildTrainingMaxPreview,
   classifyAndCount,
   fuzzyColumnMapper,
+  importFieldsForKind,
   latestTrainingMaxFirst,
   liftIdFor,
-  parseCsvText,
   parseTrainingMaxes,
   trainingMaxRowKind,
   type TrainingMax,
 } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { ImportWizard } from './ImportWizard';
 import { RANGE_COUNT_DELAY_MS } from './AssignStep';
@@ -46,7 +48,7 @@ import {
 } from '@/lib/client-api';
 import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
 import { localToday } from '@/lib/calendarDay';
-import { PROGRAMS as CATALOG } from '@/lib/programs';
+import { PROGRAMS as CATALOG } from '@lifting-logbook/view-models';
 
 // File.text() is not implemented in jsdom; use FileReader instead.
 function readFileText(file: File): Promise<string> {
@@ -145,7 +147,7 @@ const TM_PREVIEW: ImportPreviewResponse = {
     unresolved: 0,
     deltas: [
       { key: 'squat', label: 'squat', kind: 'create', after: '300' },
-      { key: 'bench', label: 'bench', kind: 'update', before: '200', after: '210' },
+      { key: 'pin press', label: 'pin press', kind: 'update', before: '200', after: '210' },
     ],
   },
   errors: [],
@@ -632,7 +634,7 @@ describe('ImportWizard', () => {
     // REVIEW step shows the editable TM list.
     expect(screen.getByText('Review')).toBeInTheDocument();
     expect(screen.getByLabelText('Weight for squat')).toBeInTheDocument();
-    expect(screen.getByLabelText('Weight for bench')).toBeInTheDocument();
+    expect(screen.getByLabelText('Weight for pin press')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
 
@@ -970,6 +972,23 @@ describe('ImportWizard', () => {
       expect(await screen.findByText("'Squat (custom)' is reserved")).toBeInTheDocument();
       expect(screen.getByRole('status')).toBeInTheDocument();
     });
+
+    // A kept row moves to its new lift on the list, which a column remap clears (#1614).
+    it('says a column remap cleared a row kept as a custom lift', async () => {
+      const user = userEvent.setup();
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, new File(['Date Updated,Lift,Weight'], 'tm.csv', { type: 'text/csv' }));
+      await keepAsCustom(user, 'Squat', 1);
+      await screen.findByLabelText('Weight for Squat (custom)');
+
+      await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+      await user.selectOptions(screen.getByLabelText('Map column Lift'), 'weight');
+      await user.selectOptions(screen.getByLabelText('Map column Weight'), 'lift');
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+
+      expect(await screen.findByText(/were cleared/)).toBeInTheDocument();
+    });
   });
 
   describe('strength-goal rows spelling one lift differently (#1169)', () => {
@@ -1237,7 +1256,7 @@ describe('ImportWizard', () => {
       mockPreview.mockReset();
       mockPreview
         .mockResolvedValueOnce(GOALS_PREVIEW)
-        .mockResolvedValue({ ...GOALS_PREVIEW, preview: null, errors: [{ row: 1, code: 'UNRECOGNIZED_LIFT', message: 'gone' }] });
+        .mockResolvedValue({ ...GOALS_PREVIEW, preview: null, errors: [{ row: 1, code: 'unrecognized-lift', message: 'gone' }] });
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await toReview(user);
       await keep(user, 'Squat', 0);
@@ -1366,7 +1385,7 @@ describe('ImportWizard', () => {
       errors: Array.from({ length: totalErrors }, (_, i) => ({
         row: i + 1,
         field: 'weight',
-        code: 'WEIGHT_INVALID',
+        code: 'weight-invalid',
         message: `Row ${i + 1} failed`,
       })),
     });
@@ -1405,7 +1424,7 @@ describe('ImportWizard', () => {
       ok: false,
       errors: Array.from({ length: totalErrors }, (_, i) => ({
         row: i + 1,
-        code: 'WEIGHT_INVALID',
+        code: 'weight-invalid',
         message: `Row ${i + 1} failed`,
       })),
     });
@@ -1503,10 +1522,10 @@ describe('ImportWizard', () => {
     });
     await navigateToReview(user, file);
 
-    // Remove the bench row in REVIEW.
-    await user.click(screen.getByRole('button', { name: 'Remove bench' }));
-    // bench row should no longer be visible; squat should remain.
-    expect(screen.queryByLabelText('Weight for bench')).not.toBeInTheDocument();
+    // Remove the pin press row in REVIEW.
+    await user.click(screen.getByRole('button', { name: 'Remove pin press' }));
+    // pin press row should no longer be visible; squat should remain.
+    expect(screen.queryByLabelText('Weight for pin press')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Weight for squat')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
@@ -1516,14 +1535,14 @@ describe('ImportWizard', () => {
     const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
     const text = await readFileText(commitFile);
     expect(text).toContain('squat');
-    expect(text).not.toContain('bench');
+    expect(text).not.toContain('pin press');
   });
 
   // #1512: a max the file spells its own way could only be kept under that spelling or removed.
   describe('training-maxes: mapping a lift the app does not know', () => {
     const UNKNOWN_MAX: ImportDelta = {
-      key: 'Incline Bench P.',
-      label: 'Incline Bench P.',
+      key: 'Incl. Bench P.',
+      label: 'Incl. Bench P.',
       kind: 'create',
       after: '132.5',
       date: '2026-01-05',
@@ -1537,7 +1556,7 @@ describe('ImportWizard', () => {
       { key: 'Incline Bench Press', label: 'Incline Bench Press', kind: 'create', after: '140', date: '2026-01-05' },
     ]);
     const MAPPING_FILE = () =>
-      new File(['Date Updated,Lift,Weight\n1/5/2026,Incline Bench P.,132.5'], 'tm.csv', { type: 'text/csv' });
+      new File(['Date Updated,Lift,Weight\n1/5/2026,Incl. Bench P.,132.5'], 'tm.csv', { type: 'text/csv' });
 
     it('commits the row under the catalog lift it was mapped to', async () => {
       const user = userEvent.setup();
@@ -1550,7 +1569,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      await user.click(screen.getByLabelText('Lift for Incline Bench P.'));
+      await user.clear(screen.getByLabelText('Lift for Incl. Bench P.'));
       await user.paste('Incline Bench Press');
       expect(screen.queryByText('No lift matches')).not.toBeInTheDocument();
 
@@ -1575,7 +1594,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      expect(screen.getByLabelText('Lift for Incline Bench P.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toBeInTheDocument();
       expect(screen.queryByLabelText('Lift for Incline Bench Press')).not.toBeInTheDocument();
     });
 
@@ -1590,8 +1609,8 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
-      await user.click(input);
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
+      await user.clear(input);
       await user.paste('Incline Bench Prss');
       expect(screen.getByText('No lift matches')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
@@ -1602,7 +1621,7 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
       const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
-      expect(await readFileText(commitFile)).toContain('"Incline Bench P.",132.5');
+      expect(await readFileText(commitFile)).toContain('"Incl. Bench P.",132.5');
     });
 
     it('describes why a mapping is held on the input itself', async () => {
@@ -1612,8 +1631,8 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
-      await user.click(input);
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
+      await user.clear(input);
       await user.paste('Incline Bench Prss');
       expect(input).toHaveAccessibleDescription('No lift matches');
     });
@@ -1630,8 +1649,8 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
-      await user.click(input);
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
+      await user.clear(input);
       await user.paste('incline-bench-press');
       expect(input).toHaveAccessibleDescription(/Incline Bench Press is also in this file/);
       expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
@@ -1654,10 +1673,10 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
-      await user.click(input);
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
+      await user.clear(input);
       await user.paste('Incline Bench Press');
-      await user.clear(screen.getByLabelText('Weight for Incline Bench P.'));
+      await user.clear(screen.getByLabelText('Weight for Incl. Bench P.'));
       expect(input).not.toHaveAccessibleDescription(/also in this file/);
       expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
     });
@@ -1674,11 +1693,357 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToReview(user, MAPPING_FILE());
 
-      const input = screen.getByLabelText('Lift for Incline Bench P.');
-      await user.click(input);
+      const input = screen.getByLabelText('Lift for Incl. Bench P.');
+      await user.clear(input);
       await user.paste('Incline Bench Press');
       expect(input).toHaveAccessibleDescription(/Incline Bench Press is also in this file/);
       expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    });
+
+    // #1573: the catalog lift a sheet's abbreviation most likely means is filled in for the
+    // lifter to check, and commits as that lift with nothing typed.
+    it('pre-fills a suggested catalog lift and commits the row under it', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-suggest' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveValue('Incline Bench Press');
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveAccessibleDescription('Suggested');
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
+      const [, ...rows] = (await readFileText(commitFile)).split('\n');
+      expect(rows).toEqual(['2026-01-05,"Incline Bench Press",132.5']);
+    });
+
+    // A column remap previews the file again and clears Review. Review fills in the list and the
+    // suggested lift itself, so only the lifter's own edits are reported as cleared (#1614).
+    describe('a column remap after Review', () => {
+      const remap = async (user: ReturnType<typeof userEvent.setup>, lift: string, weight: string) => {
+        const calls = mockPreview.mock.calls.length;
+        await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+        await user.selectOptions(screen.getByLabelText('Map column Lift'), lift);
+        await user.selectOptions(screen.getByLabelText('Map column Weight'), weight);
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+        await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(calls + 1));
+        await waitFor(() => expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveValue('Incline Bench Press'));
+      };
+
+      it('says nothing was cleared when the lifter changed nothing', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await navigateToReview(user, MAPPING_FILE());
+        await screen.findByLabelText('Lift for Incl. Bench P.');
+        await remap(user, 'weight', 'lift');
+
+        expect(screen.queryByText(/were cleared/)).not.toBeInTheDocument();
+      });
+
+      it.each([
+        [
+          'a weight',
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            const weight = screen.getByLabelText('Weight for Incl. Bench P.');
+            await user.clear(weight);
+            await user.type(weight, '135');
+          },
+        ],
+        [
+          'a lift',
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            const box = screen.getByLabelText('Lift for Incl. Bench P.');
+            await user.clear(box);
+            await user.click(box);
+            await user.paste('Bench Press');
+          },
+        ],
+      ])('says the edits were cleared after the lifter changed %s', async (_case, edit) => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await navigateToReview(user, MAPPING_FILE());
+        await screen.findByLabelText('Lift for Incl. Bench P.');
+        await edit(user);
+        await remap(user, 'weight', 'lift');
+
+        expect(screen.getByText(/were cleared/)).toBeInTheDocument();
+      });
+    });
+
+    // A max keeps one row per lift, so a suggestion onto a lift the file already has would hold
+    // Next on a file that commits as it stands (#1582 review). Two names sharing one is the same.
+    it.each([
+      ['another row already sets', MAPPING_PREVIEW],
+      [
+        'another unknown name shares',
+        previewOf([
+          UNKNOWN_MAX,
+          { key: 'Incl Bench', label: 'Incl Bench', kind: 'create', after: '140', date: '2026-01-05' },
+        ]),
+      ],
+    ])('leaves the box empty when the suggestion is a lift %s', async (_case, preview) => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(preview);
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveValue('');
+      expect(screen.queryByText('Suggested')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+    });
+
+    it('keeps the file name when the lifter clears the suggestion', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-suggest' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+      await user.clear(screen.getByLabelText('Lift for Incl. Bench P.'));
+      expect(screen.queryByText('Suggested')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
+      expect(await readFileText(commitFile)).toContain('"Incl. Bench P.",132.5');
+    });
+
+    it('keeps a cleared suggestion cleared when the lifter returns to Review', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+      await user.clear(screen.getByLabelText('Lift for Incl. Bench P.'));
+      await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+
+      expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveValue('');
+    });
+
+    // #1574: the commit saves the spelling as an alias, so the next import maps it by itself.
+    it('remembers the mapped spelling for future imports unless the lifter unticks it', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-remember' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+
+      const spelling = UNKNOWN_MAX.key;
+      const remember = screen.getByRole('checkbox', { name: `Remember "${spelling}" for future imports` });
+      expect(remember).toBeChecked();
+      expect(screen.getByLabelText(`Lift for ${spelling}`)).toHaveValue('Incline Bench Press');
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toEqual({ [spelling]: 'Incline Bench Press' });
+    });
+
+    it('sends no alias when the lifter unticks Remember', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-remember' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+      await user.click(screen.getByRole('checkbox', { name: `Remember "${UNKNOWN_MAX.key}" for future imports` }));
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toBeUndefined();
+    });
+
+    it('offers no Remember for a spelling left unmapped', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([UNKNOWN_MAX]));
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, MAPPING_FILE());
+      await user.clear(screen.getByLabelText(`Lift for ${UNKNOWN_MAX.key}`));
+
+      expect(screen.queryByRole('checkbox', { name: /Remember/ })).not.toBeInTheDocument();
+    });
+  });
+
+  // #1573: an ambiguous lift-history row is filled in with the catalog lift its text most likely
+  // means, so a sheet abbreviation commits as that lift unless the lifter changes it.
+  describe('lift records: suggesting a catalog lift for an unknown name', () => {
+    const ambiguousRow = (rowIndex: number, originalLift: string): ImportDelta => ({
+      key: `__ambiguous_${rowIndex}`,
+      label: `Row ${rowIndex}: ${originalLift}`,
+      kind: 'create',
+      status: 'ambiguous',
+      rowIndex,
+      originalLift,
+    });
+    const previewOf = (deltas: ImportDelta[]): ImportPreviewResponse => ({
+      ...AMBIGUOUS_LIFT_PREVIEW,
+      preview: { creates: 0, updates: 0, skips: 0, unresolved: deltas.length, deltas },
+    });
+
+    it('pre-fills each row and sends the suggestion as its override', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row'), ambiguousRow(2, 'DB Row')]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'lift-records', created: 2, updated: 0, skipped: 0, batchId: 'batch-suggest' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+
+      expect(screen.getByLabelText('Lift name for row 1')).toHaveValue('Dumbbell Row');
+      expect(screen.getByLabelText('Lift name for row 2')).toHaveValue('Dumbbell Row');
+      expect(screen.getByLabelText('Lift name for row 1')).toHaveAccessibleDescription('Suggested for "DB Row"');
+      expect(screen.getAllByText('Suggested for "DB Row"')).toHaveLength(2);
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      expect(mockCommit.mock.calls[0]?.[3]?.liftOverrides).toEqual({ 1: 'Dumbbell Row', 2: 'Dumbbell Row' });
+    });
+
+    it('does not apply a suggestion the lifter clears', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row')]));
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+      await user.clear(screen.getByLabelText('Lift name for row 1'));
+
+      expect(screen.queryByText('Suggested for "DB Row"')).not.toBeInTheDocument();
+      expect(screen.getByText(/1 row needs a lift/)).toBeInTheDocument();
+    });
+
+    // A column remap previews the file again and clears Review. The notice is for the lifter's own
+    // choices, not the suggestions Review filled in itself (#1614).
+    describe('a column remap after Review', () => {
+      const remap = async (user: ReturnType<typeof userEvent.setup>, weight: string, reps: string) => {
+        const calls = mockPreview.mock.calls.length;
+        await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+        await user.selectOptions(screen.getByLabelText('Map column Weight'), weight);
+        await user.selectOptions(screen.getByLabelText('Map column Reps'), reps);
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+        await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(calls + 1));
+        await waitFor(() => expect(screen.getByLabelText('Lift name for row 1')).toHaveValue('Dumbbell Row'));
+      };
+
+      it('says nothing was cleared when the lifter left the suggestions alone', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row'), ambiguousRow(2, 'DB Row')]));
+
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+        await remap(user, 'reps', 'weight');
+
+        expect(screen.queryByText(/were cleared/)).not.toBeInTheDocument();
+      });
+
+      it.each([
+        [
+          'picked a lift',
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            const box = screen.getByLabelText('Lift name for row 1');
+            await user.clear(box);
+            await user.click(box);
+            await user.paste('Barbell Row');
+          },
+        ],
+        [
+          'excluded a row',
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            await user.click(screen.getByRole('button', { name: 'Exclude Row 2: DB Row' }));
+          },
+        ],
+      ])('says the edits were cleared when the lifter %s', async (_case, edit) => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row'), ambiguousRow(2, 'DB Row')]));
+
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+        await edit(user);
+        await remap(user, 'reps', 'weight');
+
+        expect(screen.getByText(/were cleared/)).toBeInTheDocument();
+      });
+    });
+
+    it('leaves a name with no close catalog lift blank', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'Sauna')]));
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+
+      expect(screen.getByLabelText('Lift name for row 1')).toHaveValue('Sauna');
+      expect(screen.queryByText(/^Suggested/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /Remember/ })).not.toBeInTheDocument();
+    });
+
+    // #1574: one Remember per spelling, however many rows use it.
+    it('remembers a mapped spelling once, and not after the lifter unticks it', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row'), ambiguousRow(2, 'DB Row')]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'lift-records', created: 2, updated: 0, skipped: 0, batchId: 'batch-remember' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+
+      const remember = screen.getAllByRole('checkbox', { name: 'Remember "DB Row" for future imports' });
+      expect(remember).toHaveLength(1);
+      expect(remember[0]).toBeChecked();
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toEqual({ 'DB Row': 'Dumbbell Row' });
+      // Only the commit carries it: the dry run's options also key the Assign draft (#1590 review).
+      expect(mockDryRun.mock.calls[0]?.[3]).not.toHaveProperty('rememberLifts');
+    });
+
+    it('sends no alias for an unticked spelling', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(previewOf([ambiguousRow(1, 'DB Row')]));
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'lift-records', created: 1, updated: 0, skipped: 0, batchId: 'batch-remember' },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+      await user.click(screen.getByRole('checkbox', { name: 'Remember "DB Row" for future imports' }));
+
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toBeUndefined();
     });
   });
 
@@ -1719,7 +2084,7 @@ describe('ImportWizard', () => {
     mockPreview.mockResolvedValue(TM_PREVIEW);
     mockCommit.mockResolvedValueOnce({
       ok: false,
-      errors: [{ row: 1, code: 'UNEXPECTED_ERROR', message: 'First attempt failed' }],
+      errors: [{ row: 1, code: 'unexpected-error', message: 'First attempt failed' }],
     });
 
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -1758,7 +2123,7 @@ describe('ImportWizard', () => {
 
     // Remove both rows.
     await user.click(screen.getByRole('button', { name: 'Remove squat' }));
-    await user.click(screen.getByRole('button', { name: 'Remove bench' }));
+    await user.click(screen.getByRole('button', { name: 'Remove pin press' }));
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
@@ -2346,6 +2711,49 @@ describe('ImportWizard', () => {
       expect(opts.excludeKeys).toEqual(['Press #2']);
     });
 
+    it('excludes a saved group by its whole name (#1742)', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue({
+        classification: { type: 'groups', confidence: 1, bucket: 'high', reasons: [], alternatives: [] },
+        destination: 'groups',
+        columnMappings: [
+          ['Saved Group', 'group'],
+          ['Position', 'position'],
+          ['Lift', 'lift'],
+        ].map(([sourceHeader, destinationField]) => ({ sourceHeader, destinationField, confidence: 1, required: true })),
+        preview: {
+          creates: 2,
+          updates: 0,
+          skips: 0,
+          unresolved: 0,
+          deltas: [
+            { key: 'Arms #2', label: 'Arms #2', kind: 'create', after: 'Dip, Face Pull' },
+            { key: 'Push Pull', label: 'Push Pull', kind: 'create', after: 'Bench Press, Barbell Row' },
+          ],
+        },
+        errors: [],
+      });
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'groups', created: 1, updated: 0, skipped: 1, batchId: 'batch-groups' },
+      });
+      const file = new File(['Saved Group,Position,Lift\nArms #2,1,Dip\n'], 'groups.csv', { type: 'text/csv' });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await user.upload(screen.getByLabelText('CSV file'), file);
+      await user.click(screen.getByRole('button', { name: 'Analyze' }));
+      await waitFor(() => expect(screen.getAllByText('Supersets and circuits').length).toBeGreaterThan(0));
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await user.click(screen.getByRole('button', { name: 'Exclude Arms #2' }));
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      const [, , , opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
+      expect(opts.excludeKeys).toEqual(['Arms #2']);
+    });
+
     it("shows a remapped row's lift name, not its id, and counts it as a create", async () => {
       const user = userEvent.setup();
       mockDryRun.mockResolvedValue({
@@ -2371,6 +2779,27 @@ describe('ImportWizard', () => {
       expect(tileValue('Create')).toBe('2');
       expect(screen.queryByText('Unresolved')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Commit import' })).toBeEnabled();
+    });
+
+    // Creating a lift fills the rows' lift boxes, which a column remap clears (#1614).
+    it('says a column remap cleared the lift created for the rows', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
+      mockCreateCustomLift.mockResolvedValue({ ok: true, data: CUSTOM_LIFT });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+      await user.click(screen.getAllByRole('button', { name: 'Accessory' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: 'Create "Drag Curls" as a new lift' })[0]!);
+      await waitFor(() => expect(screen.queryByText(/No match — create/i)).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+      await user.selectOptions(screen.getByLabelText('Map column Weight'), 'reps');
+      await user.selectOptions(screen.getByLabelText('Map column Reps'), 'weight');
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+
+      expect(await screen.findByText(/were cleared/)).toBeInTheDocument();
     });
 
     it('shows the new name when a row is retyped to a different lift and created', async () => {
@@ -2541,6 +2970,139 @@ describe('ImportWizard', () => {
       expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
       expect(screen.getByText(/Some required fields are not yet mapped/)).toBeInTheDocument();
       expect(screen.getByLabelText('Map column Weight').closest('tr')?.className).toMatch(/unmappedRequired/);
+    });
+
+    // The parser reads Complex, Round and Holds Max? in any file, so a column the mapper didn't
+    // recognize can be pointed at one of them (#1591).
+    it('offers the optional complex columns, and sends a column pointed at one as an override (#1591)', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue({
+        ...AMBIGUOUS_LIFT_PREVIEW,
+        columnMappings: [
+          ...AMBIGUOUS_LIFT_COLUMN_MAPPINGS,
+          { sourceHeader: 'Circuit', destinationField: '', confidence: 0, required: false, transformationNote: 'No matching field found' },
+        ],
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await user.upload(screen.getByLabelText('CSV file'), AMBIGUOUS_LIFT_CSV);
+      await user.click(screen.getByRole('button', { name: 'Analyze' }));
+      await waitFor(() => expect(screen.getByText('Lift History')).toBeInTheDocument());
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
+
+      const circuit = screen.getByLabelText('Map column Circuit');
+      const options = within(circuit).getAllByRole('option').map((o) => o.textContent);
+      expect(options).toEqual(expect.arrayContaining(['Complex', 'Round', 'Holds Max?']));
+
+      await user.selectOptions(circuit, 'complex');
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+
+      await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+      expect(mockPreview.mock.calls[1]?.[3]).toEqual({ overrides: { Circuit: 'complex' }, today: localToday() });
+    });
+
+    // Map columns showed a near match like `Wt` → Weight as mapped, but only the lifter's own
+    // choices were sent, and the API renames a column only by an override, so the weights were
+    // never read (#1603).
+    describe('the mapping shown is the mapping sent (#1603)', () => {
+      const RESOLVED_PREVIEW: ImportPreviewResponse = {
+        ...AMBIGUOUS_LIFT_PREVIEW,
+        preview: {
+          creates: 1,
+          updates: 0,
+          skips: 0,
+          unresolved: 0,
+          deltas: [{ key: '1:1:20260101:back-squat:1', label: 'back-squat set 1', kind: 'create', after: '90 × 10' }],
+        },
+      };
+      const withColumns = (columnMappings: ColumnMapping[]): ImportPreviewResponse => ({
+        ...RESOLVED_PREVIEW,
+        columnMappings,
+      });
+      const WT_MAPPINGS: ColumnMapping[] = [
+        ...AMBIGUOUS_LIFT_COLUMN_MAPPINGS.filter((m) => m.sourceHeader !== 'Weight'),
+        { sourceHeader: 'Wt', destinationField: 'weight', confidence: 0.43, required: true },
+        { sourceHeader: 'Notes', destinationField: 'notes', confidence: 1, required: false },
+      ];
+
+      async function toMapColumns(user: ReturnType<typeof userEvent.setup>) {
+        render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+        await user.upload(screen.getByLabelText('CSV file'), AMBIGUOUS_LIFT_CSV);
+        await user.click(screen.getByRole('button', { name: 'Analyze' }));
+        await waitFor(() => expect(screen.getByText('Lift History')).toBeInTheDocument());
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
+      }
+
+      async function commit(user: ReturnType<typeof userEvent.setup>) {
+        mockCommit.mockResolvedValue({
+          ok: true,
+          data: { destination: 'lift-records', created: 1, updated: 0, skipped: 0, batchId: 'batch-1603' },
+        });
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+        await screen.findByRole('heading', { name: 'Review' });
+        await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+        await user.click(screen.getByRole('button', { name: 'Commit import' }));
+        await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+        return mockCommit.mock.calls[0]?.[3]?.overrides;
+      }
+
+      it('sends a near-match suggestion left as it was, and previews the file with it before Review', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(WT_MAPPINGS));
+        await toMapColumns(user);
+        expect(screen.getByLabelText('Map column Wt')).toHaveValue('weight');
+
+        expect(await commit(user)).toEqual({ Wt: 'weight' });
+        expect(mockPreview).toHaveBeenCalledTimes(2);
+        expect(mockPreview.mock.calls[1]?.[3]).toEqual({ overrides: { Wt: 'weight' }, today: localToday() });
+      });
+
+      it('sends no overrides, and previews only once, for a file whose headers are the fields', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(AMBIGUOUS_LIFT_COLUMN_MAPPINGS));
+        await toMapColumns(user);
+
+        expect(await commit(user)).toBeUndefined();
+        expect(mockPreview).toHaveBeenCalledTimes(1);
+      });
+
+      it('stops reading a suggested column the lifter unmapped', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(WT_MAPPINGS));
+        await toMapColumns(user);
+        await user.selectOptions(screen.getByLabelText('Map column Notes'), '');
+
+        expect(await commit(user)).toEqual({ Wt: 'weight', Notes: '' });
+      });
+
+      it('unmaps the suggested column when the lifter gives its field to another, and lets it take the field back', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(WT_MAPPINGS));
+        await toMapColumns(user);
+
+        await user.selectOptions(screen.getByLabelText('Map column Notes'), 'weight');
+        expect(screen.getByLabelText('Map column Wt')).toHaveValue('');
+        expect(screen.getByText('Weight is read from Notes')).toBeInTheDocument();
+
+        await user.selectOptions(screen.getByLabelText('Map column Wt'), 'weight');
+        expect(screen.getByLabelText('Map column Wt')).toHaveValue('weight');
+        expect(screen.getByLabelText('Map column Notes')).toHaveValue('');
+
+        expect(await commit(user)).toEqual({ Wt: 'weight', Notes: '' });
+      });
+
+      it('offers no lift-record field the commit cannot apply', async () => {
+        const user = userEvent.setup();
+        mockPreview.mockResolvedValue(withColumns(WT_MAPPINGS));
+        await toMapColumns(user);
+
+        const offered = within(screen.getByLabelText('Map column Wt'))
+          .getAllByRole('option')
+          .map((o) => (o as HTMLOptionElement).value)
+          .filter((v) => v !== '');
+        expect(offered).toEqual(importFieldsForKind('lift-records').map((f) => f.key));
+        expect(offered).not.toContain('amrap');
+      });
     });
 
     it('says so when a column change clears Review edits, and keeps them when the mapping is unchanged', async () => {
@@ -2734,6 +3296,59 @@ describe('ImportWizard', () => {
       });
     });
 
+    // The note reads the dry run of the lifter's choices, like the tiles, so the upload preview's
+    // count (2 here) never shows: Review's excludes and edits can change it (#1223).
+    it.each([
+      [
+        'many, from a plain dry run',
+        { changed: 3 },
+        '3 skipped rows differ from the set already stored, in weight or reps. The stored sets stay as they are, so this upload won\'t apply those changes.',
+      ],
+      [
+        'one, from a plain dry run',
+        { changed: 1 },
+        '1 skipped row differs from the set already stored, in weight or reps. The stored set stays as it is, so this upload won\'t apply that change.',
+      ],
+      [
+        'one, from an Assign dry run',
+        {
+          assigned: {
+            macrocycles: 1,
+            extended: 0,
+            nonCycleSessions: 0,
+            excludedSessions: 0,
+            undatedRows: 0,
+            changed: 1,
+            splitOlderThanCurrent: 0,
+            droppedModifications: 0,
+          },
+        },
+        '1 skipped row differs from the set already stored',
+      ],
+      ['none, when the dry run reports zero', { changed: 0 }, null],
+      ['none, when the dry run reports nothing', {}, null],
+    ])('says how many skipped rows differ from the stored set: %s (#1223)', async (_name, extra, text) => {
+      const user = userEvent.setup();
+      const deltas: ImportDelta[] = [{ key: 'k1', label: 'Bench set 1', kind: 'skip', rowIndex: 1 }];
+      const uploaded = liftPreview(deltas);
+      mockPreview.mockResolvedValue({ ...uploaded, preview: { ...uploaded.preview!, changed: 2 } });
+      mockDryRun.mockResolvedValue({
+        ok: true,
+        data: { destination: 'lift-records', created: 0, updated: 0, skipped: 1, ...extra },
+      });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, CSV);
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await screen.findByTestId('import-counts');
+
+      if (text === null) {
+        expect(screen.queryByTestId('import-changed-note')).not.toBeInTheDocument();
+      } else {
+        expect(screen.getByTestId('import-changed-note')).toHaveTextContent(text);
+      }
+    });
+
     it('drops the split card when nothing routes to a second destination', async () => {
       const user = userEvent.setup();
       mockPreview.mockResolvedValue({
@@ -2829,10 +3444,10 @@ describe('ImportWizard', () => {
           unresolved: 0,
           deltas: [
             { key: 'squat', label: 'squat', kind: 'create', after: '300' },
-            { key: 'bench', label: 'bench', kind: 'update', before: '200', after: '210' },
+            { key: 'pin press', label: 'pin press', kind: 'update', before: '200', after: '210' },
             { key: 'deadlift', label: 'deadlift', kind: 'skip', before: '400', after: '400' },
             // Older rows in the file, for a lift Review lists and for one it doesn't.
-            { key: 'bench#1', label: 'bench', kind: 'skip', before: '200', after: '190' },
+            { key: 'pin press#1', label: 'pin press', kind: 'skip', before: '200', after: '190' },
             { key: 'deadlift#1', label: 'deadlift', kind: 'skip', before: '400', after: '350' },
           ],
         },
@@ -2868,9 +3483,9 @@ describe('ImportWizard', () => {
         // The older rows go in too, behind the newest, for the server to skip (#1128).
         expect(await previewedRows()).toEqual([
           '"squat",300',
-          '"bench",210',
+          '"pin press",210',
           '"deadlift",400',
-          '"bench",190',
+          '"pin press",190',
           '"deadlift",350',
         ]);
         expect(tiles()).toEqual({ Create: '1', Update: '1', Skip: '1' });
@@ -2879,7 +3494,7 @@ describe('ImportWizard', () => {
       it('leaves out a cleared weight, without the older row taking its place', async () => {
         const user = userEvent.setup();
         await renderToReview(user);
-        await user.clear(screen.getByLabelText('Weight for bench'));
+        await user.clear(screen.getByLabelText('Weight for pin press'));
         await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
 
         expect(await previewedRows()).toEqual(['"squat",300', '"deadlift",400', '"deadlift",350']);
@@ -2895,7 +3510,7 @@ describe('ImportWizard', () => {
             skips: 2,
             unresolved: 0,
             deltas: [
-              { key: 'bench', label: 'bench', kind: 'create', after: '210' },
+              { key: 'pin press', label: 'pin press', kind: 'create', after: '210' },
               { key: 'squat', label: 'squat', kind: 'skip', before: '0', after: '0' },
               { key: 'squat#1', label: 'squat', kind: 'skip', before: '0', after: '300' },
             ],
@@ -2904,7 +3519,7 @@ describe('ImportWizard', () => {
         await renderToReview(user);
         await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
 
-        expect(await previewedRows()).toEqual(['"bench",210']);
+        expect(await previewedRows()).toEqual(['"pin press",210']);
       });
 
       it('disables the Review controls while the dry run is in flight', async () => {
@@ -2914,7 +3529,7 @@ describe('ImportWizard', () => {
         await renderToReview(user);
         await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
 
-        expect(screen.getByLabelText('Weight for bench')).toBeDisabled();
+        expect(screen.getByLabelText('Weight for pin press')).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
 
         respond({ ok: true, data: { destination: 'training-maxes', created: 1, updated: 1, skipped: 1 } });
@@ -2924,15 +3539,15 @@ describe('ImportWizard', () => {
       it('sends a weight edited back to the stored value, for the server to skip', async () => {
         const user = userEvent.setup();
         await renderToReview(user);
-        await user.clear(screen.getByLabelText('Weight for bench'));
-        await user.type(screen.getByLabelText('Weight for bench'), '200');
+        await user.clear(screen.getByLabelText('Weight for pin press'));
+        await user.type(screen.getByLabelText('Weight for pin press'), '200');
         await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
 
         expect(await previewedRows()).toEqual([
           '"squat",300',
-          '"bench",200',
+          '"pin press",200',
           '"deadlift",400',
-          '"bench",190',
+          '"pin press",190',
           '"deadlift",350',
         ]);
       });
@@ -2947,7 +3562,7 @@ describe('ImportWizard', () => {
             unresolved: 0,
             deltas: [
               { key: 'squat', label: 'squat', kind: 'create', after: '300', date: '2026-09-28' },
-              { key: 'bench', label: 'bench', kind: 'create', after: '200', date: '2026-09-27' },
+              { key: 'pin press', label: 'pin press', kind: 'create', after: '200', date: '2026-09-27' },
               { key: 'squat#1', label: 'squat', kind: 'skip', after: '280', date: '2026-09-01' },
             ],
           },
@@ -2968,7 +3583,7 @@ describe('ImportWizard', () => {
           expect(await sentLines()).toEqual([
             'Date Updated,Lift,Weight',
             '2026-09-28,"squat",300',
-            '2026-09-27,"bench",200',
+            '2026-09-27,"pin press",200',
             // Dated as the newest row, so it can't win even if that row is edited.
             '2026-09-28,"squat",280',
           ]);
@@ -2985,7 +3600,7 @@ describe('ImportWizard', () => {
           expect(await sentLines()).toEqual([
             'Date Updated,Lift,Weight',
             `${today},"squat",310`,
-            '2026-09-27,"bench",200',
+            '2026-09-27,"pin press",200',
             `${today},"squat",280`,
           ]);
         });
@@ -2996,7 +3611,7 @@ describe('ImportWizard', () => {
           await user.click(screen.getByRole('button', { name: 'Remove squat' }));
           await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
 
-          expect(await sentLines()).toEqual(['Date Updated,Lift,Weight', '2026-09-27,"bench",200']);
+          expect(await sentLines()).toEqual(['Date Updated,Lift,Weight', '2026-09-27,"pin press",200']);
         });
       });
 
@@ -3006,7 +3621,7 @@ describe('ImportWizard', () => {
         const FILE_TEXT = [
           'Date Updated,Lift,Weight',
           '9/28/2026,squat,300',
-          '9/27/2026,bench,200',
+          '9/27/2026,pin press,200',
           '9/1/2026,squat,280',
         ].join('\n');
         let stored: TrainingMax[];
@@ -3021,14 +3636,14 @@ describe('ImportWizard', () => {
             preview: await classify(source as File),
           }));
           mockDryRun.mockImplementation(async (_program, file) => {
-            const { creates, updates, skips } = await classify(file);
+            const { creates, updates, skips } = await classify(file as File);
             return { ok: true, data: { destination: 'training-maxes', created: creates, updated: updates, skipped: skips } };
           });
           mockCommit.mockImplementation(async (_program, file) => {
             const weightOf = new Map(stored.map((m) => [m.lift, m.weight]));
             const byLift = new Map(stored.map((m) => [m.lift, m]));
             const counts = await classifyAndCount(
-              latestTrainingMaxFirst(await rowsOf(file)),
+              latestTrainingMaxFirst(await rowsOf(file as File)),
               (m) => m.lift,
               (m) => trainingMaxRowKind(m, weightOf),
               (m) => {
@@ -3079,7 +3694,7 @@ describe('ImportWizard', () => {
 
           expect(stored.map((m) => [m.lift, m.weight, m.dateUpdated.toISOString().slice(0, 10)])).toEqual([
             ['squat', 300, '2026-09-28'],
-            ['bench', 200, '2026-09-27'],
+            ['pin press', 200, '2026-09-27'],
           ]);
         });
       });
@@ -3092,7 +3707,7 @@ describe('ImportWizard', () => {
       );
       mockDryRun.mockResolvedValue({
         ok: false,
-        errors: [{ row: 4, code: 'UNRECOGNIZED_LIFT', message: 'Not a lift' }],
+        errors: [{ row: 4, code: 'unrecognized-lift', message: 'Not a lift' }],
       });
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -3151,7 +3766,7 @@ describe('ImportWizard', () => {
         {
           row: 1,
           field: 'lift',
-          code: 'UNRECOGNIZED_LIFT' as const,
+          code: 'unrecognized-lift' as const,
           message: "'Drag Curls' isn't a recognized lift.",
         },
       ],
@@ -3164,7 +3779,7 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(screen.getByText('Commit failed:')).toBeInTheDocument());
     }
 
-    it('refreshes the custom lifts after UNRECOGNIZED_LIFT, so the row offers Create', async () => {
+    it('refreshes the custom lifts after unrecognized-lift, so the row offers Create', async () => {
       const user = userEvent.setup();
       mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
       mockCommit.mockResolvedValue(UNRECOGNIZED_LIFT_FAILURE);
@@ -3248,7 +3863,7 @@ describe('ImportWizard', () => {
 
       await commitFromReview(user);
       await waitFor(() => expect(mockFetchCustomLifts).toHaveBeenCalledTimes(1));
-      const csv = await readFileText(mockCommit.mock.calls[0]![1]);
+      const csv = await readFileText(mockCommit.mock.calls[0]![1] as File);
       expect(csv).toContain(`"${CUSTOM_LIFT.id}",90`);
 
       await user.click(screen.getByRole('button', { name: 'Back' }));
@@ -3279,7 +3894,7 @@ describe('ImportWizard', () => {
       mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
       mockCommit.mockResolvedValue({
         ok: false,
-        errors: [{ row: 1, code: 'WEIGHT_INVALID', message: 'Row 1 failed' }],
+        errors: [{ row: 1, code: 'weight-invalid', message: 'Row 1 failed' }],
       });
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[CUSTOM_LIFT]} />);
@@ -4668,10 +5283,10 @@ describe('ImportWizard Assign step (#1256)', () => {
           {
             row: 565,
             field: 'date',
-            code: 'DATE_INVALID',
+            code: 'date-invalid',
             message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22',
           },
-          { row: 566, field: 'date', code: 'DATE_INVALID', message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22' },
+          { row: 566, field: 'date', code: 'date-invalid', message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22' },
         ],
       }),
     );
@@ -4705,7 +5320,7 @@ describe('ImportWizard Assign step (#1256)', () => {
           {
             row: 565,
             field: 'date',
-            code: 'DATE_INVALID',
+            code: 'date-invalid',
             message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22',
           },
         ],
@@ -5211,11 +5826,13 @@ describe('ImportWizard Assign suggestions (#1174)', () => {
     expect(await within(panel()).findByText(/Try again in 12 minutes/)).toBeInTheDocument();
     unmount();
 
-    mockSuggest.mockResolvedValueOnce({ status: 'too-large', sets: 1_800, limit: 1_500 });
+    mockSuggest.mockResolvedValueOnce({ status: 'too-large', sets: 1_800, limit: 1_300 });
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
     await toAssign(user);
     await user.click(yes());
-    expect(await within(panel()).findByText(/1800 sets, over the 1500 a request can carry/)).toBeInTheDocument();
+    expect(await within(panel()).findByText(/1800 sets, over the 1300 a request can carry/)).toBeInTheDocument();
+    // It says what the lifter can do about it (#1348).
+    expect(within(panel()).getByRole('status')).toHaveTextContent(/Import a shorter range/);
   });
 });
 
@@ -5709,7 +6326,7 @@ describe('ImportWizard program-spec Map columns (#1401)', () => {
     expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
   });
 
-  // The dropdown lists KIND_FIELDS, which had no Weight % entry, so the only drop a lifter
+  // The dropdown's field list once had no Weight % entry, so the only drop a lifter
   // could pick was WT Decrement % — and taking it renames the column, making the parser read
   // `1,.95,.9` as a single number and error every row. Weight % has to be offered as itself.
   it('offers Weight % as a destination for the drop column', async () => {
@@ -5815,6 +6432,20 @@ describe('ImportWizard Map columns: a required field the file has no column for 
     expect(within(row).getByText('Supplied by Drop % as Weight %')).toBeInTheDocument();
   });
 
+  // A field goes to the column picked for it last (#1603), so the row has to show that one, and
+  // offer back the column it took the field from.
+  it('shows the column picked for the field last, and offers back the one it replaced', async () => {
+    const user = await reachMapColumns();
+    const row = columnPickerFor('WT Decrement %').closest('tr') as HTMLElement;
+
+    await user.selectOptions(screen.getByLabelText('Map column Drop %'), 'wtDecrementPct');
+    await user.selectOptions(screen.getByLabelText('Map column Activation'), 'wtDecrementPct');
+
+    expect(columnPickerFor('WT Decrement %')).toHaveValue('Activation');
+    expect(within(row).getByText('Supplied by Activation')).toBeInTheDocument();
+    expect([...columnPickerFor('WT Decrement %').options].map((o) => o.value)).toContain('Drop %');
+  });
+
   it('sends the named column to the server as a real override', async () => {
     const user = await reachMapColumns();
 
@@ -5907,5 +6538,161 @@ describe('ImportWizard Map columns: several required fields with no column (#144
     // The claiming row keeps its own choice selectable, so it can still be changed back.
     expect([...columnPickerFor('Lift').options].map((o) => o.value)).toEqual(['', ...TM_HEADERS]);
     expect(columnPickerFor('Lift').value).toBe('Memo');
+  });
+});
+
+// A program-spec, complexes or goal file's names the app doesn't know (#1575): Review lists each
+// once with a box pre-filled with the catalog lift it most likely means, and the dry run and commit
+// send the confirmed lift as `liftNames`, which the server applies to every row using the name.
+describe('ImportWizard: names a program, complex or goal file uses that the app does not know (#1575)', () => {
+  // Not `Incline Bench P.`: that is a catalog alias now (#1570), so the server knows it.
+  const UNKNOWN = 'Incl. Bench P.';
+
+  const programPreview: ImportPreviewResponse = {
+    ...specPreview(SPEC_2024_HEADERS),
+    preview: {
+      creates: 2,
+      updates: 0,
+      skips: 0,
+      unresolved: 0,
+      deltas: [
+        { key: '1:0:Squat:1', label: 'Squat', kind: 'create', after: '3x5', rowIndex: 1 },
+        { key: `1:0:${UNKNOWN}:2`, label: UNKNOWN, kind: 'create', after: '3x8', rowIndex: 2 },
+      ],
+      unknownLifts: [{ spelling: UNKNOWN, keys: [`1:0:${UNKNOWN}:2`] }],
+    },
+  };
+  const goalsPreview: ImportPreviewResponse = {
+    ...TM_PREVIEW,
+    classification: { ...TM_PREVIEW.classification, type: 'strength-goals' },
+    destination: 'strength-goals',
+    preview: {
+      creates: 2,
+      updates: 0,
+      skips: 0,
+      unresolved: 0,
+      deltas: [
+        { key: 'back-squat', label: 'Back Squat', kind: 'create', after: '350 lbs', rowIndex: 1 },
+        { key: UNKNOWN, label: UNKNOWN, kind: 'create', after: '250 lbs', rowIndex: 2 },
+      ],
+      unknownLifts: [{ spelling: UNKNOWN, keys: [UNKNOWN] }],
+    },
+  };
+  const FILE = () => new File(['Lift\nSquat\n'], 'upload.csv', { type: 'text/csv' });
+
+  async function toReview(user: ReturnType<typeof userEvent.setup>) {
+    await user.upload(screen.getByLabelText('CSV file'), FILE());
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' })); // Classify → Map
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+    await screen.findByRole('heading', { name: 'Review' });
+  }
+
+  async function commit(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await user.click(await screen.findByRole('button', { name: 'Commit import' }));
+    await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFetchMissing.mockResolvedValue([]);
+  });
+
+  describe.each([
+    ['program-spec', programPreview],
+    ['strength-goals', goalsPreview],
+  ] as const)('%s', (destination, preview) => {
+    beforeEach(() => {
+      mockPreview.mockResolvedValue(preview);
+      mockDryRun.mockResolvedValue({ ok: true, data: { destination, created: 2, updated: 0, skipped: 0 } });
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination, created: 2, updated: 0, skipped: 0, batchId: 'batch-1575' },
+      });
+    });
+
+    it('pre-fills a lift box with the suggested catalog lift, and commits the confirmed lift', async () => {
+      const user = userEvent.setup();
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await toReview(user);
+
+      const box = screen.getByLabelText(`Lift for ${UNKNOWN}`);
+      expect(box).toHaveValue('Incline Bench Press');
+      expect(box).toHaveAccessibleDescription('Suggested');
+      await commit(user);
+
+      expect(mockDryRun.mock.calls[0]?.[3]?.liftNames).toEqual({ [UNKNOWN]: 'Incline Bench Press' });
+      expect(mockCommit.mock.calls[0]?.[3]).toMatchObject({
+        liftNames: { [UNKNOWN]: 'Incline Bench Press' },
+        rememberLifts: { [UNKNOWN]: 'Incline Bench Press' },
+      });
+    });
+
+    it('commits the lift the lifter picks instead, and no alias once Remember is unticked', async () => {
+      const user = userEvent.setup();
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await toReview(user);
+
+      const box = screen.getByLabelText(`Lift for ${UNKNOWN}`);
+      await user.clear(box);
+      await user.click(box);
+      await user.paste('Bench Press');
+      expect(box).not.toHaveAccessibleDescription(/Suggested/);
+      await user.click(screen.getByRole('checkbox', { name: `Remember "${UNKNOWN}" for future imports` }));
+      await commit(user);
+
+      expect(mockCommit.mock.calls[0]?.[3]?.liftNames).toEqual({ [UNKNOWN]: 'Bench Press' });
+      expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toBeUndefined();
+    });
+
+    it('holds Next while the name maps to no lift, until its rows are excluded', async () => {
+      const user = userEvent.setup();
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await toReview(user);
+
+      const box = screen.getByLabelText(`Lift for ${UNKNOWN}`);
+      await user.clear(box);
+      expect(box).toHaveAccessibleDescription('Pick a lift');
+      expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+      await user.click(box);
+      await user.paste('Incline Bench Prss');
+      expect(box).toHaveAccessibleDescription('No lift matches');
+      expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+
+      await user.click(screen.getByRole('button', { name: `Exclude ${UNKNOWN}` }));
+      expect(screen.queryByLabelText(`Lift for ${UNKNOWN}`)).not.toBeInTheDocument();
+      await commit(user);
+      expect(mockCommit.mock.calls[0]?.[3]?.liftNames).toBeUndefined();
+    });
+  });
+
+  // A remapped column previews the file again, which clears the lift picked for a name and its
+  // Remember box. The lifter is told, as for the other Review edits, but not about a suggestion
+  // Review filled in itself.
+  it('says a column remap cleared the lift picked for a name, and only one the lifter picked', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(programPreview);
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await toReview(user);
+    const remap = async (sets: string, reps: string) => {
+      await user.click(screen.getByRole('button', { name: 'Back' })); // Review → Map
+      await user.selectOptions(screen.getByLabelText('Map column Sets'), sets);
+      await user.selectOptions(screen.getByLabelText('Map column Reps'), reps);
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await waitFor(() => expect(screen.getByLabelText(`Lift for ${UNKNOWN}`)).toHaveValue('Incline Bench Press'));
+    };
+
+    await remap('reps', 'sets');
+    expect(mockPreview).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/lift choices and weight edits were cleared/)).not.toBeInTheDocument();
+
+    const box = screen.getByLabelText(`Lift for ${UNKNOWN}`);
+    await user.clear(box);
+    await user.click(box);
+    await user.paste('Bench Press');
+    await remap('sets', 'reps');
+    expect(mockPreview).toHaveBeenCalledTimes(3);
+    expect(screen.getByText(/lift choices and weight edits were cleared/)).toBeInTheDocument();
   });
 });

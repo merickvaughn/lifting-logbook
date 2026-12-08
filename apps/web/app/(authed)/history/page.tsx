@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import {
+  fetchBodyWeights,
   fetchCustomLifts,
   fetchImportBatches,
   fetchLiftRecords,
@@ -11,6 +12,7 @@ import { getPreferredUnit } from '@/lib/preferences';
 import { readUserPrograms } from '@/lib/read-user-programs';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
+  BodyWeightResponse,
   CustomLiftResponse,
   ImportBatchSummary,
   LiftRecordResponse,
@@ -19,7 +21,7 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import { liftListing } from '@/lib/liftNames';
-import { buildTmAtTimeIndex } from '@/lib/tmAtTime';
+import { buildTmAtTimeIndex } from '@lifting-logbook/view-models';
 import HistoryTabs from './HistoryTabs';
 import styles from './history.module.css';
 
@@ -38,6 +40,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   // `loadFailed` distinguishes a real fetch failure from a genuinely empty history.
   let loadFailed = false;
   let importsFailed = false;
+  let bodyWeightsFailed = false;
 
   // Any of the lifter's programs, not only the active one, since an import can go into any of
   // them (#1300), including a template holding only macrocycles (#1304).
@@ -55,7 +58,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const fromProgram = <T,>(load: (program: string) => Promise<T>, none: T): Promise<T> =>
     program === undefined ? Promise.resolve(none) : load(program);
 
-  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, unit] = await Promise.all([
+  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, bodyWeights, unit] = await Promise.all([
     // fallback-covered-by: apps/web/e2e/staging.spec.ts
     fromProgram(fetchLiftRecords, []).catch((): LiftRecordResponse[] => {
       loadFailed = true;
@@ -88,6 +91,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     // fallback-covered-by: apps/web/app/(authed)/history/page.imported.test.tsx
     fetchCustomLifts().catch((): CustomLiftResponse[] => {
       loadFailed = true;
+      return [];
+    }),
+    // The lifter's weigh-ins, which belong to no program (#1627, #1629). Without them the rest of
+    // the history is whole, so only the Body weight tab says so.
+    // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
+    fetchBodyWeights().catch((): BodyWeightResponse[] => {
+      bodyWeightsFailed = true;
       return [];
     }),
     getPreferredUnit(),
@@ -174,6 +184,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         macrocycles={macrocycles}
         imports={imports}
         customLifts={liftNames}
+        bodyWeights={bodyWeights}
+        bodyWeightsFailed={bodyWeightsFailed}
         unit={unit}
       />
     </main>

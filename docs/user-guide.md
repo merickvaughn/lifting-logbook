@@ -200,7 +200,7 @@ The app has its own glossary at `/glossary` (the **Glossary** link in the top na
 - **Rep max (RM)** — the heaviest weight you can manage for a given number of reps of a lift, so your 5-rep max (5RM) is the most you can lift for 5. The [rep max calculator](#rep-max-calculator) estimates these from one set.
 - **Training max (TM)** — a working number, typically 85–90 % of your 1RM, that every percentage in the program is calculated from. Lower than your true 1RM by design.
 - **AMRAP** — "as many reps as possible." The last set of certain lifts is performed to technical failure; the rep count you hit is what drives training-max adjustments.
-- **Deload** — a planned lighter week to manage fatigue. Commonly scheduled every fourth week in strength programming generally, but **none of the built-in programs currently schedules one** — deload is a documented non-goal for v1.0 (see [PRD.md](PRD.md)), and no shipped program marks a week as a deload.
+- **Deload** — a planned lighter week to manage fatigue. Commonly scheduled every fourth week in strength programming generally. Of the built-in programs, only **5/3/1 Boring But Big** schedules one, as week 4 of each cycle, because Wendler's template includes it. Automatic deloads, where the app adds a lighter week when you stall, remain a v1.0 non-goal (see [PRD.md](PRD.md)).
 - **PR (personal record)** — your best logged result for a lift: the heaviest weight, the most reps, or the highest training max.
 - **Bodyweight component** — a lift where your body weight is part of the load (chin-ups, pull-ups, dips). Logging a workout that includes one triggers the body-weight gate.
 - **Brzycki formula** — `1RM ≈ weight × 36 / (37 − reps)`. Reasonably accurate for sets of 1–10 reps.

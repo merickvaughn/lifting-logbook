@@ -1,10 +1,13 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
+import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
+import { toTimerLiftPlans } from '@/lib/timerPlan';
 import WorkoutTimerProvider, { useTimerRowState } from './WorkoutTimerProvider';
 
 jest.mock('@/lib/timerAlerts', () => ({
-  beep: jest.fn(),
+  playSound: jest.fn(),
+  supportsAudioSession: jest.fn(() => false),
   buzz: jest.fn(),
   requestWakeLock: jest.fn(async () => null),
   releaseWakeLock: jest.fn(async () => undefined),
@@ -40,19 +43,25 @@ function StartButton() {
   );
 }
 
+/** Renders, then settles the timer's async read of storage after mount. */
+async function renderHarness() {
+  render(<Harness />);
+  await settleTimerStorage();
+}
+
 beforeEach(() => {
   window.localStorage.clear();
 });
 
 describe('WorkoutTimerDock', () => {
-  it('renders nothing until a session starts', () => {
-    render(<Harness />);
+  it('renders nothing until a session starts', async () => {
+    await renderHarness();
     expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
   });
 
   it('appears once a session starts, showing the phase and lift', async () => {
     const user = userEvent.setup();
-    render(<Harness />);
+    await renderHarness();
 
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
@@ -63,7 +72,7 @@ describe('WorkoutTimerDock', () => {
 
   it('toggles pause and back', async () => {
     const user = userEvent.setup();
-    render(<Harness />);
+    await renderHarness();
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
     await user.click(screen.getByRole('button', { name: 'Pause' }));
@@ -75,11 +84,11 @@ describe('WorkoutTimerDock', () => {
 
   it('advances through phases when skipped', async () => {
     const user = userEvent.setup();
-    render(<Harness />);
+    await renderHarness();
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
-    // Opens on the prep phase ("Get set"); skipping lands on the working set.
-    expect(screen.getByText(/Get set/i)).toBeInTheDocument();
+    // Opens on the prep phase ("Prepare"); skipping lands on the working set.
+    expect(screen.getByText(/Prepare/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     expect(screen.getByText(/Working set/i)).toBeInTheDocument();
   });
@@ -87,7 +96,7 @@ describe('WorkoutTimerDock', () => {
   describe('the expanded sheet', () => {
     it('opens as a modal dialog and closes again', async () => {
       const user = userEvent.setup();
-      render(<Harness />);
+      await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
@@ -101,7 +110,7 @@ describe('WorkoutTimerDock', () => {
 
     it('closes on Escape', async () => {
       const user = userEvent.setup();
-      render(<Harness />);
+      await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
@@ -112,7 +121,7 @@ describe('WorkoutTimerDock', () => {
 
     it('moves focus into the dialog on open and restores it on close', async () => {
       const user = userEvent.setup();
-      render(<Harness />);
+      await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
       const expand = screen.getByRole('button', { name: 'Expand timer' });
@@ -127,7 +136,7 @@ describe('WorkoutTimerDock', () => {
 
     it('offers the full timer page', async () => {
       const user = userEvent.setup();
-      render(<Harness />);
+      await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
@@ -139,7 +148,7 @@ describe('WorkoutTimerDock', () => {
 
     it('closes itself when the session ends', async () => {
       const user = userEvent.setup();
-      render(<Harness />);
+      await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
@@ -151,7 +160,7 @@ describe('WorkoutTimerDock', () => {
 
     it('hands focus to the start button when the session ends, since the dock is gone', async () => {
       const user = userEvent.setup();
-      render(<Harness />);
+      await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
@@ -162,7 +171,7 @@ describe('WorkoutTimerDock', () => {
 
     it('takes focus back when the page moves it outside the sheet', async () => {
       const user = userEvent.setup();
-      render(<Harness />);
+      await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
@@ -173,8 +182,47 @@ describe('WorkoutTimerDock', () => {
     });
   });
 
-  it('leaves focus where it is when the page loads', () => {
-    render(<Harness />);
+  it('leaves focus where it is when the page loads', async () => {
+    await renderHarness();
     expect(document.body).toHaveFocus();
+  });
+
+  describe('a lift stored under an id (#1811)', () => {
+    /** One planned lift stored as `lift`, mapped as the workout pages map it. */
+    function storedAs(lift: string): TimerLiftPlan[] {
+      return toTimerLiftPlans(
+        [
+          {
+            lift,
+            tm: 200,
+            activationMovement: undefined,
+            plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 150, reps: 5 }],
+          },
+        ],
+        'lbs',
+        [{ id: 'custom-lift-7f3a', name: 'Landmine Press', classification: 'compound' }],
+        null,
+      );
+    }
+
+    it.each([
+      ['a custom lift', 'custom-lift-7f3a', 'Landmine Press'],
+      ['a catalog lift', 'barbell-row', 'Barbell Row'],
+    ])('shows %s by its name in the dock and the sheet', async (_kind, stored, name) => {
+      const user = userEvent.setup();
+      render(<Harness lifts={storedAs(stored)} />);
+      await settleTimerStorage();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+
+      // The dock's text: its phase, its countdown and the current-set line.
+      const dock = screen.getByRole('timer').closest('button');
+      expect(dock).toHaveTextContent(`${name} — Set 1`);
+      expect(dock).not.toHaveTextContent(stored);
+
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+      expect(within(sheet).getByText(name, { exact: true })).toBeInTheDocument();
+      expect(sheet).not.toHaveTextContent(stored);
+    });
   });
 });

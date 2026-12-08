@@ -1,0 +1,72 @@
+# @lifting-logbook/view-models
+
+Pure functions that turn API responses into what a screen shows, shared by the web app and the
+mobile app. [ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) decision 6 created this
+package ([#1633](https://github.com/merickvaughn/lifting-logbook/issues/1633)): view-model modules
+**move** here from `apps/web` with their tests, one at a time as mobile needs them, and both apps
+import them from the package. Mobile never imports from `apps/web`.
+
+Domain rules that don't depend on the API's wire shapes belong in `packages/core`, not here.
+React hooks and components stay in each app.
+
+## Entry points
+
+Two entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+rows 1 to 7 and 14 below. `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
+re-exports the import wizard's modules, rows 8 to 13. They're kept apart because the package builds
+to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
+every page that imports anything from the package, including the workout pages (#991). A new
+module that only one screen uses should get its own entry the same way.
+
+| # | Module | What it holds |
+|---|---|---|
+| 1 | [`workoutPlan.ts`](src/workoutPlan.ts) | A workout's planned sets and lift details, and macrocycle progress (`computePlannedSets`, `buildLiftDetails`, `computeMacrocycleProgress`) |
+| 2 | [`programs.ts`](src/programs.ts) | The program catalog shown on the programs and onboarding screens (`PROGRAMS`) |
+| 3 | [`focusSetup.ts`](src/focusSetup.ts) | Focus-block setup labels and checks (`FOCUS_PROGRESSION_LABELS`, `OVERLAP_LABELS`, `runLabel`) |
+| 4 | [`glossary.ts`](src/glossary.ts) | The in-app glossary at `/glossary`; mirrors [`docs/glossary.md`](../../docs/glossary.md) |
+| 5 | [`tmAtTime.ts`](src/tmAtTime.ts) | The training max that was in effect at a given time (`buildTmAtTimeIndex`) |
+| 6 | [`progression.ts`](src/progression.ts) | Progression-type labels and the progression form's draft parsing (`PROGRESSION_LABELS`) |
+| 7 | [`workoutLogger/`](src/workoutLogger/index.ts) | The workout logger's data and rules, moved out of `WorkoutLogger.tsx` ([#1666](https://github.com/merickvaughn/lifting-logbook/issues/1666)): set keys and weight display (`sets.ts`), the day's added and dropped sets (`dayEdits.ts`), modification toggles and the `own`-max re-plan (`modifications.ts`), and Finish workout's max resets (`finish.ts`) |
+| 8 | [`importSteps.ts`](src/importSteps.ts) | The import wizard's steps, their labels, and the destinations a program can take (`ImportStep`, `visibleImportSteps`, `kindsForTarget`) |
+| 9 | [`importWizardState.ts`](src/importWizardState.ts), [`importWizardActions.ts`](src/importWizardActions.ts), [`importWizardReducer.ts`](src/importWizardReducer.ts) | The import wizard's state, every change to it, and the reducer that applies them ([#991](https://github.com/merickvaughn/lifting-logbook/issues/991)) |
+| 10 | [`importReview.ts`](src/importReview.ts), [`importReviewEdits.ts`](src/importReviewEdits.ts) | The import Review step: filters and counts, lift-name resolution, mapping unknown names, and the edits to its rows |
+| 11 | [`importColumns.ts`](src/importColumns.ts), [`columnMapping.ts`](src/columnMapping.ts) | The import Map columns step: the effective mappings and which required fields are met |
+| 12 | [`assignDraft.ts`](src/assignDraft.ts), [`suggestionDraft.ts`](src/suggestionDraft.ts) | The import Assign step's draft grouping and its suggestions |
+| 13 | [`trainingMaxCommit.ts`](src/trainingMaxCommit.ts), [`liftSuggestions.ts`](src/liftSuggestions.ts), [`liftClassifications.ts`](src/liftClassifications.ts) | A training-max import's commit rows, catalog suggestions for unknown lift names, and the lift classifications a new lift can take |
+| 14 | [`nonCycleMaxReset.ts`](src/nonCycleMaxReset.ts) | Finish workout's max resets on a non-cycle workout, read against the active program ([#1719](https://github.com/merickvaughn/lifting-logbook/issues/1719)) (`nonCycleMaxResets`, `NonCycleResetBasis`, `NonCycleMaxReset`) |
+
+The import modules are generic over the file type, since a browser `File` isn't in this package's
+lib: the web app instantiates them with `File` and its API client's commit options.
+
+## Still in `apps/web`
+
+These modules from #1633's list haven't moved yet:
+
+| # | Module | Why it's still there |
+|---|---|---|
+| 1 | `apps/web/lib/timerPlan.ts`, `apps/web/lib/timerLabels.ts` | Handled by the timer extraction, [#1634](https://github.com/merickvaughn/lifting-logbook/issues/1634) |
+| 2 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
+| 3 | `apps/web/lib/focusWorkout.ts` | Its test fixture, `apps/web/lib/__tests__/focusPlanFixture.ts`, is shared with many web tests, so moving it means deciding where shared fixtures live |
+| 4 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
+| 5 | `apps/web/app/(authed)/programs/programSpecMapping.ts` | Route-local to the program builder, which mobile doesn't have yet |
+
+Rows 3 to 5 are tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
+
+## Testing
+
+```bash
+npm test -w @lifting-logbook/view-models
+npm run typecheck -w @lifting-logbook/view-models
+npm run lint -w @lifting-logbook/view-models
+```
+
+The tests sit next to the modules (`src/*.test.ts`) and resolve `@lifting-logbook/core` and
+`@lifting-logbook/types` to their source, so they need no upstream build.
+
+## Import rules
+
+- **Dependencies:** `@lifting-logbook/core` and `@lifting-logbook/types` only.
+- **No platform globals.** [`tsconfig.json`](tsconfig.json) sets `"lib": ["ES2020"]` and
+  `"types": []`, so neither the DOM nor Node types are loaded, and a browser or Node global is a
+  type error. The code runs in the browser, in Node (the web app's server) and on React Native.
+- **No framework imports.** No `react`, `react-dom`, `react-native` or `next`.

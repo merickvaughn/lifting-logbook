@@ -1,4 +1,4 @@
-import { BUILT_IN_KNOWN_PROGRAMS } from '../../presets';
+import { BUILT_IN_KNOWN_PROGRAMS, BUILT_IN_MATCHED_PROGRAMS } from '../../presets';
 import {
   KnownProgram,
   liftKey,
@@ -9,7 +9,7 @@ import {
   ProgramMatch,
   SetOrder,
 } from '../../presets/programMatching';
-import { toUTCMidnight } from '../jsUtil';
+import { toUTCMidnight } from '../dates';
 import { isNonCycleProgram } from './nonCycle';
 
 /**
@@ -521,8 +521,11 @@ export function suggestStretchStatus(
 const NAME_ORDER = new Intl.Collator('en');
 
 class Segmenter<T extends LiftHistoryRow> {
+  /** Every known program, for a `Program` column's name and the Source program. */
   private readonly programs: readonly KnownProgram[];
-  /** Every lift some known program contains. A lift outside them all never splits a run. */
+  /** The programs a stretch's lifts can match: the built-ins in `BUILT_IN_MATCHED_PROGRAMS`, and the custom ones. */
+  private readonly matchable: readonly KnownProgram[];
+  /** Every lift some matchable program contains. A lift outside them all never splits a run. */
   private readonly liftsInAnyProgram: ReadonlySet<string>;
   private readonly cells = new Map<string, ProgramCell>();
 
@@ -531,7 +534,8 @@ class Segmenter<T extends LiftHistoryRow> {
       (a, b) => NAME_ORDER.compare(a.name ?? a.id, b.name ?? b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
     this.programs = [...BUILT_IN_KNOWN_PROGRAMS, ...custom];
-    this.liftsInAnyProgram = new Set(this.programs.flatMap((p) => [...p.lifts]));
+    this.matchable = [...BUILT_IN_MATCHED_PROGRAMS, ...custom];
+    this.liftsInAnyProgram = new Set(this.matchable.flatMap((p) => [...p.lifts]));
   }
 
   /**
@@ -598,12 +602,12 @@ class Segmenter<T extends LiftHistoryRow> {
       tally.set(order, (tally.get(order) ?? 0) + 1);
       draft.orders.set(key, tally);
     }
-    for (const program of this.programs) {
+    for (const program of this.matchable) {
       if (this.agrees(program, session)) {
         draft.agreement.set(program.id, (draft.agreement.get(program.id) ?? 0) + 1);
       }
     }
-    draft.match = matchProgramForKeys(draft.knownLifts, this.programs, this.options.sourceProgram, draft.agreement);
+    draft.match = matchProgramForKeys(draft.knownLifts, this.matchable, this.options.sourceProgram, draft.agreement);
     const followed = draft.column ? draft.column.program : draft.match?.program;
     draft.followedFor = !followed ? 0 : followed === draft.followed ? draft.followedFor + 1 : 1;
     if (followed) draft.followed = followed;
@@ -668,7 +672,7 @@ class Segmenter<T extends LiftHistoryRow> {
       // program, so the first session after it that fits one starts a new stretch.
       if (draft.knownLifts.size > 0 && !draft.match) {
         const nextKnown = this.knownLiftsOf(next);
-        if (nextKnown.size > 0 && programsContaining(nextKnown, this.programs).length > 0) {
+        if (nextKnown.size > 0 && programsContaining(nextKnown, this.matchable).length > 0) {
           return { kind: 'previous-fits-no-program' };
         }
       }
@@ -703,7 +707,7 @@ class Segmenter<T extends LiftHistoryRow> {
       const followed = draft.followed;
       outside = nextKnown.filter((key) => !followed.lifts.has(key));
     } else {
-      const fitting = programsContaining(draft.knownLifts, this.programs);
+      const fitting = programsContaining(draft.knownLifts, this.matchable);
       if (fitting.length === 0) return null;
       outside = nextKnown.filter((key) => !fitting.some((p) => p.lifts.has(key)));
       if (outside.length === 0) {

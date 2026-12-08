@@ -1,9 +1,7 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
-import { parseCsvText, parseLiftRecords, segmentLiftHistory } from '@lifting-logbook/core';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { parseLiftRecords, segmentLiftHistory } from '@lifting-logbook/core';
+import { parseCsvText } from '@lifting-logbook/core/csv';
 import {
   ImportCommitResponse,
   LiftRecordResponse,
@@ -15,13 +13,10 @@ import {
   TrainingMaxHistoryResponse,
   TrainingMaxResponse,
 } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { seedTrainingMaxes } from '../adapters/in-memory/fixtures';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from './conflict.filter';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 /** Non-cycle workouts (proposal 2026-11-06, decision 23, #1184), in-memory adapters. */
 describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
@@ -31,12 +26,7 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
   let nextUser = 0;
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {
@@ -159,6 +149,72 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       expect(seeded.macrocycleId).toBe(workout.macrocycleId);
       const read = await inject('GET', '/non-cycle-workouts/1001');
       expect((read.json() as NonCycleWorkoutResponse).records.map((r) => r.setNum)).toEqual([1, 2]);
+    });
+
+    it('starts with a complex’s set and takes the complex’s later sets, tagged with the complex and round (#1571)', async () => {
+      const { inject } = newUser();
+      const started = await inject('POST', '/non-cycle-workouts', {
+        date: TODAY,
+        lift: 'Barbell Row',
+        occurrence: 20,
+        setNum: 1,
+        weight: 67.5,
+        reps: 8,
+        complex: 'Row, Clean, Press, Front Squat',
+        complexRound: 1,
+      });
+      expect(started.statusCode).toBe(201);
+      const workout = started.json() as NonCycleWorkoutResponse;
+      expect(workout.records).toEqual([
+        expect.objectContaining({ lift: 'Barbell Row', occurrence: 20, complex: 'Row, Clean, Press, Front Squat', complexRound: 1 }),
+      ]);
+      const next = await inject('POST', `/programs/${NON_CYCLE_PROGRAM}/lift-records`, {
+        macrocycleNum: 1,
+        workoutNum: workout.workoutNum,
+        date: TODAY,
+        lift: 'Power Clean',
+        occurrence: 20,
+        setNum: 2,
+        weight: 67.5,
+        reps: 8,
+        complex: 'Row, Clean, Press, Front Squat',
+        complexRound: 1,
+      }, workout.macrocycleId);
+      expect(next.statusCode).toBe(201);
+      const read = (await inject('GET', `/non-cycle-workouts/${workout.workoutNum}`)).json() as NonCycleWorkoutResponse;
+      expect(read.records.map((r) => [r.lift, r.complex, r.complexRound])).toEqual([
+        ['Barbell Row', 'Row, Clean, Press, Front Squat', 1],
+        ['Power Clean', 'Row, Clean, Press, Front Squat', 1],
+      ]);
+    });
+
+    it('refuses a round without its complex when starting one', async () => {
+      const { inject } = newUser();
+      const res = await inject('POST', '/non-cycle-workouts', { date: TODAY, lift: 'Squat', setNum: 1, weight: 135, reps: 5, complexRound: 1 });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ message: 'complexRound needs complex' });
+    });
+
+    it('starts with a superset’s drop set, and reads its group and stages back (#1738)', async () => {
+      const { inject } = newUser();
+      const structure = { setGroup: 'A', setStyle: 'drop', stages: [{ weight: 95, reps: 8 }, { weight: 65, reps: 10 }] };
+      const started = await inject('POST', '/non-cycle-workouts', {
+        date: TODAY, lift: 'Bench Press', setNum: 1, weight: 135, reps: 6, ...structure,
+      });
+      expect(started.statusCode).toBe(201);
+      const workout = started.json() as NonCycleWorkoutResponse;
+      expect(workout.records).toEqual([expect.objectContaining(structure)]);
+      const read = (await inject('GET', `/non-cycle-workouts/${workout.workoutNum}`)).json() as NonCycleWorkoutResponse;
+      expect(read.records).toEqual([expect.objectContaining(structure)]);
+    });
+
+    it('refuses a drop stage no lighter than the set when starting one (#1738)', async () => {
+      const { inject } = newUser();
+      const res = await inject('POST', '/non-cycle-workouts', {
+        date: TODAY, lift: 'Squat', setNum: 1, weight: 135, reps: 5, setStyle: 'drop', stages: [{ weight: 135, reps: 3 }],
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ message: expect.stringMatching(/lighter/) });
     });
 
     it('keeps a program’s workout numbers at 1000', async () => {
@@ -413,6 +469,26 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       const none = (await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference?lift=Deadlift`)).json() as NonCycleReferenceResponse;
       expect(none.reference).toBeNull();
       expect((await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference`)).statusCode).toBe(400);
+    });
+
+    it('finds a custom lift’s max stored under its id when asked by its name, and a set stored under its name (#1737)', async () => {
+      const { inject, repos } = newUser();
+      const bundle = await repos();
+      const { id } = await bundle.customLift.create({ name: 'Ring Row', classification: 'accessory' });
+      await bundle.trainingMax.saveTrainingMaxes(PROGRAM_A, [{ lift: id, weight: 50, dateUpdated: new Date('2026-02-01T00:00:00.000Z') }]);
+      await bundle.trainingMaxHistory.appendHistoryEntries(PROGRAM_A, [
+        { lift: id, weight: 45, reps: 1, date: new Date('2026-01-01T00:00:00.000Z'), isPR: false, source: 'program', goalMet: false },
+        { lift: id, weight: 50, reps: 1, date: new Date('2026-02-01T00:00:00.000Z'), isPR: false, source: 'program', goalMet: false },
+      ]);
+      await bundle.liftRecord.appendLiftRecords(PROGRAM_B, [
+        { program: PROGRAM_B, macrocycleNum: 1, workoutNum: 3, date: new Date('2026-01-20T00:00:00.000Z'), lift: 'Ring Row', setNum: 1, weight: 45, reps: 12, notes: '' },
+      ]);
+      const expected: NonCycleReferenceResponse['reference'] = { trainingMax: 50, previous: { weight: 45, reps: 12 } };
+
+      const byName = (await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference?lift=Ring%20Row`)).json() as NonCycleReferenceResponse;
+      expect(byName).toEqual<NonCycleReferenceResponse>({ lift: 'Ring Row', reference: expected });
+      const byId = (await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference?lift=${id}`)).json() as NonCycleReferenceResponse;
+      expect(byId.reference).toEqual(expected);
     });
   });
 });

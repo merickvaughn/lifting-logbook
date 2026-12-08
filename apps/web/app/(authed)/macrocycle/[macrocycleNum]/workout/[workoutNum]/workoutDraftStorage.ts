@@ -1,6 +1,6 @@
 // Lightweight, best-effort localStorage cache for the ONE set currently being typed
 // but not yet submitted. Every CONFIRMED set already survives a crash via its own
-// immediate POST/PATCH (see WorkoutLogger.tsx handleLog/handleSave) — this module
+// immediate POST/PATCH (see WorkingSetRow.tsx handleLog/handleSave) — this module
 // exists solely to protect whatever is mid-keystroke in an unlogged WorkingSetRow.
 // Deliberately tiny: no TTL, no cross-tab sync, no retry queue. A lost or stale
 // draft degrades to "no draft" (falls back to plan defaults) — never a data-loss or
@@ -18,20 +18,10 @@
 // for a benign, expected browser condition rather than a production incident.
 
 import { liftRecordSetSegment, withOccurrence } from '@lifting-logbook/core';
+import type { AddedSet, LiftData, SetEntryDraft, WorkoutDayEdits } from '@lifting-logbook/view-models';
 
-export interface WorkoutSetDraft {
-  weight: string;
-  reps: string;
-  notes: string;
-  /**
-   * Whether the lifter typed `weight` (#1153). An untyped weight is the plan's, which an `own`
-   * toggle can change, so it restores at the current plan. Absent on a draft saved before this
-   * existed, which then counts as typed when it differs from the plan.
-   */
-  weightTyped?: boolean;
-  /** Whether the lifter typed `reps`, which a `double` lift's re-plan can change (#1211); as `weightTyped`. */
-  repsTyped?: boolean;
-}
+/** A set form's draft, the shape `initialSetEntry` reads (#1666). */
+export type WorkoutSetDraft = SetEntryDraft;
 
 const KEY_PREFIX = 'workout-draft';
 
@@ -148,11 +138,101 @@ export function writeModificationsDraft(key: string, ids: readonly string[]): vo
   }
 }
 
+// The day's changes to a workout's set list (#1579), whose shape is defined with the logger's other
+// data in the view-model package (#1666). They write nothing to the API until a set is logged, so
+// they are kept here.
+
+export function buildDayEditsKey(
+  program: string,
+  macrocycleNum: number,
+  workoutNum: number,
+  macrocycleId?: string,
+): string {
+  return macrocycleId
+    ? `${KEY_PREFIX}:id:${macrocycleId}:${workoutNum}:day-edits`
+    : `${KEY_PREFIX}:${program}:${macrocycleNum}:${workoutNum}:day-edits`;
+}
+
+function isAddedSet(value: unknown): value is AddedSet {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.setNum === 'number' && typeof v.totalLoad === 'number' && typeof v.reps === 'number';
+}
+
+/** The day's edits saved at `key`, or none when there are none or they can't be read. */
+export function readDayEdits(key: string): WorkoutDayEdits {
+  const none: WorkoutDayEdits = { added: {}, dropped: [] };
+  if (!isBrowser()) return none;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return none;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return none;
+    const { added, dropped, answered } = parsed as Record<string, unknown>;
+    if (typeof added !== 'object' || added === null || !Array.isArray(dropped)) return none;
+    const sets: Record<string, AddedSet[]> = {};
+    for (const [lift, list] of Object.entries(added)) {
+      if (!Array.isArray(list) || !list.every(isAddedSet)) return none;
+      sets[lift] = list;
+    }
+    if (!dropped.every((k): k is string => typeof k === 'string')) return none;
+    // Saved before #1608, or unreadable: no answers, which at worst asks again.
+    const ids =
+      Array.isArray(answered) && answered.every((id): id is string => typeof id === 'string') ? answered : [];
+    return { added: sets, dropped, ...(ids.length > 0 && { answered: ids }) };
+  } catch {
+    return none;
+  }
+}
+
+export function writeDayEdits(key: string, edits: WorkoutDayEdits): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(edits));
+  } catch {
+    // Same rationale as writeDraft.
+  }
+}
+
 export function clearDraft(key: string): void {
   if (!isBrowser()) return;
   try {
     window.localStorage.removeItem(key);
   } catch {
     // Same rationale as writeDraft.
+  }
+}
+
+/** A workout's place, which keys its drafts. */
+export interface DraftWorkout {
+  program: string;
+  macrocycleNum: number;
+  macrocycleId: string | undefined;
+  workoutNum: number;
+}
+
+/** `buildModificationsDraftKey` for a lift occurrence of `workout`. */
+export function liftModificationsDraftKey(
+  workout: DraftWorkout,
+  lift: Pick<LiftData, 'lift' | 'occurrence'>,
+): string {
+  const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+  return buildModificationsDraftKey(program, macrocycleNum, workoutNum, lift.lift, lift.occurrence, macrocycleId);
+}
+
+/**
+ * Clears a lift occurrence's toggle draft and the draft of each of its sets, under the macrocycle's
+ * id and the number-keyed key from before it (#1198). `lift` carries every set it shows, today's
+ * added ones included.
+ */
+export function clearLiftDrafts(
+  workout: DraftWorkout,
+  lift: Pick<LiftData, 'lift' | 'occurrence' | 'workingSets'>,
+): void {
+  const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+  clearDraft(liftModificationsDraftKey(workout, lift));
+  for (const ws of lift.workingSets) {
+    clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, lift.lift, ws.setNum, lift.occurrence, macrocycleId));
+    clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, lift.lift, ws.setNum, lift.occurrence));
   }
 }

@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   IMPORT_SUGGESTION_DEADLINE_MS,
   IMPORT_SUGGESTION_HOURLY_LIMIT,
@@ -9,18 +8,18 @@ import {
 import type { SegmentedLiftHistory } from '@lifting-logbook/core';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import { IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
-import type {
-  IImportSuggestionProvider,
-  IImportSuggestionUsage,
-  ImportSuggestionCallResult,
-} from '../ports/IImportSuggestionProvider';
-import { IMPORT_SUGGESTION_PROVIDER, IMPORT_SUGGESTION_USAGE } from '../ports/tokens';
-import { SUGGESTION_SYSTEM_PROMPT } from './suggestion-prompt';
+import { LlmCallError, llmErrorName, type ILlmClient, type LlmStructuredResult } from '../ports/ILlmClient';
+import type { IImportSuggestionUsage } from '../ports/IImportSuggestionUsage';
+import { IMPORT_SUGGESTION_USAGE, SUGGESTION_LLM_CLIENT } from '../ports/tokens';
+import { SUGGESTION_RESPONSE_SCHEMA, SUGGESTION_SYSTEM_PROMPT } from './suggestion-prompt';
 import { buildSuggestionPayload, type SuggestionProgram, type SuggestionRow } from './suggestion-payload';
 import { validateSuggestions } from './suggestion-validation';
 
 /** The most tokens the model may return (decision 11). */
 export const SUGGESTION_MAX_OUTPUT_TOKENS = 2_000;
+
+/** What the forced tool call returns, for a provider that names it. */
+export const SUGGESTION_TOOL_DESCRIPTION = 'Return the suggestions for the lifter to review.';
 
 /** What a suggestion request reads from the database: the file's rules grouping and its context. */
 export interface SuggestionSource {
@@ -44,10 +43,9 @@ export interface SuggestionSource {
 @Injectable()
 export class ImportSuggestionsService {
   private readonly logger = new Logger(ImportSuggestionsService.name);
-  private readonly tracer = trace.getTracer('import-suggestions');
 
   constructor(
-    @Inject(IMPORT_SUGGESTION_PROVIDER) private readonly provider: IImportSuggestionProvider | null,
+    @Inject(SUGGESTION_LLM_CLIENT) private readonly provider: ILlmClient | null,
     @Inject(IMPORT_SUGGESTION_USAGE) private readonly usage: IImportSuggestionUsage,
     private readonly rls: RlsContextService,
   ) {}
@@ -120,46 +118,39 @@ export class ImportSuggestionsService {
       };
     }
 
-    const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(new Error('deadline')), IMPORT_SUGGESTION_DEADLINE_MS);
-    const onAbort = () => deadline.abort(new Error('client-left'));
-    if (params.signal?.aborted) onAbort();
-    else params.signal?.addEventListener('abort', onAbort, { once: true });
-
     const callStarted = Date.now();
-    let result: ImportSuggestionCallResult;
+    let result: LlmStructuredResult;
     // Only the provider call is caught: an error in validating its answer is this code's bug, not a
     // provider outage, and surfaces as a 500 with its stack.
     try {
-      result = await this.tracer.startActiveSpan('import.suggestions.provider_call', async (span) => {
-        span.setAttributes({
-          'import_suggestions.provider': provider.kind,
-          'import_suggestions.sets_sent': built.sets,
-          'import_suggestions.summarized_sessions': built.summarizedSessions,
-          'import_suggestions.notes_sent': params.notes,
-        });
-        try {
-          const out = await provider.suggest(
-            { system: SUGGESTION_SYSTEM_PROMPT, payload: built.payload, maxOutputTokens: SUGGESTION_MAX_OUTPUT_TOKENS },
-            deadline.signal,
-          );
-          if (out.inputTokens !== null) span.setAttribute('import_suggestions.input_tokens', out.inputTokens);
-          if (out.outputTokens !== null) span.setAttribute('import_suggestions.output_tokens', out.outputTokens);
-          span.setAttribute('import_suggestions.truncated', out.truncated);
-          return out;
-        } catch (err) {
-          // The error's type only: a provider's message can quote the request.
-          span.setStatus({ code: SpanStatusCode.ERROR, message: errorName(err) });
-          throw err;
-        } finally {
-          span.end();
-        }
-      });
+      result = await provider.complete(
+        {
+          system: SUGGESTION_SYSTEM_PROMPT,
+          user: JSON.stringify(built.payload),
+          maxOutputTokens: SUGGESTION_MAX_OUTPUT_TOKENS,
+          schema: SUGGESTION_RESPONSE_SCHEMA,
+          toolDescription: SUGGESTION_TOOL_DESCRIPTION,
+        },
+        {
+          timeoutMs: IMPORT_SUGGESTION_DEADLINE_MS,
+          signal: params.signal,
+          trace: {
+            tracer: 'import-suggestions',
+            span: 'import.suggestions.provider_call',
+            prefix: 'import_suggestions',
+            attributes: {
+              'import_suggestions.sets_sent': built.sets,
+              'import_suggestions.summarized_sessions': built.summarizedSessions,
+              'import_suggestions.notes_sent': params.notes,
+            },
+          },
+        },
+      );
     } catch (err) {
-      const reason = deadline.signal.aborted && (deadline.signal.reason as Error)?.message === 'deadline' ? 'timeout' : 'error';
+      const reason = err instanceof LlmCallError ? err.reason : 'error';
       const fields = {
         ...counts,
-        error: errorName(err),
+        error: llmErrorName(err),
         providerMs: Date.now() - callStarted,
         durationMs: Date.now() - started,
       };
@@ -167,9 +158,6 @@ export class ImportSuggestionsService {
       if (params.signal?.aborted) this.logger.log({ ...fields, outcome: 'aborted' }, 'Import suggestions (#1174)');
       else this.logger.warn({ ...fields, outcome: reason }, 'Import suggestions failed (#1174)');
       return { status: 'unavailable', reason };
-    } finally {
-      clearTimeout(timer);
-      params.signal?.removeEventListener('abort', onAbort);
     }
 
     const validated = validateSuggestions(result.output, segmented, built, source.exported);
@@ -193,12 +181,4 @@ export class ImportSuggestionsService {
       dropped: validated.dropped,
     };
   }
-}
-
-function errorName(err: unknown): string {
-  if (err instanceof Error) {
-    const status = (err as { status?: unknown }).status;
-    return typeof status === 'number' ? `${err.name} (HTTP ${status})` : err.name;
-  }
-  return typeof err;
 }

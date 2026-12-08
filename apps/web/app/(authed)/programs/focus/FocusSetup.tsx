@@ -46,7 +46,7 @@ import {
   upNext,
   withPriorities,
   type FocusWeekWorkout,
-} from '@/lib/focusSetup';
+} from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';

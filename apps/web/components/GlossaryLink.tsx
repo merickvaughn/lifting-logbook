@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { glossaryTerm, type GlossaryTermId } from '@/lib/glossary';
+import { glossaryTerm, type GlossaryTermId } from '@lifting-logbook/view-models';
 import styles from './GlossaryLink.module.css';
 
 /**

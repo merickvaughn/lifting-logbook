@@ -1,5 +1,5 @@
 import { WeekNumber, WeekType } from '@lifting-logbook/types';
-import { addDaysUTC } from '../utils/jsUtil';
+import { addDaysUTC } from '../utils/dates';
 
 /**
  * How a program's weeks are periodized for plan display.
@@ -25,7 +25,7 @@ export interface ProgramLengthMeta {
 /**
  * Canonical program-length registry — the single source of truth for how long a
  * built-in program runs and how it is periodized. Both API schedule generation
- * (`macrocycle-generation.service.ts`) and web onboarding copy (`apps/web/lib/programs.ts`)
+ * (`macrocycle-generation.service.ts`) and web onboarding copy (`packages/view-models/src/programs.ts`)
  * derive from this, replacing three previously-disagreeing sources: the onboarding
  * `weeks` literal, the 1-week preset block, and the `Math.max(...spec.week)`-derived
  * duration (which collapsed Leangains to "1 total week"). See issue #680.
@@ -47,6 +47,10 @@ export const PROGRAM_LENGTHS: Record<string, ProgramLengthMeta> = {
   rpt: { lengthWeeks: 8, mesocycleWeeks: 1, phaseStyle: 'repeating' },
   // 3-week 5/3/1 mesocycle ("wave") tiled across a 12-week macrocycle (4 mesocycles).
   '5-3-1': { lengthWeeks: 12, mesocycleWeeks: 3, phaseStyle: 'mesocycle' },
+  // 1-week block run for the article's 6 weeks; linear progression (#1825).
+  'gvt-10x10': { lengthWeeks: 6, mesocycleWeeks: 1, phaseStyle: 'repeating' },
+  // Wendler's 4-week cycle (three work weeks and a deload), three times (#1825).
+  '531-bbb': { lengthWeeks: 12, mesocycleWeeks: 4, phaseStyle: 'mesocycle' },
 };
 
 /**

@@ -9,6 +9,7 @@ jest.mock('@/lib/api', () => ({
   fetchCustomLifts: jest.fn(),
   // No active focus block unless a test says otherwise.
   fetchFocusPlan: jest.fn().mockResolvedValue({ groups: [] }),
+  fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // A lift with no spec row reads the progression settings (#1249); none of the lifter's own.
   fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
 }));
@@ -135,7 +136,7 @@ describe('WorkoutTimerPage — accessory classification', () => {
 
     // Degraded, not silent.
     expect(errSpy).toHaveBeenCalledWith(
-      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only',
+      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id',
       expect.any(Error),
     );
     errSpy.mockRestore();

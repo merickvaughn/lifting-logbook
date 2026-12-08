@@ -33,7 +33,8 @@ Two decisions had no obvious default and would be expensive to reverse silently:
 ## Decision
 
 **Timer state is client-side, in one versioned `localStorage` key (`ll.timer.v1`), behind a single
-accessor module** — `apps/web/lib/timerSettings.ts`. That key holds both the settings and the
+accessor module** — `apps/web/lib/timerSettings.ts` (since Amendment 7, the blob's logic is in
+`packages/core/src/timer/storage.ts` and that file is web's storage adapter). That key holds both the settings and the
 in-flight run, which is what lets the timer page and the workout-detail dock share a live session
 with no server round-trip: navigate between them and the countdown continues.
 
@@ -301,7 +302,7 @@ root by giving the accumulator no prototype to collide with. `applyClassificatio
 additionally guarded with a borrowed `hasOwnProperty` rather than the `in` operator, so its own safety
 does not depend on every future caller remembering to hand it a null-prototype map.
 
-`isRunShape` (`apps/web/lib/timerSettings.ts`) deliberately does not validate `classifications` — a
+`isRunShape` (`apps/web/lib/timerSettings.ts`; `packages/core/src/timer/storage.ts` since Amendment 7) deliberately does not validate `classifications` — a
 run persisted before this field existed, or one with a malformed value, still passes the guard and
 restores the rest of the run. `loadTimerRun` closes the gap immediately afterward, overwriting
 whatever the guard let through with `normalizeClassifications`'s output — the same always-succeeds
@@ -629,6 +630,129 @@ a program deload week says nothing about it, and the lifter set those times on t
 - `apps/web/e2e/timer.spec.ts`: the timer page queues focus lifts after the planned lifts on 0:45 /
   1:00, and a focus lift's ▶ starts its set.
 
+## Amendment 6 — configurable sounds (2026-12-03, [#1584](https://github.com/merickvaughn/lifting-logbook/issues/1584))
+
+### Context
+
+The timer had four fixed sine tones, and its one "Count down last 3 seconds" switch ticked only before
+a set, "Get set" (now "Prepare") or activation ended, never before rest ended. A timed barbell complex
+(#1556) has no setup countdown before a round, so each round started unannounced. The owner also
+wanted to tell phases apart by ear, to set a volume, and to hear the timer on an iPhone with music
+playing.
+
+### Decision
+
+1. **Sounds are keyed to the phase that ends.** `TimerBehavior.sounds` holds, for each
+   `TimerPhaseKind`, an `end` sound, a `tick` sound and a `countdown` of 0–10 seconds. "Rest is over"
+   is the rest phase's end sound, so it plays at 0:00 even while rest counts up past zero, when no
+   next phase has started. Rest ticks like any other phase. The defaults tick 3 s on every phase.
+   A separate `done` sound replaces the end sound of the session's last phase.
+2. **Bells count the transition.** As the owner chose, modelled on a phone interval timer
+   (DreamSpark's Interval Timer): Bell ×1 when work starts (the end of rest and of Prepare), Bell ×2
+   when rest starts (the end of a set or round), Bell ×3 when the workout is done. These are only the
+   defaults; every one can be changed in the picker.
+3. **Synthesized, not recorded.** `apps/web/lib/timerAlerts.ts` builds each sound from oscillators:
+   beep, double beep, a bell struck 1–3 times (a fundamental plus inharmonic partials, each strike
+   damped when the next lands), chime, buzzer, whistle, tick and none. There are no audio files to
+   ship or decode, and unlocking audio is unchanged: one Web Audio context, started by the Start
+   button or a Preview tap.
+4. **One master volume** (0–100) scales every tone's peak gain.
+5. **"With music playing"** sets `navigator.audioSession.type` where the browser has it (Safari): Mix
+   → `ambient`, Lower the music → `transient`, Play through silent mode → `playback`. A web page can
+   either keep music playing or play through the iPhone silent switch, but not both. Mix is the
+   default because it matches the old behavior.
+6. **Stored on this device**, in the same `ll.timer.v1` blob, through `normalizeTimerSettings`. A blob
+   whose old `countdown3` was `false` normalizes to every countdown at 0. No run-shape change: sounds
+   don't alter the queue.
+
+### Alternatives considered
+
+| # | Option | Why not |
+|---|---|---|
+| 1 | Recorded samples | Files to ship, license and decode before they can play on time, for little gain at gym volume. |
+| 2 | Voice cues through `speechSynthesis` | The voice differs by phone and can lag by a few hundred milliseconds, which is too late for a countdown. |
+| 3 | Sounds keyed to the phase that starts | With "Count up past zero" on, nothing starts when rest reaches zero, so "rest is over" would never sound. |
+| 4 | Sync the sounds to the account now | Waits on #962. Volume and silent-mode handling depend on the device anyway. |
+
+### Consequences
+
+- The tick loop plays `sounds[kind].tick` while `left <= countdown`, and `sounds[kind].end` once at zero.
+  The dial's enlarged countdown digits follow the same per-phase countdown.
+- iOS Safari ignores `navigator.vibrate`, so on an iPhone sound is the only alert. Whether `transient`
+  ducks music depends on the WebKit build ([WebKit 264473](https://bugs.webkit.org/show_bug.cgi?id=264473)).
+- A phase that ended while the tab was hidden is settled without its cue (more than 2 s late), so
+  catching up several phases on return doesn't stack bells.
+- Reverting this amendment resets sound preferences: normalization stops writing `countdown3`, and
+  the old code reads its absence as `true`, so a lifter who had turned every countdown off gets
+  3-2-1 ticks back. The settings live on one device, so the cost is that one switch.
+
+### Verification
+
+- `packages/core/tests/core/timer/settings.test.ts` → "sounds (#1584)": defaults, per-field
+  normalization, clamps, and the legacy `countdown3: false` migration.
+- `apps/web/lib/__tests__/timerAlerts.test.ts`: every sound plays below clipping, volume scales the
+  peak, `none` / Silent / volume 0 play nothing, and each music mode sets its session type.
+- `apps/web/lib/__tests__/useWorkoutTimer.test.tsx`: rest ticks through its own countdown with its own
+  tick and end sounds, a countdown of 0 plays no ticks, and the last set plays the done sound.
+- `apps/web/e2e/timer.spec.ts` → "sound settings persist across a reload (#1584)".
+
+## Amendment 7 — the state machine, storage and alerts move to core (2026-12-05, [#1634](https://github.com/merickvaughn/lifting-logbook/issues/1634))
+
+### Context
+
+The mobile app (ADR-050) needs the same timer, but only the queue and clock math were in
+`packages/core`. How the run moves was a React hook, `useWorkoutTimer`, storage read `localStorage`
+directly, and the alerts called WebAudio and `navigator.vibrate`. ADR-050 decision 3 put local state
+behind an async key-value port.
+
+### Decision
+
+1. **The run moves through a pure reducer.** `reduceTimerRun(run, event, context)` in
+   `packages/core/src/timer/machine.ts` handles start, start at a set, next, previous, pause, nudge,
+   end, re-anchor and tick. `timerTickCue` decides what a tick sounds and vibrates, with the
+   once-per-second and stale-cue rules from Amendment 6. `useWorkoutTimer` keeps the interval, the
+   visibility handling and the wake lock, and calls these for every decision.
+2. **Storage goes through the port.** `createTimerStorage(store)` in `timer/storage.ts` holds what
+   `timerSettings.ts` did: the `ll.timer.v1` blob, `TIMER_RUN_SHAPE`, the run validation and the
+   workout-key matching. Web passes it a `localStorage` implementation of `KeyValueStore`. Settings
+   and run share one blob, so each save reads before it writes; one `TimerStorage` runs its calls in
+   order, or a run save and a settings save started together would each put back the half the other
+   changed.
+3. **The read after mount is async.** The hook still renders defaults first, so the server and the
+   first client render agree, and `hydrated` turns true when the read resolves. A run the lifter
+   starts, or settings they change, before it resolves are kept over what it read.
+4. **Alerts go through `TimerAlerts`** (play, vibrate, request and release a wake lock).
+   `apps/web/lib/webTimerAlerts.ts` implements it over `timerAlerts.ts`.
+5. **The timer's copy moved to core** (`timer/labels.ts`), since mobile shows the same labels.
+   `timerPlan.ts` stays in `apps/web` because it builds on `workoutPlan` and `focusWorkout`; it moves
+   with them into the view-model package ([#1633](https://github.com/merickvaughn/lifting-logbook/issues/1633)).
+
+### Alternatives considered
+
+| # | Option | Why not |
+|---|---|---|
+| 1 | Keep storage synchronous on web and add an async path for mobile | Two code paths for one blob, and ADR-050 chose one async port. |
+| 2 | A reducer that also performs the alerts | The alerts are platform calls; returning the cue keeps the reducer testable without mocks. |
+| 3 | Put the alert bookkeeping (`alertedAt`) on the persisted run | It would change the stored shape for per-surface state that shouldn't cross routes. |
+
+### Consequences
+
+- Mobile reuses the reducer, the cue, the storage and the copy, and supplies AsyncStorage and Expo's
+  audio, haptics and keep-awake.
+- Saves are fire-and-forget from the hook; a failed one fails open, as before.
+- Every `TimerEvent` is a pure function of the run and the context, so a regression in how the run
+  moves fails a core test without rendering React.
+
+### Verification
+
+- `packages/core/tests/core/timer/machine.test.ts`: every event, re-anchoring, the tick's advance from
+  the true end of a phase, and the tick cue's rules.
+- `packages/core/tests/core/timer/storage.test.ts`: a run save and a settings save started together
+  both survive on a slow store, and a rejecting store fails open.
+- `apps/web/lib/__tests__/timerSettings.test.ts` and `useWorkoutTimer.test.tsx`: the existing cases,
+  now awaiting the async storage, including the restore on mount.
+- `apps/web/e2e/timer.spec.ts`: the run survives a reload with no hydration mismatch.
+
 ## References
 
 - [Screen Wake Lock API](https://www.w3.org/TR/screen-wake-lock/) — W3C spec; §3.3 defines the
@@ -636,6 +760,9 @@ a program deload week says nothing about it, and the lifter set those times on t
 - [MDN — `OscillatorNode`](https://developer.mozilla.org/en-US/docs/Web/API/OscillatorNode) — the
   beep primitive and the user-gesture requirement for resuming a suspended `AudioContext`
 - [MDN — `Navigator.vibrate()`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate)
+- [W3C Audio Session](https://w3c.github.io/audio-session/) and
+  [MDN — `AudioSession.type`](https://developer.mozilla.org/docs/Web/API/AudioSession/type) — the
+  `ambient` / `transient` / `playback` types behind Amendment 6's music setting
 - [WAI-ARIA 1.2 — `timer` role](https://www.w3.org/TR/wai-aria-1.2/#timer) — a live region with an
   implicit `aria-live="off"`, which is why the ticking number does not announce
 - [WAI-ARIA APG — Dialog (Modal) Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) —

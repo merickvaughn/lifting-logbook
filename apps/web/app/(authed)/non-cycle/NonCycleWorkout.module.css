@@ -23,6 +23,17 @@
   margin: var(--space-6) 0 var(--space-2);
 }
 
+.complexes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.complexes .row {
+  align-items: flex-end;
+}
+
 .form,
 .editForm {
   display: flex;
@@ -47,7 +58,8 @@
   font-size: var(--font-size-sm);
 }
 
-.field input {
+.field input,
+.field select {
   min-height: 44px;
   padding: 0 var(--space-3);
   font-size: var(--font-size-base);
@@ -98,6 +110,18 @@
   background: none;
   border: 1px solid var(--color-error);
   color: var(--color-error);
+}
+
+/* Finish workout beside Delete workout (#1719). */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.actions > .danger {
+  margin-top: 0;
 }
 
 .error {

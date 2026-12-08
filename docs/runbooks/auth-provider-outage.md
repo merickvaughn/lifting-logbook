@@ -24,8 +24,11 @@
 
 1. **Clerk service outage** — Clerk's authentication service is degraded or down.
    Confirmed via [status.clerk.com](https://status.clerk.com).
-2. **JWT signing key rotation** — Clerk has rotated its JWKS (JSON Web Key Set) and
-   the API is still validating against a cached old key.
+2. **JWT signing key rotation** — Clerk has rotated the instance's signing key and the
+   API still verifies with the old one. The API verifies with the PEM public key in the
+   `lifting-logbook-<stg|prod>-clerk-jwt-key` secret (`CLERK_JWT_KEY`, #1753), so after a
+   rotation every token fails until that secret holds the new key. Without the key set, the
+   API instead uses a cached copy of Clerk's JWKS (JSON Web Key Set).
 3. **`CLERK_SECRET_KEY` or `CLERK_PUBLISHABLE_KEY` expired or revoked** — the API key
    configured in the Kubernetes secret is no longer valid.
 4. **Webhook delivery failure** — Clerk webhooks (user creation, session events) are
@@ -95,7 +98,10 @@ issue from inside the cluster.
    in the incident channel. If the outage is prolonged (> 2 hours), consider whether
    a maintenance page is appropriate.
 
-2. **JWKS cache stale after key rotation:** restart the API pods to force a fresh JWKS
+2. **Signing key rotated:** copy the new PEM public key from the Clerk dashboard into the
+   `clerk-jwt-key` secret and redeploy the API
+   ([docs/deploy.md Step 4](../deploy.md#step-4--sign-up-for-clerk-and-create-two-apps)).
+   With no key set, the JWKS cache is stale instead: restart the API pods to force a fresh JWKS
    fetch. Clerk's `@clerk/backend` SDK caches JWKS in memory; a pod restart clears
    the cache:
    ```sh

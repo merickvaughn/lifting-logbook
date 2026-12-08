@@ -12,6 +12,7 @@ import { IBarbellComplexRepository } from './IBarbellComplexRepository';
 import { IBodyWeightRepository } from './IBodyWeightRepository';
 import { IRepositoryFactory, RepositoryBundle } from './factory';
 import { ICustomLiftRepository } from './ICustomLiftRepository';
+import { ICustomProgramRepository } from './ICustomProgramRepository';
 import { IFocusRepository } from './IFocusRepository';
 import { IMacrocycleDashboardRepository } from './IMacrocycleDashboardRepository';
 import { IMacrocycleRepository } from './IMacrocycleRepository';
@@ -20,8 +21,11 @@ import { ILiftingProgramSpecRepository } from './ILiftingProgramSpecRepository';
 import { ILiftModificationRepository } from './ILiftModificationRepository';
 import { ILiftRecordRepository } from './ILiftRecordRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
+import { IProgramDayGroupRepository } from './IProgramDayGroupRepository';
+import { ISavedGroupRepository } from './ISavedGroupRepository';
 import { ITrainingMaxRepository } from './ITrainingMaxRepository';
 import { ITrainingMaxHistoryRepository } from './ITrainingMaxHistoryRepository';
+import { ILiftAliasRepository } from './ILiftAliasRepository';
 import { ILiftMetadataRepository } from './ILiftMetadataRepository';
 import { IStrengthGoalRepository } from './IStrengthGoalRepository';
 import { IUserSettingsRepository } from './IUserSettingsRepository';
@@ -81,6 +85,7 @@ const _liftRecordRepo: ILiftRecordRepository = {
   getMacrocycleDateRanges: () => Promise.resolve(new Map()),
   getRecordsForLifts: (): Promise<LiftRecord[]> =>
     Promise.resolve([]),
+  getNotedSets: () => Promise.resolve([]),
   getLoggedLifts: (): Promise<string[]> =>
     Promise.resolve([]),
   getAllLiftRecords: (): Promise<LiftRecord[]> =>
@@ -106,8 +111,14 @@ const _liftRecordRepo: ILiftRecordRepository = {
 const _bodyWeightRepo: IBodyWeightRepository = {
   recordBodyWeight: (): Promise<void> =>
     Promise.resolve(),
+  recordBodyWeights: (): Promise<void> =>
+    Promise.resolve(),
+  listBodyWeights: (): Promise<BodyWeightEntry[]> =>
+    Promise.resolve([]),
   getLatestBodyWeight: (): Promise<BodyWeightEntry | null> =>
     Promise.resolve(null),
+  deleteBodyWeight: (): Promise<boolean> =>
+    Promise.resolve(false),
 };
 
 // ---------------------------------------------------------------------------
@@ -167,6 +178,13 @@ const _workoutDateOverrideRepo: IWorkoutDateOverrideRepository = {
   upsertOverride: () => Promise.resolve(),
 };
 
+const _liftAliasRepo: ILiftAliasRepository = {
+  list: () => Promise.resolve([]),
+  save: () => Promise.resolve(),
+  deleteFor: () => Promise.resolve(),
+  delete: () => Promise.resolve(),
+};
+
 const _liftMetadataRepo: ILiftMetadataRepository = {
   getMetadata: () => Promise.resolve(null),
   listMetadata: () => Promise.resolve([]),
@@ -196,6 +214,8 @@ const _workoutLiftOverrideRepo: IWorkoutLiftOverrideRepository = {
   getOverrides: () => Promise.resolve([]),
   getOverridesForMacrocycle: () => Promise.resolve(new Map()),
   upsertOverride: () => Promise.resolve(),
+  lockOverrides: () => Promise.resolve(),
+  restoreOccurrence: () => Promise.resolve(),
   deleteOverride: () => Promise.resolve(),
 };
 
@@ -228,6 +248,17 @@ const _userSettingsRepo: IUserSettingsRepository = {
       unit: null,
       defaultProgression: null,
     }),
+};
+
+const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };
+const _customProgramRepo: ICustomProgramRepository = {
+  list: () => Promise.resolve([]),
+  listKnownPrograms: () => Promise.resolve([]),
+  get: () => Promise.resolve(_customProgram),
+  exists: () => Promise.resolve(false),
+  create: () => Promise.resolve(_customProgram),
+  update: () => Promise.resolve(_customProgram),
+  delete: () => Promise.resolve(),
 };
 
 const _customLiftRepo: ICustomLiftRepository = {
@@ -280,8 +311,29 @@ const _liftModificationRepo: ILiftModificationRepository = {
 const _barbellComplexRepo: IBarbellComplexRepository = {
   list: () => Promise.resolve([]),
   create: (input) =>
-    Promise.resolve({ id: '', userId: '', name: input.name, components: input.components, createdAt: new Date() }),
+    Promise.resolve({
+      id: '',
+      userId: '',
+      name: input.name,
+      components: input.components,
+      interval: input.interval,
+      trainingMax: input.trainingMax,
+      createdAt: new Date(),
+    }),
   update: (id) => Promise.reject(new Error(id)),
+  delete: () => Promise.resolve(),
+};
+
+const _savedGroupRepo: ISavedGroupRepository = {
+  list: () => Promise.resolve([]),
+  create: (input) => Promise.resolve({ id: '', userId: '', name: input.name, lifts: input.lifts, createdAt: new Date() }),
+  update: (id) => Promise.reject(new Error(id)),
+  delete: () => Promise.resolve(),
+};
+
+const _programDayGroupRepo: IProgramDayGroupRepository = {
+  list: () => Promise.resolve([]),
+  create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date() }),
   delete: () => Promise.resolve(),
 };
 
@@ -348,15 +400,19 @@ const _repositoryBundle: RepositoryBundle = {
   barbellComplex: _barbellComplexRepo,
   bodyWeight: _bodyWeightRepo,
   customLift: _customLiftRepo,
+  customProgram: _customProgramRepo,
   focus: _focusRepo,
   macrocycle: _macrocycleRepo,
   macrocycleDashboard: _macrocycleDashboardRepo,
   macrocycleScheduledWorkout: _macrocycleScheduledWorkoutRepo,
+  liftAlias: _liftAliasRepo,
   liftMetadata: _liftMetadataRepo,
   liftingProgramSpec: _programSpecRepo,
   liftModification: _liftModificationRepo,
   liftRecord: _liftRecordRepo,
+  programDayGroup: _programDayGroupRepo,
   programPhilosophy: _programPhilosophyRepo,
+  savedGroup: _savedGroupRepo,
   strengthGoal: _strengthGoalRepo,
   supplement: {
     load: () => Promise.reject(new Error('not implemented')),
@@ -366,6 +422,10 @@ const _repositoryBundle: RepositoryBundle = {
     firstChangeDate: () => Promise.resolve(null),
     lastRemoved: () => Promise.resolve(undefined),
     write: () => Promise.reject(new Error('not implemented')),
+  },
+  idempotencyKey: {
+    claim: () => Promise.resolve(null),
+    save: (): Promise<void> => Promise.resolve(),
   },
   googleSheetLink: {
     getLink: () => Promise.resolve(null),
@@ -398,6 +458,7 @@ const _repositoryBundle: RepositoryBundle = {
   userDataExport: {
     readAll: () => Promise.reject(new Error('not implemented')),
     readLiftRecords: () => Promise.reject(new Error('not implemented')),
+    readLiftRecordGroups: () => Promise.reject(new Error('not implemented')),
   },
   userSettings: _userSettingsRepo,
   workout: _workoutRepo,

@@ -8,7 +8,7 @@ import {
   type Goal,
   type Program,
   type Purpose,
-} from '@/lib/programs';
+} from '@lifting-logbook/view-models';
 import SwitchProgramDialog from './SwitchProgramDialog';
 import styles from './programs.module.css';
 

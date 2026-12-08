@@ -102,17 +102,17 @@ describe("validateProgramSpecImport", () => {
       spec({ sets: NaN }),
     ]);
     const codesByField = errors.map((e) => ({ field: e.field, code: e.code }));
-    expect(codesByField).toContainEqual({ field: "week", code: "WEEK_INVALID" });
-    expect(codesByField).toContainEqual({ field: "sets", code: "SETS_INVALID" });
+    expect(codesByField).toContainEqual({ field: "week", code: "week-invalid" });
+    expect(codesByField).toContainEqual({ field: "sets", code: "sets-invalid" });
   });
 
   // These columns are integers in the database, so a fraction must fail the row in the dry run
   // as it would the commit, not reach the write (#1160).
   it.each([
-    ["offset", "OFFSET_INVALID"],
-    ["order", "ORDER_INVALID"],
-    ["sets", "SETS_INVALID"],
-    ["reps", "REPS_INVALID"],
+    ["offset", "offset-invalid"],
+    ["order", "order-invalid"],
+    ["sets", "sets-invalid"],
+    ["reps", "reps-invalid"],
   ] as const)("rejects a fractional %s as a row error (#1160)", (field, code) => {
     const { valid, errors } = validateProgramSpecImport([spec(), spec({ [field]: 2.5 })]);
     expect(valid).toHaveLength(1);
@@ -121,7 +121,7 @@ describe("validateProgramSpecImport", () => {
 
   it("rejects a whole number too large for its column (#1160)", () => {
     const { errors } = validateProgramSpecImport([spec({ sets: 2 ** 31 })]);
-    expect(errors).toMatchObject([{ row: 1, field: "sets", code: "SETS_INVALID" }]);
+    expect(errors).toMatchObject([{ row: 1, field: "sets", code: "sets-invalid" }]);
   });
 
   it("rejects an empty lift and an invalid weekType", () => {
@@ -130,8 +130,8 @@ describe("validateProgramSpecImport", () => {
       spec({ weekType: "bogus" as NonNullable<LiftingProgramSpec["weekType"]> }),
     ]);
     expect(errors).toMatchObject([
-      { row: 1, field: "lift", code: "LIFT_EMPTY" },
-      { row: 2, field: "weekType", code: "WEEK_TYPE_INVALID" },
+      { row: 1, field: "lift", code: "lift-empty" },
+      { row: 2, field: "weekType", code: "week-type-invalid" },
     ]);
   });
 });

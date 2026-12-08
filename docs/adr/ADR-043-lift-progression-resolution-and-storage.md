@@ -183,6 +183,135 @@ follow the lift, gets `amrap_gated` back: nothing stored separates that from a m
 editor showed both blank. The test now runs both migrations as a role without superuser or
 `BYPASSRLS` that is a member of the tables' owner.
 
+## Amendment: a held set (#1578, 2026-12-03)
+
+A lifter can now change a program workout for the day: add sets past the plan, add a lift, or log
+a weight other than the plan's (#1576). None of that should move a training max unless the lifter
+says so, and once they say no, it never should. A set past the plan or a set of a lift added for
+the day is held when it's logged. At Finish workout the lifter is asked about each lift whose
+weight differs from the plan (#1580): yes writes the new max and holds the lift's sets, so the
+macrocycle-end pass doesn't count them a second time; no holds them only.
+
+`lift_record.holdsMax` (boolean, not null, default false) stores this per set. The default leaves
+every existing set moving the max as it did, and adding a column with a constant default doesn't
+rewrite the table [2]; the table's row-level security policies cover it as they do every column
+[1]. `updateMaxes` leaves held sets out of every max: not a deciding set, a session set, a test
+week's attempt, a wave's, or an own max's. `missingTrainingMaxes` still estimates from them,
+because a held set is still weight the lifter moved. The workout response marks a lift an `add`
+put in the day, and one swapped into its slot, as `added`, so the logger knows to hold its sets.
+The sets export and import carry the flag as a `Holds Max?` column, named as the program spec's
+column for a row that holds the max (#1527).
+
+Rejected:
+
+- A `hold` lift-override action. Overrides are per lift and per workout, but a lift's planned sets
+  and its extra sets need different answers, and a held set must stay held when the override is
+  later removed.
+- Counting everything, as before. Then an extra set that missed its reps would stop a linear lift
+  moving, and a light added lift would propose a reduction for a lift the program trains heavier.
+
+## Amendment: the weight a set was offered at (#1609, 2026-12-04)
+
+The held-set amendment's Finish workout question compared each planned set with the plan. But the
+workout page rebuilds that plan on every visit from the training max and body weight of the moment.
+So a max that moved mid-workout, or a body weight entered differently on a later visit, made sets
+logged exactly as offered read as changed. For the same reason a visit to a fully logged workout
+asked nothing, so a set added on that visit moved no max anywhere.
+
+`lift_record.plannedWeight` (nullable double) now stores the weight the logger offered a planned set
+at, in the terms `weight` is in: the added load for a bodyweight lift. The reset compares a set with
+it, and a set past the plan or on a lift added for the day stores none. The column has no default,
+so adding it doesn't rewrite the table [2], and the table's row-level security policies cover it [1].
+It isn't part of the natural key.
+
+A row logged before the column existed has no offer:
+- On a visit that opened with sets still to log, it is compared with today's plan, as before.
+- On a visit to a fully logged workout, one the plan has a slot for is read as planned, so only sets
+  added on that visit, or past the plan, are asked about.
+
+The sets export and import don't carry the column. The offer matters only to the day's Finish, and
+an imported set falls back as an older row does.
+
+Rejected:
+
+- Recomputing the offer from the max and body weight in force when the set was logged. Neither has
+  a history the page could read per set, and the plan also depends on the day's modifications and
+  swaps.
+- A boolean "logged at the plan" flag. It answers the same question, but a set edited afterwards
+  would need the client to recompute it, while the stored weight lets the comparison happen at
+  Finish.
+
+## Amendment: a bodyweight set's load (#1613, 2026-12-05)
+
+A bodyweight lift's max and plan are in total load: body weight plus what was added. The logger
+stores a set of one as the added load alone, but an import stores what the file holds, the total,
+and nothing on the row said which. `updateMaxes` read every set as the total, so a logged +30 lb
+dip proposed a max of about 30.
+
+`lift_record.loggedBodyWeight` (nullable, lbs) now says which. The logger sends the body weight it
+subtracted with each bodyweight set it stores as added load; imports, complexes and non-cycle
+workouts store the total and leave it null (an import of a file that carries the column keeps it
+since #1643; see that amendment). A column with no default doesn't rewrite the table [2],
+and the table's row-level security policies cover it [1]. It isn't part of the natural key.
+`updateMaxes` reads a set with it as `weight + loggedBodyWeight` and a set without it as `weight`,
+so it needs no weigh-ins and no set is ever skipped for want of one.
+
+The migration fills it on an existing row only when the logger could have stored that row. That
+means all of these hold:
+- the logger reads it as a bodyweight lift's set, resolving its name as `lookupLift` does: a
+  reserved slot-map spelling always means the built-in, and any other name means the lifter's
+  custom lift of that name, if there is one;
+- it's in a program workout, not a complex;
+- no focus block of the lifter's with a bodyweight lift in its pool started on or before it, since
+  the logger never subtracts body weight from a focus set;
+- no imported macrocycle or import batch accounts for it, under the current key or the date-less
+  one batches used before #884;
+- the lifter has a weigh-in on its date that was recorded within 14 days of it (one per date since
+  #1627, whose migration runs first).
+
+Every other row stays null and reads as the total, which is how the owner says they have always
+entered theirs. A set whose date was moved after its weigh-in stays null too. As in the #1236
+amendment, the migration turns FORCE ROW LEVEL SECURITY off around the update and back on [7].
+Before production migrates, the owner checks their own bodyweight sets for any under half the
+lift's max.
+
+Rejected:
+
+- Adding body weight to every bodyweight set. An imported set would count it twice, and the import
+  continue offer reads only imported sets.
+- Adding it only in the live end-of-macrocycle pass. A continued imported macrocycle mixes imported
+  and logged sets, so its end would still read one kind wrong.
+- A boolean "stored as added load" column, with the body weight looked up from the lifter's
+  weigh-ins by the set's date. The logger reads the newest weigh-in when the workout is logged, and
+  the lifter can move the workout's date afterwards, so the date lookup can find another weigh-in
+  or none. It also leaves sets with no weigh-in unreadable, so the pass has to skip them.
+- Making the logger store the total, as an import does. That changes the stored meaning of every
+  live set and of `plannedWeight` (#1609), which is in added load, and the sets already logged
+  would still need the same classification to migrate.
+
+## Amendment: lift-records.csv carries the unit (#1643, 2026-12-06)
+
+The #1613 amendment has imports store the total and leave `loggedBodyWeight` null. The lift-record
+export didn't write the column, so an exported added-load set (a +30 lb dip) came back from a
+re-import as a 30 lb total, and the end-of-macrocycle pass read it in the wrong unit.
+
+The export now writes the column as `Logged Body Weight`, after `Holds Max?`: the body weight for an
+added-load set, an empty cell for a whole-load one. Import reads it from any file. A number stores the
+row's `Weight` as the added load with that body weight; a blank cell, or a file without the column,
+stores `Weight` as the total and leaves the column null, as before. So an import leaves it null
+unless the file says otherwise, and every file exported before this change imports as it did. A cell
+that isn't a number from 0 is a row error. The import's Map columns step recognizes the header only
+when a column has all three of its words, so a lifter's own `Body Weight` column, a weigh-in beside
+a whole-load `Weight`, isn't read as it.
+
+Rejected:
+
+- Writing the total load (`weight + loggedBodyWeight`) in `Weight`, with no new column. Every set in
+  the file would read as a total in a spreadsheet, but the import would store each as a total too. That loses the body weight the logger used, and the set's
+  `plannedWeight` (#1609, in added load) would no longer match its `weight`.
+- Converting on import instead, from the lifter's weigh-ins. It needs a weigh-in on or before each
+  set and a rule for a set with none, which the #1613 amendment rejected for the same reason.
+
 ## References
 
 1. PostgreSQL 16 documentation, [§5.8 Row Security Policies](https://www.postgresql.org/docs/16/ddl-rowsecurity.html) — policies apply per row, so new columns on `lift_metadata`, `user_settings` and `custom_program_spec` inherit them.

@@ -1,4 +1,5 @@
-import type { LiftClassification } from '@lifting-logbook/types';
+import { SET_STRUCTURE_LIMITS, type LiftClassification } from '@lifting-logbook/types';
+import { stageNumber } from '../services/sets/setStages';
 import { resolveDuration } from './settings';
 import type {
   TimerDurationField,
@@ -12,6 +13,8 @@ import type {
 /** A flattened `(lift, set)` pair, in performance order. */
 export interface TimerQueueSet {
   lift: string;
+  /** Carried down from {@link TimerLiftPlan.name}. Display only. */
+  name?: string | undefined;
   /**
    * Carried down from the {@link TimerLiftPlan} this set came from.
    *
@@ -25,6 +28,8 @@ export interface TimerQueueSet {
   activation?: string | undefined;
   /** Carried down from {@link TimerLiftPlan.durations}, for the same reason as `classification`. */
   durations?: Partial<TimerPresetDurations> | undefined;
+  /** Carried down from {@link TimerLiftPlan.intervals}, so a working set's rest can be marked. */
+  intervals?: boolean | undefined;
   /**
    * Index of the {@link TimerLiftPlan} this set came from — the lift
    * occurrence's identity, carried onto every phase as `TimerPhase.liftIndex`.
@@ -69,10 +74,12 @@ export function flattenSets(
       if (skipWarmups && set.type === 'warmup') return;
       out.push({
         lift: lift.lift,
+        ...(lift.name !== undefined && { name: lift.name }),
         classification: lift.classification,
         tm: lift.tm,
         activation: lift.activation,
         durations: lift.durations,
+        intervals: lift.intervals,
         liftIndex,
         setOrdinal,
         firstOfLift: !opened,
@@ -108,6 +115,10 @@ function setLabelFor(set: TimerSetPlan): string {
  * a set rather than leaving the lifter counting down after the last rep; a
  * `prep` of zero is omitted rather than emitted as an instant phase.
  *
+ * A rest-pause set (#1741) adds, before its `rest`, a stage rest and a `set` phase for each of its
+ * mini-sets. Those phases carry `stage`, and the queue's set count and progress don't count them:
+ * a staged set is one set.
+ *
  * A lift carrying an {@link TimerLiftPlan.activation} movement additionally opens
  * with one `activation` phase, before its first timed set's `prep`. Emitting it
  * from inside the *flattened* loop is what makes it inherit the flattening rules
@@ -122,8 +133,20 @@ export function buildTimerQueue(
   const queue: TimerPhase[] = [];
 
   sets.forEach(
-    ({ lift, classification, tm, activation, durations, liftIndex, setOrdinal, firstOfLift, set }, setIndex) => {
-      const common = { lift, tm, set, setIndex, liftIndex, setOrdinal, next: null };
+    (
+      { lift, name, classification, tm, activation, durations, intervals, liftIndex, setOrdinal, firstOfLift, set },
+      setIndex,
+    ) => {
+      const common = {
+        lift,
+        ...(name !== undefined && { name }),
+        tm,
+        set,
+        setIndex,
+        liftIndex,
+        setOrdinal,
+        next: null,
+      };
       // The lift's own durations, when it brings any, win over the settings chain.
       const resolve = (field: TimerDurationField): number =>
         durations?.[field] ?? resolveDuration(settings, lift, field, classification);
@@ -150,7 +173,7 @@ export function buildTimerQueue(
 
       const prep = resolve('prep');
       if (prep > 0) {
-        queue.push({ ...common, kind: 'prep', label: 'Get set', dur: prep });
+        queue.push({ ...common, kind: 'prep', label: 'Prepare', dur: prep });
       }
 
       queue.push({
@@ -160,11 +183,44 @@ export function buildTimerQueue(
         dur: resolve(set.type === 'warmup' ? 'warmupSet' : 'workSet'),
       });
 
+      // A rest-pause set's mini-sets (#1741): each a set of its own after its stage rest, which is
+      // the plan's, not the lifter's presets, and moves on by itself as an interval's rest does. The
+      // rest after a mini-set carries its stage, so the set's phases keep their order by key. A
+      // stage rest is marked `stageRest`, since the set isn't finished until its own rest. A drop
+      // set's drops have no rest between them, so they stay inside the one set phase above.
+      const stages = set.setStyle === 'rest_pause' ? (set.stages ?? []) : [];
+      stages.forEach((stage, i) => {
+        const before = i === 0 ? {} : { stage: i };
+        queue.push({
+          ...common,
+          ...before,
+          kind: 'rest',
+          label: 'Rest',
+          dur: stage.restSeconds ?? SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS,
+          autoAdvance: true,
+          stageRest: true,
+        });
+        queue.push({
+          ...common,
+          stage: i + 1,
+          kind: 'set',
+          label: setLabelFor(set),
+          dur: resolve('workSet'),
+          set: { type: set.type, setLabel: `${set.setLabel}, stage ${stageNumber(i)}`, spec: stage.spec },
+        });
+      });
+
       queue.push({
         ...common,
+        ...(stages.length > 0 && { stage: stages.length }),
         kind: 'rest',
         label: 'Rest',
         dur: resolve(set.type === 'warmup' ? 'restWarmup' : 'restWork'),
+        // An interval's rest between rounds is fixed: it hands over to the next round. The rest
+        // after its last round leads into the next lift, so it counts up as any other rest does.
+        ...(intervals === true &&
+          set.type === 'work' &&
+          sets[setIndex + 1]?.liftIndex === liftIndex && { autoAdvance: true as const }),
       });
     },
   );
@@ -186,7 +242,12 @@ export function buildTimerQueue(
     if (!phase) continue;
     phase.next = upcoming;
     if (phase.kind === 'set') {
-      upcoming = { lift: phase.lift, setLabel: phase.set.setLabel, spec: phase.set.spec };
+      upcoming = {
+        lift: phase.lift,
+        ...(phase.name !== undefined && { name: phase.name }),
+        setLabel: phase.set.setLabel,
+        spec: phase.set.spec,
+      };
     }
   }
 
@@ -266,6 +327,21 @@ export function applyClassifications(
   );
 }
 
+/** A set's own `set` phase: not a rest-pause set's mini-set (#1741), which is part of its set. */
+function isWholeSet(phase: TimerPhase): boolean {
+  return phase.kind === 'set' && phase.stage === undefined;
+}
+
+/**
+ * The flat index of the last set `phase` has finished, -1 before any. A set's own rest finishes it,
+ * so the set reads as done while the rest counts down; a rest-pause set's stage rest doesn't, since
+ * the set goes on after it (#1741), so the set stays not done through its mini-sets.
+ */
+export function doneThroughIndex(phase: TimerPhase | null | undefined): number {
+  if (!phase) return -1;
+  return phase.kind === 'rest' && phase.stageRest !== true ? phase.setIndex : phase.setIndex - 1;
+}
+
 /** Headline numbers for the "Timed plan: N sets · M:SS including rest" hint. */
 export interface TimerQueueSummary {
   sets: number;
@@ -276,7 +352,7 @@ export function queueSummary(queue: readonly TimerPhase[]): TimerQueueSummary {
   let sets = 0;
   let totalSeconds = 0;
   for (const phase of queue) {
-    if (phase.kind === 'set') sets++;
+    if (isWholeSet(phase)) sets++;
     totalSeconds += phase.dur;
   }
   return { sets, totalSeconds };
@@ -288,7 +364,7 @@ export function setProgress(
   idx: number,
 ): { current: number; total: number } {
   let total = 0;
-  for (const phase of queue) if (phase.kind === 'set') total++;
+  for (const phase of queue) if (isWholeSet(phase)) total++;
 
   // Read the ordinal off the phase itself. Every phase carries the flat index of
   // the set it belongs to — a prep counts down to that set, a rest follows it —

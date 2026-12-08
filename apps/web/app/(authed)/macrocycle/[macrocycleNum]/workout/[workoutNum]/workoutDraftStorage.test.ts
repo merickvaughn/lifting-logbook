@@ -1,9 +1,12 @@
 import {
+  buildDayEditsKey,
   buildDraftKey,
   buildModificationsDraftKey,
   clearDraft,
+  readDayEdits,
   readDraft,
   readModificationsDraft,
+  writeDayEdits,
   writeDraft,
   writeModificationsDraft,
 } from './workoutDraftStorage';
@@ -115,5 +118,37 @@ describe('modification toggles (#1152)', () => {
     window.localStorage.setItem('num-mods', JSON.stringify(['m-paused', 7]));
     expect(readModificationsDraft('obj-mods')).toBeNull();
     expect(readModificationsDraft('num-mods')).toBeNull();
+  });
+});
+
+describe("a workout's day edits (#1579)", () => {
+  const NONE = { added: {}, dropped: [] };
+
+  it('keys them by workout, by macrocycle id when there is one', () => {
+    expect(buildDayEditsKey('5-3-1', 2, 3)).toBe('workout-draft:5-3-1:2:3:day-edits');
+    expect(buildDayEditsKey('5-3-1', 2, 3, 'mc-a')).toBe('workout-draft:id:mc-a:3:day-edits');
+  });
+
+  it('round-trips through write then read', () => {
+    const edits = { added: { 'Back Squat': [{ setNum: 4, totalLoad: 225, reps: 5 }] }, dropped: ['Back Squat-3'] };
+    writeDayEdits('day', edits);
+    expect(readDayEdits('day')).toEqual(edits);
+  });
+
+  it('reads as none when absent, corrupted, or the wrong shape', () => {
+    window.localStorage.setItem('bad', 'not-json{{{');
+    window.localStorage.setItem('no-dropped', JSON.stringify({ added: {} }));
+    window.localStorage.setItem('bad-set', JSON.stringify({ added: { Squat: [{ setNum: '4' }] }, dropped: [] }));
+    window.localStorage.setItem('bad-key', JSON.stringify({ added: {}, dropped: [3] }));
+    for (const key of ['absent', 'bad', 'no-dropped', 'bad-set', 'bad-key']) {
+      expect(readDayEdits(key)).toEqual(NONE);
+    }
+  });
+
+  it('keeps the sets an answered max reset read, and drops an unreadable list of them alone (#1608)', () => {
+    writeDayEdits('answered', { ...NONE, answered: ['rec-1', 'rec-2'] });
+    expect(readDayEdits('answered')).toEqual({ ...NONE, answered: ['rec-1', 'rec-2'] });
+    window.localStorage.setItem('bad-answered', JSON.stringify({ added: {}, dropped: ['Squat-3'], answered: [1] }));
+    expect(readDayEdits('bad-answered')).toEqual({ added: {}, dropped: ['Squat-3'] });
   });
 });

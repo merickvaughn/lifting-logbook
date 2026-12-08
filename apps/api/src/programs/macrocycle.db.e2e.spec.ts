@@ -7,17 +7,13 @@
 // unlike the production migrator (#1200): the forced-RLS path was replayed with a non-bypass
 // owner instead (PR #1231).
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { liftRecordNaturalKey } from '@lifting-logbook/core';
 import { emptyFocusDayState, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { seedTrainingMaxes } from '../adapters/in-memory/fixtures';
-import multipart from '@fastify/multipart';
 import {
   MACROCYCLE_LOCK_NAMESPACE,
   NUMBERED_TABLES,
@@ -26,9 +22,7 @@ import {
 import { PrismaImportBatchRepository } from '../adapters/prisma/import-batch.repository';
 import { MacrocycleNumberConflictError } from '../ports/errors';
 import { IMPORT_LOCK_WAIT_MS, legacyRowsPreImage } from './macrocycle-history.util';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from './conflict.filter';
-import { DomainNotFoundFilter } from './not-found.filter';
+import { createTestApp } from '../testing/create-test-app';
 
 const spans = new InMemorySpanExporter();
 new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(spans)] }).register();
@@ -414,12 +408,7 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
     owner = new PrismaClient({ datasources: { db: { url: OWNER_URL } } });
     await cleanup(owner);
     process.env.DATABASE_URL = APP_DB_URL;
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {

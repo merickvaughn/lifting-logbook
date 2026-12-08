@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { TIME_ZONE_COOKIE } from './lib/calendarDay';
 
 // ---------------------------------------------------------------------------
 // Per-worktree dynamic ports (#746)
@@ -66,6 +67,14 @@ const webUrl = `http://127.0.0.1:${webPort}`;
 // instead of a hardcoded :3004 literal, so they hit this run's mock, not another worktree's.
 process.env.PLAYWRIGHT_MOCK_API_URL = mockApiUrl;
 
+// Every test starts with the time zone cookie a returning lifter's browser already has (#1723).
+// Without it, TimeZoneCookie sets the cookie on the first page load and calls router.refresh().
+// That refresh lands whenever the dev server finishes re-rendering, which can be after the test
+// has changed something: the History page then replaced a weigh-in the test had just added with
+// the list it read before the save (body-weight.spec.ts). The browser runs in the same zone as
+// this process, so the cookie matches and TimeZoneCookie has nothing to do.
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 export default defineConfig({
   testDir: './e2e',
   // staging.spec.ts is only for playwright.config.staging.ts (live Cloud Run environment).
@@ -96,6 +105,13 @@ export default defineConfig({
     // bind; Linux CI is unaffected. The port is per-run dynamic (#746). See CLAUDE.md
     // "apps/web Playwright E2E (local)" and issue #741.
     baseURL: webUrl,
+    timezoneId: timeZone,
+    storageState: {
+      cookies: [
+        { name: TIME_ZONE_COOKIE, value: timeZone, domain: '127.0.0.1', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' },
+      ],
+      origins: [],
+    },
     trace: 'on-first-retry',
   },
   projects: [

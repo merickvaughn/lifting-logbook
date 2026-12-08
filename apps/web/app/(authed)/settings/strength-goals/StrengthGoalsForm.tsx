@@ -10,6 +10,8 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import { logClientError } from '@/lib/log-client-error';
+import buttons from '@/components/button.module.css';
+import styles from './StrengthGoalsForm.module.css';
 import { saveStrengthGoal, removeStrengthGoal, saveBodyWeight } from './actions';
 
 interface Props {
@@ -165,12 +167,12 @@ export default function StrengthGoalsForm({
     setSavingBw(true);
     setBwError(null);
     try {
-      await saveBodyWeight(program, w, preferredUnit);
+      await saveBodyWeight(w, preferredUnit);
       setCurrentBw(w);
       setCurrentBwUnit(preferredUnit);
       setEditingBw(false);
     } catch (err) {
-      logClientError('saveBodyWeight', err, { program });
+      logClientError('saveBodyWeight', err);
       setBwError('Save failed');
     } finally {
       setSavingBw(false);
@@ -264,44 +266,34 @@ export default function StrengthGoalsForm({
   }
 
   return (
-    <div style={{ maxWidth: 600, margin: '0 auto', padding: '1rem' }}>
+    <div className={styles.container}>
       <h1>Strength Goals</h1>
 
       {/* Body weight */}
-      <section style={{ marginBottom: '1.5rem' }}>
-        <h2 style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>Body Weight</h2>
+      <section className={styles.section}>
+        <h2 className={styles.sectionHeading}>Body Weight</h2>
         {editingBw ? (
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <div className={styles.row}>
             <input
               type="number"
               value={bwInput}
               onChange={(e) => setBwInput(e.target.value)}
-              style={{ width: 80 }}
+              className={styles.bodyWeightInput}
               aria-label="Body weight"
               autoFocus
             />
             <span>{preferredUnit}</span>
-            <button type="button" onClick={handleSaveBw} disabled={savingBw}>
+            <button type="button" className={buttons.primary} onClick={handleSaveBw} disabled={savingBw}>
               {savingBw ? '…' : '✓'}
             </button>
-            <button type="button" onClick={() => { setEditingBw(false); setBwError(null); }}>
+            <button type="button" className={buttons.button} onClick={() => { setEditingBw(false); setBwError(null); }}>
               ✕
             </button>
-            {bwError && <span style={{ color: 'red', fontSize: '0.8rem' }}>{bwError}</span>}
+            {bwError && <span className={styles.inlineError}>{bwError}</span>}
           </div>
         ) : (
           <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.75rem',
-              padding: '0.5rem 0.75rem',
-              background: '#f8f9fa',
-              borderRadius: 6,
-              border: '1px solid #ecf0f1',
-              cursor: 'pointer',
-              width: 'fit-content',
-            }}
+            className={styles.bodyWeightCard}
             onClick={() => {
               setEditingBw(true);
               setBwInput(
@@ -313,17 +305,17 @@ export default function StrengthGoalsForm({
             role="button"
             aria-label="Record new body weight"
           >
-            <span style={{ fontWeight: 600 }}>
+            <span className={styles.bodyWeightValue}>
               {currentBw !== null ? formatWeight(currentBw, currentBwUnit, preferredUnit) : 'No weight recorded'}
             </span>
-            <span style={{ fontSize: '0.8rem', color: '#7f8c8d' }}>✎ Record new weight</span>
+            <span className={styles.hint}>✎ Record new weight</span>
           </div>
         )}
       </section>
 
       {/* Per-lift goal cards */}
       <section>
-        <h2 style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>Lift Goals</h2>
+        <h2 className={styles.liftGoalsHeading}>Lift Goals</h2>
         {trainingMaxes.map((m) => {
           const row = rows[m.lift];
           const hasGoal = goalFor(m.lift) !== undefined;
@@ -353,38 +345,23 @@ export default function StrengthGoalsForm({
               : null;
 
           return (
-            <div
-              key={m.lift}
-              style={{
-                border: '1px solid #ddd',
-                borderRadius: 6,
-                padding: '0.75rem',
-                marginBottom: '0.75rem',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.5rem' }}>
+            <div key={m.lift} className={styles.goalCard}>
+              <div className={styles.goalCardHeader}>
                 <strong>{name}</strong>
-                <span style={{ fontSize: '0.85rem', color: '#666' }}>
+                <span className={styles.muted}>
                   Current max: {formatWeight(m.weight, m.unit, preferredUnit)}
                 </span>
               </div>
 
               {/* Goal type toggle */}
-              <div style={{ display: 'flex', gap: '0.25rem', marginBottom: '0.5rem' }}>
+              <div className={styles.typeToggle}>
                 {(['relative', 'absolute'] as const).map((type) => (
                   <button
                     key={type}
                     type="button"
+                    className={buttons.button}
+                    aria-pressed={row.goalType === type}
                     onClick={() => updateRow(m.lift, { goalType: type })}
-                    style={{
-                      padding: '2px 10px',
-                      fontSize: '0.75rem',
-                      borderRadius: 4,
-                      border: '1px solid #ccc',
-                      background: row.goalType === type ? '#3b82f6' : '#f5f5f5',
-                      color: row.goalType === type ? '#fff' : '#333',
-                      cursor: 'pointer',
-                    }}
                   >
                     {type === 'relative' ? 'Relative (× BW)' : 'Absolute (lbs/kg)'}
                   </button>
@@ -393,19 +370,19 @@ export default function StrengthGoalsForm({
 
               {/* Input fields */}
               {row.goalType === 'relative' ? (
-                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                <div className={styles.wrapRow}>
                   <input
                     type="number"
                     placeholder="BW ratio (e.g. 1.75)"
                     value={row.ratio}
                     onChange={(e) => updateRow(m.lift, { ratio: e.target.value })}
-                    style={{ width: 140 }}
+                    className={styles.ratioInput}
                     aria-label={`Body weight ratio for ${name}`}
                   />
-                  <span style={{ fontSize: '0.85rem', color: '#555' }}>× BW</span>
+                  <span className={styles.muted}>× BW</span>
                   {computedTarget !== null && (
                     <span
-                      style={{ fontSize: '0.8rem', color: '#666' }}
+                      className={styles.hint}
                       title={`${row.ratio}× BW = ${computedTarget} ${row.unit} at current weight`}
                     >
                       = {computedTarget} {row.unit}
@@ -421,13 +398,13 @@ export default function StrengthGoalsForm({
                   </select>
                 </div>
               ) : (
-                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                <div className={styles.wrapRow}>
                   <input
                     type="number"
                     placeholder="Target weight"
                     value={row.target}
                     onChange={(e) => updateRow(m.lift, { target: e.target.value })}
-                    style={{ width: 110 }}
+                    className={styles.targetInput}
                     aria-label={`Target weight for ${name}`}
                   />
                   <select
@@ -439,7 +416,7 @@ export default function StrengthGoalsForm({
                     <option value="kg">kg</option>
                   </select>
                   {bwPercent !== null && (
-                    <span style={{ fontSize: '0.8rem', color: '#666' }}>
+                    <span className={styles.hint}>
                       = {bwPercent}% of body weight
                     </span>
                   )}
@@ -448,30 +425,21 @@ export default function StrengthGoalsForm({
 
               {/* Progress bar */}
               {progress !== null && hasGoal && (
-                <div style={{ margin: '0.5rem 0' }}>
+                <div className={styles.progress}>
                   <div
                     title={
                       row.goalType === 'relative'
                         ? `Goal: ${row.ratio}× BW`
                         : `Goal: ${row.target} ${row.unit}`
                     }
-                    style={{
-                      height: 8,
-                      background: '#eee',
-                      borderRadius: 4,
-                      overflow: 'hidden',
-                    }}
+                    className={styles.progressTrack}
                   >
                     <div
-                      style={{
-                        height: '100%',
-                        width: `${Math.min(progress * 100, 100)}%`,
-                        background: progress >= 1 ? '#22c55e' : '#3b82f6',
-                        transition: 'width 0.3s',
-                      }}
+                      className={progress >= 1 ? `${styles.progressFill} ${styles.reached}` : styles.progressFill}
+                      style={{ width: `${Math.min(progress * 100, 100)}%` }}
                     />
                   </div>
-                  <span style={{ fontSize: '0.75rem', color: '#666' }}>
+                  <span className={styles.caption}>
                     {Math.round(progress * 100)}% of goal
                     {row.goalType === 'relative' && row.ratio
                       ? ` (${row.ratio}× BW)`
@@ -481,57 +449,49 @@ export default function StrengthGoalsForm({
               )}
 
               {/* Save / delete */}
-              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
-                <button type="button" onClick={() => handleSave(m.lift)} disabled={row.saving}>
+              <div className={styles.actions}>
+                <button type="button" className={buttons.primary} onClick={() => handleSave(m.lift)} disabled={row.saving}>
                   {row.saving ? '…' : '✓ Save'}
                 </button>
                 {hasGoal && (
-                  <button type="button" onClick={() => handleDelete(m.lift)} disabled={row.saving}>
+                  <button type="button" className={buttons.button} onClick={() => handleDelete(m.lift)} disabled={row.saving}>
                     ✕ Remove
                   </button>
                 )}
               </div>
-              {row.error && <p style={{ color: 'red', fontSize: '0.8rem', margin: '0.25rem 0 0' }}>{row.error}</p>}
+              {row.error && <p className={styles.error}>{row.error}</p>}
             </div>
           );
         })}
       </section>
 
       {uncarded.length > 0 && (
-        <section style={{ marginTop: '1.5rem' }}>
-          <h2 style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>Other Goals</h2>
-          <p style={{ fontSize: '0.85rem', color: '#666', margin: '0 0 0.5rem' }}>
+        <section className={styles.otherSection}>
+          <h2 className={styles.sectionHeading}>Other Goals</h2>
+          <p className={styles.intro}>
             These goals have no card above, so their progress isn&apos;t shown. Either the lift has no
             training max yet, or its card shows a goal stored under another spelling of the lift.
           </p>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+          <ul className={styles.otherList}>
             {uncarded.map((g) => {
               const name = nameOf(g.lift);
               const state = listed[g.lift];
               return (
-                <li
-                  key={g.lift}
-                  style={{
-                    border: '1px solid #ddd',
-                    borderRadius: 6,
-                    padding: '0.5rem 0.75rem',
-                    marginBottom: '0.5rem',
-                  }}
-                >
-                  <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'baseline' }}>
+                <li key={g.lift} className={styles.otherGoal}>
+                  <div className={styles.otherGoalRow}>
                     <strong>{name}</strong>
-                    <span style={{ fontSize: '0.85rem', color: '#666' }}>Goal: {targetText(g, preferredUnit)}</span>
+                    <span className={styles.muted}>Goal: {targetText(g, preferredUnit)}</span>
                     <button
                       type="button"
+                      className={`${buttons.button} ${styles.pushRight}`}
                       onClick={() => handleRemoveListed(g.lift)}
                       disabled={state?.removing}
                       aria-label={`Remove goal for ${name}`}
-                      style={{ marginLeft: 'auto' }}
                     >
                       {state?.removing ? '…' : '✕ Remove'}
                     </button>
                   </div>
-                  {state?.error && <p style={{ color: 'red', fontSize: '0.8rem', margin: '0.25rem 0 0' }}>{state.error}</p>}
+                  {state?.error && <p className={styles.error}>{state.error}</p>}
                 </li>
               );
             })}

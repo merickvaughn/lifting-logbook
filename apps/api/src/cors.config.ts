@@ -7,14 +7,14 @@
  * client-side write. Cloud Run adds no CORS headers of its own, and making the service publicly
  * invokable (ADR-032) only removes the IAM 403 on the preflight — the application still has to
  * answer that preflight with the right CORS headers. This module produces the allowlist that
- * `main.ts` feeds to `app.enableCors()`.
+ * `configureApp` (`configure-app.ts`) feeds to `app.enableCors()`.
  *
  * This is an allowlist, not an origin reflector. The real authorization gate is the Clerk JWT
  * the browser sends in the `Authorization` header (see `auth.guard.ts` / ADR-032); CORS only
  * decides which web origins may issue browser calls to the API at all.
  */
 
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAYED_HEADER, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
 
 /**
  * Deployed web origins, allowed in every environment.
@@ -95,7 +95,7 @@ export function resolveCorsOrigins(
 }
 
 /**
- * The options `main.ts` passes to `app.enableCors()`, shared with `cors.preflight.spec.ts` so
+ * The options `configureApp` passes to `app.enableCors()`, shared with `cors.preflight.spec.ts` so
  * the spec tests the real config. A request header the browser sends that isn't in
  * `allowedHeaders` fails its preflight, and the browser blocks the request outright (#766).
  */
@@ -103,8 +103,12 @@ export function corsOptions(origin: string[] = resolveCorsOrigins()) {
   return {
     origin,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    // Workout pages send their macrocycle's stable id with each write (#1198).
-    allowedHeaders: ['Authorization', 'Content-Type', MACROCYCLE_ID_HEADER],
+    // Workout pages send their macrocycle's stable id with each write (#1198), and a retryable
+    // write its idempotency key (#1662).
+    allowedHeaders: ['Authorization', 'Content-Type', MACROCYCLE_ID_HEADER, IDEMPOTENCY_KEY_HEADER],
+    // A 429's Retry-After isn't a CORS-safelisted header, so browser code can't read it unless
+    // it's exposed (#1693); nor is Idempotent-Replayed (#1662).
+    exposedHeaders: ['Retry-After', IDEMPOTENT_REPLAYED_HEADER],
     maxAge: 3600,
   };
 }

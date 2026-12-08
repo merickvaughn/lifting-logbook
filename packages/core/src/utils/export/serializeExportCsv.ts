@@ -1,8 +1,13 @@
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
+import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
+import { formatStages, styleLabel } from '../../services/sets/setStages';
+import { withSetStructure } from '../import/liftRecordNaturalKey';
 import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
+  SAVED_GROUP_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
 } from '../../constants';
 import { SpreadsheetCell } from '../../models';
@@ -34,6 +39,21 @@ export interface LiftRecordExportRow {
   /** The complex the set was done in, and its round; absent or null for an ordinary set (#1494). */
   complex?: string | null;
   complexRound?: number | null;
+  /** A set that never moves a training max (#1578); absent or false writes an empty cell. */
+  holdsMax?: boolean | null;
+  /**
+   * The body weight the logger subtracted to store `weight` as the added load (#1613, #1643).
+   * Absent or null, for a set whose `weight` is the whole load, writes an empty cell.
+   */
+  loggedBodyWeight?: number | null;
+  /** The set's group label (#1738); absent or null writes an empty cell. */
+  setGroup?: string | null;
+  /**
+   * The set's style and stages past the first (#1738), written only together. Typed as the
+   * database row holds them, a text column and a JSON one, and read through `withSetStructure`.
+   */
+  setStyle?: string | null;
+  stages?: unknown;
 }
 
 export interface TrainingMaxExportRow {
@@ -65,6 +85,12 @@ export interface ProgramSpecExportRow {
   weekType?: string | null;
   loadPct?: number | null;
   holdsMax?: boolean | null;
+  group?: string | null;
+  /**
+   * The row's last-set plan (#1740) as stored: a plan, or null for none. The database hands it
+   * back as JSON, so it is read through `readLastSetPlan`, and anything else exports as no plan.
+   */
+  lastSet?: unknown;
 }
 
 /**
@@ -76,10 +102,22 @@ export const LIFT_RECORD_EXPORT_TOKEN = 'Occurrence';
 /** The complex a set was done in, and its round (#1494). Import reads both from any file. */
 export const LIFT_RECORD_COMPLEX_HEADER = 'Complex';
 export const LIFT_RECORD_ROUND_HEADER = 'Round';
+/** A set that never moves a training max (#1578), named as the program spec's column is (#1527). */
+export const LIFT_RECORD_HOLDS_MAX_HEADER = 'Holds Max?';
+/**
+ * The body weight a set's `Weight` leaves out (#1643). With a number, `Weight` is the added load
+ * and the set's total load is the two summed; blank, `Weight` is the whole load.
+ */
+export const LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER = 'Logged Body Weight';
+/** A set's group label, and its stages past the first (#1738). Import reads them from any file. */
+export const LIFT_RECORD_GROUP_HEADER = 'Group';
+export const LIFT_RECORD_SET_STYLE_HEADER = 'Set Style';
+export const LIFT_RECORD_STAGES_HEADER = 'Stages';
 
 /**
  * Decision 22 of docs/proposals/2026-11-06-import-macrocycle-assignment.md: the lift-record
- * headers plus three optional columns, and `Complex` and `Round` (#1494). A file with
+ * headers plus the optional columns `Complex` and `Round` (#1494), `Holds Max?` (#1578),
+ * `Logged Body Weight` (#1643), and `Group`, `Set Style` and `Stages` (#1738). A file with
  * `Occurrence` is treated as an export, so `Occurrence` is always written, 0 included.
  */
 export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
@@ -89,6 +127,11 @@ export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
   'Status',
   LIFT_RECORD_COMPLEX_HEADER,
   LIFT_RECORD_ROUND_HEADER,
+  LIFT_RECORD_HOLDS_MAX_HEADER,
+  LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER,
+  LIFT_RECORD_GROUP_HEADER,
+  LIFT_RECORD_SET_STYLE_HEADER,
+  LIFT_RECORD_STAGES_HEADER,
 ];
 
 /** Joins a set's modification ids in the `Modifications` column. Ids are uuids, so never contain it. */
@@ -118,6 +161,12 @@ export function unescapeCsvFormula(text: string): string {
   return text.startsWith("'") && FORMULA_TRIGGER.test(text.slice(1)) ? text.slice(1) : text;
 }
 
+/** A set's `Set Style` and `Stages` cells (#1738): both empty unless it has a style and stages. */
+function stageCells(r: LiftRecordExportRow): [string, string] {
+  const { setStyle, stages } = withSetStructure(undefined, r.setStyle, r.stages);
+  return setStyle && stages ? [styleLabel(setStyle), formatStages(stages)] : ['', ''];
+}
+
 /**
  * `Status` holds each set's macrocycle status where the lifter chose it (#1308). Import reads it as
  * chosen (decision 22), so a round trip keeps it. An inferred status or a non-cycle workout's is
@@ -141,6 +190,10 @@ export function serializeLiftRecords(records: readonly LiftRecordExportRow[]): s
       r.status ?? '',
       escapeCsvFormula(r.complex ?? ''),
       r.complex ? (r.complexRound ?? '') : '',
+      r.holdsMax === true ? true : '',
+      r.loggedBodyWeight ?? '',
+      escapeCsvFormula(r.setGroup ?? ''),
+      ...stageCells(r),
     ]),
   ]);
 }
@@ -266,24 +319,39 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Load %', (r) => r.loadPct ?? ''],
   // TRUE for a row that doesn't move the lift's max (#1527), blank for one that does.
   ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
+  // The row's group letter on its day (#1739), blank for a row in no group.
+  ['Group', (r) => r.group ?? ''],
 ];
 
+/**
+ * The program spec as CSV: {@link PROGRAM_SPEC_COLUMNS}, then the row's last-set plan (#1740) in
+ * its six columns, all blank for a row with none. A row's plan is read and checked once, for all six.
+ */
 export function serializeProgramSpec(rows: readonly ProgramSpecExportRow[]): string {
   return serializeCsvText([
-    PROGRAM_SPEC_COLUMNS.map(([header]) => header),
-    ...rows.map((r) => PROGRAM_SPEC_COLUMNS.map(([, value]) => value(r))),
+    [...PROGRAM_SPEC_COLUMNS.map(([header]) => header), ...LAST_SET_FIELDS.map((field) => LAST_SET_HEADERS[field])],
+    ...rows.map((r) => {
+      const lastSet = lastSetCells(readLastSetPlan(r.lastSet));
+      return [...PROGRAM_SPEC_COLUMNS.map(([, value]) => value(r)), ...LAST_SET_FIELDS.map((field) => lastSet[field])];
+    }),
   ]);
 }
 
-/** A barbell complex as `complexes.csv` writes it: its name and its components, lifts by name. */
+/**
+ * A barbell complex as `complexes.csv` writes it: its name, its components with lifts by name, and
+ * its interval timing (#1556) and own training max (#1571), `null` for none.
+ */
 export interface ComplexExportRow {
   name: string;
   components: readonly { lift: string; reps: number }[];
+  interval: ComplexInterval | null;
+  trainingMax: number | null;
 }
 
 /**
  * `complexes.csv` (#1514): one row per component, in order, which the `complexes` import reads
- * back (`parseComplexes`). A custom lift is written by name, as every other file writes one.
+ * back (`parseComplexes`). A custom lift is written by name, as every other file writes one. The
+ * timing and max are the complex's, so each of its rows repeats them, blank when it has none.
  */
 export function serializeComplexes(complexes: readonly ComplexExportRow[]): string {
   return serializeCsvText([
@@ -294,8 +362,29 @@ export function serializeComplexes(complexes: readonly ComplexExportRow[]): stri
         i + 1,
         escapeCsvFormula(component.lift),
         component.reps,
+        c.interval?.workSeconds ?? '',
+        c.interval?.restSeconds ?? '',
+        c.interval?.rounds ?? '',
+        c.trainingMax ?? '',
       ]),
     ),
+  ]);
+}
+
+/** A saved superset or circuit as `groups.csv` writes it (#1742): its name and its lifts by name. */
+export interface SavedGroupExportRow {
+  name: string;
+  lifts: readonly string[];
+}
+
+/**
+ * `groups.csv` (#1742): one row per lift of each saved group, in order, which the `groups` import
+ * reads back (`parseSavedGroups`). A custom lift is written by name, as `complexes.csv` writes one.
+ */
+export function serializeSavedGroups(groups: readonly SavedGroupExportRow[]): string {
+  return serializeCsvText([
+    Object.keys(SAVED_GROUP_HEADER_MAP),
+    ...groups.flatMap((g) => g.lifts.map((lift, i) => [escapeCsvFormula(g.name), i + 1, escapeCsvFormula(lift)])),
   ]);
 }
 

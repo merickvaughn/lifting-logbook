@@ -1,3 +1,4 @@
+import { isIsoDate, toIsoDate } from '@lifting-logbook/core';
 import type {
   AssignStretchStatus,
   ImportSuggestion,
@@ -20,7 +21,6 @@ export const MAX_SUGGESTION_TEXT = 500;
 /** The most suggestions kept from one response; any past it are dropped as out of range. */
 export const MAX_SUGGESTIONS = 40;
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** The placeholders `buildSuggestionPayload` sends for custom lift and program names. */
 const PLACEHOLDER = /custom-(?:lift|program)-\d+/g;
 
@@ -28,8 +28,6 @@ export interface ValidatedSuggestions {
   suggestions: ImportSuggestion[];
   dropped: Record<ImportSuggestionDropReason, number>;
 }
-
-const ymd = (date: Date) => date.toISOString().slice(0, 10);
 
 export function validateSuggestions(
   output: unknown,
@@ -49,14 +47,14 @@ export function validateSuggestions(
   // overlapping numbers, and a date that names both names neither.
   const starts = new Map<string, number>();
   segmented.stretches.forEach((s) => {
-    const day = ymd(s.startDate);
+    const day = toIsoDate(s.startDate);
     starts.set(day, (starts.get(day) ?? 0) + 1);
   });
-  const firstStart = segmented.stretches[0] ? ymd(segmented.stretches[0].startDate) : null;
-  const inStretch = new Set(segmented.stretches.flatMap((s) => s.sessions.map((x) => ymd(x.date))));
-  const lone = new Set(segmented.lone.map((l) => ymd(l.session.date)));
+  const firstStart = segmented.stretches[0] ? toIsoDate(segmented.stretches[0].startDate) : null;
+  const inStretch = new Set(segmented.stretches.flatMap((s) => s.sessions.map((x) => toIsoDate(x.date))));
+  const lone = new Set(segmented.lone.map((l) => toIsoDate(l.session.date)));
   const unnumbered = new Set(
-    segmented.unnumbered.flatMap((row) => (row.date instanceof Date ? [ymd(row.date)] : [])),
+    segmented.unnumbered.flatMap((row) => (row.date instanceof Date ? [toIsoDate(row.date)] : [])),
   );
   const allDates = [...new Set([...inStretch, ...lone, ...unnumbered])].sort();
   const firstDay = allDates[0];
@@ -154,7 +152,7 @@ export function validateSuggestions(
 
   /** The one stretch starting on `date`, if exactly one does. */
   function startingOn(date: string) {
-    return starts.get(date) === 1 ? segmented.stretches.find((s) => ymd(s.startDate) === date) : undefined;
+    return starts.get(date) === 1 ? segmented.stretches.find((s) => toIsoDate(s.startDate) === date) : undefined;
   }
 
   // A note may name any day from the file's first session to its last.
@@ -168,7 +166,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !DATE.test(value)) return false;
-  const day = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
+  return typeof value === 'string' && isIsoDate(value);
 }

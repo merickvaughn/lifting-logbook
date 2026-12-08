@@ -1,10 +1,9 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { macrocyclePlanningAgentProvider } from '../adapters/llm/macrocycle-planning-provider.factory';
-import { ImportSuggestionProviderModule } from '../adapters/llm/import-suggestion-provider.module';
+import { SuggestionLlmClientModule } from '../adapters/llm/suggestion-llm-client.module';
 import { importSuggestionUsageProvider } from '../import-suggestions/import-suggestion-usage';
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
-import { BodyWeightController } from './body-weight.controller';
 import { MacrocycleDashboardController } from './macrocycle-dashboard.controller';
 import { MacrocycleGenerationController } from './macrocycle-generation.controller';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
@@ -14,6 +13,7 @@ import { LiftRecordsController } from './lift-records.controller';
 import { RecordedProgramsController } from './recorded-programs.controller';
 import { ManageLiftsController } from './manage-lifts.controller';
 import { NonCycleReferenceController, NonCycleWorkoutsController } from './non-cycle-workouts.controller';
+import { ProgramDayGroupController } from './program-day-group.controller';
 import { ProgramSpecController } from './program-spec.controller';
 import { ReservedProgramGuard } from './reserved-program.guard';
 import { StrengthGoalsController } from './strength-goals.controller';
@@ -25,9 +25,8 @@ import { WorkoutSkipController } from './workout-skip.controller';
 import { WorkoutsController } from './workouts.controller';
 
 @Module({
-  imports: [ImportSuggestionProviderModule],
+  imports: [SuggestionLlmClientModule],
   controllers: [
-    BodyWeightController,
     MacrocycleDashboardController,
     MacrocycleGenerationController,
     MacrocyclePlanController,
@@ -44,6 +43,7 @@ import { WorkoutsController } from './workouts.controller';
     NonCycleWorkoutsController,
     NonCycleReferenceController,
     ProgramSpecController,
+    ProgramDayGroupController,
     ImportController,
   ],
   providers: [

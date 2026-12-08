@@ -25,7 +25,7 @@ jest.mock('./StartNextMacrocycle', () => ({
 
 import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/api';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
-import { PROGRAMS } from '@/lib/programs';
+import { PROGRAMS } from '@lifting-logbook/view-models';
 import MacrocyclePage from './page';
 import StartNextMacrocycle from './StartNextMacrocycle';
 

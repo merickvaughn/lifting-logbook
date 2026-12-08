@@ -1,8 +1,5 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import multipart from '@fastify/multipart';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { liftRecordNaturalKey, type LiftRecord } from '@lifting-logbook/core';
 import { MACROCYCLE_ID_HEADER, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
@@ -15,15 +12,12 @@ import type {
   LiftRecordResponse,
   MacrocycleDashboardResponse,
 } from '@lifting-logbook/types';
-import { AppModule } from '../app.module';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { injectPage } from '../testing/macrocycle-id';
-import { VALIDATION_PIPE_OPTIONS } from '../validation-pipe.config';
-import { DomainConflictFilter } from './conflict.filter';
-import { DomainNotFoundFilter } from './not-found.filter';
 import { placeNonCycleRows } from './import-handlers';
 import { dispatchTool } from '../adapters/llm/agent-tools';
+import { createTestApp } from '../testing/create-test-app';
 
 /**
  * In-memory E2E for continuing an imported run as the current macrocycle (#1180, proposal
@@ -35,12 +29,7 @@ describe('Import: continue a run as current (#1180, e2e, in-memory adapters)', (
   const savedFlag = process.env[FLAG];
 
   beforeAll(async () => {
-    app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
-    await app.register(multipart as never, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-    app.useGlobalFilters(new DomainNotFoundFilter(), new DomainConflictFilter());
-    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterAll(async () => {
@@ -595,7 +584,9 @@ describe('Import: continue a run as current (#1180, e2e, in-memory adapters)', (
       expect(before.schedule.length).toBeGreaterThan(0);
       expect(before.dates).toEqual(new Map([[1, utc(-8)]]));
       expect(before.skips).toEqual(new Map([[2, 'travelling']]));
-      expect(before.lifts).toEqual(new Map([[3, [swap, { action: 'add', lift: 'Face Pull' }]]]));
+      // The swap is stored with the occurrence its slot became (#1637).
+      const storedSwap = { ...swap, replacedByOccurrence: 0 };
+      expect(before.lifts).toEqual(new Map([[3, [storedSwap, { action: 'add', lift: 'Face Pull' }]]]));
       expect(before.focus).toEqual(new Map([[3, focusState]]));
 
       const body = await continueOver({ id: live.id, macrocycleNum: 2 });

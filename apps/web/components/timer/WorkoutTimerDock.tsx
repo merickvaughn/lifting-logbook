@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
+  liftLabel,
   phaseLabel,
   phaseSubLabel,
   primaryActionLabel,
   signedTime,
-} from '@/lib/timerLabels';
+} from '@lifting-logbook/core';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
 import TimerDial from './TimerDial';
@@ -18,6 +19,11 @@ interface Props {
   timer: UseWorkoutTimerResult;
   macrocycleNum: number;
   workoutNum: number;
+  /**
+   * Where **Full timer & settings** goes: the workout's timer page by default. `null` leaves the
+   * link out, for a page with no timer page of its own, such as a non-cycle workout (#1571).
+   */
+  timerHref?: string | null;
 }
 
 /**
@@ -26,7 +32,12 @@ interface Props {
  * Renders nothing until a session is running, so the workout-detail page is
  * unchanged for anyone not using the timer.
  */
-export default function WorkoutTimerDock({ timer, macrocycleNum, workoutNum }: Props) {
+export default function WorkoutTimerDock({
+  timer,
+  macrocycleNum,
+  workoutNum,
+  timerHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`,
+}: Props) {
   const { phase, running, paused, remaining, progress, overrun, setOrdinal } = timer;
   const [expanded, setExpanded] = useState(false);
 
@@ -57,8 +68,8 @@ export default function WorkoutTimerDock({ timer, macrocycleNum, workoutNum }: P
 
   if (!running || !phase) return null;
 
-  // Derived in @/lib/timerLabels so this and the timer page cannot drift — they
-  // are two views of one session, and they had already diverged on two controls.
+  // Derived in @lifting-logbook/core (`timer/labels`) so this and the timer page cannot
+  // drift — they are two views of one session, and they had already diverged on two controls.
   const time = signedTime(remaining, overrun);
   const label = phaseLabel(phase, paused);
   const sub = phaseSubLabel(phase);
@@ -90,7 +101,7 @@ export default function WorkoutTimerDock({ timer, macrocycleNum, workoutNum }: P
               {time}
             </span>
             <span className={styles.dockSub}>
-              {phase.lift} — {sub}
+              {liftLabel(phase)} — {sub}
             </span>
           </button>
 
@@ -146,7 +157,7 @@ export default function WorkoutTimerDock({ timer, macrocycleNum, workoutNum }: P
             </TimerDial>
 
             <div className={styles.sheetLift}>
-              <p className={styles.sheetLiftName}>{phase.lift}</p>
+              <p className={styles.sheetLiftName}>{liftLabel(phase)}</p>
               <p className={styles.sheetLiftSpec}>{phase.tm ?? phase.set.spec}</p>
             </div>
 
@@ -194,12 +205,11 @@ export default function WorkoutTimerDock({ timer, macrocycleNum, workoutNum }: P
               </button>
             </div>
 
-            <Link
-              href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`}
-              className={styles.sheetLink}
-            >
-              Full timer &amp; settings
-            </Link>
+            {timerHref !== null && (
+              <Link href={timerHref} className={styles.sheetLink}>
+                Full timer &amp; settings
+              </Link>
+            )}
           </div>
         </div>
       )}

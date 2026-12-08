@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { PROGRAMS } from '@/lib/programs';
+import { PROGRAMS } from '@lifting-logbook/view-models';
 import type { BarbellComplexResponse, CustomProgramResponse, CustomProgramSummaryResponse } from '@lifting-logbook/types';
 import { deleteCustomProgram, fetchCustomProgram } from './actions';
 import ProgramEditor from './ProgramEditor';
