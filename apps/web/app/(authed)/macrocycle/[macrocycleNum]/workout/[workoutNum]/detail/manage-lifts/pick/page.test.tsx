@@ -121,7 +121,7 @@ describe('LiftPickerPage and a lift stored under an id (#1780)', () => {
       await jest.advanceTimersByTimeAsync(1500);
 
       expect(await rendered).toContain(`<h1 class="title">Replace ${CUSTOM_ID}</h1>`);
-      expect(warnSpy).toHaveBeenCalledWith('[LiftPickerPage] custom lifts fetch slow, showing the replaced lift as stored');
+      expect(warnSpy).toHaveBeenCalledWith('[LiftPickerPage] custom lifts fetch slow, showing custom lifts by id');
     } finally {
       warnSpy.mockRestore();
       jest.useRealTimers();
@@ -136,7 +136,7 @@ describe('LiftPickerPage and a lift stored under an id (#1780)', () => {
 
     expect(html).toContain(`<h1 class="title">Replace ${CUSTOM_ID}</h1>`);
     expect(errSpy).toHaveBeenCalledWith(
-      '[LiftPickerPage] custom lifts fetch failed, showing the replaced lift as stored',
+      '[LiftPickerPage] custom lifts fetch failed, showing custom lifts by id',
       expect.any(Error),
     );
     errSpy.mockRestore();
