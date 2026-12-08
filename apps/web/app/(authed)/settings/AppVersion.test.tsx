@@ -29,6 +29,7 @@ describe('AppVersion', () => {
     setBuild('production');
     const { container } = render(<AppVersion />);
 
+    expect(screen.getByRole('region', { name: 'About' })).toBeInTheDocument();
     expect(text(container)).toBe('Version 2026-12-08 · 09ec181');
     expect(hrefOf('09ec181')).toBe(`${REPO_URL}/commit/${SHA}`);
     expect(hrefOf('Merged but not yet deployed')).toBe(`${REPO_URL}/compare/${SHA}...main`);

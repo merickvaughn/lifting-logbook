@@ -17,7 +17,10 @@ export function AppVersion() {
   const date = process.env.COMMIT_DATE;
 
   return (
-    <footer className={styles.version}>
+    <section aria-labelledby="settings-about-heading" className={styles.version}>
+      <h2 id="settings-about-heading" className={styles.groupHeading}>
+        About
+      </h2>
       <p>
         {isBuild ? (
           <>
@@ -42,6 +45,6 @@ export function AppVersion() {
           Roadmap
         </a>
       </p>
-    </footer>
+    </section>
   );
 }

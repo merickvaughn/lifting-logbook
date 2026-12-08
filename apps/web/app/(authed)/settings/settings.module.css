@@ -121,7 +121,11 @@
   line-height: 1.45;
 }
 
-/* Build identity at the foot of the hub (#1878). */
+/* Build identity at the foot of the hub (#1878). The flex gap spaces the heading. */
+.version h2 {
+  margin: 0;
+}
+
 .version {
   display: flex;
   flex-direction: column;
