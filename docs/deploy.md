@@ -273,9 +273,12 @@ an existing staging database.
 
 ### Local `terraform init`
 
-`infra/terraform/main.tf` declares a partial `backend "gcs" {}` with no bucket, so a bare
-`terraform init` fails rather than initializing against an empty state. Pass the bucket and prefix
-every time, as CI does (`.github/actions/tf-init`, bucket from the `TF_STATE_BUCKET` secret):
+`infra/terraform/main.tf` declares a partial `backend "gcs"` block: it sets the prefix
+(`terraform/state`) but no bucket, so a bare `terraform init` stops with
+`"bucket": required field is not set` (or, at an interactive terminal, asks for the bucket) rather
+than initializing against an empty state. Pass the bucket every time, as CI does
+(`.github/actions/tf-init`, bucket from the `TF_STATE_BUCKET` secret). Staging, production and
+`default` workspace state all live in `lifting-logbook-prod-tfstate`:
 
 ```bash
 cd infra/terraform
@@ -284,7 +287,13 @@ terraform init -backend-config="bucket=lifting-logbook-prod-tfstate" \
 terraform workspace select staging   # or production
 ```
 
-Add `-reconfigure` when switching from a previously initialized backend.
+The `prefix` flag repeats the committed value, as CI passes it; it's harmless. Add `-reconfigure`
+when switching from a previously initialized backend. The older `lifting-logbook-tfstate` and
+`lifting-logbook-staging-tfstate` buckets are not the source of truth: `lifting-logbook-tfstate`
+holds a staging state last written in May 2026, and initializing against either gives stale or
+empty state.
+
+---
 
 ### Step 4 — Sign up for Clerk and create two apps
 
