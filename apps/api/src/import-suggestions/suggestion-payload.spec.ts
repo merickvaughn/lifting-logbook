@@ -119,7 +119,7 @@ describe('buildSuggestionPayload (#1174)', () => {
       expect(built.placeholders).toEqual(new Map([['custom-lift-1', 'Zercher Hold']]));
     });
 
-    it('sends a custom program as a placeholder and maps it back to its id and name', () => {
+    it('sends a custom program as a placeholder and maps it back to its name', () => {
       const programs = [...PROGRAMS, { id: 'prog-abc123', name: 'My Secret Plan', workouts: 12, weeks: 6 }];
       const built = build(twoRuns(), { programs });
       const json = JSON.stringify(built.payload);
@@ -127,8 +127,6 @@ describe('buildSuggestionPayload (#1174)', () => {
       expect(json).not.toContain('My Secret Plan');
       expect(json).not.toContain('prog-abc123');
       expect(built.payload.programs).toContainEqual({ id: 'custom-program-1', name: 'custom-program-1', workouts: 12, weeks: 6 });
-      expect(built.programs.get('custom-program-1')).toBe('prog-abc123');
-      expect(built.programs.get('rpt')).toBe('rpt');
       expect(built.placeholders.get('custom-program-1')).toBe('My Secret Plan');
     });
   });

@@ -95,8 +95,6 @@ export interface BuiltSuggestionPayload {
   summarizedSessions: number;
   /** Each lift name sent, lower-cased, to the name the lifter knows it by. */
   lifts: Map<string, string>;
-  /** Each program id sent to the program's real id. */
-  programs: Map<string, string>;
   /** Each placeholder sent to the real name the lifter's own screen shows. */
   placeholders: Map<string, string>;
 }
@@ -138,7 +136,6 @@ export function buildSuggestionPayload(
 
   // Programs: a built-in's id, else a placeholder. A stretch's program may be one the list lacks.
   const programSent = new Map<string, string>();
-  const programs = new Map<string, string>();
   let customPrograms = 0;
   const builtIn = new Set(input.programs.filter((p) => p.name === null).map((p) => p.id));
   const customNames = new Map(input.programs.filter((p) => p.name !== null).map((p) => [p.id, p.name ?? p.id]));
@@ -147,7 +144,6 @@ export function buildSuggestionPayload(
     if (sent === undefined) {
       sent = builtIn.has(id) ? id : `custom-program-${++customPrograms}`;
       programSent.set(id, sent);
-      programs.set(sent, id);
       if (!builtIn.has(id)) placeholders.set(sent, customNames.get(id) ?? id);
     }
     return sent;
@@ -308,7 +304,6 @@ export function buildSuggestionPayload(
     fits: sets <= IMPORT_SUGGESTION_MAX_SETS,
     summarizedSessions,
     lifts,
-    programs,
     placeholders,
   };
 }

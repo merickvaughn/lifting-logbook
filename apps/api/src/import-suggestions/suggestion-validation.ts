@@ -31,7 +31,7 @@ export interface ValidatedSuggestions {
 export function validateSuggestions(
   output: unknown,
   segmented: SegmentedLiftHistory<SuggestionRow>,
-  built: Pick<BuiltSuggestionPayload, 'lifts' | 'programs' | 'placeholders'>,
+  built: Pick<BuiltSuggestionPayload, 'lifts' | 'placeholders'>,
   exported: boolean,
 ): ValidatedSuggestions {
   const dropped: Record<ImportSuggestionDropReason, number> = { malformed: 0, 'unknown-lift': 0, 'out-of-range': 0 };
@@ -134,11 +134,6 @@ export function validateSuggestions(
         // were never helpful and often harmful, so one a model sends anyway is dropped as unknown.
         return 'malformed';
     }
-  }
-
-  /** The one stretch starting on `date`, if exactly one does. */
-  function startingOn(date: string) {
-    return starts.get(date) === 1 ? segmented.stretches.find((s) => toIsoDate(s.startDate) === date) : undefined;
   }
 
   // A note may name any day from the file's first session to its last.

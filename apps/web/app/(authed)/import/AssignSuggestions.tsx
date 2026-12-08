@@ -10,7 +10,6 @@ import {
   type SuggestState,
   type SuggestionAnswer,
 } from '@lifting-logbook/view-models/import';
-import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import styles from './AssignStep.module.css';
 
 const CHOICE_TEXT = {
@@ -42,10 +41,6 @@ function describe(s: ImportSuggestion, programName: (id: string) => string, draf
         : `Join ${stretchAt(s.date)} with the macrocycle before it`;
     case 'lone':
       return `File the ${fmtDay(s.date)} workout ${CHOICE_TEXT[s.choice]}`;
-    case 'status':
-      return `Mark ${stretchAt(s.stretchStart)} as ${STATUS_LABEL[s.status]}`;
-    case 'program':
-      return `Set the program of ${stretchAt(s.stretchStart)} to ${programName(s.program)}`;
     case 'note':
       return s.from && s.to
         ? `Note on ${fmtDay(s.from)} to ${fmtDay(s.to)}`
