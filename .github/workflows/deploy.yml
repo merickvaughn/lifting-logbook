@@ -173,6 +173,12 @@ jobs:
       # (#671): unlike NEXT_PUBLIC_*/public config, it's a build-invariant
       # fact (same commit regardless of destination), so baking it in doesn't
       # reopen the per-environment-build problem ADR-028 fixed.
+      # The UTC date of the commit, shown on the web app's /settings page (#1878).
+      # Resolved once so both web builds below bake in the same value.
+      - name: Resolve commit date
+        id: commit-date
+        run: echo "date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push web image
         uses: Wandalen/wretry.action@e68c23e6309f2871ca8ae4763e7629b9c258e1ea  # v3.8.0
         with:
@@ -189,6 +195,7 @@ jobs:
             tags: ${{ steps.ar.outputs.repo }}/web:${{ github.sha }},${{ steps.ar.outputs.repo }}/web:latest
             build-args: |
               GIT_SHA=${{ github.sha }}
+              COMMIT_DATE=${{ steps.commit-date.outputs.date }}
             cache-from: type=gha,scope=web-deploy-v3
             cache-to: type=gha,scope=web-deploy-v3,mode=max
 
@@ -265,6 +272,7 @@ jobs:
             tags: ${{ steps.ar-prod.outputs.repo }}/web:${{ github.sha }},${{ steps.ar-prod.outputs.repo }}/web:latest
             build-args: |
               GIT_SHA=${{ github.sha }}
+              COMMIT_DATE=${{ steps.commit-date.outputs.date }}
             cache-from: type=gha,scope=web-deploy-v3
 
       # Auth context invariant: build-images now ends with the prod CI/CD SA

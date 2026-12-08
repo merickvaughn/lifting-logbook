@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { AppVersion } from './AppVersion';
 import { SETTINGS_SECTIONS } from './sections';
 import styles from './settings.module.css';
 
@@ -64,6 +65,8 @@ export default function SettingsIndexPage() {
           ))}
         </ul>
       </section>
+
+      <AppVersion />
     </div>
   );
 }

@@ -107,6 +107,10 @@ ENV NODE_ENV=production
 # invalidates the installer/builder stages' cache.
 ARG GIT_SHA=unknown
 ENV GIT_SHA=$GIT_SHA
+# Shown with the SHA on /settings (#1878). Empty is fine: the page then shows
+# the commit alone, as it does for staging.yml's pull request builds.
+ARG COMMIT_DATE=
+ENV COMMIT_DATE=$COMMIT_DATE
 
 # Non-root user for security.
 RUN addgroup --system --gid 1001 nodejs \

@@ -40,6 +40,10 @@ test('settings hub exposes the sections and the sub-nav cross-navigates', async 
     '/settings/units',
   );
 
+  // The hub ends with the build identity (#1878). The e2e server has no GIT_SHA.
+  await expect(page.getByText('Local build')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Roadmap', exact: true })).toBeVisible();
+
   // The sub-nav actually moves between sections and marks the target active.
   await subNav.getByRole('link', { name: 'Weight Rounding' }).click();
   await expect(page).toHaveURL(/\/settings\/weight-rounding$/);
