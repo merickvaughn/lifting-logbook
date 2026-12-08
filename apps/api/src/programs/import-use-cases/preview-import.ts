@@ -171,7 +171,7 @@ async function previewRows(
   liftOverrides: Record<string, string>,
 ): Promise<{ errors: ImportError[]; preview: ImportPreviewResponse['preview'] }> {
   // What a program spec's or goal file's lift names resolve against, read once (#1575). A
-  // complexes preview finds its own unknown lifts as it plans.
+  // complexes or groups preview finds its own unknown lifts as it plans.
   const context =
     destination === 'program-spec' || destination === 'strength-goals'
       ? await liftNameContext(destination, repos, program)

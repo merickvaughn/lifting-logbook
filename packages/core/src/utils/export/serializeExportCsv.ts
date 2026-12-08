@@ -7,6 +7,7 @@ import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
+  SAVED_GROUP_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
 } from '../../constants';
 import { SpreadsheetCell } from '../../models';
@@ -367,6 +368,23 @@ export function serializeComplexes(complexes: readonly ComplexExportRow[]): stri
         c.trainingMax ?? '',
       ]),
     ),
+  ]);
+}
+
+/** A saved superset or circuit as `groups.csv` writes it (#1742): its name and its lifts by name. */
+export interface SavedGroupExportRow {
+  name: string;
+  lifts: readonly string[];
+}
+
+/**
+ * `groups.csv` (#1742): one row per lift of each saved group, in order, which the `groups` import
+ * reads back (`parseSavedGroups`). A custom lift is written by name, as `complexes.csv` writes one.
+ */
+export function serializeSavedGroups(groups: readonly SavedGroupExportRow[]): string {
+  return serializeCsvText([
+    Object.keys(SAVED_GROUP_HEADER_MAP),
+    ...groups.flatMap((g) => g.lifts.map((lift, i) => [escapeCsvFormula(g.name), i + 1, escapeCsvFormula(lift)])),
   ]);
 }
 

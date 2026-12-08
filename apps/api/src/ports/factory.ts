@@ -17,6 +17,7 @@ import { ILiftingProgramSpecRepository } from './ILiftingProgramSpecRepository';
 import { ILiftModificationRepository } from './ILiftModificationRepository';
 import { ILiftRecordRepository } from './ILiftRecordRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
+import { ISavedGroupRepository } from './ISavedGroupRepository';
 import { IStrengthGoalRepository } from './IStrengthGoalRepository';
 import { ISupplementRepository } from './ISupplementRepository';
 import { ITrainingMaxHistoryRepository } from './ITrainingMaxHistoryRepository';
@@ -48,6 +49,7 @@ export interface RepositoryBundle {
   liftModification: ILiftModificationRepository;
   liftRecord: ILiftRecordRepository;
   programPhilosophy: IProgramPhilosophyRepository;
+  savedGroup: ISavedGroupRepository;
   strengthGoal: IStrengthGoalRepository;
   supplement: ISupplementRepository;
   trainingMax: ITrainingMaxRepository;

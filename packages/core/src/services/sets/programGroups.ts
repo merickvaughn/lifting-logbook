@@ -4,6 +4,17 @@
  */
 export const PROGRAM_GROUP_PATTERN = /^[A-Z]$/;
 
+/** A group's kind by its size: two lifts are a superset, three or more a circuit (#1739, #1742). */
+export type GroupKind = "superset" | "circuit";
+
+/** What a group of `lifts` lifts is called: two make a superset and three or more a circuit. */
+export function groupKindOf(lifts: number): GroupKind {
+  return lifts <= 2 ? "superset" : "circuit";
+}
+
+/** A group kind as the lifter reads it. */
+export const GROUP_KIND_LABELS: Readonly<Record<GroupKind, string>> = { superset: "Superset", circuit: "Circuit" };
+
 /** The fields of a program row its group is read from (#1739). */
 export interface GroupedRow {
   week: number;

@@ -920,8 +920,8 @@ export default function ProgramEditor({
         {complexes !== null && complexes.length === 0 && (
           <p className={styles.complexesNote}>
             No complexes yet. Make one in{' '}
-            <Link href="/settings/complexes" target="_blank" rel="noopener">
-              Settings → Complexes
+            <Link href="/settings/groups" target="_blank" rel="noopener">
+              Settings → Groups
             </Link>{' '}
             (opens a new tab) to plan it here.
           </p>

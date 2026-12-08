@@ -492,7 +492,7 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
 
     await user.click(screen.getByRole('button', { name: '+ Complex' }));
 
-    expect(await screen.findByText('You have no complexes yet. Add one in Settings → Complexes.')).toBeInTheDocument();
+    expect(await screen.findByText('You have no complexes yet. Add one in Settings → Groups.')).toBeInTheDocument();
   });
 
   it('says so when adding one fails, and logs it', async () => {

@@ -286,7 +286,7 @@ neither is part of the natural key or id.
   its lifts has no max it plans nothing and asks for the missing ones. A complex has no
   progression of its own.
 - **Its own training max** ([#1571](https://github.com/merickvaughn/lifting-logbook/issues/1571)).
-  A complex may have one, `barbell_complex.trainingMax` in lbs, set in Settings → Complexes or by
+  A complex may have one, `barbell_complex.trainingMax` in lbs, set in Settings → Groups or by
   answering Yes at Finish workout (see [Progression](#progression)).
   When set it replaces the weakest-link max: the row's percentages apply to it, and its lifts'
   maxes don't matter. No logged set changes it on its own.
@@ -600,6 +600,18 @@ swapped-in lift keeps its slot's group and an added lift has none, and it drops 
 overrides (a remove, or a Combine) leave with one member. The workout response carries the result
 as `WorkoutLiftResponse.group`. A logged set's own group is `lift_record.setGroup` (below). The
 design is [`docs/proposals/2026-12-06-grouped-and-staged-sets.md`](proposals/2026-12-06-grouped-and-staged-sets.md).
+
+A lifter can also **save a group by name** in Settings → Groups, beside their complexes
+([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)). A `saved_group` row holds
+the name and its lifts in order, each stored as a complex component's lift is: a catalog lift by
+name, a custom lift by id. Its kind isn't stored: two lifts are a superset, three to ten a circuit
+(`groupKindOf`), and a lift may appear once (`savedGroupLiftsProblem`, which the API, the import
+and the Settings form all call). A saved group's name can't be another saved group's or a complex's,
+ignoring case, and a complex can't take a saved group's (409). Download My Data writes them to
+`groups.csv`, one row per lift (`Saved Group`, `Position`, `Lift`), and `/import` reads that file
+back as the `groups` kind, skipping a group whose name is taken or whose lift the account lacks, as
+`complexes.csv` does. Undo deletes the groups an import created unless changed since. Clear data
+keeps saved groups.
 
 ### A row can plan its last set
 

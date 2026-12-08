@@ -317,6 +317,9 @@ function createInitialState() {
     barbellComplexes: [],
     // Never reused, like focusSeq, so a complex created after a delete gets a fresh id.
     complexSeq: 0,
+    // /lifts/groups (#1742) — the user's saved supersets and circuits, as stored (lifts without names).
+    savedGroups: [],
+    groupSeq: 0,
     // /__reset?withComplex=true (#1496): workout 1 also plans COMPLEX_SLOT, and the sets logged in
     // it are kept here, as the API lists them under the slot (`toWorkoutResponse`).
     complexSlot: false,
@@ -1146,6 +1149,11 @@ const server = createServer(async (req, res) => {
       json(res, { statusCode: 409, message: `You already have a complex named "${body.name}"` }, 409);
       return;
     }
+    // As the API: a complex can't take a saved superset's or circuit's name (#1742).
+    if (state.savedGroups.some((g) => g.name === body.name)) {
+      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
+      return;
+    }
     state.complexSeq += 1;
     const created = {
       id: `complex-${state.complexSeq}`,
@@ -1180,8 +1188,71 @@ const server = createServer(async (req, res) => {
       json(res, { statusCode: 409, message: `You already have a complex named "${body.name}"` }, 409);
       return;
     }
+    if (body.name !== undefined && state.savedGroups.some((g) => g.name === body.name)) {
+      json(res, { statusCode: 409, message: `A superset or circuit named '${body.name}' already exists` }, 409);
+      return;
+    }
     Object.assign(existing, body);
     json(res, complexResponse(existing));
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // /lifts/groups (#1742) — list, create, edit and delete saved groups; 409 on a name a group or
+  // a complex has. The mock doesn't check the lifts.
+  // -------------------------------------------------------------------------
+  const groupResponse = (g) => ({
+    ...g,
+    lifts: g.lifts.map((lift) => ({ lift, name: state.customLifts.find((l) => l.id === lift)?.name ?? lift })),
+  });
+  // The API's two messages: a saved group's name, or a complex's (saved-group.controller.ts).
+  const groupNameConflict = (name, exceptId) => {
+    if (state.savedGroups.some((g) => g.id !== exceptId && g.name === name)) {
+      return `A superset or circuit named '${name}' already exists`;
+    }
+    if (state.barbellComplexes.some((c) => c.name === name)) return `A complex named '${name}' already exists`;
+    return null;
+  };
+  if (method === 'GET' && url.pathname === '/lifts/groups') {
+    json(res, state.savedGroups.map(groupResponse));
+    return;
+  }
+  if (method === 'POST' && url.pathname === '/lifts/groups') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const conflict = groupNameConflict(body.name);
+    if (conflict) {
+      json(res, { statusCode: 409, message: conflict }, 409);
+      return;
+    }
+    state.groupSeq += 1;
+    const created = { id: `group-${state.groupSeq}`, name: body.name, lifts: body.lifts, createdAt: '2026-01-01T00:00:00.000Z' };
+    state.savedGroups.push(created);
+    json(res, groupResponse(created), 201);
+    return;
+  }
+  const groupMatch = url.pathname.match(/^\/lifts\/groups\/([^/]+)$/);
+  if (groupMatch && (method === 'PATCH' || method === 'DELETE')) {
+    const id = decodeURIComponent(groupMatch[1]);
+    const existing = state.savedGroups.find((g) => g.id === id);
+    if (!existing) {
+      json(res, { statusCode: 404, message: `Group '${id}' not found` }, 404);
+      return;
+    }
+    if (method === 'DELETE') {
+      state.savedGroups = state.savedGroups.filter((g) => g.id !== id);
+      noContent(res);
+      return;
+    }
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const conflict = body.name === undefined ? null : groupNameConflict(body.name, id);
+    if (conflict) {
+      json(res, { statusCode: 409, message: conflict }, 409);
+      return;
+    }
+    Object.assign(existing, body);
+    json(res, groupResponse(existing));
     return;
   }
 

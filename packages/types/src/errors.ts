@@ -14,6 +14,7 @@ export type NotFoundErrorCode =
   | 'custom-lift-not-found'
   | 'lift-modification-not-found'
   | 'barbell-complex-not-found'
+  | 'saved-group-not-found'
   | 'lift-alias-not-found'
   | 'focus-block-not-found'
   | 'macrocycle-not-found';
@@ -26,6 +27,7 @@ export type ConflictErrorCode =
   | 'lift-override-exists'
   | 'lift-override-limit'
   | 'barbell-complex-exists'
+  | 'saved-group-exists'
   | 'focus-block-exists'
   | 'focus-block-stale'
   | 'macrocycle-number-taken'

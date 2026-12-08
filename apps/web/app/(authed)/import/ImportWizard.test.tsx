@@ -2711,6 +2711,49 @@ describe('ImportWizard', () => {
       expect(opts.excludeKeys).toEqual(['Press #2']);
     });
 
+    it('excludes a saved group by its whole name (#1742)', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue({
+        classification: { type: 'groups', confidence: 1, bucket: 'high', reasons: [], alternatives: [] },
+        destination: 'groups',
+        columnMappings: [
+          ['Saved Group', 'group'],
+          ['Position', 'position'],
+          ['Lift', 'lift'],
+        ].map(([sourceHeader, destinationField]) => ({ sourceHeader, destinationField, confidence: 1, required: true })),
+        preview: {
+          creates: 2,
+          updates: 0,
+          skips: 0,
+          unresolved: 0,
+          deltas: [
+            { key: 'Arms #2', label: 'Arms #2', kind: 'create', after: 'Dip, Face Pull' },
+            { key: 'Push Pull', label: 'Push Pull', kind: 'create', after: 'Bench Press, Barbell Row' },
+          ],
+        },
+        errors: [],
+      });
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'groups', created: 1, updated: 0, skipped: 1, batchId: 'batch-groups' },
+      });
+      const file = new File(['Saved Group,Position,Lift\nArms #2,1,Dip\n'], 'groups.csv', { type: 'text/csv' });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await user.upload(screen.getByLabelText('CSV file'), file);
+      await user.click(screen.getByRole('button', { name: 'Analyze' }));
+      await waitFor(() => expect(screen.getAllByText('Supersets and circuits').length).toBeGreaterThan(0));
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await user.click(screen.getByRole('button', { name: 'Exclude Arms #2' }));
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      const [, , , opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
+      expect(opts.excludeKeys).toEqual(['Arms #2']);
+    });
+
     it("shows a remapped row's lift name, not its id, and counts it as a create", async () => {
       const user = userEvent.setup();
       mockDryRun.mockResolvedValue({

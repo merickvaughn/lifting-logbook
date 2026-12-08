@@ -22,6 +22,7 @@ import { PrismaLiftAliasRepository } from './lift-alias.repository';
 import { PrismaLiftMetadataRepository } from './lift-metadata.repository';
 import { PrismaLiftModificationRepository } from './lift-modification.repository';
 import { PrismaLiftRecordRepository } from './lift-record.repository';
+import { PrismaSavedGroupRepository } from './saved-group.repository';
 import { PrismaStrengthGoalRepository } from './strength-goal.repository';
 import { PrismaSupplementRepository } from './supplement.repository';
 import { PrismaTrainingMaxRepository } from './training-max.repository';
@@ -82,6 +83,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       liftModification: new PrismaLiftModificationRepository(db, user.id),
       liftRecord: new PrismaLiftRecordRepository(db, user.id),
       programPhilosophy: this.philosophyRepo,
+      savedGroup: new PrismaSavedGroupRepository(db, user.id),
       strengthGoal: new PrismaStrengthGoalRepository(db, user.id),
       supplement: new PrismaSupplementRepository(db, user.id),
       trainingMax: new PrismaTrainingMaxRepository(db, user.id),

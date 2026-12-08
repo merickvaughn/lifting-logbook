@@ -90,6 +90,18 @@ has the same entry.
 
 ---
 
+## Superset and circuit
+
+**Superset** — two lifts done in turn, a set of one then a set of the other, round by round.
+**Circuit** — the same with three or more lifts. Unlike a complex, each lift keeps its own weight.
+
+In code both are a group: a program row's `group` letter, a logged set's `setGroup`, or a
+`saved_group` row saved by name in Settings → Groups. The kind isn't stored; it is the number of
+lifts (`groupKindOf`). See [domain-model.md](domain-model.md#a-day-can-group-its-lifts). The in-app
+glossary has the same entry.
+
+---
+
 ## Rep max
 
 **Rep max (RM)** — the heaviest weight you can manage for a given number of reps of a lift, so a

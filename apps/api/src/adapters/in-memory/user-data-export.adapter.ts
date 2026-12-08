@@ -2,6 +2,7 @@ import { LiftRecord } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { IBarbellComplexRepository } from '../../ports/IBarbellComplexRepository';
 import { ICustomLiftRepository } from '../../ports/ICustomLiftRepository';
+import { ISavedGroupRepository } from '../../ports/ISavedGroupRepository';
 import { groupsOf } from '../../data-export/lift-record-export';
 import { InMemoryGoogleSheetLinkRepository } from './google-sheet-link.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
@@ -17,7 +18,7 @@ import { InMemorySupplementRepository } from './supplement.adapter';
 import { InMemoryTrainingMaxRepository } from './training-max.adapter';
 
 /**
- * Lift records, training maxes, strength goals, custom programs, custom lifts, complexes, settings, supplements and the Google
+ * Lift records, training maxes, strength goals, custom programs, custom lifts, complexes, saved groups, settings, supplements and the Google
  * Sheet link, which is
  * what the endpoint's in-memory tests read. Every other table is empty here, and row shapes and order
  * follow the in-memory stores. Only Postgres is authoritative for `logbook.json`, which is proven
@@ -30,6 +31,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     private readonly strengthGoal: InMemoryStrengthGoalRepository,
     private readonly customLift: ICustomLiftRepository,
     private readonly barbellComplex: IBarbellComplexRepository,
+    private readonly savedGroup: ISavedGroupRepository,
     private readonly userSettings: IUserSettingsRepository,
     private readonly supplement: InMemorySupplementRepository,
     private readonly googleSheetLink: InMemoryGoogleSheetLinkRepository,
@@ -107,6 +109,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
           interval === null ? { workSeconds: null, restSeconds: null, rounds: null } : { ...interval };
         return { ...rest, ...columns };
       }),
+      savedGroups: (await this.savedGroup.list()).map(({ userId: _userId, ...rest }) => rest),
       userSettings: settings,
       macrocycles: [],
       macrocycleDashboards: [],

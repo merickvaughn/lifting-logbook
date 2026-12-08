@@ -12,6 +12,8 @@ import {
   programSpecNaturalKey,
   complexImportKey,
   type ComplexImportRow,
+  savedGroupImportKey,
+  type SavedGroupImportRow,
   type CustomLiftImportRow,
   parseLiftRecords,
 } from '@lifting-logbook/core';
@@ -269,6 +271,8 @@ export async function resolveImportRows(
       valid = (valid as LiftingProgramSpec[]).filter((r) => !excludeKeys.has(programSpecNaturalKey(r)));
     } else if (destination === 'complexes') {
       valid = (valid as ComplexImportRow[]).filter((r) => !excludeKeys.has(complexImportKey(r.complex)));
+    } else if (destination === 'groups') {
+      valid = (valid as SavedGroupImportRow[]).filter((r) => !excludeKeys.has(savedGroupImportKey(r.group)));
     } else if (destination === 'custom-lifts') {
       // Keyed by name, as a complex is (#1531). Excluding the first of two names differing only in
       // case imports the second in its place, as for complexes.

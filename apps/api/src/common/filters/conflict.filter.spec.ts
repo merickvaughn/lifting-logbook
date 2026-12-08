@@ -10,6 +10,7 @@ import {
   LiftOverrideLimitError,
   MacrocycleNumberConflictError,
   ReservedLiftNameConflictError,
+  SavedGroupConflictError,
   SupplementNotRemovedError,
   SupplementWriteConflictError,
 } from '../../ports/errors';
@@ -18,6 +19,7 @@ import { DomainConflictFilter } from './conflict.filter';
 
 const cases = [
   [new BarbellComplexConflictError('c'), 'barbell-complex-exists'],
+  [new SavedGroupConflictError('g'), 'saved-group-exists'],
   [new CustomLiftConflictError('l'), 'custom-lift-exists'],
   [new ReservedLiftNameConflictError('Squat'), 'reserved-lift-name'],
   [new FocusBlockConflictError('s', '2026-01-01'), 'focus-block-exists'],

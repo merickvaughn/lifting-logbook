@@ -1,5 +1,5 @@
-/* Settings → Complexes (#1495, #1556). Its buttons take the shared styles in
-   components/button.module.css (#1557). */
+/* Settings → Groups: its complexes (#1495, #1556) and saved groups (#1742). Its buttons take the
+   shared styles in components/button.module.css (#1557). */
 
 .list {
   display: flex;

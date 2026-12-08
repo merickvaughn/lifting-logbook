@@ -7,6 +7,7 @@ import {
   LIFT_RECORD_OPTIONAL_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
+  SAVED_GROUP_HEADER_MAP,
 } from '../../constants';
 import { ImportKind, type ColumnMapping } from '@lifting-logbook/types';
 import {
@@ -145,6 +146,7 @@ function getRequiredFields(kind: ImportKind, assign: boolean): Set<string> {
     ['complexes', new Set(['complex', 'component', 'lift', 'reps'])],
     // The other columns have the defaults a lift created without them gets.
     ['custom-lifts', new Set(['name', 'classification'])],
+    ['groups', new Set(['group', 'position', 'lift'])],
   ]);
 
   return required.get(kind) ?? new Set();
@@ -165,6 +167,8 @@ function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; ty
       return COMPLEX_HEADER_MAP;
     case 'custom-lifts':
       return CUSTOM_LIFT_HEADER_MAP;
+    case 'groups':
+      return SAVED_GROUP_HEADER_MAP;
     default:
       return {};
   }

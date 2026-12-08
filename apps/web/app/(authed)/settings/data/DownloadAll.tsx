@@ -59,6 +59,9 @@ export default function DownloadAll() {
           plans one, so the program finds them.
         </li>
         <li>
+          <code>groups.csv</code> has your saved supersets and circuits.
+        </li>
+        <li>
           <code>logbook.json</code>{' '}
           is the complete record. Importing doesn&apos;t read it, so it&apos;s the only copy of what the CSV files leave out, such as a custom
           program&apos;s name and description.
