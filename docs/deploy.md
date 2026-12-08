@@ -117,7 +117,22 @@ gsutil mb -p lifting-logbook-prod \
            gs://lifting-logbook-prod-tfstate
 
 gsutil versioning set on gs://lifting-logbook-prod-tfstate
+
+# Expire noncurrent .tflock versions (#1265). Every plan/apply that takes the state lock
+# leaves one; they have no recovery value. Run from the repo root.
+gcloud storage buckets update gs://lifting-logbook-prod-tfstate \
+  --lifecycle-file=scripts/tfstate-bucket-lifecycle.json
 ```
+
+The rule in [`scripts/tfstate-bucket-lifecycle.json`](../scripts/tfstate-bucket-lifecycle.json)
+deletes only noncurrent `*.tflock` versions. **`.tfstate` versions are kept without limit:** the
+owner hasn't chosen a retention for them, so no rule touches them. If one is chosen, add a rule
+for `.tfstate` with `isLive: false` and `numNewerVersions` (keep the latest N), and record it here.
+Applying the file replaces the bucket's whole lifecycle configuration. Check it with
+`gcloud storage buckets describe gs://lifting-logbook-prod-tfstate --format="yaml(lifecycle_config)"`.
+The bucket isn't managed by Terraform, so an existing bucket needs the `update` command run once
+by the owner. On 2026-12-08 `lifting-logbook-prod-tfstate` had no lifecycle rules, so that first
+run replaces nothing.
 
 After the first `terraform apply` (Step 3) creates the CI/CD service accounts, grant both SAs
 `roles/storage.objectAdmin` on the bucket. The bucket lives in the prod project, so neither
