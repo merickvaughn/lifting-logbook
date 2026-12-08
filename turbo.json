@@ -11,13 +11,13 @@
     },
     // Inputs must cover every file a build reads: a file outside them never invalidates the
     // cache, so a change to it replays a stale build. apps/web keeps source in lib/ and
-    // components/ and at its root (middleware.ts, instrumentation.ts); apps/api's nest build
+    // components/ and at its root (middleware.ts, instrumentation*.ts); apps/api's nest build
     // reads tsconfig.build.json and nest-cli.json. Guarded by
     // scripts/check-turbo-task-inputs.mjs. See #845.
     "build": {
       "dependsOn": ["^build", "db:generate"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-      "inputs": ["src/**", "app/**", "lib/**", "components/**", "middleware.ts", "instrumentation.ts", "!src/**/*.test.ts", "!src/**/*.spec.ts", "!src/**/__tests__/**", "tsconfig.json", "tsconfig.build.json", "nest-cli.json", "package.json", "next.config.*"]
+      "inputs": ["src/**", "app/**", "lib/**", "components/**", "middleware.ts", "instrumentation.ts", "instrumentation-client.ts", "!src/**/*.test.ts", "!src/**/*.spec.ts", "!src/**/__tests__/**", "tsconfig.json", "tsconfig.build.json", "nest-cli.json", "package.json", "next.config.*"]
     },
     // Base test task stays uncached: apps/api's suite includes Testcontainers-backed DB E2E
     // (external state), and apps/web / apps/mobile are left uncached by default. Only the
