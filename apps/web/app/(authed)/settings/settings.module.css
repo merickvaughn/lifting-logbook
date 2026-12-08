@@ -1,3 +1,10 @@
+/* The same edge spacing as the History page. */
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--space-6);
+}
+
 /* Settings sub-nav — cross-navigation between the four settings sections.
    Mirrors the shell nav's token usage (AppNav.module.css) for a consistent
    look and the same hover/focus/active affordances.

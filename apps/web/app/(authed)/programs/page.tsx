@@ -28,6 +28,9 @@ export default async function ProgramsPage() {
   return (
     <main className={styles.container}>
       <h1 className={styles.heading}>Programs</h1>
+      <p className={styles.intro}>
+        A program sets your lifts, sets and reps. Choose a built-in one or build your own.
+      </p>
       <p className={styles.focusLink}>
         <Link href="/programs/focus">Focus work</Link>: extra accessory work for one muscle area, a
         month or quarter at a time, on top of your program.

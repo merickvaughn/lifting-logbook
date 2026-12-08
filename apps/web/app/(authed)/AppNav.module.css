@@ -100,3 +100,16 @@
   color: var(--color-on-accent);
   background: var(--color-accent-hover);
 }
+
+/* At phone width the header is the brand and two rows of links, not three. Only the brand
+   shares a row with the floating UserButton, so the links can use the full width. */
+@media (max-width: 600px) {
+  .appHeader {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .link,
+  .action {
+    padding-inline: var(--space-2);
+  }
+}

@@ -26,6 +26,12 @@
   font-size: 0.875rem;
 }
 
+/* Links inherit the text color globally, so one inside a sentence is marked here. */
+.pageIntro a {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
 /* Which of the lifter's programs History shows (#1300). */
 .programPicker {
   display: flex;
@@ -49,12 +55,15 @@
 
 .tabs {
   display: flex;
+  /* At phone width the last tab drops to a second row rather than leaving the screen. */
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1.5rem;
   border-bottom: 2px solid var(--color-border, #e5e7eb);
 }
 
 .tab {
+  white-space: nowrap;
   padding: 0.5rem 1rem;
   border: none;
   background: none;
@@ -97,8 +106,16 @@
   flex: 1;
 }
 
+/* A table wider than the screen shows a shadow on the side with more columns. The two
+   page-colored layers scroll with the table and cover the shadow at each end. */
 .tableWrapper {
+  --scroll-shadow: color-mix(in srgb, var(--color-text) 22%, transparent);
   overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--color-bg) 40%, transparent) left / 3rem 100% no-repeat local,
+    linear-gradient(to left, var(--color-bg) 40%, transparent) right / 3rem 100% no-repeat local,
+    linear-gradient(to right, var(--scroll-shadow), transparent) left / 1rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--scroll-shadow), transparent) right / 1rem 100% no-repeat scroll;
 }
 
 .table {

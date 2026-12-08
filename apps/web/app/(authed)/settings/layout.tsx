@@ -8,7 +8,7 @@ export default function SettingsLayout({
   children: React.ReactNode;
 }) {
   return (
-    <main>
+    <main className={styles.page}>
       <header>
         <h1>Settings</h1>
         <SettingsNav />

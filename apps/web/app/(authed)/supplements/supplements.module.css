@@ -72,7 +72,7 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .infoBanner, .noMatchBanner { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--color-surface); font-size: 0.85rem; }
 .formButtons { display: flex; gap: 0.5rem; }
 .danger { margin-left: auto; color: var(--color-error-text); background: none; border: 0; cursor: pointer; }
-.addLink { background: none; border: 0; padding: 0.5rem 0 0; cursor: pointer; color: var(--color-accent); font: inherit; }
+.addLink { display: block; background: none; border: 0; padding: 0.5rem 0 0; cursor: pointer; color: var(--color-accent); font: inherit; }
 
 /* Edit stack mode (#1410) */
 .toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; }

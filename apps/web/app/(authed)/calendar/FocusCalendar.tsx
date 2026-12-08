@@ -157,8 +157,13 @@ export default function FocusCalendar({
         <div className={`${styles.row} ${styles.headRow}`}>
           <span className={styles.label} />
           <div className={styles.track}>
-            {ticks.map((tick) => (
-              <span key={tick.start} className={styles.month} style={{ left: `${tick.left}%` }}>
+            {ticks.map((tick, i) => (
+              // As wide as its month, so a "Jan ’27" with no room on one line wraps the year.
+              <span
+                key={tick.start}
+                className={styles.month}
+                style={{ left: `${tick.left}%`, width: `${(ticks[i + 1]?.left ?? 100) - tick.left}%` }}
+              >
                 {tick.label}
               </span>
             ))}
