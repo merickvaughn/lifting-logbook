@@ -34,7 +34,9 @@ which project it operates on. It is idempotent — safe to re-run.
 Replace `XXXXXX-XXXXXX-XXXXXX` with your billing account ID
 (`gcloud billing accounts list`). The script creates the project, links billing,
 enables the bootstrap APIs Terraform needs, and provisions the
-`lifting-logbook-staging-tfstate` bucket.
+`lifting-logbook-staging-tfstate` bucket. Staging's Terraform state does not live there: it is in
+`lifting-logbook-prod-tfstate`, with production's (see
+[`deploy.md` § Local `terraform init`](deploy.md#local-terraform-init)).
 
 ---
 
@@ -47,8 +49,7 @@ bindings). The staging-specific commands:
 
 ```bash
 cd infra/terraform
-terraform init
-terraform workspace new staging          # or `select staging` if it already exists
+terraform init -backend-config="bucket=lifting-logbook-prod-tfstate"terraform workspace new staging          # or `select staging` if it already exists
 terraform apply -var-file=terraform.tfvars.staging
 ```
 
