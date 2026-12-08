@@ -121,6 +121,33 @@ no status was sent. The standard serializer records that case as `null` by desig
 `x-forwarded-for` was already allowlisted. `res.headers` stays mostly empty under Fastify: `reply.header()` values
 reach Node through `writeHead()`, so `res.getHeaders()` doesn't return them.
 
+## Amendment (2026-12-06, [#1759](https://github.com/merickvaughn/lifting-logbook/issues/1759))
+
+Request logs and traces now carry a pseudonymous user tag, so Grafana can count requests per user
+(needed by [#1752](https://github.com/merickvaughn/lifting-logbook/issues/1752) to check the
+per-user rate limit in ADR-054). The raw user id no longer reaches a log line or span: the same
+change dropped the `rls.userId` attribute from the `rls.transaction` span and replaced the
+`userId` field on the rate limit's `Rate limit exceeded` warning with `user_tag`.
+
+- **What it is.** `AuthGuard` computes `HMAC-SHA256(key, userId)`, truncated to 16 hex characters,
+  in `apps/api/src/auth/user-tag.ts`. The key is itself an HMAC of `CLERK_SECRET_KEY`, which already
+  reaches the API in staging and production, so no new secret is wired. Without the key the tag
+  can't be turned back into the id, or recomputed from a known id.
+- **Where it goes.** The `request completed` / `request errored` line gets a `user_tag` field
+  through pino-http's `customProps`, and the active span gets `enduser.pseudo.id`. Unauthenticated
+  and `@Public()` requests, and the sheet-mirror Cloud Tasks dispatch, carry no tag.
+- **How to group by it.** In Loki, for example
+  `sum by (user_tag) (count_over_time({service_name="lifting-logbook-api", deployment_environment_name="production"} | json | user_tag != "" [1m]))`
+  (staging and production share one Grafana Cloud stack, so scope by environment).
+  Count from logs rather than Tempo: traces are tail-sampled (ADR-020), so a per-user count from
+  Tempo would undercount.
+- **Limits.** Rotating the Clerk secret key changes every tag, so a per-user query spanning a
+  rotation counts each user twice. Local dev with `DevAuthProvider` has no Clerk key and logs no tag.
+
+This is not a header, so the allowlist is unchanged. `apps/api/src/auth/user-tag.spec.ts` sends real
+requests through `AuthGuard`, Fastify, nestjs-pino and pino-http and asserts the tag is present,
+differs between users, is absent on a public route, and that the raw id is not on the line.
+
 ## References
 
 | Source | Relevance |
@@ -130,4 +157,7 @@ reach Node through `writeHead()`, so `res.getHeaders()` doesn't return them.
 | [pino-std-serializers — README](https://github.com/pinojs/pino-std-serializers#readme) | `pino.stdSerializers.req` / `.res`, the standard serializers this config runs first and then post-processes to replace `headers` while preserving method / url / statusCode. |
 | [pino-http — Custom serializers](https://github.com/pinojs/pino-http#custom-serializers) | Default wrapping of custom serializers around the standard ones, and the `wrapSerializers: false` option this config sets (#1127). |
 | [OWASP — Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) | Normative guidance that access tokens, session identifiers, and authorization headers must never be written to logs — the rule this ADR enforces by default. |
+| [pino-http — `customProps` option](https://github.com/pinojs/pino-http#pinohttpopts-stream) | The hook that adds `user_tag` to the request log line; pino-http calls it again when the response finishes, after `AuthGuard` has run (#1759). |
+| [OpenTelemetry semantic conventions — End user](https://opentelemetry.io/docs/specs/semconv/registry/attributes/enduser/) | Defines `enduser.pseudo.id`, the span attribute for a pseudonymous user identifier (#1759). |
+| [RFC 2104 — HMAC](https://www.rfc-editor.org/rfc/rfc2104) | The keyed hash that makes the user tag stable per user but irreversible without the key (#1759). |
 | [W3C — Trace Context](https://www.w3.org/TR/trace-context/) | Defines `traceparent` / `tracestate`, allowlisted because they carry correlation IDs (not credentials) and drive Loki↔Tempo navigation. |

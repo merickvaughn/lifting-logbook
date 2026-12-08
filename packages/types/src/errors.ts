@@ -14,6 +14,8 @@ export type NotFoundErrorCode =
   | 'custom-lift-not-found'
   | 'lift-modification-not-found'
   | 'barbell-complex-not-found'
+  | 'saved-group-not-found'
+  | 'program-day-group-not-found'
   | 'lift-alias-not-found'
   | 'focus-block-not-found'
   | 'macrocycle-not-found';
@@ -24,7 +26,10 @@ export type ConflictErrorCode =
   | 'reserved-lift-name'
   | 'lift-modification-exists'
   | 'lift-override-exists'
+  | 'lift-override-limit'
   | 'barbell-complex-exists'
+  | 'saved-group-exists'
+  | 'program-day-group-overlap'
   | 'focus-block-exists'
   | 'focus-block-stale'
   | 'macrocycle-number-taken'
@@ -41,7 +46,11 @@ export type ConflictErrorCode =
   | 'overwrite-undo-later-overwrite'
   | 'counts-changed'
   | 'data-changed'
-  | 'overwrite-backup';
+  | 'overwrite-backup'
+  | 'idempotency-key-in-use';
+
+/** A 422: an idempotency key was sent again with a different request (#1662). */
+export type UnprocessableErrorCode = 'idempotency-key-reused';
 
 /** A 400 the client can act on: the request was well-formed but refused. */
 export type BadRequestErrorCode =
@@ -54,6 +63,9 @@ export type BadRequestErrorCode =
 /** A 503: the request was rolled back and can be retried. */
 export type UnavailableErrorCode = 'transaction-timeout' | 'overwrite-backup-failed';
 
+/** A 429: the caller went over its rate limit; `Retry-After` says when to try again (ADR-054). */
+export type RateLimitedErrorCode = 'rate-limited';
+
 /**
  * Every `code` an API error body can carry, in kebab-case. Add a new code to the group for its
  * status, or start a group for a new status (a 429 gets its own), and the filters and the
@@ -62,7 +74,13 @@ export type UnavailableErrorCode = 'transaction-timeout' | 'overwrite-backup-fai
  * The per-row codes of an import's `errors[]` are a separate list, {@link ImportErrorCode}, in
  * the same casing: they describe a row of the file, not the response.
  */
-export type ApiErrorCode = NotFoundErrorCode | ConflictErrorCode | BadRequestErrorCode | UnavailableErrorCode;
+export type ApiErrorCode =
+  | NotFoundErrorCode
+  | ConflictErrorCode
+  | BadRequestErrorCode
+  | UnprocessableErrorCode
+  | UnavailableErrorCode
+  | RateLimitedErrorCode;
 
 /**
  * The body of an API error response. The global exception filters send exactly this shape;

@@ -196,3 +196,24 @@ node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.
 
 Both also run as CI steps (`ci.yml` → `lint-and-test`). Change a token in both files; a new
 theme goes in `THEME_NAMES`, `themes` and a `[data-theme]` block.
+
+## OpenAPI spec (`apps/api/openapi/v1.json`)
+
+The committed spec is what a client outside the monorepo, the mobile app among them, is checked
+against, so it must describe the API that ships
+([ADR-055](../adr/ADR-055-generated-openapi-spec.md),
+[#1660](https://github.com/merickvaughn/lifting-logbook/issues/1660)). The check builds the app with
+`configureApp`, regenerates the spec from the routes and the TypeScript types each handler takes and
+returns, and fails if the committed file differs. The failure names each path and schema that
+changed and the command that fixes it.
+
+**Run before pushing whenever you change a route, a DTO, or a `packages/types` type a route takes
+or returns:**
+
+```bash
+npm run openapi -w @lifting-logbook/api   # regenerate, then commit apps/api/openapi/v1.json
+npm run openapi:check -w @lifting-logbook/api
+```
+
+The check runs as a CI step (`ci.yml` → `lint-and-test`). It takes under a minute (43 s
+measured on Windows), since ts-node compiles the app and the type checker reads every controller.

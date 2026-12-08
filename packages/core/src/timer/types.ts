@@ -7,7 +7,7 @@
  * session *is*, how long each phase lasts, and how a run moves (`./machine`).
  */
 
-import type { LiftClassification } from '@lifting-logbook/types';
+import type { LiftClassification, SetStyle } from '@lifting-logbook/types';
 
 /**
  * The four things a timed session counts down, as a value.
@@ -63,12 +63,37 @@ export interface TimerSetPlan {
   setLabel: string;
   /** Human-readable prescription, e.g. `5 × 135 lbs`. Display only. */
   spec: string;
+  /**
+   * How the set goes on past its first stage (#1741), with {@link stages}. A rest-pause set's
+   * mini-sets are timed as sets of their own, each after its stage rest; a drop set's drops follow
+   * with no rest, so they stay inside the set's one phase.
+   */
+  setStyle?: SetStyle | undefined;
+  /** The set's stages after its first (#1741), in order. Read only with {@link setStyle}. */
+  stages?: TimerStagePlan[] | undefined;
+}
+
+/** One stage of a staged set after its first (#1741), as the timer needs to see it. */
+export interface TimerStagePlan {
+  /** Human-readable prescription, e.g. `3 × 185 lbs`. Display only. */
+  spec: string;
+  /**
+   * The rest before a rest-pause stage, in seconds; `DEFAULT_STAGE_REST_SECONDS` when absent. A
+   * drop stage has none.
+   */
+  restSeconds?: number | undefined;
 }
 
 /** One lift and its sets, in the order they will be performed. */
 export interface TimerLiftPlan {
   /** Lift name — also the key used to look up a per-lift override. */
   lift: string;
+  /**
+   * What the timer shows the lift as, `lift` when absent: a custom lift's name for its id, or a
+   * catalog lift's name for its catalog id (#1811). Display only, so `lift` stays the key for
+   * overrides, classification and the run's anchor. Read it through `liftLabel`.
+   */
+  name?: string | undefined;
   /**
    * Training role, when it is known — what the accessory rest context keys on.
    *
@@ -213,6 +238,8 @@ export interface TimerPhase {
   /** Duration in seconds, already resolved through the override chain. */
   dur: number;
   lift: string;
+  /** Carried down from {@link TimerLiftPlan.name}. Display only. */
+  name?: string | undefined;
   tm?: string | undefined;
   /** The set this phase belongs to. */
   set: TimerSetPlan;
@@ -234,12 +261,24 @@ export interface TimerPhase {
    */
   setOrdinal: number;
   /** The next *set* phase after this one, for "Up next: …" copy. `null` at the end. */
-  next: { lift: string; setLabel: string; spec: string } | null;
+  next: { lift: string; name?: string | undefined; setLabel: string; spec: string } | null;
   /**
-   * Set on an interval rest (see {@link TimerLiftPlan.intervals}): the timer moves on when it
-   * runs out, whatever `behavior.countUp` says.
+   * Set on an interval rest (see {@link TimerLiftPlan.intervals}) and on a rest-pause set's stage
+   * rest (#1741): the timer moves on when it runs out, whatever `behavior.countUp` says.
    */
   autoAdvance?: true;
+  /**
+   * Which stage of a rest-pause set the phase belongs to (#1741), from 1 for the first mini-set
+   * after the set's own; absent on the set's own phases. A mini-set's `set` phase carries its
+   * stage, and so does the rest after it, so the phases of one set stay in emission order under
+   * {@link TimerPhaseKey}.
+   */
+  stage?: number;
+  /**
+   * Set on a rest-pause set's stage rest (#1741): the rest before a mini-set, after which the set
+   * goes on, as against the set's own rest, which finishes it. Not part of {@link TimerPhaseKey}.
+   */
+  stageRest?: true;
 }
 
 /**
@@ -258,6 +297,12 @@ export interface TimerPhaseKey {
   liftIndex: number;
   setOrdinal: number;
   kind: TimerPhaseKind;
+  /**
+   * The rest-pause stage the phase belongs to ({@link TimerPhase.stage}), ordered after
+   * `setOrdinal` and before `kind`; absent for a set's own phases and on a key persisted before
+   * stages were timed (#1741).
+   */
+  stage?: number;
   /**
    * The lift's name — a sanity check, not part of the ordering. Position alone
    * would alias silently if the plan were reordered under a live run (a lift

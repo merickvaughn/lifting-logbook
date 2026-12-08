@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Logger, NotFoundException } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   ImportPreImage,
@@ -10,12 +10,12 @@ import {
   WEEKDAY_MAP,
   Weekday,
 } from '@lifting-logbook/core';
-import { BadRequestErrorCode, ConflictErrorCode, NotFoundErrorCode, MacrocycleStatus, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { MacrocycleStatus, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import { KeyNumbers, preImageKeyNumber } from '../ports/IImportBatchRepository';
 import { DateRange, dateRangesByMacrocycle } from '../ports/ILiftRecordRepository';
 import { MacrocycleRow, NewMacrocycle } from '../ports/IMacrocycleRepository';
-import { MacrocycleNumberConflictError, ProgramNotFoundError } from '../ports/errors';
+import { MacrocycleNumberConflictError, ProgramNotFoundError, InvalidRequestError, RecordNotFoundError, RequestConflictError } from '../ports/errors';
 
 /**
  * Macrocycle history (ADR-042): one `macrocycle` row per macrocycle, numbers allocated from
@@ -82,13 +82,11 @@ export async function ensureCurrentRow(
   return { ...created, statusChosen: false };
 }
 
-function readOnly(program: string, macrocycleNum: number): ConflictException {
-  return new ConflictException({
-    statusCode: 409,
-    code: 'macrocycle-read-only' satisfies ConflictErrorCode,
-    message: `Macrocycle ${macrocycleNum} of '${program}' is imported history and can't be changed. Undo its import to correct it.`,
-    error: 'Conflict',
-  });
+function readOnly(program: string, macrocycleNum: number): RequestConflictError {
+  return new RequestConflictError(
+    `Macrocycle ${macrocycleNum} of '${program}' is imported history and can't be changed. Undo its import to correct it.`,
+    { code: 'macrocycle-read-only' },
+  );
 }
 
 /**
@@ -119,12 +117,9 @@ const writeLogger = new Logger('MacrocycleWrite');
  */
 export const IMPORT_LOCK_WAIT_MS = 5_000;
 
-function importInProgress(): ConflictException {
-  return new ConflictException({
-    statusCode: 409,
-    code: 'import-in-progress' satisfies ConflictErrorCode,
-    message: 'An import is changing your macrocycles. Try again in a moment.',
-    error: 'Conflict',
+function importInProgress(): RequestConflictError {
+  return new RequestConflictError('An import is changing your macrocycles. Try again in a moment.', {
+    code: 'import-in-progress',
   });
 }
 
@@ -132,60 +127,46 @@ function importInProgress(): ConflictException {
  * An import's, or a renumbering's, lock wait ran out. Written for the person importing, starting or
  * deleting, who caused neither.
  */
-function writesInProgress(action?: 'import' | 'undo'): ConflictException {
-  return new ConflictException({
-    statusCode: 409,
-    code: 'macrocycle-busy' satisfies ConflictErrorCode,
-    message: `Your workouts are being saved. Try ${action ? `the ${action} ` : ''}again in a moment.`,
-    error: 'Conflict',
+function writesInProgress(action?: 'import' | 'undo'): RequestConflictError {
+  return new RequestConflictError(`Your workouts are being saved. Try ${action ? `the ${action} ` : ''}again in a moment.`, {
+    code: 'macrocycle-busy',
   });
 }
 
 /** The page's id names no macrocycle, as when the one it showed was deleted and started again. */
-function unknownId(program: string, macrocycleId: string): NotFoundException {
-  return new NotFoundException({
-    statusCode: 404,
-    code: 'macrocycle-not-found' satisfies NotFoundErrorCode,
-    message: `This page's macrocycle of '${program}' no longer exists. Reload the page to see the current one.`,
-    error: 'Not Found',
-    macrocycleId,
-  });
+function unknownId(program: string, macrocycleId: string): RecordNotFoundError {
+  return new RecordNotFoundError(
+    `This page's macrocycle of '${program}' no longer exists. Reload the page to see the current one.`,
+    { code: 'macrocycle-not-found', fields: { macrocycleId } },
+  );
 }
 
 /**
  * A route with no number got the id of a macrocycle that's no longer the current one.
  * `currentNum` is the current macrocycle's number, which the body carries.
  */
-function notCurrent(program: string, currentNum: number): ConflictException {
-  return new ConflictException({
-    statusCode: 409,
-    code: 'macrocycle-not-current' satisfies ConflictErrorCode,
-    message: `This page is for an earlier macrocycle of '${program}'. Macrocycle ${currentNum} is the current one. Reload the page to see it.`,
-    error: 'Conflict',
-    macrocycleNum: currentNum,
-  });
+function notCurrent(program: string, currentNum: number): RequestConflictError {
+  return new RequestConflictError(
+    `This page is for an earlier macrocycle of '${program}'. Macrocycle ${currentNum} is the current one. Reload the page to see it.`,
+    { code: 'macrocycle-not-current', fields: { macrocycleNum: currentNum } },
+  );
 }
 
 /**
  * A page write came with no macrocycle id (#1200). A workout read returns none while an import
  * holds the lock, so a reload, once the import is done, gives the page its id.
  */
-function idRequired(program: string): BadRequestException {
-  return new BadRequestException({
-    statusCode: 400,
-    code: 'macrocycle-id-required' satisfies BadRequestErrorCode,
-    message: `This page of '${program}' doesn't say which macrocycle it's for. Reload the page and try again.`,
-    error: 'Bad Request',
-  });
+function idRequired(program: string): InvalidRequestError {
+  return new InvalidRequestError(
+    `This page of '${program}' doesn't say which macrocycle it's for. Reload the page and try again.`,
+    { code: 'macrocycle-id-required' },
+  );
 }
 
-function moved(program: string, macrocycleNum: number): ConflictException {
-  return new ConflictException({
-    statusCode: 409,
-    code: 'macrocycle-moved' satisfies ConflictErrorCode,
-    message: `This macrocycle of '${program}' is now number ${macrocycleNum}. Reload the page.`,
-    error: 'Conflict',
-    macrocycleNum,
+function moved(program: string, macrocycleNum: number): RequestConflictError {
+  return new RequestConflictError(`This macrocycle of '${program}' is now number ${macrocycleNum}. Reload the page.`, {
+    code: 'macrocycle-moved',
+    fields: { macrocycleNum },
   });
 }
 
@@ -314,7 +295,7 @@ export async function placeFileRows(
   // MAX_FILE_MACROCYCLE_NUM (`macrocycle-num-invalid`) before any import path gets here.
   const outOfRange = [...ranges.keys()].filter((n) => !Number.isInteger(n) || n < 0 || n > MAX_FILE_MACROCYCLE_NUM);
   if (outOfRange.length > 0) {
-    throw new BadRequestException(
+    throw new InvalidRequestError(
       `Macrocycle numbers must be from 0 to ${MAX_FILE_MACROCYCLE_NUM}; the file has ${outOfRange.join(', ')}.`,
     );
   }

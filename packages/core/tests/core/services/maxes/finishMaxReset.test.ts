@@ -5,6 +5,7 @@ import {
   type FinishedComplex,
   type FinishedLift,
 } from '@src/core';
+import type { LastSetPlan } from '@lifting-logbook/types';
 
 /** A linear squat planned at 3 × 5 @ 200 against a 200 max, logged as planned unless overridden. */
 function squat(overrides: Partial<FinishedLift> = {}): FinishedLift {
@@ -285,5 +286,89 @@ describe('proposeMaxReset — a bodyweight lift, in total load (#1608)', () => {
       targetHit: false,
       proposedMax: 210,
     });
+  });
+});
+
+// #1740: a row planning a drop set on its last working set reads it as updateMaxes does.
+describe('proposeMaxReset — a planned last set and its stage rule (#1740)', () => {
+  const plan = (rule: 'first' | 'all'): LastSetPlan => ({ style: 'drop', stages: 2, reps: 8, dropPct: 20, rule });
+  /** Three sets of 5 at 210, the last (set 3) with drops of `stages` reps, or none. */
+  const at210 = (stages?: number[]) =>
+    logged([210, 5], [210, 5], [210, 5]).map((s) =>
+      s.setNum === 3 && stages
+        ? { ...s, setStyle: 'drop' as const, stages: stages.map((reps, i) => ({ weight: 170 - i * 30, reps })) }
+        : s,
+    );
+
+  it('hits the target under rule all when every planned stage reached its reps', () => {
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: at210([8, 8]) }))).toMatchObject({
+      targetHit: true,
+      proposedMax: 215,
+    });
+  });
+
+  it.each([
+    ['a stage short of its reps', [8, 6]],
+    ['a missing stage', [8]],
+    ['no stages', undefined],
+  ])('misses it under rule all with %s', (_label, stages) => {
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: at210(stages) }))).toMatchObject({
+      targetHit: false,
+      proposedMax: 210,
+    });
+  });
+
+  it("ignores the stages under rule first", () => {
+    expect(proposeMaxReset(squat({ lastSet: plan('first'), logged: at210() }))).toMatchObject({ targetHit: true });
+  });
+
+  // A descending row (`wtDecrementPct`): the last set is lighter than the top set, and still the
+  // one the rule reads.
+  it('reads the last set under rule all when it is lighter than the top set', () => {
+    const descending = (stages?: number[]) =>
+      logged([220, 5], [210, 5], [200, 5]).map((s) =>
+        s.setNum === 3 && stages
+          ? { ...s, setStyle: 'drop' as const, stages: stages.map((reps, i) => ({ weight: 160 - i * 30, reps })) }
+          : s,
+      );
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: descending([8, 6]) }))).toMatchObject({
+      targetHit: false,
+      proposedMax: 220,
+    });
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: descending([8, 8]) }))).toMatchObject({
+      targetHit: true,
+      proposedMax: 225,
+    });
+  });
+
+  it("misses the target under rule all when the plan's last set wasn't logged", () => {
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: logged([210, 5], [210, 5]) }))).toMatchObject({
+      targetHit: false,
+      proposedMax: 210,
+    });
+  });
+
+  // #1741: the last set owes the drops its plan could give the weight it was planned at, priced with
+  // the row's increment, not the progression's. From 20 at 50%, an increment of 5 plans 10, 5 and 0,
+  // and 10 plans 10 and 0.
+  it("reads the drops the last set owes with the row's increment", () => {
+    const halves: LastSetPlan = { style: 'drop', stages: 4, reps: null, dropPct: 50, rule: 'all' };
+    const sets = logged([210, 5], [210, 5], [20, 5]).map((s) =>
+      s.setNum === 3
+        ? { ...s, plannedWeight: 20, setStyle: 'drop' as const, stages: [{ weight: 10, reps: 6 }, { weight: 0, reps: 6 }] }
+        : s,
+    );
+    const hit = (fields: Partial<FinishedLift>) =>
+      proposeMaxReset(squat({ lastSet: halves, logged: sets, ...fields }))?.targetHit;
+    expect(hit({ increment: 10, lastSetIncrement: 5 })).toBe(false);
+    expect(hit({ increment: 5, lastSetIncrement: 10 })).toBe(true);
+    // With no row, the progression's increment stands in.
+    expect(hit({ increment: 10 })).toBe(true);
+  });
+
+  it("reads the stages of the plan's last set only", () => {
+    // The drops were logged on set 2, which isn't the plan's last set; set 3 has none.
+    const sets = at210([8, 8]).map((s) => ({ ...s, setNum: s.setNum === 3 ? 2 : s.setNum === 2 ? 3 : s.setNum }));
+    expect(proposeMaxReset(squat({ lastSet: plan('all'), logged: sets }))?.targetHit).toBe(false);
   });
 });

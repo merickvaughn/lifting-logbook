@@ -11,22 +11,30 @@ import {
   CustomLiftConflictError,
   FocusBlockConflictError,
   FocusBlockStaleError,
+  IdempotencyKeyInUseError,
   LiftModificationConflictError,
   LiftOverrideConflictError,
+  LiftOverrideLimitError,
   MacrocycleNumberConflictError,
+  ProgramDayGroupOverlapError,
   ReservedLiftNameConflictError,
+  SavedGroupConflictError,
   SupplementNotRemovedError,
   SupplementWriteConflictError,
 } from '../../ports/errors';
 
 type DomainConflict =
   | BarbellComplexConflictError
+  | SavedGroupConflictError
+  | ProgramDayGroupOverlapError
   | CustomLiftConflictError
   | ReservedLiftNameConflictError
   | FocusBlockConflictError
   | FocusBlockStaleError
+  | IdempotencyKeyInUseError
   | LiftModificationConflictError
   | LiftOverrideConflictError
+  | LiftOverrideLimitError
   | MacrocycleNumberConflictError
   | SupplementNotRemovedError
   | SupplementWriteConflictError;
@@ -38,12 +46,16 @@ type DomainConflict =
  */
 @Catch(
   BarbellComplexConflictError,
+  SavedGroupConflictError,
+  ProgramDayGroupOverlapError,
   CustomLiftConflictError,
   ReservedLiftNameConflictError,
   FocusBlockConflictError,
   FocusBlockStaleError,
+  IdempotencyKeyInUseError,
   LiftModificationConflictError,
   LiftOverrideConflictError,
+  LiftOverrideLimitError,
   MacrocycleNumberConflictError,
   SupplementNotRemovedError,
   SupplementWriteConflictError,

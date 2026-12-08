@@ -4,6 +4,7 @@ import { CustomLiftController } from './custom-lift.controller';
 import { LiftAliasController } from './lift-alias.controller';
 import { LiftMetadataController } from './lift-metadata.controller';
 import { LiftModificationController } from './lift-modification.controller';
+import { SavedGroupController } from './saved-group.controller';
 
 @Module({
   controllers: [
@@ -11,6 +12,7 @@ import { LiftModificationController } from './lift-modification.controller';
     CustomLiftController,
     LiftModificationController,
     BarbellComplexController,
+    SavedGroupController,
     LiftAliasController,
   ],
 })

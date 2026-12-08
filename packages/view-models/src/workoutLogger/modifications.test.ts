@@ -97,11 +97,22 @@ describe('own max (#1153)', () => {
   it('says which max the lift plans from', () => {
     const planned = { ...squat, plan: { spec: {} as LiftingProgramSpecResponse, liftMax: 200 } };
     const own = mod('own1', 'own');
-    expect(ownMaxNote(squat, own, {})).toBeNull();
-    expect(ownMaxNote(planned, undefined, {})).toBeNull();
-    expect(ownMaxNote(planned, own, null)).toBe("Mod own1's own max didn't load, so this plans from Squat's.");
-    expect(ownMaxNote(planned, own, {})).toContain('has no max of its own yet');
-    expect(ownMaxNote(planned, own, { own1: 150 })).toBe("Planned from Mod own1's own max.");
+    expect(ownMaxNote(squat, own, {}, 'Squat')).toBeNull();
+    expect(ownMaxNote(planned, undefined, {}, 'Squat')).toBeNull();
+    expect(ownMaxNote(planned, own, null, 'Squat')).toBe("Mod own1's own max didn't load, so this plans from Squat's.");
+    expect(ownMaxNote(planned, own, {}, 'Squat')).toContain('has no max of its own yet');
+    expect(ownMaxNote(planned, own, { own1: 150 }, 'Squat')).toBe("Planned from Mod own1's own max.");
+  });
+
+  it('names the lift as it is shown, not as it is stored (#1760)', () => {
+    const stored = { ...squat, lift: 'barbell-row', plan: { spec: {} as LiftingProgramSpecResponse, liftMax: 200 } };
+    const own = mod('own1', 'own');
+    expect(ownMaxNote(stored, own, null, 'Barbell Row')).toBe(
+      "Mod own1's own max didn't load, so this plans from Barbell Row's.",
+    );
+    expect(ownMaxNote(stored, own, {}, 'Barbell Row')).toBe(
+      "Mod own1 has no max of its own yet, so this plans from Barbell Row's. Sets logged with it start one when maxes next move.",
+    );
   });
 
   it('re-plans the working sets from the own max, and leaves a lift with no plan alone', () => {
@@ -127,6 +138,68 @@ describe('own max (#1153)', () => {
     expect(replanned.warmUpSets).toEqual(warmUpSets);
     expect(replanned.workingSets.map((ws) => ws.totalLoad)).toEqual(workSets.map((w) => w.totalLoad));
     expect(replanned.workingSets[0]?.totalLoad).not.toBe(200);
+  });
+
+  // #1741: the logger's day body weight reaches `plannedStages`, so a bodyweight lift's drop cuts
+  // the added load and keeps the body weight.
+  it("re-plans a bodyweight lift's drop stages from the day's body weight", () => {
+    const spec: LiftingProgramSpecResponse = {
+      week: 1, lift: 'Dip', order: 1, offset: 0, increment: 5, sets: 1, reps: 8, amrap: false,
+      warmUpPct: '', wtDecrementPct: 0, activation: '',
+      lastSet: { style: 'drop', stages: 2, reps: null, dropPct: 25, rule: 'first' },
+    };
+    const dip: LiftData = {
+      lift: 'Dip',
+      isBodyweightComponent: true,
+      warmUpSets: [],
+      workingSets: [{ setNum: 1, totalLoad: 210, reps: 8, amrap: false }],
+      plan: { spec, liftMax: 210 },
+    };
+    // The own max of 200 is 180 of body and 20 added: 20 × 0.75 = 15, then 11.25 → 10.
+    const replanned = replanLift(dip, 200, 180);
+    expect(replanned.workingSets[0]?.stagePlan).toEqual({
+      setStyle: 'drop',
+      stages: [
+        { weight: 195, reps: null },
+        { weight: 190, reps: null },
+      ],
+    });
+    // Without the body weight the drop would cut the whole 200: 150, then 112.5 → 115.
+    expect(replanLift(dip, 200, null).workingSets[0]?.stagePlan?.stages.map((s) => s.weight)).toEqual([150, 115]);
+    // A lift that isn't a bodyweight lift ignores the body weight.
+    expect(replanLift({ ...dip, isBodyweightComponent: false }, 200, 180).workingSets[0]?.stagePlan?.stages[0]?.weight).toBe(150);
+  });
+
+  // The page plans a bodyweight lift's stages only with a weigh-in it has; one entered at the gate
+  // re-plans the stages, and nothing else, with no own max.
+  it("re-plans only a bodyweight lift's stages from a body weight entered after the page planned it", () => {
+    const spec: LiftingProgramSpecResponse = {
+      week: 1, lift: 'Dip', order: 1, offset: 0, increment: 5, sets: 1, reps: 8, amrap: false,
+      warmUpPct: '', wtDecrementPct: 0, activation: '',
+      lastSet: { style: 'drop', stages: 2, reps: null, dropPct: 25, rule: 'first' },
+    };
+    // As the page planned it with no body weight: the drop cut the whole 200.
+    const dip: LiftData = {
+      lift: 'Dip',
+      isBodyweightComponent: true,
+      warmUpSets: [],
+      workingSets: [
+        {
+          setNum: 1, totalLoad: 200, reps: 8, amrap: false,
+          stagePlan: { setStyle: 'drop', stages: [{ weight: 150, reps: null }, { weight: 115, reps: null }] },
+        },
+      ],
+      plan: { spec, liftMax: 200 },
+    };
+    const replanned = replanLift(dip, undefined, 180);
+    expect(replanned.workingSets[0]).toEqual({
+      setNum: 1, totalLoad: 200, reps: 8, amrap: false,
+      stagePlan: { setStyle: 'drop', stages: [{ weight: 195, reps: null }, { weight: 190, reps: null }] },
+    });
+    // At the body weight alone there is no lighter drop, so the plan's stages go.
+    expect(replanLift(dip, undefined, 200).workingSets[0]?.stagePlan).toBeUndefined();
+    // Without a body weight, nothing changes.
+    expect(replanLift(dip, undefined, null)).toBe(dip);
   });
 });
 

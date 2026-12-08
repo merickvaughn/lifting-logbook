@@ -1,6 +1,7 @@
 import { IsInt, IsString, MaxLength, Min, MinLength } from 'class-validator';
+import type { MacrocyclePlanRequest } from '@lifting-logbook/types';
 
-export class MacrocyclePlanRequestDto {
+export class MacrocyclePlanRequestDto implements MacrocyclePlanRequest {
   @IsString()
   @MinLength(1)
   program!: string;

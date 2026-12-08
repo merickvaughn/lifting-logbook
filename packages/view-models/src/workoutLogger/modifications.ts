@@ -1,7 +1,7 @@
 import type { LiftModificationResponse } from '@lifting-logbook/types';
-import { liftSets, planLift } from '../workoutPlan';
+import { liftSets, planLift, type StagePlan } from '../workoutPlan';
 import { modificationIds, setKey } from './sets';
-import type { LiftData, LoggedSet } from './types';
+import type { LiftData, LoggedSet, WorkingSetData } from './types';
 
 // A lift occurrence's modification toggles in the logger (#1152, #1153, #1155), and the plan an
 // `own` toggle gives it.
@@ -110,16 +110,20 @@ export function ownMaxFor(
   return own ? ownMaxes?.[own.id] : undefined;
 }
 
-/** Says which max the lift planned from while an `own` toggle is on, and why when it's the lift's. */
+/**
+ * Says which max the lift planned from while an `own` toggle is on, and why when it's the lift's.
+ * `name` is what to call the lift, since `lift.lift` can be a stored id (#1760).
+ */
 export function ownMaxNote(
   lift: LiftData,
   own: Pick<LiftModificationResponse, 'id' | 'name'> | undefined,
   ownMaxes: Readonly<Record<string, number>> | null,
+  name: string,
 ): string | null {
   if (!own || !lift.plan) return null;
-  if (ownMaxes === null) return `${own.name}'s own max didn't load, so this plans from ${lift.lift}'s.`;
+  if (ownMaxes === null) return `${own.name}'s own max didn't load, so this plans from ${name}'s.`;
   if (ownMaxes[own.id] === undefined) {
-    return `${own.name} has no max of its own yet, so this plans from ${lift.lift}'s. Sets logged with it start one when maxes next move.`;
+    return `${own.name} has no max of its own yet, so this plans from ${name}'s. Sets logged with it start one when maxes next move.`;
   }
   return `Planned from ${own.name}'s own max.`;
 }
@@ -128,21 +132,40 @@ export function ownMaxNote(
  * The lift as it plans now (#1153): from `ownMax`, an `own` modification's max, when there is one,
  * otherwise as the page planned it, from the lift's. Only the sets not yet logged change; a logged
  * one shows what it recorded. A lift with no spec row (focus work, an added lift) keeps its sets.
+ *
+ * A bodyweight lift's drop stages cut the added load and keep the day's `bodyWeight` (#1741). The
+ * page plans them only with a weigh-in it already has, so with no `ownMax` the stages alone are
+ * re-planned from the current body weight, which the weigh-in gate can set after the page loaded.
  */
-export function replanLift(lift: LiftData, ownMax: number | undefined): LiftData {
-  if (!lift.plan || ownMax === undefined) return lift;
+export function replanLift(lift: LiftData, ownMax: number | undefined, bodyWeight?: number | null): LiftData {
+  if (!lift.plan) return lift;
+  const dayBodyWeight = lift.isBodyweightComponent && bodyWeight != null ? bodyWeight : undefined;
+  if (ownMax === undefined && dayBodyWeight === undefined) return lift;
   const { warmUpSets, workSets } = liftSets(
-    planLift(lift.plan.spec, lift.plan.liftMax, { ownMax, progression: lift.plan.progression }),
+    planLift(lift.plan.spec, lift.plan.liftMax, {
+      ...(ownMax !== undefined && { ownMax }),
+      progression: lift.plan.progression,
+      ...(dayBodyWeight !== undefined && { bodyWeight: dayBodyWeight }),
+    }),
   );
   return {
     ...lift,
-    warmUpSets,
-    // A `double` lift re-plans its reps as well as its load (#1211).
+    ...(ownMax !== undefined && { warmUpSets }),
+    // A `double` lift re-plans its reps as well as its load (#1211), and a staged set its stages (#1741).
     workingSets: lift.workingSets.map((ws) => {
       const p = workSets.find((w) => w.setNum === ws.setNum);
-      return p ? { ...ws, totalLoad: p.totalLoad, reps: p.reps } : ws;
+      if (!p) return ws;
+      return withStagePlan(ownMax === undefined ? ws : { ...ws, totalLoad: p.totalLoad, reps: p.reps }, p.stagePlan);
     }),
   };
+}
+
+/** `ws` with the stages its re-plan gives it, or none when it gives none (a drop plan at the floor). */
+function withStagePlan(ws: WorkingSetData, stagePlan: StagePlan | undefined): WorkingSetData {
+  if (stagePlan) return { ...ws, stagePlan };
+  const rest = { ...ws };
+  delete rest.stagePlan;
+  return rest;
 }
 
 /** A toggle offered while editing a logged set. */

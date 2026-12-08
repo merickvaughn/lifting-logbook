@@ -1,6 +1,6 @@
 'use client';
 
-import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT, type LiftModificationResponse, type WeightUnit } from '@lifting-logbook/types';
 import {
   formatWarmUpWeight,
   occurrenceKey,
@@ -62,6 +62,7 @@ function WarmUpRow({
 /** One lift of the workout: its day controls, modification toggles, warm-ups and working sets. */
 export default function LiftView({
   lift,
+  name,
   bodyWeight,
   isReadOnly,
   loggedSets,
@@ -84,6 +85,8 @@ export default function LiftView({
   edits,
 }: {
   lift: LiftData;
+  /** What to show the lift as; writes keep `lift.lift`, which can be an id (#1760). */
+  name: string;
   /** The day's changes to this lift (#1579). Absent on a read-only workout. */
   edits?: LiftDayEdits;
   /** Which max an `own` toggle planned the lift from, when one is on (#1153). */
@@ -108,11 +111,16 @@ export default function LiftView({
   onEditStart: (key: string) => void;
   onEditSave: (key: string, record: LoggedSet) => void;
 }) {
+  // What a drop added in a set's form steps down by (#1741): the lift's row's, else its progression's.
+  // The row comes first on purpose, as planned drops round to the row's increment (`plannedStages`).
+  // `missingMaxStep` (view-models finish.ts) reads only the progression's, which steps a training
+  // max, so the two orders differ and aren't one helper.
+  const increment = lift.plan?.spec.increment ?? lift.progressionRule?.increment ?? DEFAULT_WEIGHT_INCREMENT;
   return (
     <div className={styles.liftView}>
-      <h2 className={styles.liftName}>{lift.lift}</h2>
+      <h2 className={styles.liftName}>{name}</h2>
       {edits && (edits.onSwap || edits.onRemove) && (
-        <div className={loggerStyles.liftActions} role="group" aria-label={`Change ${lift.lift} today`}>
+        <div className={loggerStyles.liftActions} role="group" aria-label={`Change ${name} today`}>
           {edits.onSwap && (
             <button className={styles.editBtn} type="button" onClick={edits.onSwap} disabled={edits.busy}>
               Swap
@@ -139,7 +147,7 @@ export default function LiftView({
       {/* The toggles apply to this occurrence's sets not yet logged (#1152). */}
       {!isReadOnly && modifications && (
         <ModificationToggles
-          label={`${lift.lift} modifications`}
+          label={`${name} modifications`}
           modifications={modifications}
           active={activeModifications}
           onToggle={onToggleModification}
@@ -211,6 +219,7 @@ export default function LiftView({
                 set={ws}
                 held={edits?.isHeld(ws.setNum) ?? false}
                 onDrop={() => edits?.onDrop(ws.setNum)}
+                increment={increment}
                 bodyWeight={bodyWeight}
                 isBodyweightComponent={lift.isBodyweightComponent}
                 isReadOnly={isReadOnly}

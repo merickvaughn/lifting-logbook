@@ -8,11 +8,11 @@ import {
   totalNanograms,
   type Overlap,
 } from '@lifting-logbook/core';
-import type { SupplementItemBody } from '@lifting-logbook/api-client';
 import type {
   Ingredient,
   SupplementCatalogEntry,
   SupplementItem,
+  SupplementItemBody,
   SupplementSlot,
   SupplementStatus,
   SupplementSuggestion,

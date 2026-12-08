@@ -8,10 +8,12 @@ import { RLS_TX_CLIENT } from './rls-context';
 import { PrismaBarbellComplexRepository } from './barbell-complex.repository';
 import { PrismaBodyWeightRepository } from './body-weight.repository';
 import { PrismaCustomLiftRepository } from './custom-lift.repository';
+import { PrismaCustomProgramRepository } from './custom-program.repository';
 import { PrismaDataSnapshotRepository } from './data-snapshot.repository';
 import { PrismaTrainingDataRepository } from './training-data.repository';
 import { PrismaFocusRepository } from './focus.repository';
 import { PrismaGoogleSheetLinkRepository } from './google-sheet-link.repository';
+import { PrismaIdempotencyKeyRepository } from './idempotency-key.repository';
 import { PrismaMacrocycleDashboardRepository } from './macrocycle-dashboard.repository';
 import { PrismaMacrocycleRepository } from './macrocycle.repository';
 import { PrismaMacrocycleScheduledWorkoutRepository } from './macrocycle-scheduled-workout.repository';
@@ -20,6 +22,8 @@ import { PrismaLiftAliasRepository } from './lift-alias.repository';
 import { PrismaLiftMetadataRepository } from './lift-metadata.repository';
 import { PrismaLiftModificationRepository } from './lift-modification.repository';
 import { PrismaLiftRecordRepository } from './lift-record.repository';
+import { PrismaProgramDayGroupRepository } from './program-day-group.repository';
+import { PrismaSavedGroupRepository } from './saved-group.repository';
 import { PrismaStrengthGoalRepository } from './strength-goal.repository';
 import { PrismaSupplementRepository } from './supplement.repository';
 import { PrismaTrainingMaxRepository } from './training-max.repository';
@@ -66,9 +70,11 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       barbellComplex: new PrismaBarbellComplexRepository(db, user.id),
       bodyWeight: new PrismaBodyWeightRepository(db, user.id),
       customLift: new PrismaCustomLiftRepository(db, user.id),
+      customProgram: new PrismaCustomProgramRepository(db, user.id),
       dataSnapshot: new PrismaDataSnapshotRepository(db, user.id),
       focus: new PrismaFocusRepository(db, user.id),
       googleSheetLink: new PrismaGoogleSheetLinkRepository(db, user.id),
+      idempotencyKey: new PrismaIdempotencyKeyRepository(db, user.id),
       macrocycle: new PrismaMacrocycleRepository(db, user.id),
       macrocycleDashboard: new PrismaMacrocycleDashboardRepository(db, user.id),
       macrocycleScheduledWorkout: new PrismaMacrocycleScheduledWorkoutRepository(db, user.id),
@@ -77,7 +83,9 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       liftMetadata: new PrismaLiftMetadataRepository(db, user.id),
       liftModification: new PrismaLiftModificationRepository(db, user.id),
       liftRecord: new PrismaLiftRecordRepository(db, user.id),
+      programDayGroup: new PrismaProgramDayGroupRepository(db, user.id),
       programPhilosophy: this.philosophyRepo,
+      savedGroup: new PrismaSavedGroupRepository(db, user.id),
       strengthGoal: new PrismaStrengthGoalRepository(db, user.id),
       supplement: new PrismaSupplementRepository(db, user.id),
       trainingMax: new PrismaTrainingMaxRepository(db, user.id),

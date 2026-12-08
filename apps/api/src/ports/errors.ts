@@ -4,11 +4,21 @@
  * free of `@nestjs/common` imports and can be reused by non-HTTP callers
  * (queue workers, CLI tools, alternate transports).
  *
- * Each error the global filters map carries its response's `code`, one of `ApiErrorCode` in
- * `@lifting-logbook/types` (#1659); the filters' types refuse an error without one.
+ * Each named error the global filters map carries its response's `code`, one of `ApiErrorCode` in
+ * `@lifting-logbook/types` (#1659); the filters' types refuse an error without one. The
+ * {@link RequestError} kinds at the end are the exception: a domain rule refusing a request,
+ * whose code is optional (#1667).
  */
 
-import { FOCUS_BLOCK_STALE_CODE, SUPPLEMENT_NOT_REMOVED_CODE, SUPPLEMENT_STALE_CODE } from '@lifting-logbook/types';
+import {
+  FOCUS_BLOCK_STALE_CODE,
+  SUPPLEMENT_NOT_REMOVED_CODE,
+  SUPPLEMENT_STALE_CODE,
+  type BadRequestErrorCode,
+  type ConflictErrorCode,
+  type NotFoundErrorCode,
+  type UnavailableErrorCode,
+} from '@lifting-logbook/types';
 
 export class ProgramNotFoundError extends Error {
   readonly code = 'program-not-found';
@@ -74,6 +84,33 @@ export class LiftOverrideConflictError extends Error {
   }
 }
 
+/**
+ * A swap or add would give a lift an occurrence above `MAX_LIFT_OCCURRENCE` (#1637): the workout's
+ * overrides have used up the numbers its own lifts can take, so the change is refused rather than
+ * stored at a number in the complexes' band, where the lift's sets would collide with a complex's.
+ */
+export class LiftOverrideLimitError extends Error {
+  readonly code = 'lift-override-limit';
+
+  constructor(public readonly lift: string) {
+    super(`This workout has been changed too often to add or swap in '${lift}' again`);
+    this.name = 'LiftOverrideLimitError';
+  }
+}
+
+/**
+ * Another request with the same idempotency key was still running when the wait for it ran out
+ * (#1662). Nothing was written; the client retries with the same key.
+ */
+export class IdempotencyKeyInUseError extends Error {
+  readonly code = 'idempotency-key-in-use';
+
+  constructor() {
+    super('A request with this Idempotency-Key is still being processed; try again');
+    this.name = 'IdempotencyKeyInUseError';
+  }
+}
+
 export class CustomLiftConflictError extends Error {
   readonly code = 'custom-lift-exists';
 
@@ -116,6 +153,50 @@ export class BarbellComplexConflictError extends Error {
   constructor(public readonly complexName: string) {
     super(`A complex named '${complexName}' already exists`);
     this.name = 'BarbellComplexConflictError';
+  }
+}
+
+export class SavedGroupNotFoundError extends Error {
+  readonly code = 'saved-group-not-found';
+
+  constructor(public readonly id: string) {
+    super(`Group '${id}' not found`);
+    this.name = 'SavedGroupNotFoundError';
+  }
+}
+
+/**
+ * A saved superset or circuit's name is taken, by another saved group or by a complex: both are
+ * listed together in Settings → Groups and picked by name (#1742).
+ */
+export class SavedGroupConflictError extends Error {
+  readonly code = 'saved-group-exists';
+
+  constructor(public readonly groupName: string) {
+    super(`A superset or circuit named '${groupName}' already exists`);
+    this.name = 'SavedGroupConflictError';
+  }
+}
+
+export class ProgramDayGroupNotFoundError extends Error {
+  readonly code = 'program-day-group-not-found';
+
+  constructor(public readonly id: string) {
+    super(`Program-day group '${id}' not found`);
+    this.name = 'ProgramDayGroupNotFoundError';
+  }
+}
+
+/**
+ * A program-day group names a lift another group of the same program day already has (#1743): a
+ * lift is in one group on a day, as it is one card in the logger.
+ */
+export class ProgramDayGroupOverlapError extends Error {
+  readonly code = 'program-day-group-overlap';
+
+  constructor(public readonly liftName: string) {
+    super(`${liftName} is already in a group on this day`);
+    this.name = 'ProgramDayGroupOverlapError';
   }
 }
 
@@ -248,4 +329,71 @@ export class SupplementNotRemovedError extends Error {
     );
     this.name = 'SupplementNotRemovedError';
   }
+}
+
+// ---------------------------------------------------------------------------
+// Requests a domain rule refused (#1667)
+// ---------------------------------------------------------------------------
+
+/** The `code` each kind of {@link RequestError} may carry. */
+interface RequestErrorCodes {
+  invalid: BadRequestErrorCode;
+  'not-found': NotFoundErrorCode;
+  conflict: ConflictErrorCode;
+  unavailable: UnavailableErrorCode;
+}
+
+/** What a {@link RequestError} says went wrong. `RequestErrorFilter` maps each kind to a status. */
+export type RequestErrorKind = keyof RequestErrorCodes;
+
+export interface RequestErrorOptions<K extends RequestErrorKind> {
+  /** The response's `code`, for a refusal a client branches on. Without one the body has none. */
+  code?: RequestErrorCodes[K];
+  /** Fields the response body adds, such as a `reason` or the counts the request was checked against. */
+  fields?: Readonly<Record<string, unknown>>;
+  /** What failed underneath, for the log. Never sent. */
+  cause?: unknown;
+}
+
+/**
+ * A request a domain rule refused: a value out of range, a record that isn't there, a write that
+ * collides with stored data, or one that couldn't finish. Utils and services throw these rather
+ * than Nest's HTTP exceptions, so the rules don't depend on Nest and can move into
+ * `packages/core`. `RequestErrorFilter` sends `{ statusCode, error, message }`, plus `code` and
+ * `fields` when given: the body Nest's matching exception sent.
+ */
+export abstract class RequestError<K extends RequestErrorKind = RequestErrorKind> extends Error {
+  abstract readonly kind: K;
+  readonly code: RequestErrorCodes[K] | undefined;
+  readonly fields: Readonly<Record<string, unknown>> | undefined;
+  readonly cause: unknown;
+
+  constructor(message: string, options: RequestErrorOptions<K> = {}) {
+    super(message);
+    // The concrete class's name, so a subclass such as `ContinueRefusedError` logs as itself.
+    this.name = new.target.name;
+    this.code = options.code;
+    this.fields = options.fields;
+    this.cause = options.cause;
+  }
+}
+
+/** A request the rules refuse as it stands: a 400. */
+export class InvalidRequestError extends RequestError<'invalid'> {
+  readonly kind = 'invalid';
+}
+
+/** A request for a record that isn't there: a 404. */
+export class RecordNotFoundError extends RequestError<'not-found'> {
+  readonly kind = 'not-found';
+}
+
+/** A request that collides with stored data or another write, so nothing was written: a 409. */
+export class RequestConflictError extends RequestError<'conflict'> {
+  readonly kind = 'conflict';
+}
+
+/** A request that couldn't finish and can be retried: a 503. */
+export class RequestUnavailableError extends RequestError<'unavailable'> {
+  readonly kind = 'unavailable';
 }

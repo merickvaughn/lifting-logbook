@@ -3,6 +3,7 @@ import 'server-only';
 import { auth } from '@clerk/nextjs/server';
 import { createApiClient } from '@lifting-logbook/api-client';
 import { getGcpIdentityToken } from './gcp-identity-token';
+import { reportInvalidApiResponse } from './report-invalid-api-response';
 import { CLERK_TOKEN_TIMEOUT_MS, withTimeout } from './with-timeout';
 
 const API_URL = process.env.API_URL ?? 'http://localhost:3004';
@@ -108,6 +109,7 @@ export const {
   fetchAllLiftMetadata,
   fetchCustomLifts,
   fetchBarbellComplexes,
+  fetchSavedGroups,
   fetchLiftAliases,
   fetchUserSettings,
   updateUserSettings,
@@ -123,4 +125,4 @@ export const {
   fetchNonCycleWorkout,
   fetchSupplements,
   completeGoogleSheetLink,
-} = createApiClient({ baseUrl: API_URL, getAuthHeaders });
+} = createApiClient({ baseUrl: API_URL, getAuthHeaders, onInvalidResponse: reportInvalidApiResponse });

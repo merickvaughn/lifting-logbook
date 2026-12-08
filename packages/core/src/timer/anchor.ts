@@ -24,6 +24,7 @@ export function phaseKey(phase: TimerPhase): TimerPhaseKey {
   return {
     liftIndex: phase.liftIndex,
     setOrdinal: phase.setOrdinal,
+    ...(phase.stage !== undefined && { stage: phase.stage }),
     kind: phase.kind,
     lift: phase.lift,
   };
@@ -33,6 +34,7 @@ export function sameTimerPhaseKey(a: TimerPhaseKey, b: TimerPhaseKey): boolean {
   return (
     a.liftIndex === b.liftIndex &&
     a.setOrdinal === b.setOrdinal &&
+    (a.stage ?? 0) === (b.stage ?? 0) &&
     a.kind === b.kind &&
     a.lift === b.lift
   );
@@ -40,19 +42,21 @@ export function sameTimerPhaseKey(a: TimerPhaseKey, b: TimerPhaseKey): boolean {
 
 /** Positional order of a phase relative to a key; the name plays no part. */
 function comparePosition(
-  a: Pick<TimerPhaseKey, 'liftIndex' | 'setOrdinal' | 'kind'>,
-  b: Pick<TimerPhaseKey, 'liftIndex' | 'setOrdinal' | 'kind'>,
+  a: Pick<TimerPhaseKey, 'liftIndex' | 'setOrdinal' | 'stage' | 'kind'>,
+  b: Pick<TimerPhaseKey, 'liftIndex' | 'setOrdinal' | 'stage' | 'kind'>,
 ): number {
   return (
     a.liftIndex - b.liftIndex ||
     a.setOrdinal - b.setOrdinal ||
+    (a.stage ?? 0) - (b.stage ?? 0) ||
     KIND_RANK[a.kind] - KIND_RANK[b.kind]
   );
 }
 
 /**
  * The total order {@link buildTimerQueue} emits phases in: by lift occurrence,
- * then by set, then activation < prep < set < rest. Because the activation's
+ * then by set, then by a rest-pause set's stage (#1741; none first), then
+ * activation < prep < set < rest. Because the activation's
  * ordinal is `-1`, it sorts before the lift's first set with no special case.
  * `lift` is not part of the order — see {@link TimerPhaseKey.lift}.
  */
@@ -101,7 +105,8 @@ function isKind(value: unknown): value is TimerPhaseKind {
  * Runtime guard for a key read back from storage — a persisted run's anchor
  * drives array indexing the moment it is restored, so an unvalidated shape
  * would surface as a crash or a frozen dial rather than as a type error.
- * `setOrdinal` may be `-1` (an activation) but nothing below that.
+ * `setOrdinal` may be `-1` (an activation) but nothing below that, and a
+ * `stage`, when present, is a whole number from 1 (#1741).
  */
 export function isTimerPhaseKey(raw: unknown): raw is TimerPhaseKey {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
@@ -113,6 +118,8 @@ export function isTimerPhaseKey(raw: unknown): raw is TimerPhaseKey {
     typeof value.setOrdinal === 'number' &&
     Number.isInteger(value.setOrdinal) &&
     value.setOrdinal >= -1 &&
+    (value.stage === undefined ||
+      (typeof value.stage === 'number' && Number.isInteger(value.stage) && value.stage >= 1)) &&
     isKind(value.kind) &&
     typeof value.lift === 'string'
   );

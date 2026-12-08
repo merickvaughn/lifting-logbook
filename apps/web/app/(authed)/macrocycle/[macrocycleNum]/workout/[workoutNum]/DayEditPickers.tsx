@@ -5,6 +5,7 @@ import { complexLift } from '@lifting-logbook/core';
 import type { BarbellComplexResponse } from '@lifting-logbook/types';
 import { fetchBarbellComplexes, fetchLiftCatalog, upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import LiftPicker from './detail/manage-lifts/pick/LiftPicker';
 import rowStyles from './SetRows.module.css';
@@ -51,17 +52,23 @@ function useOnOpenRead<T>(read: () => Promise<T>, op: string, program: string): 
 export function CatalogPicker({
   workout,
   replacing,
+  replacingName = replacing,
+  replacingOccurrence,
   onChanged,
   onClose,
 }: {
   workout: WorkoutRef;
-  /** The lift being swapped; absent to add one. */
+  /** The lift being swapped, as stored; absent to add one. */
   replacing?: string;
+  /** What to show the swapped lift as, when `replacing` is an id (#1760). */
+  replacingName?: string;
+  /** Which occurrence of `replacing` is swapped, where the day lists it twice (#1637). */
+  replacingOccurrence?: number | undefined;
   onChanged: () => void;
   onClose: () => void;
 }) {
   const catalog = useOnOpenRead(() => fetchLiftCatalog(workout.program), 'fetchLiftCatalog', workout.program);
-  const title = replacing ? `Swap ${replacing}` : 'Add a lift';
+  const title = replacing ? `Swap ${replacingName}` : 'Add a lift';
   return (
     <section className={styles.dayPicker} aria-label={title}>
       <header className={styles.dayPickerHeader}>
@@ -80,6 +87,7 @@ export function CatalogPicker({
           workoutNum={workout.workoutNum}
           action={replacing ? 'replace' : 'add'}
           replacing={replacing}
+          replacingOccurrence={replacingOccurrence}
           catalog={catalog}
           onSaved={onChanged}
         />
@@ -111,12 +119,12 @@ export function ComplexPicker({
     setPending(complex.id);
     setError(null);
     try {
-      await upsertLiftOverride(
-        workout.program,
-        workout.macrocycleNum,
-        workout.workoutNum,
-        { action: 'add', lift },
-        workout.macrocycleId,
+      const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+      const body = { action: 'add' as const, lift };
+      // Adding the same complex again after a failed save retries that save (#1662). The
+      // macrocycle's id stands for it where the page has one, so the retry matches after a renumber.
+      await sendWithIdempotencyKey([program, macrocycleId ?? macrocycleNum, workoutNum, body], (key) =>
+        upsertLiftOverride(program, macrocycleNum, workoutNum, body, macrocycleId, key),
       );
       onChanged();
     } catch (err) {
@@ -142,7 +150,7 @@ export function ComplexPicker({
       </header>
       {complexes === undefined && <p role="status">Loading complexes…</p>}
       {complexes === null && <p className={rowStyles.setError}>Your complexes didn&apos;t load. Try again.</p>}
-      {complexes?.length === 0 && <p>You have no complexes yet. Add one in Settings → Complexes.</p>}
+      {complexes?.length === 0 && <p>You have no complexes yet. Add one in Settings → Groups.</p>}
       {error && (
         <p className={rowStyles.setError} role="alert">
           {error}

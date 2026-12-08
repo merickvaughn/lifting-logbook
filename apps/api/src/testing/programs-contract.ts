@@ -2,6 +2,16 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
 import { MACROCYCLE_ID_HEADER, type UserWorkoutSchedule } from '@lifting-logbook/types';
+import {
+  findResponseMismatch,
+  liftRecordResponseSchema,
+  liftRecordsResponseSchema,
+  trainingMaxesResponseSchema,
+  trainingMaxHistoryEntryResponseSchema,
+  trainingMaxHistoryResponseSchema,
+  workoutResponseSchema,
+  type ResponseSchema,
+} from '@lifting-logbook/types/response-schemas';
 import type { InjectOptions } from 'fastify';
 import { SEED_PROGRAM } from '../adapters/in-memory/fixtures';
 import type { RepositoryBundle } from '../ports/factory';
@@ -11,6 +21,14 @@ import { currentMacrocycleId, injectPage } from './macrocycle-id';
 const API = '';
 /** The error-body code for a write naming a macrocycle the program no longer has. */
 const MACROCYCLE_MOVED = 'macrocycle-moved';
+
+/**
+ * Asserts a response matches the schema api-client checks it against (#1695), so a server change
+ * that would fail in the client fails here first.
+ */
+function expectMatchesSchema(schema: ResponseSchema, body: unknown): void {
+  expect(findResponseMismatch(schema, body)).toBeUndefined();
+}
 
 /**
  * One backend the programs contract runs against (#1668). `programs.e2e.spec.ts` supplies the
@@ -140,6 +158,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       const body = res.json();
       expect(body.workoutNum).toBe(1);
       expect(body.lifts.length).toBeGreaterThan(0);
+      expectMatchesSchema(workoutResponseSchema, body);
       // Every logged set carries its record id and notes (issue #978) — the id is the
       // natural key, the same value LiftRecordResponse.id carries, so the logging page can
       // PATCH it without a second fetch.
@@ -164,6 +183,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       // …and it plans block week 2's first day, not the whole week (issue #1014).
       expect(body.offset).toBe(0);
       expect(body.lifts.map((l: { lift: string }) => l.lift)).toEqual(['Squat', 'Bench Press']);
+      expectMatchesSchema(workoutResponseSchema, body);
     });
 
     it('GET /programs/:program/workouts/:workoutNum plans only its own day’s lifts (issue #1014)', async () => {
@@ -180,6 +200,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       const res = await get(`${API}/programs/${SEED_PROGRAM}/training-maxes`);
       expect(res.statusCode).toBe(200);
       expect(res.json().length).toBeGreaterThan(0);
+      expectMatchesSchema(trainingMaxesResponseSchema, res.json());
     });
 
     it('GET /programs/:program/lift-records returns records for current macrocycle', async () => {
@@ -188,6 +209,8 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       const body = res.json();
       expect(Array.isArray(body)).toBe(true);
       expect(body.every((r: { macrocycleNum: number }) => r.macrocycleNum === 1)).toBe(true);
+      expect(body.length).toBeGreaterThan(0);
+      expectMatchesSchema(liftRecordsResponseSchema, body);
     });
 
     // Issue #1027: a day can plan one lift twice, and each occurrence logs its own set 1.
@@ -206,6 +229,8 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       expect(first.json()).not.toHaveProperty('occurrence');
       expect(second.json()).toMatchObject({ occurrence: 1, weight: 135 });
       expect(second.json().id).not.toBe(first.json().id);
+      expectMatchesSchema(liftRecordResponseSchema, first.json());
+      expectMatchesSchema(liftRecordResponseSchema, second.json());
 
       const patched = await injectPage(app, {
         method: 'PATCH',
@@ -214,6 +239,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         payload: JSON.stringify({ weight: 140 }),
       });
       expect(patched.statusCode).toBe(200);
+      expectMatchesSchema(liftRecordResponseSchema, patched.json());
       const stored = await (await repositoriesOf(userId)).liftRecord.getLiftRecords(SEED_PROGRAM, 1, 1);
       expect(stored.map((r) => [r.occurrence ?? 0, r.weight]).sort()).toEqual([
         [0, 200],
@@ -385,6 +411,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           unit: 'lbs',
           dateUpdated: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         });
+        expectMatchesSchema(trainingMaxesResponseSchema, body);
       });
 
       it('POST /programs/:program/training-maxes/recalculate flags reductions and returns { maxes, flagged }', async () => {
@@ -832,6 +859,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
             goalMet: expect.any(Boolean),
           });
         }
+        expectMatchesSchema(trainingMaxHistoryResponseSchema, body);
       });
 
       it('GET /training-maxes/history?lift=Bench+Press filters to that lift', async () => {
@@ -861,6 +889,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         });
         expect(patchRes.statusCode).toBe(200);
         expect(patchRes.json()).toMatchObject({ id: firstId, isPR: true });
+        expectMatchesSchema(trainingMaxHistoryEntryResponseSchema, patchRes.json());
 
         // Verify persistence: GET ?isPR=true now includes the entry, and only PR entries
         const prRes = await get(`${API}/programs/${SEED_PROGRAM}/training-maxes/history?isPR=true`);
@@ -2062,7 +2091,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         });
         expect(getRes.statusCode).toBe(404);
 
-        // Re-initialize succeeds again — would 409 (ConflictException) if the
+        // Re-initialize succeeds again — would 409 if the
         // delete had silently failed to remove the dashboard row.
         const reInitRes = await inject({
           method: 'POST',
@@ -2518,6 +2547,70 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
 
       it.each([['a string', 'heavy'], ['negative', -5]])('POST rejects plannedWeight as %s with 400', async (_label, value) => {
         expect((await postValidation(validBody({ setNum: 12, plannedWeight: value }))).statusCode).toBe(400);
+      });
+
+      // A set's group and its drop or rest-pause stages (#1738).
+      describe('a grouped or staged set (#1738)', () => {
+        const restPause = {
+          setGroup: 'A',
+          setStyle: 'rest_pause',
+          stages: [{ weight: 180, reps: 3, restSeconds: 15 }, { weight: 180, reps: 2, restSeconds: 15 }],
+        };
+
+        it('POST stores a grouped rest-pause set, returns it, and reads it back', async () => {
+          const res = await postValidation(validBody({ setNum: 20, ...restPause }));
+          expect(res.statusCode).toBe(201);
+          expect(res.json()).toMatchObject(restPause);
+          const repos = await backend.repositories(app, backend.user('lift-record-validation-user'));
+          const stored = (await repos.liftRecord.getLiftRecords(SEED_PROGRAM, 1, 1)).find((r) => r.setNum === 20);
+          expect(stored).toMatchObject(restPause);
+          // A retry of the same write is the same set, so it succeeds again (#884).
+          expect((await postValidation(validBody({ setNum: 20, ...restPause }))).statusCode).toBe(201);
+        });
+
+        it('PATCH changes the stages, clears the group, and turns the set back into one stage', async () => {
+          const created = await postValidation(validBody({ setNum: 21, ...restPause }));
+          expect(created.statusCode).toBe(201);
+          const id: string = created.json().id;
+          const dropped = await patchValidation(id, { setStyle: 'drop', stages: [{ weight: 135, reps: 8 }], setGroup: null });
+          expect(dropped.statusCode).toBe(200);
+          expect(dropped.json()).toMatchObject({ setStyle: 'drop', stages: [{ weight: 135, reps: 8 }] });
+          expect(dropped.json()).not.toHaveProperty('setGroup');
+          const plain = await patchValidation(id, { setStyle: null, stages: null });
+          expect(plain.statusCode).toBe(200);
+          expect(plain.json()).not.toHaveProperty('setStyle');
+          expect(plain.json()).not.toHaveProperty('stages');
+          const repos = await backend.repositories(app, backend.user('lift-record-validation-user'));
+          const stored = (await repos.liftRecord.getLiftRecords(SEED_PROGRAM, 1, 1)).find((r) => r.setNum === 21);
+          expect(stored).toBeDefined();
+          for (const field of ['setGroup', 'setStyle', 'stages']) expect(stored).not.toHaveProperty(field);
+        });
+
+        it.each([
+          ['stages without a style', { stages: [{ weight: 135, reps: 8 }] }],
+          ['a style without stages', { setStyle: 'drop' }],
+          ['stages on a complex set', { complex: 'Bear', setStyle: 'drop', stages: [{ weight: 135, reps: 8 }] }],
+          ['a complex set in a group', { complex: 'Bear', setGroup: 'A' }],
+          ['a drop stage no lighter than the set', { setStyle: 'drop', stages: [{ weight: 180, reps: 8 }] }],
+          ['a rest-pause stage at another weight', { setStyle: 'rest_pause', stages: [{ weight: 170, reps: 3 }] }],
+          ['an unknown style', { setStyle: 'cluster', stages: [{ weight: 180, reps: 3 }] }],
+          ['eleven stages', { setStyle: 'rest_pause', stages: Array.from({ length: 11 }, () => ({ weight: 180, reps: 1 })) }],
+          ['a stage with no reps', { setStyle: 'drop', stages: [{ weight: 135 }] }],
+          // Null passed @IsOptional(), and the set was then stored or read back without its stages.
+          ['a stage with a null rest', { setStyle: 'rest_pause', stages: [{ weight: 180, reps: 3, restSeconds: null }] }],
+          ['a group label over 20 characters', { setGroup: 'G'.repeat(21) }],
+        ])('POST rejects %s with 400', async (_label, overrides) => {
+          expect((await postValidation(validBody({ setNum: 22, ...overrides }))).statusCode).toBe(400);
+        });
+
+        it('PATCH rejects a weight that breaks a rest-pause set, and stages without a style', async () => {
+          const created = await postValidation(validBody({ setNum: 23, ...restPause }));
+          expect(created.statusCode).toBe(201);
+          const id: string = created.json().id;
+          expect((await patchValidation(id, { weight: 185 })).statusCode).toBe(400);
+          expect((await patchValidation(id, { setStyle: null })).statusCode).toBe(400);
+          expect((await patchValidation(id, { weight: 185, stages: [{ weight: 185, reps: 3 }] })).statusCode).toBe(200);
+        });
       });
     });
 

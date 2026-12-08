@@ -12,9 +12,14 @@ export type DayPicker = { kind: 'swap'; lift: LiftData } | { kind: 'lift' } | { 
 /**
  * Changes to the day's lifts (#1579): Swap, + Lift and + Complex open one picker at a time; Remove
  * writes at once. Each change reloads the page with it. `clearLiftDrafts` clears the drafts of a
- * lift leaving the workout, which Finish workout no longer reaches.
+ * lift leaving the workout, which Finish workout no longer reaches. `liftName` is what to call a
+ * stored `lift`, which can be an id (#1760).
  */
-export function useDayLiftChanges(workout: DraftWorkout, clearLiftDrafts: (lift: LiftData) => void) {
+export function useDayLiftChanges(
+  workout: DraftWorkout,
+  clearLiftDrafts: (lift: LiftData) => void,
+  liftName: (lift: string) => string,
+) {
   const router = useRouter();
   const [picker, setPicker] = useState<DayPicker | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -50,13 +55,27 @@ export function useDayLiftChanges(workout: DraftWorkout, clearLiftDrafts: (lift:
       setRemoving(key);
       setError(null);
       try {
-        await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'remove', lift: lift.lift }, macrocycleId);
+        // This occurrence only: a lift the day lists twice keeps the other (#1637).
+        await upsertLiftOverride(
+          program,
+          macrocycleNum,
+          workoutNum,
+          { action: 'remove', lift: lift.lift, ...(lift.occurrence ? { occurrence: lift.occurrence } : {}) },
+          macrocycleId,
+        );
         clearLiftDrafts(lift);
         changed();
       } catch (err) {
-        logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift: lift.lift });
+        logClientError('upsertLiftOverride', err, {
+          action: 'remove',
+          program,
+          macrocycleNum,
+          workoutNum,
+          lift: lift.lift,
+          occurrence: lift.occurrence,
+        });
         if (followMovedMacrocycle(err)) return;
-        setError({ key, message: writeFailureMessage(err, `Failed to remove ${lift.lift}. Try again.`) });
+        setError({ key, message: writeFailureMessage(err, `Failed to remove ${liftName(lift.lift)}. Try again.`) });
       } finally {
         setRemoving(null);
       }

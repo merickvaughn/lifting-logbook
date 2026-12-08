@@ -8,8 +8,8 @@ import { MAX_IMPORT_ROWS, parseStringRecordField } from './import-file.util';
  * The import kinds whose lift names the account doesn't know Review maps by spelling (#1575). Lift
  * records and training maxes map theirs row by row (`liftOverrides`) and in the max list.
  */
-export type LiftNameKind = Extract<ImportKind, 'program-spec' | 'complexes' | 'strength-goals'>;
-const LIFT_NAME_KINDS: ReadonlySet<ImportKind> = new Set<LiftNameKind>(['program-spec', 'complexes', 'strength-goals']);
+export type LiftNameKind = Extract<ImportKind, 'program-spec' | 'complexes' | 'groups' | 'strength-goals'>;
+const LIFT_NAME_KINDS: ReadonlySet<ImportKind> = new Set<LiftNameKind>(['program-spec', 'complexes', 'groups', 'strength-goals']);
 export const isLiftNameKind = (kind: ImportKind): kind is LiftNameKind => LIFT_NAME_KINDS.has(kind);
 
 const has = (map: Readonly<Record<string, string>>, name: string): boolean =>
@@ -116,7 +116,9 @@ export function complexComponentLiftFor(
 function knowsLift(kind: LiftNameKind, lift: string, context: LiftNameContext): boolean {
   const name = lift.trim();
   switch (kind) {
+    // A saved group's lift (#1742) is stored as a complex component's is.
     case 'complexes':
+    case 'groups':
       return complexComponentLiftFor(name, context.customLifts, context.slotMap) !== undefined;
     case 'program-spec':
       return complexIdOf(name) !== undefined || has(context.slotMap, name) || context.stored.has(name);
@@ -189,7 +191,7 @@ export function withLiftNames<R extends { lift: unknown }>(
  * position, which is why `rows` must be the rows the preview was built from.
  */
 export function unknownLiftsOf(
-  kind: Exclude<LiftNameKind, 'complexes'>,
+  kind: Exclude<LiftNameKind, 'complexes' | 'groups'>,
   rows: readonly { lift: string }[],
   deltas: readonly ImportDelta[],
   context: LiftNameContext,
@@ -215,7 +217,7 @@ export function unknownLiftsOf(
  * A row with no lift is the validator's `lift-empty`.
  */
 export function unknownLiftErrors(
-  kind: Exclude<LiftNameKind, 'complexes'>,
+  kind: Exclude<LiftNameKind, 'complexes' | 'groups'>,
   rows: readonly { lift?: unknown }[],
   context: LiftNameContext,
 ): ImportError[] {

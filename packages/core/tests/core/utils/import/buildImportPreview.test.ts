@@ -17,6 +17,7 @@ import type {
   StrengthGoalEntry,
   LiftingProgramSpec,
 } from "@src/core";
+import type { LastSetPlan } from "@lifting-logbook/types";
 
 const NO_CUSTOM_LIFTS = new Map<string, string>();
 const CUSTOM_LIFTS = new Map([["custom-id", "Cable Curl"]]);
@@ -395,6 +396,27 @@ describe("buildProgramSpecPreview", () => {
     expect(buildProgramSpecPreview([spec()], stored)).toMatchObject({ updates: 0, skips: 1 });
     expect(buildProgramSpecPreview([spec({ holdsMax: true })], stored)).toMatchObject({ updates: 0, skips: 1 });
     expect(buildProgramSpecPreview([spec({ holdsMax: null })], [spec({ holdsMax: false })])).toMatchObject({ skips: 1 });
+  });
+
+  // #1739: the same for a row's group, which a file without the `Group` column keeps.
+  it("updates on a changed or cleared group, and skips a file without the column", () => {
+    const stored = [spec({ group: "A" })];
+    expect(buildProgramSpecPreview([spec({ group: "B" })], stored)).toMatchObject({ updates: 1, skips: 0 });
+    expect(buildProgramSpecPreview([spec({ group: null })], stored)).toMatchObject({ updates: 1, skips: 0 });
+    expect(buildProgramSpecPreview([spec()], stored)).toMatchObject({ updates: 0, skips: 1 });
+    expect(buildProgramSpecPreview([spec({ group: "A" })], stored)).toMatchObject({ updates: 0, skips: 1 });
+  });
+
+  // #1740: the same for a row's last-set plan, which a file without the `Last Set` column keeps.
+  it("updates on a changed or cleared last-set plan, and skips a file without the column", () => {
+    const drop: LastSetPlan = { style: "drop", stages: 2, reps: 8, dropPct: 20, rule: "first" };
+    const stored = [spec({ lastSet: drop })];
+    expect(buildProgramSpecPreview([spec({ lastSet: { ...drop, rule: "all" } })], stored)).toMatchObject({ updates: 1 });
+    expect(buildProgramSpecPreview([spec({ lastSet: null })], stored)).toMatchObject({ updates: 1, skips: 0 });
+    expect(buildProgramSpecPreview([spec()], stored)).toMatchObject({ updates: 0, skips: 1 });
+    // The same plan with its fields in another order is the same plan.
+    const { rule, style, ...rest } = drop;
+    expect(buildProgramSpecPreview([spec({ lastSet: { rule, ...rest, style } })], stored)).toMatchObject({ skips: 1 });
   });
 });
 

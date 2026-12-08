@@ -121,6 +121,26 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     });
   });
 
+  it('offers a custom lift the program stores under its id by name, and writes its max under the id (#1750)', async () => {
+    mockRead.mockResolvedValue({
+      program: '5-3-1',
+      lifts: [{ ...SQUAT, lift: 'custom-lift-7', trainingMax: 100 }],
+      customLifts: [{ id: 'custom-lift-7', name: 'Landmine Press' }],
+    });
+    const user = renderWorkout([set('c1', 'custom-lift-7', 1, 115, 5)]);
+
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+
+    const row = within(await dialog()).getByRole('listitem', { name: 'Landmine Press' });
+    expect(row).toHaveTextContent('Landmine Press: 100 lbs → 120 lbs.');
+    await user.click(within(row).getByRole('button', { name: 'Yes, set 120 lbs' }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', {
+      maxes: [{ lift: 'custom-lift-7', weight: 120, unit: 'lbs' }],
+    });
+  });
+
   it('No holds the sets and writes no max', async () => {
     const user = renderWorkout([set('s1', 'Squat', 1, 315, 5)]);
 

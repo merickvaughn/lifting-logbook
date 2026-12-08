@@ -1,5 +1,4 @@
 import { randomUUID } from 'crypto';
-import { BadRequestException } from '@nestjs/common';
 import {
   blockRange,
   blockStatus,
@@ -12,7 +11,7 @@ import {
 } from '@lifting-logbook/core';
 import { DEFAULT_WEIGHT_INCREMENT, FocusBlock, FocusBlockResponse, StoredFocusBlock } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
-import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError } from '../ports/errors';
+import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError, InvalidRequestError } from '../ports/errors';
 import { FocusBlockPatch, IFocusRepository } from '../ports/IFocusRepository';
 import { MAX_WORKOUT_NUM } from '../programs/lift-record.limits';
 import { isValidWorkoutNum } from '../programs/mappers';
@@ -24,7 +23,7 @@ export { parseIsoDateParam, parseToday } from '../iso-date-param';
 export function parseWorkoutNum(value: string): number {
   const workoutNum = Number(value);
   if (!/^\d+$/.test(value) || !isValidWorkoutNum(workoutNum) || workoutNum > MAX_WORKOUT_NUM) {
-    throw new BadRequestException(`workoutNum must be an integer from 1 to ${MAX_WORKOUT_NUM}`);
+    throw new InvalidRequestError(`workoutNum must be an integer from 1 to ${MAX_WORKOUT_NUM}`);
   }
   return workoutNum;
 }

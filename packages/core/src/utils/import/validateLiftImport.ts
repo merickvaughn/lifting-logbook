@@ -1,6 +1,13 @@
 import { toIsoDate } from '../dates';
-import { ImportError, IMPORT_ERROR_FIELD_LIFT, MACROCYCLE_STATUSES } from '@lifting-logbook/types';
+import {
+  ImportError,
+  IMPORT_ERROR_FIELD_LIFT,
+  MACROCYCLE_STATUSES,
+  SET_STRUCTURE_LIMITS,
+  SET_STYLES,
+} from '@lifting-logbook/types';
 import { LiftRecord } from '../../models';
+import { setStructureProblem } from '../../services/sets/setStages';
 import type { AssignBlankField, ParsedLiftRecord } from '../parser/parseLiftRecords';
 
 /**
@@ -109,7 +116,8 @@ export function assignBlank(r: ParsedLiftRecord, field: AssignBlankField, option
  * assign parse reads them: an occurrence must be a whole number from 0, and a status one of the
  * macrocycle statuses. Also a `Round` beside a `Complex` (#1494), which any file may carry: a whole
  * number from 1 that fits the database column. And a `Holds Max?` cell (#1578), which any file may
- * carry: TRUE, FALSE, or blank. Absent cells are fine. The commit and the Review
+ * carry: TRUE, FALSE, or blank. And a `Logged Body Weight` cell (#1643), which any file may carry:
+ * a number from 0, as the logger may send. Absent cells are fine. The commit and the Review
  * preview both call this, so a row the commit would reject is flagged at Review (#1402).
  */
 export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportError[] {
@@ -128,6 +136,41 @@ export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportErro
   // The parser keeps a `Holds Max?` cell it can't read as text (#1578), worded as the spec's column.
   if (r.holdsMax !== undefined && typeof r.holdsMax !== 'boolean')
     errors.push({ row, field: 'holdsMax', code: 'holds-max-invalid', message: 'Holds Max? must be TRUE, FALSE, or blank' });
+  if (r.loggedBodyWeight !== undefined && !(Number.isFinite(r.loggedBodyWeight) && r.loggedBodyWeight >= 0))
+    errors.push({
+      row,
+      field: 'loggedBodyWeight',
+      code: 'logged-body-weight-invalid',
+      message: 'Logged Body Weight must be a number from 0, or blank',
+    });
+  // A group label and a set's stages (#1738), which any file may carry. The parser keeps a cell it
+  // can't read as its text, so a string here is one to reject.
+  if (r.setGroup !== undefined && r.setGroup.length > SET_STRUCTURE_LIMITS.MAX_GROUP_LENGTH)
+    errors.push({
+      row,
+      field: 'setGroup',
+      code: 'set-group-invalid',
+      message: `Group must be at most ${SET_STRUCTURE_LIMITS.MAX_GROUP_LENGTH} characters`,
+    });
+  if (r.setStyle !== undefined && !(SET_STYLES as readonly string[]).includes(r.setStyle))
+    errors.push({ row, field: 'setStyle', code: 'set-style-invalid', message: 'Set Style must be drop, rest-pause, or blank' });
+  else if (r.stages !== undefined && !Array.isArray(r.stages))
+    errors.push({
+      row,
+      field: 'stages',
+      code: 'stages-invalid',
+      message: 'Stages must list weight x reps, separated by ";", with a rest as @15s (e.g. 185x3@15s; 185x2@15s)',
+    });
+  else {
+    const problem = setStructureProblem(r);
+    if (problem)
+      errors.push({
+        row,
+        field: problem.field,
+        code: problem.field === 'setGroup' ? 'set-group-invalid' : 'stages-invalid',
+        message: problem.message,
+      });
+  }
   return errors;
 }
 

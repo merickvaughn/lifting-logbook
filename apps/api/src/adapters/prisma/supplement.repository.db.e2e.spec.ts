@@ -2,14 +2,13 @@
 // all-or-nothing save, and the reads that only Postgres can answer (the JSON-path restore lookup,
 // the as-of filter). Runs as the restricted lifting_app role, inside a transaction with the RLS
 // user set, as a request does. Each test has its own user, so no test depends on another's rows.
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { PrismaClient } from '@prisma/client';
 import { SupplementChangeBody, applyChange, stackAsOf } from '@lifting-logbook/core';
 import { SupplementItem } from '@lifting-logbook/types';
 import { SupplementWriteConflictError } from '../../ports/errors';
 import { NewSupplementChange, SupplementState } from '../../ports/ISupplementRepository';
 import { PrismaSupplementRepository, SUPPLEMENT_LOCK_NAMESPACE } from './supplement.repository';
+import { migrationStatements } from '../../testing/migration-statements';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
 const OWNER_TC_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
@@ -323,10 +322,7 @@ describeOrSkip('PrismaSupplementRepository (e2e, lifting_app role)', () => {
   it('converts text[] links to labelled JSON links in place, keeping every URL in order (#1409)', async () => {
     // Runs the real migration file against a scratch table in its own schema, shaped as the
     // table was before it, so a row written under the old column type is converted.
-    const sql = readFileSync(join(__dirname, '../../../prisma/migrations/20261121100000_supplement_item_category_range_links/migration.sql'), 'utf8');
-    // A plain split on `;`: the file has no `;` inside a literal or a `DO $$` block. If it ever
-    // does, this splits it wrongly and the test fails loudly at that statement.
-    const statements = sql.replace(/^--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean);
+    const statements = migrationStatements('20261121100000_supplement_item_category_range_links');
     await owner.$executeRawUnsafe('DROP SCHEMA IF EXISTS mig_1409 CASCADE');
     await owner.$executeRawUnsafe('CREATE SCHEMA mig_1409');
     try {

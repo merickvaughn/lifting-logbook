@@ -1,9 +1,9 @@
-import { BadRequestException } from '@nestjs/common';
 import { liftRecordNaturalKey } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import { TRAINING_TABLES, TrainingData, TrainingRow } from '../ports/ITrainingDataRepository';
 import { parseOverwrite, parseOverwriteRange, planOverwrite } from './import-overwrite';
 import { NON_CYCLE_ROW_KEY } from './macrocycle-history.util';
+import { InvalidRequestError } from '../ports/errors';
 
 type SetKey = Parameters<typeof liftRecordNaturalKey>[0];
 
@@ -130,11 +130,11 @@ describe('parseOverwrite (#1182)', () => {
     ['a negative count', { scope: { kind: 'all' }, counts: { ...counts, sets: -1 } }],
     ['a fractional count', { scope: { kind: 'all' }, counts: { ...counts, sets: 1.5 } }],
   ])('refuses %s', (_name, value) => {
-    expect(() => parseOverwrite(value)).toThrow(BadRequestException);
+    expect(() => parseOverwrite(value)).toThrow(InvalidRequestError);
   });
 
   it('refuses a range that ends before it starts', () => {
-    expect(() => parseOverwriteRange('2026-02-02', '2026-02-01')).toThrow(BadRequestException);
+    expect(() => parseOverwriteRange('2026-02-02', '2026-02-01')).toThrow(InvalidRequestError);
     expect(parseOverwriteRange('2026-02-01', '2026-02-02')).toEqual({ from: '2026-02-01', to: '2026-02-02' });
   });
 });

@@ -54,6 +54,7 @@ jest.mock('./WorkoutLogger', () => ({
     ownMaxes,
     complexes,
     initialBodyWeight,
+    customLifts,
   }: {
     lifts: LiftData[];
     isReadOnly: boolean;
@@ -61,8 +62,10 @@ jest.mock('./WorkoutLogger', () => ({
     ownMaxes: Record<string, number> | null;
     complexes?: unknown[];
     initialBodyWeight: number | null;
+    customLifts?: unknown[];
   }) => (
     <div
+      data-custom-lifts={JSON.stringify(customLifts ?? [])}
       data-initial-body-weight={JSON.stringify(initialBodyWeight)}
       data-complexes={JSON.stringify(complexes ?? [])}
       data-lifts={JSON.stringify(lifts)}
@@ -956,6 +959,19 @@ describe("WorkoutLoggingPage — a custom lift's own bodyweight flag (#1319)", (
     );
     errSpy.mockRestore();
   });
+
+  it("hands the logger each custom lift's id and name, so Finish names a lift stored under its id (#1758)", async () => {
+    seedWorkout([{ lift: 'id-Landmine Press', planned: true, sets: [] }]);
+    mockedCustomLifts.mockResolvedValueOnce([customLift('Landmine Press', false)]);
+
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+
+    expect(attrOf(renderToStaticMarkup(element), 'data-custom-lifts')).toEqual([
+      { id: 'id-Landmine Press', name: 'Landmine Press' },
+    ]);
+  });
 });
 
 describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)', () => {
@@ -994,6 +1010,8 @@ describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)
       type: lifts[0]?.progressionRule?.type,
       target: 5,
       increment: 5,
+      // The row's own increment, which its last-set plan's drops round to (#1741).
+      lastSetIncrement: 5,
       loadShare: 1,
       trainingMax: 200,
       planned: [1, 2, 3].map((setNum) => ({ setNum, weight: 200 })),
@@ -1026,6 +1044,8 @@ describe('WorkoutLoggingPage — what Finish workout’s max reset reads (#1580)
     const { lifts } = await renderPage();
 
     expect(lifts[1]?.resetBasis).toMatchObject({ type: 'linear', target: 10, increment: 2.5, trainingMax: 30 });
+    // With no row there is no row increment: the reset falls back to the progression's (#1741).
+    expect(lifts[1]?.resetBasis).not.toHaveProperty('lastSetIncrement');
   });
 
   it('gives one to a bodyweight lift and a swap, but none to a second occurrence or a row that holds the max', async () => {

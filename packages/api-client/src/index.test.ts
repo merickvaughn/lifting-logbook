@@ -530,6 +530,97 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('saved groups (#1742)', () => {
+    const lifts = ['Bench Press', 'Barbell Row'];
+
+    it('lists the groups', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+      await expect(makeClient().fetchSavedGroups()).resolves.toEqual([]);
+      expect(lastCall()[0]).toBe('http://api.test/v1/lifts/groups');
+    });
+
+    it('POSTs a group, and returns the message on a 409', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: "A superset or circuit named 'Arms' already exists" }), { status: 409 }));
+      await expect(makeClient().createSavedGroup({ name: 'Arms', lifts })).resolves.toEqual({
+        ok: false,
+        conflictMessage: "A superset or circuit named 'Arms' already exists",
+      });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/lifts/groups');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify({ name: 'Arms', lifts }));
+    });
+
+    it('PATCHes a group by its encoded id', async () => {
+      const group = { id: 'g 1', name: 'Arms', lifts: lifts.map((lift) => ({ lift, name: lift })), createdAt: '2026-12-07T00:00:00.000Z' };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(group), { status: 200 }));
+      await expect(makeClient().updateSavedGroup('g 1', { lifts })).resolves.toEqual({ ok: true, data: group });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/lifts/groups/g%201');
+      expect(init.method).toBe('PATCH');
+      expect(init.body).toBe(JSON.stringify({ lifts }));
+    });
+
+    it('DELETEs a group, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteSavedGroup('g1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/lifts/groups/g1');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteSavedGroup('g1')).rejects.toThrow();
+    });
+  });
+
+  describe('program-day groups (#1743)', () => {
+    const lifts = [{ lift: 'Bench Press' }, { lift: 'Barbell Row', occurrence: 1 }];
+
+    it('POSTs a group and returns the created group', async () => {
+      const created = {
+        id: 'g1',
+        program: '5-3-1',
+        offset: 2,
+        lifts: [
+          { lift: 'Bench Press', name: 'Bench Press' },
+          { lift: 'Barbell Row', name: 'Barbell Row', occurrence: 1 },
+        ],
+        createdAt: '2026-12-07T00:00:00.000Z',
+      };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(created), { status: 201 }));
+      await expect(makeClient().createProgramDayGroup('5-3-1', { offset: 2, lifts })).resolves.toEqual({ ok: true, data: created });
+    });
+
+    it("lists a program's groups", async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+      await expect(makeClient().fetchProgramDayGroups('5-3-1')).resolves.toEqual([]);
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/5-3-1/day-groups');
+    });
+
+    it('POSTs a group, and returns the message on a 409', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'Bench Press is already in a group on this day' }), { status: 409 }));
+      await expect(makeClient().createProgramDayGroup('my program', { offset: 2, lifts })).resolves.toEqual({
+        ok: false,
+        conflictMessage: 'Bench Press is already in a group on this day',
+      });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/programs/my%20program/day-groups');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify({ offset: 2, lifts }));
+    });
+
+    it('DELETEs a group by its encoded id, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteProgramDayGroup('5-3-1', 'g 1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/day-groups/g%201');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteProgramDayGroup('5-3-1', 'g1')).rejects.toThrow();
+    });
+  });
+
   describe('missing training maxes (#1246)', () => {
     it('reads the list, narrowed by one encoded `lifts` per name', async () => {
       mockFetch.mockImplementation(async () => new Response(JSON.stringify([]), { status: 200 }));
@@ -1288,7 +1379,12 @@ describe('createApiClient', () => {
 
   describe('the macrocycle id on page writes (#1198)', () => {
     const ID = { 'X-Macrocycle-Id': 'mc-a' };
-    const ok = () => mockFetch.mockImplementation(async () => new Response(JSON.stringify({}), { status: 200 }));
+    // A lift-record write's answer is checked against its schema (#1695), so it gets a whole record.
+    const RECORD = { id: 'rec-1', program: '5-3-1', macrocycleNum: 1, workoutNum: 2, date: '2026-07-01', lift: 'Squat', setNum: 1, weight: 225, reps: 5, notes: '' };
+    const ok = () =>
+      mockFetch.mockImplementation(
+        async (url) => new Response(JSON.stringify(url.includes('/lift-records') ? RECORD : {}), { status: 200 }),
+      );
     const headersOf = () => lastCall()[1].headers as Record<string, string>;
 
     it('sends the id as a header on every page write that takes one', async () => {
@@ -1313,6 +1409,15 @@ describe('createApiClient', () => {
         await call();
         expect({ name, headers: headersOf() }).toEqual({ name, headers: expect.objectContaining(ID) });
       }
+    });
+
+    it('sends the idempotency key of a lift-override write as a header, and none without one (#1662)', async () => {
+      ok();
+      const client = makeClient();
+      await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a', 'key-1');
+      expect(headersOf()).toEqual(expect.objectContaining({ ...ID, 'Idempotency-Key': 'key-1' }));
+      await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a');
+      expect(headersOf()).not.toHaveProperty('Idempotency-Key');
     });
 
     it('sends no id header when the caller has none', async () => {

@@ -566,11 +566,20 @@ When implementing `apps/web`, read the relevant standards before writing any `fe
 
 ## Testing
 
-Run `npm test` from the repo root to execute the full test suite across all workspaces.
+Run the full test suite across all workspaces from the repo root, through dev-env's machine-wide
+test slot:
 
 ```bash
-npm test
+py -3 ~/.claude/scripts/test-slot.py -- npm test
 ```
+
+The slot holds the run until fewer full suites are running on this machine, then returns
+`npm test`'s exit code; with a slot free it starts at once and prints nothing extra. A queued run
+prints a `[test-slot]` status line on stderr and can wait tens of minutes, so **run it in the
+background** (`run_in_background`). Leave single-workspace and single-file commands (below) and CI
+unwrapped: the slot is for whole suites. How it works and its limits: dev-env
+[ADR-169](https://github.com/brownm09/dev-env/blob/main/docs/adr/169-machine-wide-test-slot-limit.md)
+([#1674](https://github.com/merickvaughn/lifting-logbook/issues/1674)).
 
 Type-checking runs as a separate Turbo task. ts-jest runs **transpile-only** for speed (see
 [#651](https://github.com/merickvaughn/lifting-logbook/issues/651)), so a dedicated `tsc --noEmit` gate
@@ -584,7 +593,7 @@ npm run typecheck
 **Prerequisites:**
 - Run `npm run build` first if you have touched compiled output (e.g., API controllers, shared types in `packages/types`).
 - The API DB E2E suite (`apps/api/src/programs/programs.db.e2e.spec.ts`) auto-provisions Postgres via Testcontainers in `apps/api/jest.global-setup.js`. Docker Desktop must be running; no `DATABASE_URL` configuration is required locally. In CI, the existing service container provides `DATABASE_URL` and globalSetup uses it directly.
-- **A session doesn't need to start Docker by hand.** dev-env's `pre-tool-use-docker-start.py` hook starts Docker Desktop before any command matching `docker_test_commands` in `.claude/hook-config.json` (API, root, and unfiltered test runs), and leaves it stopped for `web`, `core`, `types`, `mobile`, `api-client` and `LIFTING_SKIP_DB_E2E` runs ([dev-env ADR-158](https://github.com/brownm09/dev-env/blob/main/docs/adr/158-docker-lifecycle-outside-the-app-process-tree.md), [#1178](https://github.com/merickvaughn/lifting-logbook/issues/1178)).
+- **A session doesn't need to start Docker by hand.** dev-env's `pre-tool-use-docker-start.py` hook starts Docker Desktop before any command matching `docker_test_commands` in `.claude/hook-config.json` (API, root, and unfiltered test runs, with or without the `test-slot.py` wrapper), and leaves it stopped for `web`, `core`, `types`, `mobile`, `api-client` and `LIFTING_SKIP_DB_E2E` runs ([dev-env ADR-158](https://github.com/brownm09/dev-env/blob/main/docs/adr/158-docker-lifecycle-outside-the-app-process-tree.md), [#1178](https://github.com/merickvaughn/lifting-logbook/issues/1178)).
 - **When Docker is down:** globalSetup hard-fails with a multi-line actionable message naming three recovery options (fix Docker, use `docker-compose.test.yml`, or set `LIFTING_SKIP_DB_E2E=1`, as in `LIFTING_SKIP_DB_E2E=1 npm test -w @lifting-logbook/api` or `LIFTING_SKIP_DB_E2E=1 npx turbo run test --filter=@lifting-logbook/api`; turbo's strict env mode passes it on only because `turbo.json`'s `test` task lists it in `env`, [#1167](https://github.com/merickvaughn/lifting-logbook/issues/1167)). The escape hatch is only valid when the diff under test touches no DB code (no changes under `apps/api/prisma/`, no repository changes); cite [issue #394](https://github.com/merickvaughn/lifting-logbook/issues/394) in the PR body when it is used. See [`docs/testing/e2e-coverage.md`](docs/testing/e2e-coverage.md) for the full recovery procedure.
 
 Individual workspaces can be verified independently:
@@ -631,6 +640,7 @@ Each guard runs in CI (`ci.yml` → `lint-and-test`); run it locally before push
 | 8 | A theme, a macrocycle status, or a `--color-status-*` token ([details](docs/runbooks/repo-guards.md#macrocycle-status-colors-assignstepmodulecss--globalscss)) | `node scripts/check-macrocycle-status-colors.mjs && node --test scripts/check-macrocycle-status-colors.test.mjs` |
 | 9 | A `var(--…)` use or a token in `globals.css`. A new token goes in every theme block, or in `:root` if it doesn't vary by theme ([details](docs/runbooks/repo-guards.md#undefined-css-custom-properties-appsweb)) | `node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-custom-properties.test.mjs` |
 | 10 | A token in `globals.css` or `packages/design-tokens/src/tokens.ts`, or a new theme. Change both files ([details](docs/runbooks/repo-guards.md#design-tokens-globalscss--packagesdesign-tokens)) | `node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs` |
+| 11 | A route, a DTO, or a `packages/types` type a route takes or returns. Regenerate with `npm run openapi -w @lifting-logbook/api` and commit the file ([details](docs/runbooks/repo-guards.md#openapi-spec-appsapiopenapiv1json)) | `npm run openapi:check -w @lifting-logbook/api` |
 
 ### Coverage Requirements
 
@@ -698,6 +708,7 @@ This repo runs a full OpenTelemetry + Grafana Cloud stack. The Plan-then-optimiz
 2. **LLM adapters apply NO PII scrubbing to prompts.** The macrocycle planning agent (`apps/api/src/adapters/llm/llm-macrocycle-planning.agent.ts`, on the `ILlmClient` port's Anthropic and OpenAI-compatible clients) sends user context to the provider unscrubbed. New LLM call sites must consider prompt-content exposure before sending or logging. The import suggestions ([#1174](https://github.com/merickvaughn/lifting-logbook/issues/1174)) are the exception to copy: `suggestion-payload.ts` builds an allow-listed payload, replaces custom lift and program names with placeholders, sends notes only on the lifter's opt-in, and the service logs and traces counts only. `suggestion-payload.spec.ts` and the client spec (`apps/api/src/adapters/llm/llm-clients.spec.ts`) fail if a field outside the allow-list is sent.
 3. **Header redaction is redact-by-default (allowlist), not a denylist.** Request/response headers are filtered to the `LOGGABLE_REQUEST_HEADERS` allowlist in `app.module.ts`; any header not explicitly marked safe is dropped, and `log-header-allowlist.spec.ts` fails CI if a credential-bearing name is added to the allowlist ([ADR-033](docs/adr/ADR-033-log-header-allowlist.md)). The allowlist covers **headers**, not payloads — new API boundaries must still log at appropriate levels and must never log secrets, tokens, or sensitive request/response **bodies**.
 4. **Client-side mutations must not swallow errors.** Every write invoked from a Client Component must route its caught error through [`apps/web/lib/log-client-error.ts`](apps/web/lib/log-client-error.ts) (`logClientError`) — never an empty `catch {}`, a bare `console.error`, or an uncaught rejection. Context passed to the helper carries ids/actions only, never secrets, tokens, or request bodies (the api-client throws only `Error(message)`/`ApiClientError`, so the caught error itself is safe to log). See [#783](https://github.com/merickvaughn/lifting-logbook/issues/783).
+5. **Users appear in telemetry only as a keyed hash.** An authenticated request's log line carries `user_tag` and its span `enduser.pseudo.id`, both an HMAC of the user id from `apps/api/src/auth/user-tag.ts`. Never log or trace the raw user id; group per user by `user_tag` in Loki, not Tempo, which is tail-sampled ([ADR-033](docs/adr/ADR-033-log-header-allowlist.md) amendment, [#1759](https://github.com/merickvaughn/lifting-logbook/issues/1759)).
 
 ### References
 

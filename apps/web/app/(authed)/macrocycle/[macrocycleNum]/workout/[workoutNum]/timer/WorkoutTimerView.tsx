@@ -6,6 +6,7 @@ import {
   END_SESSION_LABEL,
   QUEUE_KIND_LABEL,
   formatDuration,
+  liftLabel,
   phaseSubLabel,
   primaryActionLabel,
   queueRowDetail,
@@ -89,7 +90,7 @@ export default function WorkoutTimerView({ lifts, program, macrocycleNum, macroc
               <span className={styles.queueLabel}>
                 <span className={styles.queueKind}>{QUEUE_KIND_LABEL[item.kind]}</span>
                 <span>
-                  {item.lift}
+                  {liftLabel(item)}
                   {queueRowDetail(item)}
                 </span>
               </span>
@@ -171,7 +172,7 @@ export default function WorkoutTimerView({ lifts, program, macrocycleNum, macroc
           </h1>
           <p className={styles.sessionMeta}>
             {running ?
-              `Set ${setOrdinal.current} of ${setOrdinal.total}${phase ? ` · ${phase.lift}` : ''}`
+              `Set ${setOrdinal.current} of ${setOrdinal.total}${phase ? ` · ${liftLabel(phase)}` : ''}`
             : queue.length > 0 ?
               `${summary.sets} timed sets · ${formatDuration(summary.totalSeconds)} estimated`
             : 'Not started'}
@@ -204,7 +205,7 @@ export default function WorkoutTimerView({ lifts, program, macrocycleNum, macroc
         </TimerDial>
 
         <div className={styles.liftLine}>
-          <p className={styles.liftLineName}>{phase?.lift ?? firstPhase?.lift ?? '—'}</p>
+          <p className={styles.liftLineName}>{phase ? liftLabel(phase) : firstPhase ? liftLabel(firstPhase) : '—'}</p>
           <p className={styles.liftLineSpec}>{phase?.tm ?? firstPhase?.tm ?? ''}</p>
         </div>
 

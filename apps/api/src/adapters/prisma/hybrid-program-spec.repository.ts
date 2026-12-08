@@ -1,4 +1,3 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   LiftingProgramSpec,
   classifyAndCount,
@@ -13,59 +12,19 @@ import {
   SaveProgramSpecResult,
 } from '../../ports/ILiftingProgramSpecRepository';
 import { PrismaClient } from '@prisma/client';
-import { isLiftProgressionType } from '@lifting-logbook/types';
+import { assertGroupsHaveMembers, rowsAfterImport, toLiftingSpec } from '../../custom-programs/custom-program-rows';
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
+import { lastSetJson } from './custom-program.repository';
 import { IMPORT_BATCH_TX_OPTIONS, runInteractive } from './prisma-tx.util';
+import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-type SpecRow = {
-  week: number;
-  offset: number;
-  lift: string;
-  increment: number;
-  order: number;
-  sets: number;
-  reps: number;
-  amrap: boolean;
-  warmUpPct: string;
-  wtDecrementPct: number;
-  activation: string;
-  weekType: string | null;
-  progression: string | null;
-  repsLow: number | null;
-  loadPct: number | null;
-  holdsMax: boolean | null;
-  modifications: string[];
-};
 
 /** The 400 for a built-in program: its spec is immutable seed data. */
 function assertCustomProgram(program: string): void {
   if (!UUID_PATTERN.test(program)) {
-    throw new BadRequestException('Program spec import requires a custom program');
+    throw new InvalidRequestError('Program spec import requires a custom program');
   }
-}
-
-function toSpec(s: SpecRow): LiftingProgramSpec {
-  return {
-    week: s.week as 1 | 2 | 3,
-    offset: s.offset,
-    lift: s.lift,
-    increment: s.increment,
-    order: s.order,
-    sets: s.sets,
-    reps: s.reps,
-    amrap: s.amrap,
-    warmUpPct: s.warmUpPct,
-    wtDecrementPct: s.wtDecrementPct,
-    activation: s.activation,
-    ...(s.weekType !== null && { weekType: s.weekType as 'training' | 'test' | 'deload' }),
-    ...(isLiftProgressionType(s.progression) && { progression: s.progression }),
-    ...(s.repsLow !== null && { repsLow: s.repsLow }),
-    ...(s.loadPct !== null && { loadPct: s.loadPct }),
-    ...(s.holdsMax === true && { holdsMax: true }),
-    ...(s.modifications.length > 0 && { modifications: s.modifications }),
-  };
 }
 
 export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRepository {
@@ -95,7 +54,7 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
     if (!program) return [];
     // The program's length rides on its rows, so every `programLengthWeeks(program, spec)`
     // reader tiles the block to it (#1552).
-    return withLengthWeeks(program.specs.map((s) => toSpec(s)), program.lengthWeeks);
+    return withLengthWeeks(program.specs.map((s) => toLiftingSpec(s)), program.lengthWeeks);
   }
 
   async assertWritable(program: string): Promise<void> {
@@ -109,7 +68,7 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
       where: { id: program, userId: this.userId },
       select: { id: true },
     });
-    if (!owner) throw new NotFoundException(`Custom program ${program} not found`);
+    if (!owner) throw new RecordNotFoundError(`Custom program ${program} not found`);
   }
 
   /**
@@ -145,8 +104,10 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
           where: { programId: program },
         });
         const existingByKey = new Map(
-          existingRows.map((row) => [programSpecNaturalKey(row), toSpec(row)]),
+          existingRows.map((row) => [programSpecNaturalKey(row), toLiftingSpec(row)]),
         );
+        // Before any write, so a refused import changes nothing (#1739).
+        assertGroupsHaveMembers(rowsAfterImport(existingByKey, rows));
 
         // Counts are best-effort under a same-program concurrent-import race: a row the
         // snapshot classified as `create` whose upsert actually updated a row a racing
@@ -178,6 +139,11 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               // `holdsMax` the same way for a file with no `Holds Max?` column (#1527).
               // Stored as true or null, one meaning for "moves the max", as the in-memory adapter.
               ...(r.holdsMax !== undefined && { holdsMax: r.holdsMax === true ? true : null }),
+              // And `group` for a file with no `Group` column (#1739).
+              ...(r.group !== undefined && { group: r.group }),
+              // And the last-set plan for a file with no `Last Set` column (#1740), which the
+              // validator has checked; null clears it.
+              ...(r.lastSet !== undefined && { lastSet: lastSetJson(r.lastSet) }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
               // override, such as a backfilled `amrap_gated`, and its start-on `modifications`

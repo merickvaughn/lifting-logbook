@@ -43,7 +43,8 @@ response also carries `assignEnabled`.
 - The import wizard shows the steps and required columns it showed before Assign. A file without
   program, macrocycle and workout columns can't be imported.
 - The import endpoint answers `mode=assign` with a 404 and refuses a commit that sends a breakdown
-  (`apps/api/src/programs/import.controller.ts`).
+  (`apps/api/src/programs/import.controller.ts` and
+  `apps/api/src/programs/import-use-cases/import-write.ts`).
 - **Stored rows stay.** Macrocycles, sets and statuses written by earlier assigned imports are left
   alone, and each import can still be undone from the History page's Macrocycles tab. Undo isn't
   behind the flag. History opens on the lifter's active program, and its Program picker shows any
