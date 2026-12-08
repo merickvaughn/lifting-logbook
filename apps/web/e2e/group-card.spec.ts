@@ -89,7 +89,7 @@ test('pairs two lifts for every Day 1, then ungroups them for one workout and fo
 
   // For this workout only: the group stays on the program's other Day 1 workouts.
   await card.getByRole('button', { name: 'Ungroup Superset A' }).click();
-  const question = page.getByRole('group', { name: 'Ungroup Superset A for this workout or every Day 1?' });
+  const question = page.getByRole('group', { name: 'Ungroup Superset A for this workout only, or for every Day 1?' });
   const override = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-overrides'));
   await question.getByRole('button', { name: 'This workout only' }).click();
   expect((await override).postDataJSON()).toMatchObject({ action: 'ungroup' });
