@@ -21,8 +21,9 @@ this was written, so programs whose only copy is archived were not read.
 The ladder and its rows are described in [domain-model.md](../domain-model.md). A built-in program
 is a list of rows in code, `PRESET_BASE_SPECS` in
 [`packages/core/src/presets/index.ts`](../../packages/core/src/presets/index.ts). Its rows are
-served unchanged by the in-memory spec adapter, so they can carry any field a custom program's
-row can, with one exception (row 1).
+served unchanged by the in-memory spec adapter, so, reading the code, they can carry any field a
+custom program's row can, with one exception (row 1). No test proves this yet;
+[#1825](https://github.com/merickvaughn/lifting-logbook/issues/1825)'s completion tests will.
 
 | # | Model | How a row plans it | Defined in | Can a built-in program carry it? | Built-in programs using it |
 |---|---|---|---|---|---|
@@ -78,7 +79,7 @@ set and rep is done in strict form, add 5 lb. It runs 6 weeks, 4 days a week.
 | 2 | Linear progression, +5 lb when all sets hit | Yes (`linear`) |
 | 3 | Load from a rep max, not a percentage | Yes: the training max is the working weight |
 | 4 | 90 s rest, 4 s lowering | No: [#1822](https://github.com/merickvaughn/lifting-logbook/issues/1822) |
-| 5 | Lifts | Back Squat, Incline Dumbbell Press, Dumbbell Row, Front Squat, Romanian Deadlift and Lat Pulldown are in the catalog. **Dumbbell Bench Press** and **Dumbbell Lunge** are not, and need catalog entries first |
+| 5 | Lifts | Back Squat, Incline Dumbbell Press, Front Squat and Romanian Deadlift are in the catalog. The bent-over dumbbell row maps to Dumbbell Row, and the close-grip supinated lat pulldown to Lat Pulldown, which doesn't record the grip. **Dumbbell Bench Press** and **Dumbbell Lunge** are not in the catalog, and need entries first ([#1824](https://github.com/merickvaughn/lifting-logbook/issues/1824)) |
 
 ### 2.2 Percent waves, a second slot, load share, held max, deloads: 5/3/1 Boring But Big
 
@@ -95,7 +96,8 @@ set and rep is done in strict form, add 5 lb. It runs 6 weeks, 4 days a week.
 - **From the book only:** the 3s week (70/80/90% × 3, 3, 3+), the 5/3/1 week (75/85/95% × 5, 3, 1+)
   and the deload (40/50/60% × 5) are the 5/3/1 book's table. The web pages read here confirm the
   first week only. The others were seen on secondary pages and in snippets. The built-in 5/3/1
-  already follows the same table.
+  follows the rep scheme but not the percentages: every week plans 100%, 90% and 80% of its max
+  ([#1827](https://github.com/merickvaughn/lifting-logbook/issues/1827)).
 
 The program, per the Boring But Big page:
 
@@ -204,6 +206,7 @@ uses it.
 | 7 | Joker sets | 5/3/1 Boring But Big | [#1792 comment](https://github.com/merickvaughn/lifting-logbook/issues/1792#issuecomment-7500849080) |
 | 8 | No faithful catalog program yet for circuits, drop sets, rest-pause sets or test weeks | the owner's request | [#1823](https://github.com/merickvaughn/lifting-logbook/issues/1823) |
 | 9 | No logger group card, so no Playwright test of a grouped workout | #1816 | [#1744 comment](https://github.com/merickvaughn/lifting-logbook/issues/1744#issuecomment-7500846098) |
+| 10 | The built-in 5/3/1 plans 100/90/80% of its max every week, not Wendler's percentages | the built-in 5/3/1 | [#1827](https://github.com/merickvaughn/lifting-logbook/issues/1827) |
 
 ## References
 
