@@ -93,6 +93,19 @@ describe('WorkoutTimerDock', () => {
     expect(screen.getByText(/Working set/i)).toBeInTheDocument();
   });
 
+  // #1834: a rest's sub-label already names the next set's lift, so the line adds no other.
+  it('names the lift once during a rest', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+
+    // Prepare, then the set, then its rest.
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+    expect(screen.getByText(/Up next:/).textContent).toBe('Up next: Bench Press · Set 2');
+  });
+
   describe('the expanded sheet', () => {
     it('opens as a modal dialog and closes again', async () => {
       const user = userEvent.setup();

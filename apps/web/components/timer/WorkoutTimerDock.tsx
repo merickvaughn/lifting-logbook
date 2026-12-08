@@ -101,7 +101,8 @@ export default function WorkoutTimerDock({
               {time}
             </span>
             <span className={styles.dockSub}>
-              {liftLabel(phase)} — {sub}
+              {/* A rest's sub-label already names the next set's lift (#1834). */}
+              {phase.kind === 'rest' && phase.next ? sub : `${liftLabel(phase)} — ${sub}`}
             </span>
           </button>
 

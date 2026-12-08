@@ -103,15 +103,20 @@ export default function WorkoutTimerView({ lifts, program, macrocycleNum, macroc
     [queue, running, activeIdx],
   );
 
+  // Held here, not in the panel, which unmounts with its tab (#1839).
+  const [openLift, setOpenLift] = useState<string | null>(null);
+
   const settingsPanel = useMemo(
     () => (
       <TimerSettingsPanel
         settings={settings}
         onChange={timer.updateSettings}
         lifts={effectiveLifts}
+        openLift={openLift}
+        onOpenLift={setOpenLift}
       />
     ),
-    [settings, timer.updateSettings, effectiveLifts],
+    [settings, timer.updateSettings, effectiveLifts, openLift],
   );
 
   function handlePrimary() {
@@ -288,9 +293,10 @@ export default function WorkoutTimerView({ lifts, program, macrocycleNum, macroc
           panel still reconciles on every 200ms tick — ~40 steppers plus a row per
           lift — because this component re-renders five times a second during a
           run, and the wake lock means the browser never throttles it. Same
-          technique and same reason as `queueList` above. All three props are
-          referentially stable across ticks (`settings` is state, `updateSettings`
-          is a []-dep useCallback, `effectiveLifts` is the hook's own memo over
+          technique and same reason as `queueList` above. All the props are
+          referentially stable across ticks (`settings` and `openLift` are state,
+          `setOpenLift` its setter, `updateSettings` is a []-dep useCallback,
+          `effectiveLifts` is the hook's own memo over
           `lifts` — a page prop — and a run's pinned classifications, neither of
           which a tick touches), so the memo actually holds rather than
           recomputing anyway. `effectiveLifts`, not `lifts`, deliberately — the
