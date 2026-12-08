@@ -405,6 +405,7 @@ describe("validateLiftImport", () => {
         const records = [makeRecord({ lift: form as LiftRecord["lift"] })];
         const { valid, errors } = validateLiftImport(records, importMap);
         expect(errors).toEqual([]);
+        expect(valid).toHaveLength(1);
         expect(valid[0]!.lift).toBe(name);
         expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
       }
