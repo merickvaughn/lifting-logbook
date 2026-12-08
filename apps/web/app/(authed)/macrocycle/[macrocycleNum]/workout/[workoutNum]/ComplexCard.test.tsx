@@ -31,9 +31,18 @@ function slot(overrides: Partial<ComplexSlot> = {}): ComplexSlot {
   return { complex: BEAR, tm: 150, workWeights: [135], ordinal: 0, logged: [], timerAvailable: true, ...overrides };
 }
 
-function renderCard(s = slot()) {
+function renderCard(s = slot(), onWritten?: () => void) {
   render(
-    <ComplexCard slot={s} program="p1" macrocycleNum={2} macrocycleId="m-2" workoutNum={3} date="2026-11-27" unit="lbs" />,
+    <ComplexCard
+      slot={s}
+      program="p1"
+      macrocycleNum={2}
+      macrocycleId="m-2"
+      workoutNum={3}
+      date="2026-11-27"
+      unit="lbs"
+      onWritten={onWritten}
+    />,
   );
 }
 
@@ -163,6 +172,44 @@ describe('ComplexCard (#1496)', () => {
     // The next round added follows the rounds still logged.
     await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
     expect(screen.getByLabelText('Bear round 2 Deadlift reps')).toBeInTheDocument();
+  });
+
+  // A page reloads after a write so Back shows it (#1773): once per save or removal, not per set.
+  it('tells the page once when a save of two rounds ends, and once when a removed round’s sets are deleted', async () => {
+    const user = userEvent.setup();
+    const onWritten = jest.fn();
+    renderCard(slot(), onWritten);
+
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledTimes(4));
+    await screen.findByText('Saved 2 rounds.');
+    expect(onWritten).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Remove Bear round 2' }));
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledTimes(2));
+    await screen.findByText('Removed round 2.');
+    expect(onWritten).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the page of a save that failed part way, and not of one that wrote nothing', async () => {
+    const user = userEvent.setup();
+    const onWritten = jest.fn();
+    mockedCreate.mockRejectedValueOnce(new Error('network down'));
+    renderCard(slot(), onWritten);
+
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save round 1. Try again.');
+    expect(onWritten).not.toHaveBeenCalled();
+
+    mockedCreate
+      .mockImplementationOnce(async (_program, body) => ({ ...body, id: 'saved', amrap: false, notes: '' }) as never)
+      .mockRejectedValueOnce(new Error('network down'));
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(onWritten).toHaveBeenCalledTimes(1));
   });
 
   it('numbers a new round after the logged ones, and starts the weight from them', async () => {

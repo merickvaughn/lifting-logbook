@@ -11,13 +11,15 @@ run on React Native so the mobile app can use it too.
 | # | Path | What it is |
 |---|---|---|
 | 1 | [`src/main.ts`](src/main.ts) | Bootstrap: starts OpenTelemetry ([`src/otel.ts`](src/otel.ts), which must stay the first import), then the Fastify app and its logger, and calls `configureApp`. Listens on `PORT`, default `3004` |
-| 2 | [`src/configure-app.ts`](src/configure-app.ts) | `configureApp(app)`: the app-wide setup shared by `main.ts` and the specs, namely the multipart parser, the global exception filters, the validation pipe and CORS. A new global setting goes here |
+| 2 | [`src/configure-app.ts`](src/configure-app.ts) | `configureApp(app)`: the app-wide setup shared by `main.ts` and the specs, namely the multipart parser, the global exception filters, the validation pipe, route versioning (every route under `/v1/`), CORS and the rate limit. A new global setting goes here. A probe or webhook controller whose URL must not change sets `version: VERSION_NEUTRAL` and is listed in `configureApp`'s comment ([ADR-052](../../docs/adr/ADR-052-api-route-versioning.md)) |
+| 2a | [`src/rate-limit.ts`](src/rate-limit.ts) | The rate limit `configureApp` registers: per verified user, or per client address for other requests, with `/health`, `/readyz` and `/version` exempt. Limits come from `API_RATE_LIMIT_USER_MAX`, `API_RATE_LIMIT_ADDRESS_MAX` and `API_RATE_LIMIT_WINDOW_MS`; a new probe path must be added to its `EXEMPT_PATHS` ([ADR-054](../../docs/adr/ADR-054-api-rate-limiting.md)) |
 | 3 | [`src/app.module.ts`](src/app.module.ts) | Root module: Pino logging (with the header allowlist), and the feature modules |
-| 4 | `src/<feature>/` | One folder per feature module, holding its controllers, services and DTOs: `programs/`, `lifts/`, `custom-programs/`, `focus/`, `supplements/`, `snapshots/`, `data-export/`, `google-sheet/`, `user-settings/`, `health/` and others |
+| 4 | `src/<feature>/` | One folder per feature module, holding its controllers, services and DTOs, and for a large controller a use-case folder its controller calls, such as `programs/import-use-cases/`: `programs/`, `lifts/`, `custom-programs/`, `focus/`, `supplements/`, `snapshots/`, `data-export/`, `google-sheet/`, `user-settings/`, `health/` and others |
 | 5 | [`src/ports/`](src/ports/) | The ports: one `I*Repository` (or provider) interface per data store or external service, the `IRepositoryFactory` bundle in `factory.ts`, and the injection tokens in `tokens.ts` |
 | 6 | [`src/adapters/`](src/adapters/) | The adapters that implement the ports: `prisma/` (PostgreSQL, with row-level security), `in-memory/`, `clerk/` and `dev/` (auth), `llm/` (Anthropic and OpenAI-compatible), `google-sheets/` |
 | 7 | [`src/adapters/factory/repository-factory.module.ts`](src/adapters/factory/repository-factory.module.ts) | Picks the repository factory: Prisma when `DATABASE_URL` is set, else `SYSTEM_DATABASE_URL`, else in-memory |
 | 8 | [`prisma/`](prisma/) | `schema.prisma`, migrations and the seed |
+| 9 | [`src/common/filters/`](src/common/filters/) | The global exception filters `configureApp` registers: domain not-found and conflict errors, the request errors utils and services throw (`RequestError` in `src/ports/errors.ts`: invalid, not found, conflict and unavailable), and Prisma's transaction timeout, each sent as an `ApiErrorBody` with its `code` (ADR-053) |
 
 Run it locally with `npm run dev -w @lifting-logbook/api`, after building the workspace libraries
 (`npm run dev` at the repo root builds them first). With no `DATABASE_URL` it uses in-memory
@@ -43,7 +45,36 @@ A spec that needs a running app builds it with `createTestApp()` from
 `TestingModule` to override providers). It calls `configureApp`, so the spec runs with the same
 filters, pipes and parsers as production. Don't register them by hand in a spec.
 
+A DB test that runs a migration's statements one at a time gets them from
+`migrationStatements('<migration name>')` in
+[`src/testing/migration-statements.ts`](src/testing/migration-statements.ts). It splits the file
+outside comments and quotes and sets the test lock timeout, so don't split a migration by hand.
+
+The programs HTTP cases are written once, in
+[`src/testing/programs-contract.ts`](src/testing/programs-contract.ts), and run against both
+backends: `programs.e2e.spec.ts` (in-memory) and `programs.db.e2e.spec.ts` (Postgres). A new
+programs case goes in the contract. It goes in one spec only when it can hold for one backend
+alone, with a comment saying why.
+
 A new endpoint needs an in-memory e2e test in the same PR.
+
+## OpenAPI spec
+
+[`openapi/v1.json`](openapi/v1.json) is the API's contract for clients outside the monorepo, the
+mobile app among them: every `/v1` route with its parameters, request body, response and error
+schemas, in OpenAPI 3.0.3 JSON. It is generated, never edited by hand
+([ADR-055](../../docs/adr/ADR-055-generated-openapi-spec.md)):
+
+```bash
+npm run openapi -w @lifting-logbook/api         # regenerate after changing a route, DTO or contract type
+npm run openapi:check -w @lifting-logbook/api   # what CI runs: fails if the committed file is stale
+```
+
+The generator in [`scripts/openapi/`](scripts/openapi/) builds the app with `configureApp` for the
+routes and reads the schemas from the TypeScript types each handler takes and returns. Its path and
+format are stable: tools that consume it (such as response validation, #1695) can rely on them.
+A request DTO `implements` its request type from `@lifting-logbook/types`, so the DTO, the shared
+type and `api-client`'s request body are checked against each other.
 
 ## Import rules
 

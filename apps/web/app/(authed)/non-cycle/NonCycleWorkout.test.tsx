@@ -28,6 +28,8 @@ jest.mock('@/lib/client-api', () => ({
   fetchNonCycleReference: jest.fn(),
   updateLiftRecord: jest.fn(),
 }));
+// Finish workout's server action; NonCycleWorkout.finish.test.tsx covers it (#1719).
+jest.mock('./actions', () => ({ readNonCycleMaxReset: jest.fn() }));
 
 const set = (id: string, setNum: number, weight: number, reps: number): LiftRecordResponse => ({
   id,
@@ -49,9 +51,20 @@ const WORKOUT: NonCycleWorkoutResponse = {
   records: [set('s1', 1, 225, 5)],
 };
 
-function renderWorkout(workout: NonCycleWorkoutResponse | null, unit: 'lbs' | 'kg' = 'lbs') {
+function renderWorkout(
+  workout: NonCycleWorkoutResponse | null,
+  unit: 'lbs' | 'kg' = 'lbs',
+  customLifts: { id: string; name: string }[] = [],
+) {
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat', 'Bench Press']} complexes={[]} unit={unit} workout={workout} />,
+    <NonCycleWorkout
+      program="5-3-1"
+      catalog={['Squat', 'Bench Press']}
+      complexes={[]}
+      customLifts={customLifts}
+      unit={unit}
+      workout={workout}
+    />,
   );
 }
 
@@ -230,6 +243,47 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(await screen.findByText(/Squat set 1:/)).toHaveTextContent('225 lbs × 7');
   });
 
+  // Next.js serves Back and Forward from its cache of each page, which only a refresh clears (#1773).
+  it('refreshes after a set saves on a workout opened at its number, so Back shows the set', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockResolvedValue(set('s2', 2, 235, 3));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+
+    expect(await screen.findByText(/Squat set 2:/)).toHaveTextContent('235 lbs × 3');
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes after an edit saves on a workout opened at its number', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (updateLiftRecord as jest.Mock).mockResolvedValue(set('s1', 1, 225, 7));
+    renderWorkout(WORKOUT);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    const reps = screen.getAllByLabelText('Reps').at(-1) as HTMLInputElement;
+    await user.clear(reps);
+    await user.type(reps, '7');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(/Squat set 1:/)).toHaveTextContent('225 lbs × 7');
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't refresh when a set fails to save on a workout opened at its number", async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockRejectedValue(new Error('network'));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+
+    expect(await screen.findByText('Couldn’t save the set. Please try again.')).toBeInTheDocument();
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
   it('deletes the workout once confirmed, and goes to History', async () => {
     const user = userEvent.setup();
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
@@ -256,5 +310,58 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(errorSpy).toHaveBeenCalledWith('[client-mutation] deleteNonCycleWorkout failed', failure, { workoutNum: 3 });
     expect(mockPush).not.toHaveBeenCalled();
     confirm.mockRestore();
+  });
+
+  it('labels a set stored under a catalog or custom lift id by the lift’s name (#1718)', () => {
+    renderWorkout(
+      {
+        ...WORKOUT,
+        records: [
+          { ...set('r1', 1, 65, 8), lift: 'barbell-row' },
+          { ...set('c1', 1, 40, 12), lift: 'custom-lift-7' },
+          { ...set('q1', 1, 225, 5), lift: 'Zercher Squat' },
+        ],
+      },
+      'lbs',
+      [{ id: 'custom-lift-7', name: 'Banded Pull-Apart' }],
+    );
+
+    expect(screen.getByText(/Barbell Row set 1:/)).toHaveTextContent('Barbell Row set 1: 65 lbs × 8');
+    expect(screen.getByRole('button', { name: 'Edit Barbell Row set 1' })).toBeInTheDocument();
+    expect(screen.getByText(/Banded Pull-Apart set 1:/)).toHaveTextContent('Banded Pull-Apart set 1: 40 lbs × 12');
+    expect(screen.getByRole('button', { name: 'Edit Zercher Squat set 1' })).toBeInTheDocument();
+    expect(screen.queryByText(/barbell-row|custom-lift-7/)).not.toBeInTheDocument();
+  });
+
+  it('fills the Lift field with the last set’s lift by name, not its stored id (#1737)', async () => {
+    const { unmount } = renderWorkout({ ...WORKOUT, records: [{ ...set('r1', 1, 65, 8), lift: 'barbell-row' }] });
+    expect(screen.getByLabelText('Lift')).toHaveValue('Barbell Row');
+    await waitFor(() => expect(fetchNonCycleReference).toHaveBeenCalledWith('5-3-1', 'Barbell Row'));
+    unmount();
+
+    renderWorkout({ ...WORKOUT, records: [{ ...set('c1', 1, 40, 12), lift: 'custom-lift-7' }] }, 'lbs', [
+      { id: 'custom-lift-7', name: 'Banded Pull-Apart' },
+    ]);
+    expect(screen.getByLabelText('Lift')).toHaveValue('Banded Pull-Apart');
+  });
+
+  it('numbers a set after the lift’s sets stored under its id (#1737)', async () => {
+    const user = userEvent.setup();
+    (createLiftRecord as jest.Mock).mockResolvedValue({ ...set('r3', 3, 75, 8), lift: 'Barbell Row' });
+    renderWorkout({
+      ...WORKOUT,
+      records: [
+        { ...set('r1', 1, 65, 8), lift: 'barbell-row' },
+        { ...set('r2', 2, 70, 8), lift: 'barbell-row' },
+      ],
+    });
+
+    await enterSet(user, '75', '8');
+
+    expect(createLiftRecord).toHaveBeenCalledWith(
+      'non-cycle',
+      expect.objectContaining({ lift: 'Barbell Row', setNum: 3 }),
+      'mc-non-cycle',
+    );
   });
 });

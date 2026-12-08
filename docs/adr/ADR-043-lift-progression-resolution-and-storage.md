@@ -250,7 +250,8 @@ dip proposed a max of about 30.
 
 `lift_record.loggedBodyWeight` (nullable, lbs) now says which. The logger sends the body weight it
 subtracted with each bodyweight set it stores as added load; imports, complexes and non-cycle
-workouts store the total and leave it null. A column with no default doesn't rewrite the table [2],
+workouts store the total and leave it null (an import of a file that carries the column keeps it
+since #1643; see that amendment). A column with no default doesn't rewrite the table [2],
 and the table's row-level security policies cover it [1]. It isn't part of the natural key.
 `updateMaxes` reads a set with it as `weight + loggedBodyWeight` and a set without it as `weight`,
 so it needs no weigh-ins and no set is ever skipped for want of one.
@@ -287,6 +288,29 @@ Rejected:
 - Making the logger store the total, as an import does. That changes the stored meaning of every
   live set and of `plannedWeight` (#1609), which is in added load, and the sets already logged
   would still need the same classification to migrate.
+
+## Amendment: lift-records.csv carries the unit (#1643, 2026-12-06)
+
+The #1613 amendment has imports store the total and leave `loggedBodyWeight` null. The lift-record
+export didn't write the column, so an exported added-load set (a +30 lb dip) came back from a
+re-import as a 30 lb total, and the end-of-macrocycle pass read it in the wrong unit.
+
+The export now writes the column as `Logged Body Weight`, after `Holds Max?`: the body weight for an
+added-load set, an empty cell for a whole-load one. Import reads it from any file. A number stores the
+row's `Weight` as the added load with that body weight; a blank cell, or a file without the column,
+stores `Weight` as the total and leaves the column null, as before. So an import leaves it null
+unless the file says otherwise, and every file exported before this change imports as it did. A cell
+that isn't a number from 0 is a row error. The import's Map columns step recognizes the header only
+when a column has all three of its words, so a lifter's own `Body Weight` column, a weigh-in beside
+a whole-load `Weight`, isn't read as it.
+
+Rejected:
+
+- Writing the total load (`weight + loggedBodyWeight`) in `Weight`, with no new column. Every set in
+  the file would read as a total in a spreadsheet, but the import would store each as a total too. That loses the body weight the logger used, and the set's
+  `plannedWeight` (#1609, in added load) would no longer match its `weight`.
+- Converting on import instead, from the lifter's weigh-ins. It needs a weigh-in on or before each
+  set and a rule for a set with none, which the #1613 amendment rejected for the same reason.
 
 ## References
 

@@ -315,6 +315,78 @@ echo -n "pk_live_YOUR_KEY" | gcloud secrets versions add \
   --project=lifting-logbook-prod
 ```
 
+Then store each environment's **JWT public key**, so the API verifies session tokens without
+calling Clerk ([#1753](https://github.com/merickvaughn/lifting-logbook/issues/1753),
+[Clerk: `verifyToken`](https://clerk.com/docs/references/backend/verify-token)). The API deploy
+creates the secrets, `lifting-logbook-stg-clerk-jwt-key` and `lifting-logbook-prod-clerk-jwt-key`,
+with a `REPLACE_ME` placeholder; they are not in Terraform, because staging applies each pull
+request's own Terraform and a branch without the resource would delete it.
+
+**Staging and production are different Clerk instances, and each has its own key.** Staging is a
+development instance (its publishable key starts `pk_test_`); production is a production instance
+(`pk_live_`). The dashboard shows one instance at a time, so you copy two different keys, one per
+instance. Never put the same key in both secrets: the environment holding the other instance's key
+rejects every sign-in ([#1806](https://github.com/merickvaughn/lifting-logbook/issues/1806)).
+
+For each environment, in this order:
+
+1. In the [Clerk dashboard](https://dashboard.clerk.com), pick the app and the instance with the
+   switchers at the top of the page (**Development** for staging, **Production** for production).
+2. Open [**API keys**](https://dashboard.clerk.com/last-active?path=api-keys) and confirm the
+   **Publishable key** shown is the one that environment uses: `pk_test_...` for staging,
+   `pk_live_...` for production. If it isn't, you're on the wrong instance; switch before going on.
+3. Select **Show JWT public key** and copy the **PEM Public Key**, from
+   `-----BEGIN PUBLIC KEY-----` to `-----END PUBLIC KEY-----`, into a file named for the
+   environment (`staging-jwt-key.pem` or `production-jwt-key.pem`).
+4. Add the file as a version of that environment's secret:
+
+   ```bash
+   gcloud secrets versions add lifting-logbook-stg-clerk-jwt-key \
+     --data-file=staging-jwt-key.pem --project=lifting-logbook-staging
+
+   gcloud secrets versions add lifting-logbook-prod-clerk-jwt-key \
+     --data-file=production-jwt-key.pem --project=lifting-logbook-prod
+   ```
+
+Then check each stored key against the key its instance publishes. The script takes the instance's
+host from the environment's publishable key and fetches the public keys Clerk serves at
+`/.well-known/jwks.json` there; it reads no secret key. Each line should end `match: true`:
+
+```bash
+check_jwt_key() { # $1 = stg | prod, $2 = GCP project
+  node -e '
+    const crypto = require("crypto");
+    const [pem, pk] = process.argv.slice(1);
+    if (!pem.startsWith("-----BEGIN PUBLIC KEY-----")) return console.log("no key set (placeholder)");
+    const n = crypto.createPublicKey(pem).export({ format: "jwk" }).n;
+    const host = Buffer.from(pk.trim().split("_")[2], "base64").toString().replace(/\$$/, "");
+    fetch(`https://${host}/.well-known/jwks.json`).then((r) => r.json()).then((j) =>
+      console.log(host, "match:", j.keys.some((k) => k.n === n)));
+  ' -- "$(gcloud secrets versions access latest --secret=lifting-logbook-$1-clerk-jwt-key --project=$2)" \
+    "$(gcloud secrets versions access latest --secret=lifting-logbook-$1-clerk-publishable-key --project=$2)"
+}
+check_jwt_key stg lifting-logbook-staging
+check_jwt_key prod lifting-logbook-prod
+```
+
+`no key set (placeholder)` means that secret still holds `REPLACE_ME`. If a line says
+`match: false`, add the right instance's key as a new version, then disable the
+wrong one (`gcloud secrets versions disable <version> --secret=... --project=...`).
+
+The API reads the key only when an instance starts, so a new key applies at the next deploy. To
+apply it now, start a new revision:
+
+```bash
+gcloud run services update lifting-logbook-stg-api --region=us-central1 \
+  --project=lifting-logbook-staging --update-labels=jwt-key-restart=$(date +%Y%m%d%H%M)
+gcloud run services update lifting-logbook-prod-api --region=us-central1 \
+  --project=lifting-logbook-prod --update-labels=jwt-key-restart=$(date +%Y%m%d%H%M)
+```
+
+Until a key is set, the API logs `CLERK_JWT_KEY is not a PEM public key` at startup and fetches
+Clerk's signing keys as before, so a token with an unknown key id still costs a call to Clerk. Once
+the new revision has started, that line should be gone from its logs.
+
 ### Google OAuth client for linking a supplement sheet (#1432)
 
 Linking a Google Sheet ([ADR-047](adr/ADR-047-supplement-sheet-mirror.md)) needs a Google OAuth

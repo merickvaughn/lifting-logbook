@@ -10,6 +10,7 @@ import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/
 import { InMemoryWorkoutSkipOverrideRepository } from '../adapters/in-memory/workout-skip-override.adapter';
 import { MacrocycleNumberConflictError } from '../ports/errors';
 import { renumberingChanges, renumberPreImageKeys, renumberProgram } from './macrocycle-renumbering';
+import { rejectionBody } from '../testing/request-error-body';
 
 const exporter = new InMemorySpanExporter();
 new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }).register();
@@ -217,10 +218,7 @@ describe('renumberProgram', () => {
     const repos = await outOfOrder();
     repos.macrocycle.lockHeld = 'shared';
 
-    await expect(renumberProgram(repos, PROGRAM)).rejects.toMatchObject({
-      status: 409,
-      response: expect.objectContaining({ code: 'macrocycle-busy' }),
-    });
+    await expect(rejectionBody(renumberProgram(repos, PROGRAM))).resolves.toMatchObject({ statusCode: 409, code: 'macrocycle-busy' });
 
     expect(await numbersByStart(repos)).toEqual([['2025-03-03', 2], ['2026-01-05', 1]]);
     const [span] = exporter.getFinishedSpans();

@@ -1,0 +1,331 @@
+/* A lift's sets in the logger: its modification toggles, warm-ups and working-set rows (#1666). */
+
+/* ---------------------------------------------------------------------------
+   Lift view
+   --------------------------------------------------------------------------- */
+
+.liftView {
+  flex: 1;
+}
+
+.liftName {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  margin: 0 0 var(--space-4);
+}
+
+/* ---------------------------------------------------------------------------
+   Lift modifications (#1152): toggles under the lift name, touch-sized
+   --------------------------------------------------------------------------- */
+
+.modRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  margin-bottom: var(--space-4);
+}
+
+.modToggle,
+.modAdd {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.modToggle[aria-pressed='true'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.modAdd {
+  border-style: dashed;
+  color: var(--color-text-muted);
+}
+
+.modToggle:disabled,
+.modAdd:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.modDescription {
+  width: 100%;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.modForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.modInput {
+  min-height: 44px;
+  min-width: 140px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+}
+
+.modInput:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-glow);
+}
+
+/* ---------------------------------------------------------------------------
+   Warm-up section
+   --------------------------------------------------------------------------- */
+
+.warmUpSection {
+  margin-bottom: var(--space-6);
+}
+
+.warmUpImplement {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-2);
+}
+
+.warmUpList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.warmUpRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+}
+
+.warmUpLabel {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.warmUpWeight {
+  font-weight: var(--font-weight-medium);
+}
+
+/* ---------------------------------------------------------------------------
+   Working sets
+   --------------------------------------------------------------------------- */
+
+.workingSection {
+  margin-bottom: var(--space-4);
+}
+
+.setList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.setRow {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.setRowLogged {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+}
+
+.setForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.setNum {
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+  min-width: 48px;
+}
+
+.amrapBadge {
+  font-size: var(--font-size-xs);
+  background: var(--color-warn-bg);
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-sm);
+  padding: 1px var(--space-2);
+  font-weight: 600;
+}
+
+.setInput {
+  width: 72px;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-base);
+  text-align: center;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.setInput:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-glow);
+}
+
+.inputSep {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.notesInput {
+  flex: 1;
+  min-width: 120px;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.notesInput:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-glow);
+}
+
+/* A drop or rest-pause set's later stages under the set's inputs (#1741). */
+.stages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.stageRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stageLabel {
+  min-width: 48px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.setError {
+  width: 100%;
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+  margin: 0;
+}
+
+/* Read-only preferred-unit equivalent shown under the (lbs) weight input. */
+.conversionHint {
+  width: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  margin: 0;
+}
+
+.logBtn,
+.editBtn,
+.cancelBtn {
+  min-height: 44px;
+  min-width: 64px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: background var(--transition-fast), opacity var(--transition-fast);
+}
+
+.logBtn {
+  background: var(--color-text);
+  color: var(--color-text-inverted);
+}
+
+.logBtn:disabled {
+  opacity: 0.5;
+}
+
+.editBtn {
+  background: none;
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.cancelBtn {
+  background: none;
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+}
+
+.setCheck {
+  color: var(--color-success-text);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-lg);
+}
+
+.setSummary {
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  flex: 1;
+}
+
+.setNotes {
+  width: 100%;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.setRowDropped {
+  border-style: dashed;
+  color: var(--color-text-muted);
+}
+
+/* ---------------------------------------------------------------------------
+   Utilities
+   --------------------------------------------------------------------------- */
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}

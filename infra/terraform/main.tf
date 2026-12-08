@@ -361,6 +361,27 @@ resource "google_secret_manager_secret_version" "clerk_secret_key" {
   }
 }
 
+# The Clerk instance's PEM public key (`<name_prefix>-clerk-jwt-key`, #1753) is NOT
+# Terraform-managed: the deploy pipeline creates it with a REPLACE_ME placeholder
+# (deploy-cloud-run-otel-sidecar's ensure_placeholder_secrets), and the owner adds the real key.
+# Staging applies each pull request's own Terraform, so a Terraform-managed secret was deleted by
+# every branch cut before it existed, while the live API service still referenced it, failing
+# their deploys. These blocks drop the copies earlier runs of #1753 left in state without
+# deleting the secret.
+removed {
+  from = google_secret_manager_secret_version.clerk_jwt_key
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = google_secret_manager_secret.clerk_jwt_key
+  lifecycle {
+    destroy = false
+  }
+}
+
 resource "google_secret_manager_secret" "clerk_publishable_key" {
   secret_id = "${local.name_prefix}-clerk-publishable-key"
   replication {

@@ -65,7 +65,7 @@ test('Yes holds a set of a changed complex and writes its own max', async ({ pag
   // The mock's Bear, given a max of its own. The mock plans it no working sets (see
   // complex-logging.spec.ts), so any round reads as off its plan; core's tests cover a round at the
   // planned weight, which offers nothing.
-  await request.patch(`${MOCK_API}/lifts/complexes/complex-bear`, { data: { trainingMax: 200 } });
+  await request.patch(`${MOCK_API}/v1/lifts/complexes/complex-bear`, { data: { trainingMax: 200 } });
   const patched: Request[] = [];
   page.on('request', (req) => {
     if (req.method() === 'PATCH') patched.push(req);
@@ -107,6 +107,6 @@ test('Yes holds a set of a changed complex and writes its own max', async ({ pag
   expect(holds[0].postDataJSON()).toEqual({ holdsMax: true });
   expect(patched.indexOf(holds[0])).toBeLessThan(patched.findIndex((req) => req.url().includes('/lifts/complexes/')));
   expect(patched.some((req) => req.url().endsWith('/training-maxes'))).toBe(false);
-  const bear = (await (await request.get(`${MOCK_API}/lifts/complexes`)).json()) as { id: string; trainingMax: number }[];
+  const bear = (await (await request.get(`${MOCK_API}/v1/lifts/complexes`)).json()) as { id: string; trainingMax: number }[];
   expect(bear.find((c) => c.id === 'complex-bear')?.trainingMax).toBe(210);
 });

@@ -128,9 +128,51 @@ describe('LiftDetailPage — a lift with nothing logged yet (#1060)', () => {
 
     await expect(renderLift('Cable Y-Raise')).rejects.toThrow('NOT_FOUND');
     expect(errSpy).toHaveBeenCalledWith(
-      '[LiftDetailPage] custom lifts fetch failed, treating the lift as unknown',
+      '[LiftDetailPage] custom lifts fetch failed, showing the lift as stored',
       expect.any(Error),
     );
+    errSpy.mockRestore();
+  });
+});
+
+describe('LiftDetailPage — a lift stored under an id (#1807)', () => {
+  const record = (lift: string, date: string) => ({ id: date, lift, date, setNum: 1, weight: 180, reps: 8, notes: '' });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-zc', name: 'Zercher Carry' }]);
+  });
+
+  afterEach(() => {
+    mockedRecords.mockResolvedValue([]);
+  });
+
+  it('heads a custom lift’s id with its name, listing the sets stored under the id', async () => {
+    mockedRecords.mockResolvedValue([record('custom-lift-zc', '2026-01-12')]);
+
+    const html = await renderLift('custom-lift-zc');
+
+    expect(html).toContain('>Zercher Carry</h1>');
+    expect(html).toContain('history-filters:2026-01-12');
+  });
+
+  it('heads a catalog id with the catalog name, reading no custom lifts', async () => {
+    mockedRecords.mockResolvedValue([record('barbell-row', '2026-01-12')]);
+
+    const html = await renderLift('barbell-row');
+
+    expect(html).toContain('>Barbell Row</h1>');
+    expect(html).toContain('history-filters:2026-01-12');
+    expect(mockedCustomLifts).not.toHaveBeenCalled();
+  });
+
+  it('heads a custom lift by its id, and says why, when the custom-lift read fails', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedCustomLifts.mockRejectedValue(new Error('API down'));
+    mockedRecords.mockResolvedValue([record('custom-lift-zc', '2026-01-12')]);
+
+    expect(await renderLift('custom-lift-zc')).toContain('>custom-lift-zc</h1>');
+    expect(errSpy).toHaveBeenCalledWith('[LiftDetailPage] custom lifts fetch failed, showing the lift as stored', expect.any(Error));
     errSpy.mockRestore();
   });
 });

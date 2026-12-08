@@ -1,37 +1,15 @@
+import type { LastSetPlan } from '@lifting-logbook/types';
 import type { LiftOverride } from '../../models/LiftOverride';
 import { AppliedLiftOverrides, PlannedLift, applyLiftOverrides } from './applyLiftOverrides';
 
-/** A spec row, or anything shaped like one: it names the lift it prescribes. */
+/**
+ * A spec row, or anything shaped like one: it names the lift it prescribes, its group (#1739) and
+ * its last-set plan (#1740).
+ */
 interface LiftRow {
   lift: string;
-}
-
-/** Each name's occurrence among `names`, from 0, index-aligned with them. */
-function nthOccurrences(names: readonly string[]): number[] {
-  const seen = new Map<string, number>();
-  return names.map((name) => {
-    const n = seen.get(name) ?? 0;
-    seen.set(name, n + 1);
-    return n;
-  });
-}
-
-/**
- * Which occurrence of its lift each entry of a workout's lift list is, from 0,
- * index-aligned with `lifts`. A program can plan one lift twice in a day, and each
- * occurrence logs its own sets: a lift record's `occurrence` is this number (#1027).
- */
-export function liftOccurrences(lifts: readonly { lift: string }[]): number[] {
-  return nthOccurrences(lifts.map(({ lift }) => lift));
-}
-
-/**
- * One lift occurrence's identity within a workout, as a string key: the workout
- * response groups logged sets by it and the logger keys its sets by it. It leads with
- * the occurrence's digits, so no lift name can make two keys collide.
- */
-export function liftOccurrenceKey(lift: string, occurrence: number | undefined): string {
-  return `${occurrence ?? 0}:${lift}`;
+  group?: string | null | undefined;
+  lastSet?: LastSetPlan | null | undefined;
 }
 
 /**
@@ -41,8 +19,9 @@ export function liftOccurrenceKey(lift: string, occurrence: number | undefined):
  * training max). `undefined` where the day plans none: a lift logged ad hoc, or one
  * added through Manage Lifts or swapped into an added lift's slot (#1026).
  *
- * Where the day plans a lift more than once, the slots match its rows in order: the
- * second slot of a lift takes the lift's second row (#1027).
+ * Where the day plans a lift more than once, a slot takes the row of its occurrence: the
+ * second occurrence of a lift takes the lift's second row (#1027), even once the first is
+ * removed, since a slot keeps its occurrence (#1637).
  *
  * This is the page rule. The workout pages resolve a lift with it from the response's
  * `replaces`, and {@link resolveDayPrescriptions} resolves each planned lift with it, so
@@ -60,9 +39,11 @@ export function plannedLiftRows<Row extends LiftRow>(
     else rowsByLift.set(row.lift, [row]);
   }
   // A swap changes the movement, not the slot, so a replacement takes its slot's row (#1014).
-  const slots = lifts.map(({ lift, replaces }) => replaces ?? lift);
-  const nth = nthOccurrences(slots);
-  return slots.map((slot, i) => rowsByLift.get(slot)?.[nth[i] ?? 0]);
+  return lifts.map(({ lift, occurrence, replaces, replacesOccurrence, added }) => {
+    if (added) return undefined;
+    if (replaces !== undefined) return rowsByLift.get(replaces)?.[replacesOccurrence ?? 0];
+    return rowsByLift.get(lift)?.[occurrence ?? 0];
+  });
 }
 
 /** A workout day's overrides applied, and the spec row each stored lift name takes. */
@@ -75,7 +56,7 @@ export interface DayPrescriptions<Row> extends AppliedLiftOverrides {
    * Two more rules apply only here, because only progression sees sets stored under
    * names the plan no longer shows:
    *
-   * - sets under a slot's earlier name (a key of `renamed`) take the slot's row;
+   * - sets under a slot's earlier name (one `renamed` moves) take the slot's row;
    * - a spec lift the plan no longer shows, such as a removed one, keeps its own row.
    *
    * A name the day prescribes nothing for is absent.
@@ -86,7 +67,9 @@ export interface DayPrescriptions<Row> extends AppliedLiftOverrides {
 /**
  * Resolves a workout day's prescriptions: applies the workout's lift overrides to the
  * day's spec lifts, a lift the day plans twice listed twice (#1027), and maps each
- * stored lift name to the row that prescribes it. The workout endpoint plans a day's
+ * stored lift name to the row that prescribes it. Each planned lift carries its row's
+ * `group` while at least two of the day's planned lifts share it (#1739), and its row's
+ * `lastSet` plan (#1740). The workout endpoint plans a day's
  * lifts with it and `updateMaxes` progresses a day's sets with it, so the two cannot
  * follow different rules for one swap (#1014, #1028).
  *
@@ -112,11 +95,26 @@ export function resolveDayPrescriptions<Row extends LiftRow>(
       if (row && (replaces === undefined) === ownSlot && !rowByStoredLift.has(lift)) rowByStoredLift.set(lift, row);
     });
   }
-  for (const [stored, current] of applied.renamed) {
-    const row = rowByStoredLift.get(current);
-    if (row && !rowByStoredLift.has(stored)) rowByStoredLift.set(stored, row);
+  for (const { from, to } of applied.renamed.values()) {
+    const row = rowByStoredLift.get(to.lift);
+    if (row && !rowByStoredLift.has(from.lift)) rowByStoredLift.set(from.lift, row);
   }
   for (const row of dayRows) if (!rowByStoredLift.has(row.lift)) rowByStoredLift.set(row.lift, row);
 
-  return { ...applied, rowByStoredLift };
+  // Each planned lift is in its row's group (#1739), so a swap keeps its slot's group and an add
+  // is in none. A group the overrides left with one member, by a remove or a Combine, is no group.
+  const members = new Map<string, number>();
+  for (const row of plannedRows) if (row?.group) members.set(row.group, (members.get(row.group) ?? 0) + 1);
+  // Each planned lift has its row's last-set plan too (#1740): a swap keeps its slot's, an add has none.
+  const planned = applied.planned.map((lift, i) => {
+    const group = plannedRows[i]?.group;
+    const lastSet = plannedRows[i]?.lastSet;
+    return {
+      ...lift,
+      ...(group && (members.get(group) ?? 0) > 1 && { group }),
+      ...(lastSet && { lastSet }),
+    };
+  });
+
+  return { ...applied, planned, rowByStoredLift };
 }

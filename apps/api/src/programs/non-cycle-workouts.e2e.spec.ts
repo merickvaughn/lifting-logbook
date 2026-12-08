@@ -195,6 +195,28 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       expect(res.json()).toMatchObject({ message: 'complexRound needs complex' });
     });
 
+    it('starts with a superset’s drop set, and reads its group and stages back (#1738)', async () => {
+      const { inject } = newUser();
+      const structure = { setGroup: 'A', setStyle: 'drop', stages: [{ weight: 95, reps: 8 }, { weight: 65, reps: 10 }] };
+      const started = await inject('POST', '/non-cycle-workouts', {
+        date: TODAY, lift: 'Bench Press', setNum: 1, weight: 135, reps: 6, ...structure,
+      });
+      expect(started.statusCode).toBe(201);
+      const workout = started.json() as NonCycleWorkoutResponse;
+      expect(workout.records).toEqual([expect.objectContaining(structure)]);
+      const read = (await inject('GET', `/non-cycle-workouts/${workout.workoutNum}`)).json() as NonCycleWorkoutResponse;
+      expect(read.records).toEqual([expect.objectContaining(structure)]);
+    });
+
+    it('refuses a drop stage no lighter than the set when starting one (#1738)', async () => {
+      const { inject } = newUser();
+      const res = await inject('POST', '/non-cycle-workouts', {
+        date: TODAY, lift: 'Squat', setNum: 1, weight: 135, reps: 5, setStyle: 'drop', stages: [{ weight: 135, reps: 3 }],
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ message: expect.stringMatching(/lighter/) });
+    });
+
     it('keeps a program’s workout numbers at 1000', async () => {
       const { inject } = newUser();
       expect((await inject('POST', `/programs/${PROGRAM_A}/macrocycles/initialize`, { macrocycleDate: TODAY })).statusCode).toBe(201);
@@ -447,6 +469,26 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       const none = (await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference?lift=Deadlift`)).json() as NonCycleReferenceResponse;
       expect(none.reference).toBeNull();
       expect((await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference`)).statusCode).toBe(400);
+    });
+
+    it('finds a custom lift’s max stored under its id when asked by its name, and a set stored under its name (#1737)', async () => {
+      const { inject, repos } = newUser();
+      const bundle = await repos();
+      const { id } = await bundle.customLift.create({ name: 'Ring Row', classification: 'accessory' });
+      await bundle.trainingMax.saveTrainingMaxes(PROGRAM_A, [{ lift: id, weight: 50, dateUpdated: new Date('2026-02-01T00:00:00.000Z') }]);
+      await bundle.trainingMaxHistory.appendHistoryEntries(PROGRAM_A, [
+        { lift: id, weight: 45, reps: 1, date: new Date('2026-01-01T00:00:00.000Z'), isPR: false, source: 'program', goalMet: false },
+        { lift: id, weight: 50, reps: 1, date: new Date('2026-02-01T00:00:00.000Z'), isPR: false, source: 'program', goalMet: false },
+      ]);
+      await bundle.liftRecord.appendLiftRecords(PROGRAM_B, [
+        { program: PROGRAM_B, macrocycleNum: 1, workoutNum: 3, date: new Date('2026-01-20T00:00:00.000Z'), lift: 'Ring Row', setNum: 1, weight: 45, reps: 12, notes: '' },
+      ]);
+      const expected: NonCycleReferenceResponse['reference'] = { trainingMax: 50, previous: { weight: 45, reps: 12 } };
+
+      const byName = (await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference?lift=Ring%20Row`)).json() as NonCycleReferenceResponse;
+      expect(byName).toEqual<NonCycleReferenceResponse>({ lift: 'Ring Row', reference: expected });
+      const byId = (await inject('GET', `/programs/${PROGRAM_A}/non-cycle-reference?lift=${id}`)).json() as NonCycleReferenceResponse;
+      expect(byId.reference).toEqual(expected);
     });
   });
 });

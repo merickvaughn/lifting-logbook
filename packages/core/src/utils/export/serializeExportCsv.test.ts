@@ -1,4 +1,5 @@
 import { classifyImport } from '../import/classifyImport';
+import { validateProgramSpecImport } from '../import/validateProgramSpecImport';
 import {
   parseLiftingProgramSpec,
   parseLiftRecords,
@@ -140,6 +141,38 @@ describe('serializeLiftRecords', () => {
       expect(first).toMatchObject({ holdsMax: true });
       expect(second).not.toHaveProperty('holdsMax');
     }
+  });
+
+  it('writes a group, a set style and its stages, and reads them back in either parse (#1738)', () => {
+    const table = parseCsvText(
+      serializeLiftRecords([
+        record({ setGroup: 'A', setStyle: 'drop', stages: [{ weight: 185, reps: 6 }, { weight: 135, reps: 8 }] }),
+        record({ setNum: 2, setStyle: 'rest_pause', stages: [{ weight: 180, reps: 3, restSeconds: 15 }] }),
+        record({ setNum: 3 }),
+      ]),
+    );
+    const [header, dropped, paused, plain] = table;
+    expect(header).toEqual(expect.arrayContaining(['Group', 'Set Style', 'Stages']));
+    const cell = (r: readonly unknown[] | undefined, name: string) => r?.[LIFT_RECORD_EXPORT_HEADERS.indexOf(name)];
+    expect([cell(dropped, 'Group'), cell(dropped, 'Set Style'), cell(dropped, 'Stages')]).toEqual(['A', 'drop', '185x6; 135x8']);
+    expect([cell(paused, 'Group'), cell(paused, 'Set Style'), cell(paused, 'Stages')]).toEqual(['', 'rest-pause', '180x3@15s']);
+    expect([cell(plain, 'Group'), cell(plain, 'Set Style'), cell(plain, 'Stages')]).toEqual(['', '', '']);
+    for (const assign of [true, false]) {
+      const [first, second, third] = parseLiftRecords(table, { assign });
+      expect(first).toMatchObject({
+        setGroup: 'A',
+        setStyle: 'drop',
+        stages: [{ weight: 185, reps: 6 }, { weight: 135, reps: 8 }],
+      });
+      expect(second).toMatchObject({ setStyle: 'rest_pause', stages: [{ weight: 180, reps: 3, restSeconds: 15 }] });
+      expect(second).not.toHaveProperty('setGroup');
+      for (const field of ['setGroup', 'setStyle', 'stages']) expect(third).not.toHaveProperty(field);
+    }
+  });
+
+  it('writes no style without stages, as a database row could hold them', () => {
+    const [, row] = parseCsvText(serializeLiftRecords([record({ setStyle: 'drop', stages: null })]));
+    expect(row?.[LIFT_RECORD_EXPORT_HEADERS.indexOf('Set Style')]).toBe('');
   });
 
   it('escapes a complex name the way it escapes a lift', () => {
@@ -365,7 +398,7 @@ describe('serializeProgramSpec', () => {
   // percentage, rather than a file without the column (#1526).
   it('reads back through parseLiftingProgramSpec and is classified', () => {
     const table = parseCsvText(serializeProgramSpec([spec]));
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: null }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: null, group: null, lastSet: null }]);
     expect(classifyImport(table).type).toBe('program-spec');
   });
 
@@ -373,14 +406,59 @@ describe('serializeProgramSpec', () => {
     const table = parseCsvText(serializeProgramSpec([{ ...spec, loadPct: 0.85 }]));
     const [header = [], row = []] = table;
     expect(row[header.indexOf('Load %')]).toBe('0.85');
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: 0.85, holdsMax: null }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: 0.85, holdsMax: null, group: null, lastSet: null }]);
   });
 
   it('writes TRUE for a row that holds the max, which reads back unchanged (#1527)', () => {
     const table = parseCsvText(serializeProgramSpec([{ ...spec, holdsMax: true }]));
     const [header = [], row = []] = table;
     expect(row[header.indexOf('Holds Max?')]).toBe('TRUE');
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: true }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: true, group: null, lastSet: null }]);
+  });
+
+  it('writes each row its group letter, which reads back and validates unchanged (#1739)', () => {
+    const rows = [
+      { ...spec, group: 'A' },
+      { ...spec, lift: 'Barbell Row', order: 2, group: 'A' },
+      { ...spec, lift: 'Squat', order: 3 },
+    ];
+    const table = parseCsvText(serializeProgramSpec(rows));
+    const [header = [], first = []] = table;
+    expect(first[header.indexOf('Group')]).toBe('A');
+    const parsed = parseLiftingProgramSpec(table);
+    expect(parsed).toEqual(rows.map((r) => ({ group: null, ...r, loadPct: null, holdsMax: null, lastSet: null })));
+    expect(validateProgramSpecImport(parsed).errors).toEqual([]);
+    expect(classifyImport(table).type).toBe('program-spec');
+  });
+
+  // #1740: a drop and a rest-pause last set, and a row with none, through the six columns.
+  it('writes each row its last-set plan, which reads back and validates unchanged', () => {
+    const rows = [
+      { ...spec, lastSet: { style: 'drop' as const, stages: 2, reps: 8, dropPct: 20, rule: 'all' as const } },
+      {
+        ...spec,
+        lift: 'Squat',
+        order: 2,
+        lastSet: { style: 'rest_pause' as const, stages: 3, reps: null, restSeconds: 20, rule: 'first' as const },
+      },
+      { ...spec, lift: 'Deadlift', order: 3, lastSet: null },
+    ];
+    const table = parseCsvText(serializeProgramSpec(rows));
+    const [header = [], drop = [], restPause = [], none = []] = table;
+    const cells = (row: readonly unknown[]) =>
+      ['Last Set', 'Stages', 'Stage Reps', 'Drop %', 'Stage Rest', 'Stage Rule'].map((h) => row[header.indexOf(h)]);
+    expect(cells(drop)).toEqual(['drop', '2', '8', '20', '', 'all']);
+    expect(cells(restPause)).toEqual(['rest-pause', '3', '', '', '20', 'first']);
+    expect(cells(none)).toEqual(['', '', '', '', '', '']);
+    const parsed = parseLiftingProgramSpec(table);
+    expect(parsed).toEqual(rows.map((r) => ({ ...r, loadPct: null, holdsMax: null, group: null })));
+    expect(validateProgramSpecImport(parsed).errors).toEqual([]);
+    expect(classifyImport(table).type).toBe('program-spec');
+  });
+
+  it('exports a stored value that is no plan as none', () => {
+    const table = parseCsvText(serializeProgramSpec([{ ...spec, lastSet: { style: 'giant' } }]));
+    expect(parseLiftingProgramSpec(table)[0]?.lastSet).toBeNull();
   });
 
   it('escapes a week type, which the custom-program API accepts as free text', () => {
@@ -390,6 +468,6 @@ describe('serializeProgramSpec', () => {
 
   it('leaves a missing week type empty, which the parser defaults', () => {
     const table = parseCsvText(serializeProgramSpec([{ ...spec, amrap: 'FALSE', weekType: null }]));
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, amrap: false, weekType: 'training', loadPct: null, holdsMax: null }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, amrap: false, weekType: 'training', loadPct: null, holdsMax: null, group: null, lastSet: null }]);
   });
 });

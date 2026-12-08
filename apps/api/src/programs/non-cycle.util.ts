@@ -1,8 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { LiftRecord, toUTCMidnight, toIsoDate } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
+import { InvalidRequestError, RecordNotFoundError } from '../ports/errors';
 
 /**
  * Non-cycle workouts (proposal 2026-11-06, decision 23, #1184): sets under the reserved program
@@ -25,11 +25,11 @@ export function latestNonCycleDay(now: Date = new Date()): Date {
  * {@link latestNonCycleDay}. Anything later gets a 400.
  */
 export function nonCycleDate(date: string | undefined, now: Date = new Date()): Date {
-  if (!date) throw new BadRequestException('A non-cycle workout needs its date.');
+  if (!date) throw new InvalidRequestError('A non-cycle workout needs its date.');
   const day = toUTCMidnight(new Date(date));
-  if (Number.isNaN(day.getTime())) throw new BadRequestException('date must be a valid calendar date');
+  if (Number.isNaN(day.getTime())) throw new InvalidRequestError('date must be a valid calendar date');
   if (day.getTime() > latestNonCycleDay(now).getTime()) {
-    throw new BadRequestException(`date ${date} is in the future. A non-cycle workout is recorded on or before today.`);
+    throw new InvalidRequestError(`date ${date} is in the future. A non-cycle workout is recorded on or before today.`);
   }
   return day;
 }
@@ -47,7 +47,7 @@ export async function nonCycleWorkout(
   const [first, ...rest] = (
     await repos.liftRecord.getLiftRecords(NON_CYCLE_PROGRAM, NON_CYCLE_MACROCYCLE_NUM, workoutNum)
   ).sort((a, b) => a.lift.localeCompare(b.lift) || (a.occurrence ?? 0) - (b.occurrence ?? 0) || a.setNum - b.setNum);
-  if (!first) throw new NotFoundException(`Non-cycle workout ${workoutNum} not found`);
+  if (!first) throw new RecordNotFoundError(`Non-cycle workout ${workoutNum} not found`);
   return [first, ...rest];
 }
 
@@ -64,7 +64,7 @@ export async function assertNonCycleSet(
   const day = nonCycleDate(date);
   const [first] = await nonCycleWorkout(repos, workoutNum);
   if (first.date.getTime() !== day.getTime()) {
-    throw new BadRequestException(
+    throw new InvalidRequestError(
       `Non-cycle workout ${workoutNum} is on ${toIsoDate(first.date)}, and each of its sets takes that date.`,
     );
   }

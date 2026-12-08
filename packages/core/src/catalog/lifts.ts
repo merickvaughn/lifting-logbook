@@ -106,6 +106,16 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
   },
+  // The forward lunge with a dumbbell in each hand, alternating legs, which the built-in 10×10
+  // program plans (issue #1824). Its own lift, not Reverse Lunge: the lead leg steps forward and
+  // brakes the body's travel. Its profile, muscles and role follow Reverse Lunge, the same
+  // single-leg squat pattern.
+  {
+    id: 'dumbbell-lunge', name: 'Dumbbell Lunge', classification: 'accessory',
+    movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings'] },
+    progression: DOUBLE_8_12,
+  },
 
   // --- Hip hinge pattern ---
   {
@@ -196,6 +206,14 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Chest'], secondary: ['Front Delts', 'Triceps'] },
     progression: DOUBLE_8_12,
     aliases: ['Incline DB Press'], // leangains
+  },
+  // The flat-bench dumbbell press, which the built-in 10×10 program plans (issue #1824). Its
+  // profile, muscles and role follow Incline Dumbbell Press, the same press on a flat bench.
+  {
+    id: 'dumbbell-bench-press', name: 'Dumbbell Bench Press', classification: 'accessory',
+    movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Chest'], secondary: ['Triceps', 'Front Delts'] },
+    progression: DOUBLE_8_12,
   },
 
   // --- Vertical pull pattern ---

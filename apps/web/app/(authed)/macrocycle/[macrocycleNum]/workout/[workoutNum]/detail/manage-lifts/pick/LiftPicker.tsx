@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import styles from './LiftPicker.module.css';
 
@@ -15,6 +16,8 @@ interface PickerProps {
   workoutNum: number;
   action: 'add' | 'replace';
   replacing?: string;
+  /** Which occurrence of `replacing` is swapped, where the day lists it twice (#1637). */
+  replacingOccurrence?: number | undefined;
   catalog: string[];
 }
 
@@ -25,7 +28,7 @@ interface PickerProps {
 type Props = PickerProps & ({ backHref: string } | { onSaved: () => void });
 
 export default function LiftPicker(props: Props) {
-  const { program, macrocycleNum, macrocycleId, workoutNum, action, replacing, catalog } = props;
+  const { program, macrocycleNum, macrocycleId, workoutNum, action, replacing, replacingOccurrence, catalog } = props;
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -39,15 +42,20 @@ export default function LiftPicker(props: Props) {
     setPending(lift);
     setError(null);
     try {
-      if (action === 'replace' && replacing) {
-        await upsertLiftOverride(program, macrocycleNum, workoutNum, {
-          action: 'replace',
-          lift: replacing,
-          replacedBy: lift,
-        }, macrocycleId);
-      } else {
-        await upsertLiftOverride(program, macrocycleNum, workoutNum, { action: 'add', lift }, macrocycleId);
-      }
+      const body =
+        action === 'replace' && replacing
+          ? {
+              action: 'replace' as const,
+              lift: replacing,
+              replacedBy: lift,
+              ...(replacingOccurrence ? { occurrence: replacingOccurrence } : {}),
+            }
+          : { action: 'add' as const, lift };
+      // Picking the same lift again after a failed save retries that save (#1662). The macrocycle's
+      // id stands for it where the page has one, so the retry matches after a renumber.
+      await sendWithIdempotencyKey([program, macrocycleId ?? macrocycleNum, workoutNum, body], (key) =>
+        upsertLiftOverride(program, macrocycleNum, workoutNum, body, macrocycleId, key),
+      );
       if ('backHref' in props) {
         router.push(props.backHref);
         router.refresh();
@@ -64,6 +72,7 @@ export default function LiftPicker(props: Props) {
         macrocycleNum,
         workoutNum,
         lift,
+        ...(action === 'replace' && replacing && { replacing, occurrence: replacingOccurrence }),
       });
       if (!followMovedMacrocycle(err)) setError(writeFailureMessage(err, `Failed to save ${lift}. Please try again.`));
     } finally {

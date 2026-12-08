@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { convertWeight, formatWeight } from '@lifting-logbook/core';
 import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
+import { complexTag } from '@/lib/complexTag';
 import { modificationSuffix } from '@/lib/liftModifications';
 import styles from './lift.module.css';
 
@@ -67,7 +68,10 @@ export default function LiftHistoryFilters({ records, unit }: Props) {
               <tr key={r.id}>
                 <td>{r.date}</td>
                 <td>{r.workoutNum}</td>
-                <td>{r.setNum}</td>
+                <td>
+                  {r.setNum}
+                  {complexTag(r) && <div className={styles.complexTag}>{complexTag(r)}</div>}
+                </td>
                 <td>{formatWeight(r.weight, 'lbs', unit)}</td>
                 <td>
                   {r.reps}

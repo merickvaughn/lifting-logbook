@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
+import { readNonCycleMaxReset } from './actions';
 import { createLiftRecord, createNonCycleWorkout, deleteLiftRecord, fetchNonCycleReference } from '@/lib/client-api';
 import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
@@ -21,6 +22,8 @@ jest.mock('@/lib/client-api', () => ({
   fetchNonCycleReference: jest.fn(),
   updateLiftRecord: jest.fn(),
 }));
+// Finish workout's server action; NonCycleWorkout.finish.test.tsx covers it (#1719).
+jest.mock('./actions', () => ({ readNonCycleMaxReset: jest.fn() }));
 // The timer's sounds and wake lock reach for browser APIs jsdom lacks.
 jest.mock('@/lib/timerAlerts', () => ({
   playSound: jest.fn(),
@@ -71,7 +74,7 @@ function stored(fields: Partial<LiftRecordResponse>): LiftRecordResponse {
 
 function renderWorkout(workout: NonCycleWorkoutResponse | null, complexes = [COMPLEX, UNTIMED]) {
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} unit="lbs" workout={workout} />,
+    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} unit="lbs" workout={workout} />,
   );
 }
 
@@ -309,6 +312,27 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
     replaceState.mockRestore();
   });
 
+  // Next.js serves Back from its cache of each page, which only a refresh clears (#1773). One
+  // refresh per save or removal, not per set: each one renders the whole page again.
+  it('refreshes a workout opened at its number once per round saved or removed, not per set', async () => {
+    const user = userEvent.setup();
+    mockPathname.mockReturnValue('/non-cycle/7');
+    (createLiftRecord as jest.Mock).mockImplementation(async (_program: string, request: Record<string, unknown>) =>
+      stored({ ...request }),
+    );
+    (deleteLiftRecord as jest.Mock).mockResolvedValue(undefined);
+    renderWorkout({ workoutNum: 7, date: today, macrocycleId: 'mc-non-cycle', records: [stored({ lift: 'Squat' })] });
+
+    await addComplex(user, COMPLEX.name);
+    await saveRound(user, COMPLEX.name);
+    expect(createLiftRecord).toHaveBeenCalledTimes(4);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: `Remove ${COMPLEX.name} round 1` }));
+    await waitFor(() => expect(deleteLiftRecord).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(2));
+  });
+
   it('starts the workout once when a single set and a complex are saved before it exists', async () => {
     const user = userEvent.setup();
     let finish: (value: NonCycleWorkoutResponse) => void = () => undefined;
@@ -427,6 +451,23 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
 
     await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
     expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({ lift: 'Barbell Row', setNum: 1 });
+  });
+
+  it('stops Finish workout when a round it waited for failed to save, and says so on the page (#1719)', async () => {
+    const user = userEvent.setup();
+    let failSave: (err: Error) => void = () => {};
+    const failing = new Promise<never>((_resolve, reject) => (failSave = reject));
+    (createLiftRecord as jest.Mock).mockReturnValue(failing);
+    renderWorkout({ workoutNum: 7, date: today, macrocycleId: 'mc-non-cycle', records: [stored({ lift: 'Squat' })] });
+    await addComplex(user, COMPLEX.name);
+    await user.click(screen.getByRole('button', { name: `Add a round of ${COMPLEX.name}` }));
+    await user.click(screen.getByRole('button', { name: `Save ${COMPLEX.name} rounds` }));
+
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    failSave(new Error('API unavailable'));
+
+    expect(await screen.findByText('A set didn’t save, so Finish workout stopped. Save it again, then finish.')).toBeInTheDocument();
+    expect(readNonCycleMaxReset).not.toHaveBeenCalled();
   });
 
   it('keeps a running timer when the first round starts the workout, under the workout’s own key', async () => {

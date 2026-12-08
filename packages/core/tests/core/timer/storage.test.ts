@@ -208,6 +208,13 @@ describe('run persistence', () => {
     expect(await storage.loadRun(WORKOUT)).toBeNull();
   });
 
+  // #1741: a rest-pause set's mini-sets and stage rests changed the queue for a given plan, so a
+  // shape-6 run, saved during that set's rest, would resume on the first stage rest. It is dropped.
+  it('drops a run saved before rest-pause sets were timed', async () => {
+    storeBlob({ settings: null, run: makeRun(), runShape: 6 });
+    expect(await storage.loadRun(WORKOUT)).toBeNull();
+  });
+
   it('stamps the current shape when it writes a run', async () => {
     await storage.saveRun(makeRun());
     const raw: unknown = JSON.parse(store.data.get(TIMER_STORAGE_KEY) ?? '{}');

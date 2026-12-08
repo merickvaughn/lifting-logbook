@@ -6,7 +6,7 @@
 // of memory" while every one of the other 45 suites, and both files run in
 // isolation, passed cleanly). This is the same failure class already fixed for
 // packages/core (#419) and apps/web (#807); apps/api's config is standalone
-// (does not extend jest.config.base.js — see CLAUDE.md), so re-apply the same
+// (does not extend jest.config.base.js — see docs/runbooks/windows-local-dev.md), so re-apply the same
 // #419 pair directly here for every win32 Node: cap parallelism at 50% of CPUs
 // and recycle any worker whose RSS passes 512 MB before it picks up the next
 // file. Linux CI is unaffected (not win32).
@@ -38,6 +38,7 @@ module.exports = {
     '^@lifting-logbook/core$': '<rootDir>/../../packages/core/src/index.ts',
     '^@lifting-logbook/core/csv$': '<rootDir>/../../packages/core/src/csv.ts',
     '^@lifting-logbook/types$': '<rootDir>/../../packages/types/src/index.ts',
+    '^@lifting-logbook/types/response-schemas$': '<rootDir>/../../packages/types/src/response-schemas.ts',
     // @src/core is a path alias used internally inside packages/core sources.
     '^@src/core$': '<rootDir>/../../packages/core/src/index.ts',
     '^@src/core/(.*)$': '<rootDir>/../../packages/core/src/$1',

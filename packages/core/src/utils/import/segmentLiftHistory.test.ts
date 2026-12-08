@@ -589,6 +589,40 @@ describe('segmentLiftHistory', () => {
     });
   });
 
+  // #1825 keeps these two out of matching until #1842: their lifts would be known, so common
+  // accessories would move a 5/3/1 history to Boring But Big.
+  describe('the 10x10 and Boring But Big', () => {
+    const TEN_BY_TEN_DAYS = [
+      ['Squat', 'Dumbbell Lunge'],
+      ['Incline Dumbbell Press', 'Dumbbell Row'],
+      ['Front Squat', 'Romanian Deadlift'],
+      ['Lat Pulldown', 'Dumbbell Bench Press'],
+    ];
+
+    it('leaves their lifts out of matching, so a 5/3/1 history with them stays 5/3/1', () => {
+      const days = FIVE_THREE_ONE_DAYS.map((lifts) => [...lifts, 'Lat Pulldown', 'Cable Crunch']);
+      const result = segment(run(days, 0, 6));
+      expect(result.stretches).toHaveLength(1);
+      expect(result.stretches[0]?.candidateProgram).toBe('5-3-1');
+    });
+
+    it('never matches them from lifts alone', () => {
+      const result = segment(run(TEN_BY_TEN_DAYS, 0, 8));
+      expect(result.stretches.map((s) => s.candidateProgram)).not.toContain('gvt-10x10');
+      expect(result.stretches.map((s) => s.program)).not.toContain('gvt-10x10');
+    });
+
+    it.each([
+      ['gvt-10x10', TEN_BY_TEN_DAYS],
+      ['531-bbb', FIVE_THREE_ONE_DAYS.map((lifts) => [...lifts, 'Lat Pulldown', 'Cable Crunch'])],
+    ])('resolves a Program column naming %s', (id, days) => {
+      const result = segment(run(days, 0, 8, { extra: () => ({ program: id }) }));
+      expect(result.stretches).toHaveLength(1);
+      expect(result.stretches[0]).toMatchObject({ program: id, matched: true });
+      expect(result.stretches[0]?.reasons.program).toEqual({ kind: 'column', value: id, known: true });
+    });
+  });
+
   describe('a custom program', () => {
     // One repeating one-week block of three days, as the lifter wrote it.
     const block = ['Kettlebell Swing', 'Goblet Squat', 'Farmer Carry'].map((lift, offset) => ({ week: 1 as const, offset: offset * 2, lift }));

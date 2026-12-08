@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { Fragment, useEffect, useRef, useState, useTransition } from 'react';
 import type { InputHTMLAttributes } from 'react';
 import {
   LIFT_CATALOG,
@@ -8,7 +8,9 @@ import {
   complexIdOf,
   complexLift,
   programWorkoutKeys,
+  singletonGroups,
   withLengthWeeks,
+  type LastSetPlanDraft,
 } from '@lifting-logbook/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -18,12 +20,14 @@ import {
   DEFAULT_WEIGHT_INCREMENT,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
+  SET_STRUCTURE_LIMITS,
 } from '@lifting-logbook/types';
 import type {
   BarbellComplexResponse,
   CustomProgramResponse,
   CustomProgramSpecRow,
   LiftModificationResponse,
+  SetStyle,
 } from '@lifting-logbook/types';
 import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
 import { templateSeedSpecs } from '@lifting-logbook/view-models';
@@ -36,9 +40,11 @@ import {
   WEEKS,
   daysFromSpecs,
   defaultWeeks,
+  lastSetDraftProblem,
   specsFromDays,
   uid,
   type EditableWeek,
+  type LiftInstance,
   type WeekParams,
   type WorkoutDayModel,
 } from './programSpecMapping';
@@ -109,9 +115,136 @@ function NumberField({ value, min, max, onCommit, ...inputProps }: NumberFieldPr
   );
 }
 
+type OptionalNumberFieldProps = Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'value' | 'onChange' | 'onBlur'
+> & {
+  value: number | null | undefined;
+  onCommit: (value: number | null) => void;
+};
+
+// A number a last-set plan may leave blank (#1740): an empty box commits null and any other number
+// commits as typed. Text that isn't a number yet ("3e", "-") is still typing and commits nothing: a
+// number input reports it as '' with `validity.badInput` set, as collectSpecs reads the length box,
+// so it isn't taken for a cleared box. It doesn't clamp: the plan check before a save names a value
+// out of range, as the CSV import does.
+function OptionalNumberField({ value, onCommit, ...inputProps }: OptionalNumberFieldProps) {
+  const shown = (v: number | null | undefined) => (v == null ? '' : String(v));
+  const [draft, setDraft] = useState(shown(value));
+  return (
+    <input
+      {...inputProps}
+      type="number"
+      value={draft}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        if (e.target.validity.badInput) return;
+        const n = Number(raw);
+        if (raw.trim() === '') onCommit(null);
+        else if (Number.isFinite(n)) onCommit(n);
+      }}
+      onBlur={() => setDraft(shown(value))}
+    />
+  );
+}
+
+/**
+ * The headers of a slot's per-week table, one per cell of a week's row. The last-set plan's fields
+ * span the whole row beneath it (#1740).
+ */
+const WEEK_COLUMNS = ['Week', 'Sets', 'Reps', 'AMRAP', 'Increment', 'Warmup %', 'Load %', 'Holds Max', 'Last set'] as const;
+
+/** The Last set select's options (#1740). Never the bare words "drop set" as a control's name. */
+const LAST_SET_STYLES: readonly { value: SetStyle; label: string }[] = [
+  { value: 'drop', label: 'Drop' },
+  { value: 'rest_pause', label: 'Rest-pause' },
+];
+
+/** A week's params with its last-set draft set, or unset for none (#1740). */
+function withLastSet(params: WeekParams, draft: LastSetPlanDraft | undefined): WeekParams {
+  const { lastSet: _old, ...rest } = params;
+  return draft === undefined ? rest : { ...rest, lastSet: draft };
+}
+
+/**
+ * A draft with a new style (#1740): its stages, stage reps and rule kept, and the field only the
+ * old style has dropped, so switching between drop and rest-pause doesn't leave a field the new
+ * style refuses.
+ */
+function withStyle(draft: LastSetPlanDraft | undefined, style: SetStyle): LastSetPlanDraft {
+  const { dropPct, restSeconds, ...kept } = draft ?? {};
+  return {
+    ...kept,
+    style,
+    ...(style === 'drop' && dropPct != null && { dropPct }),
+    ...(style === 'rest_pause' && restSeconds != null && { restSeconds }),
+  };
+}
+
+/**
+ * The editor's message for the first last-set plan that can't be saved (#1740), naming the week,
+ * the day as the editor numbers it, and the lift, then core's message, which names the field.
+ */
+function lastSetError(days: readonly WorkoutDayModel[], label: (lift: string) => string): string | null {
+  for (const [dayIdx, day] of days.entries()) {
+    for (const inst of day.instances) {
+      for (const week of WEEKS) {
+        const problem = lastSetDraftProblem(inst.weeks[week].lastSet, inst.lift);
+        if (problem !== null) return `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: ${problem}`;
+      }
+    }
+  }
+  return null;
+}
+
 /** A stored fraction as the whole percent the field shows: 0.7 is 70, not 70.00000000000001. */
 const percentOf = (share: number | null | undefined): string =>
   share == null ? '' : String(Number((share * 100).toFixed(4)));
+
+/**
+ * The group letters a day's slot can pick (#1739). A group needs two lifts, so a day of n lifts has
+ * room for n / 2 groups, from A. A stored letter past them, such as one an import wrote, stays listed.
+ */
+function groupLetters(lifts: number, stored: readonly string[]): string[] {
+  const letters = Array.from({ length: Math.floor(lifts / 2) }, (_, i) => String.fromCharCode(65 + i));
+  return [...letters, ...new Set(stored.filter((g) => g !== '' && !letters.includes(g)))];
+}
+
+/** The group select's value for a slot whose weeks have different groups, which a spec file can give. */
+const GROUP_VARIES = 'varies';
+
+/** A slot's groups, one per week, '' for none (#1739). */
+const weekGroups = (inst: LiftInstance): string[] => WEEKS.map((w) => inst.weeks[w].group ?? '');
+
+/** The slot's one group, '' for none, or {@link GROUP_VARIES} when its weeks differ (#1739). */
+function slotGroup(inst: LiftInstance): string {
+  const [first = '', ...rest] = weekGroups(inst);
+  return rest.every((g) => g === first) ? first : GROUP_VARIES;
+}
+
+/** A week's params with `group` set, or unset for '' (#1739). */
+function withGroup(params: WeekParams, group: string): WeekParams {
+  const { group: _old, ...rest } = params;
+  return group === '' ? rest : { ...rest, group };
+}
+
+/**
+ * The editor's own message for a group with one lift on a day of a week (#1739), naming the day
+ * as the editor numbers it. Core's `singletonGroups` finds them, but its message names a spec
+ * file's offset, and a production server action hides the API's message.
+ */
+function loneGroupError(days: readonly WorkoutDayModel[]): string | null {
+  const rows = days.flatMap((day, dayIdx) =>
+    day.instances.flatMap((inst) => WEEKS.map((week) => ({ week, offset: dayIdx, group: inst.weeks[week].group }))),
+  );
+  const [lone] = singletonGroups(rows);
+  if (!lone) return null;
+  return (
+    `Week ${lone.week}, Day ${lone.offset + 1}: group ${lone.group} has only one lift. ` +
+    'A group needs two or more: two make a superset, three or more a circuit.'
+  );
+}
 
 type LoadPctFieldProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -270,6 +403,49 @@ export default function ProgramEditor({
     );
   }
 
+  // A slot's group on its day (#1739): one letter, or none, on all three weeks.
+  function setInstanceGroup(dayId: string, instId: string, group: string) {
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id !== dayId
+          ? d
+          : {
+              ...d,
+              instances: d.instances.map((inst) =>
+                inst.id !== instId
+                  ? inst
+                  : {
+                      ...inst,
+                      weeks: {
+                        1: withGroup(inst.weeks[1], group),
+                        2: withGroup(inst.weeks[2], group),
+                        3: withGroup(inst.weeks[3], group),
+                      },
+                    },
+              ),
+            },
+      ),
+    );
+  }
+
+  // A week's last-set plan (#1740), as it's edited; undefined is none.
+  function setLastSet(dayId: string, instId: string, week: EditableWeek, draft: LastSetPlanDraft | undefined) {
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id !== dayId
+          ? d
+          : {
+              ...d,
+              instances: d.instances.map((inst) =>
+                inst.id !== instId
+                  ? inst
+                  : { ...inst, weeks: { ...inst.weeks, [week]: withLastSet(inst.weeks[week], draft) } },
+              ),
+            },
+      ),
+    );
+  }
+
   function removeInstance(dayId: string, instId: string) {
     setDays((prev) =>
       prev.map((d) => (d.id !== dayId ? d : { ...d, instances: d.instances.filter((i) => i.id !== instId) })),
@@ -322,6 +498,13 @@ export default function ProgramEditor({
       );
       return null;
     }
+    // Before the days are flattened: a last-set draft that can't be saved is refused here, never
+    // sent as no plan (#1740).
+    const lastSet = lastSetError(days, liftLabel);
+    if (lastSet !== null) {
+      setError(lastSet);
+      return null;
+    }
     const specs = specsFromDays(days);
     if (specs.length === 0) {
       setError('Add at least one lift to a workout day.');
@@ -330,6 +513,11 @@ export default function ProgramEditor({
     const block = baseSpecMesocycleWeeks(specs);
     if (length !== null && length < block) {
       setError(`Macrocycle length can't be shorter than the ${block} weeks below.`);
+      return null;
+    }
+    const loneGroup = loneGroupError(days);
+    if (loneGroup !== null) {
+      setError(loneGroup);
       return null;
     }
     setError(null);
@@ -476,6 +664,28 @@ export default function ProgramEditor({
                         Remove
                       </button>
                     </div>
+                    <label className={styles.groupField}>
+                      Group{' '}
+                      <select
+                        value={slotGroup(inst)}
+                        title="Lifts of this day with the same letter are done together: two make a superset, three or more a circuit"
+                        aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} group`}
+                        onChange={(e) => setInstanceGroup(day.id, inst.id, e.target.value)}
+                      >
+                        {/* Weeks a spec file grouped differently keep their groups until a letter is picked. */}
+                        {slotGroup(inst) === GROUP_VARIES && (
+                          <option value={GROUP_VARIES} disabled>
+                            Varies by week
+                          </option>
+                        )}
+                        <option value="">None</option>
+                        {groupLetters(day.instances.length, weekGroups(inst)).map((letter) => (
+                          <option key={letter} value={letter}>
+                            {letter}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     {(modificationsByLift.get(inst.lift) ?? []).length > 0 && (
                       <fieldset className={styles.startOn}>
                         <legend>Starts with on</legend>
@@ -496,21 +706,21 @@ export default function ProgramEditor({
                       <table className={styles.specTable}>
                         <thead>
                           <tr>
-                            <th>Week</th>
-                            <th>Sets</th>
-                            <th>Reps</th>
-                            <th>AMRAP</th>
-                            <th>Increment</th>
-                            <th>Warmup %</th>
-                            <th>Load %</th>
-                            <th>Holds Max</th>
+                            {WEEK_COLUMNS.map((column) => (
+                              <th key={column}>{column}</th>
+                            ))}
                           </tr>
                         </thead>
                         <tbody>
                           {WEEKS.map((week) => {
                             const p = inst.weeks[week];
+                            const plan = p.lastSet;
+                            const field = `${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week}`;
+                            const editPlan = (change: LastSetPlanDraft) =>
+                              setLastSet(day.id, inst.id, week, { ...plan, ...change });
                             return (
-                              <tr key={week}>
+                              <Fragment key={week}>
+                              <tr>
                                 <td>{WEEK_LABELS[week]}</td>
                                 <td>
                                   <NumberField
@@ -578,7 +788,100 @@ export default function ProgramEditor({
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'holdsMax', e.target.checked)}
                                   />
                                 </td>
+                                <td>
+                                  <select
+                                    value={plan?.style ?? ''}
+                                    title="How this week's last working set goes on past its first stage"
+                                    aria-label={`${field} last set`}
+                                    onChange={(e) => {
+                                      const style = LAST_SET_STYLES.find((s) => s.value === e.target.value)?.value;
+                                      setLastSet(day.id, inst.id, week, style === undefined ? undefined : withStyle(plan, style));
+                                    }}
+                                  >
+                                    <option value="">None</option>
+                                    {LAST_SET_STYLES.map((s) => (
+                                      <option key={s.value} value={s.value}>
+                                        {s.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </td>
                               </tr>
+                              {plan?.style != null && (
+                                <tr>
+                                  <td colSpan={WEEK_COLUMNS.length}>
+                                    <div className={styles.lastSetFields} role="group" aria-label={`${field} last set plan`}>
+                                      <label>
+                                        Stages{' '}
+                                        <OptionalNumberField
+                                          className={styles.specInput}
+                                          min={1}
+                                          max={SET_STRUCTURE_LIMITS.MAX_STAGES}
+                                          value={plan.stages}
+                                          title="How many stages follow the set's first"
+                                          aria-label={`${field} stages`}
+                                          onCommit={(v) => editPlan({ stages: v })}
+                                        />
+                                      </label>
+                                      <label>
+                                        Stage reps{' '}
+                                        <OptionalNumberField
+                                          className={styles.specInput}
+                                          min={1}
+                                          value={plan.reps}
+                                          placeholder="AMRAP"
+                                          title="The reps each stage aims for. Blank is as many as possible."
+                                          aria-label={`${field} stage reps`}
+                                          onCommit={(v) => editPlan({ reps: v })}
+                                        />
+                                      </label>
+                                      {/* Distinct keys, so a style switch mounts a fresh field
+                                          rather than keeping the other one's typed text. */}
+                                      {plan.style === 'drop' ? (
+                                        <label key="drop-pct">
+                                          Drop %{' '}
+                                          <OptionalNumberField
+                                            className={styles.specInput}
+                                            min={1}
+                                            max={SET_STRUCTURE_LIMITS.MAX_DROP_PCT}
+                                            value={plan.dropPct}
+                                            title="How much lighter each stage is than the one before"
+                                            aria-label={`${field} drop percent`}
+                                            onCommit={(v) => editPlan({ dropPct: v })}
+                                          />
+                                        </label>
+                                      ) : (
+                                        <label key="stage-rest">
+                                          Stage rest{' '}
+                                          <OptionalNumberField
+                                            className={styles.specInput}
+                                            min={1}
+                                            max={SET_STRUCTURE_LIMITS.MAX_STAGE_REST_SECONDS}
+                                            value={plan.restSeconds}
+                                            placeholder={String(SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS)}
+                                            title="Seconds of rest before each stage"
+                                            aria-label={`${field} stage rest seconds`}
+                                            onCommit={(v) => editPlan({ restSeconds: v })}
+                                          />
+                                        </label>
+                                      )}
+                                      <label>
+                                        Stage rule{' '}
+                                        <select
+                                          value={plan.rule === 'all' ? 'all' : 'first'}
+                                          title="What a set must do for the lift's max to go up"
+                                          aria-label={`${field} stage rule`}
+                                          onChange={(e) => editPlan({ rule: e.target.value })}
+                                        >
+                                          <option value="first">First stage</option>
+                                          <option value="all">All stages</option>
+                                        </select>
+                                      </label>
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                              </Fragment>
                             );
                           })}
                         </tbody>
@@ -617,8 +920,8 @@ export default function ProgramEditor({
         {complexes !== null && complexes.length === 0 && (
           <p className={styles.complexesNote}>
             No complexes yet. Make one in{' '}
-            <Link href="/settings/complexes" target="_blank" rel="noopener">
-              Settings → Complexes
+            <Link href="/settings/groups" target="_blank" rel="noopener">
+              Settings → Groups
             </Link>{' '}
             (opens a new tab) to plan it here.
           </p>

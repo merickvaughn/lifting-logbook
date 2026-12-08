@@ -105,10 +105,41 @@ inputs:
       from that Secret Manager secret's latest version (#1432). Kept like ingress_env otherwise.
     required: false
     default: ""
+  ensure_placeholder_secrets:
+    description: >-
+      Newline-separated Secret Manager secret names that an operator fills in by hand, such as the
+      Clerk JWT public key (#1753). Each is created if missing, with a REPLACE_ME version when it
+      has no enabled version, so an ingress_secret_env reference to it never fails the deploy.
+      An existing version is never touched.
+    required: false
+    default: ""
 
 runs:
   using: composite
   steps:
+    # Not Terraform-managed (#1753): staging applies each pull request's own Terraform, so a
+    # secret only newer branches declare would be deleted by older ones while the live service
+    # still referenced it. Same race-safe create as the config secret below.
+    - name: Ensure placeholder secrets
+      if: ${{ inputs.ensure_placeholder_secrets != '' }}
+      shell: bash
+      env:
+        SECRETS: ${{ inputs.ensure_placeholder_secrets }}
+      run: |
+        PROJECT="${{ inputs.project }}"
+        for SECRET in $SECRETS; do
+          gcloud secrets describe "$SECRET" --project="$PROJECT" >/dev/null 2>&1 \
+            || gcloud secrets create "$SECRET" --replication-policy=automatic --project="$PROJECT" --quiet 2>/dev/null \
+            || gcloud secrets describe "$SECRET" --project="$PROJECT" >/dev/null
+          ENABLED=$(gcloud secrets versions list "$SECRET" --project="$PROJECT" --filter="state=ENABLED" --format="value(name)" --limit=1)
+          if [ -z "$ENABLED" ]; then
+            printf 'REPLACE_ME' | gcloud secrets versions add "$SECRET" --data-file=- --project="$PROJECT" --quiet
+            echo "$SECRET: created with the REPLACE_ME placeholder; set the real value (docs/deploy.md Step 4)."
+          else
+            echo "$SECRET: has a version; left as is."
+          fi
+        done
+
     # Ensure the collector config.yaml secret (non-sensitive; from the repo file; a
     # new version only when the content changed, to avoid per-deploy churn). Because
     # this is idempotent + content-diff-guarded, running it for both the api and web

@@ -1,8 +1,9 @@
-import { BadRequestException, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { LiftRecord, ModificationMax, NamedLift, lookupLift, withModifications } from '@lifting-logbook/core';
 import { LiftModificationMaxMode } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
+import { InvalidRequestError } from '../ports/errors';
 
 const logger = new Logger('LiftModification');
 
@@ -50,18 +51,15 @@ export async function assertSetModifications(
   for (const id of ids) {
     const modification = byId.get(id);
     if (!modification || !(alreadyOn.includes(id) || liftIds.has(modification.lift))) {
-      throw new BadRequestException(`'${id}' is not one of your modifications of ${lift}`);
+      throw new InvalidRequestError(`'${id}' is not one of your modifications of ${lift}`);
     }
     if (modification.maxMode === 'own') ownMaxes += 1;
   }
   if (ownMaxes > 1) {
     // Coded, so the logger shows it as is: it names no id, and it's the reason a lifter can hit
     // by turning on a second one beside an archived one the toggles can't classify (#1152).
-    throw new BadRequestException({
-      statusCode: 400,
+    throw new InvalidRequestError('A set can have only one modification with its own max', {
       code: 'one-own-modification',
-      message: 'A set can have only one modification with its own max',
-      error: 'Bad Request',
     });
   }
   return new Map(modifications.map((m) => [m.id, m.name]));

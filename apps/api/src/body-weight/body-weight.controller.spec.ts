@@ -1,6 +1,7 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { IBodyWeightRepository } from '../ports/IBodyWeightRepository';
+import { InvalidRequestError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { BodyWeightController } from './body-weight.controller';
@@ -51,7 +52,7 @@ describe('BodyWeightController', () => {
       'rejects the path date %s with a 400 before touching the repository',
       async (date) => {
         await expect(controller.recordBodyWeight(date, { weight: 185, unit: 'lbs' }, MOCK_USER)).rejects.toThrow(
-          BadRequestException,
+          InvalidRequestError,
         );
         expect(repo.recordBodyWeight).not.toHaveBeenCalled();
       },
@@ -81,7 +82,7 @@ describe('BodyWeightController', () => {
     });
 
     it('rejects a bound that is not an ISO date', async () => {
-      await expect(controller.listBodyWeights('May 1', undefined, MOCK_USER)).rejects.toThrow(BadRequestException);
+      await expect(controller.listBodyWeights('May 1', undefined, MOCK_USER)).rejects.toThrow(InvalidRequestError);
     });
   });
 

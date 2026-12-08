@@ -9,12 +9,29 @@
 // the same moment. Suites within one worker run one at a time, so a database per worker leaves
 // no two suites sharing one.
 //
-// jest.global-setup.js creates the databases, and jest.env.setup.js points each worker's
-// connection strings at its own.
+// The names also carry a short hash of this checkout's path (#1671). Worktrees that point
+// DATABASE_URL at the one docker-compose.test.yml Postgres would otherwise derive the same
+// names, and one worktree's setup would force-drop the databases another's workers were using.
+//
+// jest.global-setup.js creates the databases, jest.env.setup.js points each worker's
+// connection strings at its own, and jest.global-teardown.js drops them after a run against a
+// server it did not start, so worktrees that are later deleted leave nothing behind.
 
-// Workers are numbered from 1; a --runInBand run is worker 1.
-function workerDatabaseName(base, workerId) {
-  return `${base}_w${workerId}`;
+const crypto = require('crypto');
+const path = require('path');
+
+// Stable for one checkout and different between checkouts. Windows paths are case-insensitive,
+// so the drive letter's case (c: or C:) must not change the hash.
+function checkoutHash(root) {
+  const resolved = path.resolve(root);
+  const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  return crypto.createHash('sha256').update(key).digest('hex').slice(0, 8);
+}
+
+// Workers are numbered from 1; a --runInBand run is worker 1. `root` defaults to this file's
+// directory, which setup (parent process) and each worker share within one checkout.
+function workerDatabaseName(base, workerId, root = __dirname) {
+  return `${base}_${checkoutHash(root)}_w${workerId}`;
 }
 
 function workerDatabaseUrl(url, workerId) {
@@ -23,11 +40,9 @@ function workerDatabaseUrl(url, workerId) {
   return u.toString();
 }
 
-// Replaces any database left by an earlier run against the same server, so each starts from
-// the template's current schema. The connection goes to the `postgres` database because
-// CREATE DATABASE ... TEMPLATE fails while any session, this one included, is connected to the
-// template.
-async function createWorkerDatabases(ownerUrl, count) {
+// Runs `fn(client, base)` on the server's `postgres` database: CREATE DATABASE ... TEMPLATE
+// fails while any session, this one included, is connected to the template.
+async function withMaintenanceClient(ownerUrl, fn) {
   const { Client } = require('pg');
   const base = decodeURIComponent(new URL(ownerUrl).pathname.slice(1));
   const maintenance = new URL(ownerUrl);
@@ -35,14 +50,30 @@ async function createWorkerDatabases(ownerUrl, count) {
   const client = new Client({ connectionString: maintenance.toString() });
   await client.connect();
   try {
-    for (let id = 1; id <= count; id++) {
-      const name = workerDatabaseName(base, id);
-      await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-      await client.query(`CREATE DATABASE "${name}" TEMPLATE "${base}"`);
-    }
+    await fn(client, base);
   } finally {
     await client.end();
   }
 }
 
-module.exports = { createWorkerDatabases, workerDatabaseUrl };
+// Replaces this checkout's databases left by an earlier run, so each starts from the
+// template's current schema. Only this checkout's names are dropped.
+async function createWorkerDatabases(ownerUrl, count) {
+  await withMaintenanceClient(ownerUrl, async (client, base) => {
+    for (let id = 1; id <= count; id++) {
+      const name = workerDatabaseName(base, id);
+      await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+      await client.query(`CREATE DATABASE "${name}" TEMPLATE "${base}"`);
+    }
+  });
+}
+
+async function dropWorkerDatabases(ownerUrl, count) {
+  await withMaintenanceClient(ownerUrl, async (client, base) => {
+    for (let id = 1; id <= count; id++) {
+      await client.query(`DROP DATABASE IF EXISTS "${workerDatabaseName(base, id)}" WITH (FORCE)`);
+    }
+  });
+}
+
+module.exports = { createWorkerDatabases, dropWorkerDatabases, workerDatabaseName, workerDatabaseUrl };

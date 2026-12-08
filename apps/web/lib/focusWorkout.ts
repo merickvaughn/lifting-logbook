@@ -115,17 +115,24 @@ export function plannedSeconds(sets: readonly Pick<PlannedSet, 'type'>[]): numbe
   );
 }
 
-/** Why a pool lift is not on today's list, completing "<lift> skipped: …". */
-export function skipReason(skip: FocusPlanGroupResponse['skipped'][number], area: string): string {
+/**
+ * Why a pool lift is not on today's list, completing "<lift> skipped: …". `name` is what to show
+ * a stored lift as (#1780).
+ */
+export function skipReason(
+  skip: FocusPlanGroupResponse['skipped'][number],
+  area: string,
+  name: (lift: string) => string,
+): string {
   switch (skip.reason) {
     case 'rule':
-      return `your rule: ${skip.detail} is planned`;
+      return `your rule: ${name(skip.detail)} is planned`;
     case 'rotation':
       return 'rotation, up on another day';
     case 'fixed':
-      return `fixed mode uses ${skip.detail}`;
+      return `fixed mode uses ${name(skip.detail)}`;
     case 'overlap':
-      return `${skip.detail} already trains ${area.toLowerCase()}`;
+      return `${name(skip.detail)} already trains ${area.toLowerCase()}`;
     default: {
       const unknown: never = skip.reason;
       throw new Error(`Unknown focus skip reason: ${String(unknown)}`);
@@ -133,12 +140,19 @@ export function skipReason(skip: FocusPlanGroupResponse['skipped'][number], area
   }
 }
 
-/** The reduced or swapped note under a focus lift, or null when it runs as planned. */
-export function overlapNote(item: FocusPlanItemResponse, group: FocusPlanGroupResponse): string | null {
+/**
+ * The reduced or swapped note under a focus lift, or null when it runs as planned. `name` is what
+ * to show a stored lift as (#1780).
+ */
+export function overlapNote(
+  item: FocusPlanItemResponse,
+  group: FocusPlanGroupResponse,
+  name: (lift: string) => string,
+): string | null {
   if (!group.overlap) return null;
-  const why = `${group.overlap.lifts.join(' & ')} trains ${group.block.area.toLowerCase()} today`;
+  const why = `${group.overlap.lifts.map(name).join(' & ')} trains ${group.block.area.toLowerCase()} today`;
   if (item.reducedFrom !== undefined) return `Reduced ${item.reducedFrom} → ${item.sets} sets: ${why}`;
-  if (item.swappedFrom !== undefined) return `Swapped from ${item.swappedFrom}: ${why}`;
+  if (item.swappedFrom !== undefined) return `Swapped from ${name(item.swappedFrom)}: ${why}`;
   return null;
 }
 

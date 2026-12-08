@@ -23,6 +23,8 @@ const emptyRows = (): UserDataRows => ({
   customPrograms: [],
   customLifts: [],
   barbellComplexes: [],
+  savedGroups: [],
+  programDayGroups: [],
   userSettings: null,
   macrocycles: [],
   macrocycleDashboards: [],
@@ -77,12 +79,13 @@ const spec = {
 };
 
 describe('buildExportFiles', () => {
-  it('writes the seven files for an empty account, with no rows and every table present', () => {
+  it('writes the eight files for an empty account, with no rows and every table present', () => {
     const files = buildExportFiles(emptyRows(), NOW);
 
     expect(Object.keys(files).sort()).toEqual([
       'complexes.csv',
       'custom-lifts.csv',
+      'groups.csv',
       'lift-records.csv',
       'logbook.json',
       'program-spec.csv',
@@ -99,6 +102,24 @@ describe('buildExportFiles', () => {
       exportedAt: NOW.toISOString(),
       tables: JSON.parse(JSON.stringify(emptyRows())),
     });
+  });
+
+  it('writes saved groups beside complexes, lifts in order and a custom lift by name (#1742)', () => {
+    const rows = emptyRows();
+    rows.customLifts = [customLift('lift-uuid', 'Zercher Hold')];
+    rows.savedGroups = [
+      { id: 'g1', name: 'Arms', lifts: ['Dip', 'lift-uuid', 'Hammer Curl'], createdAt: DAY },
+      { id: 'g2', name: 'Push Pull', lifts: ['Bench Press', 'Barbell Row'], createdAt: DAY },
+    ];
+
+    expect(parseCsvText(buildExportFiles(rows, NOW)['groups.csv'] ?? '')).toEqual([
+      ['Saved Group', 'Position', 'Lift'],
+      ['Arms', '1', 'Dip'],
+      ['Arms', '2', 'Zercher Hold'],
+      ['Arms', '3', 'Hammer Curl'],
+      ['Push Pull', '1', 'Bench Press'],
+      ['Push Pull', '2', 'Barbell Row'],
+    ]);
   });
 
   it('writes complexes by name, with custom lifts by name, and spec rows naming a complex by its name (#1514)', () => {
@@ -168,7 +189,7 @@ describe('buildExportFiles', () => {
     ]);
   });
 
-  it('keeps a single-program account to the seven files', () => {
+  it('keeps a single-program account to the eight files', () => {
     const rows = emptyRows();
     rows.userSettings = { activeProgram: 'rpt' };
     rows.liftRecords = [record()];
@@ -177,7 +198,7 @@ describe('buildExportFiles', () => {
 
     const files = buildExportFiles(rows, NOW);
 
-    expect(Object.keys(files)).toHaveLength(7);
+    expect(Object.keys(files)).toHaveLength(8);
     expect(parseCsvText(files['training-maxes.csv']!)[1]).toEqual(['2026-01-05', 'Squat', '300']);
     expect(files['strength-goals.csv']).toContain('Squat');
   });

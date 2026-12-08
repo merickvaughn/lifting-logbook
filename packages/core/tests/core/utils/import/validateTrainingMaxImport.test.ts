@@ -76,13 +76,13 @@ describe("validateTrainingMaxImport", () => {
       TEST_SLOT_MAP,
     );
     expect(valid).toHaveLength(0);
-    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "LIFT_EMPTY" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "lift", code: "lift-empty" });
   });
 
   it("flags a non-numeric weight", () => {
     const { valid, errors } = validateTrainingMaxImport([makeMax({ weight: NaN })], TEST_SLOT_MAP);
     expect(valid).toHaveLength(0);
-    expect(errors[0]).toMatchObject({ row: 1, field: "weight", code: "WEIGHT_INVALID" });
+    expect(errors[0]).toMatchObject({ row: 1, field: "weight", code: "weight-invalid" });
   });
 
   // Regression guard (#911 review): membership must be Object.hasOwnProperty,
@@ -131,6 +131,9 @@ describe("validateTrainingMaxImport", () => {
   it.each([
     ["Power Clean", "power-clean"],
     ["Good Morning", "good-morning"],
+    // #1824: the built-in 10×10's dumbbell lifts.
+    ["Dumbbell Bench Press", "dumbbell-bench-press"],
+    ["Dumbbell Lunge", "dumbbell-lunge"],
   ])("imports a %s max as the catalog lift %s's", (name, id) => {
     const { valid, errors } = validateTrainingMaxImport(
       [makeMax({ lift: name as TrainingMax["lift"], weight: 95 })],

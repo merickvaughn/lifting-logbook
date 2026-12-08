@@ -1,6 +1,6 @@
 import { BadRequestException, CanActivate, ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { BadRequestErrorCode, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 
 const ALLOWS_NON_CYCLE = 'allowsNonCycleProgram';
 
@@ -16,7 +16,9 @@ export const AllowsNonCycleProgram = (): MethodDecorator & ClassDecorator => Set
  * decision 23). Most of those routes don't check the program, so without it `PATCH
  * training-maxes`, `POST switch` or macrocycle generation would accept it. It's what keeps
  * a non-cycle workout's sets away from a training max, since nothing that logs a set touches
- * one. Global, so a new `:program` route is covered without opting in.
+ * one. A max changes only when the lifter says yes at the workout's Finish, which writes the
+ * active program's `PATCH training-maxes`, never the reserved id's (#1719). Global, so a new
+ * `:program` route is covered without opting in.
  */
 @Injectable()
 export class ReservedProgramGuard implements CanActivate {
@@ -33,7 +35,7 @@ export class ReservedProgramGuard implements CanActivate {
     if (allowed) return true;
     throw new BadRequestException({
       statusCode: 400,
-      code: 'program-reserved',
+      code: 'program-reserved' satisfies BadRequestErrorCode,
       message: `'${NON_CYCLE_PROGRAM}' holds workouts outside any program, and can't be used here.`,
       error: 'Bad Request',
     });

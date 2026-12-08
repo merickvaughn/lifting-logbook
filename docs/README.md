@@ -187,6 +187,11 @@ monorepo/
 | [ADR-049](adr/ADR-049-per-lifter-lift-aliases.md) | A Lifter's Lift Aliases Are Per-Lifter Rows, Resolved Between Custom Lifts and the Catalog | Accepted |
 | [ADR-050](adr/ADR-050-mobile-client-architecture.md) | Mobile Client Architecture — Navigation, Auth, Storage, Sync, Theming and Shared Logic | Accepted |
 | [ADR-051](adr/ADR-051-offline-logging-and-sync.md) | Offline Logging and Sync — Client Record IDs, Change Tracking, Idempotency Keys and a Delta Endpoint | Accepted |
+| [ADR-052](adr/ADR-052-api-route-versioning.md) | API Route Versioning — `/v1/` URI Versions Set in `configureApp` | Accepted |
+| [ADR-053](adr/ADR-053-api-error-body-and-codes.md) | One API Error Body and One Kebab-Case Code Union | Accepted |
+| [ADR-054](adr/ADR-054-api-rate-limiting.md) | Rate-Limit the API in the App, per User and per Address | Accepted |
+| [ADR-055](adr/ADR-055-generated-openapi-spec.md) | An OpenAPI Spec Generated From the TypeScript Contract | Accepted |
+| [ADR-056](adr/ADR-056-api-response-validation.md) | Validate API Responses in the Client Against Shared zod Schemas | Accepted |
 
 ---
 
@@ -252,6 +257,17 @@ See [glossary.md](glossary.md) for the training vocabulary — macrocycle, mesoc
 microcycle, and **lift** (the app's one word for a trained movement in its own labels;
 "exercise" is a synonym, kept only where program catalog copy quotes its author) — and what "cycle", "wave" and "phase" mean in other programs and in coaching
 literature. The same content is in the app at `/glossary`.
+
+---
+
+## Research
+
+[`docs/research/`](research/) holds research behind catalog and design decisions, each report dated
+and citing its sources.
+
+| # | Report | Covers |
+|---|---|---|
+| 1 | [Grouped training programs](research/2026-12-07-grouped-training-programs.md) | What a program can plan today, credited programs that use supersets, circuits, complexes and staged sets, and the gaps between them (#1817) |
 
 ---
 

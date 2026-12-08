@@ -1,0 +1,219 @@
+# Runbook: repository guard scripts
+
+**Triggers:** a CI step in `ci.yml` → `lint-and-test` that runs one of the `scripts/check-*.mjs` guards fails
+**Default severity:** N/A: CI signal only
+**Dashboard:** GitHub Actions → CI workflow runs
+
+When to run each guard, and its command, is the table in [`CLAUDE.md` → Repository guards](../../CLAUDE.md#repository-guards). Each section below says what the guard checks, why it exists and what it cannot see, moved from `CLAUDE.md` by [#850](https://github.com/merickvaughn/lifting-logbook/issues/850).
+
+## Turbo version pin sync (Dockerfile ↔ package.json)
+
+`apps/web/Dockerfile`'s installer stage pins `npx turbo@<version> prune` to an exact version — `node_modules` is dockerignored ahead of that step, so a bare `npx turbo` has no local install to prefer and would fetch whatever the registry currently tags `latest`. That pin must match the root `package.json`'s `devDependencies.turbo` exactly, or the prune step and the later `npm ci`/build step in the same image run under two different turbo versions with nothing to catch the drift until an uncached Docker build. See [#674](https://github.com/merickvaughn/lifting-logbook/issues/674) / [#692](https://github.com/merickvaughn/lifting-logbook/issues/692).
+
+**Run before pushing whenever `apps/web/Dockerfile` or the root `package.json`'s `turbo` devDependency changes:**
+
+```bash
+node scripts/check-turbo-version-sync.mjs
+```
+
+This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify turbo version pin sync"), so a drifting PR fails either way — running it locally just catches the mismatch before waiting on CI.
+
+## Grafana OTLP/Loki endpoint single source
+
+The Grafana Cloud OTLP/Loki ingest endpoints live in exactly one file — [`infra/observability/grafana-endpoints.env`](../../infra/observability/grafana-endpoints.env) — and every consumer derives them from it: `deploy.yml` sources it for the Cloud Run sidecar inject and passes it to the GKE `otel-collector` Helm chart via `--set-string`. This is the fix for the endpoint-drift class behind the no-telemetry incident [#781](https://github.com/merickvaughn/lifting-logbook/issues/781): a region/gateway change is now a one-line edit there, and re-hardcoding a literal endpoint anywhere else is a CI failure.
+
+**Run before pushing whenever you change an OTLP/Loki endpoint or touch its wiring (`deploy.yml`, the `*-otel-collector.yaml` values files, or the Cloud Run collector config):**
+
+```bash
+node scripts/check-grafana-endpoint-sources.mjs
+```
+
+This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify Grafana OTLP/Loki endpoints have a single source"), so a drifting PR fails either way — running it locally just catches a re-hardcoded endpoint before waiting on CI. See [#785](https://github.com/merickvaughn/lifting-logbook/issues/785).
+
+## otel-collector config sync (Cloud Run ↔ GKE)
+
+The Cloud Run collector sidecar and the GKE DaemonSet must run the **same** pipeline (the premise of [#782](https://github.com/merickvaughn/lifting-logbook/pull/782)). The Cloud Run config [`infra/cloud-run/otel-collector-config.yaml`](../../infra/cloud-run/otel-collector-config.yaml) is kept identical — below its comment header — to the `config.yaml` block scalar embedded in the GKE [`infra/kubernetes/charts/otel-collector/templates/configmap.yaml`](../../infra/kubernetes/charts/otel-collector/templates/configmap.yaml). A guard fails CI if the two diverge, instead of relying on a "keep in sync" comment.
+
+**Run before pushing whenever you edit either collector config (the Cloud Run file or the GKE configmap's `config.yaml` block):**
+
+```bash
+node scripts/check-otel-config-sync.mjs
+```
+
+This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify Cloud Run otel-collector config matches the GKE configmap"), so a drifting PR fails either way — running it locally just catches the divergence before waiting on CI. See [#788](https://github.com/merickvaughn/lifting-logbook/issues/788).
+
+## Board-ID cache sync (CLAUDE.md ↔ `.claude/*.json`)
+
+The GitHub Project board IDs are duplicated across three files because each has a separate consumer: the **Epic options** table and the `gh` snippets in [`CLAUDE.md`](../../CLAUDE.md#github-project--epic-assignment), the `epics` array in [`.claude/propose.json`](../../.claude/propose.json) (read by `/propose`), and the `epic_options` map plus field IDs in [`.claude/hook-config.json`](../../.claude/hook-config.json) (read by the `post-tool-use.py` project-board hook). A single `updateProjectV2Field` mutation — or an org transfer — re-cuts the project node ID, the field IDs and every Epic option ID at once, so a **partial** refresh is the dangerous outcome: the board hook silently writes to a dead field, exactly as it did after the 2026-05-10 mutation ([#627](https://github.com/merickvaughn/lifting-logbook/issues/627)). A guard now fails CI on any divergence.
+
+**Run before pushing whenever you touch a board ID in any of the three files — and always as step 3 of the [Backup-and-restore procedure](../../CLAUDE.md#github-project--epic-assignment) in `CLAUDE.md`:**
+
+```bash
+node scripts/check-board-id-sync.mjs
+```
+
+It compares the project node ID, the Epic/Status field IDs, all 10 Epic option IDs, the owner, the project number, the Done option ID and the milestone titles, and additionally verifies `CLAUDE.md` agrees with *itself* (the node ID alone appears six times, so a partial hand-edit is easy to make). It is a **drift** check, not a **liveness** check — three caches stale in lockstep pass by design; confirming they match the live API remains the manual step in the Backup-and-restore procedure. This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify board-ID caches are in sync (CLAUDE.md ↔ .claude/*.json)"), so a drifting PR fails either way. See [#865](https://github.com/merickvaughn/lifting-logbook/issues/865).
+
+## Turbo dev workspace-library build (`turbo.json`)
+
+`turbo.json`'s `dev` task depends on `^build`, so `turbo run dev` builds `packages/core`,
+`packages/types`, `packages/api-client`, `packages/view-models` and `packages/design-tokens` before
+starting any dev target. Each resolves through
+`"main": "dist/index.js"`, so without that dependency the dev servers load whatever compiled output
+is already on disk — arbitrarily stale, with nothing surfaced to say so. A checkout once ran a
+seven-week-old `packages/core` that still emitted a lift-import validation message
+[#912](https://github.com/merickvaughn/lifting-logbook/pull/912) had already deleted, producing a
+user-visible error current source cannot generate. Background: [Worktree Setup](../../CLAUDE.md#worktree-setup).
+
+**Run before pushing whenever `turbo.json`'s `dev` task changes:**
+
+```bash
+node scripts/check-turbo-dev-build-dep.mjs
+```
+
+This also runs as a CI step (`ci.yml` → `lint-and-test` → "Verify turbo dev task builds workspace
+libraries"), so a drifting PR fails either way — running it locally just catches the regression
+before waiting on CI. See [#944](https://github.com/merickvaughn/lifting-logbook/issues/944).
+
+## Turbo lint/build inputs (`turbo.json`)
+
+When a task declares `inputs`, Turborepo hashes only the files those globs match, so a change to a
+file outside them replays the cached result and the task never runs on it. `lint.inputs` and
+`build.inputs` once omitted `apps/web`'s `lib/` and `components/`, so a change there silently
+skipped web's lint in CI and could restore a stale `.next`. The guard derives what each task reads
+from the repo itself: for lint, every tracked file under the paths each workspace's
+`eslint <paths>` script names; for build, every tracked source file in a workspace with a `build`
+script, minus the tests and tool configs listed in its `NOT_BUILD_INPUTS`.
+
+**Run before pushing whenever you change `turbo.json`'s `lint`/`build` inputs, a workspace's
+`lint` script, or add a source directory or root file to a workspace:**
+
+```bash
+node scripts/check-turbo-task-inputs.mjs && node --test scripts/check-turbo-task-inputs.test.mjs
+```
+
+Both also run as CI steps (`ci.yml` → `lint-and-test`). It does not check inputs outside a
+workspace: `lint.inputs` reaches the root `eslint.config.js`, the rule files in
+`tools/eslint-rules/`, and the test files `no-uncovered-error-fallback` scans across `apps/` and
+`packages/` through `$TURBO_ROOT$` globs, and the guard cannot see any of those. When a custom
+rule starts reading files from somewhere new, add them to `lint.inputs` by hand. See
+[#845](https://github.com/merickvaughn/lifting-logbook/issues/845).
+
+## Rest-timer dial phase colors (`TimerDial.module.css` ↔ `globals.css`)
+
+The countdown ring paints exactly one of **five** states — set, rest, prep, activation, overrun — so
+if any two resolve to the same value inside a theme, the ring silently stops carrying information
+for that pair. Nothing else catches it: both are valid tokens, the page renders, and every test
+passes. The timer originally used `--color-success` for rest, correct under `navy` but identical to
+the accent under `iron`, where the accent is itself green ([#958](https://github.com/merickvaughn/lifting-logbook/issues/958)).
+
+**Run before pushing whenever you add a theme, retune an accent, add a dial phase, or change what
+the dial strokes:**
+
+```bash
+node scripts/check-timer-phase-colors.mjs && node --test scripts/check-timer-phase-colors.test.mjs
+```
+
+Both also run as CI steps (`ci.yml` → `lint-and-test`). The guard reads **both** halves of the
+pairing from source — which custom property paints each phase from
+[`apps/web/components/timer/TimerDial.module.css`](../../apps/web/components/timer/TimerDial.module.css),
+and what each resolves to from [`apps/web/app/globals.css`](../../apps/web/app/globals.css), last-wins to
+match the cascade — so repointing a phase at a colliding token cannot pass.
+
+**It cannot see whether the component applies the class at all.** It reads the *stylesheet*.
+`TimerDial.tsx`'s phase→class lookup is an exhaustive `Record<TimerPhaseKind, string>` — as are the
+queue badge and sub-label copy in `packages/core/src/timer/labels.ts` — so a phase kind added without an
+entry is a **type error**, not a phase that silently paints accent-colored
+([#977](https://github.com/merickvaughn/lifting-logbook/issues/977)). What the type cannot catch is two
+kinds mapped to the *same* class;
+[`apps/web/components/timer/TimerDial.test.tsx`](../../apps/web/components/timer/TimerDial.test.tsx) covers
+that half by asserting every phase kind resolves to a *distinct* class. Adding a sixth phase means
+touching the class map and the copy records (compile-enforced), the per-phase sound records
+(`DEFAULT_SOUNDS` in `packages/core/src/timer/settings.ts`, and `PHASE_SOUND_COPY` and `clone` in
+the timer's `TimerSettingsPanel.tsx`; compile-enforced, [#1584](https://github.com/merickvaughn/lifting-logbook/issues/1584)), `KIND_RANK` in
+`packages/core/src/timer/anchor.ts` (compile-enforced for presence; its *value* — where the kind
+sits in a set's emission order, which re-anchoring depends on — is checked by `anchor.test.ts`), a
+`.<kind> { stroke: … }` rule in `TimerDial.module.css`, `DIAL_PHASES` in the guard, and a new token in
+**each** theme block; the tests' per-kind tables are derived from `TIMER_PHASE_KINDS` and pick it up
+automatically. See [#960](https://github.com/merickvaughn/lifting-logbook/issues/960),
+[#977](https://github.com/merickvaughn/lifting-logbook/issues/977) and
+[ADR-035](../../docs/adr/ADR-035-client-side-rest-timer-state.md).
+
+## Macrocycle status colors (`AssignStep.module.css` ↔ `globals.css`)
+
+The import's Assign step marks each macrocycle with one of six statuses: the five
+`MACROCYCLE_STATUSES` plus `unset`, a status the lifter still has to choose. Each status is also
+written out, but two sharing a color in one theme make the list harder to scan, and nothing else
+would catch it. The guard reads the statuses from `packages/types/src/domain.ts`, which token paints
+each from the `.status-<name>` rules in
+[`apps/web/app/(authed)/import/AssignStep.module.css`](../../apps/web/app/(authed)/import/AssignStep.module.css),
+and what each token resolves to from `globals.css`, reusing the timer guard's theme readers.
+
+**Run before pushing whenever you add a theme or a status, or retune a `--color-status-*` token:**
+
+```bash
+node scripts/check-macrocycle-status-colors.mjs && node --test scripts/check-macrocycle-status-colors.test.mjs
+```
+
+Both also run as CI steps (`ci.yml` → `lint-and-test`). See
+[#1256](https://github.com/merickvaughn/lifting-logbook/issues/1256).
+
+## Undefined CSS custom properties (`apps/web`)
+
+`var(--x, fallback)` with an undefined `--x` renders fine and passes every test, but the fallback is
+a fixed value that ignores the theme, and without a fallback the property silently takes its
+initial value. [#1062](https://github.com/merickvaughn/lifting-logbook/issues/1062) and
+[#1064](https://github.com/merickvaughn/lifting-logbook/issues/1064) found ten such tokens. The
+guard reads every `--name:` declaration in the `.css` files git tracks under `apps/web` (and
+`'--name':` keys in `.ts`/`.tsx` style objects), then fails on any `var(--name` in those files that
+names none of them, fallback or not. Block comments are skipped, but `//` comments in TS/TSX are
+still read, so a line comment naming an undefined token fails it. It fails rather than pass if it
+reads no stylesheets, definitions or uses, or nothing from `globals.css`.
+
+**Run before pushing whenever you add or rename a `var(--…)` use or a token in `globals.css`:**
+
+```bash
+node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-custom-properties.test.mjs
+```
+
+Both also run as CI steps (`ci.yml` → `lint-and-test`). A new token belongs in every theme block of
+[`apps/web/app/globals.css`](../../apps/web/app/globals.css), or in `:root` if it doesn't vary by theme.
+
+## Design tokens (`globals.css` ↔ `packages/design-tokens`)
+
+The tokens' source is [`packages/design-tokens/src/tokens.ts`](../../packages/design-tokens/src/tokens.ts),
+which `apps/mobile` imports ([ADR-050](../adr/ADR-050-mobile-client-architecture.md) §5). Web
+still reads the hand-written custom properties in `globals.css`, so the guards above see the same
+values mobile does only while the two files agree. The check compares `:root` with `sharedTokens`
+and each `[data-theme]` block with `themes`, both ways, and fails on any token, value or theme in
+one and not the other ([#1635](https://github.com/merickvaughn/lifting-logbook/issues/1635)).
+
+**Run before pushing whenever you change a token in either file, or add a theme:**
+
+```bash
+node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs
+```
+
+Both also run as CI steps (`ci.yml` → `lint-and-test`). Change a token in both files; a new
+theme goes in `THEME_NAMES`, `themes` and a `[data-theme]` block.
+
+## OpenAPI spec (`apps/api/openapi/v1.json`)
+
+The committed spec is what a client outside the monorepo, the mobile app among them, is checked
+against, so it must describe the API that ships
+([ADR-055](../adr/ADR-055-generated-openapi-spec.md),
+[#1660](https://github.com/merickvaughn/lifting-logbook/issues/1660)). The check builds the app with
+`configureApp`, regenerates the spec from the routes and the TypeScript types each handler takes and
+returns, and fails if the committed file differs. The failure names each path and schema that
+changed and the command that fixes it.
+
+**Run before pushing whenever you change a route, a DTO, or a `packages/types` type a route takes
+or returns:**
+
+```bash
+npm run openapi -w @lifting-logbook/api   # regenerate, then commit apps/api/openapi/v1.json
+npm run openapi:check -w @lifting-logbook/api
+```
+
+The check runs as a CI step (`ci.yml` → `lint-and-test`). It takes under a minute (43 s
+measured on Windows), since ts-node compiles the app and the type checker reads every controller.

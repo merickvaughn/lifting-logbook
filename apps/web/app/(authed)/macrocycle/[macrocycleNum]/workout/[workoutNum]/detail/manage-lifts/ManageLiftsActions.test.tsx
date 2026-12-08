@@ -11,6 +11,8 @@ jest.mock('@/lib/client-api', () => ({
   upsertLiftOverride: jest.fn(),
 }));
 
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+
 const mockUpsert = upsertLiftOverride as jest.MockedFunction<typeof upsertLiftOverride>;
 
 // A day that plans Squat twice lists it twice (#1027).
@@ -46,6 +48,22 @@ describe('ManageLiftsActions — a lift planned twice in a day (#1027)', () => {
     finish();
     await waitFor(() => expect(screen.queryByRole('button', { name: '…' })).not.toBeInTheDocument());
   });
+
+  it('removes and replaces the second Squat by its occurrence, leaving the first alone (#1637)', async () => {
+    const user = userEvent.setup();
+    mockUpsert.mockResolvedValue(undefined as never);
+    render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={lifts} />);
+
+    const replaces = screen.getAllByRole('link', { name: 'Replace' });
+    expect(replaces[0]).toHaveAttribute('href', expect.not.stringContaining('occurrence'));
+    expect(replaces[2]).toHaveAttribute('href', expect.stringContaining('&replacing=Squat&occurrence=1'));
+
+    const removes = screen.getAllByRole('button', { name: 'Remove' });
+    await user.click(removes[2] as HTMLElement);
+    expect(mockUpsert).toHaveBeenLastCalledWith('my-program', 1, 1, { action: 'remove', lift: 'Squat', occurrence: 1 }, undefined);
+    await user.click(removes[0] as HTMLElement);
+    expect(mockUpsert).toHaveBeenLastCalledWith('my-program', 1, 1, { action: 'remove', lift: 'Squat' }, undefined);
+  });
 });
 
 describe('ManageLiftsActions — a complex slot (#1495)', () => {
@@ -76,6 +94,60 @@ describe('ManageLiftsActions — a complex slot (#1495)', () => {
     render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={withComplex} />);
     expect(screen.getByText('Unknown complex')).toBeInTheDocument();
     expect(screen.queryByText(/complex:/)).not.toBeInTheDocument();
+  });
+});
+
+describe('ManageLiftsActions — a lift stored under an id (#1807)', () => {
+  // Import stores a custom lift's sets under its id (#1291) and a catalog lift under its catalog
+  // id (#1118).
+  const byId = [
+    { lift: 'custom-lift-zc', sets: [], planned: true },
+    { lift: 'barbell-row', sets: [], planned: true },
+  ];
+  const customLifts = [{ id: 'custom-lift-zc', name: 'Zercher Carry' }];
+
+  it('lists each row by its name, keeping the stored lift in its links', () => {
+    render(
+      <ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={byId} customLifts={customLifts} />,
+    );
+    const [custom, row] = screen.getAllByRole('listitem') as HTMLElement[];
+    expect(custom).toHaveTextContent('Zercher Carry');
+    expect(row).toHaveTextContent('Barbell Row');
+    expect(screen.queryByText(/custom-lift-zc|barbell-row/)).not.toBeInTheDocument();
+
+    expect(within(custom as HTMLElement).getByRole('link', { name: 'Edit' })).toHaveAttribute(
+      'href',
+      '/macrocycle/1/workout/1/detail/manage-lifts/edit/custom-lift-zc',
+    );
+    expect(within(row as HTMLElement).getByRole('link', { name: 'Edit' })).toHaveAttribute(
+      'href',
+      '/macrocycle/1/workout/1/detail/manage-lifts/edit/barbell-row',
+    );
+    expect(within(custom as HTMLElement).getByRole('link', { name: 'Replace' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('&replacing=custom-lift-zc'),
+    );
+  });
+
+  it.each([
+    ['custom-lift-zc', 0, 'Zercher Carry'],
+    ['barbell-row', 1, 'Barbell Row'],
+  ])('removes %s by the stored lift and names it in a failure', async (lift, row, name) => {
+    const user = userEvent.setup();
+    mockUpsert.mockRejectedValue(new Error('down'));
+    render(
+      <ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={byId} customLifts={customLifts} />,
+    );
+
+    await user.click(screen.getAllByRole('button', { name: 'Remove' })[row] as HTMLElement);
+
+    expect(mockUpsert).toHaveBeenLastCalledWith('my-program', 1, 1, { action: 'remove', lift }, undefined);
+    expect(await screen.findByText(`Failed to remove ${name}. Please try again.`)).toBeInTheDocument();
+  });
+
+  it('shows a custom lift by its id when it wasn’t given the custom lifts', () => {
+    render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={byId} />);
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('custom-lift-zc');
   });
 });
 
