@@ -1,4 +1,3 @@
-import { BadRequestException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import {
   ImportPreImage,
   KnownProgram,
@@ -8,6 +7,7 @@ import {
 } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import {
+  UnavailableErrorCode,
   ImportOverwriteCounts,
   ImportOverwriteCountsResponse,
   ImportOverwriteRangeCountsResponse,
@@ -45,6 +45,7 @@ import { recomputeMacrocycles } from './import-stored';
 import { NON_CYCLE_ROW_KEY, dashboardOrNull, weekdayOf } from './macrocycle-history.util';
 import { renumberProgram } from './macrocycle-renumbering';
 import { NON_CYCLE_MACROCYCLE_NUM } from './non-cycle.util';
+import { InvalidRequestError, RequestConflictError, RequestUnavailableError } from '../ports/errors';
 
 /**
  * Overwriting stored history with a fresh import (#1182, proposal decision 19). The lifter picks
@@ -273,32 +274,32 @@ function isCalendarDate(value: unknown): value is string {
 
 /** A date range's ends, checked: both days, `from` no later than `to`. */
 export function parseOverwriteRange(from: unknown, to: unknown): { from: string; to: string } {
-  if (!isCalendarDate(from) || !isCalendarDate(to)) throw new BadRequestException('A date range needs from and to as YYYY-MM-DD dates');
-  if (from > to) throw new BadRequestException('A date range’s from must not be after its to');
+  if (!isCalendarDate(from) || !isCalendarDate(to)) throw new InvalidRequestError('A date range needs from and to as YYYY-MM-DD dates');
+  if (from > to) throw new InvalidRequestError('A date range’s from must not be after its to');
   return { from, to };
 }
 
 const COUNT_FIELDS: ReadonlyArray<keyof ImportOverwriteCounts> = ['sets', 'macrocycles', 'current', 'shortened'];
 
 /** The 503's code when the backup can't be saved, so the wizard shows its message. */
-const OVERWRITE_BACKUP_FAILED = 'overwrite-backup-failed';
+const OVERWRITE_BACKUP_FAILED = 'overwrite-backup-failed' satisfies UnavailableErrorCode;
 
 /** A breakdown's `overwrite`, checked for shape, or undefined with none. */
 export function parseOverwrite(value: unknown): { scope: ImportOverwriteScope; counts: ImportOverwriteCounts } | undefined {
   if (value === undefined) return undefined;
   const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
   if (!isRecord(value) || !isRecord(value.scope) || !isRecord(value.counts)) {
-    throw new BadRequestException('breakdown.overwrite must have a scope and the confirmed counts');
+    throw new InvalidRequestError('breakdown.overwrite must have a scope and the confirmed counts');
   }
   const { kind } = value.scope;
   let scope: ImportOverwriteScope;
   if (kind === 'all' || kind === 'imported') scope = { kind };
   else if (kind === 'range') scope = { kind, ...parseOverwriteRange(value.scope.from, value.scope.to) };
-  else throw new BadRequestException('breakdown.overwrite.scope.kind must be all, imported or range');
+  else throw new InvalidRequestError('breakdown.overwrite.scope.kind must be all, imported or range');
   const { sets, macrocycles, current, shortened } = value.counts;
   const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
   if (!isCount(sets) || !isCount(macrocycles) || !isCount(current) || !isCount(shortened)) {
-    throw new BadRequestException(`breakdown.overwrite.counts must give ${COUNT_FIELDS.join(', ')} as whole numbers`);
+    throw new InvalidRequestError(`breakdown.overwrite.counts must give ${COUNT_FIELDS.join(', ')} as whole numbers`);
   }
   return { scope, counts: { sets, macrocycles, current, shortened } };
 }
@@ -361,14 +362,10 @@ export async function replaceStoredHistory(
 ): Promise<{ snapshot: StoredSnapshotSummary | null; counts: ImportOverwriteCounts }> {
   const plan = planOverwrite(await repos.trainingData.read(), overwrite.scope);
   if (COUNT_FIELDS.some((field) => plan.counts[field] !== overwrite.counts[field])) {
-    throw new ConflictException({
-      statusCode: 409,
-      code: 'overwrite-counts-changed',
-      message:
-        'Your stored history has changed since you confirmed what to replace, so nothing was imported. Check the counts and confirm again.',
-      error: 'Conflict',
-      counts: plan.counts,
-    });
+    throw new RequestConflictError(
+      'Your stored history has changed since you confirmed what to replace, so nothing was imported. Check the counts and confirm again.',
+      { code: 'overwrite-counts-changed', fields: { counts: plan.counts } },
+    );
   }
   if (!hasChanges(plan)) return { snapshot: null, counts: plan.counts };
   await applyOverwrite(repos, plan, context);
@@ -398,14 +395,9 @@ export async function replaceStoredHistory(
         expiresAt: new Date(context.now.getTime() + SNAPSHOT_RETENTION_DAYS * DAY_MS),
       });
     } catch (err) {
-      throw new ServiceUnavailableException(
-        {
-          statusCode: 503,
-          code: OVERWRITE_BACKUP_FAILED,
-          message: 'Your history couldn’t be backed up, so nothing was replaced or imported. Please try again in a moment.',
-          error: 'Service Unavailable',
-        },
-        { cause: err },
+      throw new RequestUnavailableError(
+        'Your history couldn’t be backed up, so nothing was replaced or imported. Please try again in a moment.',
+        { code: OVERWRITE_BACKUP_FAILED, cause: err },
       );
     }
   }
@@ -416,12 +408,12 @@ export async function replaceStoredHistory(
 export type OverwriteUndoRefusal = 'backup-gone' | 'later-overwrite';
 
 /** Undoing an overwrite was refused, and nothing changed. */
-export class OverwriteUndoRefusedException extends ConflictException {
+export class OverwriteUndoRefusedError extends RequestConflictError {
   constructor(
     readonly reason: OverwriteUndoRefusal,
     message: string,
   ) {
-    super({ statusCode: 409, code: `overwrite-undo-${reason}`, reason, message, error: 'Conflict' });
+    super(message, { code: `overwrite-undo-${reason}`, fields: { reason } });
   }
 }
 
@@ -445,14 +437,14 @@ export async function overwriteToUndo(
   );
   const backups = later.length > 0 ? new Set((await repos.dataSnapshot.list(now)).filter((s) => s.kind === 'overwrite').map((s) => s.id)) : new Set();
   if (later.some((b) => backups.has(b.snapshotId))) {
-    throw new OverwriteUndoRefusedException(
+    throw new OverwriteUndoRefusedError(
       'later-overwrite',
       'A later import replaced your history too. Undo that import first, then this one.',
     );
   }
   const snapshot = snapshotId ? await repos.dataSnapshot.get(snapshotId, now) : null;
   if (!snapshot || snapshot.kind !== 'overwrite') {
-    throw new OverwriteUndoRefusedException(
+    throw new OverwriteUndoRefusedError(
       'backup-gone',
       'The backup of the history this import replaced has expired or was deleted, so undoing it would remove the imported history and put nothing back. It can’t be undone.',
     );

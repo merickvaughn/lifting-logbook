@@ -1,11 +1,23 @@
 // Jest globalTeardown — stops the Testcontainers Postgres started in
-// jest.global-setup.js. No-op when the CI passthrough path was used (no
-// container handle was stashed).
+// jest.global-setup.js. When the CI passthrough path was used (no container
+// handle was stashed), it instead drops the per-worker databases setup cloned on
+// that server, so worktrees deleted later leave none behind (#1671).
 
-module.exports = async function globalTeardown() {
+const { dropWorkerDatabases } = require('./jest.worker-db');
+
+module.exports = async function globalTeardown(globalConfig) {
   const container = globalThis.__LL_PG_CONTAINER__;
   if (container) {
     console.log('[jest.global-teardown] Stopping Postgres testcontainer...');
     await container.stop();
+    return;
+  }
+  const ownerUrl = process.env.LIFTING_TC_OWNER_DATABASE_URL;
+  if (ownerUrl) {
+    // A leftover database only costs disk until the next run in this checkout replaces it, so a
+    // failure here warns rather than failing a run whose tests already passed.
+    await dropWorkerDatabases(ownerUrl, globalConfig.maxWorkers).catch((err) => {
+      console.warn(`[jest.global-teardown] Could not drop the per-worker databases: ${err.message}`);
+    });
   }
 };

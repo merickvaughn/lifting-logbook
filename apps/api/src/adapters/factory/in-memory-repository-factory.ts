@@ -5,9 +5,11 @@ import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { InMemoryBarbellComplexRepository } from '../in-memory/barbell-complex.adapter';
 import { InMemoryBodyWeightRepository } from '../in-memory/body-weight.adapter';
 import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
+import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
 import { InMemoryFocusRepository } from '../in-memory/focus.adapter';
 import { InMemorySupplementRepository } from '../in-memory/supplement.adapter';
 import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-link.adapter';
+import { InMemoryIdempotencyKeyRepository } from '../in-memory/idempotency-key.adapter';
 import { InMemoryMacrocycleDashboardRepository } from '../in-memory/macrocycle-dashboard.adapter';
 import { InMemoryMacrocycleRepository } from '../in-memory/macrocycle.adapter';
 import { InMemoryMacrocycleScheduledWorkoutRepository } from '../in-memory/macrocycle-scheduled-workout.adapter';
@@ -18,6 +20,8 @@ import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-progr
 import { InMemoryLiftModificationRepository } from '../in-memory/lift-modification.adapter';
 import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
+import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
+import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
 import { InMemoryTrainingMaxHistoryRepository } from '../in-memory/training-max-history.adapter';
@@ -50,6 +54,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         : new Map();
       const customLift = new InMemoryCustomLiftRepository(user.id);
       const barbellComplex = new InMemoryBarbellComplexRepository(user.id);
+      const savedGroup = new InMemorySavedGroupRepository(user.id);
       const strengthGoal = new InMemoryStrengthGoalRepository();
       const trainingMax = new InMemoryTrainingMaxRepository(preSeed);
       const userSettings = new InMemoryUserSettingsRepository();
@@ -57,15 +62,19 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       const trainingData = new InMemoryTrainingDataRepository();
       const supplement = new InMemorySupplementRepository();
       const googleSheetLink = new InMemoryGoogleSheetLinkRepository();
-      const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed);
+      // One store for custom programs and their spec rows, as Prisma has one table (#1667).
+      const customProgram = new InMemoryCustomProgramRepository();
+      const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed, customProgram);
       const bundle: RepositoryBundle = {
         dataSnapshot: new InMemoryDataSnapshotRepository(),
         trainingData,
         barbellComplex,
         bodyWeight: new InMemoryBodyWeightRepository(),
         customLift,
+        customProgram,
         focus: new InMemoryFocusRepository(),
         googleSheetLink,
+        idempotencyKey: new InMemoryIdempotencyKeyRepository(),
         macrocycle,
         macrocycleDashboard: new InMemoryMacrocycleDashboardRepository(preSeed),
         macrocycleScheduledWorkout: new InMemoryMacrocycleScheduledWorkoutRepository(),
@@ -75,7 +84,9 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         liftingProgramSpec,
         liftModification: new InMemoryLiftModificationRepository(user.id, sharedRecords),
         liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
+        programDayGroup: new InMemoryProgramDayGroupRepository(user.id),
         programPhilosophy: new InMemoryProgramPhilosophyRepository(),
+        savedGroup,
         strengthGoal,
         supplement,
         trainingMax,
@@ -86,6 +97,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
           strengthGoal,
           customLift,
           barbellComplex,
+          savedGroup,
           userSettings,
           supplement,
           googleSheetLink,

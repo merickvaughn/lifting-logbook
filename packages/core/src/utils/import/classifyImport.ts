@@ -138,6 +138,19 @@ const PROFILES: readonly KindProfile[] = [
     transposed: false,
     scanAllCells: false,
   },
+  {
+    // `groups.csv` (#1742): saved supersets and circuits. A lift record's and a program row's set
+    // group is a `Group` column, so `saved group` is the marker, and their other columns argue
+    // against this type. No lift hit rate: a group's lifts are often custom ones.
+    kind: 'groups',
+    signatureTokens: ['saved group', 'position', 'lift'],
+    distinctiveTokens: ['saved group'],
+    antiTokens: ['date', 'weight', 'set', 'reps', 'workout', 'cycle', 'program', 'component', 'complex'],
+    expectedCols: 3,
+    usesLiftColumn: false,
+    transposed: false,
+    scanAllCells: false,
+  },
 ];
 
 const norm = (cell: SpreadsheetCell | undefined): string =>

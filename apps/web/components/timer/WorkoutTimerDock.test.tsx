@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
+import { toTimerLiftPlans } from '@/lib/timerPlan';
 import WorkoutTimerProvider, { useTimerRowState } from './WorkoutTimerProvider';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -184,5 +185,44 @@ describe('WorkoutTimerDock', () => {
   it('leaves focus where it is when the page loads', async () => {
     await renderHarness();
     expect(document.body).toHaveFocus();
+  });
+
+  describe('a lift stored under an id (#1811)', () => {
+    /** One planned lift stored as `lift`, mapped as the workout pages map it. */
+    function storedAs(lift: string): TimerLiftPlan[] {
+      return toTimerLiftPlans(
+        [
+          {
+            lift,
+            tm: 200,
+            activationMovement: undefined,
+            plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 150, reps: 5 }],
+          },
+        ],
+        'lbs',
+        [{ id: 'custom-lift-7f3a', name: 'Landmine Press', classification: 'compound' }],
+        null,
+      );
+    }
+
+    it.each([
+      ['a custom lift', 'custom-lift-7f3a', 'Landmine Press'],
+      ['a catalog lift', 'barbell-row', 'Barbell Row'],
+    ])('shows %s by its name in the dock and the sheet', async (_kind, stored, name) => {
+      const user = userEvent.setup();
+      render(<Harness lifts={storedAs(stored)} />);
+      await settleTimerStorage();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+
+      // The dock's text: its phase, its countdown and the current-set line.
+      const dock = screen.getByRole('timer').closest('button');
+      expect(dock).toHaveTextContent(`${name} — Set 1`);
+      expect(dock).not.toHaveTextContent(stored);
+
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+      expect(within(sheet).getByText(name, { exact: true })).toBeInTheDocument();
+      expect(sheet).not.toHaveTextContent(stored);
+    });
   });
 });

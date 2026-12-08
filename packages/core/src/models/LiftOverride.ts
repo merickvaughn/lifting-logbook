@@ -16,9 +16,18 @@ export interface LiftOverride {
   action: LiftOverrideAction;
   replacedBy?: string;
   /**
-   * Which occurrence of `lift` an `add` stands for, from 0, present only above 0 (#1109): the add
-   * appends the lift unless the workout already lists that many (`applyLiftOverrides`), and a
-   * lift added again is a new row rather than an overwrite of the first add.
+   * Which occurrence of `lift` the override stands for, from 0, present only above 0: an `add`
+   * appends the lift unless an entry of the workout already is that occurrence (`applyLiftOverrides`), and a
+   * lift added again is a new row rather than an overwrite of the first add (#1109); a `replace`
+   * or `remove` acts on that occurrence only (#1637). `combine` and `keep` are always 0.
    */
   occurrence?: number;
+  /**
+   * For a `replace`: which occurrence of `replacedBy` the swapped slot became, chosen when the swap
+   * was saved (`nextReplaceOccurrence`), 0 included. Stored rather than worked out by replaying the
+   * rows, since saving an override deletes rows that replay would have counted, and the numbers
+   * would shift under the rows that name them (#1637). Absent on a replace stored before it, which
+   * `applyLiftOverrides` numbers by replay.
+   */
+  replacedByOccurrence?: number;
 }

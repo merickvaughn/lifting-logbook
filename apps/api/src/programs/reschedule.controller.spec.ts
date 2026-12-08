@@ -8,6 +8,7 @@ import { IRepositoryFactory } from '../ports/factory';
 import { ProgramNotFoundError } from '../ports/errors';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { RescheduleController } from './reschedule.controller';
+import { rejectionBody } from '../testing/request-error-body';
 
 const MOCK_USER_A = { id: 'user-a', email: 'a@example.com', provider: 'dev' };
 const _MOCK_USER_B = { id: 'user-b', email: 'b@example.com', provider: 'dev' };
@@ -166,12 +167,12 @@ describe('RescheduleController', () => {
   });
 
   it('rejects an imported macrocycle with 409 and an id the program lacks with 404', async () => {
-    await expect(
+    await expect(rejectionBody(
       controller.reschedule('5-3-1', '1', '2', { newDate: '2026-05-15' }, MOCK_USER_A, 'm-1'),
-    ).rejects.toMatchObject({ status: 409, response: { code: 'macrocycle-read-only' } });
-    await expect(
+    )).resolves.toMatchObject({ statusCode: 409, code: 'macrocycle-read-only' });
+    await expect(rejectionBody(
       controller.reschedule('5-3-1', '5', '2', { newDate: '2026-05-15' }, MOCK_USER_A, 'm-5'),
-    ).rejects.toMatchObject({ status: 404, response: { code: 'macrocycle-not-found' } });
+    )).resolves.toMatchObject({ statusCode: 404, code: 'macrocycle-not-found' });
     expect(overrideRepoA.upsertOverride).not.toHaveBeenCalled();
   });
 });

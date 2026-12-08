@@ -1,5 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
 import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
+import { InvalidRequestError } from './ports/errors';
 
 const DAY_MS = 86_400_000;
 
@@ -26,7 +26,7 @@ export function parseWriteDate(name: string, value: string | undefined, now: Dat
   const date = parseIsoDateParam(name, value);
   const latest = toIsoDate(new Date(now.getTime() + DAY_MS));
   if (date > latest) {
-    throw new BadRequestException(`${name} (${date}) is more than a day past the server's date; the latest it can be is ${latest}`);
+    throw new InvalidRequestError(`${name} (${date}) is more than a day past the server's date; the latest it can be is ${latest}`);
   }
   return date;
 }
@@ -34,12 +34,12 @@ export function parseWriteDate(name: string, value: string | undefined, now: Dat
 /** An ISO date (`YYYY-MM-DD`) that exists in its month, or a 400. */
 export function parseIsoDateParam(name: string, value: string | undefined): string {
   if (value === undefined || value === '') {
-    throw new BadRequestException(`${name} is required (YYYY-MM-DD)`);
+    throw new InvalidRequestError(`${name} is required (YYYY-MM-DD)`);
   }
   try {
     parseIsoDate(value);
   } catch {
-    throw new BadRequestException(`${name} must be an ISO date (YYYY-MM-DD)`);
+    throw new InvalidRequestError(`${name} must be an ISO date (YYYY-MM-DD)`);
   }
   return value;
 }

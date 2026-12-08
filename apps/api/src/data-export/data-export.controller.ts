@@ -22,6 +22,7 @@ import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { LiftRecordExportFilter } from '../ports/IUserDataExportRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { RequestError } from '../ports/errors';
 import { exportFileName, planExportFiles, rowCounts, zipExportFiles } from './build-data-export';
 import {
   calendarDay,
@@ -197,7 +198,7 @@ export class DataExportController {
     try {
       return await this.rlsContext.withUserContext(reads, DATA_EXPORT_TX_TIMEOUT_MS);
     } catch (err) {
-      if (err instanceof HttpException) throw err;
+      if (err instanceof HttpException || err instanceof RequestError) throw err;
       const code = err instanceof PrismaClientKnownRequestError ? err.code : undefined;
       this.logger.error(
         { filters: filtersSet(query), code, durationMs: Date.now() - started },

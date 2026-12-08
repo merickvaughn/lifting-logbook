@@ -32,7 +32,7 @@ describe('createApiClient', () => {
       await client.rescheduleWorkout('5-3-1', 1, 2, '2026-07-01');
 
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/programs/5-3-1/macrocycles/1/workouts/2/reschedule');
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/macrocycles/1/workouts/2/reschedule');
       expect(init.method).toBe('PATCH');
       // Content-Type from the call site coexists with both injected auth headers.
       expect(init.headers).toEqual({
@@ -66,11 +66,11 @@ describe('createApiClient', () => {
       });
 
       await client.fetchTrainingMaxes('5-3-1');
-      expect(lastCall()[0]).toBe('http://first.test/programs/5-3-1/training-maxes');
+      expect(lastCall()[0]).toBe('http://first.test/v1/programs/5-3-1/training-maxes');
 
       current = 'http://second.test';
       await client.fetchTrainingMaxes('5-3-1');
-      expect(lastCall()[0]).toBe('http://second.test/programs/5-3-1/training-maxes');
+      expect(lastCall()[0]).toBe('http://second.test/v1/programs/5-3-1/training-maxes');
     });
 
     it('encodes path segments', async () => {
@@ -78,7 +78,7 @@ describe('createApiClient', () => {
       const client = makeClient();
       await client.fetchLiftMetadata('Front Squat/Variant');
       const [url] = lastCall();
-      expect(url).toBe('http://api.test/lifts/Front%20Squat%2FVariant/metadata');
+      expect(url).toBe('http://api.test/v1/lifts/Front%20Squat%2FVariant/metadata');
     });
 
     it('lists every lift metadata row from one path', async () => {
@@ -86,7 +86,7 @@ describe('createApiClient', () => {
       const client = makeClient();
       await expect(client.fetchAllLiftMetadata()).resolves.toEqual([]);
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/lifts/metadata');
+      expect(url).toBe('http://api.test/v1/lifts/metadata');
       expect((init as { cache?: string }).cache).toBe('no-store');
     });
 
@@ -94,14 +94,14 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify(['531', 'rpt']), { status: 200 }));
       await expect(makeClient().fetchRecordedPrograms()).resolves.toEqual(['531', 'rpt']);
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/users/me/recorded-programs');
+      expect(url).toBe('http://api.test/v1/users/me/recorded-programs');
       expect((init as { cache?: string }).cache).toBe('no-store');
     });
 
     it('asks for the programs holding macrocycles too when told to (#1304)', async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify(['5-3-1']), { status: 200 }));
       await expect(makeClient().fetchRecordedPrograms({ macrocycles: true })).resolves.toEqual(['5-3-1']);
-      expect(lastCall()[0]).toBe('http://api.test/users/me/recorded-programs?macrocycles=true');
+      expect(lastCall()[0]).toBe('http://api.test/v1/users/me/recorded-programs?macrocycles=true');
     });
 
     it('forwards the Next.js revalidate directive for cacheable reads', async () => {
@@ -337,7 +337,7 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
       const client = makeClient();
       await expect(client.fetchLiftModifications('Bench P.')).resolves.toEqual([]);
-      expect(mockFetch.mock.calls[0]?.[0]).toBe('http://api.test/lifts/modifications?lift=Bench%20P.');
+      expect(mockFetch.mock.calls[0]?.[0]).toBe('http://api.test/v1/lifts/modifications?lift=Bench%20P.');
     });
 
     it("lists several lifts' modifications in one request, one encoded `lift` per name (#1242)", async () => {
@@ -347,7 +347,7 @@ describe('createApiClient', () => {
       await expect(client.fetchLiftModificationsByLift(['Bench P.', 'Squat & Co'])).resolves.toEqual(byLift);
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch.mock.calls[0]?.[0]).toBe(
-        'http://api.test/lifts/modifications/by-lift?lift=Bench%20P.&lift=Squat%20%26%20Co',
+        'http://api.test/v1/lifts/modifications/by-lift?lift=Bench%20P.&lift=Squat%20%26%20Co',
       );
     });
 
@@ -370,7 +370,7 @@ describe('createApiClient', () => {
         conflictMessage: "'Wide' already exists",
       });
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/lifts/modifications/m%201');
+      expect(url).toBe('http://api.test/v1/lifts/modifications/m%201');
       expect(init.method).toBe('PATCH');
       expect(init.body).toBe(JSON.stringify({ name: 'Wide', maxMode: 'own' }));
     });
@@ -379,13 +379,13 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
       const client = makeClient();
       await expect(client.fetchModificationMaxes('rpt')).resolves.toEqual([]);
-      expect(lastCall()[0]).toBe('http://api.test/programs/rpt/modification-maxes');
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/rpt/modification-maxes');
 
       const max = { modificationId: 'm1', weight: 65, unit: 'lbs', dateUpdated: '2026-04-20' };
       mockFetch.mockResolvedValue(new Response(JSON.stringify(max), { status: 200 }));
       await expect(client.putModificationMax('rpt', 'm1', { weight: 65 })).resolves.toEqual(max);
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/programs/rpt/modification-maxes/m1');
+      expect(url).toBe('http://api.test/v1/programs/rpt/modification-maxes/m1');
       expect(init.method).toBe('PUT');
       expect(init.body).toBe(JSON.stringify({ weight: 65 }));
     });
@@ -396,7 +396,7 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
       await makeClient().recordBodyWeight({ date: '2026-03-02', weight: 181.2, unit: 'lbs' });
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/body-weight/2026-03-02');
+      expect(url).toBe('http://api.test/v1/body-weight/2026-03-02');
       expect(init.method).toBe('PUT');
       expect(JSON.parse(init.body as string)).toEqual({ weight: 181.2, unit: 'lbs' });
     });
@@ -404,23 +404,40 @@ describe('createApiClient', () => {
     it('lists weigh-ins with only the bounds given', async () => {
       mockFetch.mockImplementation(async () => new Response(JSON.stringify([]), { status: 200 }));
       await makeClient().fetchBodyWeights();
-      expect(lastCall()[0]).toBe('http://api.test/body-weight');
+      expect(lastCall()[0]).toBe('http://api.test/v1/body-weight');
       await makeClient().fetchBodyWeights({ from: '2026-01-01', to: '2026-03-31' });
-      expect(lastCall()[0]).toBe('http://api.test/body-weight?from=2026-01-01&to=2026-03-31');
+      expect(lastCall()[0]).toBe('http://api.test/v1/body-weight?from=2026-01-01&to=2026-03-31');
     });
 
     it('reads the latest weigh-in, null when there is none', async () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().fetchLatestBodyWeight()).resolves.toBeNull();
-      expect(lastCall()[0]).toBe('http://api.test/body-weight/latest');
+      expect(lastCall()[0]).toBe('http://api.test/v1/body-weight/latest');
     });
 
     it('DELETEs a date, treating a 404 as already gone', async () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().deleteBodyWeight('2026-03-02')).resolves.toBeUndefined();
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/body-weight/2026-03-02');
+      expect(url).toBe('http://api.test/v1/body-weight/2026-03-02');
       expect(init.method).toBe('DELETE');
+    });
+
+    it('reads the note candidates (#1630)', async () => {
+      const candidates = [{ date: '2025-12-18', weight: 178.6, unit: 'lbs', sources: [], conflict: false }];
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(candidates), { status: 200 }));
+      await expect(makeClient().fetchBodyWeightNoteCandidates()).resolves.toEqual(candidates);
+      expect(lastCall()[0]).toBe('http://api.test/v1/body-weight/note-candidates');
+    });
+
+    it('POSTs several weigh-ins in one batch (#1630)', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
+      const entries = [{ date: '2025-12-18', weight: 178.6, unit: 'lbs' as const }];
+      await makeClient().recordBodyWeights(entries);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/body-weight/batch');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body as string)).toEqual({ entries });
     });
   });
 
@@ -428,14 +445,14 @@ describe('createApiClient', () => {
     it('lists the aliases', async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
       await expect(makeClient().fetchLiftAliases()).resolves.toEqual([]);
-      expect(lastCall()[0]).toBe('http://api.test/lifts/aliases');
+      expect(lastCall()[0]).toBe('http://api.test/v1/lifts/aliases');
     });
 
     it('DELETEs an alias by its encoded id, treating a 404 as already gone and throwing on another error', async () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().deleteLiftAlias('a 1')).resolves.toBeUndefined();
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/lifts/aliases/a%201');
+      expect(url).toBe('http://api.test/v1/lifts/aliases/a%201');
       expect(init.method).toBe('DELETE');
 
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
@@ -452,7 +469,7 @@ describe('createApiClient', () => {
     it('lists the complexes', async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
       await expect(makeClient().fetchBarbellComplexes()).resolves.toEqual([]);
-      expect(lastCall()[0]).toBe('http://api.test/lifts/complexes');
+      expect(lastCall()[0]).toBe('http://api.test/v1/lifts/complexes');
     });
 
     it('POSTs a complex, and returns the message on a 409', async () => {
@@ -462,7 +479,7 @@ describe('createApiClient', () => {
         conflictMessage: "'Bear' already exists",
       });
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/lifts/complexes');
+      expect(url).toBe('http://api.test/v1/lifts/complexes');
       expect(init.method).toBe('POST');
       expect(init.body).toBe(JSON.stringify({ name: 'Bear', components }));
     });
@@ -472,7 +489,7 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify(complex), { status: 200 }));
       await expect(makeClient().updateBarbellComplex('c 1', { components })).resolves.toEqual({ ok: true, data: complex });
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/lifts/complexes/c%201');
+      expect(url).toBe('http://api.test/v1/lifts/complexes/c%201');
       expect(init.method).toBe('PATCH');
       expect(init.body).toBe(JSON.stringify({ components }));
     });
@@ -481,7 +498,7 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
       await expect(makeClient().deleteLiftRecord('5-3-1', '5-3-1-1-1-20261127-Bench Press-1~20')).resolves.toBeUndefined();
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/programs/5-3-1/lift-records/5-3-1-1-1-20261127-Bench%20Press-1~20');
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/lift-records/5-3-1-1-1-20261127-Bench%20Press-1~20');
       expect(init.method).toBe('DELETE');
     });
 
@@ -505,11 +522,102 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().deleteBarbellComplex('c1')).resolves.toBeUndefined();
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/lifts/complexes/c1');
+      expect(url).toBe('http://api.test/v1/lifts/complexes/c1');
       expect(init.method).toBe('DELETE');
 
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
       await expect(makeClient().deleteBarbellComplex('c1')).rejects.toThrow();
+    });
+  });
+
+  describe('saved groups (#1742)', () => {
+    const lifts = ['Bench Press', 'Barbell Row'];
+
+    it('lists the groups', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+      await expect(makeClient().fetchSavedGroups()).resolves.toEqual([]);
+      expect(lastCall()[0]).toBe('http://api.test/v1/lifts/groups');
+    });
+
+    it('POSTs a group, and returns the message on a 409', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: "A superset or circuit named 'Arms' already exists" }), { status: 409 }));
+      await expect(makeClient().createSavedGroup({ name: 'Arms', lifts })).resolves.toEqual({
+        ok: false,
+        conflictMessage: "A superset or circuit named 'Arms' already exists",
+      });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/lifts/groups');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify({ name: 'Arms', lifts }));
+    });
+
+    it('PATCHes a group by its encoded id', async () => {
+      const group = { id: 'g 1', name: 'Arms', lifts: lifts.map((lift) => ({ lift, name: lift })), createdAt: '2026-12-07T00:00:00.000Z' };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(group), { status: 200 }));
+      await expect(makeClient().updateSavedGroup('g 1', { lifts })).resolves.toEqual({ ok: true, data: group });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/lifts/groups/g%201');
+      expect(init.method).toBe('PATCH');
+      expect(init.body).toBe(JSON.stringify({ lifts }));
+    });
+
+    it('DELETEs a group, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteSavedGroup('g1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/lifts/groups/g1');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteSavedGroup('g1')).rejects.toThrow();
+    });
+  });
+
+  describe('program-day groups (#1743)', () => {
+    const lifts = [{ lift: 'Bench Press' }, { lift: 'Barbell Row', occurrence: 1 }];
+
+    it('POSTs a group and returns the created group', async () => {
+      const created = {
+        id: 'g1',
+        program: '5-3-1',
+        offset: 2,
+        lifts: [
+          { lift: 'Bench Press', name: 'Bench Press' },
+          { lift: 'Barbell Row', name: 'Barbell Row', occurrence: 1 },
+        ],
+        createdAt: '2026-12-07T00:00:00.000Z',
+      };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(created), { status: 201 }));
+      await expect(makeClient().createProgramDayGroup('5-3-1', { offset: 2, lifts })).resolves.toEqual({ ok: true, data: created });
+    });
+
+    it("lists a program's groups", async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+      await expect(makeClient().fetchProgramDayGroups('5-3-1')).resolves.toEqual([]);
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/5-3-1/day-groups');
+    });
+
+    it('POSTs a group, and returns the message on a 409', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'Bench Press is already in a group on this day' }), { status: 409 }));
+      await expect(makeClient().createProgramDayGroup('my program', { offset: 2, lifts })).resolves.toEqual({
+        ok: false,
+        conflictMessage: 'Bench Press is already in a group on this day',
+      });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/programs/my%20program/day-groups');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify({ offset: 2, lifts }));
+    });
+
+    it('DELETEs a group by its encoded id, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteProgramDayGroup('5-3-1', 'g 1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/day-groups/g%201');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteProgramDayGroup('5-3-1', 'g1')).rejects.toThrow();
     });
   });
 
@@ -518,11 +626,11 @@ describe('createApiClient', () => {
       mockFetch.mockImplementation(async () => new Response(JSON.stringify([]), { status: 200 }));
       const client = makeClient();
       await expect(client.fetchMissingTrainingMaxes('5-3-1')).resolves.toEqual([]);
-      expect(lastCall()[0]).toBe('http://api.test/programs/5-3-1/training-maxes/missing');
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/5-3-1/training-maxes/missing');
 
       await client.fetchMissingTrainingMaxes('5-3-1', ['Romanian Deadlift', 'Squat & Co']);
       expect(lastCall()[0]).toBe(
-        'http://api.test/programs/5-3-1/training-maxes/missing?lifts=Romanian%20Deadlift&lifts=Squat%20%26%20Co',
+        'http://api.test/v1/programs/5-3-1/training-maxes/missing?lifts=Romanian%20Deadlift&lifts=Squat%20%26%20Co',
       );
     });
 
@@ -536,11 +644,11 @@ describe('createApiClient', () => {
       mockFetch.mockImplementation(async () => new Response(null, { status: 204 }));
       const client = makeClient();
       await expect(client.dismissMissingTrainingMax('5-3-1', 'Cable Curl ')).resolves.toBeUndefined();
-      expect(lastCall()[0]).toBe('http://api.test/programs/5-3-1/training-maxes/missing/Cable%20Curl%20/dismissal');
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/5-3-1/training-maxes/missing/Cable%20Curl%20/dismissal');
       expect(lastCall()[1].method).toBe('PUT');
 
       await expect(client.undismissMissingTrainingMax('5-3-1', 'romanian-deadlift')).resolves.toBeUndefined();
-      expect(lastCall()[0]).toBe('http://api.test/programs/5-3-1/training-maxes/missing/romanian-deadlift/dismissal');
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/5-3-1/training-maxes/missing/romanian-deadlift/dismissal');
       expect(lastCall()[1].method).toBe('DELETE');
     });
 
@@ -558,7 +666,7 @@ describe('createApiClient', () => {
       const result = await client.fetchGoogleSheetWorkbook('rpt', 'https://docs.google.com/spreadsheets/d/abc/edit');
 
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/programs/rpt/import/google-sheet');
+      expect(url).toBe('http://api.test/v1/programs/rpt/import/google-sheet');
       expect(init.method).toBe('POST');
       expect(init.body).toBe(JSON.stringify({ url: 'https://docs.google.com/spreadsheets/d/abc/edit' }));
       expect(result).toEqual({ tabs: [] });
@@ -580,7 +688,7 @@ describe('createApiClient', () => {
       const blob = await makeClient().downloadDataExport();
 
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/users/me/export');
+      expect(url).toBe('http://api.test/v1/users/me/export');
       expect(init.headers).toEqual(AUTH);
       expect(timeout).toHaveBeenCalledWith(60_000);
       expect(init.signal).toBe(timeout.mock.results[0]!.value);
@@ -621,7 +729,7 @@ describe('createApiClient', () => {
 
       await makeClient().fetchLiftRecordExportParts({ program: '5-3-1', from: '2024-01-01', to: '' });
 
-      expect(lastCall()[0]).toBe('http://api.test/users/me/export/lift-records/parts?program=5-3-1&from=2024-01-01');
+      expect(lastCall()[0]).toBe('http://api.test/v1/users/me/export/lift-records/parts?program=5-3-1&from=2024-01-01');
     });
 
     it('lists every set when no filter is set', async () => {
@@ -629,14 +737,14 @@ describe('createApiClient', () => {
 
       await makeClient().fetchLiftRecordExportParts({});
 
-      expect(lastCall()[0]).toBe('http://api.test/users/me/export/lift-records/parts');
+      expect(lastCall()[0]).toBe('http://api.test/v1/users/me/export/lift-records/parts');
     });
 
     it('downloads one part with its split, and surfaces a changed split as a 409', async () => {
       mockFetch.mockResolvedValueOnce(new Response('Date,Lift', { status: 200 }));
       const blob = await makeClient().downloadLiftRecordExport({ macrocycle: 'm 1', part: 2, split: '0123456789abcdef' });
       expect(lastCall()[0]).toBe(
-        'http://api.test/users/me/export/lift-records?macrocycle=m+1&part=2&split=0123456789abcdef',
+        'http://api.test/v1/users/me/export/lift-records?macrocycle=m+1&part=2&split=0123456789abcdef',
       );
       expect(await blob.text()).toBe('Date,Lift');
 
@@ -652,7 +760,7 @@ describe('createApiClient', () => {
 
       await expect(makeClient().clearTrainingData(counts)).resolves.toEqual({ snapshot: { id: 's1' } });
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/users/me/training-data/clear');
+      expect(url).toBe('http://api.test/v1/users/me/training-data/clear');
       expect(init.method).toBe('POST');
       expect(JSON.parse(init.body as string)).toEqual({ counts });
       expect(timeout).toHaveBeenCalledWith(90_000);
@@ -673,19 +781,19 @@ describe('createApiClient', () => {
       const timeout = jest.spyOn(AbortSignal, 'timeout');
       mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({ restored: counts }), { status: 200 }));
       await expect(makeClient().restoreSnapshot('a/b')).resolves.toEqual({ restored: counts });
-      expect(lastCall()[0]).toBe('http://api.test/users/me/snapshots/a%2Fb/restore');
+      expect(lastCall()[0]).toBe('http://api.test/v1/users/me/snapshots/a%2Fb/restore');
       expect(lastCall()[1].method).toBe('POST');
       expect(timeout).toHaveBeenCalledWith(90_000);
       timeout.mockRestore();
 
       mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
       await makeClient().deleteSnapshot('s1');
-      expect(lastCall()[0]).toBe('http://api.test/users/me/snapshots/s1');
+      expect(lastCall()[0]).toBe('http://api.test/v1/users/me/snapshots/s1');
       expect(lastCall()[1].method).toBe('DELETE');
 
       mockFetch.mockResolvedValueOnce(new Response('csv', { status: 200 }));
       const blob = await makeClient().downloadSnapshotLiftRecords('s1', 1, 'fedcba9876543210');
-      expect(lastCall()[0]).toBe('http://api.test/users/me/snapshots/s1/lift-records?part=1&split=fedcba9876543210');
+      expect(lastCall()[0]).toBe('http://api.test/v1/users/me/snapshots/s1/lift-records?part=1&split=fedcba9876543210');
       expect(await blob.text()).toBe('csv');
     });
 
@@ -705,7 +813,7 @@ describe('createApiClient', () => {
       await client.switchProgram('leangains');
 
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/programs/leangains/switch');
+      expect(url).toBe('http://api.test/v1/programs/leangains/switch');
       expect(init.method).toBe('POST');
       // A Content-Type: application/json header with no body is rejected outright by Fastify's
       // JSON body parser in production — inject()-based E2E tests don't set Content-Type and so
@@ -757,7 +865,7 @@ describe('createApiClient', () => {
       const result = await client.importLiftRecords('5-3-1', file);
       expect(result).toEqual({
         ok: false,
-        errors: [{ row: 0, code: 'UNEXPECTED_ERROR', message: 'Unexpected error (HTTP 500)' }],
+        errors: [{ row: 0, code: 'unexpected-error', message: 'Unexpected error (HTTP 500)' }],
       });
     });
   });
@@ -774,7 +882,7 @@ describe('createApiClient', () => {
         { status: 409 },
       );
     const retry = [
-      { row: 0, code: 'UNEXPECTED_ERROR', message: 'Your workouts are being saved. Try the import again in a moment.' },
+      { row: 0, code: 'unexpected-error', message: 'Your workouts are being saved. Try the import again in a moment.' },
     ];
 
     it('importLiftRecords shows the retry message of a 409 macrocycle-busy', async () => {
@@ -791,7 +899,7 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ code: 'other', message: 'no' }), { status: 409 }));
       await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({
         ok: false,
-        errors: [{ row: 0, code: 'UNEXPECTED_ERROR', message: 'Unexpected error (HTTP 409)' }],
+        errors: [{ row: 0, code: 'unexpected-error', message: 'Unexpected error (HTTP 409)' }],
       });
     });
 
@@ -863,14 +971,14 @@ describe('createApiClient', () => {
     it('undoImport sends the user day with the undo (#1257)', async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ batchId: 'b-1', restored: 1, skipped: 0, flagged: [] })));
       await makeClient().undoImport('5-3-1', 'b-1', '2026-11-13');
-      expect(mockFetch.mock.calls[0]?.[0]).toBe('http://api.test/programs/5-3-1/import/b-1/undo?today=2026-11-13');
+      expect(mockFetch.mock.calls[0]?.[0]).toBe('http://api.test/v1/programs/5-3-1/import/b-1/undo?today=2026-11-13');
     });
 
     it('fetchTrainingMaxImportBatches lists the training-maxes destination (#1405)', async () => {
       const batch = { id: 'tm-1', program: '5-3-1', createdAt: '2026-11-21T18:04:09.000Z' };
       mockFetch.mockResolvedValue(new Response(JSON.stringify([batch])));
       await expect(makeClient().fetchTrainingMaxImportBatches('5-3-1')).resolves.toEqual([batch]);
-      expect(mockFetch.mock.calls[0]?.[0]).toBe('http://api.test/programs/5-3-1/import/batches?destination=training-maxes');
+      expect(mockFetch.mock.calls[0]?.[0]).toBe('http://api.test/v1/programs/5-3-1/import/batches?destination=training-maxes');
     });
   });
 
@@ -887,7 +995,7 @@ describe('createApiClient', () => {
       const client = makeClient();
       const result = await client.previewImport('5-3-1', file);
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/programs/5-3-1/import?mode=preview');
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/import?mode=preview');
       expect(init.method).toBe('POST');
       // FormData body must not carry a manual Content-Type.
       expect((init.headers as Record<string, string>)['Content-Type']).toBeUndefined();
@@ -899,7 +1007,7 @@ describe('createApiClient', () => {
       const client = makeClient();
       await client.previewImport('5-3-1', file, 'strength-goals');
       const [url] = lastCall();
-      expect(url).toBe('http://api.test/programs/5-3-1/import?mode=preview&destination=strength-goals');
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/import?mode=preview&destination=strength-goals');
     });
 
     it('previewImport sends column overrides when supplied', async () => {
@@ -936,7 +1044,7 @@ describe('createApiClient', () => {
       const client = makeClient();
       const result = await client.commitImport('5-3-1', file, 'training-maxes');
       const [url] = lastCall();
-      expect(url).toBe('http://api.test/programs/5-3-1/import?mode=commit&destination=training-maxes');
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/import?mode=commit&destination=training-maxes');
       expect(result).toEqual({
         ok: true,
         data: { destination: 'training-maxes', created: 2, updated: 1, skipped: 0 },
@@ -952,13 +1060,13 @@ describe('createApiClient', () => {
         splitDest: true,
       });
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/programs/5-3-1/import?mode=dry-run&destination=lift-records&splitDest=1');
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/import?mode=dry-run&destination=lift-records&splitDest=1');
       expect((init?.body as FormData).get('excludeKeys')).toBe('["__row_2"]');
       expect(result).toEqual({ ok: true, data: counts });
     });
 
     it('dryRunImport returns validation errors as data, like commitImport (#1123)', async () => {
-      const errors = [{ row: 2, code: 'LIFT_EMPTY', message: 'Lift is empty' }];
+      const errors = [{ row: 2, code: 'lift-empty', message: 'Lift is empty' }];
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ errors }), { status: 400 }));
       const result = await makeClient().dryRunImport('5-3-1', file, 'lift-records');
       expect(result).toEqual({ ok: false, errors });
@@ -1012,7 +1120,7 @@ describe('createApiClient', () => {
         today: '2026-11-13',
       });
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/programs/5-3-1/import?mode=assign&destination=lift-records&splitDest=1');
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/import?mode=assign&destination=lift-records&splitDest=1');
       const form = init.body as FormData;
       expect(form.get('excludeKeys')).toBe('["__row_2"]');
       expect(form.get('today')).toBe('2026-11-13');
@@ -1038,14 +1146,14 @@ describe('createApiClient', () => {
         notes: true,
       });
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/programs/5-3-1/import/suggestions?overrides=%7B%22Exercise%22%3A%22lift%22%7D&splitDest=1');
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/import/suggestions?overrides=%7B%22Exercise%22%3A%22lift%22%7D&splitDest=1');
       const form = init.body as FormData;
       expect(form.get('excludeKeys')).toBe('["__row_2"]');
       expect(form.get('notes')).toBe('1');
       expect(result).toEqual({ status: 'off' });
 
       await makeClient().suggestImport('5-3-1', file, { notes: false });
-      expect(lastCall()[0]).toBe('http://api.test/programs/5-3-1/import/suggestions');
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/5-3-1/import/suggestions');
       expect((lastCall()[1].body as FormData).has('notes')).toBe(false);
     });
 
@@ -1144,7 +1252,7 @@ describe('createApiClient', () => {
       );
       await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({
         ok: false,
-        errors: [{ row: 0, code: 'UNEXPECTED_ERROR', message }],
+        errors: [{ row: 0, code: 'unexpected-error', message }],
       });
     });
 
@@ -1152,11 +1260,11 @@ describe('createApiClient', () => {
       const counts = { sets: 3, macrocycles: 1, current: 0, shortened: 1 };
       mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({ all: counts, imported: counts }), { status: 200 }));
       await expect(makeClient().fetchOverwriteCounts('5-3-1')).resolves.toEqual({ all: counts, imported: counts });
-      expect(lastCall()[0]).toBe('http://api.test/programs/5-3-1/import/overwrite-counts');
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/5-3-1/import/overwrite-counts');
 
       mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({ range: counts }), { status: 200 }));
       await expect(makeClient().fetchOverwriteRangeCounts('5-3-1', '2026-01-01', '2026-02-01')).resolves.toEqual(counts);
-      expect(lastCall()[0]).toBe('http://api.test/programs/5-3-1/import/overwrite-counts?from=2026-01-01&to=2026-02-01');
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/5-3-1/import/overwrite-counts?from=2026-01-01&to=2026-02-01');
     });
 
     it('commitImport sends neither field when there is nothing to exclude or remap', async () => {
@@ -1210,7 +1318,7 @@ describe('createApiClient', () => {
       const result = await client.commitImport('5-3-1', file, 'lift-records');
       expect(result).toEqual({
         ok: false,
-        errors: [{ row: 0, code: 'UNEXPECTED_ERROR', message: 'Unexpected error (HTTP 500)' }],
+        errors: [{ row: 0, code: 'unexpected-error', message: 'Unexpected error (HTTP 500)' }],
       });
     });
   });
@@ -1241,7 +1349,7 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(ok());
       await call(makeClient());
       const [url, init] = lastCall();
-      expect(url).toBe(`http://api.test${path}`);
+      expect(url).toBe(`http://api.test/v1${path}`);
       expect(init.method ?? 'GET').toBe(method);
     });
 
@@ -1255,7 +1363,7 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(ok());
       await call(makeClient());
       const [url, init] = lastCall();
-      expect(url).toBe(`http://api.test${path}`);
+      expect(url).toBe(`http://api.test/v1${path}`);
       expect(init.method).toBe(method);
       expect(JSON.parse(init.body as string)).toEqual(body);
     });
@@ -1264,14 +1372,19 @@ describe('createApiClient', () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().deleteFocusBlock('gone')).resolves.toBeUndefined();
       const [url, init] = lastCall();
-      expect(url).toBe('http://api.test/focus/blocks/gone');
+      expect(url).toBe('http://api.test/v1/focus/blocks/gone');
       expect(init.method).toBe('DELETE');
     });
   });
 
   describe('the macrocycle id on page writes (#1198)', () => {
     const ID = { 'X-Macrocycle-Id': 'mc-a' };
-    const ok = () => mockFetch.mockImplementation(async () => new Response(JSON.stringify({}), { status: 200 }));
+    // A lift-record write's answer is checked against its schema (#1695), so it gets a whole record.
+    const RECORD = { id: 'rec-1', program: '5-3-1', macrocycleNum: 1, workoutNum: 2, date: '2026-07-01', lift: 'Squat', setNum: 1, weight: 225, reps: 5, notes: '' };
+    const ok = () =>
+      mockFetch.mockImplementation(
+        async (url) => new Response(JSON.stringify(url.includes('/lift-records') ? RECORD : {}), { status: 200 }),
+      );
     const headersOf = () => lastCall()[1].headers as Record<string, string>;
 
     it('sends the id as a header on every page write that takes one', async () => {
@@ -1296,6 +1409,15 @@ describe('createApiClient', () => {
         await call();
         expect({ name, headers: headersOf() }).toEqual({ name, headers: expect.objectContaining(ID) });
       }
+    });
+
+    it('sends the idempotency key of a lift-override write as a header, and none without one (#1662)', async () => {
+      ok();
+      const client = makeClient();
+      await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a', 'key-1');
+      expect(headersOf()).toEqual(expect.objectContaining({ ...ID, 'Idempotency-Key': 'key-1' }));
+      await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a');
+      expect(headersOf()).not.toHaveProperty('Idempotency-Key');
     });
 
     it('sends no id header when the caller has none', async () => {
@@ -1328,7 +1450,7 @@ describe('supplements', () => {
     mockFetch.mockResolvedValue(new Response(JSON.stringify(stack), { status: 200 }));
     await expect(makeClient().fetchSupplements()).resolves.toEqual(stack);
     const [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements');
+    expect(url).toBe('http://api.test/v1/supplements');
     expect(init.cache).toBe('no-store');
   });
 
@@ -1336,7 +1458,7 @@ describe('supplements', () => {
     mockFetch.mockResolvedValue(new Response(JSON.stringify({ items: [] }), { status: 200 }));
     await makeClient().updateSupplementItem('a b', { links: [{ label: '', url: 'https://www.amazon.com/s?k=Glycine' }] }, '2026-11-21');
     const [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/items/a%20b?today=2026-11-21');
+    expect(url).toBe('http://api.test/v1/supplements/items/a%20b?today=2026-11-21');
     expect(init.method).toBe('PATCH');
     expect(JSON.parse(String(init.body))).toEqual({ links: [{ label: '', url: 'https://www.amazon.com/s?k=Glycine' }] });
   });
@@ -1345,14 +1467,14 @@ describe('supplements', () => {
     mockFetch.mockResolvedValue(new Response(JSON.stringify({ items: [], id: 'n' }), { status: 201 }));
     await expect(makeClient().createSupplementItem({ name: 'Creatine', catalogKey: 'creatine' }, '2026-11-21')).resolves.toEqual({ items: [], id: 'n' });
     let [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/items?today=2026-11-21');
+    expect(url).toBe('http://api.test/v1/supplements/items?today=2026-11-21');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ name: 'Creatine', catalogKey: 'creatine' });
 
     mockFetch.mockResolvedValue(new Response(JSON.stringify({ items: [] }), { status: 200 }));
     await makeClient().removeSupplementItem('a b', '2026-11-21');
     [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/items/a%20b?today=2026-11-21');
+    expect(url).toBe('http://api.test/v1/supplements/items/a%20b?today=2026-11-21');
     expect(init.method).toBe('DELETE');
   });
 
@@ -1360,7 +1482,7 @@ describe('supplements', () => {
     mockFetch.mockResolvedValue(new Response(JSON.stringify({ items: [] }), { status: 200 }));
     await makeClient().removeSupplementItems(['a', 'b'], '2026-11-21');
     const [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/items/remove?today=2026-11-21');
+    expect(url).toBe('http://api.test/v1/supplements/items/remove?today=2026-11-21');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ itemIds: ['a', 'b'] });
   });
@@ -1369,7 +1491,7 @@ describe('supplements', () => {
     mockFetch.mockResolvedValue(new Response('[]', { status: 200 }));
     await makeClient().fetchSupplementCatalog('vitamin d&k');
     const [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/catalog');
+    expect(url).toBe('http://api.test/v1/supplements/catalog');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ name: 'vitamin d&k' });
     expect(init.cache).toBe('no-store');
@@ -1379,7 +1501,7 @@ describe('supplements', () => {
     mockFetch.mockResolvedValue(new Response(JSON.stringify({ status: 'none' }), { status: 200 }));
     await expect(makeClient().fetchSupplementLabelLookup('Zorblax d&k')).resolves.toEqual({ status: 'none' });
     const [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/label-lookup');
+    expect(url).toBe('http://api.test/v1/supplements/label-lookup');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ name: 'Zorblax d&k' });
     expect(init.cache).toBe('no-store');
@@ -1390,7 +1512,7 @@ describe('supplements', () => {
     const client = makeClient();
     await client.moveSupplementDoses({ itemIds: ['a'], from: 'pre', to: 'pm', dayTypes: [] }, '2026-11-21');
     let [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/doses/move?today=2026-11-21');
+    expect(url).toBe('http://api.test/v1/supplements/doses/move?today=2026-11-21');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ itemIds: ['a'], from: 'pre', to: 'pm', dayTypes: [] });
     const doses = [{ itemId: 'a', index: 1, slot: 'pre' as const }];
@@ -1399,11 +1521,11 @@ describe('supplements', () => {
     expect(JSON.parse(String(init.body))).toEqual({ itemIds: ['a'], doses, to: 'pm' });
     await client.setSupplementStatus(['a', 'b'], 'active', '2026-11-21');
     [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/items/status?today=2026-11-21');
+    expect(url).toBe('http://api.test/v1/supplements/items/status?today=2026-11-21');
     expect(JSON.parse(String(init.body))).toEqual({ itemIds: ['a', 'b'], status: 'active' });
     await client.createSupplementMix('Broth', ['a', 'b'], '2026-11-21');
     [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/mixes?today=2026-11-21');
+    expect(url).toBe('http://api.test/v1/supplements/mixes?today=2026-11-21');
     expect(JSON.parse(String(init.body))).toEqual({ name: 'Broth', itemIds: ['a', 'b'] });
   });
 
@@ -1411,10 +1533,10 @@ describe('supplements', () => {
     mockFetch.mockImplementation(async () => new Response('[]', { status: 200 }));
     const client = makeClient();
     await client.fetchSupplementChanges();
-    expect(lastCall()[0]).toBe('http://api.test/supplements/changes');
+    expect(lastCall()[0]).toBe('http://api.test/v1/supplements/changes');
     await client.fetchSupplementChanges({ beforeSeq: 40, limit: 25 });
     const [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/changes?beforeSeq=40&limit=25');
+    expect(url).toBe('http://api.test/v1/supplements/changes?beforeSeq=40&limit=25');
     expect(init.cache).toBe('no-store');
   });
 
@@ -1422,13 +1544,13 @@ describe('supplements', () => {
     const asOf = { items: [], dayTypes: [], firstChangeDate: null, anomalies: [] };
     mockFetch.mockResolvedValue(new Response(JSON.stringify(asOf), { status: 200 }));
     await expect(makeClient().fetchSupplementsAsOf('2026-11-20')).resolves.toEqual(asOf);
-    expect(lastCall()[0]).toBe('http://api.test/supplements/as-of/2026-11-20');
+    expect(lastCall()[0]).toBe('http://api.test/v1/supplements/as-of/2026-11-20');
     expect(lastCall()[1].cache).toBe('no-store');
 
     mockFetch.mockResolvedValue(new Response('{"items":[]}', { status: 200 }));
     await makeClient().restoreSupplementItem('a b', '2026-11-21');
     const [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/items/a%20b/restore?today=2026-11-21');
+    expect(url).toBe('http://api.test/v1/supplements/items/a%20b/restore?today=2026-11-21');
     expect(init.method).toBe('POST');
   });
 
@@ -1438,7 +1560,7 @@ describe('supplements', () => {
     const body = { dayTypes: [{ id: 'lift', name: 'Lift day', sessionTime: '16:30' }], caffeineCutoff: '15:00' };
     await client.updateSupplementSettings(body, '2026-11-21');
     const [url, init] = lastCall();
-    expect(url).toBe('http://api.test/supplements/settings?today=2026-11-21');
+    expect(url).toBe('http://api.test/v1/supplements/settings?today=2026-11-21');
     expect(init.method).toBe('PUT');
     expect(init.cache).toBe('no-store');
     expect(JSON.parse(String(init.body))).toEqual(body);

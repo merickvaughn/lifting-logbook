@@ -1,4 +1,15 @@
-import { LiftRecord, SetSlot, liftIdFor } from '@lifting-logbook/core';
+import { LiftRecord, NotedSet, SetSlot, liftIdFor } from '@lifting-logbook/core';
+import type { SetStage, SetStyle } from '@lifting-logbook/types';
+
+/**
+ * What a lift record's update can change. An omitted field is left as it is. `null` clears a set's
+ * group, and `null` for both `setStyle` and `stages` makes it a set of one stage (#1738).
+ */
+export type LiftRecordUpdates = Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>> & {
+  setGroup?: string | null;
+  setStyle?: SetStyle | null;
+  stages?: SetStage[] | null;
+};
 
 /**
  * Each lift's latest session among `sets`, keyed by `liftIdFor`: the `workoutNum` of the latest
@@ -105,6 +116,14 @@ export interface ILiftRecordRepository {
   getRecordsForLifts(lifts: readonly string[], through: Date, from?: Date): Promise<LiftRecord[]>;
 
   /**
+   * The `date`, `lift` and `notes` of every set of the given lifts with a non-empty note, across
+   * all of the user's programs and macrocycles: what the weigh-in note scan reads (#1630). Finds a
+   * lift under any stored spelling, like {@link getRecordsForLifts}, but leaves out unnoted sets and
+   * every other column, since a bodyweight lift can hold years of sets (#1722).
+   */
+  getNotedSets(lifts: readonly string[]): Promise<NotedSet[]>;
+
+  /**
    * The distinct lift names the program's records are stored under, in any macrocycle: where
    * the missing-training-max list starts (#1246). A grouped query: it returns no sets, but scans
    * one index entry per stored set in the program.
@@ -132,10 +151,18 @@ export interface ILiftRecordRepository {
    */
   findStoredSets(slots: readonly SetSlot[]): Promise<LiftRecord[]>;
 
+  /**
+   * Applies `updates` to the set `id` names, or returns null when there is no such set. With
+   * `check`, the check runs against the set as stored and the write happens only if it returns,
+   * as one step: no other update of the set lands between the two, so two overlapping updates
+   * can't each pass against the old set and together store one the check refuses (#1779). A check
+   * that throws stops the write, and its error reaches the caller.
+   */
   updateLiftRecord(
     program: string,
     id: string,
-    updates: Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>>,
+    updates: LiftRecordUpdates,
+    check?: (stored: LiftRecord) => Promise<void>,
   ): Promise<LiftRecord | null>;
 
   /**

@@ -246,7 +246,7 @@ describe('Import Assign step (#1253, e2e, in-memory adapters)', () => {
         const res = await importCsv('rpt', csvOf(rows), `?mode=${mode}&destination=lift-records`);
         expect(res.statusCode).toBe(400);
         const codes = (res.json<{ errors: Array<{ row: number; code: string }> }>().errors ?? []).map((e) => [e.row, e.code]);
-        expect(codes).toEqual(expect.arrayContaining([[2, 'MACROCYCLE_NUM_INVALID'], [3, 'WORKOUT_NUM_INVALID']]));
+        expect(codes).toEqual(expect.arrayContaining([[2, 'macrocycle-num-invalid'], [3, 'workout-num-invalid']]));
         expect(codes.some(([row]) => row === 1)).toBe(false);
       }
     });

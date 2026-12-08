@@ -382,7 +382,7 @@ describe('Macrocycle history HTTP (e2e, in-memory adapters)', () => {
 
       expect(upload.statusCode).toBe(400);
       // The row check names the row, before any placement runs.
-      expect(upload.body).toContain('MACROCYCLE_NUM_INVALID');
+      expect(upload.body).toContain('macrocycle-num-invalid');
       expect(await user.list()).toEqual([]);
       expect(await (await user.repos()).liftRecord.getMacrocycleDateRanges(PROGRAM)).toEqual(new Map());
     });

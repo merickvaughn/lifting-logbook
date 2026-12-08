@@ -61,7 +61,7 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
     expect(screen.queryByRole('group', { name: 'Complexes' })).not.toBeInTheDocument();
   });
 
-  it('links to Settings → Complexes in a new tab when the lifter has none (#1506)', () => {
+  it('links to Settings → Groups in a new tab when the lifter has none (#1506, #1742)', () => {
     render(
       <ProgramEditor
         mode="new"
@@ -72,8 +72,8 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
         onCancel={() => {}}
       />,
     );
-    const link = screen.getByRole('link', { name: 'Settings → Complexes' });
-    expect(link).toHaveAttribute('href', '/settings/complexes');
+    const link = screen.getByRole('link', { name: 'Settings → Groups' });
+    expect(link).toHaveAttribute('href', '/settings/groups');
     expect(link).toHaveAttribute('target', '_blank');
   });
 
@@ -88,7 +88,7 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
         onCancel={() => {}}
       />,
     );
-    expect(screen.queryByRole('link', { name: 'Settings → Complexes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Settings → Groups' })).not.toBeInTheDocument();
     rerender(
       <ProgramEditor
         mode="new"
@@ -99,7 +99,7 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
         onCancel={() => {}}
       />,
     );
-    expect(screen.queryByRole('link', { name: 'Settings → Complexes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Settings → Groups' })).not.toBeInTheDocument();
   });
 
   it('names a row whose complex was deleted as such, rather than by its id', () => {

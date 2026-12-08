@@ -175,7 +175,7 @@ export class RlsInterceptor implements NestInterceptor {
     next: CallHandler,
   ): Promise<unknown> {
     return this.tracer.startActiveSpan('rls.transaction', async (span) => {
-      span.setAttribute('rls.userId', userId);
+      // No user id here: AuthGuard puts the keyed user tag on the request span (#1759).
       span.setAttribute('rls.route', route);
       try {
         return await prisma.$transaction(

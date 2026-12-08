@@ -2,7 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { LiftRecord, complexColumns, withLoggedBodyWeight, withPlannedWeight } from '@lifting-logbook/core';
 import { IWorkoutRepository } from '../../ports/IWorkoutRepository';
 import { WorkoutNotFoundError } from '../../ports/errors';
-import { rowToLiftRecord } from './lift-record.repository';
+import { rowToLiftRecord, setStructureData } from './lift-record.repository';
 import { runBatch } from './prisma-tx.util';
 
 export class PrismaWorkoutRepository implements IWorkoutRepository {
@@ -48,6 +48,7 @@ export class PrismaWorkoutRepository implements IWorkoutRepository {
           holdsMax: r.holdsMax ?? false,
           ...withPlannedWeight(r.plannedWeight),
           ...withLoggedBodyWeight(r.loggedBodyWeight),
+          ...setStructureData(r),
         })),
       }),
     ]);

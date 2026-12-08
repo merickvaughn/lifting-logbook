@@ -1,4 +1,4 @@
-import { BadRequestException, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { LiftModification, LiftModificationMaxMode } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import {
@@ -7,6 +7,7 @@ import {
   modificationModesFor,
   modificationNamesFor,
 } from './lift-modification.util';
+import { InvalidRequestError } from '../ports/errors';
 
 const CUSTOM_CURL = { id: 'custom-curl', name: 'Cable Curl' };
 
@@ -63,16 +64,16 @@ describe('assertSetModifications', () => {
   it('lets an id the set already has stay when its lift no longer resolves, but no new one', async () => {
     const bundle = repos([modification('kept', 'custom-old'), modification('new', 'custom-old')]);
     await expect(assertSetModifications(bundle, 'Old Name', ['kept'], ['kept'])).resolves.toBeDefined();
-    await expect(assertSetModifications(bundle, 'Old Name', ['kept', 'new'], ['kept'])).rejects.toThrow(BadRequestException);
+    await expect(assertSetModifications(bundle, 'Old Name', ['kept', 'new'], ['kept'])).rejects.toThrow(InvalidRequestError);
   });
 
   it('still applies the `own` rule to ids the set already has', async () => {
     const bundle = repos([modification('a', 'squat', 'own'), modification('b', 'squat', 'own')]);
-    await expect(assertSetModifications(bundle, 'Squat', ['a', 'b'], ['a', 'b'])).rejects.toThrow(BadRequestException);
+    await expect(assertSetModifications(bundle, 'Squat', ['a', 'b'], ['a', 'b'])).rejects.toThrow(InvalidRequestError);
   });
 
   it('rejects an id with no row even if the set already has it', async () => {
-    await expect(assertSetModifications(repos([]), 'Squat', ['gone'], ['gone'])).rejects.toThrow(BadRequestException);
+    await expect(assertSetModifications(repos([]), 'Squat', ['gone'], ['gone'])).rejects.toThrow(InvalidRequestError);
   });
 });
 

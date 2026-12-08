@@ -43,7 +43,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
       {
         row: 5,
         field: 'lift',
-        code: 'UNRECOGNIZED_LIFT',
+        code: 'unrecognized-lift',
         message:
           "'Drag Curls' isn't a recognized lift. Map it to an existing lift or create a new one before importing.",
       },
@@ -58,7 +58,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
 
   it('shows a link to the Smart Import Wizard when a lift-field error is present', async () => {
     const errors: ImportError[] = [
-      { row: 5, field: 'lift', code: 'UNRECOGNIZED_LIFT', message: "'X' isn't a recognized lift." },
+      { row: 5, field: 'lift', code: 'unrecognized-lift', message: "'X' isn't a recognized lift." },
     ];
     mockImport.mockResolvedValue({ ok: false, errors });
 
@@ -70,8 +70,8 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
 
   it('does not show the wizard link when every error is a non-lift field', async () => {
     const errors: ImportError[] = [
-      { row: 2, field: 'weight', code: 'WEIGHT_INVALID', message: 'weight is not a number' },
-      { row: 3, field: 'date', code: 'DATE_INVALID', message: 'date is invalid' },
+      { row: 2, field: 'weight', code: 'weight-invalid', message: 'weight is not a number' },
+      { row: 3, field: 'date', code: 'date-invalid', message: 'date is invalid' },
     ];
     mockImport.mockResolvedValue({ ok: false, errors });
 
@@ -96,7 +96,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
     const errors: ImportError[] = Array.from({ length: totalErrors }, (_, i) => ({
       row: i + 1,
       field: 'lift',
-      code: 'UNRECOGNIZED_LIFT',
+      code: 'unrecognized-lift',
       message: `'Row ${i + 1} Lift' isn't a recognized lift.`,
     }));
     mockImport.mockResolvedValue({ ok: false, errors });
@@ -121,7 +121,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
     const errors: ImportError[] = Array.from({ length: 3 }, (_, i) => ({
       row: i + 1,
       field: 'lift',
-      code: 'UNRECOGNIZED_LIFT',
+      code: 'unrecognized-lift',
       message: `'Row ${i + 1} Lift' isn't a recognized lift.`,
     }));
     mockImport.mockResolvedValue({ ok: false, errors });

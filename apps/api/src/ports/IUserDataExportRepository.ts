@@ -33,6 +33,16 @@ export interface UserDataRows {
    * lift is its id, as `customLifts` holds it.
    */
   barbellComplexes: StoredRow[];
+  /**
+   * Saved supersets and circuits (#1742): each a name and its lifts, where a custom lift is its id,
+   * as `customLifts` holds it.
+   */
+  savedGroups: StoredRow[];
+  /**
+   * Supersets and circuits for every workout on one program day (#1743): each a program, an offset
+   * and its members, where a custom lift is its id. In `logbook.json` only; no CSV writes them.
+   */
+  programDayGroups: StoredRow[];
   /** Null until the user changes a setting. */
   userSettings: { activeProgram: string | null } | null;
   /** Typed where the lift-record CSV reads each set's status (#1308). */

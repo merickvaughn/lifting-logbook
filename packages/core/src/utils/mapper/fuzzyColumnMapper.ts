@@ -7,8 +7,19 @@ import {
   LIFT_RECORD_OPTIONAL_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
+  SAVED_GROUP_HEADER_MAP,
 } from '../../constants';
 import { ImportKind, type ColumnMapping } from '@lifting-logbook/types';
+import {
+  LIFT_RECORD_GROUP_HEADER,
+  LIFT_RECORD_SET_STYLE_HEADER,
+  LIFT_RECORD_STAGES_HEADER,
+} from '../export/serializeExportCsv';
+import { LAST_SET_HEADERS } from '../../constants/schema';
+
+const SET_STRUCTURE_HEADERS = [LIFT_RECORD_GROUP_HEADER, LIFT_RECORD_SET_STYLE_HEADER, LIFT_RECORD_STAGES_HEADER];
+/** A program row's group column (#1739), a key of {@link LIFTING_PROGRAM_SPEC_HEADER_MAP}. */
+const PROGRAM_SPEC_GROUP_HEADER = 'Group';
 
 export type { ColumnMapping };
 
@@ -135,6 +146,7 @@ function getRequiredFields(kind: ImportKind, assign: boolean): Set<string> {
     ['complexes', new Set(['complex', 'component', 'lift', 'reps'])],
     // The other columns have the defaults a lift created without them gets.
     ['custom-lifts', new Set(['name', 'classification'])],
+    ['groups', new Set(['group', 'position', 'lift'])],
   ]);
 
   return required.get(kind) ?? new Set();
@@ -155,6 +167,8 @@ function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; ty
       return COMPLEX_HEADER_MAP;
     case 'custom-lifts':
       return CUSTOM_LIFT_HEADER_MAP;
+    case 'groups':
+      return SAVED_GROUP_HEADER_MAP;
     default:
       return {};
   }
@@ -176,6 +190,20 @@ function getAlternateHeadersForKind(kind: ImportKind): Readonly<Record<string, r
  */
 function getWholeWordHeadersForKind(kind: ImportKind): ReadonlySet<string> {
   return new Set(kind === 'lift-records' ? Object.keys(LIFT_RECORD_OPTIONAL_HEADER_MAP) : []);
+}
+
+/**
+ * Headers of a kind suggested only for a column with that exact header, in any case (#1738). Their
+ * words are common in a lifter's own sheet: `Muscle Group` has every word of `Group`, and `Stage`
+ * (a training phase) is a word of `Stages`, so either would otherwise be read as a set's group or
+ * stages, storing "Chest" as a superset or failing every row. A program row's `Group` (#1739) is
+ * the same: `Muscle Group` or `Groups` read as one would fail every row, or group the day's lifts.
+ * So are its last-set columns (#1740): `Stage` or `Rest`, or `Reps` beside `Stage Reps`, read as one
+ * would plan a staged set on every row or refuse every row.
+ */
+function getExactHeadersForKind(kind: ImportKind): ReadonlySet<string> {
+  if (kind === 'lift-records') return new Set(SET_STRUCTURE_HEADERS);
+  return new Set(kind === 'program-spec' ? [PROGRAM_SPEC_GROUP_HEADER, ...Object.values(LAST_SET_HEADERS)] : []);
 }
 
 /**
@@ -210,6 +238,7 @@ export function fuzzyColumnMapper(
   const headerMap = getHeaderMapForKind(kind);
   const alternateHeaders = getAlternateHeadersForKind(kind);
   const wholeWordHeaders = getWholeWordHeadersForKind(kind);
+  const exactHeaders = getExactHeadersForKind(kind);
   const requiredFields = getRequiredFields(kind, options.assign === true);
   const mappings: ColumnMapping[] = [];
 
@@ -225,7 +254,9 @@ export function fuzzyColumnMapper(
       .map(([displayName, { key }]) => {
         const alternates = alternateHeaders[displayName] ?? [];
         const names = [displayName, ...alternates].map(normalize);
-        const partial = wholeWordHeaders.has(displayName) && !hasEveryWord(sourceHeader, normalize(displayName));
+        const partial =
+          (wholeWordHeaders.has(displayName) && !hasEveryWord(sourceHeader, normalize(displayName))) ||
+          (exactHeaders.has(displayName) && !names.includes(sourceHeader));
         return {
           key,
           field: displayName,

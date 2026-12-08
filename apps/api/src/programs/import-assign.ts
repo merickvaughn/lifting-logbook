@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import {
   AssignContinueOffer,
   AssignLift,
@@ -27,6 +26,7 @@ import {
   toIsoDate,
 } from '@lifting-logbook/core';
 import type { RepositoryBundle } from '../ports/factory';
+import { InvalidRequestError } from '../ports/errors';
 
 /**
  * Whether the import wizard's Assign step is on (#1253, proposal Rollout step 2). Off unless
@@ -53,11 +53,11 @@ export function assignImportDate(today: string | undefined, now: Date = new Date
   if (today === undefined || today === '') return serverDay;
   // A day past the month's end (`2026-02-30`) is not a calendar date either.
   if (!isIsoDate(today)) {
-    throw new BadRequestException('today must be a calendar date, YYYY-MM-DD');
+    throw new InvalidRequestError('today must be a calendar date, YYYY-MM-DD');
   }
   const day = new Date(`${today}T00:00:00Z`);
   if (Math.abs(day.getTime() - serverDay.getTime()) > DAY_MS) {
-    throw new BadRequestException(`today ${today} is more than a day from the server's date. Check your device's clock.`);
+    throw new InvalidRequestError(`today ${today} is more than a day from the server's date. Check your device's clock.`);
   }
   return day;
 }

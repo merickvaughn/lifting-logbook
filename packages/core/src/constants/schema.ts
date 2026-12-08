@@ -22,11 +22,12 @@ export const LEGACY_LIFT_RECORD_HEADERS: Readonly<Record<string, readonly string
   "Macrocycle #": ["Cycle #"],
 };
 // Optional lift-record columns parseLiftRecords reads by header in any file: `Complex` and
-// `Round` (#1494) and `Holds Max?` (#1578). Kept out of LIFT_RECORD_HEADER_MAP because the
-// parser reads them apart from its plain fields and the export writes them after `Status`.
-// Listed here so the column mapper recognizes them and an override can map another header
-// onto one (#1591). The headers match LIFT_RECORD_COMPLEX_HEADER, LIFT_RECORD_ROUND_HEADER
-// and LIFT_RECORD_HOLDS_MAX_HEADER, which the parser and export use.
+// `Round` (#1494), `Holds Max?` (#1578) and `Logged Body Weight` (#1643). Kept out of
+// LIFT_RECORD_HEADER_MAP because the parser reads them apart from its plain fields and the
+// export writes them after `Status`. Listed here so the column mapper recognizes them and an
+// override can map another header onto one (#1591). The headers match
+// LIFT_RECORD_COMPLEX_HEADER, LIFT_RECORD_ROUND_HEADER, LIFT_RECORD_HOLDS_MAX_HEADER and
+// LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER, which the parser and export use.
 export const LIFT_RECORD_OPTIONAL_HEADER_MAP: Record<
   string,
   { key: string; type: string }
@@ -34,6 +35,11 @@ export const LIFT_RECORD_OPTIONAL_HEADER_MAP: Record<
   Complex: { key: "complex", type: "string" },
   Round: { key: "complexRound", type: "number" },
   "Holds Max?": { key: "holdsMax", type: "string" },
+  "Logged Body Weight": { key: "loggedBodyWeight", type: "number" },
+  // A set's group, and its stages past the first (#1738).
+  Group: { key: "setGroup", type: "string" },
+  "Set Style": { key: "setStyle", type: "string" },
+  Stages: { key: "stages", type: "string" },
 };
 // TrainingMax header mapping for parsing
 export const TRAINING_MAX_HEADER_MAP: Record<
@@ -74,6 +80,50 @@ export const CUSTOM_LIFT_HEADER_MAP: Record<
   Complexity: { key: "complexity", type: "string" },
   Bodyweight: { key: "isBodyweightComponent", type: "string" },
 };
+// Saved superset and circuit header mapping (#1742), modelled on COMPLEX_HEADER_MAP: one row per
+// lift, `Position` its 1-based place in the group. `Saved Group`, not `Group`, which a lift
+// record's and a program row's set group already use (#1738, #1739).
+export const SAVED_GROUP_HEADER_MAP: Record<
+  string,
+  { key: string; type: "string" | "number" }
+> = {
+  "Saved Group": { key: "group", type: "string" },
+  Position: { key: "position", type: "number" },
+  Lift: { key: "lift", type: "string" },
+};
+/**
+ * The program CSV's columns for a row's last-set plan (#1740), by the plan field each carries.
+ * Defined once here: the header map below, the parser, the validator, the export and the column
+ * mapper all read them.
+ */
+export const LAST_SET_HEADERS = {
+  style: "Last Set",
+  stages: "Stages",
+  reps: "Stage Reps",
+  dropPct: "Drop %",
+  restSeconds: "Stage Rest",
+  rule: "Stage Rule",
+} as const;
+
+/** A last-set plan field, as {@link LAST_SET_HEADERS} keys it. */
+export type LastSetField = keyof typeof LAST_SET_HEADERS;
+
+/** The plan's fields in the CSV's column order (#1740). */
+export const LAST_SET_FIELDS: readonly LastSetField[] = ["style", "stages", "reps", "dropPct", "restSeconds", "rule"];
+
+/**
+ * Each last-set column's key in {@link LIFTING_PROGRAM_SPEC_HEADER_MAP} (#1740), by plan field:
+ * the key the parser skips and a validation error names.
+ */
+export const LAST_SET_COLUMN_KEYS: Readonly<Record<LastSetField, string>> = {
+  style: "lastSetStyle",
+  stages: "lastSetStages",
+  reps: "lastSetReps",
+  dropPct: "lastSetDropPct",
+  restSeconds: "lastSetRestSeconds",
+  rule: "lastSetRule",
+};
+
 // LiftingProgramSpec header mapping for parsing
 export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   string,
@@ -102,6 +152,15 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // TRUE or FALSE in any case and trimmed (unlike `AMRAP?`, which is case-sensitive), a blank cell
   // for a row that moves the max, and no column keeps what is stored.
   "Holds Max?": { key: "holdsMax", type: "boolean|string" },
+  // Optional (#1739), read by the parser itself as `Load %` is: one letter in either case, stored
+  // uppercase, a blank cell for a row in no group, and no column keeps what is stored.
+  Group: { key: "group", type: "string" },
+  // Optional (#1740): the row's last-set plan, read by the parser itself (`readLastSetCells`) as one
+  // `lastSet`. Built from LAST_SET_HEADERS and LAST_SET_COLUMN_KEYS, so a header and its key can't
+  // drift apart. Every cell blank is no plan, and no `Last Set` column keeps what is stored.
+  ...Object.fromEntries(
+    LAST_SET_FIELDS.map((field) => [LAST_SET_HEADERS[field], { key: LAST_SET_COLUMN_KEYS[field], type: "string" }]),
+  ),
 };
 
 export const WEEKDAY_MAP: Record<string, number> = {

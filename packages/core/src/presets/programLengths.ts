@@ -47,6 +47,10 @@ export const PROGRAM_LENGTHS: Record<string, ProgramLengthMeta> = {
   rpt: { lengthWeeks: 8, mesocycleWeeks: 1, phaseStyle: 'repeating' },
   // 3-week 5/3/1 mesocycle ("wave") tiled across a 12-week macrocycle (4 mesocycles).
   '5-3-1': { lengthWeeks: 12, mesocycleWeeks: 3, phaseStyle: 'mesocycle' },
+  // 1-week block run for the article's 6 weeks; linear progression (#1825).
+  'gvt-10x10': { lengthWeeks: 6, mesocycleWeeks: 1, phaseStyle: 'repeating' },
+  // Wendler's 4-week cycle (three work weeks and a deload), three times (#1825).
+  '531-bbb': { lengthWeeks: 12, mesocycleWeeks: 4, phaseStyle: 'mesocycle' },
 };
 
 /**

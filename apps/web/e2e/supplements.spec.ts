@@ -157,7 +157,7 @@ test('Edit stack: ticking a row and moving it with the bulk bar puts it in the n
 test('Edit stack: Remove takes the ticked items off the page in one write', async ({ page }) => {
   const removes: string[] = [];
   page.on('request', (r) => {
-    if (r.method() === 'POST' && new URL(r.url()).pathname === '/supplements/items/remove') removes.push(r.postData() ?? '');
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/v1/supplements/items/remove') removes.push(r.postData() ?? '');
   });
   await page.goto('/supplements');
   await page.getByRole('button', { name: 'Edit stack' }).click();

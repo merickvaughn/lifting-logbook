@@ -31,6 +31,41 @@ describe('toTimerLiftPlans', () => {
     expect(plan?.lift).toBe('Bear');
   });
 
+  describe('a lift stored under an id (#1811)', () => {
+    const CUSTOM = [{ id: 'custom-lift-7f3a', name: 'Landmine Press', classification: 'compound' as const }];
+
+    it('names a custom lift and a catalog lift, keeping the stored lift as the key', () => {
+      const plans = toTimerLiftPlans([detail('custom-lift-7f3a'), detail('barbell-row')], 'lbs', CUSTOM, null);
+      expect(plans.map(({ lift, name }) => ({ lift, name }))).toEqual([
+        { lift: 'custom-lift-7f3a', name: 'Landmine Press' },
+        { lift: 'barbell-row', name: 'Barbell Row' },
+      ]);
+    });
+
+    it('names a focus lift stored under an id', () => {
+      const plans = toTimerLiftPlans(
+        [detail('Squat')],
+        'lbs',
+        CUSTOM,
+        focusPlan({ groups: [planGroup({ items: [planItem('custom-lift-7f3a')] })] }),
+      );
+      expect(plans.map((plan) => plan.name)).toEqual(['Squat', 'Landmine Press']);
+    });
+
+    it('carries the name onto every phase and up next, and applies an override saved under the stored lift', () => {
+      const settings = defaultTimerSettings();
+      settings.overrides['custom-lift-7f3a'] = { workSet: 90 };
+      const queue = buildTimerQueue(toTimerLiftPlans([detail('custom-lift-7f3a')], 'lbs', CUSTOM, null), settings);
+
+      expect(queue.map((phase) => phase.name)).toEqual(queue.map(() => 'Landmine Press'));
+      expect(queue.find((phase) => phase.kind === 'set')?.dur).toBe(90);
+      expect(queue.find((phase) => phase.kind === 'prep')?.next).toMatchObject({
+        lift: 'custom-lift-7f3a',
+        name: 'Landmine Press',
+      });
+    });
+  });
+
   it('keeps a lift with no planned sets as an empty plan, so positions stay aligned', () => {
     // Position is a lift occurrence's identity for the timer (issue #980): a
     // dropped entry would shift every later lift's `liftIndex` away from the
@@ -46,6 +81,53 @@ describe('toTimerLiftPlans', () => {
       ['Deadlift', 0],
       ['Bench Press', 1],
     ]);
+  });
+
+  // #1741: a planned rest-pause set's mini-sets reach the queue, which times them on their stage rest.
+  it("hands the queue a planned staged set's style and stages", () => {
+    const plannedSets: TimerPlanInput['plannedSets'] = [
+      {
+        type: 'work',
+        setLabel: 'Set 1',
+        weight: 185,
+        reps: 8,
+        stagePlan: {
+          setStyle: 'rest_pause',
+          stages: [
+            { weight: 185, reps: 3, restSeconds: 20 },
+            { weight: 185, reps: null, restSeconds: 20 },
+          ],
+        },
+      },
+    ];
+    const plans = toTimerLiftPlans([detail('Bench Press', { plannedSets })], 'lbs', [], null);
+    expect(plans[0]?.sets[0]).toEqual({
+      type: 'work',
+      setLabel: 'Set 1',
+      spec: '8 × 185 lbs',
+      setStyle: 'rest_pause',
+      stages: [
+        { spec: '3 × 185 lbs', restSeconds: 20 },
+        { spec: 'AMRAP × 185 lbs', restSeconds: 20 },
+      ],
+    });
+    const queue = buildTimerQueue(plans, defaultTimerSettings());
+    expect(queue.filter((p) => p.kind === 'rest' && p.autoAdvance).map((p) => p.dur)).toEqual([20, 20]);
+  });
+
+  // A drop set's drops follow with no rest, so the queue times it as one set and needs no stages.
+  it("hands the queue none of a planned drop set's stages", () => {
+    const plannedSets: TimerPlanInput['plannedSets'] = [
+      {
+        type: 'work',
+        setLabel: 'Set 1',
+        weight: 185,
+        reps: 8,
+        stagePlan: { setStyle: 'drop', stages: [{ weight: 145, reps: null }] },
+      },
+    ];
+    const plans = toTimerLiftPlans([detail('Bench Press', { plannedSets })], 'lbs', [], null);
+    expect(plans[0]?.sets[0]).toEqual({ type: 'work', setLabel: 'Set 1', spec: '8 × 185 lbs' });
   });
 
   it('omits the training-max caption when there is no training max', () => {
@@ -183,6 +265,7 @@ describe('toTimerLiftPlans', () => {
       );
       expect(plans[2]).toEqual({
         lift: 'Lateral Raise',
+        name: 'Lateral Raise',
         classification: 'accessory',
         durations: { prep: 5, workSet: 40, restWork: 75 },
         sets: [

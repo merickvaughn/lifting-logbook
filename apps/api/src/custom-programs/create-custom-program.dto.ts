@@ -10,6 +10,7 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  Matches,
   Max,
   Min,
   Validate,
@@ -24,10 +25,13 @@ import {
   CUSTOM_PROGRAM_LENGTH_MIN,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
+  LastSetPlan,
   LiftProgressionType,
   WEEK_TYPES,
   WeekType,
 } from '@lifting-logbook/types';
+import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
+import { PROGRAM_GROUP_PATTERN, lastSetRowProblem } from '@lifting-logbook/core';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -49,6 +53,22 @@ export class WtDecrementWithinSetBound implements ValidatorConstraintInterface {
     const { sets } = args.object as { sets?: number };
     const bound = typeof sets === 'number' && sets > 1 ? 1 / (sets - 1) : 1;
     return `wtDecrementPct must be at most ${bound} for ${sets ?? '?'} sets (a larger value drives the final set's weight negative)`;
+  }
+}
+
+// A row's last-set plan (#1740), checked by the core check the CSV import and the editor share,
+// so the API refuses what they refuse, with the same message: a plan that doesn't hold together,
+// or any plan on a complex row.
+const rowLift = (args: ValidationArguments): string =>
+  'lift' in args.object && typeof args.object.lift === 'string' ? args.object.lift : '';
+
+@ValidatorConstraint({ name: 'isLastSetPlan', async: false })
+export class IsLastSetPlan implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    return lastSetRowProblem(rowLift(args), value) === undefined;
+  }
+  defaultMessage(args: ValidationArguments): string {
+    return `${args.property}: ${lastSetRowProblem(rowLift(args), args.value)?.message ?? 'not a last-set plan'}`;
   }
 }
 
@@ -82,6 +102,14 @@ export class CustomProgramSpecRowDto {
   // True for a row whose logged sets don't move the lift's max (#1527). Null or false moves it; on
   // an update, leaving it out keeps the stored value.
   @IsOptional() @IsBoolean() holdsMax?: boolean | null;
+  // The row's group on its day, one letter from A to Z (#1739). Null is no group; on an update,
+  // leaving it out keeps the stored value. A group with one row on its day is refused by the
+  // repository, which sees the rows an update keeps.
+  @IsOptional() @Matches(PROGRAM_GROUP_PATTERN, { message: '$property must be one letter, A to Z' })
+  group?: string | null;
+  // The row's plan for its last working set: drop or rest-pause stages (#1740). Null is no plan;
+  // on an update, leaving it out keeps the stored value.
+  @IsOptional() @Validate(IsLastSetPlan) lastSet?: LastSetPlan | null;
   // The modification ids this slot starts with on (#1155). Left out keeps the stored list on an
   // update; [] clears it. The logger drops an id that is no longer listed, so a foreign or
   // archived one starts nothing.
@@ -89,7 +117,7 @@ export class CustomProgramSpecRowDto {
   modifications?: string[];
 }
 
-export class CreateCustomProgramDto {
+export class CreateCustomProgramDto implements CreateCustomProgramRequest {
   @IsString() name!: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsString() baseTemplate?: string;

@@ -8,7 +8,7 @@ import type {
   ImportPreviewResponse,
 } from '@lifting-logbook/types';
 import { ImportWizard } from './ImportWizard';
-import { defaultTabChoices } from './SheetTabsStep';
+import { defaultTabChoices } from '@lifting-logbook/view-models/import';
 import { commitImport, dryRunImport, fetchGoogleSheetWorkbook, previewImport, undoImport } from '@/lib/client-api';
 
 jest.mock('@/lib/client-api', () => ({
@@ -102,6 +102,13 @@ const PREVIEWS: Record<ImportKind, ImportPreviewResponse> = {
   complexes: {
     classification: classified('complexes', 0.9),
     destination: 'complexes',
+    columnMappings: [],
+    preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
+    errors: [],
+  },
+  groups: {
+    classification: classified('groups', 0.9),
+    destination: 'groups',
     columnMappings: [],
     preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
     errors: [],

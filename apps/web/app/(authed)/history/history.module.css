@@ -222,6 +222,12 @@
 
 .supplementsLink { margin-left: 0.5rem; font-size: 0.85rem; }
 
+/* Which barbell complex and round a set was done in, under its workout (#1721). */
+.complexTag {
+  font-size: 0.85rem;
+  color: var(--color-text-muted, #6b7280);
+}
+
 /* Body weight tab (#1629). */
 .bodyWeightForm {
   display: flex;
@@ -257,6 +263,21 @@
 .bodyWeightError {
   margin: 0 0 1rem;
   color: var(--color-error-text, #c0392b);
+}
+
+/* Find weigh-ins in my notes (#1630). */
+.noteScan {
+  margin-bottom: 1.5rem;
+}
+
+.noteScanResult {
+  margin: 0.75rem 0;
+}
+
+.noteScanActions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .bodyWeightChart {

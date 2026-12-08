@@ -47,6 +47,8 @@ function seed(): UserDataRows {
     customPrograms: [],
     customLifts: [],
     barbellComplexes: [],
+    savedGroups: [],
+    programDayGroups: [],
     userSettings: null,
     macrocycles: [],
     macrocycleDashboards: many(),
