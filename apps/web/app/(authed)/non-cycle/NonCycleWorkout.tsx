@@ -3,16 +3,28 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { formatNonCycleReference, formatWeight, provisionalWorkoutKey } from '@lifting-logbook/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
   BarbellComplexResponse,
   CreateLiftRecordRequest,
   CreateNonCycleWorkoutRequest,
   LiftRecordResponse,
   NonCycleWorkoutResponse,
+  UpdateLiftRecordRequest,
   WeightUnit,
 } from '@lifting-logbook/types';
-import { nonCycleMaxResets, type MaxResetRow } from '@lifting-logbook/view-models';
+import {
+  groupTitle,
+  NO_STAGES,
+  nextGroupLabel,
+  nonCycleMaxResets,
+  occurrenceKey,
+  parseStageEntries,
+  type InvalidStageInput,
+  type LoggerGroup,
+  type MaxResetRow,
+  type StageEntries,
+} from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import {
   createLiftRecord,
@@ -26,8 +38,12 @@ import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
+import GroupPicker, { type MadePairing } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/GroupPicker';
 import MaxResetDialog from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
+import rowStyles from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/SetRows.module.css';
+import StageRows from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/StageRows';
 import { useRefreshAfterWrite } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useRefreshAfterWrite';
+import { useUngroup } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
 import { readNonCycleMaxReset } from './actions';
 import {
   complexesOnPage,
@@ -37,6 +53,10 @@ import {
   nonCycleTimerPlans,
   type AddedComplex,
 } from './nonCycleComplex';
+import { nonCycleDay } from './nonCycleGroups';
+import NonCycleSetRow from './NonCycleSetRow';
+import NonCycleSuperset from './NonCycleSuperset';
+import { useNonCyclePairings } from './useNonCyclePairings';
 import styles from './NonCycleWorkout.module.css';
 
 /** The records of a workout not started yet: one array, so memos over it hold between renders. */
@@ -53,7 +73,7 @@ interface Props {
   program: string;
   /** Lift names to suggest. Any name can be typed. */
   catalog: string[];
-  /** The lifter's barbell complexes, any of which can be added (#1571). */
+  /** The lifter's barbell complexes, whose logged rounds open on their cards (#1571). */
   complexes: BarbellComplexResponse[];
   /** The lifter's custom lifts, whose ids an imported set may be stored under (#1290). */
   customLifts: readonly CustomLiftName[];
@@ -68,9 +88,11 @@ interface Props {
  * offers to raise the active program's max for each lift whose sets went past it, and changes one
  * only on a yes (#1719).
  *
- * A barbell complex can be added too (#1571), and logged on the card a program's workout uses,
- * with its rounds tagged with the complex. A timed complex's rounds are timed on this page: there
- * is no details page to time them on. The first set saved, single or complex, starts the workout.
+ * **+ Group** (#1745) adds a barbell complex (#1571) or a superset or circuit, each logged on the
+ * card a program's workout uses, with its sets tagged with the complex or the group's letter. A
+ * timed complex's rounds are timed on this page: there is no details page to time them on. The set
+ * form logs drop and rest-pause sets too. The first set saved, from the form or a card, starts the
+ * workout.
  */
 export default function NonCycleWorkout({
   program,
@@ -93,6 +115,9 @@ export default function NonCycleWorkout({
   const [referenceLift, setReferenceLift] = useState(lift);
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
+  // The later stages of the set in the form, and why they can't be saved (#1745).
+  const [stages, setStages] = useState<StageEntries>(NO_STAGES);
+  const [stageError, setStageError] = useState<{ message: string; invalid?: InvalidStageInput | undefined } | null>(null);
   const [reference, setReference] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -107,7 +132,16 @@ export default function NonCycleWorkout({
   const emptiedRef = useRef(false);
   // The page's complex cards, in the order they appeared, each at its slot (see complexesOnPage).
   const [cards, setCards] = useState<AddedComplex[]>(() => initialCards(complexes, initial?.records ?? NO_RECORDS));
-  const [complexChoice, setComplexChoice] = useState('');
+  // The lifter's complexes, with any + Group made or fetched since the page loaded.
+  const [complexList, setComplexList] = useState(complexes);
+  const [picking, setPicking] = useState(false);
+  const { pairings, pair, unpair, forget } = useNonCyclePairings(workout, initial);
+  // Rounds added to a superset or circuit, by its tag, before their sets are logged.
+  const [addedRounds, setAddedRounds] = useState<Record<string, number>>({});
+  const [editingSet, setEditingSet] = useState<string | null>(null);
+  // What the last group change did, for the status line, and the element to move focus to for it.
+  const [status, setStatus] = useState('');
+  const [focusOn, setFocusOn] = useState<{ selector: string } | null>(null);
   // Saves in flight, from the form, a card or a set's edit, each settling to whether it saved.
   // Finish workout waits for them, so a set saved just before it is read too (#1719).
   const pendingRef = useRef(new Set<Promise<boolean>>());
@@ -154,6 +188,11 @@ export default function NonCycleWorkout({
     };
   }, [referenceLift, program, unit]);
 
+  // Once what a group change made is on the page.
+  useEffect(() => {
+    if (focusOn) document.querySelector<HTMLElement>(focusOn.selector)?.focus();
+  }, [focusOn]);
+
   function changeLift(value: string) {
     setLift(value);
     const match = catalog.find((name) => name.toLowerCase() === value.trim().toLowerCase());
@@ -161,14 +200,20 @@ export default function NonCycleWorkout({
   }
 
   const records = workout?.records ?? NO_RECORDS;
-  const shownComplexes = useMemo(() => complexesOnPage(complexes, cards), [complexes, cards]);
-  // Single sets; a complex's sets are on its card. Sets of a complex with no card, renamed or
-  // deleted since, or not fetched, are listed with the single sets.
-  const singleSets = records.filter(
-    (r) => r.complex === undefined || !shownComplexes.some(({ complex }) => complex.name === r.complex),
-  );
+  const shownComplexes = useMemo(() => complexesOnPage(complexList, cards), [complexList, cards]);
   // Import stores a lift's sets under its catalog or custom lift id, shown by name as /history does (#1503).
-  const listing = useMemo(() => liftListing(records.map((r) => r.lift), customLifts), [records, customLifts]);
+  const listing = useMemo(
+    () => liftListing([...records.map((r) => r.lift), ...pairings.flatMap((p) => p.members.map((m) => m.lift))], customLifts),
+    [records, pairings, customLifts],
+  );
+  const day = nonCycleDay(records, pairings, listing, addedRounds);
+  // Single sets; a complex's, superset's or circuit's sets are on its card. Sets of a complex with
+  // no card, renamed or deleted since, or not fetched, are listed with the single sets.
+  const singleSets = records.filter(
+    (r) =>
+      !day.groupedIds.has(r.id) &&
+      (r.complex === undefined || !shownComplexes.some(({ complex }) => complex.name === r.complex)),
+  );
   // Only timed complexes are timed; each one's place among them is its `timerLiftIndex`.
   const timedIds = useMemo(
     () => shownComplexes.flatMap(({ complex }) => (complex.interval == null ? [] : [complex.id])),
@@ -178,27 +223,68 @@ export default function NonCycleWorkout({
     () => nonCycleTimerPlans(shownComplexes.map(({ complex }) => complex), unit),
     [shownComplexes, unit],
   );
-  const addable = complexes.filter((c) => !shownComplexes.some(({ complex }) => complex.id === c.id));
   const weightValue = Number(weight);
   const repsValue = Number(reps);
   const canSave =
     !saving && lift.trim() !== '' && date !== '' && weight !== '' && weightValue >= 0 &&
     Number.isInteger(repsValue) && repsValue >= 1;
 
+  const workoutPlace = {
+    program: NON_CYCLE_PROGRAM,
+    macrocycleNum: 1,
+    macrocycleId: workout?.macrocycleId,
+    workoutNum: workout?.workoutNum ?? 0,
+  };
+  const { ungroup, isBusy, errorFor } = useUngroup({
+    workout: workoutPlace,
+    unpair,
+    edited: (_key, record) => replaceRecord(record),
+    refresh: refreshOwnPage,
+    onDone: (group, message) => {
+      // The letter may be given out again, and the next group starts at its own first round.
+      setAddedRounds(({ [group.tag]: _freed, ...rest }) => rest);
+      setStatus(message);
+      setFocusOn({ selector: '[data-add-group]' });
+      refreshOwnPage();
+    },
+  });
+
+  /**
+   * The next set number of a lift, among its single sets, by name, so sets stored under its id count
+   * (#1737); a complex's sets are numbered on their own slot.
+   */
+  function setNumFor(name: string): number {
+    const listed = listing(name);
+    return (
+      Math.max(0, ...records.filter((r) => listing(r.lift) === listed && r.complex === undefined).map((r) => r.setNum)) + 1
+    );
+  }
+
   async function saveSet(event: React.FormEvent) {
     event.preventDefault();
     if (!canSave) return;
     const name = lift.trim();
-    // Numbered among the lift's single sets, by name, so sets stored under its id count (#1737);
-    // a complex's sets are numbered on their own slot.
+    const staged = parseStageEntries(stages, weightValue);
+    if ('message' in staged) {
+      setStageError(staged);
+      return;
+    }
+    // A set of a lift in a superset or circuit is a set of it, so it's logged in the group.
     const listed = listing(name);
-    const setNum =
-      Math.max(0, ...records.filter((r) => listing(r.lift) === listed && r.complex === undefined).map((r) => r.setNum)) + 1;
+    const group = day.groups.find((g) => g.members.some((m) => !m.occurrence && listing(m.lift) === listed));
     setSaving(true);
     setError(null);
     try {
-      await addSet({ lift: name, setNum, weight: weightValue, reps: repsValue });
+      await addSet({
+        lift: name,
+        setNum: setNumFor(name),
+        weight: weightValue,
+        reps: repsValue,
+        ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
+        ...(group && { setGroup: group.tag }),
+      });
       setReps('');
+      setStages(NO_STAGES);
       refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
@@ -213,7 +299,7 @@ export default function NonCycleWorkout({
   }
 
   /**
-   * Saves one set, from the form or a complex card: the first starts the workout on the date
+   * Saves one set, from the form or a group's card: the first starts the workout on the date
    * chosen, and the rest go into it. A save made while the start is in flight waits for it.
    */
   function addSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
@@ -304,48 +390,91 @@ export default function NonCycleWorkout({
     }
     workoutRef.current = null;
     emptiedRef.current = true;
+    forget();
     setWorkout(null);
     window.history.replaceState(null, '', '/non-cycle/new');
   }
 
-  /** Saves one of a complex card's sets; the card supplies the complex, round and set key. */
-  function saveComplexSet(request: CreateLiftRecordRequest): Promise<LiftRecordResponse> {
-    const { lift, occurrence, setNum, weight: load, reps: count, complex, complexRound } = request;
+  /** Saves one of a group card's sets. The page, not the card, says which workout it goes in. */
+  function saveCardSet(request: CreateLiftRecordRequest): Promise<LiftRecordResponse> {
+    const { occurrence, notes, complex, complexRound, setGroup, setStyle, stages: later } = request;
     return addSet({
-      lift,
-      setNum,
-      weight: load,
-      reps: count,
+      lift: request.lift,
+      setNum: request.setNum,
+      weight: request.weight,
+      reps: request.reps,
       ...(occurrence !== undefined && { occurrence }),
+      ...(notes !== undefined && { notes }),
       ...(complex !== undefined && { complex }),
       ...(complexRound !== undefined && { complexRound }),
+      ...(setGroup !== undefined && { setGroup }),
+      ...(setStyle !== undefined && { setStyle }),
+      ...(later !== undefined && { stages: later }),
     });
   }
 
-  function addComplex() {
-    if (complexChoice === '') return;
-    const slot = freeComplexSlot(records, cards);
-    setCards((list) => [...list, { id: complexChoice, slot }]);
-    setComplexChoice('');
+  /** Replaces a set with how a write left it. */
+  function replaceRecord(changed: Omit<Partial<LiftRecordResponse>, 'id'> & { id: string }) {
+    const update = (current: NonCycleWorkoutResponse) => ({
+      ...current,
+      records: current.records.map((r) => {
+        if (r.id !== changed.id) return r;
+        // A write's response leaves out what it cleared, so those go first.
+        const kept = { ...r };
+        delete kept.setGroup;
+        delete kept.setStyle;
+        delete kept.stages;
+        return { ...kept, ...changed };
+      }),
+    });
+    if (workoutRef.current) workoutRef.current = update(workoutRef.current);
+    setWorkout((current) => current && update(current));
   }
 
-  function saveEdit(record: LiftRecordResponse, changes: { weight: number; reps: number }): Promise<boolean> {
-    const saved = saveOneEdit(record, changes);
-    track(saved);
-    return saved;
+  /** Writes an edit of a set, from the list or a card, tracked for Finish workout to wait for. */
+  function updateRecord(id: string, changes: UpdateLiftRecordRequest): Promise<LiftRecordResponse> {
+    const save = updateLiftRecord(NON_CYCLE_PROGRAM, id, changes, workoutRef.current?.macrocycleId).then((updated) => {
+      replaceRecord(updated);
+      return updated;
+    });
+    track(save.then(() => true, () => false));
+    return save;
   }
 
-  async function saveOneEdit(record: LiftRecordResponse, changes: { weight: number; reps: number }) {
+  /** + Group's complex: its card, once. */
+  function addComplex(complex: BarbellComplexResponse) {
+    setComplexList((list) => (list.some((c) => c.id === complex.id) ? list : [...list, complex]));
+    setCards((list) =>
+      list.some((c) => c.id === complex.id) ? list : [...list, { id: complex.id, slot: freeComplexSlot(records, list) }],
+    );
+    setPicking(false);
+    setStatus(`Added ${complex.name} as a complex.`);
+    setFocusOn({ selector: `[data-complex="${complex.id}"] h3` });
+  }
+
+  /** + Group's superset or circuit, tagged with a letter the workout doesn't use yet. */
+  function addPairing({ members, message }: MadePairing) {
+    const label = nextGroupLabel(day.lifts, day.state);
+    setPicking(false);
+    if (label === undefined) {
+      setError('This workout has no group letters left.');
+      return;
+    }
+    pair({ label, members: members.map(({ lift: name, occurrence }) => ({ lift: name, ...(occurrence ? { occurrence } : {}) })) });
+    setStatus(message);
+    setFocusOn({ selector: `#group-${label}-heading` });
+  }
+
+  function addRound(group: LoggerGroup, round: number) {
+    setAddedRounds((added) => ({ ...added, [group.tag]: round }));
+    setStatus(`Added round ${round} to ${groupTitle(group)}.`);
+  }
+
+  async function saveEdit(record: LiftRecordResponse, changes: UpdateLiftRecordRequest): Promise<boolean> {
     if (!workout) return false;
     setError(null);
     try {
-      const updated = await updateLiftRecord(NON_CYCLE_PROGRAM, record.id, changes, workout.macrocycleId);
-      const update = (current: NonCycleWorkoutResponse) => ({
-        ...current,
-        records: current.records.map((r) => (r.id === record.id ? updated : r)),
-      });
-      if (workoutRef.current) workoutRef.current = update(workoutRef.current);
-      setWorkout((current) => current && update(current));
+      await updateRecord(record.id, changes);
       refreshOwnPage();
       return true;
     } catch (err) {
@@ -360,7 +489,7 @@ export default function NonCycleWorkout({
    * them (#1719), then goes to History. With nothing to ask, or no active program, it goes at once.
    * The program and its maxes are read now, so Yes replaces the max the lifter has, and the sets
    * are read once any save in flight has finished. If one of those saves failed, Finish stops there,
-   * leaving the save's own error on the page, or saying so when that error is on a complex's card:
+   * leaving the save's own error on the page, or saying so when that error is on a group's card:
    * the set it was for isn't among the sets read. A failed read stays on the page and says so, for
    * Finish to be tried again.
    */
@@ -369,7 +498,7 @@ export default function NonCycleWorkout({
     try {
       const saved = await Promise.all([...pendingRef.current]);
       if (saved.includes(false)) {
-        // The form's or an edit's save has put its own error here; a complex card's shows on the card.
+        // The form's or an edit's save has put its own error here; a group card's shows on the card.
         setError((current) => current ?? 'A set didn’t save, so Finish workout stopped. Save it again, then finish.');
         return;
       }
@@ -396,6 +525,7 @@ export default function NonCycleWorkout({
     setError(null);
     try {
       await deleteNonCycleWorkout(workout.workoutNum, workout.macrocycleId);
+      forget();
       router.push('/history');
       router.refresh();
     } catch (err) {
@@ -459,7 +589,10 @@ export default function NonCycleWorkout({
               min={0}
               step="any"
               value={weight}
-              onChange={(e) => setWeight(e.target.value)}
+              onChange={(e) => {
+                setWeight(e.target.value);
+                setStageError(null);
+              }}
               required
             />
           </label>
@@ -479,71 +612,123 @@ export default function NonCycleWorkout({
         {unit !== 'lbs' && weight !== '' && !Number.isNaN(weightValue) && (
           <p className={styles.hint}>≈ {formatWeight(weightValue, 'lbs', unit)}</p>
         )}
+        <StageRows
+          setNum={setNumFor(lift.trim())}
+          entries={stages}
+          setWeight={weight}
+          increment={DEFAULT_WEIGHT_INCREMENT}
+          disabled={saving}
+          invalid={stageError?.invalid}
+          onChange={(entries) => {
+            setStages(entries);
+            setStageError(null);
+          }}
+        />
+        {stageError && <p className={styles.error} role="alert">{stageError.message}</p>}
         <button type="submit" className={styles.primary} disabled={!canSave}>
           {saving ? 'Saving…' : 'Save set'}
         </button>
       </form>
 
-      {complexes.length > 0 && (
-        <WorkoutTimerProvider
-          lifts={timerLifts}
-          program={NON_CYCLE_PROGRAM}
-          macrocycleNum={1}
-          macrocycleId={timerKey.macrocycleId}
-          workoutNum={timerKey.workoutNum}
-          timerHref={null}
-        >
+      {day.groups.map((group) => (
+        <NonCycleSuperset
+          key={group.tag}
+          group={group}
+          day={day}
+          listing={listing}
+          workoutNum={workoutPlace.workoutNum}
+          macrocycleId={workoutPlace.macrocycleId}
+          date={workout?.date ?? date}
+          unit={unit}
+          editingSet={editingSet}
+          onEditing={setEditingSet}
+          saveSet={saveCardSet}
+          updateSet={updateRecord}
+          onWritten={refreshOwnPage}
+          onAddRound={addRound}
+          busy={isBusy(group.label)}
+          error={errorFor(group.label)}
+          onUngroup={(scope) => void ungroup(group, scope, day.state)}
+        />
+      ))}
+
+      <WorkoutTimerProvider
+        lifts={timerLifts}
+        program={NON_CYCLE_PROGRAM}
+        macrocycleNum={1}
+        macrocycleId={timerKey.macrocycleId}
+        workoutNum={timerKey.workoutNum}
+        timerHref={null}
+      >
+        {shownComplexes.length > 0 && (
           <section aria-labelledby={`${ids}-complexes`} className={styles.complexes}>
             <h2 id={`${ids}-complexes`} className={styles.subtitle}>Barbell complexes</h2>
             {shownComplexes.map(({ complex, slot }) => {
               const timerLiftIndex = timedIds.indexOf(complex.id);
               return (
-                <ComplexCard
-                  key={complex.id}
-                  slot={nonCycleComplexSlot(complex, slot, records)}
-                  program={NON_CYCLE_PROGRAM}
-                  macrocycleNum={1}
-                  macrocycleId={workout?.macrocycleId}
-                  workoutNum={workout?.workoutNum ?? 0}
-                  date={workout?.date ?? date}
-                  unit={unit}
-                  saveSet={saveComplexSet}
-                  onRemoved={removeRecord}
-                  onWritten={refreshOwnPage}
-                  {...(timerLiftIndex >= 0 && { timerLiftIndex })}
-                />
+                <div key={complex.id} data-complex={complex.id}>
+                  <ComplexCard
+                    slot={nonCycleComplexSlot(complex, slot, records)}
+                    program={NON_CYCLE_PROGRAM}
+                    macrocycleNum={1}
+                    macrocycleId={workout?.macrocycleId}
+                    workoutNum={workoutPlace.workoutNum}
+                    date={workout?.date ?? date}
+                    unit={unit}
+                    saveSet={saveCardSet}
+                    onRemoved={removeRecord}
+                    onWritten={refreshOwnPage}
+                    {...(timerLiftIndex >= 0 && { timerLiftIndex })}
+                  />
+                </div>
               );
             })}
-            {addable.length > 0 && (
-              <div className={styles.row}>
-                <label className={styles.field}>
-                  <span>Add a complex</span>
-                  <select value={complexChoice} onChange={(e) => setComplexChoice(e.target.value)}>
-                    <option value="">Choose a complex</option>
-                    {addable.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button type="button" className={styles.secondary} disabled={complexChoice === ''} onClick={addComplex}>
-                  Add complex
-                </button>
-              </div>
-            )}
           </section>
-        </WorkoutTimerProvider>
+        )}
+      </WorkoutTimerProvider>
+
+      <p className={rowStyles.srOnly} role="status">{status}</p>
+      {picking ? (
+        <GroupPicker
+          workout={workoutPlace}
+          lifts={day.lifts.map((l) => {
+            const group = day.groups.find((g) => g.members.some((m) => occurrenceKey(m) === occurrenceKey(l)));
+            return {
+              key: occurrenceKey(l),
+              lift: l.lift,
+              ...(l.occurrence !== undefined && { occurrence: l.occurrence }),
+              name: listing(l.lift),
+              ...(group && { groupedIn: groupTitle(group) }),
+            };
+          })}
+          customLifts={customLifts}
+          offset={undefined}
+          dayNumber={undefined}
+          unplanned={{ onAddComplex: addComplex }}
+          onPair={addPairing}
+          // Only a planned day is written to and reloaded, so this has nothing to do here.
+          onChanged={() => setPicking(false)}
+          onClose={() => {
+            setPicking(false);
+            setFocusOn({ selector: '[data-add-group]' });
+          }}
+        />
+      ) : (
+        <button type="button" data-add-group="" className={styles.secondary} onClick={() => setPicking(true)}>
+          + Group
+        </button>
       )}
 
       {records.length > 0 && (
         <section aria-labelledby={`${ids}-sets`}>
           <h2 id={`${ids}-sets`} className={styles.subtitle}>Sets on {workout?.date}</h2>
-          <ul className={styles.sets}>
-            {singleSets.map((record) => (
-              <SetRow key={record.id} record={record} name={listing(record.lift)} unit={unit} onSave={saveEdit} />
-            ))}
-          </ul>
+          {singleSets.length > 0 && (
+            <ul className={styles.sets}>
+              {singleSets.map((record) => (
+                <NonCycleSetRow key={record.id} record={record} name={listing(record.lift)} unit={unit} onSave={saveEdit} />
+              ))}
+            </ul>
+          )}
           <div className={styles.actions}>
             <button type="button" className={styles.primary} disabled={finishing} onClick={() => void finishWorkout()}>
               {finishing ? 'Checking maxes…' : 'Finish workout'}
@@ -567,81 +752,5 @@ export default function NonCycleWorkout({
         />
       )}
     </main>
-  );
-}
-
-function SetRow({
-  record,
-  name,
-  unit,
-  onSave,
-}: {
-  record: LiftRecordResponse;
-  /** The lift's name to show, which `record.lift` may be an id for. */
-  name: string;
-  unit: WeightUnit;
-  onSave: (record: LiftRecordResponse, changes: { weight: number; reps: number }) => Promise<boolean>;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [weight, setWeight] = useState('');
-  const [reps, setReps] = useState('');
-  const label = `${name} set ${record.setNum}`;
-  // A set of a complex with no card here says which complex and round it was.
-  const tag =
-    record.complex === undefined || record.complexRound === undefined ? ''
-    : ` (${record.complex}, round ${record.complexRound})`;
-
-  // Each edit starts from the stored set, not from an edit left unsaved.
-  function startEditing() {
-    setWeight(String(record.weight));
-    setReps(String(record.reps));
-    setEditing(true);
-  }
-
-  if (!editing) {
-    return (
-      <li className={styles.set}>
-        <span>
-          {label}: {formatWeight(record.weight, 'lbs', unit)} × {record.reps}
-          {tag}
-        </span>
-        <button type="button" className={styles.secondary} onClick={startEditing} aria-label={`Edit ${label}${tag}`}>
-          Edit
-        </button>
-      </li>
-    );
-  }
-
-  const weightValue = Number(weight);
-  const repsValue = Number(reps);
-  const valid = weight !== '' && weightValue >= 0 && Number.isInteger(repsValue) && repsValue >= 1;
-  return (
-    <li className={styles.set}>
-      <form
-        className={styles.editForm}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!valid || saving) return;
-          setSaving(true);
-          void onSave(record, { weight: weightValue, reps: repsValue }).then((saved) => {
-            setSaving(false);
-            if (saved) setEditing(false);
-          });
-        }}
-      >
-        <span>{label}</span>
-        <label className={styles.field}>
-          <span>Weight (lbs)</span>
-          <input type="number" min={0} step="any" value={weight} onChange={(e) => setWeight(e.target.value)} />
-        </label>
-        <label className={styles.field}>
-          <span>Reps</span>
-          <input type="number" min={1} step={1} value={reps} onChange={(e) => setReps(e.target.value)} />
-        </label>
-        <button type="submit" className={styles.primary} disabled={!valid || saving}>Save</button>
-        <button type="button" className={styles.secondary} onClick={() => setEditing(false)}>Cancel</button>
-      </form>
-    </li>
   );
 }

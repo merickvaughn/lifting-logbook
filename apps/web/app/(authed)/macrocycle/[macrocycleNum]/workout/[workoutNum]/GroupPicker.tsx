@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DayLiftChoice, GroupChoice } from '@lifting-logbook/view-models';
 import type { CustomLiftOption } from '@/app/(authed)/settings/groups/LiftSelect';
-import type { GroupMade, MadePairing, WorkoutRef } from './groupMade';
+import type { GroupMade, MadePairing, UnplannedWorkout, WorkoutRef } from './groupMade';
 import NewGroupForm from './NewGroupForm';
 import SavedGroups from './SavedGroups';
 import rowStyles from './SetRows.module.css';
@@ -31,7 +31,10 @@ export default function GroupPicker({
   onPair,
   onChanged,
   onClose,
+  unplanned,
 }: {
+  /** Set on a workout no program plans (#1745). */
+  unplanned?: UnplannedWorkout;
   workout: WorkoutRef;
   lifts: readonly DayLiftChoice[];
   customLifts: readonly CustomLiftOption[];
@@ -78,8 +81,10 @@ export default function GroupPicker({
           notice={form.notice}
           onPair={onPair}
           onChanged={onChanged}
+          unplanned={unplanned}
         />
       : <SavedGroups
+          unplanned={unplanned}
           workout={workout}
           lifts={lifts}
           customLifts={customLifts}

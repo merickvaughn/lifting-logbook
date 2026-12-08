@@ -168,17 +168,18 @@ export interface SetEntry {
 export function initialSetEntry(
   draft: SetEntryDraft | null,
   loggedRecord: LoggedSet | undefined,
-  set: Pick<WorkingSetData, 'reps'>,
+  set: Pick<WorkingSetData, 'reps' | 'blank'>,
   plannedWeight: number,
 ): SetEntry {
   const weightTyped = !!draft && (draft.weightTyped ?? draft.weight !== String(plannedWeight));
   const repsTyped = !!draft && (draft.repsTyped ?? draft.reps !== String(set.reps));
   let weight: string;
   if (draft && weightTyped) weight = draft.weight;
-  else weight = loggedRecord ? String(loggedRecord.weight) : String(plannedWeight);
+  else if (loggedRecord) weight = String(loggedRecord.weight);
+  else weight = set.blank ? '' : String(plannedWeight);
   return {
     weight,
-    reps: draft && repsTyped ? draft.reps : String(loggedRecord?.reps ?? set.reps),
+    reps: draft && repsTyped ? draft.reps : String(loggedRecord?.reps ?? (set.blank ? '' : set.reps)),
     notes: draft?.notes ?? loggedRecord?.notes ?? '',
     weightTyped,
     repsTyped,

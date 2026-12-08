@@ -2,14 +2,21 @@
 
 import { useId, useState } from 'react';
 import { complexLift, lookupLift } from '@lifting-logbook/core';
-import { COMPLEX_LIMITS, SAVED_GROUP_LIMITS } from '@lifting-logbook/types';
+import { COMPLEX_LIMITS, SAVED_GROUP_LIMITS, type BarbellComplexResponse } from '@lifting-logbook/types';
 import { groupMembers, pickLift, type DayLiftChoice, type GroupChoice } from '@lifting-logbook/view-models';
 import LiftSelect, { type CustomLiftOption } from '@/app/(authed)/settings/groups/LiftSelect';
 import { createBarbellComplex, createProgramDayGroup, upsertLiftOverride } from '@/lib/client-api';
 import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
-import { alreadyGrouped, listNames, type GroupMade, type MadePairing, type WorkoutRef } from './groupMade';
+import {
+  alreadyGrouped,
+  listNames,
+  type GroupMade,
+  type MadePairing,
+  type UnplannedWorkout,
+  type WorkoutRef,
+} from './groupMade';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
@@ -30,7 +37,9 @@ export default function NewGroupForm({
   notice,
   onPair,
   onChanged,
+  unplanned,
 }: {
+  unplanned?: UnplannedWorkout | undefined;
   workout: WorkoutRef;
   lifts: readonly DayLiftChoice[];
   customLifts: readonly CustomLiftOption[];
@@ -52,7 +61,7 @@ export default function NewGroupForm({
   const [error, setError] = useState<string | null>(notice ?? null);
   // What earlier attempts wrote, so a retry doesn't write it again.
   const [added, setAdded] = useState<readonly string[]>([]);
-  const [createdComplex, setCreatedComplex] = useState<{ id: string; name: string } | null>(null);
+  const [createdComplex, setCreatedComplex] = useState<BarbellComplexResponse | null>(null);
   const errorId = useId();
 
   const { extras } = choice;
@@ -123,15 +132,16 @@ export default function NewGroupForm({
             setBusy(false);
             return;
           }
-          complex = { id: created.data.id, name: created.data.name };
+          complex = created.data;
           setCreatedComplex(complex);
         }
+        if (unplanned) return unplanned.onAddComplex(complex);
         op = 'upsertLiftOverride';
         await send({ action: 'add', lift: complexLift(complex.id) });
         onChanged({ message: `Added ${complex.name} as a complex.`, focus: { kind: 'complex', name: complex.name } });
         return;
       }
-      for (const lift of extras) {
+      for (const lift of unplanned ? [] : extras) {
         if (added.includes(lift)) continue;
         op = 'upsertLiftOverride';
         await send({ action: 'add', lift });
@@ -154,7 +164,7 @@ export default function NewGroupForm({
         return;
       }
       onPair({ members: members.map(({ key, lift, occurrence }) => ({ key, lift, ...(occurrence ? { occurrence } : {}) })), message });
-      if (extras.length > 0) onChanged({ message, focus: { kind: 'group', key: first.key } });
+      if (!unplanned && extras.length > 0) onChanged({ message, focus: { kind: 'group', key: first.key } });
     } catch (err) {
       logClientError(op, err, { program, macrocycleNum, workoutNum, lifts: members.length });
       if (followMovedMacrocycle(err)) return;
@@ -181,7 +191,8 @@ export default function NewGroupForm({
         ))}
         {extras.map((lift) => (
           <span key={lift} className={styles.complexNote}>
-            {nameOf(lift)} (added for today){' '}
+            {nameOf(lift)}
+            {unplanned ? '' : ' (added for today)'}{' '}
             <button
               className={rowStyles.cancelBtn}
               type="button"
@@ -195,7 +206,7 @@ export default function NewGroupForm({
         ))}
         <span className={styles.complexNote}>
           <LiftSelect
-            label="A lift the day doesn’t have"
+            label={unplanned ? 'Another lift' : 'A lift the day doesn’t have'}
             focusKey="another"
             value={another}
             storedName=""
@@ -245,9 +256,11 @@ export default function NewGroupForm({
             </label>
           ))}
           <p className={styles.complexNote}>
-            Saved to your complexes in Settings → Groups, and added for today. Doesn’t change your training maxes.
+            Saved to your complexes in Settings → Groups, and added {unplanned ? 'to this workout' : 'for today'}. Doesn’t
+            change your training maxes.
           </p>
         </fieldset>
+      : unplanned ? null
       : <fieldset className={rowStyles.setForm}>
           <legend>Pair them for</legend>
           <label className={styles.complexNote}>

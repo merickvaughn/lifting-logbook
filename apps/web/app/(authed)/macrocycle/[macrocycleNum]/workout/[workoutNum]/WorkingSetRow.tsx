@@ -1,7 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
+import type {
+  CreateLiftRecordRequest,
+  LiftModificationResponse,
+  LiftRecordResponse,
+  UpdateLiftRecordRequest,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import { formatWeight, withOccurrence } from '@lifting-logbook/core';
 import {
   editChoices,
@@ -56,8 +62,20 @@ export default function WorkingSetRow({
   increment,
   setGroup,
   liftLabel,
+  unplanned = false,
+  saveSet,
+  updateSet,
 }: {
   lift: string;
+  /**
+   * No program plans the set (#1745, a non-cycle workout): it logs no `plannedWeight`, and its
+   * weight must be typed, as that page's own set form requires.
+   */
+  unplanned?: boolean;
+  /** Writes a new set; by default `createLiftRecord` into this workout. */
+  saveSet?: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
+  /** Writes an edit; by default `updateLiftRecord`. */
+  updateSet?: (id: string, changes: UpdateLiftRecordRequest) => Promise<LiftRecordResponse>;
   /** The group the set is logged in (#1744): a new set logs with it as its `setGroup`. */
   setGroup?: string | undefined;
   /**
@@ -72,8 +90,8 @@ export default function WorkingSetRow({
   set: WorkingSetData;
   /** A set added past the plan, or one of a lift added for the day: it logs with `holdsMax` (#1579). */
   held: boolean;
-  /** Drops the set from today's list (#1579). Offered on a set not yet logged. */
-  onDrop: () => void;
+  /** Drops the set from today's list (#1579). Offered on a set not yet logged, where given. */
+  onDrop?: () => void;
   /** The lift's modifications, or `null`/absent when the fetch failed or hasn't returned (#1152). */
   modifications: readonly LiftModificationResponse[] | null | undefined;
   /** The ids toggled on, sent with a new set. */
@@ -143,7 +161,7 @@ export default function WorkingSetRow({
   /** The set's weight and reps and its stages, or `null` once the error saying why not is shown. */
   function parseForm() {
     setInvalidStage(undefined);
-    const parsed = parseSetEntry(entry.weight, entry.reps);
+    const parsed = unplanned && entry.weight.trim() === '' ? null : parseSetEntry(entry.weight, entry.reps);
     if (!parsed) {
       setError('Enter valid weight and reps.');
       return null;
@@ -167,7 +185,7 @@ export default function WorkingSetRow({
     // Left out when empty, so a set with no modifications sends what it always did.
     const sent = [...activeModifications];
     try {
-      const record = await createLiftRecord(program, {
+      const request: CreateLiftRecordRequest = {
         program,
         macrocycleNum,
         workoutNum,
@@ -181,7 +199,7 @@ export default function WorkingSetRow({
         ...(sent.length > 0 && { modifications: sent }),
         // A planned set says what it was offered at, so Finish workout reads it against that
         // rather than a plan rebuilt later from another max or body weight (#1609).
-        ...(held ? { holdsMax: true } : { plannedWeight: defaultWeight }),
+        ...(held ? { holdsMax: true } : !unplanned && { plannedWeight: defaultWeight }),
         // A bodyweight lift's set logs the added load, as `formatWorkingWeight` offers it, with the
         // body weight subtracted, so the end-of-macrocycle pass adds that back (#1613).
         ...(isBodyweightComponent && bodyWeight !== null && { loggedBodyWeight: bodyWeight }),
@@ -189,13 +207,15 @@ export default function WorkingSetRow({
         ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
         // A set of a superset or circuit carries its label, which groups the day again on reload (#1744).
         ...(setGroup !== undefined && { setGroup }),
-      }, macrocycleId);
+      };
+      const record = await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId));
       entry.clearDraft();
       onLogged(record);
       // The row stays mounted, now showing the logged set, so an Edit after this opens a live form.
       setSubmitting(false);
     } catch (err) {
-      logClientError('createLiftRecord', err, {
+      // A non-cycle workout not started yet (number 0) is started by its first set.
+      logClientError(workoutNum === 0 ? 'createNonCycleWorkout' : 'createLiftRecord', err, {
         program,
         macrocycleNum,
         workoutNum,
@@ -221,7 +241,7 @@ export default function WorkingSetRow({
     setSubmitting(true);
     const { before, changed, sent } = editedModifications(modifications, editModifications, choices, loggedRecord);
     try {
-      const record = await updateLiftRecord(program, loggedRecord.id, {
+      const changes: UpdateLiftRecordRequest = {
         weight: parsed.weight,
         reps: parsed.reps,
         notes: entry.notes || undefined,
@@ -230,7 +250,10 @@ export default function WorkingSetRow({
         ...(staged.setStyle !== null
           ? { setStyle: staged.setStyle, stages: staged.stages }
           : loggedRecord.setStyle && { setStyle: null, stages: null }),
-      }, macrocycleId);
+      };
+      const record = await (updateSet
+        ? updateSet(loggedRecord.id, changes)
+        : updateLiftRecord(program, loggedRecord.id, changes, macrocycleId));
       onEditSave(record);
       setSubmitting(false);
     } catch (err) {
@@ -382,7 +405,7 @@ export default function WorkingSetRow({
             Cancel
           </button>
         )}
-        {!isEdit && (
+        {!isEdit && onDrop && (
           <button
             className={styles.cancelBtn}
             type="button"
