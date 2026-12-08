@@ -436,6 +436,7 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
         '5-3-1', 1, 1, { action: 'ungroup', lift: 'dg-1' }, undefined, expect.any(String),
       );
       expect(mockDeleteProgramDayGroup).not.toHaveBeenCalled();
+      expect(screen.getByText('Ungrouped Superset A for this workout only.')).toBeInTheDocument();
     });
 
     it('deletes it for every Day N', async () => {

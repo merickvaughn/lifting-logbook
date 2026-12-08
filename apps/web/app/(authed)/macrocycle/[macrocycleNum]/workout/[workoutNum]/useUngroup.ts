@@ -82,10 +82,9 @@ export function useUngroup({
       setError({ label: group.label, message: `Ungrouped, but ${sets} ${title}. Try again.` });
       return;
     }
-    onDone(
-      group,
-      group.source === 'day' && scope === 'every' ? `Ungrouped ${title} for every workout on this day.` : `Ungrouped ${title}.`,
-    );
+    // A program-day group says how far the ungrouping reached: the other answer keeps it elsewhere.
+    const reach = scope === 'every' ? ' for every workout on this day' : ' for this workout only';
+    onDone(group, `Ungrouped ${title}${group.source === 'day' ? reach : ''}.`);
   }
 
   return {
