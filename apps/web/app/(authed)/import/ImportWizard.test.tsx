@@ -6767,4 +6767,27 @@ describe('ImportWizard Assign step: stored placement (#1294)', () => {
     expect(screen.queryByText(/join macrocycle 3/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/known once you preview/).length).toBeGreaterThan(0);
   });
+
+  it('drops the joins text once the lifter gives the stretch another program', async () => {
+    const user = userEvent.setup();
+    mockAssign.mockResolvedValue(
+      assignRes({
+        stretches: [
+          stretch(['2026-01-01', '2026-01-03'], { stored: { kind: 'joins', macrocycleNum: 3, newWorkouts: 2 } }),
+          stretch(['2026-02-01', '2026-02-03']),
+        ],
+        programs: [
+          { id: 'rpt', name: 'RPT', workouts: 24, weeks: 8 },
+          { id: 'gzcl', name: 'GZCL', workouts: 24, weeks: 8 },
+        ],
+      }),
+    );
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await toAssign(user);
+    await user.click(screen.getAllByTestId('assign-settled')[0]!);
+    expect(screen.getByRole('region', { name: /RPT/ })).toHaveTextContent('2 new workouts join macrocycle 3');
+    await user.selectOptions(screen.getByRole('combobox', { name: /Program for RPT from Jan 1, 2026/ }), 'gzcl');
+    expect(screen.queryByText(/join macrocycle 3/)).not.toBeInTheDocument();
+    expect(screen.getByText(/known once you preview/)).toBeInTheDocument();
+  });
 });

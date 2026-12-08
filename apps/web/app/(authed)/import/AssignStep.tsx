@@ -8,6 +8,7 @@ import type {
   AssignLift,
   AssignStartReason,
   AssignStatusReason,
+  AssignStoredPlacement,
   ImportAssignResponse,
   ImportOverwriteCounts,
   LiftProgressionType,
@@ -49,11 +50,11 @@ import {
   setStatus,
   splitAtLargestGap,
   startOf,
+  storedPlacement,
   stretchName,
   withMember,
   withoutWithdrawnContinue,
   type AssignDraft,
-  type DraftStretch,
   type ContinueMaxChoice,
   type CountsRead,
   type OverwriteDraft,
@@ -119,12 +120,9 @@ const statusText = (status: MacrocycleStatus | null) => (status ? STATUS_LABEL[s
 
 /**
  * How a stretch, as the server suggested it, meets stored macrocycles (#1294, decision 14). Null
- * when it forms a macrocycle of its own, and once the lifter edits it: the placement is the
- * server's for the suggested grouping only.
+ * when it forms a macrocycle of its own.
  */
-function storedNote(s: DraftStretch, name: (id: string) => string): string | null {
-  if (s.source === null) return null;
-  const stored = s.source.stored;
+function storedNote(stored: AssignStoredPlacement, name: (id: string) => string): string | null {
   switch (stored.kind) {
     case 'new':
       return null;
@@ -135,7 +133,7 @@ function storedNote(s: DraftStretch, name: (id: string) => string): string | nul
       return `${n} new workout${n === 1 ? '' : 's'} join${n === 1 ? 's' : ''} macrocycle ${stored.macrocycleNum}.`;
     }
     case 'overlaps':
-      return `Overlaps stored macrocycles it can't join: ${stored.macrocycles
+      return `Overlaps stored macrocycles it can’t join: ${stored.macrocycles
         .map((m) => `${name(m.program)} macrocycle ${m.macrocycleNum}`)
         .join(', ')}. It forms its own.`;
   }
@@ -719,7 +717,8 @@ export default function AssignStep({
           const expanded = !settled || open.has(s.id);
           const span = `${fmtDay(startOf(s))} to ${fmtDay(endOf(s))}`;
           const workouts = `${s.sessions.length}${s.source?.expectedWorkouts ? ` of ${s.source.expectedWorkouts}` : ''} workouts`;
-          const note = storedNote(s, name);
+          const placement = storedPlacement(s);
+          const note = placement && storedNote(placement, name);
           const placed = s.source === null || startOf(s) !== s.source.startDate;
           return (
             <li key={s.id} className={styles.step}>
@@ -789,7 +788,7 @@ export default function AssignStep({
                   </p>
                   <Badge status={s.status} />
                   {note && <p className={styles.reason}>{note}</p>}
-                  {s.source === null && (
+                  {placement === null && (
                     <p className={styles.reason}>
                       You changed this stretch, so where it meets stored macrocycles is known once you preview.
                     </p>

@@ -2,6 +2,7 @@ import type {
   AssignContinueMax,
   AssignLift,
   AssignSession,
+  AssignStoredPlacement,
   AssignStretch,
   ImportAssignResponse,
   ImportBreakdown,
@@ -572,8 +573,11 @@ export function openDecisions(draft: AssignDraft, res: ImportAssignResponse): nu
   const unfiled = pendingSessions(res).filter((p) => draft.filed[p.session.date] === undefined).length;
   const stretches = effectiveStretches(draft, res);
   const continued = continuing(draft, res, stretches);
-  // A continued run is in progress whatever status it was given.
-  const unset = stretches.filter((s) => s.status === null && s.id !== continued?.id).length;
+  // A continued run is in progress whatever status it was given, and an already-imported stretch
+  // writes nothing, so neither needs one (#1294).
+  const unset = stretches.filter(
+    (s) => s.status === null && s.id !== continued?.id && storedPlacement(s)?.kind !== 'already-imported',
+  ).length;
   const lifts = unconfirmedLifts(draft, stretches, res).size;
   const replace = draft.overwrite && !(draft.overwrite.counts && draft.overwrite.confirmed) ? 1 : 0;
   return (
@@ -640,13 +644,25 @@ export function isSettled(
   res: ImportAssignResponse,
 ): boolean {
   return (
-    s.status !== null &&
+    (s.status !== null || storedPlacement(s)?.kind === 'already-imported') &&
     !overlapping.has(s.id) &&
     unconfirmedLifts(draft, [s], res).size === 0 &&
     (s.source === null ||
       s.source.matched ||
       (s.source.liftsOutsideProgram.length > 0 && !namesUnknownProgram(s.source)))
   );
+}
+
+/**
+ * How the stretch meets stored macrocycles, as the server placed its suggestion (#1255, #1294).
+ * Null once the lifter has changed what it holds or its program, by a join, a split, a moved
+ * start, a session filed with it or another program: the commit places the edited stretch by the
+ * same rule, and may place it elsewhere.
+ */
+export function storedPlacement(s: DraftStretch): AssignStoredPlacement | null {
+  const source = s.source;
+  if (source === null || s.program !== source.program || s.sessions.length !== source.sessions.length) return null;
+  return source.stored;
 }
 
 function namesUnknownProgram(s: AssignStretch): boolean {
