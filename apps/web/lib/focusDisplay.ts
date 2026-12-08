@@ -1,18 +1,18 @@
 import type { FocusArea } from '@lifting-logbook/types';
 
-/** Each area's hue, from the design prototype (docs/mockups/focus-work.html). */
-const FOCUS_AREA_HUE: Record<FocusArea, number> = {
-  Shoulders: 245,
-  Biceps: 150,
-  Triceps: 25,
-  Back: 300,
-  Chest: 200,
-  Calves: 70,
-  Glutes: 350,
-  Core: 115,
+/** Each area's theme token (globals.css), which each theme tunes to its background. */
+const FOCUS_AREA_COLOR: Record<FocusArea, string> = {
+  Shoulders: 'var(--color-area-shoulders)',
+  Biceps: 'var(--color-area-biceps)',
+  Triceps: 'var(--color-area-triceps)',
+  Back: 'var(--color-area-back)',
+  Chest: 'var(--color-area-chest)',
+  Calves: 'var(--color-area-calves)',
+  Glutes: 'var(--color-area-glutes)',
+  Core: 'var(--color-area-core)',
 };
 
-/** An area's solid bar and dot color (#1053), dark enough for white text in every theme. */
+/** An area's bar and dot color (#1053). Text on it is `--color-text-inverted`. */
 export function focusAreaColor(area: FocusArea): string {
-  return `oklch(0.52 0.12 ${FOCUS_AREA_HUE[area]})`;
+  return FOCUS_AREA_COLOR[area];
 }

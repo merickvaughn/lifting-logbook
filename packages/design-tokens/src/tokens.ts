@@ -16,8 +16,8 @@
 
 /** The `:root` tokens that are the same in every theme. */
 export const sharedTokens = {
-  // White on a fill that is dark enough in every theme: the wizard banner, a focus block
-  // bar and a switch knob (#1801). `colorTextInverted` flips with the color mode; this doesn't.
+  // White on a fill that is dark enough in every theme: the wizard banner, a program's purpose
+  // tag and a switch knob (#1801). `colorTextInverted` flips with the color mode; this doesn't.
   colorOnFill: '#fff',
   // Typography
   fontSans:
@@ -257,7 +257,10 @@ const navyDark: ThemeTokens = {
   colorMissedBorder: '#6a3030',
 };
 
-/** The dark variant of `iron`: neutral greys and the green accent; the rest is `navy-dark`'s. */
+/**
+ * The dark variant of `iron`: neutral greys and the green accent. A key not listed here is
+ * `navy-dark`'s, and `globals.css` spells it out, so changing one means editing both CSS blocks.
+ */
 const ironDark: ThemeTokens = {
   ...navyDark,
   colorText: '#ececec',

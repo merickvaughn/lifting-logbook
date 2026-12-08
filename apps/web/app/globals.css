@@ -54,8 +54,8 @@ a {
    =========================================================================== */
 
 :root {
-  /* White on a fill that is dark enough in every theme: the wizard banner, a focus block
-     bar and a switch knob (#1801). --color-text-inverted flips with the color mode. */
+  /* White on a fill that is dark enough in every theme: the wizard banner, a program's
+     purpose tag and a switch knob (#1801). --color-text-inverted flips with the color mode. */
   --color-on-fill: #fff;
   /* Typography */
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,

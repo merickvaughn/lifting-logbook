@@ -225,9 +225,8 @@ export default function FocusCalendar({
                 const color = focusAreaColor(block.area);
                 const style: CSSProperties =
                   block.status === 'queued'
-                    ? // Mixed toward the theme's text color: darker in light, lighter in dark.
-                      { ...placed, borderColor: color, color: `color-mix(in oklch, ${color} 60%, var(--color-text))` }
-                    : { ...placed, background: color, color: 'var(--color-on-fill)' };
+                    ? { ...placed, borderColor: color, color }
+                    : { ...placed, background: color };
                 return (
                   <button
                     key={block.id}

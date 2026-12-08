@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { resolveTheme, themeInitScript } from '../color-mode';
+import { chooseColorMode, resolveTheme, themeInitScript } from '../color-mode';
 
 const accents = ['navy', 'iron'] as const;
 const modes = ['auto', 'light', 'dark'] as const;
@@ -60,11 +60,16 @@ describe('themeInitScript', () => {
     };
   }
 
+  const matchMedia = window.matchMedia;
+
   beforeEach(() => {
     window.localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    window.matchMedia = matchMedia;
+  });
 
   it.each(cases)(
     'agrees with resolveTheme for accent=$accent mode=$mode systemDark=$systemDark',
@@ -83,6 +88,26 @@ describe('themeInitScript', () => {
     window.localStorage.setItem('color-mode', 'light');
     page.setDeviceDark(true);
     expect(page.theme()).toBe('navy');
+  });
+
+  it('follows a choice made in another tab', () => {
+    const page = runScript(false);
+    window.localStorage.setItem('color-mode', 'dark');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'color-mode' }));
+    expect(page.theme()).toBe('navy-dark');
+  });
+
+  it('keeps a choice that could not be stored when the device changes', () => {
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    const page = runScript(false);
+    expect(chooseColorMode('light')).toBe(false);
+    page.setDeviceDark(true);
+    expect(page.theme()).toBe('navy');
+
+    jest.restoreAllMocks();
+    expect(chooseColorMode('auto')).toBe(true);
   });
 
   it('still follows the device when storage throws', () => {

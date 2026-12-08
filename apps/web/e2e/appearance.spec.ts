@@ -30,7 +30,7 @@ test('choosing Dark applies at once and survives a reload; Auto follows the devi
 
   await radio('Dark').check();
   await expect(html(page)).toHaveAttribute('data-theme', 'navy-dark');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 24, 29)');
+  await expect(html(page)).toHaveCSS('color-scheme', 'dark');
 
   await page.reload();
   await expect(radio('Dark')).toBeChecked();

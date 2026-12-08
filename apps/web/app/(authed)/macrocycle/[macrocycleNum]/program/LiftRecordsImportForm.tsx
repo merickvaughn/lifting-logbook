@@ -75,7 +75,7 @@ export default function LiftRecordsImportForm({ program }: Props) {
       </form>
 
       {status === 'success' && successData && (
-        <div style={{ marginTop: '1rem', color: 'green' }}>
+        <div style={{ marginTop: '1rem', color: 'var(--color-success-text)' }}>
           <strong>
             Imported {successData.written} record{successData.written !== 1 ? 's' : ''}.
             {successData.skipped.length > 0 &&
@@ -108,7 +108,7 @@ export default function LiftRecordsImportForm({ program }: Props) {
       )}
 
       {status === 'error' && errors.length > 0 && (
-        <div style={{ marginTop: '1rem', color: 'red' }}>
+        <div style={{ marginTop: '1rem', color: 'var(--color-error-text)' }}>
           <strong>Upload rejected — fix the following errors and try again:</strong>
           {errors.some(isLiftNameError) && (
             <p style={{ marginTop: '0.5rem' }}>

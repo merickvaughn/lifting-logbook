@@ -7,17 +7,19 @@
  * choice, or `auto`, the page follows the device.
  */
 /** A `[data-theme]` block in `globals.css`. */
-export type Theme = 'navy' | 'iron' | 'navy-dark' | 'iron-dark';
+type Theme = 'navy' | 'iron' | 'navy-dark' | 'iron-dark';
 
-export const ACCENT_STORAGE_KEY = 'theme';
-export const COLOR_MODE_STORAGE_KEY = 'color-mode';
+const ACCENT_STORAGE_KEY = 'theme';
+const COLOR_MODE_STORAGE_KEY = 'color-mode';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
+/** `window` property holding a choice that couldn't be stored, so the script still honors it. */
+const UNSAVED_MODE = '__unsavedColorMode';
 
-export const COLOR_MODES = ['auto', 'light', 'dark'] as const;
+const COLOR_MODES = ['auto', 'light', 'dark'] as const;
 export type ColorMode = (typeof COLOR_MODES)[number];
 
 /** The stored color mode, or `auto` for anything missing or unknown. */
-export function parseColorMode(stored: string | null | undefined): ColorMode {
+function parseColorMode(stored: string | null | undefined): ColorMode {
   return COLOR_MODES.find((mode) => mode === stored) ?? 'auto';
 }
 
@@ -35,8 +37,8 @@ export function resolveTheme(
 
 /**
  * The inline `<head>` script. It applies the theme before first paint, so a dark page never
- * flashes light, and again whenever the device's setting changes. It runs before any bundle,
- * so it repeats {@link resolveTheme}'s rule; `color-mode.test.ts` runs both over every
+ * flashes light, and again whenever the device's setting changes or another tab changes the
+ * choice. It runs before any bundle, so it repeats {@link resolveTheme}'s rule; `color-mode.test.ts` runs both over every
  * combination.
  */
 export const themeInitScript =
@@ -44,9 +46,11 @@ export const themeInitScript =
   'function apply(){var a=null,m=null;' +
   `try{a=localStorage.getItem('${ACCENT_STORAGE_KEY}');m=localStorage.getItem('${COLOR_MODE_STORAGE_KEY}');}catch(e){}` +
   "var b=a==='iron'?'iron':'navy';" +
+  `m=window.${UNSAVED_MODE}||m;` +
   "var d=m==='dark'||(m!=='light'&&!!q&&q.matches);" +
   "document.documentElement.setAttribute('data-theme',d?b+'-dark':b);}" +
   `try{q=window.matchMedia('${DARK_QUERY}');q.addEventListener('change',apply);}catch(e){}` +
+  "window.addEventListener('storage',apply);" +
   'apply();})();';
 
 /** The stored color mode. `auto` when storage can't be read. */
@@ -71,6 +75,7 @@ export function chooseColorMode(mode: ColorMode): boolean {
   } catch {
     saved = false;
   }
+  Object.assign(window, { [UNSAVED_MODE]: saved ? undefined : mode });
   const systemDark = window.matchMedia?.(DARK_QUERY).matches ?? false;
   document.documentElement.setAttribute('data-theme', resolveTheme(accent, mode, systemDark));
   return saved;
