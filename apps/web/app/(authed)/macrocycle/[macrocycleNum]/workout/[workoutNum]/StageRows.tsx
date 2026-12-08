@@ -28,6 +28,7 @@ type FocusTarget = { stageId: number } | { add: SetStyle };
  */
 export default function StageRows({
   setNum,
+  setName = `Set ${setNum}`,
   entries,
   setWeight,
   increment,
@@ -36,6 +37,8 @@ export default function StageRows({
   onChange,
 }: {
   setNum: number;
+  /** What the set is called, "Set N" by default; a group's card names its lift too (#1744). */
+  setName?: string;
   entries: StageEntries;
   /** The set's weight input: a new drop starts from it, and a rest-pause stage is at it. */
   setWeight: string;
@@ -83,7 +86,7 @@ export default function StageRows({
     { style: 'rest_pause', label: 'Add a rest-pause' },
   ];
   return (
-    <div className={styles.stages} role="group" aria-label={`Set ${setNum} stages`}>
+    <div className={styles.stages} role="group" aria-label={`${setName} stages`}>
       {stages.map((stage, i) => {
         const n = stageNumber(i);
         const isInvalid = (field: InvalidStageInput['field']) => invalid?.index === i && invalid.field === field;

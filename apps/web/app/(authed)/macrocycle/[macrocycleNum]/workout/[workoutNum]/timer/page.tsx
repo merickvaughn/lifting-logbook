@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getActiveProgram } from '@/lib/active-program';
 import { loadFocusPlan, loadWorkoutPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
+import { timerGrouping } from '@/lib/timerPlan';
 import { isTimeable } from '@/lib/workoutStatus';
 import WorkoutTimerView from './WorkoutTimerView';
 
@@ -49,9 +50,12 @@ export default async function WorkoutTimerPage({
     redirect(`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`);
   }
 
+  const [lifts, { plan: focusPlan }] = await Promise.all([plan.timerLifts(focus.then((f) => f.plan)), focus]);
   return (
     <WorkoutTimerView
-      lifts={await plan.timerLifts(focus.then((f) => f.plan))}
+      lifts={lifts}
+      // The timer groups the lifts as the logger's card does, a pairing kept on the device too (#1744).
+      grouping={timerGrouping(plan.workout.lifts, focusPlan)}
       program={program}
       macrocycleNum={macrocycleNum}
       macrocycleId={plan.workout.macrocycleId}

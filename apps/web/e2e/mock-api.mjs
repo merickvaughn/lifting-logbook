@@ -324,6 +324,18 @@ function createInitialState() {
     // it are kept here, as the API lists them under the slot (`toWorkoutResponse`).
     complexSlot: false,
     complexSets: [],
+    // /programs/:p/day-groups (#1744): program-day groups, which the workout response applies to
+    // the lifts of their day as `group` and `dayGroupId` unless a workout's `ungroup` override
+    // (`ungrouped`, by workout number) takes one apart for that workout.
+    dayGroups: [],
+    dayGroupSeq: 0,
+    ungrouped: {},
+    // Complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
+    addedComplexes: {},
+    // /__reset?withGroups=true (#1744): the sets logged in workout 1's lifts are kept, with their
+    // `setGroup`, and listed in the workout response as the API lists them, so a reload shows them.
+    keepSets: false,
+    keptSets: [],
     // GET/POST /lifts/modifications (#1152) — the user's lift modifications, for every lift.
     liftModifications: [],
     // /programs/:p/modification-maxes (#1153) — own maxes. One list serves every program.
@@ -440,6 +452,59 @@ function seedFocusBlocks(today) {
 let state = createInitialState();
 // A logged set's id. Counted, not timed: sets logged in one millisecond would share a timestamp.
 let nextLiftRecordId = 1;
+
+/**
+ * A planned lift of workout 1 with the sets kept for it under /__reset?withGroups=true (#1744), as
+ * the API lists a partly logged lift: not planned, with its logged sets. Other workouts keep none.
+ */
+function keptLift(lift, workoutNum) {
+  const sets = state.keptSets.filter((s) => s.workoutNum === workoutNum && s.lift === lift.lift);
+  if (sets.length === 0) return lift;
+  return {
+    ...lift,
+    planned: false,
+    sets: sets.map(({ id, setNum, weight, reps, notes, setGroup }) => ({
+      id,
+      setNum,
+      weight,
+      reps,
+      amrap: false,
+      notes,
+      ...(setGroup !== undefined && { setGroup }),
+    })),
+  };
+}
+
+/**
+ * A lift with the program-day group it is in on this workout, as `applyDayGroups` in core gives
+ * it (#1743): groups in the order made, each the next free letter, by the lifts' stored names. A
+ * workout's `ungroup` override leaves its group out.
+ */
+function groupedLifts(planned, workoutNum) {
+  const out = new Set(state.ungrouped[workoutNum] ?? []);
+  const groups = state.dayGroups.filter((g) => g.offset === WORKOUT.offset && !out.has(g.id));
+  // As `applyDayGroups` (packages/core/src/services/workout/dayGroups.ts): a lift already in a
+  // row's group stays in it, a lift is in one group, a group with fewer than two members on the
+  // workout is dropped, and each takes the first letter no row group and no earlier group has.
+  const used = new Set(planned.flatMap(({ group }) => (group ? [group] : [])));
+  const taken = new Map();
+  const free = (i) => !planned[i].group && !taken.has(i);
+  for (const { id, lifts } of groups) {
+    const members = [];
+    for (const m of lifts) {
+      const i = planned.findIndex(
+        (l, index) => free(index) && !members.includes(index) && l.lift === m.lift && (l.occurrence ?? 0) === (m.occurrence ?? 0),
+      );
+      if (i >= 0) members.push(i);
+    }
+    if (members.length < 2) continue;
+    const letter = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find((c) => !used.has(c));
+    if (letter === undefined) continue;
+    used.add(letter);
+    for (const i of members) taken.set(i, { group: letter, dayGroupId: id });
+  }
+  return planned.map((lift, i) => (taken.has(i) ? { ...lift, ...taken.get(i) } : lift));
+}
 
 // ---------------------------------------------------------------------------
 // Focus blocks (#1057) — a small mirror of core's date math (packages/core/src/focus/
@@ -907,6 +972,9 @@ const server = createServer(async (req, res) => {
     if (url.searchParams.get('withComplex') === 'true') {
       state.complexSlot = true;
       state.barbellComplexes = [{ ...BEAR_COMPLEX }];
+    }
+    if (url.searchParams.get('withGroups') === 'true') {
+      state.keepSets = true;
     }
     if (url.searchParams.get('withNonCycleWorkout') === 'true') {
       state.nonCycleRecords = [1, 2, 3].map((setNum) =>
@@ -2055,9 +2123,12 @@ const server = createServer(async (req, res) => {
     // GET /programs/:p/workouts/:workoutNum
     if (method === 'GET' && rest[0] === 'workouts' && rest.length === 2) {
       const workoutNum = Number(rest[1]);
+      const planned = groupedLifts(WORKOUT.lifts.map((l) => keptLift(l, workoutNum)), workoutNum);
+      // A complex added to the workout is planned for it, as the API plans an `add` of its slot.
+      const added = (state.addedComplexes[workoutNum] ?? []).map((lift) => ({ lift, planned: true, sets: [] }));
       const lifts = state.complexSlot
-        ? [...WORKOUT.lifts, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }]
-        : WORKOUT.lifts;
+        ? [...planned, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }, ...added]
+        : [...planned, ...added];
       json(res, { ...WORKOUT, workoutNum, lifts, skipped: state.skippedWorkouts.has(workoutNum) });
       return;
     }
@@ -2197,17 +2268,102 @@ const server = createServer(async (req, res) => {
           ...state.complexSets.filter((x) => x.id !== id),
           { id, setNum, weight, reps, amrap: false, notes: '', lift, complex: body.complex, complexRound },
         ];
+      } else if (state.keepSets && body.complex === undefined) {
+        // Under withGroups (#1744), a set of a lift is kept with its group, as the workout lists it.
+        state.keptSets.push(record);
       }
       json(res, record, 201);
       return;
     }
 
-    // PATCH /programs/:p/lift-records/:id: Finish workout's max reset holds a lift's sets (#1580).
-    // The mock keeps no logged set but a complex's, so it echoes the change.
+    // PATCH /programs/:p/lift-records/:id: Finish workout's max reset holds a lift's sets (#1580),
+    // and Ungroup clears a set's group (#1744). A kept set is changed, and a cleared `setGroup` left
+    // out, as the API leaves it out; otherwise the mock echoes the change.
     if (method === 'PATCH' && rest[0] === 'lift-records' && rest.length === 2) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
-      json(res, { id: decodeURIComponent(rest[1]), ...body });
+      const id = decodeURIComponent(rest[1]);
+      const kept = state.keptSets.find((s) => s.id === id);
+      if (kept) {
+        Object.assign(kept, body);
+        if (kept.setGroup === null) delete kept.setGroup;
+        json(res, kept);
+        return;
+      }
+      json(res, { id, ...body });
+      return;
+    }
+
+    // GET/POST /programs/:p/day-groups and DELETE /programs/:p/day-groups/:id (#1743, #1744).
+    if (method === 'GET' && rest[0] === 'day-groups' && rest.length === 1) {
+      json(res, state.dayGroups);
+      return;
+    }
+    if (method === 'POST' && rest[0] === 'day-groups' && rest.length === 1) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      // As the API: a day the program doesn't have is a 400, and a lift in another group of the
+      // same day is a 409 (`program-day-group-overlap`).
+      const offsets = new Set([...PROGRAM_SPEC, COMPLEX_SPEC_ROW].map((row) => row.offset));
+      if (!offsets.has(body.offset)) {
+        json(res, { statusCode: 400, message: `Program '${decodeURIComponent(parts[1])}' has no day at offset ${body.offset}`, error: 'Bad Request' }, 400);
+        return;
+      }
+      const memberKey = (m) => `${m.occurrence ?? 0}:${m.lift}`;
+      const taken = state.dayGroups.filter((g) => g.offset === body.offset).flatMap((g) => g.lifts.map(memberKey));
+      const overlap = body.lifts.find((m) => taken.includes(memberKey(m)));
+      if (overlap) {
+        json(res, { statusCode: 409, message: `${overlap.lift} is already in a group on this day`, error: 'Conflict', code: 'program-day-group-overlap' }, 409);
+        return;
+      }
+      const group = {
+        id: `dg-${++state.dayGroupSeq}`,
+        program: decodeURIComponent(parts[1]),
+        offset: body.offset,
+        lifts: body.lifts.map((m) => ({ ...m, name: m.lift })),
+        createdAt: '2026-12-03T00:00:00.000Z',
+      };
+      state.dayGroups.push(group);
+      json(res, group, 201);
+      return;
+    }
+    if (method === 'DELETE' && rest[0] === 'day-groups' && rest.length === 2) {
+      const id = decodeURIComponent(rest[1]);
+      if (!state.dayGroups.some((g) => g.id === id)) {
+        json(res, { statusCode: 404, message: 'Program-day group not found' }, 404);
+        return;
+      }
+      state.dayGroups = state.dayGroups.filter((g) => g.id !== id);
+      noContent(res);
+      return;
+    }
+
+    // POST /programs/:p/macrocycles/:m/workouts/:w/lift-overrides (#1579, #1744): an `ungroup`
+    // takes a program-day group apart for the workout, and an `add` of a complex slot plans the
+    // complex in it. The mock applies no other override.
+    if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'lift-overrides' && rest.length === 5) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      const workoutNum = Number(rest[3]);
+      if (body.action === 'ungroup') {
+        // As the API: the group must exist (404) and be for this workout's day (400); an opt-out
+        // is stored once.
+        const group = state.dayGroups.find((g) => g.id === body.lift);
+        if (!group) {
+          json(res, { statusCode: 404, message: `Program-day group '${body.lift}' not found`, error: 'Not Found', code: 'program-day-group-not-found' }, 404);
+          return;
+        }
+        if (group.offset !== WORKOUT.offset) {
+          json(res, { statusCode: 400, message: `Group '${body.lift}' is for another day of the program`, error: 'Bad Request' }, 400);
+          return;
+        }
+        const out = state.ungrouped[workoutNum] ?? [];
+        if (!out.includes(body.lift)) state.ungrouped[workoutNum] = [...out, body.lift];
+      }
+      if (body.action === 'add' && typeof body.lift === 'string' && body.lift.startsWith('complex:')) {
+        state.addedComplexes[workoutNum] = [...(state.addedComplexes[workoutNum] ?? []), body.lift];
+      }
+      json(res, body, 201);
       return;
     }
 

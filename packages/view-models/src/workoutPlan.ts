@@ -502,6 +502,8 @@ export interface WorkoutLiftDetail {
    * load. `bodyWeight` is the same-day body weight in lbs, or `null` when none is known.
    */
   bodyweight?: { bodyWeight: number | null };
+  /** The group the workout plans the lift in (`WorkoutLiftResponse.group`), which the timer runs round by round (#1744). */
+  group?: string;
 }
 
 /** Shown in place of a bodyweight lift's weight when the day has no body weight to subtract. */
@@ -608,6 +610,7 @@ export function buildLiftDetails(
       warmUpCount: plannedSets.filter((s) => s.type === 'warmup').length,
       workCount: plannedSets.filter((s) => s.type === 'work').length,
       plannedSets,
+      ...(wl.group !== undefined && { group: wl.group }),
     };
   });
 }

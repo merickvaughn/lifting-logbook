@@ -1,8 +1,10 @@
 import { buildTimerQueue, defaultTimerSettings } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { emptyFocusDayState } from '@lifting-logbook/types';
+import type { WorkoutLiftResponse } from '@lifting-logbook/types';
+import { NO_DAY_EDITS, type WorkoutDayEdits } from '@lifting-logbook/view-models';
 import { focusRowIds, plannedRowIds } from '@/lib/focusWorkout';
-import { toTimerLiftPlans } from '@/lib/timerPlan';
+import { timerGrouping, toTimerLiftPlans, withDayGroups } from '@/lib/timerPlan';
 import type { TimerPlanInput } from '@/lib/timerPlan';
 import { focusBlock, focusPlan, planGroup, planItem } from './focusPlanFixture';
 
@@ -128,6 +130,71 @@ describe('toTimerLiftPlans', () => {
     ];
     const plans = toTimerLiftPlans([detail('Bench Press', { plannedSets })], 'lbs', [], null);
     expect(plans[0]?.sets[0]).toEqual({ type: 'work', setLabel: 'Set 1', spec: '8 × 185 lbs' });
+  });
+
+  it('hands the queue a planned group, which it runs round by round (#1744)', () => {
+    const sets = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight: 150, reps: 5 }));
+    const plans = toTimerLiftPlans(
+      [detail('Bench Press', { group: 'A', plannedSets: sets }), detail('Barbell Row', { group: 'A', plannedSets: sets })],
+      'lbs',
+      [],
+      null,
+    );
+    expect(plans.map((p) => p.group)).toEqual(['A', 'A']);
+    const order = buildTimerQueue(plans, defaultTimerSettings())
+      .filter((p) => p.kind === 'set')
+      .map((p) => `${p.lift} ${p.set.setLabel}`);
+    expect(order).toEqual(['Bench Press Set 1', 'Barbell Row Set 1', 'Bench Press Set 2', 'Barbell Row Set 2']);
+  });
+
+  describe('a pairing kept on the device (#1744)', () => {
+    const sets = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight: 150, reps: 5 }));
+    const lifts: WorkoutLiftResponse[] = ['Squat', 'Bench Press', 'Barbell Row'].map((lift) => ({
+      lift,
+      planned: true,
+      sets: [],
+    }));
+    const pairing: WorkoutDayEdits = {
+      ...NO_DAY_EDITS,
+      pairings: [{ label: 'A', members: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }] }],
+    };
+    const setOrder = (plans: readonly TimerLiftPlan[]) =>
+      buildTimerQueue(plans, defaultTimerSettings())
+        .filter((p) => p.kind === 'set')
+        .map((p) => `${p.lift} ${p.set.setLabel}`);
+
+    it('groups the paired lifts, so the timer runs them round by round', () => {
+      const plans = toTimerLiftPlans(lifts.map((l) => detail(l.lift, { plannedSets: sets })), 'lbs', [], null);
+      const grouped = withDayGroups(plans, timerGrouping(lifts, null), pairing);
+
+      expect(grouped.map((p) => p.group)).toEqual([undefined, 'A', 'A']);
+      expect(setOrder(grouped).slice(2)).toEqual([
+        'Bench Press Set 1',
+        'Barbell Row Set 1',
+        'Bench Press Set 2',
+        'Barbell Row Set 2',
+      ]);
+      // With no pairing the lifts run one after another.
+      expect(withDayGroups(plans, timerGrouping(lifts, null), NO_DAY_EDITS).map((p) => p.group)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it('finds the paired lifts where focus work moved them', () => {
+      const focus = focusPlan({ dayState: { ...emptyFocusDayState(), placement: 'before' } });
+      const plans = toTimerLiftPlans(lifts.map((l) => detail(l.lift, { plannedSets: sets })), 'lbs', [], focus);
+      const grouped = withDayGroups(plans, timerGrouping(lifts, focus), pairing);
+
+      expect(grouped.map((p) => [p.lift, p.group])).toEqual([
+        ['Lateral Raise', undefined],
+        ['Face Pull', undefined],
+        ['Squat', undefined],
+        ['Bench Press', 'A'],
+        ['Barbell Row', 'A'],
+      ]);
+    });
   });
 
   it('omits the training-max caption when there is no training max', () => {

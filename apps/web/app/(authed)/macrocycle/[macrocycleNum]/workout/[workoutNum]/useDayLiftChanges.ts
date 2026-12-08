@@ -6,11 +6,14 @@ import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import type { DraftWorkout } from './workoutDraftStorage';
 
-/** Which picker is open: Swap for a lift, + Lift or + Complex. */
-export type DayPicker = { kind: 'swap'; lift: LiftData } | { kind: 'lift' } | { kind: 'complex' };
+/**
+ * Which picker is open: Swap for a lift, + Lift, or + Group (#1744), which a lift's **Superset
+ * with…** opens with that lift chosen (`startWith`, its occurrence key).
+ */
+export type DayPicker = { kind: 'swap'; lift: LiftData } | { kind: 'lift' } | { kind: 'group'; startWith?: string };
 
 /**
- * Changes to the day's lifts (#1579): Swap, + Lift and + Complex open one picker at a time; Remove
+ * Changes to the day's lifts (#1579): Swap, + Lift and + Group open one picker at a time; Remove
  * writes at once. Each change reloads the page with it. `clearLiftDrafts` clears the drafts of a
  * lift leaving the workout, which Finish workout no longer reaches. `liftName` is what to call a
  * stored `lift`, which can be an id (#1760).

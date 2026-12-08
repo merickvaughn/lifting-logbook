@@ -441,3 +441,53 @@ describe('mock-api complex logging (#1496)', () => {
     expect(await slotSets()).toBeUndefined();
   });
 });
+
+describe('mock-api groups (#1744)', () => {
+  type Lift = { lift: string; planned: boolean; group?: string; dayGroupId?: string; sets: { id: string; setGroup?: string }[] };
+  const lifts = async (workoutNum = 1) =>
+    ((await (await fetch(`${API}/programs/5-3-1/workouts/${workoutNum}`)).json()) as { lifts: Lift[] }).lifts;
+
+  it('keeps a logged set with its group under withGroups, and clears the group on a PATCH', async () => {
+    await fetch(`${BASE}/__reset?withGroups=true`);
+    const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 250, reps: 5, setGroup: 'A' };
+    const { id } = (await (await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).json()) as { id: string };
+    expect((await lifts()).find((l) => l.lift === 'squat')).toMatchObject({ planned: false, sets: [{ id, setGroup: 'A' }] });
+
+    const patched = await jsonRequest(`/programs/5-3-1/lift-records/${id}`, 'PATCH', JSON.stringify({ setGroup: null }));
+    expect(await patched.json()).not.toHaveProperty('setGroup');
+    expect((await lifts()).find((l) => l.lift === 'squat')?.sets[0]).not.toHaveProperty('setGroup');
+  });
+
+  it('keeps no logged set without the flag', async () => {
+    await fetch(`${BASE}/__reset`);
+    const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 250, reps: 5 };
+    await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set));
+    expect((await lifts()).find((l) => l.lift === 'squat')).toMatchObject({ planned: true, sets: [] });
+  });
+
+  it('groups the lifts of a program-day group on every workout of its day, but one it is ungrouped for, until deleted', async () => {
+    await fetch(`${BASE}/__reset`);
+    const created = await jsonRequest(
+      '/programs/5-3-1/day-groups',
+      'POST',
+      JSON.stringify({ offset: 0, lifts: [{ lift: 'squat' }, { lift: 'deadlift' }] }),
+    );
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    const grouped = (l: Lift) => [l.lift, l.group, l.dayGroupId];
+    expect((await lifts(1)).map(grouped)).toEqual([
+      ['squat', 'A', id],
+      ['deadlift', 'A', id],
+    ]);
+
+    await jsonRequest('/programs/5-3-1/macrocycles/1/workouts/1/lift-overrides', 'POST', JSON.stringify({ action: 'ungroup', lift: id }));
+    expect((await lifts(1)).map(grouped)).toEqual([
+      ['squat', undefined, undefined],
+      ['deadlift', undefined, undefined],
+    ]);
+    expect((await lifts(2)).map(grouped)[0]).toEqual(['squat', 'A', id]);
+
+    expect((await fetch(`${API}/programs/5-3-1/day-groups/${id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await lifts(2)).map(grouped)[0]).toEqual(['squat', undefined, undefined]);
+  });
+});

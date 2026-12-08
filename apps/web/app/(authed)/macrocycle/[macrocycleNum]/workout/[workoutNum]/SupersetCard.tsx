@@ -1,0 +1,160 @@
+'use client';
+
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  groupRounds,
+  groupTitle,
+  occurrenceKey,
+  type LiftData,
+  type LoggerGroup,
+  type WorkingSetData,
+} from '@lifting-logbook/view-models';
+import GroupCard, { GROUP_MAXES_NOTE } from './GroupCard';
+import rowStyles from './SetRows.module.css';
+import type { UngroupScope } from './useUngroup';
+import styles from './WorkoutLogger.module.css';
+
+/**
+ * A superset or circuit on the group card (#1744): each member's own controls and warm-ups, then
+ * the rounds, round *k* being each member's set *k* in the day's order, each the ordinary set row
+ * with its own weight, reps, Log and Edit. **Ungroup** takes a pairing made in the logger apart at
+ * once and asks which for a program-day group; a group the program's rows plan has none (#1846).
+ */
+export default function SupersetCard({
+  group,
+  members,
+  dayNumber,
+  isReadOnly,
+  busy,
+  error,
+  renderMember,
+  renderSet,
+  onUngroup,
+}: {
+  group: LoggerGroup;
+  /** The group's lifts as the logger shows them, with today's added sets, in the day's order. */
+  members: readonly LiftData[];
+  /** The program day the workout is, from 1, for "every Day N"; absent where none is known. */
+  dayNumber: number | undefined;
+  isReadOnly: boolean;
+  /** An ungroup is being written. */
+  busy: boolean;
+  /** Why the last ungroup failed, if it did. */
+  error: string | null;
+  renderMember: (lift: LiftData) => ReactNode;
+  renderSet: (lift: LiftData, set: WorkingSetData) => ReactNode;
+  onUngroup: (scope: UngroupScope) => void;
+}) {
+  const title = groupTitle(group);
+  const [asking, setAsking] = useState(false);
+  // The question takes focus when it opens, and gives it back to Ungroup when cancelled.
+  const firstAnswer = useRef<HTMLButtonElement>(null);
+  const ungroupButton = useRef<HTMLButtonElement>(null);
+  const [answered, setAnswered] = useState(0);
+  useEffect(() => {
+    if (asking) firstAnswer.current?.focus();
+    else if (answered > 0) ungroupButton.current?.focus();
+  }, [asking, answered]);
+  // A failed ungroup leaves the group on the page: focus goes back to its Ungroup (WCAG 2.4.3).
+  useEffect(() => {
+    if (error) ungroupButton.current?.focus();
+  }, [error]);
+  const questionId = useId();
+  const rounds = groupRounds(members);
+  const everyDay = dayNumber === undefined ? 'every day like this one' : `every Day ${dayNumber}`;
+
+  const controls =
+    group.source === 'row' ? <p className={styles.complexNote}>Your program plans these lifts together.</p>
+    : isReadOnly ? null
+    : asking ?
+      <div role="group" aria-labelledby={questionId}>
+        <p id={questionId} className={styles.complexNote}>
+          {`Ungroup ${title} for this workout only, or for ${everyDay}?`}
+        </p>
+        <div className={styles.liftActions}>
+        <button
+          ref={firstAnswer}
+          className={rowStyles.editBtn}
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setAsking(false);
+            onUngroup('workout');
+          }}
+        >
+          This workout only
+        </button>
+        <button
+          className={rowStyles.editBtn}
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setAsking(false);
+            onUngroup('every');
+          }}
+        >
+          {dayNumber === undefined ? 'Every day like this one' : `Every Day ${dayNumber}`}
+        </button>
+        <button
+          className={rowStyles.cancelBtn}
+          type="button"
+          onClick={() => {
+            setAsking(false);
+            setAnswered((n) => n + 1);
+          }}
+        >
+          Cancel
+        </button>
+        </div>
+      </div>
+    : <div className={styles.liftActions}>
+        <button
+          ref={ungroupButton}
+          className={rowStyles.editBtn}
+          type="button"
+          disabled={busy}
+          aria-label={`Ungroup ${title}`}
+          onClick={() => (group.source === 'day' ? setAsking(true) : onUngroup('workout'))}
+        >
+          {busy ? '…' : 'Ungroup'}
+        </button>
+      </div>;
+
+  return (
+    <div className={styles.groupCard}>
+      <GroupCard
+        id={`group-${group.label}-heading`}
+        heading={title}
+        level={2}
+        maxesNote={GROUP_MAXES_NOTE}
+        controls={
+          <>
+            {group.source === 'day' && (
+              <p className={styles.complexNote}>Paired for {everyDay} of this program.</p>
+            )}
+            {controls}
+            {error && (
+              <p className={rowStyles.setError} role="alert">
+                {error}
+              </p>
+            )}
+          </>
+        }
+      >
+        {members.map((lift) => (
+          <div key={occurrenceKey(lift)}>{renderMember(lift)}</div>
+        ))}
+        {rounds.map((round, k) => (
+          <section key={k} className={styles.groupRound} aria-label={`${title} round ${k + 1}`}>
+            <h3 className={styles.groupRoundTitle}>Round {k + 1}</h3>
+            <ul className={rowStyles.setList}>
+              {round.map(({ lift, set }) => (
+                <Fragment key={`${occurrenceKey(lift)}-${set.setNum}`}>{renderSet(lift, set)}</Fragment>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </GroupCard>
+    </div>
+  );
+}

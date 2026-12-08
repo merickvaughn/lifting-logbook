@@ -15,12 +15,16 @@ import {
 } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import TimerDial from '@/components/timer/TimerDial';
+import type { TimerGrouping } from '@/lib/timerPlan';
+import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 import { playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
 import TimerSettingsPanel from './TimerSettingsPanel';
 import styles from './timer.module.css';
 
 interface Props {
   lifts: TimerLiftPlan[];
+  /** How the workout's lifts group (#1744), with the day's pairings kept on the device. */
+  grouping?: TimerGrouping;
   program: string;
   macrocycleNum: number;
   /** The macrocycle's stable id, which keys the persisted run (#1198). */
@@ -31,7 +35,15 @@ interface Props {
 
 type Tab = 'live' | 'settings';
 
-export default function WorkoutTimerView({ lifts, program, macrocycleNum, macrocycleId, workoutNum, week }: Props) {
+export default function WorkoutTimerView({
+  lifts: planned,
+  grouping,
+  program,
+  macrocycleNum,
+  macrocycleId,
+  workoutNum,
+  week,
+}: Props) {
   const [tab, setTab] = useState<Tab>('live');
 
   // Stable identity so the hook's mount effect does not re-run every render.
@@ -40,6 +52,7 @@ export default function WorkoutTimerView({ lifts, program, macrocycleNum, macroc
     [program, macrocycleNum, workoutNum, macrocycleId],
   );
 
+  const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer = useWorkoutTimer(lifts, workout);
   const {
     effectiveLifts,

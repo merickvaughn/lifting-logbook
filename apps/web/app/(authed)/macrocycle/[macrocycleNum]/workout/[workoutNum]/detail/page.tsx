@@ -5,6 +5,7 @@ import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/load
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { isTimeable } from '@/lib/workoutStatus';
 import { plannedLiftName } from '@/lib/liftNames';
+import { timerGrouping } from '@/lib/timerPlan';
 import { liftDisplayName, slotName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList from './CollapsibleLiftList';
@@ -208,6 +209,8 @@ export default async function WorkoutDetailPage({
       {timerAvailable ?
         <WorkoutTimerProvider
           lifts={timerLifts}
+          // The dock groups the lifts as the logger's card does, a pairing kept on the device too (#1744).
+          grouping={timerGrouping(workout.lifts, focusPlan)}
           program={program}
           macrocycleNum={macrocycleNum}
           macrocycleId={macrocycleId}

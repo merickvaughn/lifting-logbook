@@ -26,7 +26,7 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
-import { liftSets, liftSpecsForWorkout, planComplex, planLift } from '@lifting-logbook/view-models';
+import { liftSets, liftSpecsForWorkout, planComplex, planLift, programDayNumber } from '@lifting-logbook/view-models';
 import { getUserToday } from '@/lib/userToday';
 import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
@@ -234,6 +234,8 @@ export default async function WorkoutLoggingPage({
       // A staged set's style and stages, which a stage rule of `all` reads (#1740).
       ...(s.setStyle !== undefined && { setStyle: s.setStyle }),
       ...(s.stages !== undefined && { stages: s.stages }),
+      // The group the set was done in, which groups the day again on reload (#1744).
+      ...(s.setGroup !== undefined && { setGroup: s.setGroup }),
     });
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
@@ -299,6 +301,12 @@ export default async function WorkoutLoggingPage({
       ...(spec && { plan: { spec, liftMax: tm, ...(progression && { progression }) } }),
       ...(progression && { progressionRule: { type: progression.rule.type, increment: progression.rule.increment } }),
       ...(wl.added && { added: true }),
+      // The superset or circuit the workout plans it in, logged on one card (#1744).
+      ...(wl.group !== undefined && { group: wl.group }),
+      ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
+      // The lift whose slot it took, so a pairing for this workout follows the swap (#1744).
+      ...(wl.replaces !== undefined && { replaces: wl.replaces }),
+      ...(wl.replacesOccurrence !== undefined && { replacesOccurrence: wl.replacesOccurrence }),
       ...(basis && { resetBasis: basis }),
     };
   });
@@ -319,12 +327,17 @@ export default async function WorkoutLoggingPage({
   const hasBodyweightComponent = lifts.some((l) => l.isBodyweightComponent);
 
   const isReadOnly = allSetsLogged(lifts);
+  // The Day N the + Group labels name, as the program editor numbers the days (#1744).
+  const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
 
   const props: WorkoutLoggerProps = {
     program,
     macrocycleNum,
     ...(workout.macrocycleId !== undefined && { macrocycleId: workout.macrocycleId }),
     workoutNum,
+    // The day of the program week, which + Group pairs lifts on for every Day N (#1744).
+    ...(typeof workout.offset === 'number' && { offset: workout.offset }),
+    ...(dayNumber !== undefined && { dayNumber }),
     date: workout.date,
     lifts,
     // Names only: the Finish dialog shows a lift stored under a custom lift's id by name (#1758).

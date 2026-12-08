@@ -158,7 +158,7 @@ export const {
   updateLiftModification,
   fetchModificationMaxes,
   putModificationMax,
-  // The logger's Swap, + Lift and + Complex read these when one opens (#1579), so a workout
+  // The logger's Swap, + Lift and + Group read these when one opens (#1579, #1744), so a workout
   // that changes nothing never reads them.
   fetchLiftCatalog,
   fetchBarbellComplexes,
@@ -169,6 +169,11 @@ export const {
   createSavedGroup,
   updateSavedGroup,
   deleteSavedGroup,
+  // The logger's + Group lists saved groups when it opens, and pairs lifts for every Day N of the
+  // program, which its Ungroup can delete (#1744).
+  fetchSavedGroups,
+  createProgramDayGroup,
+  deleteProgramDayGroup,
   // The lift aliases settings page removes an alias imports remember (#1574).
   deleteLiftAlias,
   // Reads too: focus block status depends on the user's calendar day (`?today=`), which

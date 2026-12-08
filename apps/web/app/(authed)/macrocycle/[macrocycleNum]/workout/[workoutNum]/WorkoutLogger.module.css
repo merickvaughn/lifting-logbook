@@ -179,7 +179,7 @@
   font-style: italic;
 }
 
-/* The day's changes (#1579): a lift's Swap and Remove, + Lift and + Complex, and their pickers. */
+/* The day's changes (#1579): a lift's Swap and Remove, + Lift and + Group, and their pickers. */
 .liftActions,
 .dayActions {
   display: flex;
@@ -250,6 +250,20 @@
 
 .complexCard {
   margin: 0 0 var(--space-4);
+}
+
+/* A superset or circuit on the group card (#1744), in the logger's place for a lift. */
+.groupCard {
+  padding: var(--space-4);
+}
+
+.groupRound {
+  margin: var(--space-3) 0 0;
+}
+
+.groupRoundTitle {
+  font-size: var(--font-size-sm);
+  margin: 0 0 var(--space-2);
 }
 
 .complexName {

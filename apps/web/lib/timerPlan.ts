@@ -1,9 +1,9 @@
 import { formatWeight, liftClassificationFor } from '@lifting-logbook/core';
 import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
-import type { ComplexInterval, FocusDayPlanResponse, WeightUnit } from '@lifting-logbook/types';
+import type { ComplexInterval, FocusDayPlanResponse, WeightUnit, WorkoutLiftResponse } from '@lifting-logbook/types';
 import { describePrescription, workoutOrder } from './focusWorkout';
-import { formatPlannedWeight, slotName } from '@lifting-logbook/view-models';
-import type { PlannedSet, WorkoutLiftDetail } from '@lifting-logbook/view-models';
+import { dayGroupLetters, formatPlannedWeight, slotName } from '@lifting-logbook/view-models';
+import type { GroupingLift, PlannedSet, WorkoutDayEdits, WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { plannedLiftName } from './liftNames';
 
 /**
@@ -51,6 +51,8 @@ export interface TimerPlanInput {
   complex?: { name: string; interval?: ComplexInterval };
   /** Set for a bodyweight-component lift (#1326): its sets show as added weight. */
   bodyweight?: WorkoutLiftDetail['bodyweight'];
+  /** The group the workout plans the lift in (#1744), which the timer runs round by round. */
+  group?: string;
 }
 
 /**
@@ -125,6 +127,8 @@ export function toTimerLiftPlans(
         durations: { prep: 0, workSet: interval.workSeconds, restWork: interval.restSeconds },
         intervals: true,
       }),
+      // A superset or circuit the workout plans (#1744): the queue runs its lifts round by round.
+      ...(detail.group !== undefined && { group: detail.group }),
     };
   });
   if (focus === null) return planned;
@@ -156,5 +160,70 @@ export function toTimerLiftPlans(
         })),
       },
     ];
+  });
+}
+
+/**
+ * What the timer groups a workout's lifts by (#1744): each lift of the workout response as
+ * `dayGroupLetters` reads it, and `at`, where each one is in the timer's plan, which the day's
+ * focus work can reorder. The page hands it to the timer, which reads the day's pairings kept on
+ * the device (`useDayGroupedLifts`) and groups the plan by {@link withDayGroups}.
+ */
+export interface TimerGrouping {
+  lifts: GroupingLift[];
+  /** `at[i]` is the index in the timer's plan of the workout's lift `i`. */
+  at: number[];
+}
+
+/**
+ * The grouping for `toTimerLiftPlans(details, …, focus)`, where `details` are `workoutLifts`'
+ * details in order, as `buildLiftDetails` gives them: the plan places them by the same
+ * {@link workoutOrder}.
+ */
+export function timerGrouping(
+  workoutLifts: readonly WorkoutLiftResponse[],
+  focus: FocusDayPlanResponse | null,
+): TimerGrouping {
+  const lifts = workoutLifts.map(({ lift, occurrence, group, dayGroupId, replaces, replacesOccurrence, sets }) => ({
+    lift,
+    occurrence,
+    group,
+    dayGroupId,
+    replaces,
+    replacesOccurrence,
+    sets: sets.map(({ setNum, setGroup }) => ({ setNum, setGroup })),
+  }));
+  if (focus === null) return { lifts, at: lifts.map((_, i) => i) };
+  const at: number[] = [];
+  workoutOrder(
+    workoutLifts.map((l) => l.lift),
+    focus.groups,
+    focus.dayState,
+  ).forEach((entry, index) => {
+    if (entry.kind === 'planned') at[entry.liftIndex] = index;
+  });
+  return { lifts, at };
+}
+
+/**
+ * `plans` with each lift's `group` the one the logger's card shows it in (`dayGroupLetters`): a
+ * group the workout plans, the letter its logged sets carry, or a pairing for this workout kept on
+ * the device in `dayEdits`. So the timer runs a pairing round by round the moment it is made.
+ */
+export function withDayGroups(
+  plans: readonly TimerLiftPlan[],
+  grouping: TimerGrouping,
+  dayEdits: WorkoutDayEdits,
+): TimerLiftPlan[] {
+  const letters = dayGroupLetters(grouping.lifts, dayEdits);
+  const letterAt = new Map<number, string>();
+  grouping.at.forEach((index, i) => {
+    const letter = letters[i];
+    if (letter !== undefined) letterAt.set(index, letter);
+  });
+  return plans.map((plan, index) => {
+    const { group: _planned, ...rest } = plan;
+    const letter = letterAt.get(index);
+    return letter === undefined ? rest : { ...rest, group: letter };
   });
 }

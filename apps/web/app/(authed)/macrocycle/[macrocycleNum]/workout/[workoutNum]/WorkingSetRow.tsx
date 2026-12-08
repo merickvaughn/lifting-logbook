@@ -54,8 +54,17 @@ export default function WorkingSetRow({
   held,
   onDrop,
   increment,
+  setGroup,
+  liftLabel,
 }: {
   lift: string;
+  /** The group the set is logged in (#1744): a new set logs with it as its `setGroup`. */
+  setGroup?: string | undefined;
+  /**
+   * The lift's name, on a group's card (#1744), where the sets of several lifts are listed
+   * together: the row and its controls name the lift as well as the set.
+   */
+  liftLabel?: string | undefined;
   /** The lift's weight increment: a drop added in the form starts this far under the stage before it (#1741). */
   increment: number;
   /** Which occurrence of `lift` in the workout (`LiftData.occurrence`); absent means 0. */
@@ -120,6 +129,9 @@ export default function WorkingSetRow({
   }
 
   const isLogged = !!loggedRecord && !isEditing;
+  // On a group's card, the set is named with its lift (#1744).
+  const setTitle = liftLabel === undefined ? `Set ${set.setNum}` : `${liftLabel}, set ${set.setNum}`;
+  const setName = liftLabel === undefined ? `set ${set.setNum}` : `${liftLabel} set ${set.setNum}`;
   const choices = editChoices(modifications, loggedRecord);
 
   function handleEditStart() {
@@ -175,6 +187,8 @@ export default function WorkingSetRow({
         ...(isBodyweightComponent && bodyWeight !== null && { loggedBodyWeight: bodyWeight }),
         // A drop or rest-pause set is one set, its later stages on it (#1741).
         ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
+        // A set of a superset or circuit carries its label, which groups the day again on reload (#1744).
+        ...(setGroup !== undefined && { setGroup }),
       }, macrocycleId);
       entry.clearDraft();
       onLogged(record);
@@ -234,7 +248,7 @@ export default function WorkingSetRow({
       : formatWorkingWeight(set.totalLoad, bodyWeight, isBodyweightComponent, unit).display;
     return (
       <li className={`${styles.setRow} ${styles.setRowLogged}`}>
-        <span className={styles.setNum}>Set {set.setNum}</span>
+        <span className={styles.setNum}>{setTitle}</span>
         <span className={styles.setCheck}>✓</span>
         <span className={styles.setSummary}>
           {`${displayWeight} × ${loggedRecord ? loggedRecord.reps : set.reps}`}
@@ -254,7 +268,7 @@ export default function WorkingSetRow({
             className={styles.editBtn}
             type="button"
             onClick={handleEditStart}
-            aria-label={`Edit set ${set.setNum}`}
+            aria-label={`Edit ${setName}`}
           >
             Edit
           </button>
@@ -273,7 +287,7 @@ export default function WorkingSetRow({
         className={styles.setForm}
         onSubmit={isEdit ? handleSave : handleLog}
       >
-        <span className={styles.setNum}>Set {set.setNum}</span>
+        <span className={styles.setNum}>{setTitle}</span>
         {set.amrap && <span className={styles.amrapBadge}>AMRAP</span>}
         <label className={styles.srOnly} htmlFor={`weight-${lift}-${set.setNum}`}>
           {editsTotal ? 'Total weight (lbs)' : 'Weight (lbs)'}
@@ -287,7 +301,11 @@ export default function WorkingSetRow({
           value={entry.weight}
           onChange={(e) => entry.changeWeight(e.target.value)}
           disabled={submitting}
-          aria-label={editsTotal ? 'Total weight in lbs, body weight included' : 'Weight in lbs'}
+          aria-label={
+            liftLabel === undefined ?
+              editsTotal ? 'Total weight in lbs, body weight included' : 'Weight in lbs'
+            : `${setName} ${editsTotal ? 'total weight in lbs, body weight included' : 'weight in lbs'}`
+          }
         />
         <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : 'lbs ×'}</span>
         <label className={styles.srOnly} htmlFor={`reps-${lift}-${set.setNum}`}>
@@ -302,7 +320,7 @@ export default function WorkingSetRow({
           value={entry.reps}
           onChange={(e) => entry.changeReps(e.target.value)}
           disabled={submitting}
-          aria-label="Reps"
+          aria-label={liftLabel === undefined ? 'Reps' : `${setName} reps`}
         />
         <label className={styles.srOnly} htmlFor={`notes-${lift}-${set.setNum}`}>
           Notes (optional)
@@ -318,6 +336,7 @@ export default function WorkingSetRow({
         />
         <StageRows
           setNum={set.setNum}
+          setName={setTitle}
           entries={stageEntries}
           setWeight={entry.weight}
           increment={increment}
@@ -369,7 +388,7 @@ export default function WorkingSetRow({
             type="button"
             onClick={onDrop}
             disabled={submitting}
-            aria-label={`Drop set ${set.setNum}`}
+            aria-label={`Drop ${setName}`}
           >
             Drop
           </button>

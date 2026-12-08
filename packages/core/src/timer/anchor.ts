@@ -25,27 +25,33 @@ export function phaseKey(phase: TimerPhase): TimerPhaseKey {
     liftIndex: phase.liftIndex,
     setOrdinal: phase.setOrdinal,
     ...(phase.stage !== undefined && { stage: phase.stage }),
+    ...(phase.lead !== undefined && { lead: phase.lead, round: phase.round ?? 0 }),
     kind: phase.kind,
     lift: phase.lift,
   };
 }
 
 export function sameTimerPhaseKey(a: TimerPhaseKey, b: TimerPhaseKey): boolean {
+  return samePhase(a, b) && a.lift === b.lift;
+}
+
+type Position = Pick<TimerPhaseKey, 'liftIndex' | 'setOrdinal' | 'stage' | 'kind' | 'lead' | 'round'>;
+
+/** The same phase of the same set, wherever its group (#1744) orders it; the name plays no part. */
+function samePhase(a: Position, b: Position): boolean {
   return (
     a.liftIndex === b.liftIndex &&
     a.setOrdinal === b.setOrdinal &&
     (a.stage ?? 0) === (b.stage ?? 0) &&
-    a.kind === b.kind &&
-    a.lift === b.lift
+    a.kind === b.kind
   );
 }
 
 /** Positional order of a phase relative to a key; the name plays no part. */
-function comparePosition(
-  a: Pick<TimerPhaseKey, 'liftIndex' | 'setOrdinal' | 'stage' | 'kind'>,
-  b: Pick<TimerPhaseKey, 'liftIndex' | 'setOrdinal' | 'stage' | 'kind'>,
-): number {
+function comparePosition(a: Position, b: Position): number {
   return (
+    (a.lead ?? a.liftIndex) - (b.lead ?? b.liftIndex) ||
+    (a.round ?? 0) - (b.round ?? 0) ||
     a.liftIndex - b.liftIndex ||
     a.setOrdinal - b.setOrdinal ||
     (a.stage ?? 0) - (b.stage ?? 0) ||
@@ -59,6 +65,10 @@ function comparePosition(
  * activation < prep < set < rest. Because the activation's
  * ordinal is `-1`, it sorts before the lift's first set with no special case.
  * `lift` is not part of the order — see {@link TimerPhaseKey.lift}.
+ *
+ * A grouped lift's phases (#1744) are ordered first by their group's first lift (`lead`) and round,
+ * as the queue interleaves them, then as above; a lift in no group orders at its own position,
+ * round 0, so the order is unchanged for a plan with no groups.
  */
 export function comparePhaseKeys(a: TimerPhaseKey, b: TimerPhaseKey): number {
   return comparePosition(a, b);
@@ -91,10 +101,40 @@ export function reanchorIndex(
   if (queue.some((phase) => phase.liftIndex === key.liftIndex && phase.lift !== key.lift)) {
     return { index: -1, exact: false };
   }
-  const positional = queue.findIndex((phase) => comparePosition(phase, key) === 0);
+  // The same set's phase, even where a group now orders it elsewhere (#1744).
+  const positional = queue.findIndex((phase) => samePhase(phase, key));
   if (positional !== -1) return { index: positional, exact: true };
-  const next = queue.findIndex((phase) => comparePosition(phase, key) > 0);
+  const next = queue.findIndex((phase) => comparePosition(phase, inQueueOrder(queue, key)) > 0);
   return { index: next, exact: false };
+}
+
+/**
+ * The key's place as the queue orders it (#1744). A key saved before its lift was grouped carries no
+ * `lead`/`round`, and one saved in a group carries them where an ungrouped queue has none; either
+ * way the forward search would order it by the wrong scheme and land on another lift's phase. The
+ * set itself is still there, so take `lead`/`round` from the queue's own phase for the same
+ * `(liftIndex, setOrdinal, stage)`, or drop them where that phase has none.
+ */
+function inQueueOrder(queue: readonly TimerPhase[], key: TimerPhaseKey): Position {
+  const sameSet = queue.find(
+    (phase) =>
+      phase.liftIndex === key.liftIndex &&
+      phase.setOrdinal === key.setOrdinal &&
+      (phase.stage ?? 0) === (key.stage ?? 0),
+  );
+  if (!sameSet) return key;
+  const { lead, round } = sameSet;
+  return {
+    liftIndex: key.liftIndex,
+    setOrdinal: key.setOrdinal,
+    kind: key.kind,
+    ...(key.stage !== undefined && { stage: key.stage }),
+    ...(lead !== undefined && { lead, round: round ?? 0 }),
+  };
+}
+
+function isWhole(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
 function isKind(value: unknown): value is TimerPhaseKind {
@@ -120,6 +160,9 @@ export function isTimerPhaseKey(raw: unknown): raw is TimerPhaseKey {
     value.setOrdinal >= -1 &&
     (value.stage === undefined ||
       (typeof value.stage === 'number' && Number.isInteger(value.stage) && value.stage >= 1)) &&
+    // A grouped lift's place (#1744): both or neither, whole numbers from 0.
+    ((value.lead === undefined && value.round === undefined) ||
+      (isWhole(value.lead) && isWhole(value.round))) &&
     isKind(value.kind) &&
     typeof value.lift === 'string'
   );

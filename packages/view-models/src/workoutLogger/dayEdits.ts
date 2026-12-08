@@ -184,11 +184,14 @@ export function withDropUndone(edits: WorkoutDayEdits, key: string): WorkoutDayE
 /**
  * What Finish workout keeps of the day's changes, or `null` for nothing. An added set is logged or
  * left by then. A dropped one is kept, since nothing else records it, so the workout shows it
- * dropped when the lifter comes back (#1579), and so are the sets an answered reset read (#1608).
+ * dropped when the lifter comes back (#1579), and so are the sets an answered reset read (#1608),
+ * and the day's pairings (#1744), which group the day the same way when the lifter comes back.
  */
 export function finishedDayEdits(edits: WorkoutDayEdits): WorkoutDayEdits | null {
-  const { dropped, answered } = edits;
-  if (dropped.length > 0 || answered) return { added: {}, dropped, ...(answered && { answered }) };
+  const { dropped, answered, pairings } = edits;
+  if (dropped.length > 0 || answered || pairings?.length) {
+    return { added: {}, dropped, ...(answered && { answered }), ...(pairings?.length && { pairings }) };
+  }
   return null;
 }
 

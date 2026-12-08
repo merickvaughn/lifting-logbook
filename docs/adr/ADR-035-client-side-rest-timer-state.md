@@ -753,6 +753,39 @@ behind an async key-value port.
   now awaiting the async storage, including the restore on mount.
 - `apps/web/e2e/timer.spec.ts`: the run survives a reload with no hydration mismatch.
 
+## Amendment 8 — grouped lifts order by `lead` and `round`, and resume maps between the two orders (2026-12-08, [#1744](https://github.com/merickvaughn/lifting-logbook/issues/1744))
+
+### Context
+
+Decision 2 of Amendment 4 states the order as `(liftIndex, setOrdinal, kind)`. Grouped lifts
+(supersets) are queued round by round, so a member's set 2 comes before the next member's set 1, and
+`TimerPhaseKey` gained `lead` (the group's first lift's position) and `round`. A key saved before
+the lifts were grouped has neither, and the grouped queue has no rest after a non-final member, so a
+forward search from such a key ordered it as round 0 and landed on the first phase of the workout.
+
+### Decision
+
+1. **The order starts from `lead` and `round`.** `comparePhaseKeys` compares `(lead ?? liftIndex,
+   round ?? 0, liftIndex, setOrdinal, stage, kind)`. A lift in no group orders at its own position,
+   round 0, so a plan with no groups keeps decision 2's order. A grouped key carries both `lead` and
+   `round` or neither (`isTimerPhaseKey`).
+2. **An exact match is positional.** `reanchorIndex` still finds the same `(liftIndex, setOrdinal,
+   stage, kind)` wherever the queue now orders it, so a key resumes on its own phase whether or not
+   the lift was grouped since.
+3. **When the phase is gone, the key takes the queue's place for its set before the forward search.**
+   The search uses `lead`/`round` from the queue's phase with the same `(liftIndex, setOrdinal,
+   stage)`: a key saved ungrouped, on the rest after Bench's set 2, resumes in the grouped queue on
+   the prep of Barbell Row's set 2. The reverse holds too: a grouped key in an ungrouped queue loses
+   its `lead`/`round` where the queue's phase has none, so it resumes at that set's place in the
+   ungrouped order, never ordered by a group that no longer exists. If the queue has no phase for the
+   set at all, the key's own fields are used.
+
+### Verification
+
+`packages/core/tests/core/timer/groups.test.ts`: a rest the grouping removed resumes on the next
+member's prep, not round 1; a grouped key whose prep is gone from an ungrouped queue resumes on that
+set, not on the next lift.
+
 ## References
 
 - [Screen Wake Lock API](https://www.w3.org/TR/screen-wake-lock/) — W3C spec; §3.3 defines the

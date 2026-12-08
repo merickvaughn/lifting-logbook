@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { LiftModificationResponse, LiftRecordResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
 import type { ComplexSlot, LiftData, WorkoutLoggerProps } from './types';
-import { buildDayEditsKey, writeDayEdits } from './workoutDraftStorage';
+import { buildDayEditsKey, writeDayEdits } from '@/lib/workoutDayEdits';
 import {
   createLiftRecord,
   fetchLiftModificationsByLift,

@@ -131,6 +131,14 @@ export interface TimerLiftPlan {
    * than counting up past zero (`behavior.countUp`).
    */
   intervals?: boolean | undefined;
+  /**
+   * The group the lift is done in (#1744): a superset or circuit, by its label. The plan's lifts
+   * with the same label are timed round by round from the first of them, each member's working set
+   * *k* right after the one before it with no rest, and one rest after each round: the longest
+   * work rest among the round's members. Their warm-ups come first, lift by lift, as usual. Absent
+   * for a lift in no group; a label only one lift has groups nothing.
+   */
+  group?: string | undefined;
   sets: TimerSetPlan[];
 }
 
@@ -279,6 +287,13 @@ export interface TimerPhase {
    * goes on, as against the set's own rest, which finishes it. Not part of {@link TimerPhaseKey}.
    */
   stageRest?: true;
+  /**
+   * Where a grouped lift's phase falls (#1744), absent for a lift in no group: `lead` is the
+   * position of the group's first lift in the plan, which the whole group is timed at, and `round`
+   * the working set's round, from 1, or 0 for a warm-up. Part of {@link TimerPhaseKey}'s order.
+   */
+  lead?: number;
+  round?: number;
 }
 
 /**
@@ -303,6 +318,15 @@ export interface TimerPhaseKey {
    * stages were timed (#1741).
    */
   stage?: number;
+  /**
+   * A grouped lift's place in the order ({@link TimerPhase.lead}, {@link TimerPhase.round}, #1744):
+   * a group is ordered at its first lift's position, then by round, then by lift. Absent for a
+   * lift in no group, and on a key persisted before groups were timed, which orders as its own
+   * position and round 0. Not part of a phase's identity: the same set keeps its key's
+   * `liftIndex`, `setOrdinal`, `stage` and `kind` whether or not it is grouped.
+   */
+  lead?: number;
+  round?: number;
   /**
    * The lift's name — a sanity check, not part of the ordering. Position alone
    * would alias silently if the plan were reordered under a live run (a lift

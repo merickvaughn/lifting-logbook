@@ -53,6 +53,15 @@ export interface TimerQueueSet {
    */
   firstOfLift: boolean;
   set: TimerSetPlan;
+  /** Where a grouped lift's set falls (#1744), as {@link TimerPhase.lead} and {@link TimerPhase.round}. */
+  lead?: number;
+  round?: number;
+}
+
+/** A grouped set's place: its group's first lift's position, and its round (0 for a warm-up). */
+interface GroupPlace {
+  lead: number;
+  round: number;
 }
 
 /**
@@ -62,31 +71,63 @@ export interface TimerQueueSet {
  * Warm-ups are dropped here rather than inside {@link buildTimerQueue} so that
  * `setIndex` always addresses the *timed* set list, keeping the two in step when
  * `skipWarmups` is on.
+ *
+ * A group's lifts ({@link TimerLiftPlan.group}, #1744) are flattened together where its first lift
+ * is: their warm-ups lift by lift, then their working sets round by round, round *k* being each
+ * member's *k*th working set in plan order. A member with fewer sets drops out of the later rounds.
  */
 export function flattenSets(
   lifts: readonly TimerLiftPlan[],
   skipWarmups: boolean,
 ): TimerQueueSet[] {
-  const out: TimerQueueSet[] = [];
+  // Each group's lifts by label, in plan order. A label only one lift has groups nothing.
+  const members = new Map<string, number[]>();
   lifts.forEach((lift, liftIndex) => {
-    let opened = false;
-    lift.sets.forEach((set, setOrdinal) => {
-      if (skipWarmups && set.type === 'warmup') return;
-      out.push({
-        lift: lift.lift,
-        ...(lift.name !== undefined && { name: lift.name }),
-        classification: lift.classification,
-        tm: lift.tm,
-        activation: lift.activation,
-        durations: lift.durations,
-        intervals: lift.intervals,
-        liftIndex,
-        setOrdinal,
-        firstOfLift: !opened,
-        set,
-      });
-      opened = true;
+    if (lift.group) members.set(lift.group, [...(members.get(lift.group) ?? []), liftIndex]);
+  });
+  const out: TimerQueueSet[] = [];
+  const opened = new Set<number>();
+  const push = (liftIndex: number, setOrdinal: number, set: TimerSetPlan, place?: GroupPlace) => {
+    const lift = lifts[liftIndex];
+    if (!lift || (skipWarmups && set.type === 'warmup')) return;
+    out.push({
+      lift: lift.lift,
+      ...(lift.name !== undefined && { name: lift.name }),
+      classification: lift.classification,
+      tm: lift.tm,
+      activation: lift.activation,
+      durations: lift.durations,
+      intervals: lift.intervals,
+      liftIndex,
+      setOrdinal,
+      firstOfLift: !opened.has(liftIndex),
+      set,
+      ...place,
     });
+    opened.add(liftIndex);
+  };
+  const flattened = new Set<number>();
+  lifts.forEach((lift, liftIndex) => {
+    if (flattened.has(liftIndex)) return;
+    const group = lift.group === undefined ? undefined : members.get(lift.group);
+    if (!group || group.length < 2) {
+      lift.sets.forEach((set, setOrdinal) => push(liftIndex, setOrdinal, set));
+      return;
+    }
+    for (const i of group) flattened.add(i);
+    const lead = liftIndex;
+    const sets = group.map((i) => ({ i, list: (lifts[i]?.sets ?? []).map((set, setOrdinal) => ({ set, setOrdinal })) }));
+    for (const { i, list } of sets) {
+      for (const { set, setOrdinal } of list) if (set.type === 'warmup') push(i, setOrdinal, set, { lead, round: 0 });
+    }
+    const work = sets.map(({ i, list }) => ({ i, list: list.filter(({ set }) => set.type !== 'warmup') }));
+    const rounds = Math.max(0, ...work.map(({ list }) => list.length));
+    for (let k = 0; k < rounds; k++) {
+      for (const { i, list } of work) {
+        const entry = list[k];
+        if (entry) push(i, entry.setOrdinal, entry.set, { lead, round: k + 1 });
+      }
+    }
   });
   return out;
 }
@@ -119,6 +160,10 @@ function setLabelFor(set: TimerSetPlan): string {
  * mini-sets. Those phases carry `stage`, and the queue's set count and progress don't count them:
  * a staged set is one set.
  *
+ * A group's working sets (#1744), in the round order {@link flattenSets} gives them, rest only after
+ * each round's last member, for the longest work rest among the round's members: the members
+ * between run back to back, each after its own prep.
+ *
  * A lift carrying an {@link TimerLiftPlan.activation} movement additionally opens
  * with one `activation` phase, before its first timed set's `prep`. Emitting it
  * from inside the *flattened* loop is what makes it inherit the flattening rules
@@ -131,12 +176,21 @@ export function buildTimerQueue(
 ): TimerPhase[] {
   const sets = flattenSets(lifts, settings.behavior.skipWarmups);
   const queue: TimerPhase[] = [];
+  // The lift's own durations, when it brings any, win over the settings chain.
+  const resolveFor = (entry: TimerQueueSet, field: TimerDurationField): number =>
+    entry.durations?.[field] ?? resolveDuration(settings, entry.lift, field, entry.classification);
+  // A group's round (#1744) rests once, after its last member, for the longest work rest of its members.
+  const roundKey = (entry: TimerQueueSet) => `${entry.lead}|${entry.round}`;
+  const roundRests = new Map<string, number>();
+  for (const entry of sets) {
+    if (!entry.round) continue;
+    const key = roundKey(entry);
+    roundRests.set(key, Math.max(roundRests.get(key) ?? 0, resolveFor(entry, 'restWork')));
+  }
 
   sets.forEach(
-    (
-      { lift, name, classification, tm, activation, durations, intervals, liftIndex, setOrdinal, firstOfLift, set },
-      setIndex,
-    ) => {
+    (entry, setIndex) => {
+      const { lift, name, tm, activation, intervals, liftIndex, setOrdinal, firstOfLift, set, lead, round } = entry;
       const common = {
         lift,
         ...(name !== undefined && { name }),
@@ -145,11 +199,14 @@ export function buildTimerQueue(
         setIndex,
         liftIndex,
         setOrdinal,
+        ...(lead !== undefined && { lead, round: round ?? 0 }),
         next: null,
       };
-      // The lift's own durations, when it brings any, win over the settings chain.
-      const resolve = (field: TimerDurationField): number =>
-        durations?.[field] ?? resolveDuration(settings, lift, field, classification);
+      const resolve = (field: TimerDurationField): number => resolveFor(entry, field);
+      // A grouped working set (#1744): the next member's set follows it with no rest, until the round's last.
+      const following = sets[setIndex + 1];
+      const inRound = round !== undefined && round > 0;
+      const roundGoesOn = inRound && following !== undefined && following.lead === lead && following.round === round;
 
       if (firstOfLift) {
         const dur = resolve('activation');
@@ -210,17 +267,19 @@ export function buildTimerQueue(
         });
       });
 
+      if (roundGoesOn) return;
       queue.push({
         ...common,
         ...(stages.length > 0 && { stage: stages.length }),
         kind: 'rest',
         label: 'Rest',
-        dur: resolve(set.type === 'warmup' ? 'restWarmup' : 'restWork'),
+        dur: inRound ? (roundRests.get(roundKey(entry)) ?? resolve('restWork')) : resolve(set.type === 'warmup' ? 'restWarmup' : 'restWork'),
         // An interval's rest between rounds is fixed: it hands over to the next round. The rest
         // after its last round leads into the next lift, so it counts up as any other rest does.
         ...(intervals === true &&
+          !inRound &&
           set.type === 'work' &&
-          sets[setIndex + 1]?.liftIndex === liftIndex && { autoAdvance: true as const }),
+          following?.liftIndex === liftIndex && { autoAdvance: true as const }),
       });
     },
   );
