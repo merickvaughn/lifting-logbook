@@ -131,7 +131,8 @@ for `.tfstate` with `isLive: false` and `numNewerVersions` (keep the latest N), 
 Applying the file replaces the bucket's whole lifecycle configuration. Check it with
 `gcloud storage buckets describe gs://lifting-logbook-prod-tfstate --format="yaml(lifecycle_config)"`.
 The bucket isn't managed by Terraform, so an existing bucket needs the `update` command run once
-by the owner.
+by the owner. On 2026-12-08 `lifting-logbook-prod-tfstate` had no lifecycle rules, so that first
+run replaces nothing.
 
 After the first `terraform apply` (Step 3) creates the CI/CD service accounts, grant both SAs
 `roles/storage.objectAdmin` on the bucket. The bucket lives in the prod project, so neither
