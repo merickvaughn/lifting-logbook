@@ -121,6 +121,7 @@ without jsdom. Only the browser-bound parts (interval, wake lock, WebAudio, vibr
 - **App-wide dark mode.** The mockup ships a full dark palette and an Auto/Light/Dark control, but
   `apps/web`'s `[data-theme]` mechanism switches *accent* themes (`navy`, `iron`), not light/dark.
   Wiring the control up would mean building app-wide theming inside a timer PR. Separate proposal.
+  (Dark mode has since shipped: see [ADR-057](../adr/ADR-057-color-mode-as-dark-theme-variants.md).)
 - **Timing the logging flow.** This proposal covers the plan (detail) and timer surfaces. Driving
   the timer from `WorkoutLogger`'s set submission is a natural next step, not this one.
 - **Background notifications.** No Service Worker, no push. The timer alerts while the page is

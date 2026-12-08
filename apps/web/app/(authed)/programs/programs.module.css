@@ -192,7 +192,7 @@
 .purposeTag {
   padding: 0.125rem 0.5rem;
   border-radius: 4px;
-  color: #fff;
+  color: var(--color-on-fill);
   font-size: 0.75rem;
   font-weight: 600;
 }

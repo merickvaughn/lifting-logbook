@@ -460,7 +460,7 @@
   left: 3px;
   width: 20px;
   height: 20px;
-  background: var(--color-text-inverted);
+  background: var(--color-on-fill);
   border-radius: 50%;
   transition: transform var(--transition-fast);
   box-shadow: var(--shadow-sm);
@@ -471,6 +471,7 @@
 }
 
 .switchOn::after {
+  background: var(--color-on-success);
   transform: translateX(18px);
 }
 

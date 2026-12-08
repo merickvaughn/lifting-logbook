@@ -54,8 +54,9 @@ a {
    =========================================================================== */
 
 :root {
-  /* AI-suggested, unverified supplement fields (#1381); the same in every theme. */
-  --color-ai: #7c3aed;
+  /* White on a fill that is dark enough in every theme: the wizard banner, a program's
+     purpose tag and a switch knob (#1801). --color-text-inverted flips with the color mode. */
+  --color-on-fill: #fff;
   /* Typography */
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
@@ -119,6 +120,11 @@ a {
   --color-text-heading: #2c3e50;
   --color-header-from: #2c3e50;
   --color-header-to: #34495e;
+  /* The "Lifting Logbook" wordmark's gradient, which is text on the page (#1801). */
+  --color-brand-from: #2c3e50;
+  --color-brand-to: #34495e;
+  /* AI-suggested, unverified supplement fields (#1381). */
+  --color-ai: #7c3aed;
   --color-accent: #3498db;
   --color-accent-hover: #2980b9;
   --color-accent-glow: rgba(52, 152, 219, 0.3);
@@ -194,6 +200,11 @@ a {
   --color-text-heading: #1a1a1a;
   --color-header-from: #1a1a1a;
   --color-header-to: #2d2d2d;
+  /* The "Lifting Logbook" wordmark's gradient, which is text on the page (#1801). */
+  --color-brand-from: #1a1a1a;
+  --color-brand-to: #2d2d2d;
+  /* AI-suggested, unverified supplement fields (#1381). */
+  --color-ai: #7c3aed;
   --color-accent: #22c55e;
   --color-accent-hover: #16a34a;
   --color-accent-glow: rgba(34, 197, 94, 0.3);
@@ -242,6 +253,138 @@ a {
   --color-upcoming-text: #dc2626;
   --color-missed-bg: #fef2f2;
   --color-missed-border: #fecaca;
+}
+
+/* ===========================================================================
+   Theme: navy-dark
+   =========================================================================== */
+
+[data-theme="navy-dark"] {
+  color-scheme: dark;
+  --color-text: #e8eaed;
+  --color-error: #f87171;
+  --color-warn-text: #f0cf70;
+  --color-text-inverted: #14181d;
+  --color-on-accent: #0f1419;
+  --color-on-success: #0f1419;
+  --color-bg: #14181d;
+  --color-surface: #1b2027;
+  --color-surface-alt: #252c35;
+  --color-border: #2c343f;
+  --color-border-strong: #3d4754;
+  --color-text-muted: #9aa5b1;
+  --color-text-heading: #f1f3f5;
+  --color-header-from: #243342;
+  --color-header-to: #2f4256;
+  --color-brand-from: #dbe4ee;
+  --color-brand-to: #a9bdd2;
+  --color-ai: #b794f6;
+  --color-accent: #4aa3e0;
+  --color-accent-hover: #6bb7ea;
+  --color-accent-glow: rgba(74, 163, 224, 0.35);
+  --color-accent-soft: #17303f;
+  --color-rest: #4cc47a;
+  --color-prep: #e8b931;
+  --color-activation: #bd85d6;
+  --color-status-completed: #4cc47a;
+  --color-status-in-progress: #5aaee6;
+  --color-status-overran: #e0a030;
+  --color-status-abandoned: #9aa8ab;
+  --color-status-unknown: #b794d8;
+  --color-status-unset: #f0766a;
+  --color-phase-training: #93c5fd;
+  --color-phase-training-bg: #1e2f4f;
+  --color-phase-test: #fca5a5;
+  --color-phase-test-bg: #45201f;
+  --color-area-shoulders: oklch(0.76 0.12 245);
+  --color-area-biceps: oklch(0.76 0.12 150);
+  --color-area-triceps: oklch(0.76 0.12 25);
+  --color-area-back: oklch(0.76 0.12 300);
+  --color-area-chest: oklch(0.76 0.12 200);
+  --color-area-calves: oklch(0.76 0.12 70);
+  --color-area-glutes: oklch(0.76 0.12 350);
+  --color-area-core: oklch(0.76 0.12 115);
+  --color-success: #4cc47a;
+  --color-success-text: #4fd1b0;
+  --color-success-bg: #1d4434;
+  --color-success-border: #2c5c45;
+  --color-error-text: #f8877c;
+  --color-error-bg: #331b1b;
+  --color-warn-bg: #33290f;
+  --color-warn-border: #6b5618;
+  --color-info-bg: #252c35;
+  --color-info-text: #7cc0ee;
+  --color-completed-bg: #16261d;
+  --color-upcoming-bg: #2b2713;
+  --color-upcoming-text: #ff8a80;
+  --color-missed-bg: #331b1b;
+  --color-missed-border: #6a3030;
+}
+
+/* ===========================================================================
+   Theme: iron-dark
+   =========================================================================== */
+
+[data-theme="iron-dark"] {
+  color-scheme: dark;
+  --color-text: #ececec;
+  --color-error: #f87171;
+  --color-warn-text: #f0cf70;
+  --color-text-inverted: #121212;
+  --color-on-accent: #0f1a12;
+  --color-on-success: #0f1a12;
+  --color-bg: #121212;
+  --color-surface: #1c1c1c;
+  --color-surface-alt: #262626;
+  --color-border: #303030;
+  --color-border-strong: #444444;
+  --color-text-muted: #a1a1aa;
+  --color-text-heading: #fafafa;
+  --color-header-from: #242424;
+  --color-header-to: #333333;
+  --color-brand-from: #fafafa;
+  --color-brand-to: #c9c9c9;
+  --color-ai: #b794f6;
+  --color-accent: #22c55e;
+  --color-accent-hover: #4ade80;
+  --color-accent-glow: rgba(34, 197, 94, 0.35);
+  --color-accent-soft: #14271b;
+  --color-rest: #38bdf8;
+  --color-prep: #fbbf24;
+  --color-activation: #a78bfa;
+  --color-status-completed: #4ade80;
+  --color-status-in-progress: #38bdf8;
+  --color-status-overran: #f59e0b;
+  --color-status-abandoned: #a1a1aa;
+  --color-status-unknown: #a78bfa;
+  --color-status-unset: #f87171;
+  --color-phase-training: #93c5fd;
+  --color-phase-training-bg: #1e2f4f;
+  --color-phase-test: #fca5a5;
+  --color-phase-test-bg: #45201f;
+  --color-area-shoulders: oklch(0.76 0.12 245);
+  --color-area-biceps: oklch(0.76 0.12 150);
+  --color-area-triceps: oklch(0.76 0.12 25);
+  --color-area-back: oklch(0.76 0.12 300);
+  --color-area-chest: oklch(0.76 0.12 200);
+  --color-area-calves: oklch(0.76 0.12 70);
+  --color-area-glutes: oklch(0.76 0.12 350);
+  --color-area-core: oklch(0.76 0.12 115);
+  --color-success: #22c55e;
+  --color-success-text: #4ade80;
+  --color-success-bg: #14311f;
+  --color-success-border: #1f5134;
+  --color-error-text: #f8877c;
+  --color-error-bg: #331b1b;
+  --color-warn-bg: #33290f;
+  --color-warn-border: #6b5618;
+  --color-info-bg: #262626;
+  --color-info-text: #7cc0ee;
+  --color-completed-bg: #14271b;
+  --color-upcoming-bg: #2b2713;
+  --color-upcoming-text: #ff8a80;
+  --color-missed-bg: #331b1b;
+  --color-missed-border: #6a3030;
 }
 
 /* ===========================================================================

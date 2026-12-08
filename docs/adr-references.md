@@ -227,6 +227,17 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 
 ---
 
+## Color Mode
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [Media Queries Level 5 — `prefers-color-scheme`](https://www.w3.org/TR/mediaqueries-5/#prefers-color-scheme) | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | The device setting the page follows by default (#1801). |
+| [MDN — `color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme) | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | Makes native controls and scrollbars dark in a dark theme (#1801). |
+| [CSS Color Module Level 5 — `light-dark()`](https://www.w3.org/TR/css-color-5/#light-dark) | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | The one-block alternative not taken (#1801). |
+| [WCAG 2.2](https://www.w3.org/TR/WCAG22/#contrast-minimum) | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | The contrast ratios the dark themes meet (#1801). |
+
+---
+
 ## Analytics and A/B Testing
 
 | Source | Cited In | Relevance |

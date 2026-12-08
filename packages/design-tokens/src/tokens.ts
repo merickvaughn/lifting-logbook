@@ -16,8 +16,9 @@
 
 /** The `:root` tokens that are the same in every theme. */
 export const sharedTokens = {
-  // AI-suggested, unverified supplement fields (#1381).
-  colorAi: '#7c3aed',
+  // White on a fill that is dark enough in every theme: the wizard banner, a program's purpose
+  // tag and a switch knob (#1801). `colorTextInverted` flips with the color mode; this doesn't.
+  colorOnFill: '#fff',
   // Typography
   fontSans:
     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
@@ -73,6 +74,11 @@ const navy = {
   colorTextHeading: '#2c3e50',
   colorHeaderFrom: '#2c3e50',
   colorHeaderTo: '#34495e',
+  // The gradient of the "Lifting Logbook" wordmark, which is text on the page (#1801).
+  colorBrandFrom: '#2c3e50',
+  colorBrandTo: '#34495e',
+  // AI-suggested, unverified supplement fields (#1381).
+  colorAi: '#7c3aed',
   colorAccent: '#3498db',
   colorAccentHover: '#2980b9',
   colorAccentGlow: 'rgba(52, 152, 219, 0.3)',
@@ -139,6 +145,9 @@ const iron: ThemeTokens = {
   colorTextHeading: '#1a1a1a',
   colorHeaderFrom: '#1a1a1a',
   colorHeaderTo: '#2d2d2d',
+  colorBrandFrom: '#1a1a1a',
+  colorBrandTo: '#2d2d2d',
+  colorAi: '#7c3aed',
   colorAccent: '#22c55e',
   colorAccentHover: '#16a34a',
   colorAccentGlow: 'rgba(34, 197, 94, 0.3)',
@@ -183,11 +192,124 @@ const iron: ThemeTokens = {
   colorMissedBorder: '#fecaca',
 };
 
+/**
+ * The dark variant of `navy` (#1801, ADR-057). A color mode is a theme of its own, named
+ * `<accent>-dark`, so every guard that walks the `[data-theme]` blocks checks it too.
+ */
+const navyDark: ThemeTokens = {
+  colorText: '#e8eaed',
+  colorError: '#f87171',
+  colorWarnText: '#f0cf70',
+  colorTextInverted: '#14181d',
+  colorOnAccent: '#0f1419',
+  colorOnSuccess: '#0f1419',
+  colorBg: '#14181d',
+  colorSurface: '#1b2027',
+  colorSurfaceAlt: '#252c35',
+  colorBorder: '#2c343f',
+  colorBorderStrong: '#3d4754',
+  colorTextMuted: '#9aa5b1',
+  colorTextHeading: '#f1f3f5',
+  colorHeaderFrom: '#243342',
+  colorHeaderTo: '#2f4256',
+  colorBrandFrom: '#dbe4ee',
+  colorBrandTo: '#a9bdd2',
+  colorAi: '#b794f6',
+  colorAccent: '#4aa3e0',
+  colorAccentHover: '#6bb7ea',
+  colorAccentGlow: 'rgba(74, 163, 224, 0.35)',
+  colorAccentSoft: '#17303f',
+  colorRest: '#4cc47a',
+  colorPrep: '#e8b931',
+  colorActivation: '#bd85d6',
+  colorStatusCompleted: '#4cc47a',
+  colorStatusInProgress: '#5aaee6',
+  colorStatusOverran: '#e0a030',
+  colorStatusAbandoned: '#9aa8ab',
+  colorStatusUnknown: '#b794d8',
+  colorStatusUnset: '#f0766a',
+  colorPhaseTraining: '#93c5fd',
+  colorPhaseTrainingBg: '#1e2f4f',
+  colorPhaseTest: '#fca5a5',
+  colorPhaseTestBg: '#45201f',
+  colorAreaShoulders: 'oklch(0.76 0.12 245)',
+  colorAreaBiceps: 'oklch(0.76 0.12 150)',
+  colorAreaTriceps: 'oklch(0.76 0.12 25)',
+  colorAreaBack: 'oklch(0.76 0.12 300)',
+  colorAreaChest: 'oklch(0.76 0.12 200)',
+  colorAreaCalves: 'oklch(0.76 0.12 70)',
+  colorAreaGlutes: 'oklch(0.76 0.12 350)',
+  colorAreaCore: 'oklch(0.76 0.12 115)',
+  colorSuccess: '#4cc47a',
+  colorSuccessText: '#4fd1b0',
+  colorSuccessBg: '#1d4434',
+  colorSuccessBorder: '#2c5c45',
+  colorErrorText: '#f8877c',
+  colorErrorBg: '#331b1b',
+  colorWarnBg: '#33290f',
+  colorWarnBorder: '#6b5618',
+  colorInfoBg: '#252c35',
+  colorInfoText: '#7cc0ee',
+  colorCompletedBg: '#16261d',
+  colorUpcomingBg: '#2b2713',
+  colorUpcomingText: '#ff8a80',
+  colorMissedBg: '#331b1b',
+  colorMissedBorder: '#6a3030',
+};
+
+/**
+ * The dark variant of `iron`: neutral greys and the green accent. A key not listed here is
+ * `navy-dark`'s, and `globals.css` spells it out, so changing one means editing both CSS blocks.
+ */
+const ironDark: ThemeTokens = {
+  ...navyDark,
+  colorText: '#ececec',
+  colorTextInverted: '#121212',
+  colorOnAccent: '#0f1a12',
+  colorOnSuccess: '#0f1a12',
+  colorBg: '#121212',
+  colorSurface: '#1c1c1c',
+  colorSurfaceAlt: '#262626',
+  colorBorder: '#303030',
+  colorBorderStrong: '#444444',
+  colorTextMuted: '#a1a1aa',
+  colorTextHeading: '#fafafa',
+  colorHeaderFrom: '#242424',
+  colorHeaderTo: '#333333',
+  colorBrandFrom: '#fafafa',
+  colorBrandTo: '#c9c9c9',
+  colorAccent: '#22c55e',
+  colorAccentHover: '#4ade80',
+  colorAccentGlow: 'rgba(34, 197, 94, 0.35)',
+  colorAccentSoft: '#14271b',
+  // Blue, not green, as in `iron`: the accent is green (#958).
+  colorRest: '#38bdf8',
+  colorPrep: '#fbbf24',
+  colorActivation: '#a78bfa',
+  colorStatusCompleted: '#4ade80',
+  colorStatusInProgress: '#38bdf8',
+  colorStatusOverran: '#f59e0b',
+  colorStatusAbandoned: '#a1a1aa',
+  colorStatusUnknown: '#a78bfa',
+  colorStatusUnset: '#f87171',
+  colorSuccess: '#22c55e',
+  colorSuccessText: '#4ade80',
+  colorSuccessBg: '#14311f',
+  colorSuccessBorder: '#1f5134',
+  colorInfoBg: '#262626',
+  colorCompletedBg: '#14271b',
+};
+
 /** The theme names, as `globals.css` writes them in `[data-theme="…"]`. */
-export const THEME_NAMES = ['navy', 'iron'] as const;
+export const THEME_NAMES = ['navy', 'iron', 'navy-dark', 'iron-dark'] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 
 /** The theme applied when none is chosen. */
 export const DEFAULT_THEME: ThemeName = 'navy';
 
-export const themes: { readonly [T in ThemeName]: ThemeTokens } = { navy, iron };
+export const themes: { readonly [T in ThemeName]: ThemeTokens } = {
+  navy,
+  iron,
+  'navy-dark': navyDark,
+  'iron-dark': ironDark,
+};

@@ -198,6 +198,8 @@
 
 .deload {
   background: var(--color-border-strong);
+  /* A pale fill in a light theme and a dim one in a dark theme, so the label follows the text. */
+  color: var(--color-text);
 }
 
 .divider {

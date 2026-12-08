@@ -230,7 +230,7 @@ export default function FocusCalendar({
                 const color = focusAreaColor(block.area);
                 const style: CSSProperties =
                   block.status === 'queued'
-                    ? { ...placed, borderColor: color, color: focusAreaColor(block.area, 0.42) }
+                    ? { ...placed, borderColor: color, color }
                     : { ...placed, background: color };
                 return (
                   <button

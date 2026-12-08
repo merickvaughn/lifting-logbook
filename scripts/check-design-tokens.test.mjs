@@ -56,7 +56,7 @@ test('the real globals.css matches the real tokens.ts', () => {
   assert.deepEqual(compareTokens(realTokens, parsed), []);
   assert.equal(parsed.defaultTheme, 'navy');
   assert.ok(Object.keys(parsed.shared).length > 0);
-  assert.deepEqual(Object.keys(parsed.themes).sort(), ['iron', 'navy']);
+  assert.deepEqual(Object.keys(parsed.themes).sort(), ['iron', 'iron-dark', 'navy', 'navy-dark']);
 });
 
 test('one changed value in tokens.ts fails against the real globals.css', () => {
@@ -66,11 +66,11 @@ test('one changed value in tokens.ts fails against the real globals.css', () => 
 });
 
 test('one changed value in globals.css fails against the real tokens.ts', () => {
-  const css = realCss.replace('--color-ai: #7c3aed;', '--color-ai: #7c3aee;');
+  const css = realCss.replace('--color-on-fill: #fff;', '--color-on-fill: #ffe;');
   assert.notEqual(css, realCss);
   const diffs = compareTokens(realTokens, parseCssTokens(css));
   assert.equal(diffs.length, 1);
-  assert.match(diffs[0], /^:root: --color-ai/);
+  assert.match(diffs[0], /^:root: --color-on-fill/);
 });
 
 test('a small matching pair passes', () => {
