@@ -32,14 +32,15 @@ export function useSetEntry({
   isReadOnly,
 }: {
   place: SetDraftPlace;
-  set: Pick<WorkingSetData, 'reps'>;
+  set: Pick<WorkingSetData, 'reps' | 'blank'>;
   /** The lbs weight the set is offered at now. */
   plannedWeight: number;
   loggedRecord: LoggedSet | undefined;
   isReadOnly: boolean;
 }) {
   const { program, macrocycleNum, macrocycleId, workoutNum, lift, occurrence, setNum } = place;
-  const shouldDraft = !loggedRecord && !isReadOnly;
+  // Workout 0 is a non-cycle workout not started yet (#1745): every new one would share its drafts.
+  const shouldDraft = !loggedRecord && !isReadOnly && workoutNum !== 0;
   const draftKey = buildDraftKey(program, macrocycleNum, workoutNum, lift, setNum, occurrence, macrocycleId);
   // The number-keyed draft from before the page had an id, moved on first read (#1198).
   const legacyDraftKey = macrocycleId ? buildDraftKey(program, macrocycleNum, workoutNum, lift, setNum, occurrence) : undefined;
@@ -55,15 +56,17 @@ export function useSetEntry({
   const [notes, setNotes] = useState(initial.notes);
   // Adjusted during render, React's pattern for state derived from a changed prop, so the input
   // never shows the old plan for a frame.
-  const [lastPlannedWeight, setLastPlannedWeight] = useState(plannedWeight);
-  if (lastPlannedWeight !== plannedWeight) {
-    setLastPlannedWeight(plannedWeight);
-    if (!weightTyped && !loggedRecord) setWeight(String(plannedWeight));
+  const planned = set.blank ? '' : String(plannedWeight);
+  const [lastPlanned, setLastPlanned] = useState(planned);
+  if (lastPlanned !== planned) {
+    setLastPlanned(planned);
+    if (!weightTyped && !loggedRecord) setWeight(planned);
   }
-  const [lastPlannedReps, setLastPlannedReps] = useState(set.reps);
-  if (lastPlannedReps !== set.reps) {
-    setLastPlannedReps(set.reps);
-    if (!repsTyped && !loggedRecord) setReps(String(set.reps));
+  const plannedReps = set.blank ? '' : String(set.reps);
+  const [lastPlannedReps, setLastPlannedReps] = useState(plannedReps);
+  if (lastPlannedReps !== plannedReps) {
+    setLastPlannedReps(plannedReps);
+    if (!repsTyped && !loggedRecord) setReps(plannedReps);
   }
 
   return {

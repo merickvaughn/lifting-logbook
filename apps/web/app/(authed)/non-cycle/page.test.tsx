@@ -64,6 +64,13 @@ describe('non-cycle workout pages (#1184)', () => {
       workout: WORKOUT,
     });
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('custom lifts fetch failed'), expect.any(Error));
+
+    // A new workout takes them too, for + Group (#1745), and opens without them.
+    expect(props(await NewNonCycleWorkoutPage())).toMatchObject({ customLifts: [] });
+    (fetchCustomLifts as jest.Mock).mockResolvedValue([{ id: 'custom-lift-7', name: 'Banded Pull-Apart' }]);
+    expect(props(await NewNonCycleWorkoutPage())).toMatchObject({
+      customLifts: [{ id: 'custom-lift-7', name: 'Banded Pull-Apart' }],
+    });
     errorSpy.mockRestore();
   });
 

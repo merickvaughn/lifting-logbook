@@ -70,6 +70,10 @@ describe('parseSetEntry', () => {
 describe('initialSetEntry (#1153, #1211)', () => {
   const set = { reps: 5 };
 
+  it('opens a set with nothing to offer empty (#1745)', () => {
+    expect(initialSetEntry(null, undefined, { reps: 0, blank: true }, 0)).toMatchObject({ weight: '', reps: '' });
+  });
+
   it('opens at the plan with nothing saved', () => {
     expect(initialSetEntry(null, undefined, set, 225)).toEqual({
       weight: '225',

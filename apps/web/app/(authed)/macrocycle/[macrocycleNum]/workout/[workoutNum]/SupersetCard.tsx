@@ -30,7 +30,13 @@ export default function SupersetCard({
   renderMember,
   renderSet,
   onUngroup,
+  maxesNote = GROUP_MAXES_NOTE,
+  footer,
 }: {
+  /** What the group does to maxes, where it isn't a program's workout (#1745). */
+  maxesNote?: string;
+  /** After the rounds, such as a non-cycle workout's **Add a round** (#1745). */
+  footer?: ReactNode;
   group: LoggerGroup;
   /** The group's lifts as the logger shows them, with today's added sets, in the day's order. */
   members: readonly LiftData[];
@@ -126,7 +132,7 @@ export default function SupersetCard({
         id={`group-${group.label}-heading`}
         heading={title}
         level={2}
-        maxesNote={GROUP_MAXES_NOTE}
+        maxesNote={maxesNote}
         controls={
           <>
             {group.source === 'day' && (
@@ -154,6 +160,7 @@ export default function SupersetCard({
             </ul>
           </section>
         ))}
+        {footer}
       </GroupCard>
     </div>
   );

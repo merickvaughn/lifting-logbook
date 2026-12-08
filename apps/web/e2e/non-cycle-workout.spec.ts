@@ -158,8 +158,8 @@ test('logs a complex at its own max, tags its sets with the complex and round, a
   // The date fills in once the page has hydrated; a choice made before then is lost.
   await expect(main(page).getByLabel('Date')).not.toHaveValue('');
 
-  await main(page).getByLabel('Add a complex').selectOption({ label: 'Bear' });
-  await main(page).getByRole('button', { name: 'Add complex' }).click();
+  await main(page).getByRole('button', { name: '+ Group' }).click();
+  await main(page).getByRole('list', { name: 'Saved complexes' }).getByRole('button', { name: 'Bear' }).click();
   const card = main(page).getByRole('region', { name: 'Bear' });
   await expect(card.getByLabel('Weight (lbs) for Bear')).toHaveValue('67.5');
   await expect(card.getByText('Intervals: 60 s work, 30 s rest, up to 10 rounds')).toBeVisible();

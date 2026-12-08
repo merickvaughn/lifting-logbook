@@ -3,7 +3,15 @@ import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
 import { readNonCycleMaxReset } from './actions';
-import { createLiftRecord, createNonCycleWorkout, deleteLiftRecord, fetchNonCycleReference } from '@/lib/client-api';
+import {
+  createBarbellComplex,
+  createLiftRecord,
+  createNonCycleWorkout,
+  deleteLiftRecord,
+  fetchBarbellComplexes,
+  fetchNonCycleReference,
+  fetchSavedGroups,
+} from '@/lib/client-api';
 import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { localToday } from '@/lib/calendarDay';
@@ -15,6 +23,9 @@ jest.mock('next/navigation', () => ({
   usePathname: () => mockPathname(),
 }));
 jest.mock('@/lib/client-api', () => ({
+  createBarbellComplex: jest.fn(),
+  fetchBarbellComplexes: jest.fn(),
+  fetchSavedGroups: jest.fn(),
   createLiftRecord: jest.fn(),
   createNonCycleWorkout: jest.fn(),
   deleteLiftRecord: jest.fn(),
@@ -73,14 +84,18 @@ function stored(fields: Partial<LiftRecordResponse>): LiftRecordResponse {
 }
 
 function renderWorkout(workout: NonCycleWorkoutResponse | null, complexes = [COMPLEX, UNTIMED]) {
+  // + Group reads the lifter's complexes when it opens.
+  (fetchBarbellComplexes as jest.Mock).mockResolvedValue(complexes);
+  (fetchSavedGroups as jest.Mock).mockResolvedValue([]);
   return render(
     <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} unit="lbs" workout={workout} />,
   );
 }
 
 async function addComplex(user: ReturnType<typeof userEvent.setup>, name: string) {
-  await user.selectOptions(screen.getByLabelText('Add a complex'), name);
-  await user.click(screen.getByRole('button', { name: 'Add complex' }));
+  await user.click(screen.getByRole('button', { name: '+ Group' }));
+  const saved = await screen.findByRole('list', { name: 'Saved complexes' });
+  await user.click(within(saved).getByRole('button', { name }));
 }
 
 describe('NonCycleWorkout — barbell complexes (#1571)', () => {
@@ -101,9 +116,38 @@ describe('NonCycleWorkout — barbell complexes (#1571)', () => {
     expect(card.getByText('Training max: 67.5 lbs, the complex’s own')).toBeInTheDocument();
     expect(card.getByText('Intervals: 60 s work, 30 s rest, up to 10 rounds')).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Add a round of Row, Clean, Press, Front Squat' })).toBeInTheDocument();
-    // It's no longer offered, and the other complex still is.
-    expect(within(screen.getByLabelText('Add a complex')).queryByRole('option', { name: COMPLEX.name })).toBeNull();
-    expect(within(screen.getByLabelText('Add a complex')).getByRole('option', { name: 'Bear' })).toBeInTheDocument();
+    // + Group replaced "Add a complex" (#1745), says what it added, and moves focus to its card.
+    expect(screen.queryByLabelText('Add a complex')).not.toBeInTheDocument();
+    expect(screen.getByText('Added Row, Clean, Press, Front Squat as a complex.')).toBeInTheDocument();
+    expect(card.getByRole('heading', { name: COMPLEX.name })).toHaveFocus();
+    // Picking it again adds no second card.
+    await addComplex(user, COMPLEX.name);
+    expect(screen.getAllByRole('region', { name: COMPLEX.name })).toHaveLength(1);
+  });
+
+  it('makes a new complex in + Group, saved to the lifter’s complexes, and gives it a card (#1745)', async () => {
+    const user = userEvent.setup();
+    const made = { ...UNTIMED, id: 'c-new', name: 'Front Squat and Push Press' };
+    (createBarbellComplex as jest.Mock).mockResolvedValue({ ok: true, data: made });
+    renderWorkout(null, []);
+
+    await user.click(screen.getByRole('button', { name: '+ Group' }));
+    await user.click(screen.getByRole('button', { name: 'New group' }));
+    for (const lift of ['Front Squat', 'Push Press']) {
+      await user.selectOptions(screen.getByLabelText('Another lift'), lift);
+      await user.click(screen.getByRole('button', { name: 'Add lift' }));
+    }
+    await user.click(screen.getByLabelText('One bar, one weight for every lift?'));
+    await user.click(screen.getByRole('button', { name: 'Add complex' }));
+
+    expect(await screen.findByRole('region', { name: made.name })).toBeInTheDocument();
+    expect(createBarbellComplex).toHaveBeenCalledWith({
+      name: 'Front Squat and Push Press',
+      components: [
+        { lift: 'Front Squat', reps: 5 },
+        { lift: 'Push Press', reps: 5 },
+      ],
+    });
   });
 
   it('starts the workout with the first round’s first set, then saves the rest into it, each tagged with the complex and round', async () => {

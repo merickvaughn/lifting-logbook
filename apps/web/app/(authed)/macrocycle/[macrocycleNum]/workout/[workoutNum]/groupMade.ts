@@ -1,4 +1,14 @@
+import type { BarbellComplexResponse } from '@lifting-logbook/types';
 import type { GroupMember } from '@lifting-logbook/view-models';
+
+/**
+ * + Group on a workout no program plans (#1745, a non-cycle workout): there are no lifts to add for
+ * the day and no Day *N*, so nothing is written but a new complex's definition, and the page is told
+ * of the group to show.
+ */
+export interface UnplannedWorkout {
+  onAddComplex: (complex: BarbellComplexResponse) => void;
+}
 
 /** The workout + Group writes to. */
 export interface WorkoutRef {

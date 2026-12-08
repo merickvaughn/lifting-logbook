@@ -291,8 +291,8 @@ neither is part of the natural key or id.
   answering Yes at Finish workout (see [Progression](#progression)).
   When set it replaces the weakest-link max: the row's percentages apply to it, and its lifts'
   maxes don't matter. No logged set changes it on its own.
-- **Outside a program** (#1571). A non-cycle workout logs a complex on the same card, starting at
-  its own max, and times a timed complex's rounds on that page.
+- **Outside a program** (#1571). A non-cycle workout adds a complex from **+ Group** (#1745),
+  logs it on the same card, starting at its own max, and times a timed complex's rounds on that page.
 - **Delete.** Deleting a complex leaves the rows that name it. They plan nothing and read as a
   deleted complex (`Unknown complex` where a workout is planned) until the row is changed.
 
@@ -768,6 +768,16 @@ records in History, and change a training max only when the lifter says yes at *
 ([#1719](https://github.com/merickvaughn/lifting-logbook/issues/1719)). Decision 23 of the
 [import macrocycle assignment proposal](proposals/2026-11-06-import-macrocycle-assignment.md) sets
 how it is stored.
+
+Its page has the logger's groups and staged sets without a plan
+([#1745](https://github.com/merickvaughn/lifting-logbook/issues/1745)). **+ Group** adds a saved or
+new complex, superset or circuit. A superset or circuit is logged on the group card, with a round
+for each set number its lifts have and **Add a round** for more; each set carries the group's letter
+as `setGroup`, the set form's sets of those lifts included. The page groups them by the pairing kept
+on the device, else by the letter the sets carry (`nonCycleDay`,
+`apps/web/app/(authed)/non-cycle/nonCycleGroups.ts`), so without the pairing the lifts go in the
+sets' order, and a group with sets of only one lift isn't shown as one. **Add a drop** and **Add a
+rest-pause** on the set form, and on a set's edit, log its stages.
 
 | Concept | Represented as | Stored? |
 |---|---|---|

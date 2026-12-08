@@ -50,6 +50,11 @@ export interface WorkingSetData {
   totalLoad: number;
   reps: number;
   amrap: boolean;
+  /**
+   * Nothing is planned or lifted yet to offer, so the set's weight and reps open empty rather than
+   * at `totalLoad` and `reps`: a round of a group on a non-cycle workout (#1745).
+   */
+  blank?: true;
   /** Pre-populated when a logged record already exists for this set. */
   existing?: LoggedSet;
   /**

@@ -10,7 +10,7 @@ import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import { useOnOpenRead } from './DayEditPickers';
-import { alreadyGrouped, type GroupMade, type WorkoutRef } from './groupMade';
+import { alreadyGrouped, type GroupMade, type UnplannedWorkout, type WorkoutRef } from './groupMade';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
@@ -21,7 +21,9 @@ export default function SavedGroups({
   customLifts,
   onChanged,
   onNew,
+  unplanned,
 }: {
+  unplanned?: UnplannedWorkout | undefined;
   workout: WorkoutRef;
   lifts: readonly DayLiftChoice[];
   customLifts: readonly CustomLiftOption[];
@@ -39,6 +41,7 @@ export default function SavedGroups({
   useEffect(() => newButton.current?.focus(), []);
 
   async function addComplex(complex: BarbellComplexResponse) {
+    if (unplanned) return unplanned.onAddComplex(complex);
     const lift = complexLift(complex.id);
     setPending(complex.id);
     setError(null);
