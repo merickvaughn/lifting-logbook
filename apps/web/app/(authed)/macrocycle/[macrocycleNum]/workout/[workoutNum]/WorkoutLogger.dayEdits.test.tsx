@@ -13,7 +13,8 @@ import {
   upsertLiftOverride,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { buildDayEditsKey, buildDraftKey, readDayEdits, readDraft, writeDraft } from './workoutDraftStorage';
+import { buildDayEditsKey, readDayEdits } from '@/lib/workoutDayEdits';
+import { buildDraftKey, readDraft, writeDraft } from './workoutDraftStorage';
 
 // Changing a planned workout from the logger (#1579): + Set, Drop set, Swap, Remove, + Lift and
 // + Group's saved complexes (#1744). The rest of the logger is tested in WorkoutLogger.test.tsx,

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { TimerLiftPlan, TimerWorkoutKey } from '@lifting-logbook/core';
 import { NO_DAY_EDITS, type WorkoutDayEdits } from '@lifting-logbook/view-models';
-import { buildDayEditsKey, readDayEdits } from '@/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/workoutDraftStorage';
+import { buildDayEditsKey, readDayEdits } from './workoutDayEdits';
 import { withDayGroups, type TimerGrouping } from './timerPlan';
 
 /**

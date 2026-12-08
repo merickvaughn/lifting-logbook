@@ -12,7 +12,8 @@ import {
   type DayPairing,
   type WorkoutDayEdits,
 } from '@lifting-logbook/view-models';
-import { buildDayEditsKey, clearDraft, readDayEdits, writeDayEdits, type DraftWorkout } from './workoutDraftStorage';
+import { buildDayEditsKey, readDayEdits, writeDayEdits } from '@/lib/workoutDayEdits';
+import { clearDraft, type DraftWorkout } from './workoutDraftStorage';
 
 /**
  * The day's changes to the set list (#1579): sets added past the plan and sets dropped from it.

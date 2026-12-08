@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   groupRounds,
   groupTitle,
@@ -11,10 +11,8 @@ import {
 } from '@lifting-logbook/view-models';
 import GroupCard, { GROUP_MAXES_NOTE } from './GroupCard';
 import rowStyles from './SetRows.module.css';
+import type { UngroupScope } from './useUngroup';
 import styles from './WorkoutLogger.module.css';
-
-/** What **Ungroup** takes a group apart for: this workout, or every Day *N* of the program (#1744). */
-export type UngroupScope = 'workout' | 'every';
 
 /**
  * A superset or circuit on the group card (#1744): each member's own controls and warm-ups, then
@@ -57,6 +55,11 @@ export default function SupersetCard({
     if (asking) firstAnswer.current?.focus();
     else if (answered > 0) ungroupButton.current?.focus();
   }, [asking, answered]);
+  // A failed ungroup leaves the group on the page: focus goes back to its Ungroup (WCAG 2.4.3).
+  useEffect(() => {
+    if (error) ungroupButton.current?.focus();
+  }, [error]);
+  const questionId = useId();
   const rounds = groupRounds(members);
   const everyDay = dayNumber === undefined ? 'every day like this one' : `every Day ${dayNumber}`;
 
@@ -64,7 +67,11 @@ export default function SupersetCard({
     group.source === 'row' ? <p className={styles.complexNote}>Your program plans these lifts together.</p>
     : isReadOnly ? null
     : asking ?
-      <div className={styles.liftActions} role="group" aria-label={`Ungroup ${title} for this workout or ${everyDay}?`}>
+      <div role="group" aria-labelledby={questionId}>
+        <p id={questionId} className={styles.complexNote}>
+          {`Ungroup ${title} for this workout only, or for ${everyDay}?`}
+        </p>
+        <div className={styles.liftActions}>
         <button
           ref={firstAnswer}
           className={rowStyles.editBtn}
@@ -98,6 +105,7 @@ export default function SupersetCard({
         >
           Cancel
         </button>
+        </div>
       </div>
     : <div className={styles.liftActions}>
         <button

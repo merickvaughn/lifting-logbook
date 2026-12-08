@@ -184,11 +184,13 @@ export function timerGrouping(
   workoutLifts: readonly WorkoutLiftResponse[],
   focus: FocusDayPlanResponse | null,
 ): TimerGrouping {
-  const lifts = workoutLifts.map(({ lift, occurrence, group, dayGroupId, sets }) => ({
+  const lifts = workoutLifts.map(({ lift, occurrence, group, dayGroupId, replaces, replacesOccurrence, sets }) => ({
     lift,
     occurrence,
     group,
     dayGroupId,
+    replaces,
+    replacesOccurrence,
     sets: sets.map(({ setNum, setGroup }) => ({ setNum, setGroup })),
   }));
   if (focus === null) return { lifts, at: lifts.map((_, i) => i) };

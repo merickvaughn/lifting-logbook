@@ -2,10 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import type { WorkoutLiftResponse } from '@lifting-logbook/types';
 import { NO_DAY_EDITS } from '@lifting-logbook/view-models';
-import {
-  buildDayEditsKey,
-  writeDayEdits,
-} from '@/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/workoutDraftStorage';
+import { buildDayEditsKey, writeDayEdits } from '@/lib/workoutDayEdits';
 import { timerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 

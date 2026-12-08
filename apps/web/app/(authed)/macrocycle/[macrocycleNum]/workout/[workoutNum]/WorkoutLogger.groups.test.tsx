@@ -15,7 +15,7 @@ import {
   updateLiftRecord,
   upsertLiftOverride,
 } from '@/lib/client-api';
-import { buildDayEditsKey, readDayEdits } from './workoutDraftStorage';
+import { buildDayEditsKey, readDayEdits } from '@/lib/workoutDayEdits';
 
 // The logger's + Group and its group card (#1744): a superset or circuit of the day's lifts logged
 // on one card round by round, made for this workout or every Day N, and taken apart with Ungroup.

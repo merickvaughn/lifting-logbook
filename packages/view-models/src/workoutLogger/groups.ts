@@ -14,111 +14,136 @@ import type { DayPairing, LiftData, LoggedSet, WorkingSetData, WorkoutDayEdits }
 export type GroupSource = 'row' | 'day' | 'workout';
 
 /** A superset or circuit of the day, as the logger shows it on one card. */
-export interface LoggerGroup {
-  /** Its letter, which every set logged in it carries as `setGroup`. */
+export interface LoggerGroup<L = LiftData> {
+  /** The letter it is shown with: "Superset A". */
   label: string;
+  /**
+   * Its identity, which every set logged in it carries as `setGroup` and a pairing kept on the
+   * device is stored under. A planned group's is its letter. A group made for this workout keeps
+   * the tag it was made with, whatever letter it is shown with: the API letters the planned groups
+   * anew when one is added or opted out of, and may give one the same letter (#1744).
+   */
+  tag: string;
   kind: GroupKind;
   source: GroupSource;
   /** The program-day group's id, for a `day` group. */
   dayGroupId?: string;
   /** Its lifts, in the day's order, which is the order each round goes in. */
-  members: LiftData[];
+  members: L[];
+}
+
+/** What grouping reads of a workout lift. */
+export interface GroupableLift {
+  lift: string;
+  occurrence?: number | undefined;
+  /** The group the workout plans the lift in (`WorkoutLiftResponse.group`). */
+  group?: string | undefined;
+  dayGroupId?: string | undefined;
+  /** The lift whose slot it took through a swap, which a pairing may still name. */
+  replaces?: string | undefined;
+  replacesOccurrence?: number | undefined;
+  /** Focus work, which is never grouped. */
+  focus?: unknown;
 }
 
 const LETTERS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
 
-/** The labels of `lift`'s logged sets, today's added sets included. */
-function loggedLabels(lift: LiftData, state: DayState): Set<string> {
-  const labels = new Set<string>();
+/** The tags of `lift`'s logged sets, today's added sets included. */
+function loggedTags(lift: LiftData, state: DayState): Set<string> {
+  const tags = new Set<string>();
   for (const ws of withAddedSets(lift, state.dayEdits).workingSets) {
-    const label = state.loggedSets.get(setKey(lift, ws.setNum))?.setGroup;
-    if (label) labels.add(label);
+    const tag = state.loggedSets.get(setKey(lift, ws.setNum))?.setGroup;
+    if (tag) tags.add(tag);
   }
-  return labels;
+  return tags;
 }
 
 /** A pairing member's key, as a lift occurrence's. */
 const memberKey = (member: DayPairing['members'][number]) => liftOccurrenceKey(member.lift, member.occurrence);
 
 /**
- * The day's groups, each lift in at most one. A group the workout plans (a row's or a program-day
- * group, by the response's `group`) comes first. Then, among the lifts left, the lifts whose logged
- * sets carry one label, or that a pairing made on this device for this workout names: the pairing
- * holds a group until a set is logged, and the sets' `setGroup` after, on any device (#1744). A label
- * with fewer than two lifts left groups nothing. Focus work is never grouped.
+ * The groups of `lifts`, each lift in at most one. A group the workout plans (a row's or a
+ * program-day group, by `group`) comes first. Then, among the lifts left, a group made for this
+ * workout, by its tag: on the device that made it, the pairing kept there names its lifts, a
+ * pairing member's swapped-in lift included; elsewhere, or once the pairing is gone, the tag the
+ * lifts' logged sets carry (`tagsOf`). So the device that made a pairing groups by it even where a
+ * set logged earlier carries another tag. A tag a planned group's letter also uses still makes its
+ * group, shown with a letter no planned group uses. A group with fewer than two lifts groups
+ * nothing. Focus work is never grouped.
  */
-export function dayGroups(lifts: readonly LiftData[], state: DayState): LoggerGroup[] {
-  const groups = new Map<string, LoggerGroup>();
+export function groupLifts<L extends GroupableLift>(
+  lifts: readonly L[],
+  tagsOf: (lift: L) => Iterable<string>,
+  pairings: readonly DayPairing[],
+): LoggerGroup<L>[] {
+  const planned = new Map<string, LoggerGroup<L>>();
   const taken = new Set<string>();
   for (const lift of lifts) {
     if (lift.focus || lift.group === undefined) continue;
-    const group = groups.get(lift.group) ?? {
+    const group = planned.get(lift.group) ?? {
       label: lift.group,
+      tag: lift.group,
       kind: 'superset' as GroupKind,
       source: lift.dayGroupId === undefined ? ('row' as const) : ('day' as const),
       ...(lift.dayGroupId !== undefined && { dayGroupId: lift.dayGroupId }),
       members: [],
     };
     group.members.push(lift);
-    groups.set(lift.group, group);
-    taken.add(occurrenceKey(lift));
+    planned.set(lift.group, group);
+    taken.add(liftOccurrenceKey(lift.lift, lift.occurrence));
   }
-  const planned = new Set(groups.keys());
   const paired = new Map<string, string>();
-  for (const pairing of state.dayEdits.pairings ?? []) {
+  for (const pairing of pairings) {
     for (const member of pairing.members) paired.set(memberKey(member), pairing.label);
   }
+  const made = new Map<string, LoggerGroup<L>>();
   for (const lift of lifts) {
-    const key = occurrenceKey(lift);
+    const key = liftOccurrenceKey(lift.lift, lift.occurrence);
     if (lift.focus || taken.has(key)) continue;
-    const label = paired.get(key) ?? [...loggedLabels(lift, state)][0];
-    if (label === undefined || planned.has(label)) continue;
-    const group = groups.get(label) ?? { label, kind: 'superset' as GroupKind, source: 'workout' as const, members: [] };
+    const swapped = lift.replaces === undefined ? undefined : liftOccurrenceKey(lift.replaces, lift.replacesOccurrence);
+    const tag = paired.get(key) ?? (swapped === undefined ? undefined : paired.get(swapped)) ?? [...tagsOf(lift)][0];
+    if (tag === undefined) continue;
+    const group = made.get(tag) ?? { label: tag, tag, kind: 'superset' as GroupKind, source: 'workout' as const, members: [] };
     group.members.push(lift);
-    groups.set(label, group);
+    made.set(tag, group);
     taken.add(key);
   }
-  return [...groups.values()]
-    .filter((g) => g.members.length >= 2)
-    .map((g) => ({ ...g, kind: groupKindOf(g.members.length) }));
+  const shown = [...planned.values()].filter((g) => g.members.length >= 2);
+  const kept = [...made.values()].filter((g) => g.members.length >= 2);
+  const used = new Set(shown.map((g) => g.label));
+  const tags = new Set(kept.map((g) => g.tag));
+  for (const group of kept) {
+    const label = used.has(group.tag) ? LETTERS.find((l) => !used.has(l) && !tags.has(l)) : group.tag;
+    if (label === undefined) continue;
+    used.add(label);
+    shown.push({ ...group, label });
+  }
+  return shown.map((g) => ({ ...g, kind: groupKindOf(g.members.length) }));
+}
+
+/** The day's groups by {@link groupLifts}: the lifts as the logger shows them, today's edits included. */
+export function dayGroups(lifts: readonly LiftData[], state: DayState): LoggerGroup[] {
+  return groupLifts(lifts, (lift) => loggedTags(lift, state), state.dayEdits.pairings ?? []);
 }
 
 /** A workout lift as the workout response gives it, which is all {@link dayGroupLetters} reads. */
-export interface GroupingLift {
-  lift: string;
-  occurrence?: number | undefined;
-  /** `WorkoutLiftResponse.group`: the group the workout plans the lift in. */
-  group?: string | undefined;
-  dayGroupId?: string | undefined;
+export interface GroupingLift extends GroupableLift {
   /** Its logged sets, each with the group it was done in, if any. */
   sets: readonly { setNum: number; setGroup?: string | undefined }[];
 }
 
 /**
- * Each lift's group letter by {@link dayGroups}, index-aligned with `lifts`, `undefined` for a lift
+ * Each lift's group letter by {@link groupLifts}, index-aligned with `lifts`, `undefined` for a lift
  * in none: the groups the logger's card shows, a pairing kept on the device in `dayEdits` included,
  * so the rest timer runs the same groups round by round (#1744).
  */
 export function dayGroupLetters(lifts: readonly GroupingLift[], dayEdits: WorkoutDayEdits): (string | undefined)[] {
-  const asLogged: LiftData[] = lifts.map(({ lift, occurrence, group, dayGroupId, sets }) => ({
-    lift,
-    ...(occurrence !== undefined && { occurrence }),
-    ...(group !== undefined && { group }),
-    ...(dayGroupId !== undefined && { dayGroupId }),
-    isBodyweightComponent: false,
-    warmUpSets: [],
-    workingSets: sets.map(({ setNum }) => ({ setNum, totalLoad: 0, reps: 0, amrap: false })),
-  }));
-  const loggedSets = new Map<string, LoggedSet>();
-  asLogged.forEach((lift, i) => {
-    for (const { setNum, setGroup } of lifts[i]?.sets ?? []) {
-      if (setGroup !== undefined) loggedSets.set(setKey(lift, setNum), { id: '', weight: 0, reps: 0, notes: '', setGroup });
-    }
-  });
-  const letterOf = new Map(
-    dayGroups(asLogged, { loggedSets, dayEdits }).flatMap((g) => g.members.map((m) => [occurrenceKey(m), g.label] as const)),
-  );
-  return asLogged.map((lift) => letterOf.get(occurrenceKey(lift)));
+  const tagsOf = (lift: GroupingLift) => lift.sets.flatMap((s) => (s.setGroup ? [s.setGroup] : []));
+  const letterOf = new Map<GroupingLift, string>();
+  for (const group of groupLifts(lifts, tagsOf, dayEdits.pairings ?? [])) {
+    for (const member of group.members) letterOf.set(member, group.label);
+  }
+  return lifts.map((lift) => letterOf.get(lift));
 }
 
 /**
@@ -138,17 +163,18 @@ export function groupTitle(group: Pick<LoggerGroup, 'kind' | 'label'>): string {
 }
 
 /**
- * The label for a pairing made now: the first letter from A to Z that no lift's planned group, no
- * logged set and no pairing of the day uses, so it can't join another group on reload. `undefined`
- * once all 26 are used.
+ * The tag for a pairing made now: the first letter from A to Z that no planned group, no logged
+ * set, no pairing of the day and no group's shown letter uses, so it can't join another group on
+ * reload and is shown as itself. `undefined` once all 26 are used.
  */
 export function nextGroupLabel(lifts: readonly LiftData[], state: DayState): string | undefined {
   const used = new Set<string>();
   for (const lift of lifts) {
     if (lift.group) used.add(lift.group);
-    for (const label of loggedLabels(lift, state)) used.add(label);
+    for (const tag of loggedTags(lift, state)) used.add(tag);
   }
   for (const pairing of state.dayEdits.pairings ?? []) used.add(pairing.label);
+  for (const group of dayGroups(lifts, state)) used.add(group.label);
   return LETTERS.find((letter) => !used.has(letter));
 }
 
@@ -174,15 +200,16 @@ export function groupRounds(members: readonly LiftData[]): RoundSet[][] {
 }
 
 /**
- * The group's logged sets that carry its label, by `setKey`: what **Ungroup** clears, so a reload
- * doesn't group the lifts again.
+ * The group's members' logged sets that carry any `setGroup`, by `setKey`: what **Ungroup** clears,
+ * so a reload doesn't group the lifts again. Any tag, not only the group's own: a set logged while
+ * the API lettered the group otherwise still carries the old letter (#1744).
  */
-export function labelledSets(group: LoggerGroup, state: DayState): { key: string; set: LoggedSet }[] {
+export function taggedSets(group: LoggerGroup, state: DayState): { key: string; set: LoggedSet }[] {
   return group.members.flatMap((lift) =>
     withAddedSets(lift, state.dayEdits).workingSets.flatMap((ws) => {
       const key = setKey(lift, ws.setNum);
       const set = state.loggedSets.get(key);
-      return set?.setGroup === group.label ? [{ key, set }] : [];
+      return set?.setGroup ? [{ key, set }] : [];
     }),
   );
 }
@@ -192,9 +219,9 @@ export function withPairing(edits: WorkoutDayEdits, pairing: DayPairing): Workou
   return { ...edits, pairings: [...(edits.pairings ?? []).filter((p) => p.label !== pairing.label), pairing] };
 }
 
-/** `edits` without the pairing labelled `label`. */
-export function withoutPairing(edits: WorkoutDayEdits, label: string): WorkoutDayEdits {
-  const pairings = (edits.pairings ?? []).filter((p) => p.label !== label);
+/** `edits` without the pairing tagged `tag`. */
+export function withoutPairing(edits: WorkoutDayEdits, tag: string): WorkoutDayEdits {
+  const pairings = (edits.pairings ?? []).filter((p) => p.label !== tag);
   if (pairings.length > 0) return { ...edits, pairings };
   const next = { ...edits };
   delete next.pairings;

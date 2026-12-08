@@ -112,6 +112,13 @@ export interface LiftData {
   /** The program-day group `group` comes from (`WorkoutLiftResponse.dayGroupId`, #1743). */
   dayGroupId?: string;
   /**
+   * The lift whose slot this one took through a Manage Lifts `replace`, and which occurrence of it
+   * (`WorkoutLiftResponse.replaces`, `replacesOccurrence`), so a pairing made for this workout
+   * follows the swap (#1744).
+   */
+  replaces?: string;
+  replacesOccurrence?: number;
+  /**
    * What Finish workout's training-max reset reads for the lift (#1580): its rule, target, load
    * share and max, and the weight each set is planned at. Absent where no reset is offered.
    */

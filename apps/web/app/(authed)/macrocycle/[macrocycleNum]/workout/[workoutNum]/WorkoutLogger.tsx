@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { convertWeight } from '@lifting-logbook/core';
 import {
   allSetsLogged,
@@ -18,6 +18,7 @@ import {
   nextGroupLabel,
   nextSetNum,
   occurrenceKey,
+  positionOfLift,
   setKey,
   withAddedSets,
   withoutDropped,
@@ -25,6 +26,7 @@ import {
   type LiftData,
   type LoggedComplexSet,
   type LoggedSet,
+  type LoggerGroup,
 } from '@lifting-logbook/view-models';
 import { recordBodyWeight } from '@/lib/client-api';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
@@ -42,6 +44,7 @@ import { useDayLiftChanges } from './useDayLiftChanges';
 import { useFinishWorkout } from './useFinishWorkout';
 import { useLiftModifications } from './useLiftModifications';
 import { useLoggedSets } from './useLoggedSets';
+import { useLoggerFocus } from './useLoggerFocus';
 import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
@@ -88,8 +91,6 @@ export default function WorkoutLogger({
   const isReadOnly = isWorkoutReadOnly(everySetLogged, openedLoggable, lifts, state);
   // Editable date — initialized from the server-provided scheduled date, user can override.
   const workoutDate = useWorkoutDate(workout, date, isReadOnly);
-  // Which of the logger's positions is shown: a lift, or a group of lifts on one card (#1744).
-  const [currentLiftIdx, setCurrentLiftIdx] = useState(0);
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
 
   // Each complex slot's logged sets, by its ordinal, once a set is saved or removed on its card, so
@@ -134,28 +135,9 @@ export default function WorkoutLogger({
   // The day's supersets and circuits (#1744), each one position of the logger, on one card.
   const groups = useMemo(() => dayGroups(lifts, { loggedSets, dayEdits }), [lifts, loggedSets, dayEdits]);
   const positions = useMemo(() => loggerPositions(lifts, groups), [lifts, groups]);
-  // What the last grouping or ungrouping did, for screen readers; and a lift whose position to show,
-  // and focus, once the page has it: the new group's, or after Ungroup the first lift's.
-  const [groupStatus, setGroupStatus] = useState('');
-  const [pendingFocus, setPendingFocus] = useState<{ key: string; kind: 'group' | 'lift' } | null>(null);
-  const [focusRequest, setFocusRequest] = useState(0);
-  const container = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!pendingFocus) return;
-    const at = positions.findIndex((p) =>
-      p.kind === 'group' ?
-        pendingFocus.kind === 'group' && p.group.members.some((m) => occurrenceKey(m) === pendingFocus.key)
-      : pendingFocus.kind === 'lift' && lifts[p.index] && occurrenceKey(lifts[p.index] as LiftData) === pendingFocus.key,
-    );
-    if (at === -1) return;
-    setPendingFocus(null);
-    setCurrentLiftIdx(at);
-    setFocusRequest((n) => n + 1);
-  }, [positions, pendingFocus, lifts]);
-  useEffect(() => {
-    if (focusRequest === 0) return;
-    container.current?.querySelector<HTMLElement>('[data-position-heading]')?.focus();
-  }, [focusRequest]);
+  // Which position is shown, what the last grouping did, and where focus goes once the page has it.
+  const focus = useLoggerFocus(positions, lifts, complexes);
+  const { container, shownPosition, setShownPosition } = focus;
 
   const ungroup = useUngroup({
     workout,
@@ -163,9 +145,8 @@ export default function WorkoutLogger({
     edited: (key, record) => sets.edited(key, record),
     refresh: () => changes.changed(),
     onDone(group, message) {
-      setGroupStatus(message);
       const first = group.members[0];
-      if (first) setPendingFocus({ key: occurrenceKey(first), kind: 'lift' });
+      focus.announce(message, first && { kind: 'lift', key: occurrenceKey(first) });
     },
   });
 
@@ -191,18 +172,17 @@ export default function WorkoutLogger({
     if (added) day.addSet(occurrenceKey(lift), added);
   }
 
-  /** A pairing for this workout only (#1744): kept on the device, its label the next free letter. */
+  /** A pairing for this workout only (#1744): kept on the device, its tag the next free letter. */
   function handlePair(made: MadePairing) {
     const label = nextGroupLabel(lifts, state);
     const first = made.members[0];
     if (label === undefined || !first) {
-      setGroupStatus('This workout has no group letter left.');
+      focus.announce('This workout has no group letter left.');
       return;
     }
     day.pair({ label, members: made.members.map(({ lift, occurrence }) => ({ lift, ...(occurrence ? { occurrence } : {}) })) });
     changes.close();
-    setGroupStatus(made.message);
-    setPendingFocus({ key: first.key, kind: 'group' });
+    focus.announce(made.message, { kind: 'group', key: first.key });
   }
 
   // Per-set drafts are cleared as each set logs, which can't reach a draft written on a different
@@ -264,10 +244,7 @@ export default function WorkoutLogger({
   /** The position a lift is shown in: its own, or its group's. */
   const positionOf = (liftIdx: number) => {
     const lift = lifts[liftIdx];
-    const at = positions.findIndex((p) =>
-      p.kind === 'lift' ? p.index === liftIdx : p.group.members.some((m) => lift && occurrenceKey(m) === occurrenceKey(lift)),
-    );
-    return Math.max(at, 0);
+    return lift ? Math.max(positionOfLift(positions, lifts, occurrenceKey(lift)), 0) : 0;
   };
 
   if (viewMode === 'overview') {
@@ -281,7 +258,7 @@ export default function WorkoutLogger({
         unit={unit}
         onClose={() => setViewMode('per-lift')}
         onGoTo={(i) => {
-          setCurrentLiftIdx(positionOf(i));
+          setShownPosition(positionOf(i));
           setViewMode('per-lift');
         }}
       >
@@ -293,15 +270,18 @@ export default function WorkoutLogger({
 
   const grouped = new Set(groups.flatMap((g) => g.members.map(occurrenceKey)));
 
-  /** The day's changes to a lift (#1579), and its Superset with… (#1744). Absent when read-only. */
-  function editsFor(lift: LiftData): LiftDayEdits | undefined {
+  /**
+   * The day's changes to a lift (#1579), and its Superset with… (#1744). Absent when read-only.
+   * `shownLift` is `shown(lift)`, passed where the caller already has it.
+   */
+  function editsFor(lift: LiftData, shownLift: LiftData = shown(lift)): LiftDayEdits | undefined {
     if (isReadOnly) return undefined;
     return {
       isHeld: (setNum) => isHeld(lift, setNum, dayEdits),
       isDropped: (setNum) => isDropped(lift, setNum, state),
       onDrop: (setNum) => day.drop(setKey(lift, setNum)),
       onUndoDrop: (setNum) => day.undoDrop(setKey(lift, setNum)),
-      ...(nextSetNum(shown(lift)) !== undefined && { onAddSet: () => handleAddSet(lift) }),
+      ...(nextSetNum(shownLift) !== undefined && { onAddSet: () => handleAddSet(lift) }),
       ...(!lift.focus && {
         onSwap: () => changes.open({ kind: 'swap', lift }),
         onRemove: () => void changes.remove(lift),
@@ -343,11 +323,11 @@ export default function WorkoutLogger({
     };
   }
 
-  function liftView(lift: LiftData, inGroup: boolean) {
-    const edits = editsFor(lift);
+  function liftView(lift: LiftData, inGroup: boolean, shownLift: LiftData = shown(lift)) {
+    const edits = editsFor(lift, shownLift);
     return (
       <LiftView
-        lift={shown(lift)}
+        lift={shownLift}
         name={liftName(lift.lift)}
         {...(edits && { edits })}
         ownMaxNote={mods.ownMaxNote(lift, liftName(lift.lift))}
@@ -360,8 +340,54 @@ export default function WorkoutLogger({
     );
   }
 
+  /**
+   * A group's card. Each member is planned, and its day edits and handlers built, once, not once
+   * per set row. A set logged on it carries the group's tag (#1744).
+   */
+  function groupCard(group: LoggerGroup) {
+    const byKey = new Map(
+      group.members.map((lift) => {
+        const shownLift = shown(lift);
+        const view = { lift, shownLift, edits: editsFor(lift, shownLift), context: contextFor(lift), mods: modsFor(lift) };
+        return [occurrenceKey(lift), view] as const;
+      }),
+    );
+    return (
+      <SupersetCard
+        key={group.label}
+        group={group}
+        members={[...byKey.values()].map((m) => m.shownLift)}
+        dayNumber={dayNumber}
+        isReadOnly={isReadOnly}
+        busy={ungroup.isBusy(group.label)}
+        error={ungroup.errorFor(group.label)}
+        renderMember={(member) => {
+          const m = byKey.get(occurrenceKey(member));
+          return m && liftView(m.lift, true, m.shownLift);
+        }}
+        renderSet={(member, set) => {
+          const m = byKey.get(occurrenceKey(member));
+          return (
+            m && (
+              <WorkingSetItem
+                lift={member}
+                set={set}
+                edits={m.edits}
+                context={m.context}
+                mods={m.mods}
+                liftLabel={liftName(m.lift.lift)}
+                setGroup={group.tag}
+              />
+            )
+          );
+        }}
+        onUngroup={(scope) => void ungroup.ungroup(group, scope, state)}
+      />
+    );
+  }
+
   // A lift removed for the day can leave the index past the end once the page refreshes.
-  const positionIdx = Math.min(currentLiftIdx, Math.max(positions.length - 1, 0));
+  const positionIdx = Math.min(shownPosition, Math.max(positions.length - 1, 0));
   const position = positions[positionIdx];
   const nextPosition = positions[positionIdx + 1];
   const nextLift = nextPosition?.kind === 'lift' ? lifts[nextPosition.index] : undefined;
@@ -392,10 +418,7 @@ export default function WorkoutLogger({
       {...(changes.picker.startWith !== undefined && { startWith: changes.picker.startWith })}
       onPair={handlePair}
       onChanged={(made) => {
-        if (made) {
-          setGroupStatus(made.message);
-          setPendingFocus({ key: made.focusKey, kind: 'group' });
-        }
+        if (made) focus.announce(made.message, made.focus);
         changes.changed();
       }}
       onClose={changes.close}
@@ -428,44 +451,15 @@ export default function WorkoutLogger({
             type="button"
             aria-label={`Go to ${positionName(p)}`}
             aria-current={i === positionIdx ? 'true' : undefined}
-            onClick={() => setCurrentLiftIdx(i)}
+            onClick={() => setShownPosition(i)}
           />
         ))}
       </nav>
 
       {position?.kind === 'lift' && lifts[position.index] && liftView(lifts[position.index] as LiftData, false)}
-      {position?.kind === 'group' && (
-        <SupersetCard
-          key={position.group.label}
-          group={position.group}
-          members={position.group.members.map(shown)}
-          dayNumber={dayNumber}
-          isReadOnly={isReadOnly}
-          busy={ungroup.isBusy(position.group.label)}
-          error={ungroup.errorFor(position.group.label)}
-          renderMember={(member) => {
-            const lift = position.group.members.find((m) => occurrenceKey(m) === occurrenceKey(member));
-            return lift && liftView(lift, true);
-          }}
-          renderSet={(member, set) => {
-            const lift = position.group.members.find((m) => occurrenceKey(m) === occurrenceKey(member)) ?? member;
-            return (
-              <WorkingSetItem
-                lift={member}
-                set={set}
-                edits={editsFor(lift)}
-                context={contextFor(lift)}
-                mods={modsFor(lift)}
-                liftLabel={liftName(lift.lift)}
-                setGroup={position.group.label}
-              />
-            );
-          }}
-          onUngroup={(scope) => void ungroup.ungroup(position.group, scope, state)}
-        />
-      )}
+      {position?.kind === 'group' && groupCard(position.group)}
       <p className={styles.srOnly} role="status">
-        {groupStatus}
+        {focus.status}
       </p>
 
       <DayChanges workout={workout} changes={changes} isReadOnly={isReadOnly} liftName={liftName} groupPicker={groupPicker} />
@@ -515,7 +509,7 @@ export default function WorkoutLogger({
             <button
               className={styles.nextBtn}
               type="button"
-              onClick={() => setCurrentLiftIdx(positionIdx + 1)}
+              onClick={() => setShownPosition(positionIdx + 1)}
             >
               →
             </button>

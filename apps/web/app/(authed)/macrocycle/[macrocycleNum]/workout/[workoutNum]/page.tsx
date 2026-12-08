@@ -304,6 +304,9 @@ export default async function WorkoutLoggingPage({
       // The superset or circuit the workout plans it in, logged on one card (#1744).
       ...(wl.group !== undefined && { group: wl.group }),
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
+      // The lift whose slot it took, so a pairing for this workout follows the swap (#1744).
+      ...(wl.replaces !== undefined && { replaces: wl.replaces }),
+      ...(wl.replacesOccurrence !== undefined && { replacesOccurrence: wl.replacesOccurrence }),
       ...(basis && { resetBasis: basis }),
     };
   });

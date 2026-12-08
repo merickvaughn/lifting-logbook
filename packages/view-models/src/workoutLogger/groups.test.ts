@@ -4,10 +4,10 @@ import {
   dayGroups,
   groupRounds,
   groupTitle,
-  labelledSets,
   loggerPositions,
   nextGroupLabel,
   programDayNumber,
+  taggedSets,
   withoutPairing,
   withPairing,
 } from './groups';
@@ -87,6 +87,46 @@ describe('dayGroups (#1744)', () => {
     expect(summary(lifts, state([], edits))).toEqual(['Superset A row Bench Press+Barbell Row']);
   });
 
+  it('keeps a pairing whose tag a planned group now uses, shown with a letter no planned group uses (scenario A)', () => {
+    // Paired as A for this workout, then an Every Day N group the API also lettered A.
+    const lifts = [
+      lift('Squat', { group: 'A', dayGroupId: 'g1' }),
+      lift('Curl', { group: 'A', dayGroupId: 'g1' }),
+      lift('Bench Press'),
+      lift('Barbell Row'),
+    ];
+    const edits = withPairing(NO_DAY_EDITS, { label: 'A', members: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }] });
+    const groups = dayGroups(lifts, state([], edits));
+    expect(summary(lifts, state([], edits))).toEqual([
+      'Superset A day Squat+Curl',
+      'Superset B workout Bench Press+Barbell Row',
+    ]);
+    // New sets on it keep logging the tag it was made with.
+    expect(groups[1]?.tag).toBe('A');
+  });
+
+  it('groups by the pairing on the device that made it, and by the logged tag elsewhere', () => {
+    const lifts = [lift('Bench Press'), lift('Barbell Row'), lift('Squat')];
+    const sets: [string, LoggedSet][] = [
+      [setKey(lifts[0] as LiftData, 1), logged('r1', 'C')],
+      [setKey(lifts[2] as LiftData, 1), logged('r2', 'C')],
+    ];
+    const edits = withPairing(NO_DAY_EDITS, { label: 'A', members: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }] });
+    expect(summary(lifts, state(sets, edits))).toEqual(['Superset A workout Bench Press+Barbell Row']);
+    expect(summary(lifts, state(sets))).toEqual(['Superset C workout Bench Press+Squat']);
+  });
+
+  it('keeps a pairing when a member is swapped, the swapped-in lift taking its place, and drops a removed one', () => {
+    const edits = withPairing(NO_DAY_EDITS, {
+      label: 'A',
+      members: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }, { lift: 'Squat' }],
+    });
+    const swapped = [lift('Dumbbell Press', { replaces: 'Bench Press' }), lift('Barbell Row'), lift('Squat')];
+    expect(summary(swapped, state([], edits))).toEqual(['Circuit A workout Dumbbell Press+Barbell Row+Squat']);
+    const removed = [lift('Barbell Row'), lift('Squat')];
+    expect(summary(removed, state([], edits))).toEqual(['Superset A workout Barbell Row+Squat']);
+  });
+
   it('pairs one occurrence of a lift the day plans twice', () => {
     const lifts = [lift('Bench Press'), lift('Bench Press', { occurrence: 1 }), lift('Barbell Row')];
     const edits = withPairing(NO_DAY_EDITS, {
@@ -129,16 +169,29 @@ describe('groupRounds (#1744)', () => {
   });
 });
 
-describe('labelledSets and the pairing edits (#1744)', () => {
-  it('finds the group’s sets that carry its label, and no other set', () => {
-    const lifts = [lift('Bench Press'), lift('Barbell Row')];
+describe('taggedSets and the pairing edits (#1744)', () => {
+  it('finds the group’s sets that carry a tag, and no other set', () => {
+    const lifts = [lift('Bench Press'), lift('Barbell Row'), lift('Squat')];
     const sets: [string, LoggedSet][] = [
       [setKey(lifts[0] as LiftData, 1), logged('r1', 'A')],
       [setKey(lifts[1] as LiftData, 1), logged('r2', 'A')],
       [setKey(lifts[1] as LiftData, 2), logged('r3')],
+      [setKey(lifts[2] as LiftData, 1), logged('r4', 'A')],
+    ];
+    const group = dayGroups(lifts.slice(0, 2), state(sets))[0];
+    expect(group && taggedSets(group, state(sets)).map((s) => s.set.id)).toEqual(['r1', 'r2']);
+  });
+
+  it('clears sets logged under the letter the API gave the group before it was lettered again (scenario B)', () => {
+    // dg-1 was A and dg-2 B, with sets logged in B; opting out of dg-1 letters dg-2 A.
+    const lifts = [lift('Bench Press', { group: 'A', dayGroupId: 'dg-2' }), lift('Barbell Row', { group: 'A', dayGroupId: 'dg-2' })];
+    const sets: [string, LoggedSet][] = [
+      [setKey(lifts[0] as LiftData, 1), logged('r1', 'B')],
+      [setKey(lifts[1] as LiftData, 1), logged('r2', 'B')],
     ];
     const [group] = dayGroups(lifts, state(sets));
-    expect(group && labelledSets(group, state(sets)).map((s) => s.set.id)).toEqual(['r1', 'r2']);
+    expect(group?.label).toBe('A');
+    expect(group && taggedSets(group, state(sets)).map((s) => s.set.id)).toEqual(['r1', 'r2']);
   });
 
   it('adds, replaces and removes a pairing by its label', () => {

@@ -1,18 +1,22 @@
 import { useState } from 'react';
-import { groupTitle, labelledSets, type DayState, type LoggedSet, type LoggerGroup } from '@lifting-logbook/view-models';
+import { ApiClientError } from '@lifting-logbook/api-client';
+import { groupTitle, taggedSets, type DayState, type LoggedSet, type LoggerGroup } from '@lifting-logbook/view-models';
 import { deleteProgramDayGroup, updateLiftRecord, upsertLiftOverride } from '@/lib/client-api';
 import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
-import type { UngroupScope } from './SupersetCard';
 import type { DraftWorkout } from './workoutDraftStorage';
 
+/** What **Ungroup** of a program-day group undoes: this workout's grouping, or every Day *N*'s. */
+export type UngroupScope = 'workout' | 'every';
+
 /**
- * **Ungroup** (#1744). A pairing made for this workout leaves the day's edits; a program-day group
- * is ungrouped for this workout (the `ungroup` lift override) or for every Day *N* (deleted). Either
- * way, the workout's logged sets that carry the group's label lose it, so a reload doesn't group
- * them again from it. `onDone` is told what to announce; `refresh` reloads the page with a change
- * the API made.
+ * **Ungroup** (#1744). The workout's logged sets of the group's lifts lose their `setGroup` first,
+ * whatever its letter, so a reload can't group them again from it. Then a pairing made for this
+ * workout leaves the day's edits, and a program-day group is ungrouped for this workout (the
+ * `ungroup` lift override) or for every Day *N* (deleted; already gone counts as done). A set whose
+ * tag couldn't be cleared is reported, and **Ungroup** again retries it. `onDone` is told what to
+ * announce; `refresh` reloads the page with a change the API made.
  */
 export function useUngroup({
   workout,
@@ -22,7 +26,7 @@ export function useUngroup({
   onDone,
 }: {
   workout: DraftWorkout;
-  unpair: (label: string) => void;
+  unpair: (tag: string) => void;
   edited: (key: string, record: LoggedSet) => void;
   refresh: () => void;
   onDone: (group: LoggerGroup, message: string) => void;
@@ -33,14 +37,29 @@ export function useUngroup({
   async function ungroup(group: LoggerGroup, scope: UngroupScope, state: DayState) {
     const { program, macrocycleNum, macrocycleId, workoutNum } = workout;
     const title = groupTitle(group);
+    const context = { program, macrocycleNum, workoutNum, group: group.tag, scope };
     setBusy(group.label);
     setError(null);
-    let op = 'updateLiftRecord';
+    const cleared = await Promise.allSettled(
+      taggedSets(group, state).map(async ({ key, set }) => {
+        const record = await updateLiftRecord(program, set.id, { setGroup: null }, macrocycleId);
+        // The response leaves out a cleared `setGroup`, so the stored set's tag is dropped here.
+        const next: LoggedSet = { ...set, ...record };
+        delete next.setGroup;
+        edited(key, next);
+      }),
+    );
+    const failed = cleared.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []));
+    for (const err of failed) logClientError('updateLiftRecord', err, context);
+    if (failed.some(followMovedMacrocycle)) return setBusy(null);
+    let op = 'unpair';
     try {
       if (group.source === 'day' && group.dayGroupId !== undefined) {
         if (scope === 'every') {
           op = 'deleteProgramDayGroup';
-          await deleteProgramDayGroup(program, group.dayGroupId);
+          await deleteProgramDayGroup(program, group.dayGroupId).catch((err: unknown) => {
+            if (!(err instanceof ApiClientError && err.status === 404)) throw err;
+          });
         } else {
           op = 'upsertLiftOverride';
           const body = { action: 'ungroup' as const, lift: group.dayGroupId };
@@ -49,27 +68,24 @@ export function useUngroup({
           );
         }
       }
-      op = 'updateLiftRecord';
-      for (const { key, set } of labelledSets(group, state)) {
-        const record = await updateLiftRecord(program, set.id, { setGroup: null }, macrocycleId);
-        // The response leaves out a cleared `setGroup`, so the stored set's label is dropped here.
-        const cleared: LoggedSet = { ...set, ...record };
-        delete cleared.setGroup;
-        edited(key, cleared);
-      }
-      if (group.source === 'workout') unpair(group.label);
+      if (group.source === 'workout') unpair(group.tag);
       else refresh();
-      onDone(
-        group,
-        group.source === 'day' && scope === 'every' ? `Ungrouped ${title} for every workout on this day.` : `Ungrouped ${title}.`,
-      );
     } catch (err) {
-      logClientError(op, err, { program, macrocycleNum, workoutNum, group: group.label, scope });
-      if (followMovedMacrocycle(err)) return;
+      logClientError(op, err, context);
+      if (followMovedMacrocycle(err)) return setBusy(null);
       setError({ label: group.label, message: writeFailureMessage(err, `Couldn’t ungroup ${title}. Try again.`) });
-    } finally {
-      setBusy(null);
+      return setBusy(null);
     }
+    setBusy(null);
+    if (failed.length > 0) {
+      const sets = failed.length === 1 ? '1 set still shows' : `${failed.length} sets still show`;
+      setError({ label: group.label, message: `Ungrouped, but ${sets} ${title}. Try again.` });
+      return;
+    }
+    onDone(
+      group,
+      group.source === 'day' && scope === 'every' ? `Ungrouped ${title} for every workout on this day.` : `Ungrouped ${title}.`,
+    );
   }
 
   return {
