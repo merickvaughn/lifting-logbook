@@ -130,6 +130,21 @@ describe('toTimerLiftPlans', () => {
     expect(plans[0]?.sets[0]).toEqual({ type: 'work', setLabel: 'Set 1', spec: '8 × 185 lbs' });
   });
 
+  it('hands the queue a planned group, which it runs round by round (#1744)', () => {
+    const sets = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight: 150, reps: 5 }));
+    const plans = toTimerLiftPlans(
+      [detail('Bench Press', { group: 'A', plannedSets: sets }), detail('Barbell Row', { group: 'A', plannedSets: sets })],
+      'lbs',
+      [],
+      null,
+    );
+    expect(plans.map((p) => p.group)).toEqual(['A', 'A']);
+    const order = buildTimerQueue(plans, defaultTimerSettings())
+      .filter((p) => p.kind === 'set')
+      .map((p) => `${p.lift} ${p.set.setLabel}`);
+    expect(order).toEqual(['Bench Press Set 1', 'Barbell Row Set 1', 'Bench Press Set 2', 'Barbell Row Set 2']);
+  });
+
   it('omits the training-max caption when there is no training max', () => {
     const [plan] = toTimerLiftPlans([detail('Bench Press', { tm: 0 })], 'lbs', [], null);
     expect(plan?.tm).toBeUndefined();

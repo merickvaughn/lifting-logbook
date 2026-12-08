@@ -9,13 +9,15 @@ import {
   fetchLiftCatalog,
   fetchLiftModificationsByLift,
   fetchMissingTrainingMaxes,
+  fetchSavedGroups,
   upsertLiftOverride,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { buildDayEditsKey, buildDraftKey, readDayEdits, readDraft, writeDraft } from './workoutDraftStorage';
 
 // Changing a planned workout from the logger (#1579): + Set, Drop set, Swap, Remove, + Lift and
-// + Complex. The rest of the logger is tested in WorkoutLogger.test.tsx.
+// + Group's saved complexes (#1744). The rest of the logger is tested in WorkoutLogger.test.tsx,
+// and the group card in WorkoutLogger.groups.test.tsx.
 
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
@@ -35,6 +37,10 @@ jest.mock('@/lib/client-api', () => ({
   upsertLiftOverride: jest.fn(),
   fetchLiftCatalog: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
+  fetchSavedGroups: jest.fn(),
+  createBarbellComplex: jest.fn(),
+  createProgramDayGroup: jest.fn(),
+  deleteProgramDayGroup: jest.fn(),
 }));
 
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
@@ -102,6 +108,7 @@ beforeEach(() => {
   jest.mocked(fetchLiftModificationsByLift).mockResolvedValue({});
   jest.mocked(fetchMissingTrainingMaxes).mockResolvedValue([]);
   mockUpsertLiftOverride.mockResolvedValue({ action: 'add', lift: 'x' });
+  jest.mocked(fetchSavedGroups).mockResolvedValue([]);
   window.localStorage.clear();
 });
 
@@ -294,7 +301,7 @@ describe('WorkoutLogger — after a change refreshes the page (#1579)', () => {
     await logSet(user, 1);
     await user.click(screen.getByRole('button', { name: '+ Set' }));
 
-    // + Complex, say: the page comes back with every set it knows of logged.
+    // + Group, say: the page comes back with every set it knows of logged.
     const done = makeLift({ workingSets: sets(1).map((s) => ({ ...s, existing: record(1) })) });
     rerender(<WorkoutLogger {...makeProps({ isReadOnly: true, lifts: [done] })} />);
 
@@ -461,7 +468,7 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
   });
 });
 
-describe('WorkoutLogger — + Complex (#1579)', () => {
+describe('WorkoutLogger — + Group, a saved complex (#1579, #1744)', () => {
   const BEAR: BarbellComplexResponse = {
     id: 'cx-1',
     name: 'Bear',
@@ -476,7 +483,7 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
     mockFetchBarbellComplexes.mockResolvedValue([BEAR]);
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: '+ Complex' }));
+    await user.click(screen.getByRole('button', { name: '+ Group' }));
     await user.click(await screen.findByRole('button', { name: 'Bear' }));
 
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
@@ -490,7 +497,7 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
     mockFetchBarbellComplexes.mockResolvedValue([]);
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: '+ Complex' }));
+    await user.click(screen.getByRole('button', { name: '+ Group' }));
 
     expect(await screen.findByText('You have no complexes yet. Add one in Settings → Groups.')).toBeInTheDocument();
   });
@@ -501,7 +508,7 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
     mockUpsertLiftOverride.mockRejectedValue(new Error('network'));
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: '+ Complex' }));
+    await user.click(screen.getByRole('button', { name: '+ Group' }));
     await user.click(await screen.findByRole('button', { name: 'Bear' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to add Bear. Try again.');
@@ -522,7 +529,7 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
     mockUpsertLiftOverride.mockRejectedValueOnce(new Error('network'));
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: '+ Complex' }));
+    await user.click(screen.getByRole('button', { name: '+ Group' }));
     await user.click(await screen.findByRole('button', { name: 'Bear' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to add Bear. Try again.');
     await user.click(screen.getByRole('button', { name: 'Bear' }));
@@ -539,7 +546,7 @@ describe('WorkoutLogger — + Complex (#1579)', () => {
     mockFetchBarbellComplexes.mockRejectedValue(new Error('network'));
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: '+ Complex' }));
+    await user.click(screen.getByRole('button', { name: '+ Group' }));
 
     expect(await screen.findByText("Your complexes didn't load. Try again.")).toBeInTheDocument();
     expect(mockLogClientError).toHaveBeenCalledWith('fetchBarbellComplexes', expect.any(Error), { program: '5-3-1' });
@@ -557,7 +564,7 @@ describe('WorkoutLogger — a read-only workout (#1579)', () => {
       />,
     );
 
-    for (const name of ['+ Set', 'Swap', 'Remove', '+ Lift', '+ Complex']) {
+    for (const name of ['+ Set', 'Swap', 'Remove', '+ Lift', '+ Group', 'Superset with…']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });

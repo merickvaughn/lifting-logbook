@@ -151,4 +151,12 @@ describe("a workout's day edits (#1579)", () => {
     window.localStorage.setItem('bad-answered', JSON.stringify({ added: {}, dropped: ['Squat-3'], answered: [1] }));
     expect(readDayEdits('bad-answered')).toEqual({ added: {}, dropped: ['Squat-3'] });
   });
+
+  it("keeps this workout's pairings, and drops an unreadable list of them alone (#1744)", () => {
+    const pairings = [{ label: 'A', members: [{ lift: 'Bench Press' }, { lift: 'Squat', occurrence: 1 }] }];
+    writeDayEdits('paired', { ...NONE, pairings });
+    expect(readDayEdits('paired')).toEqual({ ...NONE, pairings });
+    window.localStorage.setItem('bad-pairing', JSON.stringify({ ...NONE, pairings: [{ label: 'A', members: [{ lift: 3 }] }] }));
+    expect(readDayEdits('bad-pairing')).toEqual(NONE);
+  });
 });

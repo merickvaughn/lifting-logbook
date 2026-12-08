@@ -139,6 +139,8 @@ function seedWorkout(
     sets: Record<string, unknown>[];
     occurrence?: number;
     lastSession?: { date: string; reps: number[] };
+    group?: string;
+    dayGroupId?: string;
   }[],
   { skipped = false, specOverrides = {} }: { skipped?: boolean; specOverrides?: Partial<LiftingProgramSpecResponse> } = {},
 ) {
@@ -422,6 +424,21 @@ describe('WorkoutLoggingPage — working sets come from the plan (issue #1080)',
       ['Squat', 1, [false]],
     ]);
     expect(readOnly).toBe(false);
+  });
+
+  it("hands the logger each lift's group, and the group a logged set was done in (#1744)", async () => {
+    seedWorkout([
+      { lift: 'Squat', planned: false, sets: [{ ...LOGGED_SET, setGroup: 'B' }], group: 'A', dayGroupId: 'dg-1' },
+      { lift: 'Deadlift', planned: true, sets: [] },
+    ]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts.map((l) => [l.lift, l.group, l.dayGroupId])).toEqual([
+      ['Squat', 'A', 'dg-1'],
+      ['Deadlift', undefined, undefined],
+    ]);
+    expect(lifts[0]?.workingSets[0]?.existing?.setGroup).toBe('B');
   });
 
   it('keeps a logged set the plan has no slot for', async () => {
