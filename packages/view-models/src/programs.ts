@@ -78,6 +78,9 @@ export function templateSeedSpecs(templateId: string): CustomProgramSpecRow[] {
     wtDecrementPct: s.wtDecrementPct,
     activation: s.activation,
     ...(s.weekType !== undefined ? { weekType: s.weekType as string } : {}),
+    // A clone keeps the share of the max a row plans from, or its high-rep rows would plan at the
+    // whole max (#1843).
+    ...(s.loadPct != null ? { loadPct: s.loadPct } : {}),
     // A clone keeps the preset's `amrap_gated`, so it progresses like the original (#1210).
     ...(s.progression !== undefined ? { progression: s.progression } : {}),
     ...(s.repsLow !== undefined ? { repsLow: s.repsLow } : {}),
@@ -228,7 +231,7 @@ const PROGRAM_CATALOG: Program[] = [
     weeks: 6,
     daysPerWeek: 4,
     progression:
-      'Lower-body lifts plan at 75% of the training max (about a 12-rep max) and upper-body lifts at two thirds (about a 20-rep max). When every set reaches its reps, the weight goes up 5 lb.',
+      'Lower-body lifts plan at 75% of the training max (about a 12-rep max) and upper-body lifts at two thirds (about 60% of a one-rep max). When every set reaches its reps, the weight goes up 5 lb.',
     deloads: 'No planned deload: the program runs 6 weeks.',
     periodization:
       'One 6-week phase. Rest 90 seconds between sets; the app doesn’t time the rest or the slow lowering the article asks for.',

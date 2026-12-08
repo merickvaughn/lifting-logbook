@@ -81,7 +81,8 @@ const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
   // Charles Poliquin): https://experiencelife.lifetime.life/article/10-sets-10-reps/ (#1825). Every
   // set of a lift uses one weight. The article starts it at a 12-rep max on the lower days and a
   // 20-rep max on the upper days; from a training max of 90% of a one-rep max that is 75% below
-  // and two thirds above (60% of a one-rep max, Poliquin's figure) (#1841). Each upper day is one
+  // and two thirds above (60% of a one-rep max, Poliquin's figure for a 20-rep max; Brzycki puts
+  // 60% nearer 15 reps) (#1841). Each upper day is one
   // superset (group A). When every set reaches its reps, the lift's weight gains 5 lb. Its 90 s
   // rest and slow lowering aren't planned (#1822).
   'gvt-10x10': [
@@ -168,7 +169,7 @@ function bbbRows(): LiftingProgramSpec[] {
  * (`trainingMaxFromOneRepMax`), more than can be lifted for 8 reps or more. These shares put the
  * sets at about 77%, 68% and 63% of a one-rep max, under the Brzycki estimate for the reps with
  * room for several sets and for rounding to the bar. They don't cover 15 reps or more: the
- * view-models test over every available preset fails for a row that goes past its estimate.
+ * view-models test over every preset fails for a row that goes past its estimate.
  */
 function highRepLoadPct(reps: number): number | undefined {
   if (reps >= 12) return 0.7;

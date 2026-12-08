@@ -475,7 +475,7 @@ time — never in storage, so reverting is a pure code change.
 | `leangains` | 12 wk | 1 wk | `repeating` (autoregulated, AMRAP-driven) |
 | `rpt` | 8 wk | 1 wk | `repeating` |
 | `5-3-1` | 12 wk | 3 wk | `mesocycle` (4 mesocycles) |
-| `gvt-10x10` | 6 wk | 1 wk | `repeating` (linear: +5 lb when every set reaches its reps) |
+| `gvt-10x10` | 6 wk | 1 wk | `repeating` (linear: planned weight +5 lb when every set reaches its reps) |
 | `531-bbb` | 12 wk | 4 wk | `mesocycle` (3 mesocycles, each ending in a deload week) |
 | custom | `custom_program.lengthWeeks`, never less than the block; one block when null | its spec's weeks (the editor writes 3) | `repeating` |
 
@@ -802,7 +802,7 @@ In a training week the type comes from `resolveProgression`
 |---|---|
 | `amrap_gated` | If set 1 met the target, `weight + increment`. Every built-in row's type |
 | `linear` | If every set of the session met the target (at least the row's `sets` of them), set 1's `weight + increment` |
-| `double` | As `linear`, with the target the top of the range |
+| `double` | As `linear`, with the target the top of the range. For these three types, on a row with a load percentage, `weight + increment` is the weight the new max *plans*: the max itself is the smallest multiple of the increment whose share rounds to it (`progressedMax`) |
 | `percent_wave` | No set moves it. Once per wave, `TM + increment`: in the last spec week that plans the lift, once per pass through the spec's weeks, when the max is older than that week's first set. A test week ending the wave sets the max by its attempt instead. Off-program, once when `startNewMacrocycle` runs |
 | `manual` | Never |
 

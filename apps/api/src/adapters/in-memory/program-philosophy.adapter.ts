@@ -7,7 +7,7 @@ import {
 // Maxes are recalculated only when the next macrocycle starts (`updateMaxes`,
 // reached from `macrocycle-generation.service.ts`), never within one.
 const APP_MAX_UPDATES =
-  'Training maxes are recalculated from logged sets only when the next macrocycle starts, using each lift’s `increment` from the program spec (get_program_spec). A training max you propose applies to every week of the next macrocycle.';
+  'Training maxes are recalculated from logged sets only when the next macrocycle starts, using each lift’s `increment` from the program spec (get_program_spec). A row with a `loadPct` plans that share of the training max, and when it progresses the max rises far enough that the planned weight gains one increment. A training max you propose applies to every week of the next macrocycle.';
 
 // The reverse-pyramid method's rules, shared by the Leangains and RPT presets,
 // which this app runs as the same 1-week block over different lengths. The
@@ -24,7 +24,7 @@ const RPT_METHOD = {
 
 // The Leangains and RPT presets reverse-pyramid only some lifts.
 const APP_RPT_SETS =
-  'Only lifts with an AMRAP top set and a `wtDecrementPct` in the program spec run as a reverse pyramid; the rest, including accessory work, are straight sets.';
+  'Only lifts with an AMRAP top set and a `wtDecrementPct` in the program spec run as a reverse pyramid; the rest, including accessory work, are straight sets. Sets of 8 reps or more plan below the training max, by the row’s `loadPct`.';
 
 const PHILOSOPHIES: ProgramPhilosophy[] = [
   {

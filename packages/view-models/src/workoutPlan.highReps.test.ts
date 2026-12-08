@@ -4,7 +4,7 @@ import {
   trainingMaxFromOneRepMax,
 } from '@lifting-logbook/core';
 import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
-import { PROGRAMS } from './programs';
+import { PROGRAMS, templateSeedSpecs } from './programs';
 import { computePlannedSets } from './workoutPlan';
 
 // #1843, #1841: onboarding sets a training max at 90% of a one-rep max, so a high-rep row that
@@ -32,7 +32,8 @@ describe('planned weights of built-in high-rep rows (#1843, #1841)', () => {
     expect(available.flatMap(presetRows).filter((row) => row.reps >= 8).length).toBeGreaterThan(0);
   });
 
-  it.each(available)('%s plans every row of 8 or more reps within its reps', (program) => {
+  // Every preset, not only the available ones, so a row added to one is checked before it ships.
+  it.each(Object.keys(PRESET_BASE_SPECS))('%s plans every row of 8 or more reps within its reps', (program) => {
     const over: string[] = [];
     for (const oneRepMax of [100, 150, 225, 315, 405]) {
       const trainingMax = trainingMaxFromOneRepMax(oneRepMax);
@@ -60,8 +61,17 @@ describe('planned weights of built-in high-rep rows (#1843, #1841)', () => {
     }
   });
 
-  it('leaves rows of 5 reps or fewer on the 5/3/1 presets and Leangains as they were', () => {
+  it("leaves Leangains' 5-rep Deadlift at the training max", () => {
     const deadlift = presetRows('leangains').find((row) => row.lift === 'Deadlift');
     expect(deadlift && workWeights(deadlift, 200)).toEqual([200]);
+  });
+
+  it('keeps the shares on a program cloned from Leangains', () => {
+    const cloned = templateSeedSpecs('leangains');
+    expect(cloned.length).toBeGreaterThan(0);
+    for (const row of cloned) {
+      expect(row.loadPct).toBe(presetRows('leangains').find((preset) => preset.lift === row.lift)?.loadPct);
+    }
+    expect(cloned.find((row) => row.lift === 'Cable Row')?.loadPct).toBe(0.75);
   });
 });

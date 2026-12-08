@@ -513,12 +513,16 @@ export function setWeightAsMax(weight: number, loadShare: number, increment: num
  * one increment heavier. Rounded to 6 places first, as {@link setWeightAsMax} is. The last step
  * checks the planner's own arithmetic: 175 × 0.7 is 122.49999999999999, which rounds down, so
  * that max would plan the old weight.
+ *
+ * A weight off the increment is first rounded to it, as the planned weight was: 20 kg loaded for a
+ * planned 45 lb logs as 44.09, and the next weight after that is 50, not the 45 already planned.
  */
 export function progressedMax(weight: number, loadShare: number, increment: number): number {
   if (loadShare === 1 || increment <= 0) return setWeightAsMax(weight, loadShare, increment) + increment;
-  const steps = (weight + increment / 2) / loadShare / increment;
+  const lifted = MROUND(weight, increment);
+  const steps = (lifted + increment / 2) / loadShare / increment;
   const max = Math.ceil(Math.round(steps * 1e6) / 1e6) * increment;
-  return MROUND(max * loadShare, increment) > weight ? max : max + increment;
+  return MROUND(max * loadShare, increment) > lifted ? max : max + increment;
 }
 
 /**

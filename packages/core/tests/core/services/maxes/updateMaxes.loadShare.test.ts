@@ -61,4 +61,9 @@ describe.each(["linear", "double", "amrap_gated"] as const)("updateMaxes with a 
     }
     expect(wrong).toEqual([]);
   });
+
+  // A kilogram lifter loads 20 kg for a planned 45 lb, which logs as 44.09 lb.
+  it("progresses a weight logged just under the planned one in kilograms", () => {
+    expect(maxAfter(rowAt(2 / 3, progression), 70, 44.09)).toBe(75);
+  });
 });
