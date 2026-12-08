@@ -409,6 +409,28 @@ describe("updateMaxes — progression type per lift (#1211)", () => {
       expect(run(spec("first"), records(stages))).toEqual(moved);
     });
 
+    // #1741: the last set owes the drops its plan could give the weight it was planned at, priced
+    // with the row's increment: from 20 at 50%, an increment of 5 plans 10, 5 and 0, and 10 plans 10
+    // and 0. A drop straight to 0 doesn't stand in for the drops the plan could give.
+    it("reads the drops the last set owes from its planned weight and the row's increment", () => {
+      const halves: LastSetPlan = { style: "drop", stages: 4, reps: null, dropPct: 50, rule: "all" };
+      const light = session("Bench Press", 1, "2026-01-05", 20, [5, 5, 5]).map((r) =>
+        r.setNum === 3
+          ? { ...r, plannedWeight: 20, setStyle: "drop" as const, stages: [{ weight: 10, reps: 6 }, { weight: 0, reps: 6 }] }
+          : r,
+      );
+      const runAt = (increment: number) =>
+        updateMaxes([row("Bench Press", { progression: "linear", reps: 5, increment, lastSet: halves })], [max("Bench Press", 20)], light, BASE)
+          .maxes;
+      expect(runAt(5)).toEqual([max("Bench Press", 20)]);
+      expect(runAt(10)).toEqual([max("Bench Press", 30, "2026-01-05")]);
+      // Logged at 0 with no stages: planned at 200 it owes every planned drop, and planned at 0 none.
+      const stripped = (plannedWeight: number) =>
+        records(undefined).map((r) => (r.setNum === 3 ? { ...r, weight: 0, plannedWeight } : r));
+      expect(run(spec("all"), stripped(200))).toEqual(unmoved);
+      expect(run(spec("all"), stripped(0))).toEqual(moved);
+    });
+
     it("still needs the set's own reps under rule all", () => {
       const short = records([8, 8]).map((r) => (r.setNum === 3 ? { ...r, reps: 4 } : r));
       expect(run(spec("all"), short)).toEqual(unmoved);

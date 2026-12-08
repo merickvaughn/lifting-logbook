@@ -3,7 +3,7 @@ import { MAX_LIFT_OCCURRENCE } from '@lifting-logbook/core';
 import { CreateLiftOverrideRequest, LiftOverrideAction } from '@lifting-logbook/types';
 
 export class LiftOverrideDto implements CreateLiftOverrideRequest {
-  @IsIn(['add', 'remove', 'replace', 'combine', 'keep'])
+  @IsIn(['add', 'remove', 'replace', 'combine', 'keep', 'ungroup'])
   action!: LiftOverrideAction;
 
   @IsString()

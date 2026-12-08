@@ -19,7 +19,7 @@ import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { MAX_LIFT_OCCURRENCE, nextAddOccurrence, nextReplaceOccurrence, restoration } from '@lifting-logbook/core';
-import { LiftOverrideLimitError } from '../ports/errors';
+import { LiftOverrideLimitError, ProgramDayGroupNotFoundError } from '../ports/errors';
 import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
 import { workoutDayRows } from './workout-day.util';
 import { LiftOverrideDto } from './lift-override.dto';
@@ -81,6 +81,17 @@ export class ManageLiftsController {
     await macrocycleDashboard.getMacrocycleDashboard(program);
     const idRow = await checkMacrocycleId(repos, program, macrocycleNum, macrocycleId, 'POST lift-overrides');
     assertMacrocycleWritable(program, idRow);
+
+    // An opt-out names one of this program's program-day groups, of this workout's day (#1743).
+    if (dto.action === 'ungroup') {
+      const group = (await repos.programDayGroup.list(program)).find((g) => g.id === dto.lift);
+      if (!group) throw new ProgramDayGroupNotFoundError(dto.lift);
+      const { workoutKey } = workoutDayRows(program, workoutNum, spec);
+      if (!workoutKey) throw new BadRequestException(`Workout ${workoutNum} isn't a day of the program`);
+      if (workoutKey.offset !== group.offset) {
+        throw new BadRequestException(`Group '${dto.lift}' is for another day of the program`);
+      }
+    }
 
     // An add always lists the lift once more, even one the workout already lists: it stands for
     // the next occurrence, so it doesn't overwrite an earlier add (#1109). A replace or remove

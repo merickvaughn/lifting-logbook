@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 jest.mock('@/lib/api', () => ({
   fetchWorkout: jest.fn(),
   fetchAllLiftMetadata: jest.fn(),
+  fetchCustomLifts: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -41,9 +42,10 @@ jest.mock('@/components/LiftEditor', () => ({
 }));
 
 import { notFound } from 'next/navigation';
-import { fetchAllLiftMetadata, fetchWorkout } from '@/lib/api';
+import { fetchAllLiftMetadata, fetchCustomLifts, fetchWorkout } from '@/lib/api';
 import EditLiftPage from './page';
 
+const mockedCustomLifts = fetchCustomLifts as unknown as jest.Mock;
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;
 const mockedMetadata = fetchAllLiftMetadata as unknown as jest.Mock;
 const mockedNotFound = notFound as unknown as jest.Mock;
@@ -201,5 +203,37 @@ describe('EditLiftPage (#1190)', () => {
   it('redirects an old URL to the number the workout was read from (#1198)', async () => {
     mockedWorkout.mockResolvedValue({ ...workout('squat'), macrocycleNum: 2 });
     await expect(renderEdit('squat')).rejects.toThrow('REDIRECT:/macrocycle/2/workout/1/detail/manage-lifts/edit/squat');
+  });
+});
+
+describe('EditLiftPage — a lift stored under an id (#1807)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedWorkout.mockResolvedValue(workout('custom-lift-zc', 'barbell-row'));
+    mockedMetadata.mockResolvedValue([]);
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-zc', name: 'Zercher Carry' }]);
+  });
+
+  it('heads a custom lift’s id with its name, editing the stored lift', async () => {
+    const html = await renderEdit('custom-lift-zc');
+
+    expect(html).toContain('Edit Lift: Zercher Carry<');
+    expect(html).toContain('lift-editor:5-3-1:custom-lift-zc:');
+  });
+
+  it('heads a catalog id with the catalog name, editing the stored lift', async () => {
+    const html = await renderEdit('barbell-row');
+
+    expect(html).toContain('Edit Lift: Barbell Row<');
+    expect(html).toContain('lift-editor:5-3-1:barbell-row:');
+  });
+
+  it('heads a custom lift by its id, and says why, when the custom-lift read fails', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedCustomLifts.mockRejectedValue(new Error('API down'));
+
+    expect(await renderEdit('custom-lift-zc')).toContain('Edit Lift: custom-lift-zc<');
+    expect(errSpy).toHaveBeenCalledWith('[EditLiftPage] custom lifts fetch failed, showing custom lifts by id', expect.any(Error));
+    errSpy.mockRestore();
   });
 });

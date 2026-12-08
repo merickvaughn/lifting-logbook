@@ -4,6 +4,8 @@ import {
   parseStages,
   setStructureProblem,
   setVolume,
+  stageNumber,
+  stageRestText,
   styleLabel,
   withSetStructure,
 } from '@src/core';
@@ -114,6 +116,17 @@ describe('withSetStructure (#1738)', () => {
     expect(withSetStructure(null, 'drop', [])).toEqual({});
     expect(withSetStructure(null, 'drop', [{ weight: '135', reps: 8 }])).toEqual({});
     expect(withSetStructure(null, 'cluster', stages)).toEqual({});
+  });
+});
+
+// The stage labels the logger, the timer and the API's messages share (#1741).
+describe('stageNumber and stageRestText (#1741)', () => {
+  it('numbers a later stage from 2, the set itself being stage 1', () => {
+    expect([0, 1, 2].map(stageNumber)).toEqual([2, 3, 4]);
+  });
+
+  it("writes a rest-pause stage's rest as its row shows it", () => {
+    expect(stageRestText(15)).toBe('after 15 s');
   });
 });
 

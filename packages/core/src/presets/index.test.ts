@@ -2,6 +2,7 @@ import {
   PRESET_BASE_SPECS,
   parseProgramSpecFlexible,
   BUILT_IN_KNOWN_PROGRAMS,
+  BUILT_IN_MATCHED_PROGRAMS,
   KnownProgram,
   inferProgramFromLiftRecords,
   knownProgramFromSpec,
@@ -31,10 +32,21 @@ describe('PRESET_BASE_SPECS', () => {
 
   // #1210: built-in programs stay on today's rule, whatever the lifter sets on a lift or as
   // their default, because the spec row wins inside a program.
-  it('tags every built-in preset row amrap_gated', () => {
-    const rows = Object.values(PRESET_BASE_SPECS).flat();
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(row.progression).toBe('amrap_gated');
+  // #1825: the 10×10 and Boring But Big name their authors' rules on their rows. A new preset
+  // fails here until its progressions are listed.
+  it('tags every built-in preset row amrap_gated unless the row names its own', () => {
+    const expected: Record<string, string[]> = {
+      leangains: ['amrap_gated'],
+      rpt: ['amrap_gated'],
+      '5-3-1': ['amrap_gated'],
+      'gvt-10x10': ['linear'],
+      '531-bbb': ['percent_wave', 'manual'],
+    };
+    expect(Object.keys(PRESET_BASE_SPECS).sort()).toEqual(Object.keys(expected).sort());
+    for (const [id, spec] of Object.entries(PRESET_BASE_SPECS)) {
+      expect(spec.length).toBeGreaterThan(0);
+      expect([id, new Set(spec.map((row) => row.progression))]).toEqual([id, new Set(expected[id])]);
+    }
   });
 
   it('5-3-1 covers the four main lifts across 3 weeks', () => {
@@ -195,6 +207,28 @@ describe('inferProgramFromLiftRecords', () => {
 
   it('matches a lift under any of its spellings', () => {
     expect(inferProgramFromLiftRecords(['bench-press', 'Barbell Row'])).toBe('rpt');
+  });
+
+  // The 10x10 and Boring But Big stay out of matching (#1825, #1842): their lifts would make
+  // these accessories known, so a 5/3/1 or RPT history with them would match BBB or nothing.
+  it.each(['Lat Pulldown', 'Dumbbell Row', 'Front Squat', 'Cable Crunch'])(
+    'keeps a 5/3/1 history with %s on 5/3/1',
+    (accessory) => {
+      expect(inferProgramFromLiftRecords([...LIFTS_531, accessory])).toBe('5-3-1');
+    },
+  );
+
+  it('keeps an RPT history with Dumbbell Row on RPT', () => {
+    expect(inferProgramFromLiftRecords([...LIFTS_RPT, 'Dumbbell Row'])).toBe('rpt');
+  });
+
+  it('never infers the 10x10 or Boring But Big from their own lifts', () => {
+    for (const id of ['gvt-10x10', '531-bbb']) {
+      const program = BUILT_IN_KNOWN_PROGRAMS.find((p) => p.id === id);
+      expect(program).toBeDefined();
+      expect(BUILT_IN_MATCHED_PROGRAMS.map((p) => p.id)).not.toContain(id);
+      expect(inferProgramFromLiftRecords([...(program?.lifts ?? [])])).not.toBe(id);
+    }
   });
 });
 

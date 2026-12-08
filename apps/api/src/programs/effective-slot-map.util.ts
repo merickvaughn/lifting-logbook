@@ -8,9 +8,9 @@ import { RepositoryBundle } from '../ports/factory';
  * user's own custom lifts (issue #911), their lift aliases (issue #1574) and the
  * built-in catalog (issue #1116).
  * Call sites: all three
- * lift-records paths (ImportController's previewLiftRecords and commit
- * paths, and the legacy LiftRecordsController.importLiftRecords endpoint),
- * plus ImportController's training-maxes and strength-goals preview
+ * lift-records paths (the import use cases' previewLiftRecords and
+ * resolveImportRows, and the legacy LiftRecordsController.importLiftRecords endpoint),
+ * plus the import use cases' training-maxes and strength-goals preview
  * (parseAndValidate) and commit paths (issue #914). Any of these must go
  * through this — never a bare DEFAULT_SLOT_MAP — or a user's custom lifts
  * silently stop being recognized there. Not compile-time-enforced:

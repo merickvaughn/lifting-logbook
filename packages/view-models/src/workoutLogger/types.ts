@@ -5,7 +5,7 @@ import type {
   FinishedLift,
   MaxResetProposal,
 } from '@lifting-logbook/core';
-import type { ComplexPlan, ProgressionPlan } from '../workoutPlan';
+import type { ComplexPlan, ProgressionPlan, StagePlan } from '../workoutPlan';
 
 // The workout logger's data (#1666): what the page hands the logger, and the day's changes it keeps.
 // Moved from apps/web so web and mobile log a workout from the same shapes.
@@ -51,6 +51,11 @@ export interface WorkingSetData {
   amrap: boolean;
   /** Pre-populated when a logged record already exists for this set. */
   existing?: LoggedSet;
+  /**
+   * The stages the program plans for the set (#1741): on the last working set of a row with a
+   * last-set plan, which opens with them filled in.
+   */
+  stagePlan?: StagePlan;
 }
 
 export interface LiftData {

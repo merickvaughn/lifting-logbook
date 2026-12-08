@@ -20,6 +20,9 @@ import { loadCsvFixture } from "../../../testUtils";
  *
  * #1531 added the custom-lifts profile: each fixture gains it as an alternative,
  * and no score of an existing profile moved.
+ *
+ * #1742 added the groups profile the same way: each fixture gains it at 0, and no
+ * score of an existing profile moved.
  */
 const AMBIGUOUS = [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]];
 
@@ -58,6 +61,11 @@ describe("classifyImport — golden outputs", () => {
         },
         {
           type: "custom-lifts",
+          confidence: 0,
+          closeCall: false
+        },
+        {
+          type: "groups",
           confidence: 0,
           closeCall: false
         }
@@ -101,6 +109,11 @@ describe("classifyImport — golden outputs", () => {
           type: "custom-lifts",
           confidence: 0,
           closeCall: false
+        },
+        {
+          type: "groups",
+          confidence: 0,
+          closeCall: false
         }
       ]
     });
@@ -139,6 +152,11 @@ describe("classifyImport — golden outputs", () => {
         },
         {
           type: "custom-lifts",
+          confidence: 0,
+          closeCall: false
+        },
+        {
+          type: "groups",
           confidence: 0,
           closeCall: false
         }
@@ -182,6 +200,11 @@ describe("classifyImport — golden outputs", () => {
           type: "complexes",
           confidence: 0,
           closeCall: false
+        },
+        {
+          type: "groups",
+          confidence: 0,
+          closeCall: false
         }
       ]
     });
@@ -205,7 +228,8 @@ describe("classifyImport — golden outputs", () => {
         { type: "training-maxes", confidence: 0.3143, closeCall: false },
         { type: "program-spec", confidence: 0.2288, closeCall: false },
         { type: "strength-goals", confidence: 0.1356, closeCall: false },
-        { type: "custom-lifts", confidence: 0, closeCall: false }
+        { type: "custom-lifts", confidence: 0, closeCall: false },
+        { type: "groups", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -226,7 +250,30 @@ describe("classifyImport — golden outputs", () => {
         { type: "training-maxes", confidence: 0.2, closeCall: false },
         { type: "lift-records", confidence: 0.1889, closeCall: false },
         { type: "program-spec", confidence: 0.1508, closeCall: false },
-        { type: "complexes", confidence: 0, closeCall: false }
+        { type: "complexes", confidence: 0, closeCall: false },
+        { type: "groups", confidence: 0, closeCall: false }
+      ]
+    });
+  });
+
+  // An export's groups.csv (#1742): a superset and a circuit.
+  it("groups.csv", () => {
+    expect(classifyImport(loadCsvFixture("groups.csv"))).toEqual({
+      type: "groups",
+      confidence: 1,
+      bucket: "high",
+      reasons: [
+        "Matched 3/3 expected columns (saved group, position, lift)",
+        "Distinctive marker: saved group",
+        "3 columns (≈3 expected)"
+      ],
+      alternatives: [
+        { type: "training-maxes", confidence: 0.5, closeCall: false },
+        { type: "lift-records", confidence: 0.3444, closeCall: false },
+        { type: "complexes", confidence: 0.2, closeCall: false },
+        { type: "strength-goals", confidence: 0.1756, closeCall: false },
+        { type: "custom-lifts", confidence: 0.1, closeCall: false },
+        { type: "program-spec", confidence: 0.0962, closeCall: false }
       ]
     });
   });
@@ -234,15 +281,21 @@ describe("classifyImport — golden outputs", () => {
   it("ambiguous", () => {
     expect(classifyImport(AMBIGUOUS)).toEqual({
       type: null,
-      confidence: 0.15,
+      confidence: 0.2,
       bucket: "low",
       // #1514 had the complexes profile (4 columns expected) edge out training-maxes on shape
-      // alone; at 8 expected columns (#1558) it drops back and training-maxes leads again. Below
-      // auto-accept either way, so `type` stays null.
+      // alone; at 8 expected columns (#1558) it drops back and training-maxes leads again. The
+      // groups profile (#1742) expects 3 columns, so it now leads on shape alone, as complexes
+      // once did. Below auto-accept either way, so `type` stays null.
       reasons: [
         "3 columns (≈3 expected)"
       ],
       alternatives: [
+        {
+          type: "training-maxes",
+          confidence: 0.15,
+          closeCall: true
+        },
         {
           type: "strength-goals",
           confidence: 0.12,
@@ -263,10 +316,11 @@ describe("classifyImport — golden outputs", () => {
           confidence: 0.0545,
           closeCall: true
         },
+        // #1742: 0.15 behind groups, which in floating point is just past CLOSE_CALL_DELTA.
         {
           type: "lift-records",
           confidence: 0.05,
-          closeCall: true
+          closeCall: false
         }
       ]
     });

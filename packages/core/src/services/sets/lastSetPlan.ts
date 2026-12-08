@@ -204,13 +204,15 @@ export function lastSetCells(plan: LastSetPlan | null | undefined): LastSetCells
  * The stages a plan gives a set planned at `weight` (#1740). A drop stage is the stage before it cut
  * by `dropPct`, rounded to the row's `increment` as any planned weight is (`MROUND`,
  * docs/standards/training-max-precision.md), and never at or above that stage: when rounding would
- * keep it there, it is one increment lighter. No stage goes below 0. A rest-pause stage keeps the
- * set's weight and carries the plan's rest. Each aims for the plan's `reps`, null for as many as
- * possible.
+ * keep it there, it is one increment lighter. No stage goes below 0, and the plan stops at the
+ * first drop that can't be lighter than the stage before it, so a drop plan can give fewer stages
+ * than `plan.stages`, or none for a set at 0: a drop no lighter is one the API refuses
+ * (`setStructureProblem`). A rest-pause stage keeps the set's weight and carries the plan's rest.
+ * Each aims for the plan's `reps`, null for as many as possible.
  *
  * For a bodyweight lift, `weight` is the total load (#1608) and `bodyWeight` the lifter's that day:
  * a drop cuts the added load and the body weight stays, so each stage is the body weight plus the
- * added load before it cut and rounded as above, and never below the body weight.
+ * added load before it cut and rounded as above, and the plan stops at the body weight alone.
  */
 export function plannedStages(plan: LastSetPlan, weight: number, increment: number, bodyWeight?: number): PlannedStage[] {
   const stages: PlannedStage[] = [];
@@ -222,8 +224,9 @@ export function plannedStages(plan: LastSetPlan, weight: number, increment: numb
       continue;
     }
     const cut = MROUND(previous * (1 - (plan.dropPct ?? 0) / 100), increment);
-    const lighter = cut < previous ? cut : previous - increment;
-    previous = Math.max(0, lighter);
+    const lighter = Math.max(0, cut < previous ? cut : previous - increment);
+    if (!(lighter < previous)) break;
+    previous = lighter;
     stages.push({ weight: bodyWeight === undefined ? previous : roundToDisplay(bodyWeight + previous), reps: plan.reps });
   }
   return stages;
@@ -231,24 +234,50 @@ export function plannedStages(plan: LastSetPlan, weight: number, increment: numb
 
 /**
  * Whether a logged set did its plan's stages (#1740), as rule `all` reads its row's last working
- * set: it was logged in the plan's style, with at least the plan's number of stages, and each of the
- * first `stages` stages reached the plan's reps (any reps when the plan leaves them blank). A set
- * logged with no stages hasn't. Later stages past the plan's count are extra and don't matter.
+ * set: it was logged in the plan's style, with at least the stages the plan requires of it, and
+ * each of those reached the plan's reps (any reps when the plan leaves them blank). Later stages
+ * past them are extra and don't matter.
+ *
+ * A rest-pause plan requires all its `stages`. A drop plan requires as many as {@link plannedStages}
+ * plans for the weight the set was planned at, with the row's `increment`: the plan stops at the
+ * first drop that can't be lighter, so a set planned near 0 (or a bodyweight set planned at no
+ * added load) is required fewer, or none, and a set that requires none meets the plan with none,
+ * whatever its style. The weight is the set's `plannedWeight`, in the terms the set was logged in
+ * (the added load for a bodyweight lift, #1609), so what a set was logged at can't lower what it
+ * owes: a set planned at 200 and logged at 0 still owes every planned drop. A record with no
+ * `plannedWeight` (a set logged before #1609, a held set, or an import) is read at its own
+ * `weight` instead, so a lighter set there is required fewer drops; an imported bodyweight set
+ * stored in total load is read from its total.
  */
 export function stagesMeetPlan(
-  set: { setStyle?: SetStyle | null | undefined; stages?: readonly SetStage[] | null | undefined },
+  set: {
+    weight: number;
+    plannedWeight?: number | undefined;
+    setStyle?: SetStyle | null | undefined;
+    stages?: readonly SetStage[] | null | undefined;
+  },
   plan: LastSetPlan,
+  increment: number,
 ): boolean {
+  // plannedStages never plans more than the plan's `stages`.
+  const required =
+    plan.style === "drop" ? plannedStages(plan, set.plannedWeight ?? set.weight, increment).length : plan.stages;
+  if (required === 0) return true;
   if (set.setStyle !== plan.style) return false;
   const done = set.stages ?? [];
-  if (done.length < plan.stages) return false;
+  if (done.length < required) return false;
   const target = plan.reps;
-  return target === null || done.slice(0, plan.stages).every((s) => s.reps >= target);
+  return target === null || done.slice(0, required).every((s) => s.reps >= target);
 }
 
-/** A logged set as a stage rule reads it: its set number, and its style and later stages if staged. */
+/**
+ * A logged set as a stage rule reads it: its set number, its weight and the weight it was planned
+ * at, and its style and later stages if staged.
+ */
 export interface StagedSetRecord {
   setNum: number;
+  weight: number;
+  plannedWeight?: number | undefined;
   setStyle?: SetStyle | null | undefined;
   stages?: readonly SetStage[] | null | undefined;
 }
@@ -260,14 +289,16 @@ export interface StagedSetRecord {
  * count. Under `all`, the row's last working set is the set numbered `lastSetNum`, the row's `sets`
  * (which is also the highest set number its plan has). That set must have been logged, and every
  * set logged under that number must have done the plan's stages ({@link stagesMeetPlan}), whatever
- * its weight. A last set that wasn't logged fails, as does an unknown `lastSetNum`.
+ * its weight. A last set that wasn't logged fails, as does an unknown `lastSetNum`. `increment` is
+ * the row's own (`spec.increment`), which its planned drops round to, not the progression's.
  */
 export function sessionMeetsLastSetPlan(
   sets: readonly StagedSetRecord[],
   plan: LastSetPlan | null | undefined,
   lastSetNum: number | undefined,
+  increment: number,
 ): boolean {
   if (!plan || plan.rule !== "all") return true;
   const last = sets.filter((s) => s.setNum === lastSetNum);
-  return last.length > 0 && last.every((s) => stagesMeetPlan(s, plan));
+  return last.length > 0 && last.every((s) => stagesMeetPlan(s, plan, increment));
 }

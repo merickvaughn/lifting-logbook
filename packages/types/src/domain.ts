@@ -195,6 +195,57 @@ export interface BarbellComplex {
 }
 
 /**
+ * The bounds a saved superset or circuit is held to, by the API, the import and the editor
+ * (#1742). A program group has no limit of its own, so a saved group takes a complex's.
+ */
+export const SAVED_GROUP_LIMITS = {
+  MAX_NAME_LENGTH: COMPLEX_LIMITS.MAX_NAME_LENGTH,
+  /** Two lifts make a superset, three or more a circuit, as a program group's rows do (#1739). */
+  MIN_LIFTS: 2,
+  MAX_LIFTS: COMPLEX_LIMITS.MAX_COMPONENTS,
+} as const;
+
+/**
+ * A saved superset or circuit (#1742): a name and two or more lifts done in turn, round by round,
+ * each lift at its own weight from its own max. Two lifts are a superset and three or more a
+ * circuit, so the kind isn't stored. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface SavedGroup {
+  id: string;
+  userId: string;
+  name: string;
+  /**
+   * The lifts in the order they are done, each stored as a complex component's lift is: a catalog
+   * lift by its name, a custom lift by its id.
+   */
+  lifts: string[];
+  createdAt: Date;
+}
+
+/** A program-day group's member (#1743): a lift, and which occurrence of it on the day. */
+export interface ProgramDayGroupLift {
+  /** Stored as a complex component's lift is: a catalog lift by its name, a custom lift by its id. */
+  lift: string;
+  /** Which occurrence of the lift on the day, from 0, present only above 0 (#1027, #1637). */
+  occurrence?: number;
+}
+
+/**
+ * A superset or circuit the lifter made for every workout on one day of a program (#1743): the
+ * program, the day's `offset` in its week, and two or more members. The workout response groups
+ * the members a workout has, after its swaps and removes, and letters the group itself, so no label
+ * is stored. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface ProgramDayGroup {
+  id: string;
+  userId: string;
+  program: string;
+  offset: number;
+  lifts: ProgramDayGroupLift[];
+  createdAt: Date;
+}
+
+/**
  * A lifter's own spelling of a lift (#1574): import resolves `name` to the lift `liftId` names, so a
  * sheet mapped once at Review needs no mapping the next time. `liftId` is a catalog id or one of the
  * lifter's custom lift ids; an alias whose custom lift was deleted since resolves nothing.

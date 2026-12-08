@@ -16,13 +16,17 @@ import {
   LiftOverrideConflictError,
   LiftOverrideLimitError,
   MacrocycleNumberConflictError,
+  ProgramDayGroupOverlapError,
   ReservedLiftNameConflictError,
+  SavedGroupConflictError,
   SupplementNotRemovedError,
   SupplementWriteConflictError,
 } from '../../ports/errors';
 
 type DomainConflict =
   | BarbellComplexConflictError
+  | SavedGroupConflictError
+  | ProgramDayGroupOverlapError
   | CustomLiftConflictError
   | ReservedLiftNameConflictError
   | FocusBlockConflictError
@@ -42,6 +46,8 @@ type DomainConflict =
  */
 @Catch(
   BarbellComplexConflictError,
+  SavedGroupConflictError,
+  ProgramDayGroupOverlapError,
   CustomLiftConflictError,
   ReservedLiftNameConflictError,
   FocusBlockConflictError,

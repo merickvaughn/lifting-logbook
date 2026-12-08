@@ -5,7 +5,9 @@ import {
   buildWorkoutDays,
   computeMacrocycleProgress,
   computePlannedSets,
+  liftSets,
   planLift,
+  slotName,
   workoutDateResolver,
 } from './workoutPlan';
 import type { WeekRow, WorkoutCell, WorkoutLiftDetail } from './workoutPlan';
@@ -286,7 +288,7 @@ describe('computePlannedSets', () => {
 describe('planLift — a row’s last-set plan (#1740)', () => {
   const drop = { style: 'drop' as const, stages: 2, reps: null, dropPct: 25, rule: 'first' as const };
   const restPause = { style: 'rest_pause' as const, stages: 2, reps: 3, restSeconds: 15, rule: 'all' as const };
-  const stagesOf = (sets: ReturnType<typeof planLift>) => sets.map((s) => s.stages);
+  const stagesOf = (sets: ReturnType<typeof planLift>) => sets.map((s) => s.stagePlan?.stages);
 
   it('gives the last working set a drop plan’s stages, each cut from the one before and rounded', () => {
     // Work sets 200, 180, 160; the last drops 25% to 120, then 90.
@@ -305,7 +307,7 @@ describe('planLift — a row’s last-set plan (#1740)', () => {
   it('rounds each drop stage to the row’s increment', () => {
     // 185 less 25% is 138.75, rounded to 140; 140 less 25% is 105.
     const row = makeSpec({ warmUpPct: '', sets: 1, increment: 5, lastSet: drop });
-    expect(planLift(row, 185)[0]?.stages).toEqual([
+    expect(planLift(row, 185)[0]?.stagePlan?.stages).toEqual([
       { weight: 140, reps: null },
       { weight: 105, reps: null },
     ]);
@@ -324,23 +326,39 @@ describe('planLift — a row’s last-set plan (#1740)', () => {
   });
 
   it('plans no stages for a row with no plan', () => {
-    expect(planLift(makeSpec({ sets: 2 }), 200).every((s) => s.stages === undefined)).toBe(true);
+    expect(planLift(makeSpec({ sets: 2 }), 200).every((s) => s.stagePlan === undefined)).toBe(true);
+  });
+
+  // A drop no lighter than the set is one the API refuses, so a set at the floor plans none.
+  it('plans no stages for a bodyweight lift with no added load', () => {
+    const row = makeSpec({ lift: 'Dip', warmUpPct: '', sets: 1, increment: 5, lastSet: drop });
+    expect(planLift(row, 180, { bodyWeight: 180 })[0]?.stagePlan).toBeUndefined();
   });
 
   // A bodyweight lift plans in total load (#1608). The drop cuts the 20 lb added, not the 180 lb body.
   it('cuts only the added load of a bodyweight lift, keeping the body weight', () => {
     // 20 × 0.75 = 15; 15 × 0.75 = 11.25 → 10. Cutting the total would plan 150, then 112.5 → 115.
     const row = makeSpec({ lift: 'Dip', warmUpPct: '', sets: 1, increment: 5, lastSet: drop });
-    expect(planLift(row, 200, { bodyWeight: 180 })[0]?.stages).toEqual([
+    expect(planLift(row, 200, { bodyWeight: 180 })[0]?.stagePlan?.stages).toEqual([
       { weight: 195, reps: null },
       { weight: 190, reps: null },
+    ]);
+  });
+
+  // #1741: the logger's working sets carry the plan's style and stages, which a set's form opens with.
+  it('hands the logger the last set’s style and stages through liftSets', () => {
+    const row = makeSpec({ lift: 'Dip', warmUpPct: '', sets: 2, increment: 5, lastSet: drop });
+    const { workSets } = liftSets(planLift(row, 200, { bodyWeight: 180 }));
+    expect(workSets.map((s) => s.stagePlan)).toEqual([
+      undefined,
+      { setStyle: 'drop', stages: [{ weight: 195, reps: null }, { weight: 190, reps: null }] },
     ]);
   });
 
   // A complex round is one weight for every lift and can't have stages.
   it('plans no stages for a complex row', () => {
     const row = makeSpec({ lift: 'complex:c1', warmUpPct: '', sets: 2, lastSet: drop });
-    expect(planLift(row, 200).every((s) => s.stages === undefined)).toBe(true);
+    expect(planLift(row, 200).every((s) => s.stagePlan === undefined)).toBe(true);
   });
 });
 
@@ -655,5 +673,18 @@ describe('computeMacrocycleProgress', () => {
     // 1 of 3 completed = 33.33% → 33
     const weeks: WeekRow[] = [makeWeek(1, ['completed', 'upcoming', 'upcoming'])];
     expect(computeMacrocycleProgress(weeks).percent).toBe(33);
+  });
+});
+
+describe('slotName — a slot as a plan shows it (#1780)', () => {
+  const name = (lift: string) => (lift === 'custom-lift-7f3a' ? 'Landmine Press' : lift);
+
+  it('names a lift through `name`, and a complex by its own name', () => {
+    expect(slotName({ lift: 'custom-lift-7f3a' }, name)).toBe('Landmine Press');
+    expect(slotName({ lift: 'complex:c1', complex: { name: 'Clean complex' } }, name)).toBe('Clean complex');
+  });
+
+  it('shows the lift as stored without `name`, as the timer keys its plan', () => {
+    expect(slotName({ lift: 'custom-lift-7f3a' })).toBe('custom-lift-7f3a');
   });
 });

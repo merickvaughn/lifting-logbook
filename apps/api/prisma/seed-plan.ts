@@ -264,6 +264,8 @@ export async function resetSeedUser(tx: Prisma.TransactionClient): Promise<void>
   await tx.liftAlias.deleteMany({ where });
   await tx.customLift.deleteMany({ where });
   await tx.barbellComplex.deleteMany({ where });
+  await tx.savedGroup.deleteMany({ where });
+  await tx.programDayGroup.deleteMany({ where });
   await tx.liftModificationMax.deleteMany({ where });
   await tx.liftModification.deleteMany({ where });
   await tx.userSettings.deleteMany({ where });

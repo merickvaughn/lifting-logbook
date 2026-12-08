@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
+  liftLabel,
   phaseLabel,
   phaseSubLabel,
   primaryActionLabel,
@@ -100,7 +101,7 @@ export default function WorkoutTimerDock({
               {time}
             </span>
             <span className={styles.dockSub}>
-              {phase.lift} — {sub}
+              {liftLabel(phase)} — {sub}
             </span>
           </button>
 
@@ -156,7 +157,7 @@ export default function WorkoutTimerDock({
             </TimerDial>
 
             <div className={styles.sheetLift}>
-              <p className={styles.sheetLiftName}>{phase.lift}</p>
+              <p className={styles.sheetLiftName}>{liftLabel(phase)}</p>
               <p className={styles.sheetLiftSpec}>{phase.tm ?? phase.set.spec}</p>
             </div>
 

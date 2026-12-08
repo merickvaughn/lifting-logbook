@@ -156,6 +156,50 @@ export class BarbellComplexConflictError extends Error {
   }
 }
 
+export class SavedGroupNotFoundError extends Error {
+  readonly code = 'saved-group-not-found';
+
+  constructor(public readonly id: string) {
+    super(`Group '${id}' not found`);
+    this.name = 'SavedGroupNotFoundError';
+  }
+}
+
+/**
+ * A saved superset or circuit's name is taken, by another saved group or by a complex: both are
+ * listed together in Settings → Groups and picked by name (#1742).
+ */
+export class SavedGroupConflictError extends Error {
+  readonly code = 'saved-group-exists';
+
+  constructor(public readonly groupName: string) {
+    super(`A superset or circuit named '${groupName}' already exists`);
+    this.name = 'SavedGroupConflictError';
+  }
+}
+
+export class ProgramDayGroupNotFoundError extends Error {
+  readonly code = 'program-day-group-not-found';
+
+  constructor(public readonly id: string) {
+    super(`Program-day group '${id}' not found`);
+    this.name = 'ProgramDayGroupNotFoundError';
+  }
+}
+
+/**
+ * A program-day group names a lift another group of the same program day already has (#1743): a
+ * lift is in one group on a day, as it is one card in the logger.
+ */
+export class ProgramDayGroupOverlapError extends Error {
+  readonly code = 'program-day-group-overlap';
+
+  constructor(public readonly liftName: string) {
+    super(`${liftName} is already in a group on this day`);
+    this.name = 'ProgramDayGroupOverlapError';
+  }
+}
+
 export class LiftAliasNotFoundError extends Error {
   readonly code = 'lift-alias-not-found';
 

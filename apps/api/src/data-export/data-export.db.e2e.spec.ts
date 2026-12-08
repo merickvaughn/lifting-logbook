@@ -47,6 +47,8 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   LiftMetadata: 'liftMetadata',
   CustomLift: 'customLifts',
   BarbellComplex: 'barbellComplexes',
+  SavedGroup: 'savedGroups',
+  ProgramDayGroup: 'programDayGroups',
   LiftAlias: 'liftAliases',
   LiftModification: 'liftModifications',
   LiftModificationMax: 'liftModificationMaxes',
@@ -101,6 +103,8 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.liftMetadata.deleteMany({ where });
   await prisma.customLift.deleteMany({ where });
   await prisma.barbellComplex.deleteMany({ where });
+  await prisma.savedGroup.deleteMany({ where });
+  await prisma.programDayGroup.deleteMany({ where });
   await prisma.liftAlias.deleteMany({ where });
   await prisma.liftModification.deleteMany({ where });
   await prisma.missingMaxDismissal.deleteMany({ where });
@@ -212,6 +216,12 @@ async function seedUser(
       rounds: 8,
       trainingMax: 152.5,
     },
+  });
+  // A custom lift in a saved group is stored by its id too (#1742).
+  await prisma.savedGroup.create({ data: { userId, name: `${mark} group`, lifts: ['Bench Press', customLift.id] } });
+  // A program-day group, in logbook.json only (#1743).
+  await prisma.programDayGroup.create({
+    data: { userId, program: mark, offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: customLift.id, occurrence: 1 }] },
   });
   await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
   const modification = await prisma.liftModification.create({ data: { userId, lift: 'bench-press', name: mark } });
@@ -568,6 +578,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     ['strength-goals.csv', 'strength-goals', () => files['strength-goals.csv']!, ACTIVE_PROGRAM],
     // Before the program spec, which names its complex (#1514).
     ['complexes.csv', 'complexes', () => files['complexes.csv']!, ACTIVE_PROGRAM],
+    ['groups.csv', 'groups', () => files['groups.csv'] ?? '', ACTIVE_PROGRAM],
     [
       'program-spec.csv',
       'program-spec',
@@ -643,6 +654,17 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     expect(restored).toMatchObject({ workSeconds: 45, restSeconds: 15, rounds: 8, trainingMax: 152.5 });
     const row = await prisma.customProgramSpec.findFirstOrThrow({ where: { programId: IMPORT_PROGRAM_ID, order: 2 } });
     expect(row.lift).toBe(`complex:${restored.id}`);
+  });
+
+  it("writes groups.csv with each lift by name, and restores the group on the importing account's lifts (#1742)", async () => {
+    expect(parseCsvText(files['groups.csv'] ?? '')).toEqual([
+      ['Saved Group', 'Position', 'Lift'],
+      ['owner-marker group', '1', 'Bench Press'],
+      ['owner-marker group', '2', 'owner-marker press'],
+    ]);
+    const press = await prisma.customLift.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker press' } });
+    const restored = await prisma.savedGroup.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker group' } });
+    expect(restored.lifts).toEqual(['Bench Press', press.id]);
   });
 
   it('restores the relative goal and the goal in kg as they were', async () => {

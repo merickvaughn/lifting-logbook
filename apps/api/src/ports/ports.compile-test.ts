@@ -21,6 +21,8 @@ import { ILiftingProgramSpecRepository } from './ILiftingProgramSpecRepository';
 import { ILiftModificationRepository } from './ILiftModificationRepository';
 import { ILiftRecordRepository } from './ILiftRecordRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
+import { IProgramDayGroupRepository } from './IProgramDayGroupRepository';
+import { ISavedGroupRepository } from './ISavedGroupRepository';
 import { ITrainingMaxRepository } from './ITrainingMaxRepository';
 import { ITrainingMaxHistoryRepository } from './ITrainingMaxHistoryRepository';
 import { ILiftAliasRepository } from './ILiftAliasRepository';
@@ -322,6 +324,19 @@ const _barbellComplexRepo: IBarbellComplexRepository = {
   delete: () => Promise.resolve(),
 };
 
+const _savedGroupRepo: ISavedGroupRepository = {
+  list: () => Promise.resolve([]),
+  create: (input) => Promise.resolve({ id: '', userId: '', name: input.name, lifts: input.lifts, createdAt: new Date() }),
+  update: (id) => Promise.reject(new Error(id)),
+  delete: () => Promise.resolve(),
+};
+
+const _programDayGroupRepo: IProgramDayGroupRepository = {
+  list: () => Promise.resolve([]),
+  create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date() }),
+  delete: () => Promise.resolve(),
+};
+
 const _focusRepo: IFocusRepository = {
   listBlocks: () => Promise.resolve([]),
   getBlock: () => Promise.resolve(null),
@@ -395,7 +410,9 @@ const _repositoryBundle: RepositoryBundle = {
   liftingProgramSpec: _programSpecRepo,
   liftModification: _liftModificationRepo,
   liftRecord: _liftRecordRepo,
+  programDayGroup: _programDayGroupRepo,
   programPhilosophy: _programPhilosophyRepo,
+  savedGroup: _savedGroupRepo,
   strengthGoal: _strengthGoalRepo,
   supplement: {
     load: () => Promise.reject(new Error('not implemented')),

@@ -2,6 +2,7 @@ import {
   END_SESSION_LABEL,
   TIMER_PHASE_KINDS,
   QUEUE_KIND_LABEL,
+  liftLabel,
   phaseLabel,
   phaseSubLabel,
   primaryActionLabel,
@@ -45,6 +46,18 @@ describe('phaseSubLabel', () => {
       'Up next: Bench · Set 1',
     );
     expect(phaseSubLabel(phase('rest'))).toBe('Last set done');
+  });
+
+  it('names what a rest precedes by its display name, not the stored lift (#1811)', () => {
+    const next = { lift: 'custom-lift-7f3a', name: 'Landmine Press', setLabel: 'Set 1', spec: '5 × 95' };
+    expect(phaseSubLabel(phase('rest', next))).toBe('Up next: Landmine Press · Set 1');
+  });
+});
+
+describe('liftLabel', () => {
+  it('shows the display name, else the stored lift (#1811)', () => {
+    expect(liftLabel({ lift: 'barbell-row', name: 'Barbell Row' })).toBe('Barbell Row');
+    expect(liftLabel({ lift: 'Squat' })).toBe('Squat');
   });
 });
 

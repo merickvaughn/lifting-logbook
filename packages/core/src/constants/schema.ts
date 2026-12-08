@@ -80,6 +80,17 @@ export const CUSTOM_LIFT_HEADER_MAP: Record<
   Complexity: { key: "complexity", type: "string" },
   Bodyweight: { key: "isBodyweightComponent", type: "string" },
 };
+// Saved superset and circuit header mapping (#1742), modelled on COMPLEX_HEADER_MAP: one row per
+// lift, `Position` its 1-based place in the group. `Saved Group`, not `Group`, which a lift
+// record's and a program row's set group already use (#1738, #1739).
+export const SAVED_GROUP_HEADER_MAP: Record<
+  string,
+  { key: string; type: "string" | "number" }
+> = {
+  "Saved Group": { key: "group", type: "string" },
+  Position: { key: "position", type: "number" },
+  Lift: { key: "lift", type: "string" },
+};
 /**
  * The program CSV's columns for a row's last-set plan (#1740), by the plan field each carries.
  * Defined once here: the header map below, the parser, the validator, the export and the column

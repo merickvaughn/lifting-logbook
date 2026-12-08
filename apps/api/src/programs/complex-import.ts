@@ -10,7 +10,7 @@ import {
   validateComplexImport,
 } from '@lifting-logbook/core';
 import { BarbellComplex, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
-import { isLiftName } from '../lifts/barbell-complex.util';
+import { isLiftName, storedLiftName } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
 import { CreateBarbellComplexInput } from '../ports/IBarbellComplexRepository';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
@@ -21,13 +21,17 @@ import { complexComponentLiftFor } from './unknown-lifts';
 /** What the import does with one complex of the file; `create` is the complex as stored. */
 type PlannedComplex = PlannedCreate<CreateBarbellComplexInput>;
 
-/** A complex for the preview: its components, then its timing and own max when it has them. */
+/**
+ * A complex for the preview: its components, then its timing and own max when it has them. `nameOf`
+ * names a component's lift: the file's lift as written for the complex the file brings, or
+ * {@link storedLiftName} for the account's own, so a deleted custom lift reads as deleted.
+ */
 function describe(
   { components, interval, trainingMax }: Omit<CreateBarbellComplexInput, 'name'>,
-  customLifts: readonly NamedLift[],
+  nameOf: (lift: string) => string,
 ): string {
   return [
-    components.map(({ lift, reps }) => `${lookupLift(lift, customLifts).custom?.name ?? lift} × ${reps}`).join(', '),
+    components.map(({ lift, reps }) => `${nameOf(lift)} × ${reps}`).join(', '),
     ...(interval ? [`${interval.workSeconds} s work, ${interval.restSeconds} s rest, ${interval.rounds} rounds`] : []),
     ...(trainingMax !== null ? [`training max ${trainingMax} lbs`] : []),
   ].join('; ');
@@ -109,7 +113,8 @@ function resolveComponents(
  * Each complex of the file against the account (#1514). A component's lift resolves to a catalog
  * lift or one of the account's custom lifts by name, as the complex editor resolves it, or through
  * one of the lifter's aliases (#1575). A complex is skipped, saying why, when its name is a lift's
- * or one of the account's complexes' (ignoring case, #1506), or the file's own earlier complex's,
+ * or one of the account's complexes' or saved groups' (ignoring case, #1506, #1742), or the file's
+ * own earlier complex's,
  * or when a lift it names isn't on the account, so one complex can't fail the import. Review maps
  * such a lift (`liftNames`), which the commit applies before this runs. The account's complex of
  * the same spelling is matched first, so a re-import of an account holding `Bear` and `bear` finds
@@ -117,10 +122,11 @@ function resolveComponents(
  * silently: that file was imported already.
  */
 async function planComplexes(rows: readonly ComplexImportRow[], repos: RepositoryBundle): Promise<PlannedComplex[]> {
-  const [customLifts, aliases, stored] = await Promise.all([
+  const [customLifts, aliases, stored, groups] = await Promise.all([
     repos.customLift.list(),
     repos.liftAlias.list(),
     repos.barbellComplex.list(),
+    repos.savedGroup.list(),
   ]);
   const slotMap = buildImportSlotMap(customLifts, aliases);
   const byName = new Map<string, BarbellComplex>(stored.map((c) => [c.name, c]));
@@ -129,12 +135,12 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
   return groupComplexImportRows(rows).map(({ name, components, interval, trainingMax }): PlannedComplex => {
     const key = complexImportKey(name);
     const { stored: resolved, unknown } = resolveComponents(components, customLifts, slotMap);
-    const after = describe({ components, interval, trainingMax }, customLifts);
+    const after = describe({ components, interval, trainingMax }, (lift) => lookupLift(lift, customLifts).custom?.name ?? lift);
     const base = { key, label: name, after };
     const existing = byName.get(name) ?? byLowerName.get(name.toLowerCase());
     const earlier = created.get(name.toLowerCase());
     if (existing) {
-      const before = describe(existing, customLifts);
+      const before = describe(existing, (lift) => storedLiftName(lift, customLifts));
       const identical =
         unknown.length === 0 &&
         sameComponents(existing.components, resolved) &&
@@ -151,6 +157,10 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
     }
     if (isLiftName(name, customLifts)) {
       return { delta: { ...base, kind: 'skip', message: `"${name}" is a lift's name on this account` } };
+    }
+    const group = groups.find((g) => g.name.toLowerCase() === name.toLowerCase());
+    if (group) {
+      return { delta: { ...base, kind: 'skip', message: `You already have a superset or circuit named "${group.name}"` } };
     }
     if (unknown.length > 0) {
       return {

@@ -162,10 +162,13 @@ export const {
   // that changes nothing never reads them.
   fetchLiftCatalog,
   fetchBarbellComplexes,
-  // The complexes settings page edits the lifter's complexes (#1495).
+  // Settings → Groups edits the lifter's complexes (#1495) and saved groups (#1742).
   createBarbellComplex,
   updateBarbellComplex,
   deleteBarbellComplex,
+  createSavedGroup,
+  updateSavedGroup,
+  deleteSavedGroup,
   // The lift aliases settings page removes an alias imports remember (#1574).
   deleteLiftAlias,
   // Reads too: focus block status depends on the user's calendar day (`?today=`), which

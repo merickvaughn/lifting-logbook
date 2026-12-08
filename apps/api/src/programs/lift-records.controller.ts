@@ -14,6 +14,7 @@ import {
   Patch,
   Post,
   Req,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ImportLiftRecordsResponse,
@@ -65,6 +66,7 @@ import { liftNamesFor, effectiveSlotMapFor } from './effective-slot-map.util';
 import { writeFileNumberRows } from './import-handlers';
 import { RlsTxTimeout } from '../adapters/prisma/rls-context';
 import { IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
+import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 
 /** Whether two sets carry the same modifications, in any order. */
 function sameModifications(a: LiftRecord, b: LiftRecord): boolean {
@@ -101,6 +103,9 @@ export class LiftRecordsController {
   @Post('lift-records')
   @HttpCode(HttpStatus.CREATED)
   @AllowsNonCycleProgram()
+  // A retried write sent with its Idempotency-Key gets the first response instead of running again
+  // (#1697); the payload comparison below stays for clients that send no key.
+  @UseInterceptors(IdempotencyInterceptor)
   async createLiftRecord(
     @Param('program') program: string,
     @Body() body: CreateLiftRecordDto,
@@ -194,8 +199,9 @@ export class LiftRecordsController {
     if (written === 0) {
       // Same root cause as issue #884's import-path fix: skipDuplicates silently
       // no-ops when a record's natural key already exists. Surface that instead
-      // of returning 201 for a write that never happened — but this request
-      // carries no idempotency key, so a genuine retry of an earlier write whose
+      // of returning 201 for a write that never happened — but a request sent
+      // without an idempotency key (a keyed retry is replayed by the interceptor
+      // before reaching here, #1697) leaves a genuine retry of an earlier write whose
       // response was lost (timeout, dropped connection, backgrounded tab) is
       // indistinguishable from a real duplicate-submission attempt except by
       // comparing payloads: if the already-stored record's mutable fields
@@ -329,6 +335,7 @@ export class LiftRecordsController {
    */
   @Delete('lift-records/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @UseInterceptors(IdempotencyInterceptor)
   async deleteLiftRecord(
     @Param('program') program: string,
     @Param('id') id: string,
@@ -346,6 +353,7 @@ export class LiftRecordsController {
 
   @Patch('lift-records/:id')
   @AllowsNonCycleProgram()
+  @UseInterceptors(IdempotencyInterceptor)
   async updateLiftRecord(
     @Param('program') program: string,
     @Param('id') id: string,
@@ -366,29 +374,28 @@ export class LiftRecordsController {
     // change to them is checked against the set as it will be stored (#1738).
     const structureChange =
       body.weight !== undefined || body.setGroup !== undefined || body.setStyle !== undefined || body.stages !== undefined;
-    if (body.modifications !== undefined || structureChange) {
-      // These rules need what the set already has, so this reads the record first: its workout only.
-      // The read and the write below aren't one transaction, so two overlapping PATCHes can each
-      // pass against the old row (#1779).
-      const stored = (await liftRecord.getLiftRecords(program, key.macrocycleNum, key.workoutNum)).find(
-        (r) => buildLiftRecordId(program, r) === id,
-      );
-      if (!stored) throw notFound();
-      if (body.modifications !== undefined) {
-        checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
-      }
-      const merged = {
-        weight: body.weight ?? stored.weight,
-        complex: stored.complex,
-        setGroup: body.setGroup === undefined ? stored.setGroup : body.setGroup,
-        setStyle: body.setStyle === undefined ? stored.setStyle : body.setStyle,
-        stages: body.stages === undefined ? stored.stages : body.stages,
-      };
-      const structureProblem = setStructureProblem(merged);
-      if (structureProblem) throw new BadRequestException(structureProblem.message);
-    }
+    // These rules need what the set already has, so the repository runs them against the stored
+    // set and writes only if they pass, as one step: two overlapping PATCHes can't each pass
+    // against the old set and together store one these rules refuse (#1779).
+    const check =
+      body.modifications !== undefined || structureChange
+        ? async (stored: LiftRecord) => {
+            if (body.modifications !== undefined) {
+              checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
+            }
+            const merged = {
+              weight: body.weight ?? stored.weight,
+              complex: stored.complex,
+              setGroup: body.setGroup === undefined ? stored.setGroup : body.setGroup,
+              setStyle: body.setStyle === undefined ? stored.setStyle : body.setStyle,
+              stages: body.stages === undefined ? stored.stages : body.stages,
+            };
+            const structureProblem = setStructureProblem(merged);
+            if (structureProblem) throw new BadRequestException(structureProblem.message);
+          }
+        : undefined;
 
-    const updated = await liftRecord.updateLiftRecord(program, id, body);
+    const updated = await liftRecord.updateLiftRecord(program, id, body, check);
     if (!updated) throw notFound();
     return toLiftRecordResponse(updated, checkedNames ?? (await modificationNamesFor(repos, [updated])));
   }

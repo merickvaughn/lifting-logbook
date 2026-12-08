@@ -92,6 +92,8 @@ describe('WorkoutsController', () => {
         workoutDateOverride: overrideRepo,
         workoutLiftOverride: liftOverrideRepo,
         workoutSkipOverride: skipOverrideRepo,
+        // No program-day groups (#1743).
+        programDayGroup: { list: jest.fn().mockResolvedValue([]) },
       }),
     };
     const module: TestingModule = await Test.createTestingModule({

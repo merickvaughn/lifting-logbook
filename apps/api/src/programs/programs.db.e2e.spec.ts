@@ -35,17 +35,19 @@ import {
   seedLiftRecords,
   seedTrainingMaxes,
 } from '../adapters/in-memory/fixtures';
-import { PrismaLiftRecordRepository } from '../adapters/prisma/lift-record.repository';
+import { PrismaLiftRecordRepository, rowToLiftRecord } from '../adapters/prisma/lift-record.repository';
 import { PrismaRepositoryFactory } from '../adapters/prisma/prisma-repository-factory';
 import { PrismaService } from '../adapters/prisma/prisma.service';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
+import { deleteUserRows } from '../testing/db-cleanup';
 import { describeProgramsContract } from '../testing/programs-contract';
 import {
   addDaysUTC,
   findWeighInsInNotes,
   getBodyweightComponentLifts,
   LIFT_CATALOG,
+  setStructureProblem,
   toIsoDate,
 } from '@lifting-logbook/core';
 import { MAX_BODY_WEIGHTS_PER_BATCH } from '../body-weight/record-body-weights.dto';
@@ -69,24 +71,6 @@ const describeOrSkip = APP_ROLE_URL && OWNER_DATABASE_URL ? describe : describe.
 const CONTRACT_PREFIX = 'db-e2e-programs-contract-';
 /** The Postgres-only part's users. */
 const ONLY_PREFIX = 'db-e2e-programs-only-';
-
-/**
- * Deletes the rows of every user whose id starts with `prefix`, from each table with a
- * `userId` column. Every relation in schema.prisma cascades on delete, so one pass in any
- * order empties them. Each Jest worker has a database of its own (#1510), so no other spec's
- * rows are in it while this runs.
- */
-async function deleteUserRows(prisma: PrismaClient, prefix: string): Promise<void> {
-  const tables = await prisma.$queryRaw<{ table_name: string }[]>`
-    SELECT c.table_name FROM information_schema.columns c
-    JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-    WHERE c.table_schema = current_schema() AND c.column_name = 'userId' AND t.table_type = 'BASE TABLE'`;
-  for (const { table_name: table } of tables) {
-    // The table name comes from the catalog, not from input. starts_with, not LIKE, so a
-    // `_` in the prefix is not a wildcard.
-    await prisma.$executeRawUnsafe(`DELETE FROM "${table}" WHERE starts_with("userId", $1)`, prefix);
-  }
-}
 
 /** The fixtures InMemoryRepositoryFactory seeds for its dev user, stored for `userId`. */
 async function seedFixtures(prisma: PrismaClient, userId: string): Promise<void> {
@@ -284,6 +268,77 @@ describeOrSkip('Postgres backend', () => {
         const res = await get('/lifts/Calf%20Raise/metadata');
         expect(res.json()).toMatchObject({ muscleGroups: ['Calves'], secondaryMuscleGroups: [] });
       });
+    });
+
+    // #1779: two PATCHes to one set, each valid alone, that together store a set the API refuses.
+    // Only Postgres runs two requests on two connections that can interleave. A row lock held
+    // from outside the app makes both requests reach their write before either finishes, so the
+    // outcome doesn't depend on timing: without the atomic check, both pass against the old set.
+    describe('PATCH lift-records: overlapping updates', () => {
+      /**
+       * Waits until `count` sessions in this database are blocked by another. Asked on the owner
+       * client, a statement at a time: inside a transaction, such as the lock holder's,
+       * `pg_stat_activity` keeps the snapshot it took first and never sees the waiters arrive.
+       */
+      async function waitForLockWaiters(count: number): Promise<void> {
+        const deadline = Date.now() + 10_000;
+        for (;;) {
+          const [row] = await prisma.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+          if ((row?.n ?? 0) >= count) return;
+          if (Date.now() > deadline) throw new Error(`fewer than ${count} sessions waited on the lock`);
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+      }
+
+      it('two overlapping PATCHes that together would break a drop set leave it valid', async () => {
+        const { macrocycleNum } = (await get(`/programs/${SEED_PROGRAM}/macrocycles/current`)).json() as {
+          macrocycleNum: number;
+        };
+        const logged = await postJson(`/programs/${SEED_PROGRAM}/lift-records`, {
+          macrocycleNum,
+          workoutNum: 1,
+          date: '2026-05-09',
+          lift: 'Bench Press',
+          setNum: 1,
+          weight: 200,
+          reps: 5,
+          setStyle: 'drop',
+          stages: [{ weight: 150, reps: 5 }],
+        });
+        expect(logged.statusCode).toBe(201);
+        const url = `/programs/${SEED_PROGRAM}/lift-records/${logged.json().id}`;
+        const { id } = await prisma.liftRecord.findFirstOrThrow({
+          where: { userId: TEST_USER, program: SEED_PROGRAM, date: new Date('2026-05-09'), setStyle: 'drop' },
+        });
+
+        const holder = new Client({ connectionString: OWNER_DATABASE_URL });
+        await holder.connect();
+        let responses: Array<{ statusCode: number; body: string }>;
+        try {
+          await holder.query('BEGIN');
+          await holder.query('SELECT 1 FROM "lift_record" WHERE "id" = $1 FOR UPDATE', [id]);
+          // Each alone keeps the drop set valid: 150 < 160, and 170 < 200. Together, 170 < 160 fails.
+          const pending = Promise.all([
+            patchJson(url, { weight: 160 }),
+            patchJson(url, { stages: [{ weight: 170, reps: 5 }] }),
+          ]);
+          await waitForLockWaiters(2);
+          await holder.query('COMMIT');
+          responses = await pending;
+        } finally {
+          // Ending the connection rolls back a transaction a failure left open.
+          await holder.end();
+        }
+
+        expect(responses.map((res) => res.statusCode).sort()).toEqual([200, 400]);
+        // Refused by the drop-set rule against what the other PATCH stored, not for another reason.
+        const refused = responses.find((res) => res.statusCode === 400);
+        expect(refused?.body).toContain('must be lighter than the stage before it');
+        const stored = rowToLiftRecord(await prisma.liftRecord.findUniqueOrThrow({ where: { id } }));
+        expect(setStructureProblem(stored)).toBeUndefined();
+      }, DB_E2E_HOOK_TIMEOUT_MS);
     });
 
     // CSV import, asserting the columns Postgres stores: canonical lift ids, the complex and

@@ -2,6 +2,8 @@ import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { fetchLiftCatalog, fetchWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
+import { liftListing } from '@/lib/liftNames';
+import { loadCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { MACROCYCLE_ID_PARAM, movedWorkoutPath, withMacrocycleId } from '@/lib/macrocycleUrl';
 import LiftPicker from './LiftPicker';
 import styles from './pick.module.css';
@@ -30,13 +32,14 @@ export default async function LiftPickerPage({
   const program = await getActiveProgram();
   // The write sends the macrocycle's id (#1198). Manage Lifts links here with it, so the
   // workout is read only for a link without one, such as a bookmark.
-  const [catalog, macrocycleId] = await Promise.all([
+  const [catalog, macrocycleId, replacingName] = await Promise.all([
     fetchLiftCatalog(program),
     linkedId ?? currentMacrocycleId(program, macrocycleNum, workoutNum, validAction, replacing, replacingOccurrence),
+    validAction === 'replace' && replacing !== undefined ? nameOf(replacing) : undefined,
   ]);
 
   const backHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`;
-  const title = validAction === 'replace' ? `Replace ${replacing ?? 'lift'}` : 'Add Lift';
+  const title = validAction === 'replace' ? `Replace ${replacingName ?? 'lift'}` : 'Add Lift';
 
   return (
     <main className={styles.container}>
@@ -61,6 +64,15 @@ export default async function LiftPickerPage({
       />
     </main>
   );
+}
+
+/**
+ * What to show the replaced lift as: a program row can store a custom lift's id or a catalog id
+ * (#1780). The replace request keeps the stored `lift`. Failed or slow, a custom lift's id shows
+ * as itself.
+ */
+async function nameOf(lift: string): Promise<string> {
+  return liftListing([lift], await loadCustomLiftNames([lift], 'LiftPickerPage'))(lift);
 }
 
 /**
