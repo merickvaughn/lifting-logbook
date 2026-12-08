@@ -1,0 +1,164 @@
+import {
+  buildTimerQueue,
+  comparePhaseKeys,
+  defaultTimerSettings,
+  doneThroughIndex,
+  flattenSets,
+  isTimerPhaseKey,
+  phaseKey,
+  reanchorIndex,
+} from '@src/core';
+import type { TimerLiftPlan, TimerPhase, TimerSettings } from '@src/core';
+
+/**
+ * A group's lifts timed round by round (#1744): each member's set *k* right after the one before it
+ * with no rest, one rest after each round (the longest work rest among its members), and a run
+ * persisted in the middle of a group resumes where it was.
+ */
+
+const work = (n: number, spec: string) =>
+  Array.from({ length: n }, (_, k) => ({ type: 'work' as const, setLabel: `Set ${k + 1}`, spec }));
+
+/** Bench and Row as superset A, with Squat between them in the plan and Curl after. */
+function plan(): TimerLiftPlan[] {
+  return [
+    {
+      lift: 'Bench Press',
+      group: 'A',
+      sets: [{ type: 'warmup', setLabel: 'Warm-up 1', spec: '5 × 95 lbs' }, ...work(3, '5 × 185 lbs')],
+    },
+    { lift: 'Squat', sets: work(1, '5 × 225 lbs') },
+    // Two sets to Bench's three: it drops out of round 3.
+    { lift: 'Barbell Row', group: 'A', durations: { restWork: 150 }, sets: work(2, '8 × 135 lbs') },
+    { lift: 'Curl', sets: work(1, '10 × 40 lbs') },
+  ];
+}
+
+/** The default settings with no prep, so the queue reads set, rest, set, … */
+function settings(prep = 0): TimerSettings {
+  const base = defaultTimerSettings();
+  const active = base.presets[base.preset];
+  if (!active) throw new Error(`no preset named ${base.preset}`);
+  return { ...base, presets: { ...base.presets, [base.preset]: { ...active, prep, restWork: 90 } } };
+}
+
+const describePhase = (p: TimerPhase) => `${p.kind} ${p.lift} ${p.set.setLabel}${p.kind === 'rest' ? ` ${p.dur}` : ''}`;
+
+describe('flattenSets with a group (#1744)', () => {
+  it('puts the group where its first lift is: warm-ups first, then round by round', () => {
+    const flat = flattenSets(plan(), false).map((s) => `${s.lift} ${s.set.setLabel} r${s.round ?? '-'}`);
+    expect(flat).toEqual([
+      'Bench Press Warm-up 1 r0',
+      'Bench Press Set 1 r1',
+      'Barbell Row Set 1 r1',
+      'Bench Press Set 2 r2',
+      'Barbell Row Set 2 r2',
+      'Bench Press Set 3 r3',
+      'Squat Set 1 r-',
+      'Curl Set 1 r-',
+    ]);
+  });
+
+  it('opens each member once, at its first timed set', () => {
+    const flat = flattenSets(plan(), true);
+    expect(flat.filter((s) => s.firstOfLift).map((s) => s.lift)).toEqual(['Bench Press', 'Barbell Row', 'Squat', 'Curl']);
+  });
+
+  it('groups nothing when only one lift has the label', () => {
+    const lone = plan().map((l) => (l.lift === 'Barbell Row' ? { ...l, group: 'B' } : l));
+    expect(flattenSets(lone, true).map((s) => s.lift)).toEqual([
+      'Bench Press',
+      'Bench Press',
+      'Bench Press',
+      'Squat',
+      'Barbell Row',
+      'Barbell Row',
+      'Curl',
+    ]);
+  });
+});
+
+describe('buildTimerQueue with a group (#1744)', () => {
+  const queue = buildTimerQueue(plan(), settings());
+
+  it('runs the members back to back with one rest per round, the longest member rest', () => {
+    expect(queue.map(describePhase)).toEqual([
+      'set Bench Press Warm-up 1',
+      `rest Bench Press Warm-up 1 ${defaultTimerSettings().presets[defaultTimerSettings().preset]?.restWarmup}`,
+      'set Bench Press Set 1',
+      'set Barbell Row Set 1',
+      // Row's own 150 s is longer than the preset's 90 s, so the round rests 150.
+      'rest Barbell Row Set 1 150',
+      'set Bench Press Set 2',
+      'set Barbell Row Set 2',
+      'rest Barbell Row Set 2 150',
+      // Round 3 has only Bench, which rests its own 90.
+      'set Bench Press Set 3',
+      'rest Bench Press Set 3 90',
+      'set Squat Set 1',
+      'rest Squat Set 1 90',
+      'set Curl Set 1',
+    ]);
+  });
+
+  it('keeps each member’s prep between the members', () => {
+    const withPrep = buildTimerQueue(plan(), settings(10)).map((p) => `${p.kind} ${p.lift} ${p.set.setLabel}`);
+    const round1 = withPrep.indexOf('prep Bench Press Set 1');
+    expect(withPrep.slice(round1, round1 + 5)).toEqual([
+      'prep Bench Press Set 1',
+      'set Bench Press Set 1',
+      'prep Barbell Row Set 1',
+      'set Barbell Row Set 1',
+      'rest Barbell Row Set 1',
+    ]);
+  });
+
+  it('marks a member’s set done once the next member starts', () => {
+    const rowSet = queue.findIndex((p) => p.kind === 'set' && p.lift === 'Barbell Row' && p.set.setLabel === 'Set 1');
+    const benchSet = queue.findIndex((p) => p.kind === 'set' && p.lift === 'Bench Press' && p.set.setLabel === 'Set 1');
+    expect(doneThroughIndex(queue[rowSet])).toBe(queue[benchSet]?.setIndex);
+  });
+});
+
+describe('the phase order and resume with a group (#1744)', () => {
+  const queue = buildTimerQueue(plan(), settings(10));
+
+  it('orders the keys as the queue emits them', () => {
+    const keys = queue.map(phaseKey);
+    const sorted = [...keys].sort(comparePhaseKeys);
+    expect(sorted).toEqual(keys);
+  });
+
+  it('resumes on the same phase in the middle of a round', () => {
+    const rowPrep = queue.findIndex((p) => p.kind === 'prep' && p.lift === 'Barbell Row' && p.set.setLabel === 'Set 2');
+    const persisted = JSON.parse(JSON.stringify(phaseKey(queue[rowPrep] as TimerPhase))) as unknown;
+    expect(isTimerPhaseKey(persisted)).toBe(true);
+    const rebuilt = buildTimerQueue(plan(), settings(10));
+    expect(reanchorIndex(rebuilt, persisted as ReturnType<typeof phaseKey>)).toEqual({ index: rowPrep, exact: true });
+  });
+
+  it('resumes a run persisted before the lifts were grouped on the same set', () => {
+    const rowPrep = queue.findIndex((p) => p.kind === 'prep' && p.lift === 'Barbell Row' && p.set.setLabel === 'Set 2');
+    const ungrouped = buildTimerQueue(
+      plan().map(({ group: _group, ...lift }) => lift),
+      settings(10),
+    );
+    const before = phaseKey(ungrouped.find((p) => p.kind === 'prep' && p.lift === 'Barbell Row' && p.set.setLabel === 'Set 2') as TimerPhase);
+    expect(before).not.toHaveProperty('round');
+    expect(reanchorIndex(queue, before)).toEqual({ index: rowPrep, exact: true });
+  });
+
+  it('advances to the next member, not to the next lift, when the phase it was on is gone', () => {
+    const rowPrep = queue.findIndex((p) => p.kind === 'prep' && p.lift === 'Barbell Row' && p.set.setLabel === 'Set 1');
+    const noPrep = buildTimerQueue(plan(), settings(0));
+    const { index, exact } = reanchorIndex(noPrep, phaseKey(queue[rowPrep] as TimerPhase));
+    expect(exact).toBe(false);
+    expect(noPrep[index]).toMatchObject({ kind: 'set', lift: 'Barbell Row', set: { setLabel: 'Set 1' } });
+  });
+
+  it('refuses a stored key with only half of a group’s place', () => {
+    const key = phaseKey(queue[3] as TimerPhase);
+    expect(isTimerPhaseKey({ ...key, round: undefined })).toBe(false);
+    expect(isTimerPhaseKey({ ...key, lead: -1 })).toBe(false);
+  });
+});
