@@ -86,7 +86,14 @@ function workoutLiftOverrides(value: Prisma.JsonValue): Removed<'liftOverrides'>
 }
 
 /** Every lift override action, so an action added to the type is a compile error until listed here. */
-const LIFT_OVERRIDE_ACTIONS: Record<LiftOverrideAction, true> = { add: true, remove: true, replace: true, combine: true, keep: true };
+const LIFT_OVERRIDE_ACTIONS: Record<LiftOverrideAction, true> = {
+  add: true,
+  remove: true,
+  replace: true,
+  combine: true,
+  keep: true,
+  ungroup: true,
+};
 
 const isLiftOverrideAction = (value: Prisma.JsonValue | undefined): value is LiftOverrideAction =>
   isString(value) && Object.prototype.hasOwnProperty.call(LIFT_OVERRIDE_ACTIONS, value);

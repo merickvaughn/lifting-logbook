@@ -178,6 +178,28 @@ export class SavedGroupConflictError extends Error {
   }
 }
 
+export class ProgramDayGroupNotFoundError extends Error {
+  readonly code = 'program-day-group-not-found';
+
+  constructor(public readonly id: string) {
+    super(`Program-day group '${id}' not found`);
+    this.name = 'ProgramDayGroupNotFoundError';
+  }
+}
+
+/**
+ * A program-day group names a lift another group of the same program day already has (#1743): a
+ * lift is in one group on a day, as it is one card in the logger.
+ */
+export class ProgramDayGroupOverlapError extends Error {
+  readonly code = 'program-day-group-overlap';
+
+  constructor(public readonly liftName: string) {
+    super(`${liftName} is already in a group on this day`);
+    this.name = 'ProgramDayGroupOverlapError';
+  }
+}
+
 export class LiftAliasNotFoundError extends Error {
   readonly code = 'lift-alias-not-found';
 

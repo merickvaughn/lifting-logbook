@@ -9,6 +9,7 @@ import {
   LiftOverrideConflictError,
   LiftOverrideLimitError,
   MacrocycleNumberConflictError,
+  ProgramDayGroupOverlapError,
   ReservedLiftNameConflictError,
   SavedGroupConflictError,
   SupplementNotRemovedError,
@@ -20,6 +21,7 @@ import { DomainConflictFilter } from './conflict.filter';
 const cases = [
   [new BarbellComplexConflictError('c'), 'barbell-complex-exists'],
   [new SavedGroupConflictError('g'), 'saved-group-exists'],
+  [new ProgramDayGroupOverlapError('Bench Press'), 'program-day-group-overlap'],
   [new CustomLiftConflictError('l'), 'custom-lift-exists'],
   [new ReservedLiftNameConflictError('Squat'), 'reserved-lift-name'],
   [new FocusBlockConflictError('s', '2026-01-01'), 'focus-block-exists'],

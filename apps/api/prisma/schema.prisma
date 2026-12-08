@@ -398,6 +398,22 @@ model SavedGroup {
   @@map("saved_group")
 }
 
+// A superset or circuit for every workout on one day of a program (#1743): the day is its offset in
+// the program week, as the spec rows name it. No label is stored; the workout response letters it.
+model ProgramDayGroup {
+  id        String   @id @default(uuid())
+  userId    String
+  program   String
+  offset    Int
+  // The members, each { lift, occurrence? }: a lift stored as a complex component stores it (a
+  // catalog lift by its name, a custom lift by its id), and which occurrence of it on the day.
+  lifts     Json
+  createdAt DateTime @default(now())
+
+  @@index([userId, program, offset])
+  @@map("program_day_group")
+}
+
 // A modification's own training max (#1153), scoped to a program the way training_max is. A side
 // table rather than a row in training_max, so readers that look a max up by lift are unaffected.
 model LiftModificationMax {

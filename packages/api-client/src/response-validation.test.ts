@@ -248,6 +248,18 @@ describe('response validation', () => {
     expect(error.problem).toBe('expected string, got number');
   });
 
+  // The program-day group a lift's group comes from (#1743).
+  it('checks a planned lift’s program-day group id', async () => {
+    const grouped = withField(withField(workout, ['lifts', 0, 'group'], 'B'), ['lifts', 0, 'dayGroupId'], 'g1');
+    respond(grouped);
+    await expect(client.fetchWorkout('5-3-1', 2)).resolves.toEqual(grouped);
+
+    respond(withField(workout, ['lifts', 0, 'dayGroupId'], 1));
+    const error = await rejection(() => client.fetchWorkout('5-3-1', 2));
+    expect(error.field).toBe('lifts[0].dayGroupId');
+    expect(error.problem).toBe('expected string, got number');
+  });
+
   it('rejects a body of the wrong shape altogether', async () => {
     respond({ records: [] });
     const error = await rejection(() => client.fetchLiftRecords('5-3-1'));

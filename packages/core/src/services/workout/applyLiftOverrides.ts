@@ -50,6 +50,11 @@ export interface PlannedLift {
    */
   group?: string;
   /**
+   * The program-day group `group` comes from (#1743), set by `applyDayGroups`. Absent for a row's
+   * group and for an entry in none.
+   */
+  dayGroupId?: string;
+  /**
    * The plan the day's row has for this entry's last working set (#1740), from its row by the page
    * rule, so a swapped-in lift keeps its slot's plan and an added one has none. Set by
    * `resolveDayPrescriptions`.
