@@ -34,8 +34,8 @@ time; nothing is hard-coded per sport. The page shows, for the selected day type
   and glycine don't count, per the
   [ISSN protein position stand](https://jissn.biomedcentral.com/articles/10.1186/s12970-017-0177-8));
 - a **Workout** card, always split into **Pre-, Intra- and Post-workout**;
-- an **Every day** card split into **Throughout the day**, **Morning**, **Afternoon** (shown only
-  when used) and **Night**;
+- an **Every day** card split into **Throughout the day**, **Morning**, **Afternoon** and **Night**,
+  each shown only when it has a dose;
 - a collapsible **Pending** list of things the lifter is considering, each with a one-tap **Start**.
 
 Each row shows name and dose; line 2 is key compound · timing; line 3 is the lifter's short note,
@@ -91,7 +91,8 @@ with **Keep**); the long note; supplement or nutrition facts; **overlaps** with 
 ### History
 
 Every change is appended to a change log beside current state (closer to an audit log than to full
-[event sourcing](https://martinfowler.com/eaaDev/EventSourcing.html)). From it: **What was I on?**
+[event sourcing](https://martinfowler.com/eaaDev/EventSourcing.html); see
+[ADR-046](../adr/ADR-046-supplement-storage.md)). From it: **What was I on?**
 for any date, linked from Lift History workouts and PRs; the change list; and **Restore** for
 removed items.
 
@@ -113,25 +114,32 @@ removed items.
   ([ADR-040](../adr/ADR-040-google-sheets-link-import.md)), with cell hyperlinks becoming product
   links and a review step to mark rows active, pending, or skip.
 - **Mirror** the stack one way to a linked Google Sheet the lifter owns. This needs write access the
-  app doesn't have today, so it gets its own ADR first.
+  import doesn't have, so it got its own ADR first:
+  [ADR-047](../adr/ADR-047-supplement-sheet-mirror.md) (a `drive.file` OAuth grant, KMS-encrypted
+  refresh tokens and a Cloud Tasks queue).
 
 ## Acceptance Criteria
 
-Each sub-issue carries its own detailed checks; at the proposal level:
+Each sub-issue carries its own detailed checks; at the proposal level. All sub-issues are closed.
+The code-level criteria were checked against `main` on 2026-12-08; the mockup layout and the
+owner's sheet import rest on their sub-issues' own verification.
 
-- [ ] Core: placements, ingredient totals, protein, the five advisory rules, overlap detection and
-  history replay are pure functions in `packages/core` with tests (#1373).
-- [ ] Storage: per-user tables with forced row-level security, a change log written in the same
-  transaction as every change, included in Download My Data (#1374).
-- [ ] Catalog: every entry cites at least one primary source (#1375).
-- [ ] Page and detail panel render the mockup's layout for lift and rest days, with advisories and
-  overlaps (#1376); editing, bulk actions, replacements and mixes work (#1377).
-- [ ] History answers "what was I on" for a date and restores removed items, linked from Lift
+- [x] Core: placements, ingredient totals, protein, the five advisory rules, overlap detection and
+  history replay are pure functions in `packages/core/src/supplements/` with tests (#1373).
+- [x] Storage: per-user tables with forced row-level security, a change log written in the same
+  transaction as every change, included in Download My Data (#1374,
+  [ADR-046](../adr/ADR-046-supplement-storage.md)).
+- [x] Catalog: every entry cites at least one primary source, checked by
+  `packages/core/tests/core/catalog/supplements.test.ts` (#1375).
+- [x] Page and detail panel render the mockup's layout for lift and rest days, with advisories and
+  overlaps (#1376); editing, bulk actions, replacements and mixes work (#1377, split into
+  #1409–#1411).
+- [x] History answers "what was I on" for a date and restores removed items, linked from Lift
   History (#1378).
-- [ ] The owner's Nutrition_2026 › Supplements tab imports cleanly (#1379).
-- [ ] The linked-sheet mirror never blocks a write and never runs until the lifter links a sheet
-  (#1380).
-- [ ] AI suggestions send only the typed name and never count until confirmed (#1381).
+- [x] The owner's Nutrition_2026 › Supplements tab imports cleanly (#1379).
+- [x] The linked-sheet mirror never blocks a write and never runs until the lifter links a sheet
+  (#1380, split into #1432–#1434).
+- [x] AI suggestions send only the typed name and never count until confirmed (#1381).
 
 ## Out of Scope
 
@@ -146,14 +154,18 @@ Each sub-issue carries its own detailed checks; at the proposal level:
 ## Sequence
 
 1. #1373 core domain → #1374 persistence and API, and #1375 catalog, in parallel.
-2. #1376 page and detail panel → #1377 editing → #1381 tiers 2–3.
-3. #1378 history, #1379 import and #1380 mirror after #1374.
+2. #1376 page and detail panel → #1377 editing (built as #1409 item form, #1410 Edit stack and
+   bulk actions, #1411 Replace with… and Edit days) → #1381 tiers 2–3.
+3. #1378 history, #1379 import and #1380 mirror after #1374 (the mirror built as #1432 linking,
+   #1433 Settings → Data, #1434 mirroring and Sync now).
 
 ## Open Questions
 
-- Should AI suggestions a lifter confirms feed a review queue for the shared catalog, or stay on the
-  lifter's stack only?
-- Which store searches beyond Amazon, iHerb and Target should the default "where to buy" support?
+Both were settled by what shipped:
+
+- AI suggestions a lifter confirms stay on that lifter's stack only; there is no review queue for
+  the shared catalog.
+- "Where to buy" builds searches for Amazon (the default), iHerb, Walmart and Costco.
 
 ## References
 
