@@ -135,7 +135,7 @@ export default function NonCycleWorkout({
   // The lifter's complexes, with any + Group made or fetched since the page loaded.
   const [complexList, setComplexList] = useState(complexes);
   const [picking, setPicking] = useState(false);
-  const { pairings, pair, unpair, forget } = useNonCyclePairings(workout);
+  const { pairings, pair, unpair, forget } = useNonCyclePairings(workout, initial);
   // Rounds added to a superset or circuit, by its tag, before their sets are logged.
   const [addedRounds, setAddedRounds] = useState<Record<string, number>>({});
   const [editingSet, setEditingSet] = useState<string | null>(null);
@@ -240,7 +240,9 @@ export default function NonCycleWorkout({
     unpair,
     edited: (_key, record) => replaceRecord(record),
     refresh: refreshOwnPage,
-    onDone: (_group, message) => {
+    onDone: (group, message) => {
+      // The letter may be given out again, and the next group starts at its own first round.
+      setAddedRounds(({ [group.tag]: _freed, ...rest }) => rest);
       setStatus(message);
       setFocusOn({ selector: '[data-add-group]' });
       refreshOwnPage();

@@ -387,6 +387,9 @@ function nonCycleRecord(fields) {
     // A complex's sets carry its name and round (#1571).
     ...(fields.complex !== undefined ? { complex: fields.complex } : {}),
     ...(fields.complexRound !== undefined ? { complexRound: fields.complexRound } : {}),
+    // Its group and its drop or rest-pause stages, as the API keeps them (#1745).
+    ...(fields.setGroup !== undefined ? { setGroup: fields.setGroup } : {}),
+    ...(fields.setStyle !== undefined ? { setStyle: fields.setStyle, stages: fields.stages } : {}),
   };
 }
 

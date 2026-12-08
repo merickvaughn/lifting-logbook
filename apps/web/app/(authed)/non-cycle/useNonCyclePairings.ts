@@ -8,19 +8,23 @@ import { buildDayEditsKey, readDayEdits, writeDayEdits } from '@/lib/workoutDayE
  * the logger keeps a workout's pairings, until the sets' `setGroup` holds them. A workout not
  * started yet has no number to keep them under, so they're kept once its first set gives it one.
  */
-export function useNonCyclePairings(workout: NonCycleWorkoutResponse | null) {
-  const key = workout && buildDayEditsKey(NON_CYCLE_PROGRAM, 1, workout.workoutNum, workout.macrocycleId);
+export function useNonCyclePairings(workout: NonCycleWorkoutResponse | null, loaded: NonCycleWorkoutResponse | null) {
+  const keyOf = (w: NonCycleWorkoutResponse | null) =>
+    w && buildDayEditsKey(NON_CYCLE_PROGRAM, 1, w.workoutNum, w.macrocycleId);
+  const key = keyOf(workout);
+  const loadedKey = keyOf(loaded);
   const [edits, setEdits] = useState<WorkoutDayEdits>(NO_DAY_EDITS);
-  // Read after mount, since the server render can't see this device's storage. Pairings made
-  // before the workout had a number are saved under it instead.
+  // Read after mount, since the server render can't see this device's storage, and only for the
+  // workout the page was opened on. A workout started here may reuse a deleted workout's number,
+  // so the page's own pairings replace whatever is stored under it.
   useEffect(() => {
     if (!key) return;
     setEdits((current) => {
-      if (!current.pairings) return readDayEdits(key);
+      if (!current.pairings && key === loadedKey) return readDayEdits(key);
       writeDayEdits(key, current);
       return current;
     });
-  }, [key]);
+  }, [key, loadedKey]);
 
   function change(update: (prev: WorkoutDayEdits) => WorkoutDayEdits) {
     setEdits((prev) => {

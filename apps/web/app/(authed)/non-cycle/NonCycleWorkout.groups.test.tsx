@@ -12,6 +12,8 @@ import {
   updateLiftRecord,
 } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
+import { buildDayEditsKey, writeDayEdits } from '@/lib/workoutDayEdits';
+import { NO_DAY_EDITS } from '@lifting-logbook/view-models';
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
@@ -140,6 +142,37 @@ describe('a superset on a non-cycle workout', () => {
     expect(screen.getByLabelText('Barbell Row set 2 reps')).toHaveValue(10);
     // The grouped sets are on the card, not in the list of single sets.
     expect(screen.queryByText(/Bench Press set 1:/)).not.toBeInTheDocument();
+  });
+
+  it('drops a deleted workout’s stored pairing when a new workout takes its number', async () => {
+    const user = userEvent.setup();
+    writeDayEdits(buildDayEditsKey('non-cycle', 1, 7, 'mc-non-cycle'), {
+      ...NO_DAY_EDITS,
+      pairings: [{ label: 'A', members: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }] }],
+    });
+    renderWorkout();
+
+    await user.type(screen.getByLabelText('Lift'), 'Squat');
+    await user.type(screen.getByLabelText('Weight (lbs)', { selector: 'form > div input' }), '225');
+    await user.type(screen.getByLabelText('Reps', { selector: 'form > div input' }), '5');
+    await user.click(screen.getByRole('button', { name: 'Save set' }));
+    await screen.findByText('Squat set 1: 225 lbs × 5');
+
+    expect(screen.queryByRole('region', { name: 'Superset A' })).not.toBeInTheDocument();
+  });
+
+  it('starts a regrouped letter at one round', async () => {
+    const user = userEvent.setup();
+    renderWorkout();
+    await makeSuperset(user);
+    await user.click(screen.getByRole('button', { name: 'Add a round to Superset A' }));
+    await user.click(screen.getByRole('button', { name: 'Ungroup Superset A' }));
+    await screen.findByText('Ungrouped Superset A.');
+
+    await makeSuperset(user);
+
+    expect(screen.getByLabelText('Bench Press set 1 reps')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Bench Press set 2 reps')).not.toBeInTheDocument();
   });
 
   it('refuses a round with no weight typed', async () => {
