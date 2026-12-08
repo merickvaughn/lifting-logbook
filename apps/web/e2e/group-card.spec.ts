@@ -121,4 +121,6 @@ test('offers + Group, not + Complex, and makes a complex of lifts at one weight'
     ],
   });
   expect((await added).postDataJSON()).toMatchObject({ action: 'add', lift: expect.stringMatching(/^complex:/) });
+  // The workout then plans the complex, so its card is on the page.
+  await expect(page.getByLabel('Weight (lbs) for squat and Deadlift')).toBeVisible();
 });

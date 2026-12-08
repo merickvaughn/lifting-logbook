@@ -330,6 +330,8 @@ function createInitialState() {
     dayGroups: [],
     dayGroupSeq: 0,
     ungrouped: {},
+    // Complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
+    addedComplexes: {},
     // /__reset?withGroups=true (#1744): the sets logged in workout 1's lifts are kept, with their
     // `setGroup`, and listed in the workout response as the API lists them, so a reload shows them.
     keepSets: false,
@@ -478,12 +480,30 @@ function keptLift(lift, workoutNum) {
  * it (#1743): groups in the order made, each the next free letter, by the lifts' stored names. A
  * workout's `ungroup` override leaves its group out.
  */
-function groupedLift(lift, workoutNum) {
+function groupedLifts(planned, workoutNum) {
   const out = new Set(state.ungrouped[workoutNum] ?? []);
   const groups = state.dayGroups.filter((g) => g.offset === WORKOUT.offset && !out.has(g.id));
-  const index = groups.findIndex((g) => g.lifts.some((m) => m.lift === lift.lift && (m.occurrence ?? 0) === 0));
-  if (index === -1) return lift;
-  return { ...lift, group: String.fromCharCode(65 + index), dayGroupId: groups[index].id };
+  // As `applyDayGroups` (packages/core/src/services/workout/dayGroups.ts): a lift already in a
+  // row's group stays in it, a lift is in one group, a group with fewer than two members on the
+  // workout is dropped, and each takes the first letter no row group and no earlier group has.
+  const used = new Set(planned.flatMap(({ group }) => (group ? [group] : [])));
+  const taken = new Map();
+  const free = (i) => !planned[i].group && !taken.has(i);
+  for (const { id, lifts } of groups) {
+    const members = [];
+    for (const m of lifts) {
+      const i = planned.findIndex(
+        (l, index) => free(index) && !members.includes(index) && l.lift === m.lift && (l.occurrence ?? 0) === (m.occurrence ?? 0),
+      );
+      if (i >= 0) members.push(i);
+    }
+    if (members.length < 2) continue;
+    const letter = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find((c) => !used.has(c));
+    if (letter === undefined) continue;
+    used.add(letter);
+    for (const i of members) taken.set(i, { group: letter, dayGroupId: id });
+  }
+  return planned.map((lift, i) => (taken.has(i) ? { ...lift, ...taken.get(i) } : lift));
 }
 
 // ---------------------------------------------------------------------------
@@ -2103,10 +2123,12 @@ const server = createServer(async (req, res) => {
     // GET /programs/:p/workouts/:workoutNum
     if (method === 'GET' && rest[0] === 'workouts' && rest.length === 2) {
       const workoutNum = Number(rest[1]);
-      const planned = WORKOUT.lifts.map((l) => groupedLift(keptLift(l, workoutNum), workoutNum));
+      const planned = groupedLifts(WORKOUT.lifts.map((l) => keptLift(l, workoutNum)), workoutNum);
+      // A complex added to the workout is planned for it, as the API plans an `add` of its slot.
+      const added = (state.addedComplexes[workoutNum] ?? []).map((lift) => ({ lift, planned: true, sets: [] }));
       const lifts = state.complexSlot
-        ? [...planned, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }]
-        : planned;
+        ? [...planned, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }, ...added]
+        : [...planned, ...added];
       json(res, { ...WORKOUT, workoutNum, lifts, skipped: state.skippedWorkouts.has(workoutNum) });
       return;
     }
@@ -2280,6 +2302,20 @@ const server = createServer(async (req, res) => {
     if (method === 'POST' && rest[0] === 'day-groups' && rest.length === 1) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
+      // As the API: a day the program doesn't have is a 400, and a lift in another group of the
+      // same day is a 409 (`program-day-group-overlap`).
+      const offsets = new Set([...PROGRAM_SPEC, COMPLEX_SPEC_ROW].map((row) => row.offset));
+      if (!offsets.has(body.offset)) {
+        json(res, { statusCode: 400, message: `Program '${decodeURIComponent(parts[1])}' has no day at offset ${body.offset}`, error: 'Bad Request' }, 400);
+        return;
+      }
+      const memberKey = (m) => `${m.occurrence ?? 0}:${m.lift}`;
+      const taken = state.dayGroups.filter((g) => g.offset === body.offset).flatMap((g) => g.lifts.map(memberKey));
+      const overlap = body.lifts.find((m) => taken.includes(memberKey(m)));
+      if (overlap) {
+        json(res, { statusCode: 409, message: `${overlap.lift} is already in a group on this day`, error: 'Conflict', code: 'program-day-group-overlap' }, 409);
+        return;
+      }
       const group = {
         id: `dg-${++state.dayGroupSeq}`,
         program: decodeURIComponent(parts[1]),
@@ -2303,12 +2339,30 @@ const server = createServer(async (req, res) => {
     }
 
     // POST /programs/:p/macrocycles/:m/workouts/:w/lift-overrides (#1579, #1744): an `ungroup`
-    // takes a program-day group apart for the workout. The mock applies no other override.
+    // takes a program-day group apart for the workout, and an `add` of a complex slot plans the
+    // complex in it. The mock applies no other override.
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'lift-overrides' && rest.length === 5) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
       const workoutNum = Number(rest[3]);
-      if (body.action === 'ungroup') state.ungrouped[workoutNum] = [...(state.ungrouped[workoutNum] ?? []), body.lift];
+      if (body.action === 'ungroup') {
+        // As the API: the group must exist (404) and be for this workout's day (400); an opt-out
+        // is stored once.
+        const group = state.dayGroups.find((g) => g.id === body.lift);
+        if (!group) {
+          json(res, { statusCode: 404, message: `Program-day group '${body.lift}' not found`, error: 'Not Found', code: 'program-day-group-not-found' }, 404);
+          return;
+        }
+        if (group.offset !== WORKOUT.offset) {
+          json(res, { statusCode: 400, message: `Group '${body.lift}' is for another day of the program`, error: 'Bad Request' }, 400);
+          return;
+        }
+        const out = state.ungrouped[workoutNum] ?? [];
+        if (!out.includes(body.lift)) state.ungrouped[workoutNum] = [...out, body.lift];
+      }
+      if (body.action === 'add' && typeof body.lift === 'string' && body.lift.startsWith('complex:')) {
+        state.addedComplexes[workoutNum] = [...(state.addedComplexes[workoutNum] ?? []), body.lift];
+      }
       json(res, body, 201);
       return;
     }
