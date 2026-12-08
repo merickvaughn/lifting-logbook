@@ -46,16 +46,18 @@ export default async function EditLiftPage({
   );
   if (moved) redirect(moved);
 
-  // The legacy row is the one stored under exactly the name the old editor saved, the same row
-  // the API retires on save.
   // The heading shows a lift stored under a custom lift's id or a catalog id by its name, as
   // Manage Lifts lists it (#1807); the editor and its writes keep the stored `lift`.
-  const planned = workout.lifts.map((l) => l.lift);
   const [rows, customLifts] = await Promise.all([
     fetchAllLiftMetadata(),
-    loadCustomLiftNames(planned, 'EditLiftPage'),
+    loadCustomLiftNames(
+      workout.lifts.map((l) => l.lift),
+      'EditLiftPage',
+    ),
   ]);
   const liftName = plannedLiftName(workout.lifts, customLifts)(lift);
+  // The legacy row is the one stored under exactly the name the old editor saved, the same row
+  // the API retires on save.
   const encoded = encodeURIComponent(lift);
   const row =
     rows.find((meta) => meta.lift === lift) ?? (encoded === lift ? undefined : rows.find((meta) => meta.lift === encoded));
