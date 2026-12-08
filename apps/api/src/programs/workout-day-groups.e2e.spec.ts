@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { MACROCYCLE_ID_HEADER, ProgramDayGroupResponse, WorkoutResponse } from '@lifting-logbook/types';
+import { CustomLiftResponse, MACROCYCLE_ID_HEADER, ProgramDayGroupResponse, WorkoutResponse } from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
 
 /**
@@ -47,7 +47,7 @@ describe('Workout program-day groups (e2e, in-memory adapters, #1743)', () => {
   const SPECS = [...day0(1), ...day2(1), ...day0(2), ...day2(2)];
 
   /** Each test acts as its own user, with its own program switched to. */
-  const as = async (user: string) => {
+  const as = async (user: string, specs: Record<string, unknown>[] = SPECS) => {
     const sent: { macrocycleId?: string } = {};
     const inject = (method: string, url: string, body?: unknown) =>
       app.getHttpAdapter().getInstance().inject({
@@ -60,7 +60,7 @@ describe('Workout program-day groups (e2e, in-memory adapters, #1743)', () => {
         },
         ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
       });
-    const created = await inject('POST', '/programs/custom', { name: 'Day groups', specs: SPECS });
+    const created = await inject('POST', '/programs/custom', { name: 'Day groups', specs });
     expect(created.statusCode).toBe(201);
     const base = `/programs/${created.json().id}`;
     expect((await inject('POST', `${base}/switch`)).statusCode).toBe(200);
@@ -80,7 +80,12 @@ describe('Workout program-day groups (e2e, in-memory adapters, #1743)', () => {
       expect(res.statusCode).toBe(201);
       return res.json() as ProgramDayGroupResponse;
     };
-    return { inject, overrides, save, workout, dayGroup };
+    const customLift = async (name: string) => {
+      const res = await inject('POST', '/lifts/custom', { name, classification: 'accessory' });
+      expect(res.statusCode).toBe(201);
+      return res.json() as CustomLiftResponse;
+    };
+    return { base, inject, overrides, save, workout, dayGroup, customLift };
   };
 
   /** Each listed lift with its group and the program-day group it comes from, or none. */
@@ -182,5 +187,76 @@ describe('Workout program-day groups (e2e, in-memory adapters, #1743)', () => {
     const otherDay = await user.inject('POST', user.overrides(1), { action: 'ungroup', lift: day2Group.id });
     expect(otherDay.statusCode).toBe(400);
     expect(groups(await user.workout(2)).map(([, group]) => group)).toEqual([undefined, 'A', 'A']);
+  });
+
+  it("refuses an opt-out of the user's own group of another program (404) and on a workout past the program's last day (400)", async () => {
+    const user = await as('day-groups-opt-out-elsewhere');
+    const other = await user.inject('POST', '/programs/leangains/day-groups', {
+      offset: 0,
+      lifts: [{ lift: 'Bench Press' }, { lift: 'Cable Row' }],
+    });
+    expect(other.statusCode).toBe(201);
+    const otherProgram = await user.inject('POST', user.overrides(1), { action: 'ungroup', lift: other.json().id });
+    expect(otherProgram.statusCode).toBe(404);
+    expect(otherProgram.json()).toMatchObject({ code: 'program-day-group-not-found' });
+
+    // The program has four workouts, so workout 5 has no program day.
+    const { id } = await user.dayGroup(0, [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }]);
+    const pastLastDay = await user.inject('POST', user.overrides(5), { action: 'ungroup', lift: id });
+    expect(pastLastDay.statusCode).toBe(400);
+    expect(pastLastDay.json()).toMatchObject({ message: "Workout 5 isn't a day of the program" });
+  });
+
+  it('leaves an opt-out inert once its group is deleted', async () => {
+    const user = await as('day-groups-opt-out-deleted');
+    const ungrouped = groups(await user.workout(1));
+    const { id } = await user.dayGroup(0, [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }]);
+    await user.save({ action: 'ungroup', lift: id });
+    expect((await user.inject('DELETE', `${user.base}/day-groups/${id}`)).statusCode).toBe(204);
+    expect(groups(await user.workout(1))).toEqual(ungrouped);
+    // A new group on the day isn't caught by the old opt-out.
+    const again = await user.dayGroup(0, [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }]);
+    expect(groups(await user.workout(1))[2]).toEqual(['Bench Press', 'B', again.id]);
+  });
+
+  it('groups a custom lift stored by its id with the row that names it, and a catalog lift by another of its names', async () => {
+    const user = await as('day-groups-lift-keys', [
+      { ...ROW, week: 1, offset: 0, lift: 'Bench Press', order: 1 },
+      { ...ROW, week: 1, offset: 0, lift: 'Zercher Lunge', order: 2 },
+      { ...ROW, week: 1, offset: 0, lift: 'Barbell Row', order: 3 },
+      { ...ROW, week: 1, offset: 0, lift: 'Dips', order: 4 },
+    ]);
+    const lift = await user.customLift('Zercher Lunge');
+    const custom = await user.dayGroup(0, [{ lift: 'Zercher Lunge' }, { lift: 'Dips' }]);
+    expect(custom.lifts.map((m) => m.lift)).toEqual([lift.id, 'Dips']);
+    // `Flat Bench Press` is a catalog alias of Bench Press, and kept as given.
+    const alias = await user.dayGroup(0, [{ lift: 'Flat Bench Press' }, { lift: 'Barbell Row' }]);
+    expect(alias.lifts.map((m) => m.lift)).toEqual(['Flat Bench Press', 'Barbell Row']);
+    expect(groups(await user.workout(1))).toEqual([
+      ['Bench Press', 'B', alias.id],
+      ['Zercher Lunge', 'A', custom.id],
+      ['Barbell Row', 'B', alias.id],
+      ['Dips', 'A', custom.id],
+    ]);
+  });
+
+  it("still groups a deleted custom lift's member with a planned entry that names its id", async () => {
+    const user = await as('day-groups-deleted-custom', [
+      { ...ROW, week: 1, offset: 0, lift: 'Bench Press', order: 1 },
+      { ...ROW, week: 1, offset: 0, lift: 'Dips', order: 2 },
+    ]);
+    const lift = await user.customLift('Zercher Lunge');
+    await user.save({ action: 'add', lift: lift.id });
+    const { id } = await user.dayGroup(0, [{ lift: 'Bench Press' }, { lift: 'Zercher Lunge' }]);
+    // Bench Press, Dips, and the added custom lift, by its id.
+    const grouped = [
+      ['A', id],
+      [undefined, undefined],
+      ['A', id],
+    ];
+    const byGroup = (w: WorkoutResponse) => groups(w).map(([, group, dayGroupId]) => [group, dayGroupId]);
+    expect(byGroup(await user.workout(1))).toEqual(grouped);
+    expect((await user.inject('DELETE', `/lifts/custom/${lift.id}`)).statusCode).toBe(204);
+    expect(byGroup(await user.workout(1))).toEqual(grouped);
   });
 });

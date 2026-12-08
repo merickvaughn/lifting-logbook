@@ -576,6 +576,21 @@ describe('createApiClient', () => {
   describe('program-day groups (#1743)', () => {
     const lifts = [{ lift: 'Bench Press' }, { lift: 'Barbell Row', occurrence: 1 }];
 
+    it('POSTs a group and returns the created group', async () => {
+      const created = {
+        id: 'g1',
+        program: '5-3-1',
+        offset: 2,
+        lifts: [
+          { lift: 'Bench Press', name: 'Bench Press' },
+          { lift: 'Barbell Row', name: 'Barbell Row', occurrence: 1 },
+        ],
+        createdAt: '2026-12-07T00:00:00.000Z',
+      };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(created), { status: 201 }));
+      await expect(makeClient().createProgramDayGroup('5-3-1', { offset: 2, lifts })).resolves.toEqual({ ok: true, data: created });
+    });
+
     it("lists a program's groups", async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
       await expect(makeClient().fetchProgramDayGroups('5-3-1')).resolves.toEqual([]);

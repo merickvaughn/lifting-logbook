@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { MAX_LIFT_OCCURRENCE } from '@lifting-logbook/core';
 import { CustomLiftResponse, ProgramDayGroupResponse } from '@lifting-logbook/types';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
@@ -74,13 +75,36 @@ describe('Program-day groups HTTP (e2e, in-memory adapters, #1743)', () => {
     ['a lift twice', { offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: 'Bench Press', occurrence: 1 }] }, /Bench Press is in the group twice/],
     ['an unknown lift', { offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: 'Bnech Press' }] }, /'Bnech Press' is not a lift/],
     ['a negative occurrence', { offset: 0, lifts: [{ lift: 'Bench Press', occurrence: -1 }, { lift: 'Cable Row' }] }, /occurrence/],
+    [
+      'an occurrence above the limit',
+      { offset: 0, lifts: [{ lift: 'Bench Press', occurrence: MAX_LIFT_OCCURRENCE + 1 }, { lift: 'Cable Row' }] },
+      new RegExp(`occurrence must not be greater than ${MAX_LIFT_OCCURRENCE}`),
+    ],
+    // The members check's own message is in program-day-group.dto.spec.ts: the response carries
+    // only the nested errors, which Nest puts in place of the list's own.
+    ['names in place of members', { offset: 0, lifts: ['Bench Press', 'Cable Row'] }, /lifts must be either object or array/],
     ['an offset the program has no day at', { offset: 1, lifts: PUSH_PULL }, /no day at offset 1/],
   ])('refuses %s with a 400', async (label, body, message) => {
     const user = as(`day-group-invalid-${label}`);
     const res = await user('POST', BASE, body);
     expect(res.statusCode).toBe(400);
     expect(JSON.stringify(res.json())).toMatch(message);
+    // Not a core message about members it couldn't read, such as " is in the group twice."
+    expect(JSON.stringify(res.json())).not.toMatch(/" is in the group twice/);
     expect((await user('GET', BASE)).json()).toEqual([]);
+  });
+
+  // The message names the lift as the new group has it.
+  it.each([
+    ['a custom lift by its name, then by its id', 'Zercher Lunge', (id: string) => id, 'Zercher Lunge'],
+    ['a catalog lift, then by an alias', 'Bench Press', () => 'Flat Bench Press', 'Flat Bench Press'],
+  ])('refuses %s in another group of the day with a 409', async (label, first, second, named) => {
+    const user = as(`day-group-overlap-${label}`);
+    const lift = (await user('POST', '/lifts/custom', { name: 'Zercher Lunge', classification: 'accessory' })).json() as CustomLiftResponse;
+    await create(user, 0, [{ lift: first }, { lift: 'Cable Row' }]);
+    const overlap = await user('POST', BASE, { offset: 0, lifts: [{ lift: second(lift.id) }, { lift: 'Weighted Pull-ups' }] });
+    expect(overlap.statusCode).toBe(409);
+    expect(overlap.json()).toMatchObject({ code: 'program-day-group-overlap', message: `${named} is already in a group on this day` });
   });
 
   it("refuses a lift another group of the day has, at the same occurrence, with a 409", async () => {
@@ -102,6 +126,14 @@ describe('Program-day groups HTTP (e2e, in-memory adapters, #1743)', () => {
     const reserved = await user('POST', '/programs/non-cycle/day-groups', { offset: 0, lifts: PUSH_PULL });
     expect(reserved.statusCode).toBe(400);
     expect(reserved.json()).toMatchObject({ code: 'program-reserved' });
+    for (const [method, url] of [
+      ['GET', '/programs/non-cycle/day-groups'],
+      ['DELETE', '/programs/non-cycle/day-groups/00000000-0000-4000-8000-000000000000'],
+    ] as const) {
+      const res = await user(method, url);
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ code: 'program-reserved' });
+    }
   });
 
   it("answers 404 for an unknown id, another program's group and another user's, and lists none of theirs", async () => {
