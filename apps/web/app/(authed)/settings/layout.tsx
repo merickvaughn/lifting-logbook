@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import ScrollToTopOnEnter from './ScrollToTopOnEnter';
 import SettingsNav from './SettingsNav';
 import styles from './settings.module.css';
 
@@ -10,7 +9,6 @@ export default function SettingsLayout({
 }) {
   return (
     <main className={styles.page}>
-      <ScrollToTopOnEnter />
       <header>
         <h1>Settings</h1>
         <SettingsNav />

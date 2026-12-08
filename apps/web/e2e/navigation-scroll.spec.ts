@@ -53,5 +53,17 @@ test('opens Settings at the top, and Back and Forward keep each position', async
   await page.goForward();
   await expect(sections).toBeVisible();
   await expect.poll(() => scrollY(page)).toBe(100);
+
+  // From inside Settings too, where the layout stays mounted.
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Training Maxes' })
+    .click();
+  await expect(page).toHaveURL(/\/settings\/training-maxes$/);
+  await expect.poll(() => scrollY(page)).toBe(0);
+  await scrollTo(page, 150);
+  await settingsLink(page).click();
+  await expect(sections).toBeVisible();
+  await expect.poll(() => scrollY(page)).toBe(0);
   await expect(page.locator('body')).toHaveAttribute('data-same-document', 'true');
 });
