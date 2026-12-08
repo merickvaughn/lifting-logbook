@@ -8,6 +8,15 @@ there was no fast way to confirm what had actually shipped without a Cloud Conso
 
 ---
 
+## In the app
+
+For the web app, the quickest check is the bottom of the Settings page (`/settings`, #1878):
+the commit's date and short SHA, plus links to what is merged but not yet deployed and to the
+roadmap. The date is the commit's (UTC), not the deploy's; `deploy.yml` passes it to the web
+image as `COMMIT_DATE`. A pull request's staging build shows the commit without a date.
+
+---
+
 ## The `/version` endpoint
 
 Both `apps/api` and `apps/web` expose an unauthenticated-at-the-app-level `GET /version`
