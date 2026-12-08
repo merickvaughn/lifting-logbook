@@ -4,6 +4,7 @@ import SetsExport from './SetsExport';
 import GoogleSheet from './GoogleSheet';
 import { GOOGLE_SHEET_NOTICE_PARAM, isGoogleSheetNotice } from './googleSheetNotice';
 import TrainingData from './TrainingData';
+import styles from '../settings.module.css';
 
 /**
  * Settings > Data: the whole-logbook download (#947), a filtered sets download, Clear data and
@@ -21,11 +22,11 @@ export default async function DataSettingsPage({
   const { programs } = await readUserPrograms('DataSettingsPage');
 
   return (
-    <>
+    <div className={styles.plain}>
       <DownloadAll />
       <SetsExport programs={programs} />
       <GoogleSheet notice={isGoogleSheetNotice(notice) ? notice : undefined} />
       <TrainingData />
-    </>
+    </div>
   );
 }

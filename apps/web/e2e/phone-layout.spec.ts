@@ -76,3 +76,34 @@ test('Programs says what a program is before it describes focus work', async ({ 
   await page.goto('/programs');
   await expect(page.getByText('A program sets your lifts, sets and reps.')).toBeVisible();
 });
+
+test('the add-supplement dialog fits the screen without scrolling sideways', async ({ page }) => {
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: '+ Add a pending item' }).click();
+  const dialog = page.getByRole('dialog');
+  // A link row and a second dose row are the widest the form gets.
+  await dialog.getByRole('button', { name: '+ Add link' }).click();
+  await dialog.getByRole('button', { name: '+ Add another time' }).click();
+  const { scrollWidth, clientWidth } = await dialog.evaluate((d) => ({
+    scrollWidth: d.scrollWidth,
+    clientWidth: d.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+});
+
+test('History keeps the lift on screen when the table is scrolled to its end', async ({ page }) => {
+  await page.goto('/history');
+  const table = page.getByRole('table');
+  await table.evaluate((t) => t.parentElement?.scrollTo({ left: t.scrollWidth }));
+  await expect(table.getByRole('columnheader', { name: 'Lift' })).toBeInViewport({ ratio: 1 });
+});
+
+for (const path of ['/settings/units', '/settings/data']) {
+  test(`${path} leaves space between its heading and text`, async ({ page }) => {
+    await page.goto(path);
+    const heading = page.getByRole('heading', { level: 2 }).first();
+    const top = await heading.boundingBox();
+    const next = await heading.locator('xpath=following-sibling::*[1]').boundingBox();
+    expect((next?.y ?? 0) - ((top?.y ?? 0) + (top?.height ?? 0))).toBeGreaterThanOrEqual(8);
+  });
+}

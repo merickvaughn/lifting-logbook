@@ -5,7 +5,28 @@
   padding: var(--space-6);
 }
 
-/* Settings sub-nav — cross-navigation between the four settings sections.
+/* Spacing for the pages written in plain elements (Units, Data): the global reset removes
+   every margin (#1875). */
+.plain {
+  max-width: 720px;
+}
+
+.plain section {
+  margin-top: var(--space-6);
+}
+
+.plain section > * + *,
+.plain [role='group'] > * + *,
+.plain li > * + *,
+.plain li + li {
+  margin-top: var(--space-3);
+}
+
+.plain label + select {
+  margin-left: var(--space-2);
+}
+
+/* Settings sub-nav —cross-navigation between the four settings sections.
    Mirrors the shell nav's token usage (AppNav.module.css) for a consistent
    look and the same hover/focus/active affordances.
 

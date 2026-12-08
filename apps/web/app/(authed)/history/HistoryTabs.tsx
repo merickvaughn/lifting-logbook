@@ -435,7 +435,7 @@ function LiftHistoryTab({
         <p className={styles.empty}>No records match the current filters.</p>
       ) : (
         <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.setsTable}`}>
             <thead>
               <tr>
                 <th>Date</th>
