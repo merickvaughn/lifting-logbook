@@ -31,10 +31,15 @@ describe('PRESET_BASE_SPECS', () => {
 
   // #1210: built-in programs stay on today's rule, whatever the lifter sets on a lift or as
   // their default, because the spec row wins inside a program.
-  it('tags every built-in preset row amrap_gated', () => {
-    const rows = Object.values(PRESET_BASE_SPECS).flat();
+  it('tags every built-in preset row amrap_gated unless the row names its own', () => {
+    const rows = ['leangains', 'rpt', '5-3-1'].flatMap((id) => PRESET_BASE_SPECS[id] ?? []);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row.progression).toBe('amrap_gated');
+    // #1825: the 10×10 and Boring But Big follow their authors' rules.
+    expect(new Set(PRESET_BASE_SPECS['gvt-10x10']?.map((row) => row.progression))).toEqual(new Set(['linear']));
+    expect(new Set(PRESET_BASE_SPECS['531-bbb']?.map((row) => row.progression))).toEqual(
+      new Set(['percent_wave', 'manual']),
+    );
   });
 
   it('5-3-1 covers the four main lifts across 3 weeks', () => {
