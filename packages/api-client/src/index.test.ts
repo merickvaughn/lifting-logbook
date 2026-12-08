@@ -573,6 +573,39 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('program-day groups (#1743)', () => {
+    const lifts = [{ lift: 'Bench Press' }, { lift: 'Barbell Row', occurrence: 1 }];
+
+    it("lists a program's groups", async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+      await expect(makeClient().fetchProgramDayGroups('5-3-1')).resolves.toEqual([]);
+      expect(lastCall()[0]).toBe('http://api.test/v1/programs/5-3-1/day-groups');
+    });
+
+    it('POSTs a group, and returns the message on a 409', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'Bench Press is already in a group on this day' }), { status: 409 }));
+      await expect(makeClient().createProgramDayGroup('my program', { offset: 2, lifts })).resolves.toEqual({
+        ok: false,
+        conflictMessage: 'Bench Press is already in a group on this day',
+      });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/programs/my%20program/day-groups');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify({ offset: 2, lifts }));
+    });
+
+    it('DELETEs a group by its encoded id, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteProgramDayGroup('5-3-1', 'g 1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/day-groups/g%201');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteProgramDayGroup('5-3-1', 'g1')).rejects.toThrow();
+    });
+  });
+
   describe('missing training maxes (#1246)', () => {
     it('reads the list, narrowed by one encoded `lifts` per name', async () => {
       mockFetch.mockImplementation(async () => new Response(JSON.stringify([]), { status: 200 }));

@@ -16,6 +16,8 @@ export function sameKindActions(action: LiftOverride['action']): LiftOverride['a
   if (action === 'replace') return ['replace'];
   // The lifter's answer to a duplicate is one answer: the later one stands (#1109).
   if (action === 'combine' || action === 'keep') return ['combine', 'keep'];
+  // A workout's opt-out of a program-day group (#1743) is one row per group.
+  if (action === 'ungroup') return ['ungroup'];
   return ['add', 'remove'];
 }
 

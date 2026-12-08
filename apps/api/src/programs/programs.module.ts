@@ -13,6 +13,7 @@ import { LiftRecordsController } from './lift-records.controller';
 import { RecordedProgramsController } from './recorded-programs.controller';
 import { ManageLiftsController } from './manage-lifts.controller';
 import { NonCycleReferenceController, NonCycleWorkoutsController } from './non-cycle-workouts.controller';
+import { ProgramDayGroupController } from './program-day-group.controller';
 import { ProgramSpecController } from './program-spec.controller';
 import { ReservedProgramGuard } from './reserved-program.guard';
 import { StrengthGoalsController } from './strength-goals.controller';
@@ -42,6 +43,7 @@ import { WorkoutsController } from './workouts.controller';
     NonCycleWorkoutsController,
     NonCycleReferenceController,
     ProgramSpecController,
+    ProgramDayGroupController,
     ImportController,
   ],
   providers: [

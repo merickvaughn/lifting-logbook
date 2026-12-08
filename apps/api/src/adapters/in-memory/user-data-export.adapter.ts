@@ -110,6 +110,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
         return { ...rest, ...columns };
       }),
       savedGroups: (await this.savedGroup.list()).map(({ userId: _userId, ...rest }) => rest),
+      programDayGroups: [],
       userSettings: settings,
       macrocycles: [],
       macrocycleDashboards: [],

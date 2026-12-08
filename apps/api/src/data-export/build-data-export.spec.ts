@@ -24,6 +24,7 @@ const emptyRows = (): UserDataRows => ({
   customLifts: [],
   barbellComplexes: [],
   savedGroups: [],
+  programDayGroups: [],
   userSettings: null,
   macrocycles: [],
   macrocycleDashboards: [],

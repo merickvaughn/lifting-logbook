@@ -64,6 +64,8 @@ import type {
   SavedGroupResponse,
   CreateSavedGroupRequest,
   UpdateSavedGroupRequest,
+  ProgramDayGroupResponse,
+  CreateProgramDayGroupRequest,
   StrengthGoalResponse,
   SwitchProgramResponse,
   MissingTrainingMaxResponse,
@@ -1406,6 +1408,29 @@ export function createApiClient(config: ApiClientConfig) {
     // Idempotent: a group already gone is the end state asked for.
     deleteSavedGroup(id: string): Promise<void> {
       return requestVoidIdempotent(`/lifts/groups/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
+    },
+    // -- Program-day groups (#1743) ------------------------------------------
+    fetchProgramDayGroups(program: string): Promise<ProgramDayGroupResponse[]> {
+      return request(`/programs/${enc(program)}/day-groups`, { cache: 'no-store' });
+    },
+    // A 409 means a lift is already in another group on that day.
+    createProgramDayGroup(
+      program: string,
+      body: CreateProgramDayGroupRequest,
+    ): Promise<{ ok: true; data: ProgramDayGroupResponse } | { ok: false; conflictMessage: string }> {
+      return requestOrConflictWithReason(`/programs/${enc(program)}/day-groups`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    // Idempotent: a group already gone is the end state asked for.
+    deleteProgramDayGroup(program: string, id: string): Promise<void> {
+      return requestVoidIdempotent(`/programs/${enc(program)}/day-groups/${enc(id)}`, {
+        method: 'DELETE',
+        cache: 'no-store',
+      });
     },
     // A modification's own max is per program, like a lift's (#1153).
     fetchModificationMaxes(program: string): Promise<ModificationMaxResponse[]> {
