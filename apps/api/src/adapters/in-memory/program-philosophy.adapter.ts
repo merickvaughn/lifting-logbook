@@ -7,7 +7,7 @@ import {
 // Maxes are recalculated only when the next macrocycle starts (`updateMaxes`,
 // reached from `macrocycle-generation.service.ts`), never within one.
 const APP_MAX_UPDATES =
-  'Training maxes are recalculated from logged sets only when the next macrocycle starts, using each lift’s `increment` from the program spec (get_program_spec). A training max you propose applies to every week of the next macrocycle.';
+  'Training maxes are recalculated from logged sets only when the next macrocycle starts, using each lift’s `increment` from the program spec (get_program_spec). A row with a `loadPct` plans that share of the training max, and when it progresses the max rises far enough that the planned weight gains one increment. A training max you propose applies to every week of the next macrocycle.';
 
 // The reverse-pyramid method's rules, shared by the Leangains and RPT presets,
 // which this app runs as the same 1-week block over different lengths. The
@@ -24,7 +24,7 @@ const RPT_METHOD = {
 
 // The Leangains and RPT presets reverse-pyramid only some lifts.
 const APP_RPT_SETS =
-  'Only lifts with an AMRAP top set and a `wtDecrementPct` in the program spec run as a reverse pyramid; the rest, including accessory work, are straight sets.';
+  'Only lifts with an AMRAP top set and a `wtDecrementPct` in the program spec run as a reverse pyramid; the rest, including accessory work, are straight sets. Sets of 8 reps or more plan below the training max, by the row’s `loadPct`.';
 
 const PHILOSOPHIES: ProgramPhilosophy[] = [
   {
@@ -64,7 +64,7 @@ const PHILOSOPHIES: ProgramPhilosophy[] = [
       'Often run for 3 cycles then switched to a different supplemental template.',
     ],
     appModel:
-      `This app runs Boring But Big as one 12-week macrocycle of three 4-week mesocycles: the 5s, 3s and 5/3/1 weeks at 85%, 90% and 95% of the training max for the top set, then a deload week at 60%, with the heaviest set first. The 5×10 is the same lift at 50% of its training max, 3×10 in the deload week, and never moves the max. Lat Pulldown follows press and bench, and Cable Crunch follows deadlift and squat, 5×10 each, at a weight the lifter sets. Each main lift's training max rises by its increment once per mesocycle, applied when the next macrocycle starts. ${APP_MAX_UPDATES}`,
+      `This app runs Boring But Big as one 12-week macrocycle of three 4-week mesocycles: the 5s, 3s and 5/3/1 weeks at 85%, 90% and 95% of the training max for the top set, then a deload week at 60%, with the heaviest set first. The 5×10 is the same lift at 50% of its training max, 3×10 in the deload week, and never moves the max. Lat Pulldown follows press and bench, and Cable Crunch follows deadlift and squat, 5×10 each, at 75% of a training max the lifter sets. Each main lift's training max rises by its increment once per mesocycle, applied when the next macrocycle starts. ${APP_MAX_UPDATES}`,
   },
   {
     programType: 'gvt-10x10',
@@ -81,7 +81,7 @@ const PHILOSOPHIES: ProgramPhilosophy[] = [
       'Poliquin’s own German Volume Training uses antagonist pairs on every day; this version uses straight sets on the lower days.',
     ],
     appModel:
-      `This app runs the 10×10 as one 6-week macrocycle of identical 1-week mesocycles. Every set of a lift uses its training max, which is its working weight. The two upper days are each one superset. A lift's training max rises by 5 lb when every set of a session reaches its reps; that is recalculated from logged sets when the next macrocycle starts, not between sessions. No deload is scheduled. ${APP_MAX_UPDATES}`,
+      `This app runs the 10×10 as one 6-week macrocycle of identical 1-week mesocycles. Every set of a lift uses one weight: 75% of its training max on the lower days and two thirds of it on the upper days. The two upper days are each one superset. A lift's training max rises enough to add 5 lb to that weight when every set of a session reaches its reps; that is recalculated from logged sets when the next macrocycle starts, not between sessions. No deload is scheduled. ${APP_MAX_UPDATES}`,
   },
   {
     programType: '5-3-1-boring-but-strong',
