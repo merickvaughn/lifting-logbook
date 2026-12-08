@@ -15,6 +15,7 @@ import {
   updateLiftRecord,
   upsertLiftOverride,
 } from '@/lib/client-api';
+import { logClientError } from '@/lib/log-client-error';
 import { buildDayEditsKey, readDayEdits } from '@/lib/workoutDayEdits';
 
 // The logger's + Group and its group card (#1744): a superset or circuit of the day's lifts logged
@@ -241,7 +242,7 @@ describe('WorkoutLogger — + Group (#1744)', () => {
         { lift: 'Barbell Row', reps: 3 },
       ],
     });
-    expect(mockUpsertLiftOverride).toHaveBeenCalledWith('5-3-1', 1, 1, { action: 'add', lift: 'complex:cx-9' }, undefined);
+    expect(mockUpsertLiftOverride).toHaveBeenCalledWith('5-3-1', 1, 1, { action: 'add', lift: 'complex:cx-9' }, undefined, expect.any(String));
     expect(mockCreateProgramDayGroup).not.toHaveBeenCalled();
     expect(readDayEdits(dayEditsKey).pairings).toBeUndefined();
   });
@@ -379,7 +380,7 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
     const card = screen.getByRole('region', { name: 'Superset A' });
     expect(within(card).getByText('Paired for every Day 2 of this program.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Ungroup Superset A' }));
-    const question = screen.getByRole('group', { name: 'Ungroup Superset A for this workout or every Day 2?' });
+    const question = screen.getByRole('group', { name: 'Ungroup Superset A for this workout only, or for every Day 2?' });
     expect(within(question).getByRole('button', { name: 'Every Day 2' })).toBeInTheDocument();
   });
 
@@ -426,7 +427,7 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
       render(<WorkoutLogger {...makeProps({ lifts: dayGroup })} />);
 
       await user.click(screen.getByRole('button', { name: 'Ungroup Superset A' }));
-      const question = screen.getByRole('group', { name: 'Ungroup Superset A for this workout or every Day 1?' });
+      const question = screen.getByRole('group', { name: 'Ungroup Superset A for this workout only, or for every Day 1?' });
       expect(within(question).getByRole('button', { name: 'This workout only' })).toHaveFocus();
       await user.click(within(question).getByRole('button', { name: 'This workout only' }));
 
@@ -474,7 +475,41 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t ungroup Superset A. Try again.');
       expect(screen.getByRole('region', { name: 'Superset A' })).toBeInTheDocument();
       expect(mockRefresh).not.toHaveBeenCalled();
+      expect(logClientError).toHaveBeenCalledWith('deleteProgramDayGroup', expect.any(Error), expect.anything());
     });
+
+    it('clears every logged set of the group, and reports one it could not clear', async () => {
+      const user = userEvent.setup();
+      const logged = (lift: LiftData): LiftData => ({
+        ...lift,
+        workingSets: lift.workingSets.map((s) => (s.setNum === 1 ? { ...s, existing: record(lift.lift, 1, 'A') } : s)),
+      });
+      mockUpdateLiftRecord.mockResolvedValueOnce(record('Bench Press', 1)).mockRejectedValueOnce(new Error('network'));
+      mockDeleteProgramDayGroup.mockResolvedValue(undefined);
+      render(<WorkoutLogger {...makeProps({ lifts: dayGroup.map(logged) })} />);
+
+      await user.click(screen.getByRole('button', { name: 'Ungroup Superset A' }));
+      await user.click(screen.getByRole('button', { name: 'Every Day 1' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Ungrouped, but 1 set still shows Superset A. Try again.');
+      expect(mockUpdateLiftRecord.mock.calls.map(([, id]) => id)).toEqual(['rec-Bench Press-1', 'rec-Barbell Row-1']);
+      expect(logClientError).toHaveBeenCalledWith('updateLiftRecord', expect.any(Error), expect.anything());
+    });
+  });
+
+  it('opens New group with a saved superset’s lifts chosen', async () => {
+    const user = userEvent.setup();
+    jest.mocked(fetchSavedGroups).mockResolvedValue([
+      { id: 'sg-1', name: 'Push pull', lifts: [{ lift: 'Bench Press', name: 'Bench Press' }, { lift: 'Barbell Row', name: 'Barbell Row' }], createdAt: '2026-12-03T00:00:00.000Z' },
+    ]);
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: '+ Group' }));
+    await user.click(await screen.findByRole('button', { name: /Push pull/ }));
+
+    expect(screen.getByRole('checkbox', { name: 'Bench Press' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Barbell Row' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Back Squat' })).not.toBeChecked();
   });
 });
 

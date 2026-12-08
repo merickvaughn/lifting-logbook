@@ -649,8 +649,8 @@ navigation ([#1744](https://github.com/merickvaughn/lifting-logbook/issues/1744)
 own controls and warm-ups, then the rounds, round *k* being each member's set *k* in the day's
 order, each logged with its own weight and reps and with the group's letter as its `setGroup`.
 view-models' `dayGroups` decides the groups, a lift in one at most: the groups the workout response
-plans (a row's or a program-day group, by `group`) come first, then the lifts whose logged sets
-carry one letter, then the pairings made on the device. **+ Group** lists the lifter's saved
+plans (a row's or a program-day group, by `group`) come first, then the pairings made on the
+device, then the lifts whose logged sets carry one letter. **+ Group** lists the lifter's saved
 complexes, which add a `complex:<id>` slot as + Complex did, and saved supersets and circuits,
 which open **New group** with their lifts chosen. **New group** asks for the lifts and **One bar,
 one weight for every lift?** Yes saves a complex in Settings → Groups and adds it for the day. No
@@ -667,7 +667,7 @@ no Ungroup ([#1846](https://github.com/merickvaughn/lifting-logbook/issues/1846)
 what the kind does to training maxes: a complex's doesn't change them, a superset's or circuit's
 lifts move theirs as usual. The rest timer runs the day's groups round by round: a member's set
 leads straight into the next member's, with no rest between, and one rest follows each round, the
-longest any member's row sets (`buildTimerQueue`); it resumes inside a round by the set's place
+longest work rest among its members, from the lifter's timer settings (`buildTimerQueue`); it resumes inside a round by the set's place
 (`TimerPhaseKey.lead` and `round`). It groups the lifts as the card does: the timer and the
 detail page's dock read the device's pairings after mount and give each lift the letter
 `dayGroupLetters` (the same `dayGroups`) finds, so a pairing made for this workout only is timed

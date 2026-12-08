@@ -179,7 +179,7 @@
   font-style: italic;
 }
 
-/* The day's changes (#1579): a lift's Swap and Remove, + Lift and + Complex, and their pickers. */
+/* The day's changes (#1579): a lift's Swap and Remove, + Lift and + Group, and their pickers. */
 .liftActions,
 .dayActions {
   display: flex;
