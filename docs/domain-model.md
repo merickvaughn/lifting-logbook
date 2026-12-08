@@ -530,7 +530,8 @@ prescription without the override table (#1014). It marks a lift an `add` put in
 `added`, and the replacement of an added lift too, since the slot stays added (#1578). The day's
 plan has no slot for such a lift, so its sets are logged held (see [Progression](#progression)).
 The logger writes the same overrides from inside the workout: `Swap`, `Remove`, `+ Lift`, and
-`+ Complex`, which adds a `complex:<id>` slot (#1579). Its `+ Set` and `Drop` change only the
+`+ Group`, which adds a `complex:<id>` slot for a complex (#1579, #1744; it replaced `+ Complex`,
+and what else it does is [below](#the-logger-logs-a-group-on-one-card)). Its `+ Set` and `Drop` change only the
 day's list, kept on the device: neither writes until a set is logged, and a dropped set is never
 stored, so the device keeps the dropped list after Finish workout. A set added past the plan is
 logged held.
@@ -640,6 +641,34 @@ matches a planned entry that names that id, as a day that still plans the lift d
 that names the lift by its old name. Deleting a group leaves any `ungroup` override naming it,
 which then names nothing. The non-cycle program has no
 program day, so it is refused.
+
+### The logger logs a group on one card
+
+The logger shows each of the day's supersets and circuits as one card, one stop of its lift
+navigation ([#1744](https://github.com/merickvaughn/lifting-logbook/issues/1744)): each member's
+own controls and warm-ups, then the rounds, round *k* being each member's set *k* in the day's
+order, each logged with its own weight and reps and with the group's letter as its `setGroup`.
+view-models' `dayGroups` decides the groups, a lift in one at most: the groups the workout response
+plans (a row's or a program-day group, by `group`) come first, then the lifts whose logged sets
+carry one letter, then the pairings made on the device. **+ Group** lists the lifter's saved
+complexes, which add a `complex:<id>` slot as + Complex did, and saved supersets and circuits,
+which open **New group** with their lifts chosen. **New group** asks for the lifts and **One bar,
+one weight for every lift?** Yes saves a complex in Settings → Groups and adds it for the day. No
+groups the lifts for this workout only, or for every Day *N* (the workout's `offset` plus one) as a
+program-day group. A lift the day doesn't have is added for the day with an `add` override, as
++ Lift adds one. A pairing for this workout only is kept on the device with the day's other edits
+(`WorkoutDayEdits.pairings`) and takes the first letter no group, logged set or pairing of the day
+uses (`nextGroupLabel`); once its sets are logged their `setGroup` groups them again on any
+device. **Ungroup** takes a pairing apart at once; for a program-day group it asks whether for
+this workout (the `ungroup` override) or every Day *N* (deleting the group). Either way the
+group's logged sets lose their `setGroup`, so a reload doesn't group them again. A row's group has
+no Ungroup ([#1846](https://github.com/merickvaughn/lifting-logbook/issues/1846)). The card says
+what the kind does to training maxes: a complex's doesn't change them, a superset's or circuit's
+lifts move theirs as usual. The rest timer runs a planned group round by round: a member's set
+leads straight into the next member's, with no rest between, and one rest follows each round, the
+longest any member's row sets (`buildTimerQueue`); it resumes inside a round by the set's place
+(`TimerPhaseKey.lead` and `round`). A pairing made for this workout only isn't in the workout
+response, so the timer runs its lifts one after another.
 
 ### A row can plan its last set
 
