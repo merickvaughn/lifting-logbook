@@ -12,6 +12,7 @@ import { MACROCYCLE_LOCK_NAMESPACE } from '../adapters/prisma/macrocycle.reposit
 import { PrismaService } from '../adapters/prisma/prisma.service';
 import { NUMBERED_TRAINING_TABLES, TRAINING_TABLES, TrainingTable } from '../ports/ITrainingDataRepository';
 import { ExpiryLogEntry, runExpiryJob } from './expire-snapshots.job';
+import { decodeSnapshotRows } from './snapshot-payload';
 import { TRAINING_DATA_TX_TIMEOUT_MS } from './snapshots.controller';
 import { createTestApp } from '../testing/create-test-app';
 
@@ -522,6 +523,30 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
       let started = Date.now();
       const snapshot = await clear(userId);
       const clearMs = Date.now() - started;
+      if (process.env.SNAPSHOT_HISTORY_SETS) {
+        // How long decoding the snapshot held the event loop (#1350): the gaps between turns of a
+        // heartbeat, the longest one and those over 1 ms added up. Measured here, before the
+        // restore deletes the snapshot, and printed whether or not the restore then succeeds.
+        const stored = await prisma.dataSnapshot.findUniqueOrThrow({ where: { id: snapshot.id }, select: { rows: true } });
+        let last = performance.now();
+        let decodeLongestBlockMs = 0;
+        let decodeBlockedMs = 0;
+        let beating = true;
+        const beat = () => {
+          const gap = performance.now() - last;
+          decodeLongestBlockMs = Math.max(decodeLongestBlockMs, gap);
+          if (gap > 1) decodeBlockedMs += gap;
+          last = performance.now();
+          if (beating) setImmediate(beat);
+        };
+        setImmediate(beat);
+        await decodeSnapshotRows(Buffer.from(stored.rows));
+        beating = false;
+        beat();
+        process.stdout.write(
+          `${JSON.stringify({ sets: rows.length, decodeLongestBlockMs: Math.round(decodeLongestBlockMs), decodeBlockedMs: Math.round(decodeBlockedMs) })}\n`,
+        );
+      }
       started = Date.now();
       // A transaction past TRAINING_DATA_TX_TIMEOUT_MS fails the request with a 503.
       expect((await inject(userId, 'POST', `/users/me/snapshots/${snapshot.id}/restore`)).statusCode).toBe(200);
