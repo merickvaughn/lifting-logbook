@@ -104,8 +104,33 @@ export function reanchorIndex(
   // The same set's phase, even where a group now orders it elsewhere (#1744).
   const positional = queue.findIndex((phase) => samePhase(phase, key));
   if (positional !== -1) return { index: positional, exact: true };
-  const next = queue.findIndex((phase) => comparePosition(phase, key) > 0);
+  const next = queue.findIndex((phase) => comparePosition(phase, inQueueOrder(queue, key)) > 0);
   return { index: next, exact: false };
+}
+
+/**
+ * The key's place as the queue orders it (#1744). A key saved before its lift was grouped carries no
+ * `lead`/`round`, and one saved in a group carries them where an ungrouped queue has none; either
+ * way the forward search would order it by the wrong scheme and land on another lift's phase. The
+ * set itself is still there, so take `lead`/`round` from the queue's own phase for the same
+ * `(liftIndex, setOrdinal, stage)`, or drop them where that phase has none.
+ */
+function inQueueOrder(queue: readonly TimerPhase[], key: TimerPhaseKey): Position {
+  const sameSet = queue.find(
+    (phase) =>
+      phase.liftIndex === key.liftIndex &&
+      phase.setOrdinal === key.setOrdinal &&
+      (phase.stage ?? 0) === (key.stage ?? 0),
+  );
+  if (!sameSet) return key;
+  const { lead, round } = sameSet;
+  return {
+    liftIndex: key.liftIndex,
+    setOrdinal: key.setOrdinal,
+    kind: key.kind,
+    ...(key.stage !== undefined && { stage: key.stage }),
+    ...(lead !== undefined && { lead, round: round ?? 0 }),
+  };
 }
 
 function isWhole(value: unknown): value is number {

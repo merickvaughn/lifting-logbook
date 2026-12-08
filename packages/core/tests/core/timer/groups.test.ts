@@ -156,6 +156,34 @@ describe('the phase order and resume with a group (#1744)', () => {
     expect(noPrep[index]).toMatchObject({ kind: 'set', lift: 'Barbell Row', set: { setLabel: 'Set 1' } });
   });
 
+  it('resumes a run saved on a rest the grouping removed at the same set, not at round 1', () => {
+    const ungrouped = buildTimerQueue(
+      plan().map(({ group: _group, ...lift }) => lift),
+      settings(10),
+    );
+    const benchRest = ungrouped.find((p) => p.kind === 'rest' && p.lift === 'Bench Press' && p.set.setLabel === 'Set 2') as TimerPhase;
+    const saved = phaseKey(benchRest);
+    expect(saved).not.toHaveProperty('lead');
+    expect(queue.some((p) => p.kind === 'rest' && p.lift === 'Bench Press' && p.set.setLabel === 'Set 2')).toBe(false);
+    const { index, exact } = reanchorIndex(queue, saved);
+    expect(exact).toBe(false);
+    expect(queue[index]).toMatchObject({ kind: 'prep', lift: 'Barbell Row', set: { setLabel: 'Set 2' } });
+  });
+
+  it('resumes a grouped key in an ungrouped queue on the same set, not past the lead’s later sets', () => {
+    const rowPrep = queue.find((p) => p.kind === 'prep' && p.lift === 'Barbell Row' && p.set.setLabel === 'Set 1') as TimerPhase;
+    const saved = phaseKey(rowPrep);
+    expect(saved).toMatchObject({ lead: 0, round: 1 });
+    // No prep now, so the saved phase is gone from the ungrouped queue.
+    const ungrouped = buildTimerQueue(
+      plan().map(({ group: _group, ...lift }) => lift),
+      settings(0),
+    );
+    const { index, exact } = reanchorIndex(ungrouped, saved);
+    expect(exact).toBe(false);
+    expect(ungrouped[index]).toMatchObject({ kind: 'set', lift: 'Barbell Row', set: { setLabel: 'Set 1' } });
+  });
+
   it('refuses a stored key with only half of a group’s place', () => {
     const key = phaseKey(queue[3] as TimerPhase);
     expect(isTimerPhaseKey({ ...key, round: undefined })).toBe(false);
