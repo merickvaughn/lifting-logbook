@@ -1,3 +1,4 @@
+import type { LastSetPlan } from "@lifting-logbook/types";
 import type { LiftOverride } from "@src/core/models/LiftOverride";
 import {
   plannedLiftRows,
@@ -161,5 +162,73 @@ describe("resolveDayPrescriptions", () => {
     const { planned, rowByStoredLift } = resolveDayPrescriptions([], [replace("Squat", "Front Squat")]);
     expect(planned).toEqual([]);
     expect(rowByStoredLift.size).toBe(0);
+  });
+});
+
+// A day's rows with one group letter are a superset or circuit (#1739).
+describe("resolveDayPrescriptions — groups", () => {
+  const grouped = [{ ...squat, group: "A" }, { ...bench, group: "A" }, { ...deadlift, group: null }];
+
+  it("gives each planned lift its row's group, and none to a row in no group", () => {
+    expect(resolveDayPrescriptions(grouped, []).planned).toEqual([
+      { lift: "Squat", group: "A" },
+      { lift: "Bench Press", group: "A" },
+      { lift: "Deadlift" },
+    ]);
+  });
+
+  it("keeps a swapped-in lift in its slot's group, and puts an added lift in none", () => {
+    const { planned } = resolveDayPrescriptions(grouped, [
+      replace("Bench Press", "Incline Bench Press"),
+      { lift: "Curl", action: "add" },
+    ]);
+    expect(planned).toEqual([
+      { lift: "Squat", group: "A" },
+      { lift: "Incline Bench Press", replaces: "Bench Press", group: "A" },
+      { lift: "Deadlift" },
+      { lift: "Curl", added: true },
+    ]);
+  });
+
+  it("drops a group a remove leaves with one member, and keeps a circuit it leaves with two", () => {
+    const superset = resolveDayPrescriptions(grouped, [{ lift: "Bench Press", action: "remove" }]);
+    expect(superset.planned).toEqual([{ lift: "Squat" }, { lift: "Deadlift" }]);
+
+    const circuit = [...grouped.slice(0, 2), { ...deadlift, group: "A" }];
+    const two = resolveDayPrescriptions(circuit, [{ lift: "Bench Press", action: "remove" }]);
+    expect(two.planned).toEqual([{ lift: "Squat", group: "A" }, { lift: "Deadlift", group: "A" }]);
+  });
+
+  it("drops a group a Combine leaves with one member", () => {
+    // Bench Press's slot swapped to Squat lists Squat twice; Combine keeps the lift's own slot.
+    const { planned } = resolveDayPrescriptions(grouped, [
+      replace("Bench Press", "Squat"),
+      { lift: "Squat", action: "combine" },
+    ]);
+    expect(planned).toEqual([{ lift: "Squat" }, { lift: "Deadlift" }]);
+  });
+});
+
+// A row's plan for its last working set (#1740) goes with its slot, as its group does.
+describe("resolveDayPrescriptions — last-set plans", () => {
+  const drop: LastSetPlan = { style: "drop", stages: 2, reps: null, dropPct: 20, rule: "first" };
+  const rows = [{ ...squat, lastSet: drop }, { ...bench, lastSet: null }, deadlift];
+
+  it("gives each planned lift its row's plan, and none to a row without one", () => {
+    expect(resolveDayPrescriptions(rows, []).planned).toEqual([
+      { lift: "Squat", lastSet: drop },
+      { lift: "Bench Press" },
+      { lift: "Deadlift" },
+    ]);
+  });
+
+  it("keeps a swapped-in lift on its slot's plan, and gives an added lift none", () => {
+    const { planned } = resolveDayPrescriptions(rows, [replace("Squat", "Front Squat"), { lift: "Curl", action: "add" }]);
+    expect(planned).toEqual([
+      { lift: "Front Squat", replaces: "Squat", lastSet: drop },
+      { lift: "Bench Press" },
+      { lift: "Deadlift" },
+      { lift: "Curl", added: true },
+    ]);
   });
 });

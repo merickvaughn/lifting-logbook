@@ -396,6 +396,21 @@ describe("validateLiftImport", () => {
       }
     });
 
+    // #1824: the built-in 10×10's dumbbell lifts import as catalog lifts, by name or id.
+    it.each([
+      ["Dumbbell Bench Press", "dumbbell-bench-press"],
+      ["Dumbbell Lunge", "dumbbell-lunge"],
+    ])("recognizes %s as the catalog lift %s", (name, id) => {
+      for (const form of [name, id]) {
+        const records = [makeRecord({ lift: form as LiftRecord["lift"] })];
+        const { valid, errors } = validateLiftImport(records, importMap);
+        expect(errors).toEqual([]);
+        expect(valid).toHaveLength(1);
+        expect(valid[0]!.lift).toBe(name);
+        expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
+      }
+    });
+
     it("keeps resolving existing abbreviations to the same ids", () => {
       const expected = {
         "Bench P.": "bench-press",

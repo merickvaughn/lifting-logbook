@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useMemo } from 'react';
-import { flattenSets, formatDuration, queueSummary } from '@lifting-logbook/core';
+import { doneThroughIndex, flattenSets, formatDuration, queueSummary } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
@@ -122,12 +122,9 @@ export default function WorkoutTimerProvider({
       running,
       activeSetIndex: phase?.setIndex ?? null,
       activeLiftIndex: phase?.liftIndex ?? null,
-      // A rest phase means the set it belongs to is finished, so it counts as done
-      // while the rest is still counting.
-      doneThroughIndex:
-        phase == null ? -1
-        : phase.kind === 'rest' ? phase.setIndex
-        : phase.setIndex - 1,
+      // A set's own rest means the set is finished, so it counts as done while the rest is
+      // still counting; a rest-pause set's stage rest doesn't (#1741).
+      doneThroughIndex: doneThroughIndex(phase),
       startAtSet: (setIndex: number) => {
         if (!running) playStartChime(settings);
         startAtSet(setIndex);

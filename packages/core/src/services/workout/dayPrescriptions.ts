@@ -1,9 +1,15 @@
+import type { LastSetPlan } from '@lifting-logbook/types';
 import type { LiftOverride } from '../../models/LiftOverride';
 import { AppliedLiftOverrides, PlannedLift, applyLiftOverrides } from './applyLiftOverrides';
 
-/** A spec row, or anything shaped like one: it names the lift it prescribes. */
+/**
+ * A spec row, or anything shaped like one: it names the lift it prescribes, its group (#1739) and
+ * its last-set plan (#1740).
+ */
 interface LiftRow {
   lift: string;
+  group?: string | null | undefined;
+  lastSet?: LastSetPlan | null | undefined;
 }
 
 /**
@@ -61,7 +67,9 @@ export interface DayPrescriptions<Row> extends AppliedLiftOverrides {
 /**
  * Resolves a workout day's prescriptions: applies the workout's lift overrides to the
  * day's spec lifts, a lift the day plans twice listed twice (#1027), and maps each
- * stored lift name to the row that prescribes it. The workout endpoint plans a day's
+ * stored lift name to the row that prescribes it. Each planned lift carries its row's
+ * `group` while at least two of the day's planned lifts share it (#1739), and its row's
+ * `lastSet` plan (#1740). The workout endpoint plans a day's
  * lifts with it and `updateMaxes` progresses a day's sets with it, so the two cannot
  * follow different rules for one swap (#1014, #1028).
  *
@@ -93,5 +101,20 @@ export function resolveDayPrescriptions<Row extends LiftRow>(
   }
   for (const row of dayRows) if (!rowByStoredLift.has(row.lift)) rowByStoredLift.set(row.lift, row);
 
-  return { ...applied, rowByStoredLift };
+  // Each planned lift is in its row's group (#1739), so a swap keeps its slot's group and an add
+  // is in none. A group the overrides left with one member, by a remove or a Combine, is no group.
+  const members = new Map<string, number>();
+  for (const row of plannedRows) if (row?.group) members.set(row.group, (members.get(row.group) ?? 0) + 1);
+  // Each planned lift has its row's last-set plan too (#1740): a swap keeps its slot's, an add has none.
+  const planned = applied.planned.map((lift, i) => {
+    const group = plannedRows[i]?.group;
+    const lastSet = plannedRows[i]?.lastSet;
+    return {
+      ...lift,
+      ...(group && (members.get(group) ?? 0) > 1 && { group }),
+      ...(lastSet && { lastSet }),
+    };
+  });
+
+  return { ...applied, planned, rowByStoredLift };
 }

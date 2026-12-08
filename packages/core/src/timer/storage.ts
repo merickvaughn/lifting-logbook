@@ -46,14 +46,17 @@ export const TIMER_STORAGE_KEY = 'll.timer.v1';
  * and the bump makes that drop deliberate rather than incidental. Shape 6 (#1060)
  * queues the day's focus lifts, which can sit before or among the planned ones, so a
  * planned lift's `liftIndex` no longer equals its position in the workout and a
- * shape-5 run would re-anchor onto a focus lift's set. A run written under a different
+ * shape-5 run would re-anchor onto a focus lift's set. Shape 7 (#1741): phases gained an
+ * optional `stage`, and a plan with a rest-pause last set now emits its mini-set phases and their
+ * stage rests, so a shape-6 run resting after that set would match the first stage rest's key and
+ * resume into mini-sets already done. A run written under a different
  * version is dropped rather than resumed at the wrong phase: a run is minutes of
  * ephemeral position (the lifter taps Start again), whereas a silently wrong
  * countdown is indistinguishable from a working one. Settings are stored beside
  * it and are unaffected — they migrate field-by-field through
  * `normalizeTimerSettings` instead.
  */
-export const TIMER_RUN_SHAPE = 6;
+export const TIMER_RUN_SHAPE = 7;
 
 interface StoredBlob {
   settings: unknown;

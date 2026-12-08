@@ -107,6 +107,86 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
     expect(res.statusCode).toBe(403);
   });
 
+  // #1739: a day's rows with one group letter are a superset; the letter is stored, read back by
+  // the editor and the spec, and kept by an update that leaves it out.
+  describe('groups (#1739)', () => {
+    const ROW = BODY.specs[0];
+    const superset = [
+      { ...ROW, group: 'A' },
+      { ...ROW, lift: 'Barbell Row', order: 2, group: 'A' },
+      { ...ROW, lift: 'Squat', order: 3 },
+    ];
+
+    it('stores a group, returns it to the editor and the spec, and keeps it on an update that leaves it out', async () => {
+      const created = await request('POST', '/programs/custom', { ...BODY, specs: superset });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json();
+      const groups = (rows: Array<{ group?: string }>) => rows.map((r) => r.group);
+      expect(groups(created.json().specs)).toEqual(['A', 'A', undefined]);
+      expect(groups((await request('GET', `/programs/custom/${id}`)).json().specs)).toEqual(['A', 'A', undefined]);
+      expect(groups((await request('GET', `/programs/${id}/spec`)).json())).toEqual(['A', 'A', undefined]);
+
+      const kept = await request('PUT', `/programs/custom/${id}`, { specs: superset.map(({ group: _g, ...row }) => row) });
+      expect(kept.statusCode).toBe(200);
+      expect(groups(kept.json().specs)).toEqual(['A', 'A', undefined]);
+    });
+
+    it('refuses a group with one row on its day with a 400 naming the day, on create and update', async () => {
+      const message =
+        'Week 1, offset 0: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.';
+      const lone = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, group: 'A' }] });
+      expect(lone.statusCode).toBe(400);
+      expect(lone.json()).toEqual({ statusCode: 400, error: 'Bad Request', message });
+
+      // An update that clears one member's group leaves the other's kept group alone in it.
+      const { id } = (await request('POST', '/programs/custom', { ...BODY, specs: superset })).json();
+      const cleared = await request('PUT', `/programs/custom/${id}`, {
+        specs: [{ ...ROW }, { ...superset[1], group: null }, superset[2]],
+      });
+      expect(cleared.statusCode).toBe(400);
+      expect(cleared.json()).toEqual({ statusCode: 400, error: 'Bad Request', message });
+    });
+
+    it('refuses a group that is not one capital letter with a 400', async () => {
+      const res = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, group: 'a' }] });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toEqual(['specs.0.group must be one letter, A to Z']);
+    });
+  });
+
+  // #1740: a row's plan for its last working set is stored, read back by the editor and the spec,
+  // kept by an update that leaves it out, and cleared by null.
+  describe('last-set plans (#1740)', () => {
+    const ROW = BODY.specs[0];
+    const PLAN = { style: 'rest_pause', stages: 2, reps: 3, restSeconds: 15, rule: 'all' };
+
+    it('stores a plan, returns it to the editor and the spec, keeps it when left out, and clears it on null', async () => {
+      const created = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, lastSet: PLAN }] });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json();
+      expect(created.json().specs[0].lastSet).toEqual(PLAN);
+      expect((await request('GET', `/programs/custom/${id}`)).json().specs[0].lastSet).toEqual(PLAN);
+      expect((await request('GET', `/programs/${id}/spec`)).json()[0].lastSet).toEqual(PLAN);
+
+      const kept = await request('PUT', `/programs/custom/${id}`, { specs: [ROW] });
+      expect(kept.statusCode).toBe(200);
+      expect(kept.json().specs[0].lastSet).toEqual(PLAN);
+
+      const cleared = await request('PUT', `/programs/custom/${id}`, { specs: [{ ...ROW, lastSet: null }] });
+      expect(cleared.statusCode).toBe(200);
+      expect(cleared.json().specs[0]).not.toHaveProperty('lastSet');
+    });
+
+    it('refuses a plan that does not hold together with a 400 naming the field', async () => {
+      const res = await request('POST', '/programs/custom', {
+        ...BODY,
+        specs: [{ ...ROW, lastSet: { style: 'drop', stages: 2, reps: null, rule: 'first' } }],
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toEqual(['specs.0.lastSet: A drop set needs a Drop %, a whole number from 1 to 90.']);
+    });
+  });
+
   it('refuses a length shorter than the block with a 400', async () => {
     const res = await request('POST', '/programs/custom', {
       ...BODY,

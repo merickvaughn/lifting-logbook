@@ -17,6 +17,14 @@ export function signedTime(remaining: number, overrun: boolean): string {
   return `${overrun ? '+' : ''}${formatDuration(remaining)}`;
 }
 
+/**
+ * What the timer shows a lift as: its display name, else the stored `lift` (#1811). A lift stored
+ * under an id carries its name, while `lift` stays the key overrides are saved under.
+ */
+export function liftLabel(entry: { lift: string; name?: string | undefined }): string {
+  return entry.name ?? entry.lift;
+}
+
 /** `Paused · Rest`, or just the phase label when running. */
 export function phaseLabel(phase: TimerPhase, paused: boolean): string {
   return `${paused ? 'Paused · ' : ''}${phase.label}`;
@@ -42,7 +50,7 @@ const PHASE_SUB_LABEL = {
   // `label · spec` form would render a dangling separator.
   activation: (phase) => phase.set.setLabel,
   rest: (phase) =>
-    phase.next ? `Up next: ${phase.next.lift} · ${phase.next.setLabel}` : 'Last set done',
+    phase.next ? `Up next: ${liftLabel(phase.next)} · ${phase.next.setLabel}` : 'Last set done',
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
 /** What the current phase is for: the set being performed, or what rest precedes. */

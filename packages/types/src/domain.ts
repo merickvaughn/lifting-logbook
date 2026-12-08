@@ -195,6 +195,57 @@ export interface BarbellComplex {
 }
 
 /**
+ * The bounds a saved superset or circuit is held to, by the API, the import and the editor
+ * (#1742). A program group has no limit of its own, so a saved group takes a complex's.
+ */
+export const SAVED_GROUP_LIMITS = {
+  MAX_NAME_LENGTH: COMPLEX_LIMITS.MAX_NAME_LENGTH,
+  /** Two lifts make a superset, three or more a circuit, as a program group's rows do (#1739). */
+  MIN_LIFTS: 2,
+  MAX_LIFTS: COMPLEX_LIMITS.MAX_COMPONENTS,
+} as const;
+
+/**
+ * A saved superset or circuit (#1742): a name and two or more lifts done in turn, round by round,
+ * each lift at its own weight from its own max. Two lifts are a superset and three or more a
+ * circuit, so the kind isn't stored. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface SavedGroup {
+  id: string;
+  userId: string;
+  name: string;
+  /**
+   * The lifts in the order they are done, each stored as a complex component's lift is: a catalog
+   * lift by its name, a custom lift by its id.
+   */
+  lifts: string[];
+  createdAt: Date;
+}
+
+/** A program-day group's member (#1743): a lift, and which occurrence of it on the day. */
+export interface ProgramDayGroupLift {
+  /** Stored as a complex component's lift is: a catalog lift by its name, a custom lift by its id. */
+  lift: string;
+  /** Which occurrence of the lift on the day, from 0, present only above 0 (#1027, #1637). */
+  occurrence?: number;
+}
+
+/**
+ * A superset or circuit the lifter made for every workout on one day of a program (#1743): the
+ * program, the day's `offset` in its week, and two or more members. The workout response groups
+ * the members a workout has, after its swaps and removes, and letters the group itself, so no label
+ * is stored. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface ProgramDayGroup {
+  id: string;
+  userId: string;
+  program: string;
+  offset: number;
+  lifts: ProgramDayGroupLift[];
+  createdAt: Date;
+}
+
+/**
  * A lifter's own spelling of a lift (#1574): import resolves `name` to the lift `liftId` names, so a
  * sheet mapped once at Review needs no mapping the next time. `liftId` is a catalog id or one of the
  * lifter's custom lift ids; an alias whose custom lift was deleted since resolves nothing.
@@ -270,7 +321,42 @@ export const SET_STRUCTURE_LIMITS = {
   MAX_STAGES: 10,
   /** The longest rest before a rest-pause stage, in seconds. */
   MAX_STAGE_REST_SECONDS: 600,
+  /** The largest cut a planned drop stage makes, as a whole percentage of the stage before it (#1740). */
+  MAX_DROP_PCT: 90,
+  /** A planned rest-pause stage's rest when the program leaves it blank, in seconds (#1740). */
+  DEFAULT_STAGE_REST_SECONDS: 15,
 } as const;
+
+/**
+ * How a planned staged set moves the max (#1740): `first` reads its first stage alone, as any set
+ * is read, and `all` needs every planned stage logged with at least its planned reps too.
+ */
+export const STAGE_RULES = ['first', 'all'] as const;
+export type StageRule = (typeof STAGE_RULES)[number];
+
+/**
+ * A program row's plan for its last working set (#1740): a drop or rest-pause set of `stages`
+ * stages after the first. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
+ */
+export interface LastSetPlan {
+  style: SetStyle;
+  /** How many stages follow the first, 1 to {@link SET_STRUCTURE_LIMITS.MAX_STAGES}. */
+  stages: number;
+  /** The reps each later stage aims for; null for as many as possible. */
+  reps: number | null;
+  /** A drop stage's cut from the stage before it, as a whole percentage (20 is 20%). Drop only. */
+  dropPct?: number;
+  /** The rest before each rest-pause stage, in seconds. Rest-pause only. */
+  restSeconds?: number;
+  rule: StageRule;
+}
+
+/** A stage a plan gives a set after its first (#1740): its weight, its reps (null for as many as possible), and a rest-pause stage's rest. */
+export interface PlannedStage {
+  weight: number;
+  reps: number | null;
+  restSeconds?: number;
+}
 
 /** A logged set: one entry of a workout's lift log. */
 export interface LiftRecord {

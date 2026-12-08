@@ -10,6 +10,7 @@ import {
   SaveProgramSpecResult,
 } from '../../ports/ILiftingProgramSpecRepository';
 import { InvalidRequestError } from '../../ports/errors';
+import { assertGroupsHaveMembers, rowsAfterImport } from '../../custom-programs/custom-program-rows';
 import { InMemoryCustomProgramRepository } from './custom-program.adapter';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,6 +78,8 @@ export class InMemoryLiftingProgramSpecRepository
     const current = this.storedRows(program);
     const existingByKey = new Map(current.map((r) => [programSpecNaturalKey(r), r]));
     const byKey = new Map(existingByKey);
+    // Before any write, so a refused import changes nothing (#1739).
+    assertGroupsHaveMembers(rowsAfterImport(existingByKey, rows));
 
     // Shared classify/dedupe/tally loop + program-spec classifier (#532) so this
     // adapter's counts match the Prisma adapter's and the preview path's. The
@@ -90,16 +93,32 @@ export class InMemoryLiftingProgramSpecRepository
         // Stores what the Prisma adapter's upsert stores (#1210): never the imported row's
         // progression fields, but the stored row's, except a `repsLow` the new `reps` falls below;
         // and the stored `loadPct` when the file has no `Load %` column (#1526), and the stored
-        // `holdsMax` when it has no `Holds Max?` column (#1527). Never the imported row's start-on
-        // `modifications` either, but the stored row's (#1155).
-        const { progression: _p, repsLow: _r, modifications: _m, loadPct, holdsMax, ...imported } = r;
+        // `holdsMax` when it has no `Holds Max?` column (#1527), and the stored `group` when it has
+        // no `Group` column (#1739), and the stored `lastSet` when it has no `Last Set` column
+        // (#1740). Never the imported row's start-on `modifications` either, but the stored row's
+        // (#1155), nor a parse-only `lastSetProblem`.
+        const {
+          progression: _p,
+          repsLow: _r,
+          modifications: _m,
+          lastSetProblem: _l,
+          loadPct,
+          holdsMax,
+          group,
+          lastSet,
+          ...imported
+        } = r;
         const stored = existingByKey.get(key);
         const keptLoadPct = loadPct === undefined ? stored?.loadPct : loadPct;
         const keptHoldsMax = holdsMax === undefined ? stored?.holdsMax : holdsMax;
+        const keptGroup = group === undefined ? stored?.group : group;
+        const keptLastSet = lastSet === undefined ? stored?.lastSet : lastSet;
         byKey.set(key, {
           ...imported,
           ...(keptLoadPct != null && { loadPct: keptLoadPct }),
           ...(keptHoldsMax === true && { holdsMax: true }),
+          ...(keptGroup != null && { group: keptGroup }),
+          ...(keptLastSet != null && { lastSet: keptLastSet }),
           ...(stored?.progression !== undefined && { progression: stored.progression }),
           ...(stored?.modifications !== undefined && { modifications: stored.modifications }),
           ...(stored?.repsLow !== undefined && stored.repsLow <= r.reps && { repsLow: stored.repsLow }),

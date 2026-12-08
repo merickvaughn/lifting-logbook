@@ -39,6 +39,9 @@ describe("liftIdFor (#1118)", () => {
     ["Spider Curl", "spider-curl"],
     ["Reverse Lunge", "reverse-lunge"],
     ["Incline Bench P.", "incline-bench-press"],
+    // #1824: the built-in 10×10's dumbbell lifts, each its own lift.
+    ["Dumbbell Bench Press", "dumbbell-bench-press"],
+    ["Dumbbell Lunge", "dumbbell-lunge"],
   ])("resolves %s to %s", (name, id) => {
     expect(liftIdFor(name)).toBe(id);
   });

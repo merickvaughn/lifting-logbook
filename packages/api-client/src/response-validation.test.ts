@@ -236,6 +236,30 @@ describe('response validation', () => {
     expect(error.message).not.toContain('stone');
   });
 
+  // A planned lift's group (#1739): a superset's letter is checked like the slot's other fields.
+  it('checks a planned lift’s group', async () => {
+    const grouped = withField(workout, ['lifts', 0, 'group'], 'A');
+    respond(grouped);
+    await expect(client.fetchWorkout('5-3-1', 2)).resolves.toEqual(grouped);
+
+    respond(withField(workout, ['lifts', 0, 'group'], 1));
+    const error = await rejection(() => client.fetchWorkout('5-3-1', 2));
+    expect(error.field).toBe('lifts[0].group');
+    expect(error.problem).toBe('expected string, got number');
+  });
+
+  // The program-day group a lift's group comes from (#1743).
+  it('checks a planned lift’s program-day group id', async () => {
+    const grouped = withField(withField(workout, ['lifts', 0, 'group'], 'B'), ['lifts', 0, 'dayGroupId'], 'g1');
+    respond(grouped);
+    await expect(client.fetchWorkout('5-3-1', 2)).resolves.toEqual(grouped);
+
+    respond(withField(workout, ['lifts', 0, 'dayGroupId'], 1));
+    const error = await rejection(() => client.fetchWorkout('5-3-1', 2));
+    expect(error.field).toBe('lifts[0].dayGroupId');
+    expect(error.problem).toBe('expected string, got number');
+  });
+
   it('rejects a body of the wrong shape altogether', async () => {
     respond({ records: [] });
     const error = await rejection(() => client.fetchLiftRecords('5-3-1'));

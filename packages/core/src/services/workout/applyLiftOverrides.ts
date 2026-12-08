@@ -1,3 +1,4 @@
+import type { LastSetPlan } from '@lifting-logbook/types';
 import type { LiftOverride } from '../../models/LiftOverride';
 
 /** One occurrence of a lift in a workout: the lift, and which of its occurrences, from 0. */
@@ -42,6 +43,23 @@ export interface PlannedLift {
    * lift's slot: the day's plan has no slot of its own for it.
    */
   added?: true;
+  /**
+   * The group the day plans this entry in (#1739), from its row by the page rule, so a swapped-in
+   * lift keeps its slot's group and an added one has none. Set by `resolveDayPrescriptions`, which
+   * leaves it off every member of a group the overrides left with fewer than two.
+   */
+  group?: string;
+  /**
+   * The program-day group `group` comes from (#1743), set by `applyDayGroups`. Absent for a row's
+   * group and for an entry in none.
+   */
+  dayGroupId?: string;
+  /**
+   * The plan the day's row has for this entry's last working set (#1740), from its row by the page
+   * rule, so a swapped-in lift keeps its slot's plan and an added one has none. Set by
+   * `resolveDayPrescriptions`.
+   */
+  lastSet?: LastSetPlan;
 }
 
 /** A workout's overrides, resolved once for both its plan and its logged sets. */

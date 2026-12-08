@@ -190,6 +190,8 @@ export const toLiftingProgramSpecResponse = (
   ...(s.repsLow !== undefined && { repsLow: s.repsLow }),
   ...(s.loadPct != null && { loadPct: s.loadPct }),
   ...(s.holdsMax === true && { holdsMax: true }),
+  ...(s.group != null && { group: s.group }),
+  ...(s.lastSet != null && { lastSet: s.lastSet }),
   ...(s.weekType !== undefined && s.weekType !== 'training' && { weekType: s.weekType }),
   ...(s.modifications !== undefined && s.modifications.length > 0 && { modifications: s.modifications }),
   ...(s.lengthWeeks !== undefined && { lengthWeeks: s.lengthWeeks }),
@@ -646,7 +648,7 @@ export const toWorkoutResponse = (
   let lifts: WorkoutLiftResponse[];
   if (plannedLifts) {
     const emitted = new Set<string>();
-    lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added }) => {
+    lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added, group, dayGroupId, lastSet }) => {
       emitted.add(liftOccurrenceKey(lift, occurrence));
       const sets = liftMap.get(liftOccurrenceKey(lift, occurrence))?.sets ?? [];
       return {
@@ -656,6 +658,12 @@ export const toWorkoutResponse = (
         ...(replaces !== undefined && { replaces }),
         ...(replacesOccurrence !== undefined && { replacesOccurrence }),
         ...(added && { added }),
+        // The group the day plans the lift in (#1739); a logged-only lift below has none.
+        ...(group !== undefined && { group }),
+        // The program-day group that group comes from (#1743), when it isn't the row's.
+        ...(dayGroupId !== undefined && { dayGroupId }),
+        // The slot's last-set plan (#1740): a swapped-in lift inherits it, an added one has none.
+        ...(lastSet !== undefined && { lastSet }),
         ...withOccurrence(occurrence),
       };
     });

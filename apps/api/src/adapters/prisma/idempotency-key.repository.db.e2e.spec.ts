@@ -4,7 +4,7 @@
 // RLS user set, as a request does. Each test has its own user, so no test depends on another's rows.
 import { PrismaClient } from '@prisma/client';
 import { IdempotencyKeyInUseError } from '../../ports/errors';
-import { StoredIdempotentResponse } from '../../ports/IIdempotencyKeyRepository';
+import { IDEMPOTENCY_KEY_TTL_MS, StoredIdempotentResponse } from '../../ports/IIdempotencyKeyRepository';
 import { IDEMPOTENCY_KEY_LOCK_NAMESPACE, PrismaIdempotencyKeyRepository } from './idempotency-key.repository';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
@@ -189,6 +189,53 @@ describeOrSkip('PrismaIdempotencyKeyRepository (e2e, lifting_app role)', () => {
     await expect(new PrismaIdempotencyKeyRepository(appDb, userId).claim(KEY, 1_000)).rejects.toThrow(
       'An idempotency key needs the request transaction',
     );
+  });
+
+  describe('pruning keys older than 7 days (#1697)', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    /** Stores a key as if it were written `ageMs` ago. */
+    const storeAged = (key: string, ageMs: number) =>
+      owner.idempotencyKey.create({
+        data: { userId, key, fingerprint: RESPONSE.fingerprint, status: RESPONSE.status, body: RESPONSE.body as object, createdAt: new Date(Date.now() - ageMs) },
+      });
+    const keysOf = async (user: string) =>
+      (await owner.idempotencyKey.findMany({ where: { userId: user }, orderBy: { key: 'asc' } })).map((r) => r.key);
+
+    it('never replays an expired key, and lets the retry store it again', async () => {
+      await storeAged(KEY, IDEMPOTENCY_KEY_TTL_MS + 60_000);
+      await asUser(async (repo) => {
+        expect(await repo.claim(KEY, 1_000)).toBeNull();
+        await repo.save(KEY, { ...RESPONSE, fingerprint: 'new' });
+      });
+      expect(await asUser((repo) => repo.claim(KEY, 1_000))).toEqual({ ...RESPONSE, fingerprint: 'new' });
+    });
+
+    it("deletes the user's other expired keys on a keyed write, and keeps the rest", async () => {
+      const other = `${userId}-other`;
+      await storeAged('old', 8 * DAY_MS);
+      await storeAged('recent', 6 * DAY_MS);
+      await owner.idempotencyKey.create({
+        data: { userId: other, key: 'old', fingerprint: 'x', status: 201, createdAt: new Date(Date.now() - 8 * DAY_MS) },
+      });
+
+      expect(await asUser((repo) => repo.claim(KEY, 1_000))).toBeNull();
+
+      expect(await keysOf(userId)).toEqual(['recent']);
+      // Another user's keys are outside this user's RLS policy, so they wait for that user's write.
+      expect(await keysOf(other)).toEqual(['old']);
+      expect(await asUser((repo) => repo.claim('recent', 1_000))).toEqual(RESPONSE);
+    });
+
+    it('keeps the expired keys when the write rolls back', async () => {
+      await storeAged('old', 8 * DAY_MS);
+      await asUser(async (repo) => {
+        await repo.claim(KEY, 1_000);
+        throw new Rollback();
+      }).catch((err: unknown) => {
+        if (!(err instanceof Rollback)) throw err;
+      });
+      expect(await keysOf(userId)).toEqual(['old']);
+    });
   });
 
   it('stores a handler that returns nothing as a null body', async () => {

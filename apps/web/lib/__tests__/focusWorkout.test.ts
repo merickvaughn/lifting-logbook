@@ -91,29 +91,45 @@ function group(overrides: Partial<FocusPlanGroupResponse> = {}): FocusPlanGroupR
 }
 
 describe('skipReason and overlapNote', () => {
+  const asStored = (lift: string) => lift;
+
   it('words each skip reason', () => {
-    expect(skipReason({ lift: 'A', reason: 'rule', detail: 'Overhead Press' }, 'Shoulders')).toBe(
+    expect(skipReason({ lift: 'A', reason: 'rule', detail: 'Overhead Press' }, 'Shoulders', asStored)).toBe(
       'your rule: Overhead Press is planned',
     );
-    expect(skipReason({ lift: 'A', reason: 'rotation', detail: '' }, 'Shoulders')).toBe('rotation, up on another day');
-    expect(skipReason({ lift: 'A', reason: 'fixed', detail: 'Lateral Raise' }, 'Shoulders')).toBe(
+    expect(skipReason({ lift: 'A', reason: 'rotation', detail: '' }, 'Shoulders', asStored)).toBe(
+      'rotation, up on another day',
+    );
+    expect(skipReason({ lift: 'A', reason: 'fixed', detail: 'Lateral Raise' }, 'Shoulders', asStored)).toBe(
       'fixed mode uses Lateral Raise',
     );
-    expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'Overhead Press' }, 'Shoulders')).toBe(
+    expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'Overhead Press' }, 'Shoulders', asStored)).toBe(
       'Overhead Press already trains shoulders',
     );
   });
 
   it('notes a reduced or swapped lift, and nothing for one run as planned', () => {
     const item = planItem('Lateral Raise', 2);
-    expect(overlapNote({ ...item, reducedFrom: 3 }, group())).toBe(
+    expect(overlapNote({ ...item, reducedFrom: 3 }, group(), asStored)).toBe(
       'Reduced 3 → 2 sets: Overhead Press & Dips trains shoulders today',
     );
-    expect(overlapNote({ ...item, swappedFrom: 'Arnold Press' }, group())).toBe(
+    expect(overlapNote({ ...item, swappedFrom: 'Arnold Press' }, group(), asStored)).toBe(
       'Swapped from Arnold Press: Overhead Press & Dips trains shoulders today',
     );
-    expect(overlapNote(item, group())).toBeNull();
-    expect(overlapNote({ ...item, reducedFrom: 3 }, group({ overlap: null }))).toBeNull();
+    expect(overlapNote(item, group(), asStored)).toBeNull();
+    expect(overlapNote({ ...item, reducedFrom: 3 }, group({ overlap: null }), asStored)).toBeNull();
+  });
+
+  it('names every lift it words through `name` (#1780)', () => {
+    const name = (lift: string) => `<${lift}>`;
+    expect(skipReason({ lift: 'A', reason: 'rule', detail: 'p1' }, 'Shoulders', name)).toBe('your rule: <p1> is planned');
+    expect(skipReason({ lift: 'A', reason: 'fixed', detail: 'p2' }, 'Shoulders', name)).toBe('fixed mode uses <p2>');
+    expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'p3' }, 'Shoulders', name)).toBe(
+      '<p3> already trains shoulders',
+    );
+    expect(overlapNote({ ...planItem('Lateral Raise', 2), swappedFrom: 'p4' }, group(), name)).toBe(
+      'Swapped from <p4>: <Overhead Press> & <Dips> trains shoulders today',
+    );
   });
 });
 

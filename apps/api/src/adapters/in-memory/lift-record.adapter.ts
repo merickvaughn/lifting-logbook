@@ -191,11 +191,22 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
     program: string,
     id: string,
     updates: LiftRecordUpdates,
+    check?: (stored: LiftRecord) => Promise<void>,
   ): Promise<LiftRecord | null> {
+    const find = () => (this.store.get(program) ?? []).find((r) => buildLiftRecordId(r.program, r) === id);
+    let stored = find();
+    // The check awaits, so another update can land while it runs: check again until the set it
+    // passed is still the stored one, then write with no await in between (#1779).
+    while (stored && check) {
+      await check(stored);
+      const now = find();
+      if (now === stored) break;
+      stored = now;
+    }
+    if (!stored) return null;
     const records = this.store.get(program) ?? [];
-    const idx = records.findIndex((r) => buildLiftRecordId(r.program, r) === id);
-    if (idx === -1) return null;
-    const { modifications, holdsMax, setGroup, setStyle, stages, ...current } = records[idx] as LiftRecord;
+    const idx = records.indexOf(stored);
+    const { modifications, holdsMax, setGroup, setStyle, stages, ...current } = stored;
     const updated: LiftRecord = {
       ...current,
       weight: updates.weight ?? current.weight,

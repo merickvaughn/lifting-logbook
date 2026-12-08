@@ -18,6 +18,8 @@ import { InMemorySupplementRepository } from '../in-memory/supplement.adapter';
 import { PrismaImportBatchRepository } from '../prisma/import-batch.repository';
 import { PrismaLiftModificationRepository } from '../prisma/lift-modification.repository';
 import { PrismaLiftRecordRepository } from '../prisma/lift-record.repository';
+import { PrismaProgramDayGroupRepository } from '../prisma/program-day-group.repository';
+import { PrismaSavedGroupRepository } from '../prisma/saved-group.repository';
 import { PrismaStrengthGoalRepository } from '../prisma/strength-goal.repository';
 import { PrismaTrainingMaxRepository } from '../prisma/training-max.repository';
 import { PrismaTrainingMaxHistoryRepository } from '../prisma/training-max-history.repository';
@@ -42,6 +44,8 @@ import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-progr
 import { InMemoryLiftModificationRepository } from '../in-memory/lift-modification.adapter';
 import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
+import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
+import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
 import { InMemoryTrainingMaxHistoryRepository } from '../in-memory/training-max-history.adapter';
@@ -133,7 +137,9 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         liftMetadata: new PrismaLiftMetadataRepository(prisma, userId),
         liftModification: new PrismaLiftModificationRepository(prisma, userId),
         liftRecord: new PrismaLiftRecordRepository(prisma, userId),
+        programDayGroup: new PrismaProgramDayGroupRepository(prisma, userId),
         programPhilosophy: this.philosophyRepo,
+        savedGroup: new PrismaSavedGroupRepository(prisma, userId),
         strengthGoal: new PrismaStrengthGoalRepository(prisma, userId),
         trainingMax: new PrismaTrainingMaxRepository(prisma, userId),
         trainingMaxHistory: new PrismaTrainingMaxHistoryRepository(prisma, userId),
@@ -156,6 +162,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     const sharedRecords: Map<string, LiftRecord[]> = new Map();
     const customLift = new InMemoryCustomLiftRepository(userId);
     const barbellComplex = new InMemoryBarbellComplexRepository(userId);
+    const savedGroup = new InMemorySavedGroupRepository(userId);
     const strengthGoal = new InMemoryStrengthGoalRepository();
     const trainingMax = new InMemoryTrainingMaxRepository();
     const userSettings = new InMemoryUserSettingsRepository();
@@ -187,7 +194,9 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       liftingProgramSpec,
       liftModification: new InMemoryLiftModificationRepository(userId, sharedRecords),
       liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
+      programDayGroup: new InMemoryProgramDayGroupRepository(userId),
       programPhilosophy: this.philosophyRepo,
+      savedGroup,
       strengthGoal,
       trainingMax,
       trainingMaxHistory: new InMemoryTrainingMaxHistoryRepository(),
@@ -197,6 +206,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         strengthGoal,
         customLift,
         barbellComplex,
+        savedGroup,
         userSettings,
         supplement,
         googleSheetLink,

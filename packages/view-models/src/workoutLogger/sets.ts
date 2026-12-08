@@ -88,12 +88,46 @@ export function modificationIds(record: LoggedSet | undefined): string[] {
   return (record?.modifications ?? []).map((m) => m.id);
 }
 
+/**
+ * How a typed weight and reps are read: a set's own, or a drop or rest-pause set's later stage's
+ * (#1741). Both take a weight of 0 or more and reps above 0; a stage's differ on purpose, as below.
+ */
+export interface EntryRules {
+  /**
+   * A blank weight reads as 0, as a set's always has (`Number('')`). A stage's blank weight is
+   * missing instead: a stage is typed lighter than the one before it, so a blank one is unfinished.
+   */
+  blankWeightIsZero: boolean;
+  /**
+   * Reps must be a whole number. A stage's must, from 1, as the API and the lift-record CSV take a
+   * stage's reps (`parseStages`): a stage of 0 reps isn't a stage. A set's own reps keep the rule
+   * they always had, any number above 0.
+   */
+  wholeReps: boolean;
+}
+
+export const SET_ENTRY_RULES: EntryRules = { blankWeightIsZero: true, wholeReps: false };
+export const STAGE_ENTRY_RULES: EntryRules = { blankWeightIsZero: false, wholeReps: true };
+
+/** A typed weight a set or stage can log, by `rules`, or `null` when it isn't one. */
+export function readWeight(input: string, rules: EntryRules): number | null {
+  if (!rules.blankWeightIsZero && input.trim() === '') return null;
+  const weight = Number(input);
+  return isNaN(weight) || weight < 0 ? null : weight;
+}
+
+/** Typed reps a set or stage can log, by `rules`, or `null` when they aren't. */
+export function readReps(input: string, rules: EntryRules): number | null {
+  const reps = Number(input);
+  if (isNaN(reps) || reps <= 0) return null;
+  return rules.wholeReps && !Number.isInteger(reps) ? null : reps;
+}
+
 /** A set's typed weight and reps, or `null` when either isn't a number a set can log. */
 export function parseSetEntry(weightInput: string, repsInput: string): { weight: number; reps: number } | null {
-  const weight = Number(weightInput);
-  const reps = Number(repsInput);
-  if (isNaN(weight) || weight < 0 || isNaN(reps) || reps <= 0) return null;
-  return { weight, reps };
+  const weight = readWeight(weightInput, SET_ENTRY_RULES);
+  const reps = readReps(repsInput, SET_ENTRY_RULES);
+  return weight === null || reps === null ? null : { weight, reps };
 }
 
 /** A set form's draft, as the device saved it. */

@@ -13,7 +13,9 @@ import {
   LiftAliasNotFoundError,
   HistoryEntryNotFoundError,
   LiftModificationNotFoundError,
+  ProgramDayGroupNotFoundError,
   ProgramNotFoundError,
+  SavedGroupNotFoundError,
   StrengthGoalNotFoundError,
   WorkoutNotFoundError,
 } from '../../ports/errors';
@@ -27,6 +29,8 @@ type DomainNotFound =
   | FocusBlockNotFoundError
   | LiftModificationNotFoundError
   | BarbellComplexNotFoundError
+  | SavedGroupNotFoundError
+  | ProgramDayGroupNotFoundError
   | LiftAliasNotFoundError;
 
 /**
@@ -44,6 +48,8 @@ type DomainNotFound =
   LiftAliasNotFoundError,
   LiftModificationNotFoundError,
   BarbellComplexNotFoundError,
+  SavedGroupNotFoundError,
+  ProgramDayGroupNotFoundError,
 )
 export class DomainNotFoundFilter implements ExceptionFilter {
   catch(err: DomainNotFound, host: ArgumentsHost): void {

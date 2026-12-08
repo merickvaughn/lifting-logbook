@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
+import { builtInLiftFor, complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types';
 import type { BarbellComplexResponse, FocusDayPlanResponse, WeightUnit, WorkoutResponse } from '@lifting-logbook/types';
@@ -13,6 +13,7 @@ import {
   fetchTrainingMaxes,
   fetchWorkout,
 } from '@/lib/api';
+import type { CustomLiftName } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
 import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
@@ -79,6 +80,13 @@ export interface WorkoutPlan {
   timerLifts: (
     focus: FocusDayPlanResponse | null | Promise<FocusDayPlanResponse | null>,
   ) => Promise<TimerLiftPlan[]>;
+  /**
+   * The lifter's custom lifts, so a page can show a lift stored under a custom lift's id by its
+   * name (#1780). Read only when some lift isn't a reserved name, which a custom lift's id never
+   * is, so a page of reserved names waits for nothing; empty then, or when the read fails or is
+   * slow.
+   */
+  customLifts: Awaited<CustomLifts>;
 }
 
 /** Which route asked for the day's focus work. */
@@ -163,6 +171,32 @@ export async function loadComplexes(
 }
 
 /**
+ * The lifter's custom lifts, by id and name, for a page that names program rows without a workout
+ * plan (#1807): a row can store a custom lift's id (#1291). Read only when some lift is neither a
+ * catalog spelling, which a custom lift's id never is, nor a complex slot, so a page of catalog
+ * lifts costs no request. The read only names lifts, so it is bounded like the plan's: failed or
+ * slow, a custom lift shows by its id.
+ */
+export async function loadCustomLiftNames(
+  lifts: readonly string[],
+  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage',
+): Promise<CustomLiftName[]> {
+  const mayBeCustomId = (lift: string) => complexIdOf(lift) === undefined && builtInLiftFor(lift) === undefined;
+  if (!lifts.some(mayBeCustomId)) return [];
+  // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+  const read = fetchCustomLifts().catch((err: unknown): Awaited<CustomLifts> => {
+    console.error(`[${caller}] custom lifts fetch failed, showing custom lifts by id`, err);
+    return [];
+  });
+  // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+  const customLifts = await withTimeout(read, CUSTOM_LIFTS_TIMEOUT_MS, [], () =>
+    console.warn(`[${caller}] custom lifts fetch slow, showing custom lifts by id`),
+  );
+  // Only the id and name, which is all naming needs and all that crosses to a client component.
+  return customLifts.map(({ id, name }) => ({ id, name }));
+}
+
+/**
  * Loads a workout and its plan, or `null` when the workout does not exist.
  *
  * `notFound()` / `redirect()` are the page's call, not this loader's — keeping
@@ -192,7 +226,7 @@ export async function loadWorkoutPlan(
   // rendered output.
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
   const customLiftsPromise = fetchCustomLifts().catch((err: unknown) => {
-    console.error(`[${caller}] custom lifts fetch failed, classifying built-ins only`, err);
+    console.error(`[${caller}] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id`, err);
     return [];
   });
 
@@ -210,7 +244,7 @@ export async function loadWorkoutPlan(
       customLiftsPromise,
       CUSTOM_LIFTS_TIMEOUT_MS,
       [],
-      () => console.warn(`[${caller}] custom lifts fetch slow, classifying built-ins only`),
+      () => console.warn(`[${caller}] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id`),
     ));
 
   const [workout, specs, maxes, unit, today] = await Promise.all([
@@ -270,5 +304,6 @@ export async function loadWorkoutPlan(
       const [customLifts, focusPlan] = await Promise.all([boundedCustomLifts(), focus]);
       return toTimerLiftPlans(liftDetails, unit, customLifts, focusPlan);
     },
+    customLifts,
   };
 }

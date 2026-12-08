@@ -2,6 +2,7 @@ export * from './parseComplexes';
 export * from './parseCustomLifts';
 export * from './parseLiftingProgramSpec';
 export * from './parseLiftRecords';
+export * from './parseSavedGroups';
 export * from './parseStrengthGoals';
 export * from './parseTrainingMaxes';
 // parseCsvText, serializeCsvText and stringifyCsv are exported from `@lifting-logbook/core/csv`

@@ -86,7 +86,7 @@ export const GLOSSARY = [
         id: 'deload',
         term: 'Deload',
         definition:
-          'A planned lighter week to recover from accumulated fatigue. None of the built-in programs in this app schedules one yet.',
+          'A planned lighter week to recover from accumulated fatigue. Of the built-in programs in this app, only 5/3/1 Boring But Big schedules one, every fourth week.',
         otherMeanings: [
           'The original 5/3/1 makes every fourth week a deload. Many programs deload every 4–6 weeks.',
         ],
@@ -121,6 +121,12 @@ export const GLOSSARY = [
         otherMeanings: [
           'Some coaches also call a single lift done for several rep schemes in a row a complex; here it always means several lifts with one bar.',
         ],
+      },
+      {
+        id: 'superset',
+        term: 'Superset and circuit',
+        definition:
+          'Superset — two lifts done in turn, a set of one then a set of the other, round by round. Circuit — the same with three or more lifts. Unlike a complex, each lift keeps its own weight.',
       },
       {
         id: 'training-max',

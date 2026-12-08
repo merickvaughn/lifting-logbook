@@ -15,6 +15,7 @@ import {
 } from '../../ports/ICustomProgramRepository';
 import {
   StoredSpecRow,
+  assertGroupsHaveMembers,
   assertLengthCoversBlock,
   specKey,
   storedRow,
@@ -53,6 +54,8 @@ function fromLiftingSpec(r: LiftingProgramSpec): StoredSpecRow {
     repsLow: r.repsLow ?? null,
     loadPct: r.loadPct ?? null,
     holdsMax: r.holdsMax === true ? true : null,
+    group: r.group ?? null,
+    lastSet: r.lastSet ?? null,
     modifications: [...(r.modifications ?? [])],
   };
 }
@@ -97,6 +100,8 @@ export class InMemoryCustomProgramRepository implements ICustomProgramRepository
 
   async create(input: CreateCustomProgramInput): Promise<CustomProgramResponse> {
     assertLengthCoversBlock(input.lengthWeeks ?? null, input.specs);
+    const specs = input.specs.map((s) => storedRow(s));
+    assertGroupsHaveMembers(specs);
     const program: StoredProgram = {
       id: randomUUID(),
       name: input.name,
@@ -104,7 +109,7 @@ export class InMemoryCustomProgramRepository implements ICustomProgramRepository
       baseTemplate: input.baseTemplate ?? null,
       lengthWeeks: input.lengthWeeks ?? null,
       createdAt: new Date(),
-      specs: input.specs.map((s) => storedRow(s)),
+      specs,
     };
     this.store.set(program.id, program);
     return toResponse(program);
@@ -117,12 +122,14 @@ export class InMemoryCustomProgramRepository implements ICustomProgramRepository
       assertLengthCoversBlock(lengthWeeks, patch.specs ?? existing.specs);
     }
     const stored = new Map(existing.specs.map((s) => [specKey(s), s]));
+    const specs = patch.specs?.map((s) => storedRow(s, stored.get(specKey(s))));
+    if (specs) assertGroupsHaveMembers(specs);
     const updated: StoredProgram = {
       ...existing,
       ...(patch.name !== undefined && { name: patch.name }),
       ...(patch.description !== undefined && { description: patch.description ?? null }),
       lengthWeeks,
-      ...(patch.specs !== undefined && { specs: patch.specs.map((s) => storedRow(s, stored.get(specKey(s)))) }),
+      ...(specs !== undefined && { specs }),
     };
     this.store.set(id, updated);
     return toResponse(updated);

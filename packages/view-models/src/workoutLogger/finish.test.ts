@@ -83,6 +83,21 @@ describe('maxResetRows (#1580)', () => {
     expect(maxResetRows(state([squat], [[setKey(squat, 1), { ...heavier, storedLift: 'Front Squat' }]]))).toEqual([]);
   });
 
+  // #1740: under a stage rule of `all`, the plan's last set reaches the target only with its stages
+  // done, so the logged set's style and stages reach the proposal.
+  it('passes a logged set’s style and stages to a stage rule of all', () => {
+    const lastSet = { style: 'drop' as const, stages: 2, reps: 4, dropPct: 20, rule: 'all' as const };
+    const staged = lift({ resetBasis: { ...basis, lastSet } });
+    const stages = [
+      { weight: 180, reps: 4 },
+      { weight: 145, reps: 4 },
+    ];
+    const done = maxResetRows(state([staged], [[setKey(staged, 1), { ...heavier, setStyle: 'drop', stages }]]));
+    expect(done[0]).toMatchObject({ targetHit: true, proposedMax: 230 });
+    const notDone = maxResetRows(state([staged], [[setKey(staged, 1), heavier]]));
+    expect(notDone[0]).toMatchObject({ targetHit: false, proposedMax: 225 });
+  });
+
   it('reads a set logged before its planned weight was stored as planned on a fully logged visit (#1609)', () => {
     const logged: [string, LoggedSet][] = [[setKey(squat, 1), { ...heavier, plannedWeight: undefined }]];
     expect(maxResetRows(state([squat], logged))).toHaveLength(1);

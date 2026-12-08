@@ -12,6 +12,7 @@ import {
   formatDuration,
   hasTimedSets,
   parseDuration,
+  liftLabel,
   resolveDurationEntry,
   timerOverrideKey,
 } from '@lifting-logbook/core';
@@ -464,7 +465,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
                   >
                     ›
                   </span>
-                  <span className={styles.overrideName}>{lift.lift}</span>
+                  <span className={styles.overrideName}>{liftLabel(lift)}</span>
                   <span
                     className={`${styles.overrideState} ${count > 0 ? styles.overrideStateSet : ''}`}
                   >
@@ -492,7 +493,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
                             'Overridden'
                           : `From ${sourceLabel(entry.source, settings.preset)}`
                         }
-                        context={lift.lift}
+                        context={liftLabel(lift)}
                         step={copy.step}
                         value={entry.seconds}
                         onChange={(value) => setOverride(overrideKey, field, value)}
@@ -505,7 +506,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts }: Props)
                       className={`${styles.clearBtn} focus-ring`}
                       onClick={() => clearOverrides(overrideKey)}
                     >
-                      Clear overrides for {lift.lift}
+                      Clear overrides for {liftLabel(lift)}
                     </button>
                   )}
                 </div>

@@ -53,7 +53,8 @@ const KEY_PATTERN = /^[\x21-\x7e]+$/;
  * - a request sent while another with its key is still running waits for it, then replays or runs
  *   as above, and is a 409 `idempotency-key-in-use` when the wait outlasts
  *   {@link idempotencyKeyWaitMs}.
- * Without the header the write runs as before. Pruning old keys is #1697.
+ * Without the header the write runs as before. A key is kept 7 days, then pruned on the user's
+ * next keyed write (#1697, ADR-051 Amendment 2).
  *
  * The fingerprint covers the method, route, path parameters, body and `X-Macrocycle-Id`, which the
  * handler acts on. Where the request names its macrocycle by `X-Macrocycle-Id`, the id stands for

@@ -1,10 +1,13 @@
 import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
+import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
 import { formatStages, styleLabel } from '../../services/sets/setStages';
 import { withSetStructure } from '../import/liftRecordNaturalKey';
 import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
+  SAVED_GROUP_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
 } from '../../constants';
 import { SpreadsheetCell } from '../../models';
@@ -82,6 +85,12 @@ export interface ProgramSpecExportRow {
   weekType?: string | null;
   loadPct?: number | null;
   holdsMax?: boolean | null;
+  group?: string | null;
+  /**
+   * The row's last-set plan (#1740) as stored: a plan, or null for none. The database hands it
+   * back as JSON, so it is read through `readLastSetPlan`, and anything else exports as no plan.
+   */
+  lastSet?: unknown;
 }
 
 /**
@@ -310,12 +319,21 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Load %', (r) => r.loadPct ?? ''],
   // TRUE for a row that doesn't move the lift's max (#1527), blank for one that does.
   ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
+  // The row's group letter on its day (#1739), blank for a row in no group.
+  ['Group', (r) => r.group ?? ''],
 ];
 
+/**
+ * The program spec as CSV: {@link PROGRAM_SPEC_COLUMNS}, then the row's last-set plan (#1740) in
+ * its six columns, all blank for a row with none. A row's plan is read and checked once, for all six.
+ */
 export function serializeProgramSpec(rows: readonly ProgramSpecExportRow[]): string {
   return serializeCsvText([
-    PROGRAM_SPEC_COLUMNS.map(([header]) => header),
-    ...rows.map((r) => PROGRAM_SPEC_COLUMNS.map(([, value]) => value(r))),
+    [...PROGRAM_SPEC_COLUMNS.map(([header]) => header), ...LAST_SET_FIELDS.map((field) => LAST_SET_HEADERS[field])],
+    ...rows.map((r) => {
+      const lastSet = lastSetCells(readLastSetPlan(r.lastSet));
+      return [...PROGRAM_SPEC_COLUMNS.map(([, value]) => value(r)), ...LAST_SET_FIELDS.map((field) => lastSet[field])];
+    }),
   ]);
 }
 
@@ -350,6 +368,23 @@ export function serializeComplexes(complexes: readonly ComplexExportRow[]): stri
         c.trainingMax ?? '',
       ]),
     ),
+  ]);
+}
+
+/** A saved superset or circuit as `groups.csv` writes it (#1742): its name and its lifts by name. */
+export interface SavedGroupExportRow {
+  name: string;
+  lifts: readonly string[];
+}
+
+/**
+ * `groups.csv` (#1742): one row per lift of each saved group, in order, which the `groups` import
+ * reads back (`parseSavedGroups`). A custom lift is written by name, as `complexes.csv` writes one.
+ */
+export function serializeSavedGroups(groups: readonly SavedGroupExportRow[]): string {
+  return serializeCsvText([
+    Object.keys(SAVED_GROUP_HEADER_MAP),
+    ...groups.flatMap((g) => g.lifts.map((lift, i) => [escapeCsvFormula(g.name), i + 1, escapeCsvFormula(lift)])),
   ]);
 }
 

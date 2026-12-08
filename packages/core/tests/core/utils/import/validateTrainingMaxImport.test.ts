@@ -131,6 +131,9 @@ describe("validateTrainingMaxImport", () => {
   it.each([
     ["Power Clean", "power-clean"],
     ["Good Morning", "good-morning"],
+    // #1824: the built-in 10×10's dumbbell lifts.
+    ["Dumbbell Bench Press", "dumbbell-bench-press"],
+    ["Dumbbell Lunge", "dumbbell-lunge"],
   ])("imports a %s max as the catalog lift %s's", (name, id) => {
     const { valid, errors } = validateTrainingMaxImport(
       [makeMax({ lift: name as TrainingMax["lift"], weight: 95 })],

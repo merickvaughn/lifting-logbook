@@ -115,7 +115,7 @@ export default function WorkoutLogger({
     [lifts, customLifts],
   );
 
-  const mods = useLiftModifications({ workout, lifts, isReadOnly, loggedSets, ownMaxes });
+  const mods = useLiftModifications({ workout, lifts, isReadOnly, loggedSets, ownMaxes, bodyWeight });
   const finish = useFinishWorkout({ program, macrocycleNum, lifts, loggedSets });
   /** The set and toggle drafts of a lift, with today's added sets. */
   const clearDrafts = (lift: LiftData) => clearLiftDrafts(workout, withAddedSets(lift, dayEdits));

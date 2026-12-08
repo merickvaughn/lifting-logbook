@@ -260,6 +260,17 @@ literature. The same content is in the app at `/glossary`.
 
 ---
 
+## Research
+
+[`docs/research/`](research/) holds research behind catalog and design decisions, each report dated
+and citing its sources.
+
+| # | Report | Covers |
+|---|---|---|
+| 1 | [Grouped training programs](research/2026-12-07-grouped-training-programs.md) | What a program can plan today, credited programs that use supersets, circuits, complexes and staged sets, and the gaps between them (#1817) |
+
+---
+
 ## Product Requirements
 
 See [PRD.md](PRD.md) for the lightweight product requirements document: user personas,

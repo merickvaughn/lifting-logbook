@@ -36,7 +36,13 @@ import {
 } from '@/lib/api';
 import { CUSTOM_LIFTS_TIMEOUT_MS } from '@/lib/timerPlan';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { FOCUS_PLAN_TIMEOUT_MS, loadComplexes, loadFocusPlan, loadWorkoutPlan } from '@/lib/loadWorkoutPlan';
+import {
+  FOCUS_PLAN_TIMEOUT_MS,
+  loadComplexes,
+  loadCustomLiftNames,
+  loadFocusPlan,
+  loadWorkoutPlan,
+} from '@/lib/loadWorkoutPlan';
 import { BODY_WEIGHT_UNKNOWN, UNKNOWN_COMPLEX, formatPlannedWeight, planLift } from '@lifting-logbook/view-models';
 import { focusPlan } from './focusPlanFixture';
 
@@ -224,7 +230,7 @@ describe('loadWorkoutPlan', () => {
       ['Sissy Squat', undefined],
     ]);
     expect(errSpy).toHaveBeenCalledWith(
-      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only',
+      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id',
       expect.any(Error),
     );
     errSpy.mockRestore();
@@ -246,7 +252,7 @@ describe('loadWorkoutPlan', () => {
 
       expect((await lifts).map((l) => [l.lift, l.classification])).toEqual([['Squat', 'compound']]);
       expect(warnSpy).toHaveBeenCalledWith(
-        '[WorkoutTimerPage] custom lifts fetch slow, classifying built-ins only',
+        '[WorkoutTimerPage] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id',
       );
       expect(errSpy).not.toHaveBeenCalled();
     } finally {
@@ -413,7 +419,7 @@ describe('loadWorkoutPlan — the plan follows the lift’s progression type (#1
       const plan = await loading;
 
       expect(plan?.liftDetails[0]?.plannedSets).toEqual(planLift(row, 200));
-      expect(warnSpy).toHaveBeenCalledWith('[WorkoutDetailPage] custom lifts fetch slow, classifying built-ins only');
+      expect(warnSpy).toHaveBeenCalledWith('[WorkoutDetailPage] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id');
       expect((await plan?.timerLifts(null))?.map((l) => l.lift)).toEqual(['Squat']);
       expect(mockedCustomLifts).toHaveBeenCalledTimes(1);
     } finally {
@@ -551,6 +557,54 @@ describe('loadComplexes / a complex slot (#1495)', () => {
       expect(plan?.liftDetails[0]?.plannedSets).toEqual([]);
     } finally {
       errorSpy.mockRestore();
+    }
+  });
+});
+
+describe('loadCustomLiftNames (#1807)', () => {
+  it('makes no request for catalog spellings and complex slots, which no custom lift’s id can be', async () => {
+    // `Lateral Raise` is a catalog name a custom lift may share (`lookupLift` doesn't reserve it),
+    // but it is still not a custom lift's id.
+    await expect(
+      loadCustomLiftNames(['Back Squat', 'barbell-row', 'Lateral Raise', 'complex:c-bear'], 'ManageLiftsPage'),
+    ).resolves.toEqual([]);
+    expect(mockedCustomLifts).not.toHaveBeenCalled();
+  });
+
+  it('returns each custom lift’s id and name, and nothing else', async () => {
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-zc', name: 'Zercher Carry', bodyweight: false }]);
+
+    await expect(loadCustomLiftNames(['Squat', 'custom-lift-zc'], 'ManageLiftsPage')).resolves.toEqual([
+      { id: 'custom-lift-zc', name: 'Zercher Carry' },
+    ]);
+  });
+
+  it('logs a failed read and returns none', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      mockedCustomLifts.mockRejectedValue(new Error('boom'));
+
+      await expect(loadCustomLiftNames(['custom-lift-zc'], 'EditLiftPage')).resolves.toEqual([]);
+      expect(errorSpy).toHaveBeenCalledWith('[EditLiftPage] custom lifts fetch failed, showing custom lifts by id', expect.any(Error));
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('warns and returns none when the read outlasts its budget', async () => {
+    jest.useFakeTimers();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mockedCustomLifts.mockReturnValue(new Promise(() => undefined));
+
+      const loading = loadCustomLiftNames(['custom-lift-zc'], 'ManageLiftsPage');
+      await jest.advanceTimersByTimeAsync(CUSTOM_LIFTS_TIMEOUT_MS);
+
+      await expect(loading).resolves.toEqual([]);
+      expect(warnSpy).toHaveBeenCalledWith('[ManageLiftsPage] custom lifts fetch slow, showing custom lifts by id');
+    } finally {
+      warnSpy.mockRestore();
+      jest.useRealTimers();
     }
   });
 });

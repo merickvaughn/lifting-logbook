@@ -107,7 +107,15 @@ function liftResetRows(state: FinishState): MaxResetRow[] {
       logged: counted.map(({ setNum, record }) => {
         const plannedWeight =
           record.plannedWeight ?? (!openedLoggable && planned.has(setNum) ? record.weight : undefined);
-        return { setNum, weight: record.weight, reps: record.reps, ...withPlannedWeight(plannedWeight) };
+        return {
+          setNum,
+          weight: record.weight,
+          reps: record.reps,
+          ...withPlannedWeight(plannedWeight),
+          // The style and stages a stage rule of `all` reads on the plan's last set (#1740).
+          ...(record.setStyle !== undefined && { setStyle: record.setStyle }),
+          ...(record.stages !== undefined && { stages: record.stages }),
+        };
       }),
     });
     // Sets already held, added past the plan or on an added lift, need no second write.
@@ -137,7 +145,11 @@ export function missingMaxCandidates(
   ];
 }
 
-/** The step of a missing-max row's weight input: the lift's own increment, as its plan uses. */
+/**
+ * The step of a missing-max row's weight input: the lift's own increment, as its plan uses. Only
+ * the progression's, which steps a training max; a drop in the logger's set form steps by the row's
+ * first (`LiftView`), as planned drops do, so the two don't share one fallback.
+ */
 export function missingMaxStep(lifts: readonly LiftData[], liftId: string): number {
   return lifts.find((l) => liftIdFor(l.lift) === liftId)?.progressionRule?.increment ?? DEFAULT_WEIGHT_INCREMENT;
 }

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { complexIdOf, liftOccurrenceKey } from '@lifting-logbook/core';
 import { upsertLiftOverride } from '@/lib/client-api';
+import { NO_CUSTOM_LIFTS, plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, withMacrocycleId, writeFailureMessage } from '@/lib/macrocycleUrl';
 import { liftDisplayName } from '@lifting-logbook/view-models';
@@ -20,6 +21,8 @@ interface Props {
   lifts: WorkoutLiftResponse[];
   /** The lifter's complexes, which name a complex slot (#1495). */
   complexes?: readonly Pick<BarbellComplexResponse, 'id' | 'name'>[];
+  /** The lifter's custom lifts, which name a lift stored under a custom lift's id (#1807). */
+  customLifts?: readonly CustomLiftName[];
 }
 
 export default function ManageLiftsActions({
@@ -29,8 +32,14 @@ export default function ManageLiftsActions({
   workoutNum,
   lifts,
   complexes = [],
+  customLifts = NO_CUSTOM_LIFTS,
 }: Props) {
   const router = useRouter();
+  // A row can store a custom lift's id or a catalog id (#1807); the row's writes and links keep
+  // the stored `lift`.
+  const liftName = plannedLiftName(lifts, customLifts);
+  const nameOf = (lift: string) =>
+    complexIdOf(lift) === undefined ? liftName(lift) : liftDisplayName(lift, complexes);
   // The row being removed, by its occurrence key: a day can plan one lift twice (#1027).
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +60,7 @@ export default function ManageLiftsActions({
     } catch (err) {
       logClientError('upsertLiftOverride', err, { action: 'remove', program, macrocycleNum, workoutNum, lift, occurrence });
       if (followMovedMacrocycle(err)) return;
-      setError(writeFailureMessage(err, `Failed to remove ${liftDisplayName(lift, complexes)}. Please try again.`));
+      setError(writeFailureMessage(err, `Failed to remove ${nameOf(lift)}. Please try again.`));
     } finally {
       setPending(null);
     }
@@ -79,7 +88,7 @@ export default function ManageLiftsActions({
           return (
             <li key={rowKey} className={styles.liftItem}>
               <span className={styles.liftName}>
-                {liftDisplayName(lift, complexes)}
+                {nameOf(lift)}
                 {planned && <span className={styles.plannedBadge}>planned</span>}
               </span>
               <span className={styles.actions}>

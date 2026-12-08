@@ -13,6 +13,7 @@ import {
   mesocycleWeekForProgramWeek,
   noScheduleWorkoutDateUTC,
   plannedLiftRows,
+  plannedStages,
   programWorkoutKeys,
   specRowsForWorkoutDay,
 } from '@lifting-logbook/core';
@@ -24,6 +25,8 @@ import type {
   ComplexInterval,
   MacrocycleDashboardResponse,
   LiftingProgramSpecResponse,
+  PlannedStage,
+  SetStyle,
   TrainingMaxResponse,
   WorkoutResponse,
 } from '@lifting-logbook/types';
@@ -33,6 +36,42 @@ export interface PlannedSet {
   setLabel: string;
   weight: number;
   reps: number;
+  /**
+   * The plan's style and the stages after the set's first, on the last working set of a row with a
+   * last-set plan (#1740, #1741): core's `plannedStages` from the set's weight. Absent on every
+   * other set, and when the plan gives the set no stage (a drop plan on a set already at 0).
+   */
+  stagePlan?: StagePlan;
+}
+
+/**
+ * A working set's planned stages (#1741): its style, which the logger logs the set as, and the
+ * stages, at least one, in total load.
+ */
+export interface StagePlan {
+  setStyle: SetStyle;
+  stages: PlannedStage[];
+}
+
+/**
+ * `sets` with the row's last-set plan on its last working set (#1740), each stage priced from that
+ * set's weight and rounded to the row's increment. For a bodyweight lift, given the day's
+ * `bodyWeight`, a drop cuts the added load and keeps the body weight (#1608). Unchanged for a row
+ * with no plan, and for a complex row, whose rounds can't have stages.
+ */
+function withLastSetStages(
+  sets: PlannedSet[],
+  spec: LiftingProgramSpecResponse | undefined,
+  bodyWeight: number | undefined,
+): PlannedSet[] {
+  const last = sets.map((s) => s.type).lastIndexOf('work');
+  if (!spec?.lastSet || complexIdOf(spec.lift) !== undefined || last < 0) return sets;
+  const { lastSet, increment } = spec;
+  return sets.map((s, i) => {
+    if (i !== last) return s;
+    const stages = plannedStages(lastSet, s.weight, increment, bodyWeight);
+    return stages.length > 0 ? { ...s, stagePlan: { setStyle: lastSet.style, stages } } : s;
+  });
 }
 
 export interface WorkoutDay {
@@ -131,10 +170,14 @@ export function workoutDateResolver(
  * A row with a load percentage (#1526) plans from that share of the max: each warm-up and work
  * set is its percentage of the scaled max, rounded once to the row's increment, as a computed
  * per-workout weight is (docs/standards/training-max-precision.md).
+ *
+ * `bodyWeight`, for a bodyweight lift, is the day's body weight, which a drop stage of the row's
+ * last-set plan keeps while cutting the added load (#1740).
  */
 export function computePlannedSets(
   spec: LiftingProgramSpecResponse,
   liftMax: number,
+  bodyWeight?: number,
 ): PlannedSet[] {
   const trainingMax = liftMax * loadShare(spec);
   const warmupPcts = PROG_SPEC_WARMUP_PCTS(spec.warmUpPct).filter(
@@ -156,7 +199,7 @@ export function computePlannedSets(
     reps: spec.reps,
   }));
 
-  return [...warmupSets, ...workSets];
+  return withLastSetStages([...warmupSets, ...workSets], spec, bodyWeight);
 }
 
 /** The share of the max a row plans from (#1526): its load percentage, or all of it. */
@@ -202,6 +245,7 @@ function planDouble(
   max: number,
   plan: ProgressionPlan,
   fromOwnMax: boolean,
+  bodyWeight: number | undefined,
 ): PlannedSet[] {
   const { repsLow, repsHigh, increment } = plan.rule;
   // In a program the row's reps are the top; off it, the lift's `repsHigh`.
@@ -214,7 +258,8 @@ function planDouble(
   const warmUps = spec ? computePlannedSets(spec, max).filter((s) => s.type === 'warmup') : [];
   const count = spec?.sets ?? (last?.reps.length || OFF_PROGRAM_SETS);
   // The resolved increment is the row's inside a program, and so is the load percentage.
-  return flatSets(warmUps, count, MROUND(max * loadShare(spec), increment), (i) => lastReps[i] ?? bottom);
+  const sets = flatSets(warmUps, count, MROUND(max * loadShare(spec), increment), (i) => lastReps[i] ?? bottom);
+  return withLastSetStages(sets, spec, bodyWeight);
 }
 
 /**
@@ -228,17 +273,22 @@ function planDouble(
  * plans its range ({@link planDouble}), and a lift with no spec row on `linear` or `amrap_gated`
  * plans {@link OFF_PROGRAM_SETS} sets of its `repsHigh` at its max. Every other lift with a row
  * plans the row. With no spec row and nothing else to go by (an added lift, or a focus lift) it
- * plans nothing.
+ * plans nothing. `bodyWeight`, for a bodyweight lift, is the day's body weight, so a drop stage of
+ * the row's last-set plan cuts the added load and keeps it (#1740).
  */
 export function planLift(
   spec: LiftingProgramSpecResponse | undefined,
   liftMax: number,
-  { ownMax, progression }: { ownMax?: number; progression?: ProgressionPlan | undefined } = {},
+  {
+    ownMax,
+    progression,
+    bodyWeight,
+  }: { ownMax?: number; progression?: ProgressionPlan | undefined; bodyWeight?: number | undefined } = {},
 ): PlannedSet[] {
   const max = ownMax ?? liftMax;
   const rule = progression?.rule;
-  if (progression && rule?.type === 'double') return planDouble(spec, max, progression, ownMax !== undefined);
-  if (spec) return computePlannedSets(spec, max);
+  if (progression && rule?.type === 'double') return planDouble(spec, max, progression, ownMax !== undefined, bodyWeight);
+  if (spec) return computePlannedSets(spec, max, bodyWeight);
   const repsHigh = rule?.repsHigh;
   if (rule && (rule.type === 'linear' || rule.type === 'amrap_gated') && repsHigh != null && max > 0) {
     return flatSets([], OFF_PROGRAM_SETS, MROUND(max, rule.increment), () => repsHigh);
@@ -249,17 +299,22 @@ export function planLift(
 /**
  * A plan as the logger lays it out: the warm-ups, then the working sets numbered from 1. The page
  * builds a lift's sets with it and the logger re-plans with it, so a re-planned set lines up with
- * the slot it replaces (#1153).
+ * the slot it replaces (#1153). A working set the plan stages keeps its style and stages (#1741).
  */
 export function liftSets(planned: readonly PlannedSet[]): {
   warmUpSets: { reps: number; totalLoad: number }[];
-  workSets: { setNum: number; reps: number; totalLoad: number }[];
+  workSets: { setNum: number; reps: number; totalLoad: number; stagePlan?: StagePlan }[];
 } {
   return {
     warmUpSets: planned.filter((s) => s.type === 'warmup').map((s) => ({ reps: s.reps, totalLoad: s.weight })),
     workSets: planned
       .filter((s) => s.type === 'work')
-      .map((s, i) => ({ setNum: i + 1, reps: s.reps, totalLoad: s.weight })),
+      .map((s, i) => ({
+        setNum: i + 1,
+        reps: s.reps,
+        totalLoad: s.weight,
+        ...(s.stagePlan && { stagePlan: s.stagePlan }),
+      })),
   };
 }
 
@@ -301,9 +356,16 @@ export function liftDisplayName(lift: string, complexes: readonly Pick<BarbellCo
   return complexes.find((c) => c.id === id)?.name ?? UNKNOWN_COMPLEX;
 }
 
-/** The name a plan shows for a slot: the complex's, for a slot that names one. */
-export function slotName(detail: { lift: string; complex?: Pick<ComplexPlan, 'name'> }): string {
-  return detail.complex?.name ?? detail.lift;
+/**
+ * The name a plan shows for a slot: the complex's, for a slot that names one, otherwise its lift
+ * as `name` shows it. `name` names a lift stored under an id (#1780); without it the lift shows as
+ * stored, which the timer keys its plan by.
+ */
+export function slotName(
+  detail: { lift: string; complex?: Pick<ComplexPlan, 'name'> },
+  name: (lift: string) => string = (lift) => lift,
+): string {
+  return detail.complex?.name ?? name(detail.lift);
 }
 
 /**
