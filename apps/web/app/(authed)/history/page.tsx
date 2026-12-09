@@ -138,11 +138,12 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     maxByLift.set(lift, Math.max(maxByLift.get(lift) ?? 0, r.weight));
   }
 
-  // Walk oldest→newest; first record per lift that equals the max is the PR.
+  // Walk oldest→newest; first record per lift that equals the max is the PR. The sort is stable,
+  // so sets within a day keep their order and the earlier set at the best weight wins (#1897).
+  const chronological = records.slice().sort((a, b) => a.date.localeCompare(b.date));
   const prRecordIds = new Set<string>();
   const prSeenLifts = new Set<string>();
-  for (let i = sortedRecords.length - 1; i >= 0; i--) {
-    const r = sortedRecords[i];
+  for (const r of chronological) {
     const lift = listing(r.lift);
     if (!prSeenLifts.has(lift) && r.weight >= (maxByLift.get(lift) ?? 0)) {
       prRecordIds.add(r.id);
