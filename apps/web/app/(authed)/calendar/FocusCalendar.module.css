@@ -216,6 +216,10 @@
   overflow: hidden;
   padding: 0 6px;
   border-radius: var(--radius-sm);
+  /* An edge in the track's color, so a stretch that starts the day after another ends (the usual
+     case: adding one ends the open one) shows where one stops and the next starts. */
+  border: 2px solid var(--color-surface);
+  box-sizing: border-box;
   background: var(--color-info-text);
   color: var(--color-surface);
   font-size: var(--font-size-xs);
