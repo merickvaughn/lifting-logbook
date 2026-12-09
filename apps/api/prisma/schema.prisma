@@ -454,6 +454,8 @@ model UserSettings {
   workoutSchedule        Json?
   defaultWeightIncrement Float?
   unit                   String?
+  // The unit body measurements are shown in: 'in' or 'cm'; null derives it from `unit` (#1865).
+  lengthUnit             String?
   // The daily focus guide (#1056). Null falls back to DEFAULT_FOCUS_BUDGET.
   focusBudgetSets        Int?
   focusBudgetMinutes     Int?

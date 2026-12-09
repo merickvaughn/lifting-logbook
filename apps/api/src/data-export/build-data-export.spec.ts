@@ -31,6 +31,7 @@ const emptyRows = (): UserDataRows => ({
   macrocycleScheduledWorkouts: [],
   trainingMaxHistory: [],
   bodyWeights: [],
+  bodyMeasurements: [],
   workoutDateOverrides: [],
   workoutSkipOverrides: [],
   workoutLiftOverrides: [],

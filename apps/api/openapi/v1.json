@@ -1238,6 +1238,154 @@
         }
       }
     },
+    "/v1/measurements": {
+      "get": {
+        "operationId": "MeasurementsController_listMeasurements",
+        "tags": [
+          "Measurements"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BodyMeasurementResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/measurements/{date}": {
+      "put": {
+        "operationId": "MeasurementsController_recordMeasurements",
+        "tags": [
+          "Measurements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordMeasurementsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/measurements/{date}/{kind}": {
+      "delete": {
+        "operationId": "MeasurementsController_deleteMeasurement",
+        "tags": [
+          "Measurements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/internal/supplement-sheet-mirror": {
       "post": {
         "operationId": "SupplementSheetMirrorController_run",
@@ -6951,6 +7099,73 @@
           "createdAt"
         ]
       },
+      "BodyMeasurementResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/BodyMeasurementSide"
+          },
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/BodyMeasurementUnit"
+          }
+        },
+        "required": [
+          "date",
+          "kind",
+          "side",
+          "value",
+          "unit"
+        ]
+      },
+      "BodyMeasurementSide": {
+        "type": "string",
+        "enum": [
+          "left",
+          "none",
+          "right"
+        ]
+      },
+      "BodyMeasurementUnit": {
+        "type": "string",
+        "enum": [
+          "%",
+          "cm",
+          "in",
+          "kg",
+          "lbs"
+        ]
+      },
+      "BodyMeasurementValueDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/BodyMeasurementSide"
+          },
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/BodyMeasurementUnit"
+          }
+        },
+        "required": [
+          "kind",
+          "value",
+          "unit"
+        ]
+      },
       "BodyWeightEntryDto": {
         "type": "object",
         "properties": {
@@ -10382,6 +10597,13 @@
           "rule"
         ]
       },
+      "LengthUnit": {
+        "type": "string",
+        "enum": [
+          "cm",
+          "in"
+        ]
+      },
       "LiftAliasResponse": {
         "type": "object",
         "properties": {
@@ -11565,6 +11787,20 @@
         },
         "required": [
           "entries"
+        ]
+      },
+      "RecordMeasurementsDto": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BodyMeasurementValueDto"
+            }
+          }
+        },
+        "required": [
+          "values"
         ]
       },
       "RedateMacrocycleDto": {
@@ -13615,6 +13851,15 @@
             ],
             "nullable": true
           },
+          "lengthUnit": {
+            "type": "string",
+            "enum": [
+              "cm",
+              "in",
+              null
+            ],
+            "nullable": true
+          },
           "defaultProgression": {
             "allOf": [
               {
@@ -13760,6 +14005,9 @@
             ],
             "nullable": true
           },
+          "lengthUnit": {
+            "$ref": "#/components/schemas/LengthUnit"
+          },
           "defaultProgression": {
             "allOf": [
               {
@@ -13774,6 +14022,7 @@
           "workoutSchedule",
           "defaultWeightIncrement",
           "unit",
+          "lengthUnit",
           "defaultProgression"
         ]
       },

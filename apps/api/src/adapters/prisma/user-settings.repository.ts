@@ -1,8 +1,10 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, UserSettings } from '@prisma/client';
 import {
   DefaultProgressionSetting,
   UserSettingsResponse,
   isLiftProgressionType,
+  LengthUnit,
+  resolveLengthUnit,
   WeightUnit,
   isValidSchedule,
 } from '@lifting-logbook/types';
@@ -22,6 +24,23 @@ function parseSchedule(value: unknown): UserSettingsResponse['workoutSchedule'] 
 // above. The column has no DB-level CHECK constraint, only DTO validation on write.
 function parseUnit(value: unknown): WeightUnit | null {
   return value === 'lbs' || value === 'kg' ? value : null;
+}
+
+// The column has a CHECK, but an unknown value still reads as unset rather than failing (#1865).
+function parseLengthUnit(value: unknown): LengthUnit | null {
+  return value === 'in' || value === 'cm' ? value : null;
+}
+
+function toResponse(row: UserSettings | null): UserSettingsResponse {
+  const unit = parseUnit(row?.unit);
+  return {
+    activeProgram: row?.activeProgram ?? null,
+    workoutSchedule: parseSchedule(row?.workoutSchedule),
+    defaultWeightIncrement: row?.defaultWeightIncrement ?? null,
+    unit,
+    lengthUnit: resolveLengthUnit(parseLengthUnit(row?.lengthUnit), unit),
+    defaultProgression: parseDefaultProgression(row),
+  };
 }
 
 type DefaultProgressionColumns = {
@@ -56,13 +75,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     const row = await this.prisma.userSettings.findUnique({
       where: { userId: this.userId },
     });
-    return {
-      activeProgram: row?.activeProgram ?? null,
-      workoutSchedule: parseSchedule(row?.workoutSchedule),
-      defaultWeightIncrement: row?.defaultWeightIncrement ?? null,
-      unit: parseUnit(row?.unit),
-      defaultProgression: parseDefaultProgression(row),
-    };
+    return toResponse(row);
   }
 
   async upsertSettings(patch: UpsertSettingsPatch): Promise<UserSettingsResponse> {
@@ -79,6 +92,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
       update.defaultWeightIncrement = patch.defaultWeightIncrement;
     }
     if (patch.unit !== undefined) update.unit = patch.unit;
+    if (patch.lengthUnit !== undefined) update.lengthUnit = patch.lengthUnit;
     // The four columns are written together, so a new default never inherits a stale range
     // or increment from the one it replaces.
     const progression =
@@ -101,6 +115,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
       create.defaultWeightIncrement = patch.defaultWeightIncrement;
     }
     if (patch.unit != null) create.unit = patch.unit;
+    if (patch.lengthUnit != null) create.lengthUnit = patch.lengthUnit;
     Object.assign(create, progression);
 
     const row = await this.prisma.userSettings.upsert({
@@ -108,12 +123,6 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
       create,
       update,
     });
-    return {
-      activeProgram: row.activeProgram ?? null,
-      workoutSchedule: parseSchedule(row.workoutSchedule),
-      defaultWeightIncrement: row.defaultWeightIncrement ?? null,
-      unit: parseUnit(row.unit),
-      defaultProgression: parseDefaultProgression(row),
-    };
+    return toResponse(row);
   }
 }

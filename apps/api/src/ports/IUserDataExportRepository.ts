@@ -51,6 +51,8 @@ export interface UserDataRows {
   macrocycleScheduledWorkouts: StoredRow[];
   trainingMaxHistory: StoredRow[];
   bodyWeights: StoredRow[];
+  /** Every body measurement except weight, which `bodyWeights` holds (#1865). */
+  bodyMeasurements: StoredRow[];
   workoutDateOverrides: StoredRow[];
   workoutSkipOverrides: StoredRow[];
   workoutLiftOverrides: StoredRow[];

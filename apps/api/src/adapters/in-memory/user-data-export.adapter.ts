@@ -119,6 +119,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       macrocycleScheduledWorkouts: [],
       trainingMaxHistory: [],
       bodyWeights: [],
+      bodyMeasurements: [],
       workoutDateOverrides: [],
       workoutSkipOverrides: [],
       workoutLiftOverrides: [],

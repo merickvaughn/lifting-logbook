@@ -55,6 +55,7 @@ function seed(): UserDataRows {
     macrocycleScheduledWorkouts: many(),
     trainingMaxHistory: many(),
     bodyWeights: many(),
+    bodyMeasurements: many(),
     workoutDateOverrides: [],
     workoutSkipOverrides: [],
     workoutLiftOverrides: [],

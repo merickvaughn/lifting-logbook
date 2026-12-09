@@ -39,8 +39,9 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   Macrocycle: 'macrocycles',
   MacrocycleDashboard: 'macrocycleDashboards',
   TrainingMaxHistory: 'trainingMaxHistory',
-  // Weigh-ins are body measurements of kind weight since #1864; they still export as bodyWeights.
-  BodyMeasurement: 'bodyWeights',
+  // Weigh-ins are body measurements of kind weight (#1864) and export as bodyWeights; the other
+  // kinds export as bodyMeasurements (#1865). The two together hold every row, checked below.
+  BodyMeasurement: 'bodyMeasurements',
   StrengthGoal: 'strengthGoals',
   WorkoutDateOverride: 'workoutDateOverrides',
   WorkoutSkipOverride: 'workoutSkipOverrides',
@@ -181,6 +182,12 @@ async function seedUser(
   const weighIn = { userId, kind: 'weight', side: 'none', unit: 'lbs' };
   await prisma.bodyMeasurement.create({ data: { ...weighIn, date: new Date('2026-01-06T00:00:00.000Z'), value: 181 } });
   await prisma.bodyMeasurement.create({ data: { ...weighIn, date: DAY, value: 180 } });
+  await prisma.bodyMeasurement.createMany({
+    data: [
+      { userId, date: DAY, kind: 'upper_arm', side: 'right', value: 15.5, unit: 'in' },
+      { userId, date: new Date('2026-01-06T00:00:00.000Z'), kind: 'chest', side: 'none', value: 104, unit: 'cm' },
+    ],
+  });
   await prisma.strengthGoal.createMany({
     data: [
       { userId, program, lift: 'Squat', goalType: 'absolute', target: 400, unit: 'lbs' },
@@ -450,7 +457,8 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   });
 
   // USER_OTHER has rows in every table too, so a leak from any of them changes the count.
-  it.each(Object.entries(LOGBOOK_KEYS).filter(([model]) => model !== 'CustomProgramSpec'))(
+  // BodyMeasurement's rows are split between two keys; its own test follows.
+  it.each(Object.entries(LOGBOOK_KEYS).filter(([model]) => model !== 'CustomProgramSpec' && model !== 'BodyMeasurement'))(
     "holds exactly the owner's %s rows in %s",
     async (model, key) => {
       const delegates = prisma as unknown as Record<
@@ -566,6 +574,17 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       expect(row).not.toHaveProperty('userId');
       expect(row).not.toHaveProperty('program');
     }
+  });
+
+  it('exports the other body measurements in date order, without userId, and every row once across the two keys (#1865)', async () => {
+    const rows = logbook.tables['bodyMeasurements'] as Record<string, unknown>[];
+    expect(rows.map((row) => [row['kind'], row['side'], row['value'], row['unit']])).toEqual([
+      ['upper_arm', 'right', 15.5, 'in'],
+      ['chest', 'none', 104, 'cm'],
+    ]);
+    for (const row of rows) expect(row).not.toHaveProperty('userId');
+    const stored = await prisma.bodyMeasurement.count({ where: { userId: USER_OWNER } });
+    expect(rows.length + (logbook.tables['bodyWeights'] as unknown[]).length).toBe(stored);
   });
 
   it('writes the second program and the custom program to their own folders', () => {

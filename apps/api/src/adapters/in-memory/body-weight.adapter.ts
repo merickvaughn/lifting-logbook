@@ -1,26 +1,28 @@
 import { Injectable } from '@nestjs/common';
-import { toIsoDate } from '@lifting-logbook/core';
-import { BodyWeightEntry } from '@lifting-logbook/types';
+import { BodyWeightEntry, WeightUnit } from '@lifting-logbook/types';
+import { BodyMeasurementEntry, WEIGHT } from '../../ports/IBodyMeasurementRepository';
 import { IBodyWeightRepository } from '../../ports/IBodyWeightRepository';
+import { InMemoryBodyMeasurementRepository } from './body-measurement.adapter';
 
+const toEntry = ({ date, value, unit }: BodyMeasurementEntry): BodyWeightEntry => ({ date, weight: value, unit: unit as WeightUnit });
+
+/** Weigh-ins are the measurement store's kind `weight` values, as in the Prisma adapter (#1864, #1865). */
 @Injectable()
 export class InMemoryBodyWeightRepository implements IBodyWeightRepository {
-  /** Keyed by `YYYY-MM-DD`: one weigh-in per date. */
-  private entries = new Map<string, BodyWeightEntry>();
+  constructor(private readonly measurements = new InMemoryBodyMeasurementRepository()) {}
 
   async recordBodyWeight(entry: BodyWeightEntry): Promise<void> {
-    this.entries.set(toIsoDate(entry.date), entry);
+    await this.recordBodyWeights([entry]);
   }
 
   async recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void> {
-    for (const entry of entries) this.entries.set(toIsoDate(entry.date), entry);
+    for (const { date, weight, unit } of entries) {
+      await this.measurements.recordMeasurements(date, [{ ...WEIGHT, value: weight, unit }]);
+    }
   }
 
   async listBodyWeights(range: { from?: string; to?: string } = {}): Promise<BodyWeightEntry[]> {
-    return [...this.entries.entries()]
-      .filter(([date]) => (range.from === undefined || date >= range.from) && (range.to === undefined || date <= range.to))
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([, entry]) => entry);
+    return (await this.measurements.listMeasurements({ ...range, kind: WEIGHT.kind })).map(toEntry);
   }
 
   async getLatestBodyWeight(): Promise<BodyWeightEntry | null> {
@@ -29,6 +31,6 @@ export class InMemoryBodyWeightRepository implements IBodyWeightRepository {
   }
 
   async deleteBodyWeight(date: string): Promise<boolean> {
-    return this.entries.delete(date);
+    return this.measurements.deleteMeasurement(date, WEIGHT.kind, WEIGHT.side);
   }
 }

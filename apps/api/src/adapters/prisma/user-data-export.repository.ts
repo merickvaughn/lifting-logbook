@@ -5,7 +5,7 @@ import {
   LiftRecordGroup,
   UserDataRows,
 } from '../../ports/IUserDataExportRepository';
-import { WEIGHT } from './body-weight.repository';
+import { WEIGHT } from '../../ports/IBodyMeasurementRepository';
 import { PrismaExecutor } from './prisma-tx.util';
 
 function withoutUserId<T extends { userId: string }>(rows: T[]): Omit<T, 'userId'>[] {
@@ -68,6 +68,13 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
             orderBy: { date: 'asc' },
           })
         ).map(({ id, userId, date, value, unit, createdAt }) => ({ id, userId, date, weight: value, unit, createdAt })),
+      ),
+      // The other kinds (#1865); weight stays in `bodyWeights` above, so no row is exported twice.
+      bodyMeasurements: withoutUserId(
+        await this.prisma.bodyMeasurement.findMany({
+          where: { ...where, kind: { not: WEIGHT.kind } },
+          orderBy: [{ date: 'asc' }, { kind: 'asc' }, { side: 'asc' }],
+        }),
       ),
       workoutDateOverrides: withoutUserId(await this.prisma.workoutDateOverride.findMany({ where })),
       workoutSkipOverrides: withoutUserId(await this.prisma.workoutSkipOverride.findMany({ where })),
