@@ -77,6 +77,16 @@ interface Props {
   reorder?: LiftListReorder;
 }
 
+/**
+ * A comma a screen reader hears between a row header's parts and nobody sees.
+ *
+ * The header's name, training max, tag and summary are inline spans set apart by CSS only, so
+ * the button's accessible name ran them together: "squatTM: 300 lbs3 warm-up" (#1835).
+ */
+function NameBreak() {
+  return <span className={styles.srOnly}>, </span>;
+}
+
 /** A row's position in the timer's plan, or `undefined` when the timer does not queue it. */
 function timerIndexOf(row: LiftListRow): number | undefined {
   return row.kind === 'planned' ? (row.timerIndex ?? row.liftIndex) : row.timerIndex;
@@ -353,8 +363,18 @@ export default function CollapsibleLiftList({
           const groupTitle = detail.group === undefined ? undefined : groupTitles.get(detail.group);
           label = (
             <>
-              {detail.tm > 0 && <span className={styles.liftTM}>TM: {formatWeight(detail.tm, 'lbs', unit)}</span>}
-              {groupTitle && <span className={`${styles.areaTag} ${styles.groupTag}`}>{groupTitle}</span>}
+              {detail.tm > 0 && (
+                <span className={styles.liftTM}>
+                  <NameBreak />
+                  TM: {formatWeight(detail.tm, 'lbs', unit)}
+                </span>
+              )}
+              {groupTitle && (
+                <span className={`${styles.areaTag} ${styles.groupTag}`}>
+                  <NameBreak />
+                  {groupTitle}
+                </span>
+              )}
             </>
           );
           summary = `${detail.warmUpCount > 0 ? `${detail.warmUpCount} warm-up • ` : ''}${detail.workCount} working`;
@@ -374,6 +394,7 @@ export default function CollapsibleLiftList({
           label =
             row.area !== null ?
               <span className={styles.areaTag} data-area={row.area}>
+                <NameBreak />
                 {row.area}
               </span>
             : null;
@@ -443,7 +464,10 @@ export default function CollapsibleLiftList({
                   {label}
                 </span>
 
-                <span className={styles.liftSummary}>{summary}</span>
+                <span className={styles.liftSummary}>
+                  <NameBreak />
+                  {summary}
+                </span>
               </button>
 
               {historyLink && (
