@@ -380,6 +380,26 @@ describe("buildProgramSpecPreview", () => {
     expect(preview).toMatchObject({ creates: 0, updates: 0, skips: 1 });
   });
 
+  // #1932: a column the summary doesn't show is named, with its value on each side.
+  it("names a changed column the summary leaves out", () => {
+    const delta = (incoming: Partial<LiftingProgramSpec>, stored: Partial<LiftingProgramSpec>) =>
+      buildProgramSpecPreview([spec(incoming)], [spec(stored)]).deltas[0];
+
+    expect(delta({ loadPct: 0.7 }, { loadPct: 0.85 })).toMatchObject({
+      before: "3×5 @ .5, Load % 0.85",
+      after: "3×5 @ .5, Load % 0.7",
+    });
+    expect(delta({ modifications: ["belt", "paused"] }, {})).toMatchObject({
+      before: "3×5 @ .5, Modifications none",
+      after: "3×5 @ .5, Modifications belt;paused",
+    });
+    // A sets change alone reads as before; a column the file leaves out isn't named.
+    expect(delta({ sets: 5 }, { loadPct: 0.85 })).toMatchObject({
+      before: "3×5 @ .5",
+      after: "5×5 @ .5",
+    });
+  });
+
   // #1526: a file with no `Load %` column keeps the stored value, so only a stated one can differ.
   it("updates on a changed or cleared load percentage, and skips a file without the column", () => {
     const stored = [spec({ loadPct: 0.85 })];
