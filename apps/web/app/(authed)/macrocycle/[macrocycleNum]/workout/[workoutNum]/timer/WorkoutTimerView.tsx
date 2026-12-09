@@ -6,7 +6,9 @@ import {
   END_SESSION_LABEL,
   QUEUE_KIND_LABEL,
   formatDuration,
-  liftLabel,
+  groupPlaceLabel,
+  isRoundRest,
+  phaseSubject,
   phaseSubLabel,
   primaryActionLabel,
   queueRowDetail,
@@ -103,8 +105,9 @@ export default function WorkoutTimerView({
               <span className={styles.queueLabel}>
                 <span className={styles.queueKind}>{QUEUE_KIND_LABEL[item.kind]}</span>
                 <span>
-                  {liftLabel(item)}
+                  {phaseSubject(item)}
                   {queueRowDetail(item)}
+                  {item.kind !== 'rest' && groupPlaceLabel(item) ? ` · ${groupPlaceLabel(item)}` : ''}
                 </span>
               </span>
               <span className={styles.queueDur}>{formatDuration(item.dur)}</span>
@@ -190,7 +193,7 @@ export default function WorkoutTimerView({
           </h1>
           <p className={styles.sessionMeta}>
             {running ?
-              `Set ${setOrdinal.current} of ${setOrdinal.total}${phase ? ` · ${liftLabel(phase)}` : ''}`
+              `Set ${setOrdinal.current} of ${setOrdinal.total}${phase ? ` · ${phaseSubject(phase)}` : ''}`
             : queue.length > 0 ?
               `${summary.sets} timed sets · ${formatDuration(summary.totalSeconds)} estimated`
             : 'Not started'}
@@ -223,8 +226,12 @@ export default function WorkoutTimerView({
         </TimerDial>
 
         <div className={styles.liftLine}>
-          <p className={styles.liftLineName}>{phase ? liftLabel(phase) : firstPhase ? liftLabel(firstPhase) : '—'}</p>
-          <p className={styles.liftLineSpec}>{phase?.tm ?? firstPhase?.tm ?? ''}</p>
+          <p className={styles.liftLineName}>{phase ? phaseSubject(phase) : firstPhase ? phaseSubject(firstPhase) : '—'}</p>
+          {groupPlaceLabel(phase ?? firstPhase ?? {}) && (
+            <p className={styles.liftLineSpec}>{groupPlaceLabel(phase ?? firstPhase ?? {})}</p>
+          )}
+          {/* A round's rest is every lift's, so no one lift's training max (#1876). */}
+          <p className={styles.liftLineSpec}>{phase && isRoundRest(phase) ? '' : (phase?.tm ?? firstPhase?.tm ?? '')}</p>
         </div>
 
         <div className={styles.controls}>

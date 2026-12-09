@@ -102,6 +102,21 @@ describe('WorkoutTimerView', () => {
     expect(within(queue).getAllByRole('listitem')).toHaveLength(5);
   });
 
+  it('names a superset and its rounds in the queue, and gives a round its rest (#1876)', async () => {
+    const work = (spec: string) => [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, spec }));
+    await renderView([
+      { lift: 'Bench Press', group: 'A', sets: work('5 × 200 lbs') },
+      { lift: 'Deadlift', group: 'A', sets: work('5 × 300 lbs') },
+    ]);
+    const rows = within(screen.getByRole('list'))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    expect(rows.find((text) => text?.startsWith('SetDeadlift'))).toContain('Superset A · Round 1 of 2');
+    const rests = rows.filter((text) => text?.startsWith('Rest'));
+    expect(rests[0]).toContain('Superset A · Round 1 of 2');
+    expect(rests.some((text) => text?.includes('Deadlift'))).toBe(false);
+  });
+
   it('exposes the countdown as a timer, not a chatty live region', async () => {
     await renderView();
     // role="timer" carries an implicit aria-live="off", so the 200ms updates are

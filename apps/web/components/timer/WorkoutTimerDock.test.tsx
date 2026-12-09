@@ -93,6 +93,31 @@ describe('WorkoutTimerDock', () => {
     expect(screen.getByText(/Working set/i)).toBeInTheDocument();
   });
 
+  // #1876: a superset round shows its place on the bar, and its rest shows no one lift's max.
+  it('shows the round on the bar, and no training max on a round rest', async () => {
+    const user = userEvent.setup();
+    const work = (spec: string) => [{ type: 'work' as const, setLabel: 'Set 1', spec }];
+    render(
+      <Harness
+        lifts={[
+          { lift: 'Bench Press', tm: 'TM: 285 lbs', group: 'A', sets: work('5 × 200 lbs') },
+          { lift: 'Deadlift', tm: 'TM: 400 lbs', group: 'A', sets: work('5 × 300 lbs') },
+          { lift: 'Curl', sets: work('10 × 40 lbs') },
+        ]}
+      />,
+    );
+    await settleTimerStorage();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    expect(screen.getByText('Prepare · Round 1 of 1')).toBeInTheDocument();
+
+    // Prep and set for each lift, then the round's rest.
+    for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    expect(within(sheet).getByText('Superset A')).toBeInTheDocument();
+    expect(within(sheet).queryByText(/TM:/)).not.toBeInTheDocument();
+  });
+
   // #1834: a rest's sub-label already names the next set's lift, so the line adds no other.
   it('names the lift once during a rest', async () => {
     const user = userEvent.setup();

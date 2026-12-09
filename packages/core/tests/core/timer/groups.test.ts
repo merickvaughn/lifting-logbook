@@ -4,8 +4,11 @@ import {
   defaultTimerSettings,
   doneThroughIndex,
   flattenSets,
+  groupPlaceLabel,
   isTimerPhaseKey,
   phaseKey,
+  phaseSubject,
+  queueRowDetail,
   reanchorIndex,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerSettings } from '@src/core';
@@ -188,5 +191,31 @@ describe('the phase order and resume with a group (#1744)', () => {
     const key = phaseKey(queue[3] as TimerPhase);
     expect(isTimerPhaseKey({ ...key, round: undefined })).toBe(false);
     expect(isTimerPhaseKey({ ...key, lead: -1 })).toBe(false);
+  });
+});
+
+describe('naming a group in the timer (#1876)', () => {
+  it('names the group and round on grouped phases, and gives a round rest to the group', () => {
+    const queue = buildTimerQueue(plan(), settings());
+    const place = queue.map((p) => `${p.kind} ${phaseSubject(p)} | ${groupPlaceLabel(p) ?? '-'}`);
+    expect(place.slice(0, 5)).toEqual([
+      'set Bench Press | -',
+      'rest Bench Press | -',
+      'set Bench Press | Superset A · Round 1 of 3',
+      'set Barbell Row | Superset A · Round 1 of 3',
+      'rest Superset A | Superset A · Round 1 of 3',
+    ]);
+    expect(queue.find((p) => p.lift === 'Squat')?.groupTitle).toBeUndefined();
+    const roundRest = queue.find((p) => p.kind === 'rest' && p.round === 2);
+    expect(roundRest && queueRowDetail(roundRest)).toBe(' · Round 2 of 3');
+  });
+
+  it('calls a group of three or more a circuit', () => {
+    const lifts: TimerLiftPlan[] = ['Bench Press', 'Barbell Row', 'Curl'].map((lift) => ({
+      lift,
+      group: 'B',
+      sets: work(1, '5 × 100 lbs'),
+    }));
+    expect(buildTimerQueue(lifts, settings())[0]?.groupTitle).toBe('Circuit B');
   });
 });

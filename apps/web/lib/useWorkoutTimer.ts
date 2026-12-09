@@ -7,7 +7,7 @@ import {
   buildTimerQueue,
   defaultTimerSettings,
   isProvisionalWorkoutKey,
-  liftLabel,
+  phaseSubject,
   phaseDuration,
   phaseProgress,
   phaseRemaining,
@@ -438,7 +438,7 @@ export function useWorkoutTimer(
   // update would make the page unusable with a screen reader.
   useEffect(() => {
     if (!phase) return;
-    setAnnouncement(`${phase.label}, ${liftLabel(phase)}`);
+    setAnnouncement(`${phase.label}, ${phaseSubject(phase)}`);
   }, [phase]);
 
   // ---------------------------------------------------------------------------
