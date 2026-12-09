@@ -680,6 +680,14 @@
   background: color-mix(in oklch, var(--area-color) 14%, transparent);
 }
 
+/* A grouped lift's "Superset A · 3 rounds" (#1876), on a line of its own under the name so it
+   doesn't widen the row past a phone's width. */
+.groupTag {
+  display: block;
+  width: fit-content;
+  margin: var(--space-1) 0 0;
+}
+
 /* Each area's color comes from its theme token; `data-area` carries the area. */
 .areaTag,
 .dot {

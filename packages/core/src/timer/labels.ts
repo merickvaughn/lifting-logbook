@@ -30,7 +30,12 @@ export function liftLabel(entry: { lift: string; name?: string | undefined }): s
  * lift's; every other phase is its lift's.
  */
 export function phaseSubject(phase: TimerPhase): string {
-  return phase.kind === 'rest' && phase.groupTitle && phase.round ? phase.groupTitle : liftLabel(phase);
+  return isRoundRest(phase) && phase.groupTitle ? phase.groupTitle : liftLabel(phase);
+}
+
+/** The rest after a superset or circuit round (#1876): it belongs to every lift of the round, not to one. */
+export function isRoundRest(phase: Pick<TimerPhase, 'kind' | 'groupTitle' | 'round'>): boolean {
+  return phase.kind === 'rest' && !!phase.groupTitle && !!phase.round;
 }
 
 /**

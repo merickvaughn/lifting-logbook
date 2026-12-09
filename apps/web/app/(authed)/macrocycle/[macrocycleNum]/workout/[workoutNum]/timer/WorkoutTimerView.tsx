@@ -7,6 +7,7 @@ import {
   QUEUE_KIND_LABEL,
   formatDuration,
   groupPlaceLabel,
+  isRoundRest,
   phaseSubject,
   phaseSubLabel,
   primaryActionLabel,
@@ -229,7 +230,8 @@ export default function WorkoutTimerView({
           {groupPlaceLabel(phase ?? firstPhase ?? {}) && (
             <p className={styles.liftLineSpec}>{groupPlaceLabel(phase ?? firstPhase ?? {})}</p>
           )}
-          <p className={styles.liftLineSpec}>{phase?.tm ?? firstPhase?.tm ?? ''}</p>
+          {/* A round's rest is every lift's, so no one lift's training max (#1876). */}
+          <p className={styles.liftLineSpec}>{phase && isRoundRest(phase) ? '' : (phase?.tm ?? firstPhase?.tm ?? '')}</p>
         </div>
 
         <div className={styles.controls}>

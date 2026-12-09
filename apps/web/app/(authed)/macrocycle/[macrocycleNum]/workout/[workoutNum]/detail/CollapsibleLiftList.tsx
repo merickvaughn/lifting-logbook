@@ -255,13 +255,23 @@ export default function CollapsibleLiftList({
   // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
   // (#1780). The History link keeps the stored `lift`.
   const liftName = useMemo(() => plannedLiftName(liftDetails, customLifts), [liftDetails, customLifts]);
-  // "Superset A" for each planned group of two or more lifts (#1876), by its letter, as the timer
-  // runs it round by round. A letter only one lift has groups nothing.
+  // "Superset A · 3 rounds" for each planned group of two or more lifts (#1876), by its letter, as
+  // the timer runs it: round by round, as many rounds as its lift with the most working sets. A
+  // letter only one lift has groups nothing.
   const groupTitles = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const d of liftDetails) if (d.group !== undefined) counts.set(d.group, (counts.get(d.group) ?? 0) + 1);
+    const groups = new Map<string, { lifts: number; rounds: number }>();
+    for (const d of liftDetails) {
+      if (d.group === undefined) continue;
+      const g = groups.get(d.group) ?? { lifts: 0, rounds: 0 };
+      groups.set(d.group, { lifts: g.lifts + 1, rounds: Math.max(g.rounds, d.workCount) });
+    }
     return new Map(
-      [...counts].filter(([, n]) => n > 1).map(([g, n]) => [g, `${GROUP_KIND_LABELS[groupKindOf(n)]} ${g}`]),
+      [...groups]
+        .filter(([, g]) => g.lifts > 1)
+        .map(([letter, g]) => [
+          letter,
+          `${GROUP_KIND_LABELS[groupKindOf(g.lifts)]} ${letter} · ${g.rounds} round${g.rounds === 1 ? '' : 's'}`,
+        ]),
     );
   }, [liftDetails]);
   // Keyed by row id, not lift name: the same lift can appear twice in one
@@ -344,7 +354,7 @@ export default function CollapsibleLiftList({
           label = (
             <>
               {detail.tm > 0 && <span className={styles.liftTM}>TM: {formatWeight(detail.tm, 'lbs', unit)}</span>}
-              {groupTitle && <span className={styles.areaTag}>{groupTitle}</span>}
+              {groupTitle && <span className={`${styles.areaTag} ${styles.groupTag}`}>{groupTitle}</span>}
             </>
           );
           summary = `${detail.warmUpCount > 0 ? `${detail.warmUpCount} warm-up • ` : ''}${detail.workCount} working`;

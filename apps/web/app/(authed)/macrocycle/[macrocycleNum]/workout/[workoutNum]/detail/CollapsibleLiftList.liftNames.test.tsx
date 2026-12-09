@@ -126,8 +126,8 @@ describe('CollapsibleLiftList — a grouped lift (#1876)', () => {
       <WorkoutTimerProvider lifts={[]} program="531" macrocycleNum={1} workoutNum={1}>
         <CollapsibleLiftList
           liftDetails={[
-            { ...detail('Bench Press'), group: 'A' },
-            { ...detail('Barbell Row'), group: 'A' },
+            { ...detail('Bench Press'), group: 'A', workCount: 3 },
+            { ...detail('Barbell Row'), group: 'A', workCount: 2 },
             detail('Squat'),
             // A letter only one lift has groups nothing.
             { ...detail('Curl'), group: 'B' },
@@ -140,7 +140,13 @@ describe('CollapsibleLiftList — a grouped lift (#1876)', () => {
       </WorkoutTimerProvider>,
     );
     const items = screen.getAllByRole('listitem');
-    expect(items.map((item) => within(item).queryByText('Superset A') !== null)).toEqual([true, true, false, false]);
+    // As many rounds as its lift with the most working sets.
+    expect(items.map((item) => within(item).queryByText('Superset A · 3 rounds') !== null)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
     expect(screen.queryByText(/Superset B|Circuit/)).not.toBeInTheDocument();
   });
 });

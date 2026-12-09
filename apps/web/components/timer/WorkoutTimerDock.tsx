@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   END_SESSION_LABEL,
   groupPlaceLabel,
+  isRoundRest,
   phaseSubject,
   phaseLabel,
   phaseSubLabel,
@@ -97,7 +98,12 @@ export default function WorkoutTimerDock({
           </button>
 
           <button type="button" className={`${styles.dockMeta} focus-ring`} onClick={open}>
-            <span className={styles.dockPhase}>{label}</span>
+            <span className={styles.dockPhase}>
+              {label}
+              {/* A grouped round beside the phase, kept short so a phone's narrow bar fits it, so the
+                  round shows without opening the sheet, which names the group too (#1876). */}
+              {phase.groupTitle && phase.round ? ` · Round ${phase.round} of ${phase.rounds}` : ''}
+            </span>
             <span role="timer" className={styles.dockTime}>
               {time}
             </span>
@@ -161,7 +167,8 @@ export default function WorkoutTimerDock({
             <div className={styles.sheetLift}>
               <p className={styles.sheetLiftName}>{phaseSubject(phase)}</p>
               {groupPlaceLabel(phase) && <p className={styles.sheetLiftSpec}>{groupPlaceLabel(phase)}</p>}
-              <p className={styles.sheetLiftSpec}>{phase.tm ?? phase.set.spec}</p>
+              {/* A round's rest is every lift's, so no one lift's training max (#1876). */}
+              {!isRoundRest(phase) && <p className={styles.sheetLiftSpec}>{phase.tm ?? phase.set.spec}</p>}
             </div>
 
             <div className={styles.sheetControls}>
