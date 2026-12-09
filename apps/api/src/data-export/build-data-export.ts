@@ -121,7 +121,8 @@ export function planExportFiles(rows: UserDataRows, now: Date): [path: string, p
         })),
       }));
   const writeDayGroups = (path: string, program: string) => {
-    if (dayGroupsFor(program).length > 0) text(path, () => serializeDayGroups(dayGroupsFor(program)));
+    const groups = dayGroupsFor(program);
+    if (groups.length > 0) text(path, () => serializeDayGroups(groups));
   };
 
   // Split first and add each set's status as its slice is written: the split ignores status, and a

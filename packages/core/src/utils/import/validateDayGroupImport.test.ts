@@ -58,6 +58,16 @@ describe('day-groups.csv (#1845)', () => {
     expect(parseDayGroups(table(`${header}\n${row}\n`))[0]?.members).toHaveLength(11);
   });
 
+  it('refuses a row that repeats an earlier row’s group, so each group has one preview row', () => {
+    const rows = parseDayGroups(
+      table('Day Offset,Lift 1,Occurrence 1,Lift 2,Occurrence 2\n0,Squat,1,Deadlift,1\n0,Squat,,Deadlift,\n0,Deadlift,1,Squat,1\n'),
+    );
+    const { valid, errors } = validateDayGroupImport(rows);
+
+    expect(valid.map(dayGroupImportKey)).toEqual(['Day offset 0: Squat, Deadlift', 'Day offset 0: Deadlift, Squat']);
+    expect(errors).toEqual([{ row: 2, field: 'offset', code: 'day-group-invalid', message: 'The same group as row 1' }]);
+  });
+
   it('refuses a row with a bad offset, a member with no lift, or a bad occurrence, and keeps the rest', () => {
     const rows = parseDayGroups(
       table(
