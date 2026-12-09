@@ -175,8 +175,17 @@ describe('WorkoutDetailPage — accessory classification', () => {
 
   it('names the day of the program, numbered among the program’s day offsets (#1848)', async () => {
     mockedCustomLifts.mockResolvedValue([]);
-    const workout = await (mockedWorkout.getMockImplementation()?.() ?? mockedWorkout());
-    mockedWorkout.mockResolvedValue({ ...workout, offset: 4 });
+    seedWorkout(['Squat', 'Cable Curls']);
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      offset: 4,
+      date: '2999-01-01',
+      skipped: false,
+      lifts: [{ lift: 'Cable Curls', sets: [], planned: true }],
+    });
     // Offsets 0 and 4: the workout on 4 is Day 2.
     mockedSpec.mockResolvedValue([spec('Squat'), { ...spec('Cable Curls'), offset: 4 }]);
 
