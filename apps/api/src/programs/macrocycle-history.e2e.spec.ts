@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { LiftRecord } from '@lifting-logbook/core';
-import { emptyFocusDayState, MACROCYCLE_ID_HEADER, MacrocycleSummaryResponse } from '@lifting-logbook/types';
+import { emptyFocusDayState, MACROCYCLE_ID_HEADER, MacrocycleSummaryResponse, rowGroupOptOut } from '@lifting-logbook/types';
 import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
@@ -575,6 +575,27 @@ describe('Macrocycle history HTTP (e2e, in-memory adapters)', () => {
       await undo(user, batchId);
 
       expect(await user.list()).toEqual([expect.objectContaining({ id: live.id, macrocycleNum: 1, origin: 'live' })]);
+    });
+
+    it('moves a row-group opt-out with its macrocycle when an import renumbers it, and back on undo (#1846)', async () => {
+      const user = as('renumber-row-opt-out');
+      await user.initialize('2026-01-05');
+      const optOut = { action: 'ungroup' as const, lift: rowGroupOptOut('A') };
+      await (await user.repos()).workoutLiftOverride.upsertOverride(PROGRAM, 1, 1, optOut);
+
+      const { batchId } = await committed('renumber-row-opt-out', `${PROGRAM},7,1,2025-03-03,Squat,1,200,5,`);
+
+      expect(await order(user)).toEqual([[1, 'legacy', '2025-03-03'], [2, 'live', '2026-01-05']]);
+      expect(await (await user.repos()).workoutLiftOverride.getOverrides(PROGRAM, 2, 1)).toEqual([
+        expect.objectContaining(optOut),
+      ]);
+      expect(await (await user.repos()).workoutLiftOverride.getOverrides(PROGRAM, 1, 1)).toEqual([]);
+
+      await undo(user, batchId);
+
+      expect(await (await user.repos()).workoutLiftOverride.getOverrides(PROGRAM, 1, 1)).toEqual([
+        expect.objectContaining(optOut),
+      ]);
     });
 
     it('keeps the numbers dense after a delete, moving imported history and its sets', async () => {

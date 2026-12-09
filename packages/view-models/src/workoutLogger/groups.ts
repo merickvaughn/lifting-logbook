@@ -8,7 +8,7 @@ import type { DayPairing, LiftData, LoggedSet, WorkingSetData, WorkoutDayEdits }
 
 /**
  * Where a group comes from, which decides what **Ungroup** does: `row`, the program's row
- * (#1739), which the logger doesn't ungroup (#1846); `day`, a program-day group (#1743), ungrouped
+ * (#1739), ungrouped for this workout only (#1846); `day`, a program-day group (#1743), ungrouped
  * for this workout or for every Day *N*; `workout`, a pairing made for this workout only.
  */
 export type GroupSource = 'row' | 'day' | 'workout';

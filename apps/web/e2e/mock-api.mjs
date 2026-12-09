@@ -330,6 +330,9 @@ function createInitialState() {
     dayGroups: [],
     dayGroupSeq: 0,
     ungrouped: {},
+    // /__reset?withRowGroup=true (#1846): the program's rows plan squat and deadlift as row group
+    // A, which a workout's `ungroup` override of `row-group:A` (in `ungrouped`) splits.
+    rowGroup: false,
     // Complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
     addedComplexes: {},
     // /__reset?withGroups=true (#1744): the sets logged in workout 1's lifts are kept, with their
@@ -483,8 +486,13 @@ function keptLift(lift, workoutNum) {
  * it (#1743): groups in the order made, each the next free letter, by the lifts' stored names. A
  * workout's `ungroup` override leaves its group out.
  */
-function groupedLifts(planned, workoutNum) {
+function groupedLifts(rows, workoutNum) {
   const out = new Set(state.ungrouped[workoutNum] ?? []);
+  const rowGroupLifts = ['squat', 'deadlift'];
+  const planned =
+    state.rowGroup && !out.has('row-group:A')
+      ? rows.map((l) => (rowGroupLifts.includes(l.lift) ? { ...l, group: 'A' } : l))
+      : rows;
   const groups = state.dayGroups.filter((g) => g.offset === WORKOUT.offset && !out.has(g.id));
   // As `applyDayGroups` (packages/core/src/services/workout/dayGroups.ts): a lift already in a
   // row's group stays in it, a lift is in one group, a group with fewer than two members on the
@@ -978,6 +986,9 @@ const server = createServer(async (req, res) => {
     }
     if (url.searchParams.get('withGroups') === 'true') {
       state.keepSets = true;
+    }
+    if (url.searchParams.get('withRowGroup') === 'true') {
+      state.rowGroup = true;
     }
     if (url.searchParams.get('withNonCycleWorkout') === 'true') {
       state.nonCycleRecords = [1, 2, 3].map((setNum) =>
@@ -2351,7 +2362,9 @@ const server = createServer(async (req, res) => {
       if (body.action === 'ungroup') {
         // As the API: the group must exist (404) and be for this workout's day (400); an opt-out
         // is stored once.
-        const group = state.dayGroups.find((g) => g.id === body.lift);
+        // A row group's opt-out names `row-group:` and its letter (#1846).
+        const rowGroup = state.rowGroup && body.lift === 'row-group:A';
+        const group = rowGroup ? { offset: WORKOUT.offset } : state.dayGroups.find((g) => g.id === body.lift);
         if (!group) {
           json(res, { statusCode: 404, message: `Program-day group '${body.lift}' not found`, error: 'Not Found', code: 'program-day-group-not-found' }, 404);
           return;

@@ -672,8 +672,11 @@ offsets (`programDayNumber`), so Leangains' offsets 0, 2 and 4 are Days 1, 2 and
 uses (`nextGroupLabel`); once its sets are logged their `setGroup` groups them again on any
 device. **Ungroup** takes a pairing apart at once; for a program-day group it asks whether for
 this workout (the `ungroup` override) or every Day *N* (deleting the group). Either way the
-group's logged sets lose their `setGroup`, so a reload doesn't group them again. A row's group has
-no Ungroup ([#1846](https://github.com/merickvaughn/lifting-logbook/issues/1846)). The card says
+group's logged sets lose their `setGroup`, so a reload doesn't group them again. A row's group is
+ungrouped for this workout only, by an `ungroup` override whose `lift` is `row-group:` and the
+group's letter (`rowGroupOptOut`), since changing it for every week is editing the program; a
+program-day group may then take its letter
+([#1846](https://github.com/merickvaughn/lifting-logbook/issues/1846)). The card says
 what the kind does to training maxes: a complex's doesn't change them, a superset's or circuit's
 lifts move theirs as usual. The rest timer runs the day's groups round by round: a member's set
 leads straight into the next member's, with no rest between, and one rest follows each round, the
