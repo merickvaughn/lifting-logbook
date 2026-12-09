@@ -104,8 +104,11 @@ describe('WorkoutTimerDock', () => {
     const region = () => container.querySelector('[aria-live="polite"]');
     expect(region()).toBeInTheDocument();
     expect(region()).toHaveTextContent('');
+    const before = region();
 
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    // The same node: a region remounted with its text is often not read.
+    expect(region()).toBe(before);
     expect(region()).toHaveTextContent(/Prepare/i);
 
     await user.click(screen.getByRole('button', { name: 'Skip' }));
