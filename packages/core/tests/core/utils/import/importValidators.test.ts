@@ -96,6 +96,16 @@ describe("validateProgramSpecImport", () => {
     expect(valid).toHaveLength(1);
   });
 
+  it("rejects a row starting on with more modifications than the API allows a slot (#1931)", () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `mod-${i}`);
+    const { valid, errors } = validateProgramSpecImport([
+      spec({ modifications: ids(20) }),
+      spec({ order: 2, modifications: ids(21) }),
+    ]);
+    expect(valid).toHaveLength(1);
+    expect(errors.map((e) => [e.row, e.code])).toEqual([[2, "modifications-invalid"]]);
+  });
+
   it("rejects an out-of-range week and a non-numeric sets value", () => {
     const { errors } = validateProgramSpecImport([
       spec({ week: 4 as LiftingProgramSpec["week"] }),
