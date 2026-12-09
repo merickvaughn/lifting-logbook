@@ -3,6 +3,7 @@ import {
   ImportError,
   IMPORT_ERROR_FIELD_LIFT,
   MACROCYCLE_STATUSES,
+  MAX_SET_MODIFICATIONS,
   SET_STRUCTURE_LIMITS,
   SET_STYLES,
 } from '@lifting-logbook/types';
@@ -120,6 +121,16 @@ export function assignBlank(r: ParsedLiftRecord, field: AssignBlankField, option
  * a number from 0, as the logger may send. Absent cells are fine. The commit and the Review
  * preview both call this, so a row the commit would reject is flagged at Review (#1402).
  */
+/** The row error for a `Modifications` cell with more ids than the API allows a set or slot (#1931). */
+export function modificationsLimitError(row: number): ImportError {
+  return {
+    row,
+    field: 'modifications',
+    code: 'modifications-invalid',
+    message: `Modifications must list at most ${MAX_SET_MODIFICATIONS} ids`,
+  };
+}
+
 export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportError[] {
   const errors: ImportError[] = [];
   if (r.occurrence !== undefined && !(Number.isInteger(r.occurrence) && r.occurrence >= 0))
@@ -131,6 +142,8 @@ export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportErro
       code: 'status-invalid',
       message: `Status must be one of ${MACROCYCLE_STATUSES.join(', ')}`,
     });
+  if ((r.modifications?.length ?? 0) > MAX_SET_MODIFICATIONS)
+    errors.push(modificationsLimitError(row));
   if (r.complexRound !== undefined && !(Number.isInteger(r.complexRound) && r.complexRound >= 1 && r.complexRound <= INT_COLUMN_MAX))
     errors.push({ row, field: 'complexRound', code: 'complex-round-invalid', message: 'Round must be a whole number from 1' });
   // The parser keeps a `Holds Max?` cell it can't read as text (#1578), worded as the spec's column.
