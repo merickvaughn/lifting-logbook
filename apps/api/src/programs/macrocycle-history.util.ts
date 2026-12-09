@@ -142,10 +142,10 @@ function unknownId(program: string, macrocycleId: string): RecordNotFoundError {
 }
 
 /**
- * A route with no number got the id of a macrocycle that's no longer the current one.
- * `currentNum` is the current macrocycle's number, which the body carries.
+ * A request named a macrocycle that's no longer the current one. `currentNum` is the current
+ * macrocycle's number, which the body carries.
  */
-function notCurrent(program: string, currentNum: number): RequestConflictError {
+export function notCurrent(program: string, currentNum: number): RequestConflictError {
   return new RequestConflictError(
     `This page is for an earlier macrocycle of '${program}'. Macrocycle ${currentNum} is the current one. Reload the page to see it.`,
     { code: 'macrocycle-not-current', fields: { macrocycleNum: currentNum } },

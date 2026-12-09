@@ -212,7 +212,7 @@ The app has its own glossary at `/glossary` (the **Glossary** link in the top na
 
 **How training time is organized**, largest to smallest:
 
-- **Macrocycle** — one complete run through a program, start to finish (12 weeks for 5/3/1 here). Starting the next macrocycle, which will recalculate training maxes from your logged sets, is not available in the app yet.
+- **Macrocycle** — one complete run through a program, start to finish (12 weeks for 5/3/1 here). To start the next macrocycle, use **Start next macrocycle** under the dashboard. It ends the current one, recalculates your training maxes from the sets you logged in it (a max that would go down stays as it is), and shows each max before and after. You can’t undo it in the app.
 - **Mesocycle (block)** — a block of weeks that repeats as a unit inside a macrocycle. 5/3/1 here uses four 3-week mesocycles; Leangains and RPT repeat a single week.
 - **Microcycle (week)** — one training week.
 - **Workout (session)** — one training day's lifts, numbered in order across the macrocycle.

@@ -12597,6 +12597,9 @@
           },
           "macrocycleDate": {
             "type": "string"
+          },
+          "expectedMacrocycleNum": {
+            "type": "number"
           }
         }
       },

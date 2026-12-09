@@ -12,4 +12,10 @@ export class StartNewMacrocycleDto implements StartNewMacrocycleRequest {
   @IsOptional()
   @IsDateString()
   macrocycleDate?: string;
+
+  /** The macrocycle the caller believes is current; a mismatch is a 409 that writes nothing. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedMacrocycleNum?: number;
 }

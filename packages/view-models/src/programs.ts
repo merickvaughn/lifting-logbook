@@ -231,7 +231,7 @@ const PROGRAM_CATALOG: Program[] = [
     weeks: 6,
     daysPerWeek: 4,
     progression:
-      'Lower-body lifts plan at 75% of the training max (about a 12-rep max) and upper-body lifts at two thirds of it (about 60% of a one-rep max). Weights stay the same through the 6 weeks. When the next macrocycle recalculates training maxes, which the app can’t start yet, a lift that reached every rep gets a planned weight 5 lb heavier. Rest 90 seconds between sets and lower each rep slowly. The workout timer uses its own rest times, so change them in its settings.',
+      'Lower-body lifts plan at 75% of the training max (about a 12-rep max) and upper-body lifts at two thirds of it (about 60% of a one-rep max). Weights stay the same through the 6 weeks. When the next macrocycle recalculates training maxes, which you start from the Macrocycle dashboard, a lift that reached every rep gets a planned weight 5 lb heavier. Rest 90 seconds between sets and lower each rep slowly. The workout timer uses its own rest times, so change them in its settings.',
     deloads: 'No planned deload: the program runs 6 weeks.',
     periodization: 'One 6-week phase.',
     purposes: ['Hypertrophy'],
@@ -255,7 +255,7 @@ const PROGRAM_CATALOG: Program[] = [
     weeks: 16,
     daysPerWeek: 4,
     progression:
-      'Wendler raises the training max by 5 lb for upper-body and 10 lb for lower-body lifts after each 4-week cycle. Each week uses percentages of the training max: 65/75/85% → 70/80/90% → 75/85/95% → deload. This app runs the three work weeks as a 3-week mesocycle, four times per 12-week macrocycle. Starting the next macrocycle, which recalculates training maxes from your logged sets, is not available in the app yet.',
+      'Wendler raises the training max by 5 lb for upper-body and 10 lb for lower-body lifts after each 4-week cycle. Each week uses percentages of the training max: 65/75/85% → 70/80/90% → 75/85/95% → deload. This app runs the three work weeks as a 3-week mesocycle, four times per 12-week macrocycle. Start the next macrocycle from the Macrocycle dashboard; it recalculates training maxes from your logged sets.',
     deloads:
       'In the original program, week 4 of every cycle is a planned deload at 40/50/60% of training max. This app does not schedule the deload week yet.',
     periodization:

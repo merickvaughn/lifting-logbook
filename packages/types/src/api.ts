@@ -66,6 +66,11 @@ export interface StartNewMacrocycleRequest {
   fromMacrocycleNum?: number;
   /** The first workout's date (YYYY-MM-DD). */
   macrocycleDate?: string;
+  /**
+   * The macrocycle the caller believes is current. If another one is, nothing is written and the
+   * response is a 409 `macrocycle-not-current`.
+   */
+  expectedMacrocycleNum?: number;
 }
 
 /** Request body for POST /macrocycle-plan: asks the planning agent for a macrocycle plan. */

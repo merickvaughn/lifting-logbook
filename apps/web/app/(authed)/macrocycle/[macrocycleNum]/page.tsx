@@ -22,6 +22,7 @@ import { getUserToday } from '@/lib/userToday';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import {
   buildWorkoutDays,
+  computeMacrocycleProgress,
   computePlannedSets,
   liftDisplayName,
   planComplex,
@@ -31,6 +32,7 @@ import {
   type WorkoutCell,
 } from '@lifting-logbook/view-models';
 import { resolveProgramPlanMeta } from '@/lib/programPlan';
+import EndMacrocycle from './EndMacrocycle';
 import MacrocycleDashboardGrid from './MacrocycleDashboardGrid';
 
 export default async function MacrocycleDashboardPage({
@@ -163,17 +165,28 @@ export default async function MacrocycleDashboardPage({
   const planMeta = resolveProgramPlanMeta(program, specs);
   const mesocycleWeeks = planMeta.phaseStyle === 'mesocycle' ? planMeta.mesocycleWeeks : 1;
 
+  const progress = computeMacrocycleProgress(weeks);
+
   return (
-    <MacrocycleDashboardGrid
+    <EndMacrocycle
+      program={program}
       macrocycleNum={dashboard.macrocycleNum}
-      weeks={weeks}
+      completedWorkouts={progress.completedWorkouts}
+      totalWorkouts={progress.totalWorkouts}
       unit={unit}
-      mesocycleWeeks={mesocycleWeeks}
-      unlistedLogged={unlistedLogged}
-      volumeNotes={{
-        muscleSettingsFailed: volumeInputs.overridesFailed,
-        customLiftsFailed: volumeInputs.customLiftsFailed,
-      }}
-    />
+      customLifts={volumeInputs.customLifts}
+    >
+      <MacrocycleDashboardGrid
+        macrocycleNum={dashboard.macrocycleNum}
+        weeks={weeks}
+        unit={unit}
+        mesocycleWeeks={mesocycleWeeks}
+        unlistedLogged={unlistedLogged}
+        volumeNotes={{
+          muscleSettingsFailed: volumeInputs.overridesFailed,
+          customLiftsFailed: volumeInputs.customLiftsFailed,
+        }}
+      />
+    </EndMacrocycle>
   );
 }
