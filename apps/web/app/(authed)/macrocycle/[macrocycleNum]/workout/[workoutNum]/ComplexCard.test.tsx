@@ -54,6 +54,17 @@ function sent() {
   });
 }
 
+it('says why no weight is suggested when the complex has no working weights', () => {
+  renderCard(slot({ workWeights: [] }));
+  expect(screen.getByText(/plans no working weight for Bear today, so none is suggested/)).toBeInTheDocument();
+  expect(screen.getByText(/enter the weight you lift/)).toBeInTheDocument();
+});
+
+it('does not say no weight is planned when a working weight is planned', () => {
+  renderCard();
+  expect(screen.queryByText(/plans no working weight/)).not.toBeInTheDocument();
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockedCreate.mockImplementation(async (_program, body) => ({
