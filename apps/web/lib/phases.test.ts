@@ -23,12 +23,14 @@ describe('phaseTag', () => {
   const cut = stretch('diet', 'cut', '2026-01-05', '2026-03-31');
   const strength = stretch('training', 'strength', '2026-02-01', null);
 
+  const text = (stretches: Parameters<typeof phaseTag>[0], date: string) => phaseTag(stretches, date)?.text ?? null;
+
   it('names the diet phase, then the training phase, of a date inside both', () => {
-    expect(phaseTag([strength, cut], '2026-03-01')).toBe('Cut · Strength');
+    expect(text([strength, cut], '2026-03-01')).toBe('Cut · Strength');
   });
 
   it('names the diet phase alone when only it holds the date', () => {
-    expect(phaseTag([cut, strength], '2026-01-20')).toBe('Cut');
+    expect(text([cut, strength], '2026-01-20')).toBe('Cut');
   });
 
   it('is null when no stretch holds the date', () => {
@@ -37,24 +39,29 @@ describe('phaseTag', () => {
   });
 
   it('holds a stretch’s start and end dates, and runs an open stretch on', () => {
-    expect(phaseTag([cut], '2026-01-05')).toBe('Cut');
-    expect(phaseTag([cut], '2026-03-31')).toBe('Cut');
-    expect(phaseTag([cut], '2026-04-01')).toBeNull();
-    expect(phaseTag([strength], '2031-06-01')).toBe('Strength');
+    expect(text([cut], '2026-01-05')).toBe('Cut');
+    expect(text([cut], '2026-03-31')).toBe('Cut');
+    expect(text([cut], '2026-04-01')).toBeNull();
+    expect(text([strength], '2031-06-01')).toBe('Strength');
   });
 
   it('names the setting for Maintenance', () => {
     const dietMaint = stretch('diet', 'maintenance', '2026-05-01', null);
     const trainingMaint = stretch('training', 'maintenance', '2026-05-01', null);
-    expect(phaseTag([dietMaint, trainingMaint], '2026-05-02')).toBe('Diet maintenance · Training maintenance');
+    expect(text([dietMaint, trainingMaint], '2026-05-02')).toBe('Diet maintenance · Training maintenance');
     const cutMay = stretch('diet', 'cut', '2026-05-01', '2026-06-30');
-    expect(phaseTag([cutMay, trainingMaint], '2026-05-02')).toBe('Cut · Training maintenance');
+    expect(text([cutMay, trainingMaint], '2026-05-02')).toBe('Cut · Training maintenance');
   });
 
   it('uses the Settings label for every other value', () => {
-    expect(phaseTag([stretch('diet', 'bulk', '2026-01-01', null), stretch('training', 'power', '2026-01-01', null)], '2026-01-02')).toBe(
+    expect(text([stretch('diet', 'bulk', '2026-01-01', null), stretch('training', 'power', '2026-01-01', null)], '2026-01-02')).toBe(
       'Bulk · Power (plyometric)',
     );
+  });
+
+  it('says which setting each value is in, for a screen reader', () => {
+    expect(phaseTag([strength, cut], '2026-03-01')?.spoken).toBe('Diet phase Cut, Training phase Strength');
+    expect(phaseTag([strength], '2026-03-01')?.spoken).toBe('Training phase Strength');
   });
 });
 

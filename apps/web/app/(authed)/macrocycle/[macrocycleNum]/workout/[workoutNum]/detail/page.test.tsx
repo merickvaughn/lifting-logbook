@@ -407,7 +407,8 @@ describe('WorkoutDetailPage — phase tag (#1564)', () => {
 
   async function renderTag(): Promise<string | null> {
     document.body.innerHTML = await renderPage();
-    return screen.queryByTestId('phase-tag')?.textContent ?? null;
+    // The shown text; the spoken form beside it is covered by phases.test.ts.
+    return screen.queryByTestId('phase-tag')?.querySelector('[aria-hidden="true"]')?.textContent ?? null;
   }
 
   beforeEach(() => {
@@ -424,14 +425,14 @@ describe('WorkoutDetailPage — phase tag (#1564)', () => {
     seedDated('2026-03-01', false);
     mockedStretches.mockResolvedValue([strength, cut]);
 
-    expect(await renderTag()).toBe('Phases: Cut · Strength');
+    expect(await renderTag()).toBe('Cut · Strength');
   });
 
   it('shows "Cut" alone when only a diet phase holds the date', async () => {
     seedDated('2026-01-20', false);
     mockedStretches.mockResolvedValue([strength, cut]);
 
-    expect(await renderTag()).toBe('Phases: Cut');
+    expect(await renderTag()).toBe('Cut');
   });
 
   it('shows no tag when neither phase holds the date', async () => {
@@ -455,7 +456,7 @@ describe('WorkoutDetailPage — phase tag (#1564)', () => {
     seedDated('2026-03-30', false);
     mockedStretches.mockResolvedValue([cut]);
 
-    expect(await renderTag()).toBe('Phases: Cut');
+    expect(await renderTag()).toBe('Cut');
   });
 
   it('counts a rescheduled, unlogged workout on its new day', async () => {

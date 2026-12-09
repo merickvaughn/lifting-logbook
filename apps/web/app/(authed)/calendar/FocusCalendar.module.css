@@ -224,7 +224,14 @@
   color: var(--color-surface);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
+  font-family: inherit;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.phaseBand:focus-visible {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: 3px;
 }
 
 .deload {

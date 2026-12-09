@@ -51,7 +51,7 @@ describe('non-cycle workout pages (#1184)', () => {
       { id: 't', setting: 'training', phase: 'strength', startDate: '2026-10-01', endDate: null, createdAt: '' },
     ]);
     expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
-      phaseTag: 'Cut · Strength',
+      phaseTag: { text: 'Cut · Strength' },
     });
 
     (fetchPhaseStretches as jest.Mock).mockResolvedValue([

@@ -27,6 +27,7 @@ import {
 } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
+import type { PhaseTagText } from '@/lib/phases';
 import {
   createLiftRecord,
   createNonCycleWorkout,
@@ -83,7 +84,7 @@ interface Props {
   /** The workout being added to; none on a new one, which its first set starts. */
   workout: NonCycleWorkoutResponse | null;
   /** The diet and training phases of the workout's date, as `phaseTag` writes them (#1564). */
-  phaseTag?: string | null;
+  phaseTag?: PhaseTagText | null;
 }
 
 /**

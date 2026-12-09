@@ -219,7 +219,7 @@ describe('HistoryTabs — phase tag (#1564)', () => {
 
     const insideRow = screen.getByText('2026-06-01').closest('tr') as HTMLElement;
     const outsideRow = screen.getByText('2026-06-08').closest('tr') as HTMLElement;
-    expect(within(insideRow).getByTestId('phase-tag')).toHaveTextContent('Phases: Cut');
+    expect(within(insideRow).getByTestId('phase-tag')).toHaveTextContent('Diet phase Cut');
     expect(within(outsideRow).queryByTestId('phase-tag')).toBeNull();
     // Beside the supplements link, in the row's last cell: no new column.
     expect(within(insideRow).getAllByRole('cell')).toHaveLength(8);

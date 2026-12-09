@@ -55,7 +55,7 @@ const STATUS_LABELS: Record<FocusBlockStatus, string> = {
   queued: 'Queued',
 };
 
-type Selection = { kind: 'phase'; index: number } | { kind: 'block'; id: string };
+type Selection = { kind: 'phase'; index: number } | { kind: 'block'; id: string } | { kind: 'stretch'; id: string };
 
 interface Props {
   phases: DatedPhase[];
@@ -158,6 +158,8 @@ export default function FocusCalendar({
   const selectedPhase = selection?.kind === 'phase' ? phases[selection.index] : undefined;
   const selectedBlock =
     selection?.kind === 'block' ? blocks?.find((b) => b.id === selection.id) : undefined;
+  const selectedStretch =
+    selection?.kind === 'stretch' ? phaseStretches?.find((s) => s.id === selection.id) : undefined;
 
   return (
     <main className={styles.page}>
@@ -230,8 +232,17 @@ export default function FocusCalendar({
           </div>
         </div>
 
-        <PhaseRow setting="diet" stretches={phaseStretches} view={view} grid={grid} />
-        <PhaseRow setting="training" stretches={phaseStretches} view={view} grid={grid} />
+        {(['diet', 'training'] as const).map((setting) => (
+          <PhaseRow
+            key={setting}
+            setting={setting}
+            stretches={phaseStretches}
+            view={view}
+            grid={grid}
+            selectedId={selection?.kind === 'stretch' ? selection.id : null}
+            onSelect={(id) => setSelection({ kind: 'stretch', id })}
+          />
+        ))}
 
         <BodyWeightRow entries={bodyWeights} failed={bodyWeightsFailed} view={view} unit={unit} grid={grid} />
 
@@ -306,6 +317,7 @@ export default function FocusCalendar({
       </div>
 
       {selectedPhase && <PhaseDetail phase={selectedPhase} />}
+      {selectedStretch && <StretchDetail stretch={selectedStretch} />}
       {selectedBlock && blocks && (
         <BlockDetail
           key={selectedBlock.id}
@@ -329,20 +341,24 @@ const PHASE_ROW_LABELS: Record<PhaseSetting, string> = { diet: 'Diet phase', tra
 
 /**
  * A Diet phase or Training phase row (#1564): each of the lifter's stretches of that setting as a
- * band labelled with its value. An open stretch runs to the view's end. Bands aren't buttons: the
- * band already shows all there is, and its accessible name carries the value and the dates.
- * `stretches` is null when the page couldn't read them.
+ * band labelled with its value. An open stretch runs to the view's end. A band is a button, like
+ * the other bars: tapping it shows its dates and where to change it, which a phone can't hover
+ * for. `stretches` is null when the page couldn't read them.
  */
 function PhaseRow({
   setting,
   stretches,
   view,
   grid,
+  selectedId,
+  onSelect,
 }: {
   setting: PhaseSetting;
   stretches: readonly PhaseStretchResponse[] | null;
   view: CalendarWindow;
   grid: ReactNode;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
 }) {
   const bands = (stretches ?? [])
     .filter((s) => s.setting === setting)
@@ -371,14 +387,21 @@ function PhaseRow({
         )}
         {bands.map(({ stretch, style }) => {
           const label = stretchLabel(stretch);
-          const name =
-            stretch.endDate === null ?
-              `${label}, ${formatDay(stretch.startDate)} onward`
-            : `${label}, ${runLabel(stretch.startDate, stretch.endDate)}`;
+          const name = `${label}, ${stretchSpan(stretch)}`;
+          const selected = stretch.id === selectedId;
           return (
-            <span key={stretch.id} role="img" className={styles.phaseBand} style={style} aria-label={name} title={name}>
+            <button
+              key={stretch.id}
+              type="button"
+              className={[styles.phaseBand, selected && styles.selected].filter(Boolean).join(' ')}
+              style={style}
+              aria-label={name}
+              aria-pressed={selected}
+              title={name}
+              onClick={() => onSelect(stretch.id)}
+            >
               {label}
-            </span>
+            </button>
           );
         })}
       </div>
@@ -466,6 +489,30 @@ function BodyWeightRow({
         )}
       </div>
     </div>
+  );
+}
+
+/** A stretch's dates: "Dec 1 – Jan 31, 2025", or "Feb 1, 2025 onward" when it has no end. */
+function stretchSpan(stretch: PhaseStretchResponse): string {
+  return stretch.endDate === null ?
+      `${formatDay(stretch.startDate)} onward`
+    : runLabel(stretch.startDate, stretch.endDate);
+}
+
+/** The card for a tapped diet or training phase band (#1564): its dates and where to change it. */
+function StretchDetail({ stretch }: { stretch: PhaseStretchResponse }) {
+  const setting = PHASE_ROW_LABELS[stretch.setting];
+  return (
+    <section className={styles.card} aria-label={`Selected ${setting.toLowerCase()}`}>
+      <h2 className={styles.detailTitle}>
+        {stretchLabel(stretch)} · {setting.toLowerCase()}
+      </h2>
+      <p className={styles.hint}>
+        {stretchSpan(stretch)}
+        {stretch.endDate === null && ', with no end date yet'}
+      </p>
+      <Link href="/settings/phases">Change it in Settings → Phases</Link>
+    </section>
   );
 }
 

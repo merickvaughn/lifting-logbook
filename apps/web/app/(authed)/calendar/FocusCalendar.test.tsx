@@ -484,16 +484,38 @@ describe('FocusCalendar — Diet phase and Training phase rows (#1564)', () => {
       />,
     );
 
-    const cut = await screen.findByRole('img', { name: 'Cut, Oct 1 – Dec 31, 2026' });
+    const cut = await screen.findByRole('button', { name: 'Cut, Oct 1 – Dec 31, 2026' });
     expect(cut).toHaveTextContent('Cut');
     expect(cut).toHaveAttribute('title', 'Cut, Oct 1 – Dec 31, 2026');
     expect(leftWidth(cut)[0]).toBeCloseTo(pct(30));
     expect(leftWidth(cut)[1]).toBeCloseTo(pct(92));
-    // The bands are in their own rows, with the Settings labels, and nothing to press.
-    expect(track('Diet phase').getByRole('img')).toBe(cut);
-    expect(track('Training phase').getByRole('img', { name: 'Power (plyometric), Sep 1 – Oct 31, 2026' })).toBeInTheDocument();
-    expect(screen.queryByRole('img', { name: /^Bulk/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Cut/ })).not.toBeInTheDocument();
+    // The bands are in their own rows, with the Settings labels.
+    expect(track('Diet phase').getByRole('button')).toBe(cut);
+    expect(
+      track('Training phase').getByRole('button', { name: 'Power (plyometric), Sep 1 – Oct 31, 2026' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Bulk/ })).not.toBeInTheDocument();
+  });
+
+  it('shows a tapped band’s dates and where to change it, which a phone can’t hover for', async () => {
+    const user = userEvent.setup();
+    render(
+      <FocusCalendar
+        phases={PHASES}
+        unit="lbs"
+        phaseStretches={[stretch('str', 'training', 'strength', '2026-11-01', null)]}
+      />,
+    );
+
+    const band = await screen.findByRole('button', { name: 'Strength, Nov 1, 2026 onward' });
+    expect(band).toHaveAttribute('aria-pressed', 'false');
+    await user.click(band);
+
+    expect(band).toHaveAttribute('aria-pressed', 'true');
+    const card = within(screen.getByRole('region', { name: 'Selected training phase' }));
+    expect(card.getByRole('heading', { name: 'Strength · training phase' })).toBeInTheDocument();
+    expect(card.getByText('Nov 1, 2026 onward, with no end date yet')).toBeInTheDocument();
+    expect(card.getByRole('link', { name: 'Change it in Settings → Phases' })).toHaveAttribute('href', '/settings/phases');
   });
 
   it('runs an open stretch to the edge of the view, and says "onward"', async () => {
@@ -505,7 +527,7 @@ describe('FocusCalendar — Diet phase and Training phase rows (#1564)', () => {
       />,
     );
 
-    const band = await screen.findByRole('img', { name: 'Strength, Nov 1, 2026 onward' });
+    const band = await screen.findByRole('button', { name: 'Strength, Nov 1, 2026 onward' });
     const [left, width] = leftWidth(band);
     expect(left).toBeCloseTo(pct(61)); // Nov 1
     expect(left + width).toBeCloseTo(100);

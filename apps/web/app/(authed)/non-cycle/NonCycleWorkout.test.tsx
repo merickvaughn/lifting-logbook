@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
@@ -321,10 +321,15 @@ describe('NonCycleWorkout (#1184)', () => {
         customLifts={[]}
         unit="lbs"
         workout={WORKOUT}
-        phaseTag="Diet maintenance · Training maintenance"
+        phaseTag={{
+          text: 'Diet maintenance · Training maintenance',
+          spoken: 'Diet phase Maintenance, Training phase Maintenance',
+        }}
       />,
     );
-    expect(screen.getByTestId('phase-tag')).toHaveTextContent('Phases: Diet maintenance · Training maintenance');
+    const tag = screen.getByTestId('phase-tag');
+    expect(within(tag).getByText('Diet maintenance · Training maintenance')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(tag).getByText('Diet phase Maintenance, Training phase Maintenance')).toBeInTheDocument();
     unmount();
 
     renderWorkout(WORKOUT);
