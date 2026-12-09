@@ -319,6 +319,11 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
     onChange(next);
   }
 
+  // Lifts timed in a superset or circuit (#1886): a group label two or more of the plan's lifts share.
+  const groupSizes = new Map<string, number>();
+  for (const lift of lifts) if (lift.group) groupSizes.set(lift.group, (groupSizes.get(lift.group) ?? 0) + 1);
+  const isGrouped = (lift: TimerLiftPlan) => lift.group !== undefined && (groupSizes.get(lift.group) ?? 0) > 1;
+
   // One override row per name shown (#1837), over the lifts an override can control:
   // - one with no planned sets (no training max yet) has nothing to override; the plan keeps
   //   such entries only to hold each lift's position (see `toTimerLiftPlans`);
@@ -406,6 +411,25 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
         {durationRow('restWarmup')}
         {durationRow('restWork')}
       </div>
+
+      <h2 className={styles.sectionTitle}>Supersets and circuits</h2>
+      <div className={styles.card}>
+        <DurationRow
+          label="Between lifts"
+          hint="Time to move to the next lift in a round"
+          step={5}
+          value={settings.behavior.groupGap}
+          onChange={(value) => {
+            const next = clone(settings);
+            next.behavior.groupGap = value;
+            onChange(next);
+          }}
+        />
+      </div>
+      <p className={styles.footNote}>
+        At 0:00 the next lift’s setup starts straight away. After a round’s last lift, the round
+        rests once, for the longest working-set rest among its lifts.
+      </p>
 
       <h2 className={styles.sectionTitle}>Before every set</h2>
       <div className={styles.card}>{durationRow('prep')}</div>
@@ -509,6 +533,13 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
                       />
                     );
                   })}
+                  {slots.some(isGrouped) && (
+                    // Said where the rest is set, since shortening it alone may change nothing (#1886).
+                    <p className={styles.footNote}>
+                      {name} is in a superset or circuit: its round rests for the longest working-set rest
+                      among the round’s lifts.
+                    </p>
+                  )}
                   {count > 0 && (
                     <button
                       type="button"

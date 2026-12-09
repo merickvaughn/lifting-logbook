@@ -113,8 +113,53 @@ describe('WorkoutTimerView', () => {
       .map((row) => row.textContent);
     expect(rows.find((text) => text?.startsWith('SetDeadlift'))).toContain('Superset A · Round 1 of 2');
     const rests = rows.filter((text) => text?.startsWith('Rest'));
-    expect(rests[0]).toContain('Superset A · Round 1 of 2');
-    expect(rests.some((text) => text?.includes('Deadlift'))).toBe(false);
+    // The round's rest names the round's lifts, so it says it covers both (#1886).
+    expect(rests[0]).toContain('Superset A (Bench Press + Deadlift) · Round 1 of 2');
+  });
+
+  describe('the time between lifts in a group (#1886)', () => {
+    const work = (spec: string) => [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, spec }));
+    const superset: TimerLiftPlan[] = [
+      { lift: 'Bench Press', group: 'A', sets: work('5 × 200 lbs') },
+      { lift: 'Deadlift', group: 'A', sets: work('5 × 300 lbs') },
+    ];
+
+    it('is set under Settings, starts at none, and adds a step between the lifts of each round', async () => {
+      const user = userEvent.setup();
+      await renderView(superset);
+      const queueText = () =>
+        within(screen.getByRole('list'))
+          .getAllByRole('listitem')
+          .map((row) => row.textContent ?? '');
+      const gaps = () => queueText().filter((text) => text.includes('Bench Press → Deadlift'));
+      expect(gaps()).toEqual([]);
+
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      const gap = screen.getByLabelText('Between lifts');
+      expect(gap).toHaveValue('0:00');
+      await user.clear(gap);
+      await user.type(gap, '0:20');
+      await user.tab();
+      await user.click(screen.getByRole('tab', { name: 'Timer' }));
+
+      // One per round, between Bench Press and Deadlift, timed as set; none after Deadlift.
+      expect(gaps()).toEqual(['RestBench Press → Deadlift0:20', 'RestBench Press → Deadlift0:20']);
+    });
+
+    it('says, where a grouped lift’s rest is set, that the round uses the longest rest', async () => {
+      const user = userEvent.setup();
+      await renderView([...superset, { lift: 'Curl', sets: work('10 × 40 lbs') }]);
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+      await user.click(screen.getByRole('button', { name: /Bench Press/ }));
+      expect(
+        screen.getByText(
+          'Bench Press is in a superset or circuit: its round rests for the longest working-set rest among the round’s lifts.',
+        ),
+      ).toBeVisible();
+      await user.click(screen.getByRole('button', { name: /Curl/ }));
+      expect(screen.queryByText(/Curl is in a superset/)).not.toBeInTheDocument();
+    });
   });
 
   it('exposes the countdown as a timer, not a chatty live region', async () => {
