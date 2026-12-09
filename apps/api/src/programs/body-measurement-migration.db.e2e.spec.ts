@@ -85,8 +85,9 @@ describeOrSkip('20261208213000_body_measurement copy (#1864)', () => {
           if (!table) throw new Error('body_measurement has no owner in pg_tables');
           // Put body_measurement back in the state the copy ran against: empty (other suites on this
           // worker leave rows, which the copy would collide with), and not yet FORCEd.
-          await tx.$executeRawUnsafe('DELETE FROM "body_measurement"');
+          // NO FORCE first, so the DELETE reaches every row whether or not the owner bypasses RLS.
           await tx.$executeRawUnsafe('ALTER TABLE "body_measurement" NO FORCE ROW LEVEL SECURITY');
+          await tx.$executeRawUnsafe('DELETE FROM "body_measurement"');
           await tx.$executeRawUnsafe(`CREATE ROLE "${PROBE}" NOSUPERUSER NOBYPASSRLS NOLOGIN`);
           await tx.$executeRawUnsafe(`GRANT "${table.tableowner}" TO "${PROBE}"`);
           await tx.$executeRawUnsafe(`SET LOCAL ROLE "${PROBE}"`);
