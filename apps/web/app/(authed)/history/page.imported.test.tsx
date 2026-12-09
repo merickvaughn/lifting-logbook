@@ -13,9 +13,15 @@ jest.mock('@/lib/api', () => ({
   fetchUserSettings: jest.fn().mockResolvedValue({ activeProgram: '5-3-1' }),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
+  fetchMeasurements: jest.fn().mockResolvedValue([]),
 }));
-jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn().mockResolvedValue('lbs') }));
+jest.mock('@/lib/preferences', () => ({
+  getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
+  getPreferredLengthUnit: jest.fn().mockResolvedValue('in'),
+}));
 jest.mock('@/lib/client-api', () => ({ undoImport: jest.fn() }));
+// MeasurementsTab saves the length unit through a server action, which Jest can't load (#1866).
+jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 
 import { fetchCustomLifts, fetchLiftRecords, fetchTrainingMaxHistory } from '@/lib/api';
