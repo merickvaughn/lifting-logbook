@@ -786,10 +786,8 @@ side, unit and bounds before anything is stored. `/body-weight` reads and writes
 `weight`. The data export lists weight under `bodyWeights` and every other kind under
 `bodyMeasurements`.
 
-The `body_weight` table still holds the
-weigh-ins it had when `body_measurement` was created, copied in by that migration. The API no longer
-reads or writes it; the seed cleanup, the snapshots spec and the data export's model list still
-name it, and [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) drops it.
+Weigh-ins were in a `body_weight` table until `body_measurement` took them over;
+[#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) dropped it.
 
 ### Diet and training phases sit beside the ladder
 

@@ -58,7 +58,6 @@ const CLEARED = [
  * idempotency keys (#1662), so a write retried across a clear still gets its first response.
  */
 const KEPT = [
-  'BodyWeight',
   'BodyMeasurement',
   'StrengthGoal',
   'LiftMetadata',
@@ -315,7 +314,6 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
       preImage: { [`1:1:2025-01-06:Squat:1`]: { kind: 'created', wrote: { weight: 999 } } },
     },
   });
-  await prisma.bodyWeight.create({ data: { userId, date: day('2025-06-01'), weight: 180, unit: 'lbs' } });
   await prisma.bodyMeasurement.create({
     data: { userId, date: day('2025-06-01'), kind: 'weight', side: 'none', value: 180, unit: 'lbs' },
   });

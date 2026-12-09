@@ -49,6 +49,19 @@ export function splitMigrationSql(sql: string): string[] {
 }
 
 /** The statements of `apps/api/prisma/migrations/<name>/migration.sql`, as {@link splitMigrationSql} gives them. */
-export function migrationStatements(name: string): string[] {
-  return splitMigrationSql(readFileSync(join(__dirname, '../../prisma/migrations', name, 'migration.sql'), 'utf8'));
+export function migrationStatements(name: string, file: 'migration.sql' | 'down.sql' = 'migration.sql'): string[] {
+  return splitMigrationSql(readFileSync(join(__dirname, '../../prisma/migrations', name, file), 'utf8'));
+}
+
+/**
+ * Recreates `body_weight`, which 20261209190000_drop_body_weight (#1867) dropped, by running that
+ * migration's down.sql. Tests of the migrations that ran while the table existed call it first,
+ * inside a transaction that rolls back.
+ */
+export async function restoreBodyWeightTable(tx: {
+  $executeRawUnsafe: (query: string) => Promise<unknown>;
+}): Promise<void> {
+  for (const statement of migrationStatements('20261209190000_drop_body_weight', 'down.sql')) {
+    await tx.$executeRawUnsafe(statement);
+  }
 }

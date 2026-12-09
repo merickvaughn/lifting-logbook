@@ -191,22 +191,9 @@ model TrainingMaxHistory {
   @@map("training_max_history")
 }
 
-/// One weigh-in per lifter and date (#1627): it belongs to the lifter, not to a program.
-model BodyWeight {
-  id        String   @id @default(uuid())
-  userId    String
-  date      DateTime @db.Date
-  weight    Float
-  unit      String
-  createdAt DateTime @default(now())
-
-  @@unique([userId, date])
-  @@map("body_weight")
-}
-
 /// One body measurement per lifter, date, kind and side (#1864), weight included. `side` is 'none',
 /// 'left' or 'right' and is never null, since a nullable column in a unique index lets duplicates in.
-/// `body_weight` is copied in by the migration and dropped later (#1867).
+/// Weigh-ins were in `body_weight` until #1867 dropped it.
 model BodyMeasurement {
   id        String   @id @default(uuid())
   userId    String
