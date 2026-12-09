@@ -70,7 +70,15 @@ export default function WorkoutTimerDock({
       opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-timer-start]'),
   });
 
-  if (!running || !phase) return null;
+  // Rendered before a session starts, so the region is in the page when the first phase is
+  // announced; a live region added along with its text is often not read (#1838).
+  const live = (
+    <p aria-live="polite" className={styles.srOnly}>
+      {running ? timer.announcement : ''}
+    </p>
+  );
+
+  if (!running || !phase) return live;
 
   // Derived in @lifting-logbook/core (`timer/labels`) so this and the timer page cannot
   // drift — they are two views of one session, and they had already diverged on two controls.
@@ -81,6 +89,7 @@ export default function WorkoutTimerDock({
 
   return (
     <>
+      {live}
       <div className={styles.dock}>
         <div className={styles.dockInner}>
           <button
