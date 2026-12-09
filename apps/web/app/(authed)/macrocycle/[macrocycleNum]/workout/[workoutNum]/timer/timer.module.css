@@ -308,6 +308,11 @@
   text-wrap: pretty;
 }
 
+/* A section after a footnote starts a new block, not the footnote's last line (#1886). */
+.footNote + .sectionTitle {
+  margin-top: var(--space-5);
+}
+
 .persistNote {
   text-align: center;
   margin-bottom: var(--space-6);

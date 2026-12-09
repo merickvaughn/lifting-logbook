@@ -114,7 +114,7 @@ describe('WorkoutTimerDock', () => {
     for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
     const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
-    expect(within(sheet).getByText('Superset A')).toBeInTheDocument();
+    expect(within(sheet).getByText('Superset A (Bench Press + Deadlift)')).toBeInTheDocument();
     expect(within(sheet).queryByText(/TM:/)).not.toBeInTheDocument();
   });
 

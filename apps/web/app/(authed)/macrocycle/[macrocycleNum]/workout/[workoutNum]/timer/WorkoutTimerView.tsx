@@ -103,7 +103,10 @@ export default function WorkoutTimerView({
           return (
             <li key={`${item.kind}-${i}`} className={`${styles.queueRow} ${state}`}>
               <span className={styles.queueLabel}>
-                <span className={styles.queueKind}>{QUEUE_KIND_LABEL[item.kind]}</span>
+                <span className={styles.queueKind}>
+                  {/* The time between a round's lifts is for moving, not resting (#1886). */}
+                  {item.groupGap ? 'Move' : QUEUE_KIND_LABEL[item.kind]}
+                </span>
                 <span>
                   {phaseSubject(item)}
                   {queueRowDetail(item)}

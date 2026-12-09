@@ -30,12 +30,17 @@ export function liftLabel(entry: { lift: string; name?: string | undefined }): s
  * lift's; every other phase is its lift's.
  */
 export function phaseSubject(phase: TimerPhase): string {
-  return isRoundRest(phase) && phase.groupTitle ? phase.groupTitle : liftLabel(phase);
+  // A round's rest names the round's lifts, so it says it covers them all (#1886).
+  if (isRoundRest(phase) && phase.groupTitle) {
+    return phase.groupLifts ? `${phase.groupTitle} (${phase.groupLifts})` : phase.groupTitle;
+  }
+  return liftLabel(phase);
 }
 
 /** The rest after a superset or circuit round (#1876): it belongs to every lift of the round, not to one. */
-export function isRoundRest(phase: Pick<TimerPhase, 'kind' | 'groupTitle' | 'round'>): boolean {
-  return phase.kind === 'rest' && !!phase.groupTitle && !!phase.round;
+export function isRoundRest(phase: Pick<TimerPhase, 'kind' | 'groupTitle' | 'round' | 'groupGap'>): boolean {
+  // The rest between two lifts of a round (#1886) is the lift's own: the round goes on after it.
+  return phase.kind === 'rest' && !!phase.groupTitle && !!phase.round && !phase.groupGap;
 }
 
 /**
@@ -91,7 +96,11 @@ const QUEUE_ROW_DETAIL = {
   prep: () => '',
   set: (phase) => ` · ${phase.set.spec}`,
   // A round's rest already names its group (`phaseSubject`); the round follows.
-  rest: (phase) => (phase.groupTitle && phase.round ? ` · Round ${phase.round} of ${phase.rounds}` : ''),
+  // The rest between two lifts of a round (#1886) says where it leads: "Bench Press → Deadlift".
+  rest: (phase) =>
+    isRoundRest(phase) ? ` · Round ${phase.round} of ${phase.rounds}`
+    : phase.groupGap && phase.next ? ` → ${liftLabel(phase.next)}`
+    : '',
   activation: (phase) => ` · ${phase.set.setLabel}`,
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
