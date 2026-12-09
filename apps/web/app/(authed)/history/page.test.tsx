@@ -116,6 +116,20 @@ describe('HistoryPage across stored spellings', () => {
     expect(byId.get('name-row')?.tmAtTime).toBe(250);
   });
 
+  it('gives the PR to the earlier of two sets at the same best weight on one day (#1897)', async () => {
+    (fetchLiftRecords as jest.Mock).mockResolvedValue([
+      record('set-1', 'Bench Press', '2026-02-01', 185),
+      record('set-2', 'Bench Press', '2026-02-01', 185),
+    ]);
+    (fetchTrainingMaxHistory as jest.Mock).mockResolvedValue({ entries: [] });
+
+    const records = await renderRecords();
+    const byId = new Map(records.map((r) => [r.id, r]));
+
+    expect(byId.get('set-1')?.isPR).toBe(true);
+    expect(byId.get('set-2')?.isPR).toBe(false);
+  });
+
   it('keeps a PR apiece for two names a program can plan separately', async () => {
     (fetchLiftRecords as jest.Mock).mockResolvedValue([
       record('cable', 'C. Lat Raise', '2026-02-01', 20),
