@@ -428,7 +428,8 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
       </div>
       <p className={styles.footNote}>
         At 0:00 the next lift’s setup starts straight away. After a round’s last lift, the round
-        rests once, for the longest working-set rest among its lifts.
+        rests once, for the longest “Between working sets” rest among its lifts: the one under Rest
+        above, or a lift’s own override below.
       </p>
 
       <h2 className={styles.sectionTitle}>Before every set</h2>
@@ -536,8 +537,8 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
                   {slots.some(isGrouped) && (
                     // Said where the rest is set, since shortening it alone may change nothing (#1886).
                     <p className={styles.footNote}>
-                      {name} is in a superset or circuit: its round rests for the longest working-set rest
-                      among the round’s lifts.
+                      {name} is in a superset or circuit: its round rests for the longest “Between working
+                      sets” rest among the round’s lifts, so shortening this one alone may change nothing.
                     </p>
                   )}
                   {count > 0 && (

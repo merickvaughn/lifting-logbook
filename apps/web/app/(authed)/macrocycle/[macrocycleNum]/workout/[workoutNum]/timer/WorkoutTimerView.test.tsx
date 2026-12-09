@@ -143,7 +143,7 @@ describe('WorkoutTimerView', () => {
       await user.click(screen.getByRole('tab', { name: 'Timer' }));
 
       // One per round, between Bench Press and Deadlift, timed as set; none after Deadlift.
-      expect(gaps()).toEqual(['RestBench Press → Deadlift0:20', 'RestBench Press → Deadlift0:20']);
+      expect(gaps()).toEqual(['MoveBench Press → Deadlift0:20', 'MoveBench Press → Deadlift0:20']);
     });
 
     it('says, where a grouped lift’s rest is set, that the round uses the longest rest', async () => {
@@ -154,7 +154,7 @@ describe('WorkoutTimerView', () => {
       await user.click(screen.getByRole('button', { name: /Bench Press/ }));
       expect(
         screen.getByText(
-          'Bench Press is in a superset or circuit: its round rests for the longest working-set rest among the round’s lifts.',
+          'Bench Press is in a superset or circuit: its round rests for the longest “Between working sets” rest among the round’s lifts, so shortening this one alone may change nothing.',
         ),
       ).toBeVisible();
       await user.click(screen.getByRole('button', { name: /Curl/ }));
