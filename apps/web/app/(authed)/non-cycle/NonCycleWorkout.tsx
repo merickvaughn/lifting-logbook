@@ -281,7 +281,7 @@ export default function NonCycleWorkout({
     setSaving(true);
     setError(null);
     try {
-      await addSet({
+      const record = await addSet({
         lift: name,
         setNum: setNumFor(name),
         weight: weightValue,
@@ -291,6 +291,7 @@ export default function NonCycleWorkout({
       });
       setReps('');
       setStages(NO_STAGES);
+      setStatus(`Saved ${name}, set ${record.setNum}.`);
       refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
@@ -556,7 +557,8 @@ export default function NonCycleWorkout({
 
       {error && <p className={styles.error} role="alert">{error}</p>}
 
-      <form className={styles.form} onSubmit={(e) => void saveSet(e)}>
+      <form className={styles.form} aria-labelledby={`${ids}-set-form`} onSubmit={(e) => void saveSet(e)}>
+        <h2 id={`${ids}-set-form`} className={styles.subtitle}>Log a set</h2>
         <label className={styles.field}>
           <span>Date</span>
           <input

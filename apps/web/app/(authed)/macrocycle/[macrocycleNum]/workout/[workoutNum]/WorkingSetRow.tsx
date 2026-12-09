@@ -396,6 +396,7 @@ export default function WorkingSetRow({
           className={styles.logBtn}
           type="submit"
           disabled={submitting}
+          aria-label={liftLabel === undefined ? undefined : `${isEdit ? 'Save' : 'Log'} ${setTitle}`}
         >
           {submitting ? '…' : isEdit ? 'Save' : 'Log'}
         </button>

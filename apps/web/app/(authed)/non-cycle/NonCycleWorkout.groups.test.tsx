@@ -82,7 +82,7 @@ async function logRow(user: User, setName: string, weight: string, reps: string)
   await user.clear(repsInput);
   await user.type(repsInput, reps);
   const form = repsInput.closest('form') as HTMLFormElement;
-  await user.click(within(form).getByRole('button', { name: 'Log' }));
+  await user.click(within(form).getByRole('button', { name: /^Log / }));
 }
 
 beforeEach(() => {
@@ -199,7 +199,7 @@ describe('a superset on a non-cycle workout', () => {
 
     const repsInput = screen.getByLabelText('Bench Press set 1 reps');
     await user.type(repsInput, '8');
-    await user.click(within(repsInput.closest('form') as HTMLFormElement).getByRole('button', { name: 'Log' }));
+    await user.click(within(repsInput.closest('form') as HTMLFormElement).getByRole('button', { name: 'Log Bench Press, set 1' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Enter valid weight and reps.');
     expect(createNonCycleWorkout).not.toHaveBeenCalled();
