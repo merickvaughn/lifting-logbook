@@ -24,7 +24,7 @@ export interface VolumeSpecRow {
 interface Props {
   /** The program's spec rows, untiled: its repeating block, not every week of the cycle. */
   specs: readonly VolumeSpecRow[];
-  /** Absent for a view that has no lifter data to load, such as a built-in program's Details. */
+  /** The lifter's muscle settings and custom lifts. Absent, every lift counts by its built-in muscles. */
   inputs?: VolumeResolverInputs;
 }
 
