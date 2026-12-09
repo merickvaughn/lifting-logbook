@@ -779,6 +779,26 @@ weigh-ins it had when `body_measurement` was created, copied in by that migratio
 reads or writes it; the seed cleanup, the snapshots spec and the data export's model list still
 name it, and [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) drops it.
 
+### Diet and training phases sit beside the ladder
+
+A **diet phase** (cut, bulk, recomp, maintenance) and a **training phase** (hypertrophy,
+strength, power, peaking, maintenance) are the lifter's, over stretches of dates
+([#1560](https://github.com/merickvaughn/lifting-logbook/issues/1560), proposal
+[diet and training phases](proposals/2026-12-03-diet-and-training-phases.md)). Like focus blocks
+and weigh-ins they sit beside the ladder: keyed by date, not by program, macrocycle or workout, so
+a stretch carries on unchanged across a program switch, and a workout is never written with a
+phase.
+
+| Concept | Represented as | Stored? |
+|---|---|---|
+| **Phase stretch** | `PhaseStretch` (`packages/types/src/phases.ts`): setting, phase, start date, optional end date | One `phase_stretch` row, keyed by user, with no program column. Both dates are `DATE` columns |
+| **No overlap within a setting** | `planStretch` (`packages/core/src/services/phaseStretches.ts`) | **Checked** by the API on every write; a new stretch after an open one's start ends it the day before |
+| **A date's phases** | The stretch of each setting that holds the date (`GET /phases/on/:date`) | **Derived** per request |
+
+The two settings are read apart: a date has at most one diet phase and one training phase, and
+may have neither. These are not a program's spans: the program-structure names `ProgramPhase`,
+`PhaseType` and `deriveProgramPhases` (above) are never shown as "phase".
+
 ### Non-cycle workouts sit outside every program
 
 A **non-cycle workout** ([#1184](https://github.com/merickvaughn/lifting-logbook/issues/1184)) is

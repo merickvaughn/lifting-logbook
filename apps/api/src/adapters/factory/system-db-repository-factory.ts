@@ -20,6 +20,7 @@ import { PrismaLiftModificationRepository } from '../prisma/lift-modification.re
 import { PrismaLiftRecordRepository } from '../prisma/lift-record.repository';
 import { PrismaProgramDayGroupRepository } from '../prisma/program-day-group.repository';
 import { PrismaSavedGroupRepository } from '../prisma/saved-group.repository';
+import { PrismaPhaseStretchRepository } from '../prisma/phase-stretch.repository';
 import { PrismaStrengthGoalRepository } from '../prisma/strength-goal.repository';
 import { PrismaTrainingMaxRepository } from '../prisma/training-max.repository';
 import { PrismaTrainingMaxHistoryRepository } from '../prisma/training-max-history.repository';
@@ -46,6 +47,7 @@ import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
 import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
 import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
+import { InMemoryPhaseStretchRepository } from '../in-memory/phase-stretch.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
 import { InMemoryTrainingMaxHistoryRepository } from '../in-memory/training-max-history.adapter';
@@ -137,6 +139,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         liftMetadata: new PrismaLiftMetadataRepository(prisma, userId),
         liftModification: new PrismaLiftModificationRepository(prisma, userId),
         liftRecord: new PrismaLiftRecordRepository(prisma, userId),
+        phaseStretch: new PrismaPhaseStretchRepository(prisma, userId),
         programDayGroup: new PrismaProgramDayGroupRepository(prisma, userId),
         programPhilosophy: this.philosophyRepo,
         savedGroup: new PrismaSavedGroupRepository(prisma, userId),
@@ -194,6 +197,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       liftingProgramSpec,
       liftModification: new InMemoryLiftModificationRepository(userId, sharedRecords),
       liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
+      phaseStretch: new InMemoryPhaseStretchRepository(userId),
       programDayGroup: new InMemoryProgramDayGroupRepository(userId),
       programPhilosophy: this.philosophyRepo,
       savedGroup,

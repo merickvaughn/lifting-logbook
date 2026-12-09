@@ -396,7 +396,7 @@ function BodyWeightRow({
 
 function PhaseDetail({ phase }: { phase: DatedPhase }) {
   return (
-    <section className={styles.card} aria-label="Selected program phase">
+    <section className={styles.card} aria-label="Selected program span">
       <h2 className={styles.detailTitle}>{phase.name}</h2>
       <p className={styles.hint}>
         {runLabel(phase.start, phase.end)} · {phase.weeks} {phase.weeks === 1 ? 'week' : 'weeks'}

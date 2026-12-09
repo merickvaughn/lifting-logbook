@@ -432,6 +432,25 @@ model ProgramDayGroup {
   @@map("program_day_group")
 }
 
+// A dated stretch of a diet or training phase (#1562): the lifter's, not a program's. Stretches of
+// one setting never share a date, which the API checks. The dates are calendar dates, the end
+// inside the stretch; an open stretch has no end. See docs/proposals/2026-12-03-diet-and-training-phases.md.
+model PhaseStretch {
+  id        String    @id @default(uuid())
+  userId    String
+  // 'diet' or 'training'.
+  setting   String
+  // A diet phase (cut, bulk, recomp, maintenance) or a training phase (hypertrophy, strength,
+  // power, peaking, maintenance), checked against the setting by the API.
+  phase     String
+  startDate DateTime  @db.Date
+  endDate   DateTime? @db.Date
+  createdAt DateTime  @default(now())
+
+  @@index([userId, setting, startDate])
+  @@map("phase_stretch")
+}
+
 // A modification's own training max (#1153), scoped to a program the way training_max is. A side
 // table rather than a row in training_max, so readers that look a max up by lift are unaffected.
 model LiftModificationMax {
