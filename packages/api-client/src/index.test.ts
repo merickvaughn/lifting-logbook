@@ -409,6 +409,14 @@ describe('createApiClient', () => {
       expect(lastCall()[0]).toBe('http://api.test/v1/body-weight?from=2026-01-01&to=2026-03-31');
     });
 
+    it('lists measurements with only the filters given, a left-out kind included (#1928)', async () => {
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify([]), { status: 200 }));
+      await makeClient().fetchMeasurements();
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements');
+      await makeClient().fetchMeasurements({ excludeKind: 'weight' });
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements?excludeKind=weight');
+    });
+
     it('reads the latest weigh-in, null when there is none', async () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().fetchLatestBodyWeight()).resolves.toBeNull();
