@@ -186,6 +186,13 @@
   background: var(--color-surface);
 }
 
+/* Links inherit the text color globally, so one inside a sentence is marked here. */
+.trackNote a,
+.card a {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
 .ended {
   opacity: 0.4;
 }
