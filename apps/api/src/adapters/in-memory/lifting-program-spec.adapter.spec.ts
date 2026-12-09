@@ -122,6 +122,32 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec holds max (#1527)
   });
 });
 
+// The same for a slot's start-on modifications and the `Modifications` column (#1539). Bench changes
+// only its list, so it is written only if the list alone makes the row an update.
+describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec start-on modifications (#1539)', () => {
+  it('keeps a stored list for a file without the column, and sets or clears it for one with it', async () => {
+    const repo = new SeededRepository();
+    repo.seed(PROGRAM, [
+      spec('Squat', 5, { modifications: ['m1'] }),
+      spec('Bench Press', 5, { modifications: ['m1'] }),
+      spec('Deadlift', 5, { modifications: ['m1'] }),
+    ]);
+
+    await repo.saveProgramSpec(PROGRAM, [
+      spec('Squat', 4),
+      spec('Bench Press', 5, { modifications: ['m1', 'm2'] }),
+      spec('Deadlift', 4, { modifications: [] }),
+    ]);
+
+    const rows = await repo.getProgramSpec(PROGRAM);
+    expect(rows.map((r) => [r.lift, r.modifications])).toEqual([
+      ['Squat', ['m1']],
+      ['Bench Press', ['m1', 'm2']],
+      ['Deadlift', undefined],
+    ]);
+  });
+});
+
 // The same for a row's group and the `Group` column (#1739).
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec group (#1739)', () => {
   it('keeps a stored group for a file without the column, and sets or clears it for one with it', async () => {

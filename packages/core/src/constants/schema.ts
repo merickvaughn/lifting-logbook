@@ -155,6 +155,9 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // Optional (#1739), read by the parser itself as `Load %` is: one letter in either case, stored
   // uppercase, a blank cell for a row in no group, and no column keeps what is stored.
   Group: { key: "group", type: "string" },
+  // Optional (#1539), read by the parser itself as `Load %` is: the modification ids the row starts
+  // with on, joined by `;` as a set's are. A blank cell is none, and no column keeps what is stored.
+  Modifications: { key: "modifications", type: "string" },
   // Optional (#1740): the row's last-set plan, read by the parser itself (`readLastSetCells`) as one
   // `lastSet`. Built from LAST_SET_HEADERS and LAST_SET_COLUMN_KEYS, so a header and its key can't
   // drift apart. Every cell blank is no plan, and no `Last Set` column keeps what is stored.

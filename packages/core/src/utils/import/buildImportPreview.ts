@@ -333,6 +333,8 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     holdsMax: r.holdsMax === true,
     group: r.group ?? null,
     lastSet: lastSetComparable(r.lastSet),
+    // Absent and empty are both none (#1539).
+    modifications: r.modifications ?? [],
   });
 }
 
@@ -354,13 +356,14 @@ export function programSpecRowKind(
   if (!prior) return 'create';
   // A file with no `Load %` column keeps the stored value (#1526), so it can't differ on it.
   // Nor can a file with no `Holds Max?` column (#1527), no `Group` column (#1739), or no `Last Set`
-  // column (#1740).
+  // column (#1740), or no `Modifications` column (#1539).
   const incoming = {
     ...r,
     ...(r.loadPct === undefined && { loadPct: prior.loadPct ?? null }),
     ...(r.holdsMax === undefined && { holdsMax: prior.holdsMax ?? null }),
     ...(r.group === undefined && { group: prior.group ?? null }),
     ...(r.lastSet === undefined && { lastSet: prior.lastSet ?? null }),
+    ...(r.modifications === undefined && { modifications: prior.modifications ?? [] }),
   };
   return programSpecComparable(prior) === programSpecComparable(incoming) ? 'skip' : 'update';
 }
