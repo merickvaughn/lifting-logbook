@@ -319,6 +319,8 @@ async function seedUser(
             warmUpPct: '.5',
             wtDecrementPct: 0,
             activation: mark,
+            // A slot that starts with a modification on (#1155), which the export carries (#1539).
+            modifications: [modification.id],
           },
           // A row that plans the complex (#1514).
           {
@@ -684,6 +686,20 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     expect(restored).toMatchObject({ workSeconds: 45, restSeconds: 15, rounds: 8, trainingMax: 152.5 });
     const row = await prisma.customProgramSpec.findFirstOrThrow({ where: { programId: IMPORT_PROGRAM_ID, order: 2 } });
     expect(row.lift).toBe(`complex:${restored.id}`);
+  });
+
+  // The program spec's import ran above. The ids are the exporting account's, as a restore into the
+  // same account needs; the logger drops any id another account doesn't list.
+  it("keeps each slot's start-on modifications through the export and import (#1539)", async () => {
+    const modification = await prisma.liftModification.findFirstOrThrow({ where: { userId: USER_OWNER } });
+    const spec = files[`other-programs/owner-marker-plan-${OWNER_PROGRAM_ID.slice(0, 8)}/program-spec.csv`]!;
+    const [header = [], squat = []] = parseCsvText(spec);
+    expect(squat[header.indexOf('Modifications')]).toBe(modification.id);
+    const rows = await prisma.customProgramSpec.findMany({ where: { programId: IMPORT_PROGRAM_ID }, orderBy: { order: 'asc' } });
+    expect(rows.map((r) => [r.order, r.modifications])).toEqual([
+      [1, [modification.id]],
+      [2, []],
+    ]);
   });
 
   it("writes groups.csv with each lift by name, and restores the group on the importing account's lifts (#1742)", async () => {

@@ -64,7 +64,9 @@ export interface LiftingProgramSpec {
   lastSetProblem?: { field: LastSetField; message: string };
   /**
    * Ids of the lift modifications this slot starts with on (#1155). Absent means none. They
-   * belong to the slot's lift, so a Manage Lifts `replace` doesn't carry them over.
+   * belong to the slot's lift, so a Manage Lifts `replace` doesn't carry them over. From a spec
+   * file (#1539), [] is a blank `Modifications` cell and absent is a file without the column,
+   * which an import reads as "keep the stored value".
    */
   modifications?: string[];
   /**

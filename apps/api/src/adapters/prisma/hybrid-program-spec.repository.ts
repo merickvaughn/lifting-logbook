@@ -144,10 +144,12 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               // And the last-set plan for a file with no `Last Set` column (#1740), which the
               // validator has checked; null clears it.
               ...(r.lastSet !== undefined && { lastSet: lastSetJson(r.lastSet) }),
+              // And the start-on `modifications` (#1155) for a file with no `Modifications` column
+              // (#1539); a blank cell is [] and clears them.
+              ...(r.modifications !== undefined && { modifications: r.modifications }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
-              // override, such as a backfilled `amrap_gated`, and its start-on `modifications`
-              // (#1155). A created row gets null and none.
+              // override, such as a backfilled `amrap_gated`. A created row gets null.
             };
             // ...except a stored `repsLow` the imported `reps` falls below, which is cleared:
             // the bottom of a range can't be above its top.
