@@ -8275,6 +8275,15 @@
           "repsHigh"
         ]
       },
+      "DietPhase": {
+        "type": "string",
+        "enum": [
+          "bulk",
+          "cut",
+          "maintenance",
+          "recomp"
+        ]
+      },
       "DoseDto": {
         "type": "object",
         "properties": {
@@ -11565,35 +11574,77 @@
         ]
       },
       "PhaseStretchResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "setting": {
+                "type": "string",
+                "enum": [
+                  "diet"
+                ]
+              },
+              "phase": {
+                "$ref": "#/components/schemas/DietPhase"
+              },
+              "id": {
+                "type": "string"
+              },
+              "startDate": {
+                "type": "string"
+              },
+              "endDate": {
+                "type": "string",
+                "nullable": true
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "setting",
+              "phase",
+              "id",
+              "startDate",
+              "endDate",
+              "createdAt"
+            ]
           },
-          "setting": {
-            "$ref": "#/components/schemas/PhaseSetting"
-          },
-          "phase": {
-            "type": "string"
-          },
-          "startDate": {
-            "type": "string"
-          },
-          "endDate": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string"
+          {
+            "type": "object",
+            "properties": {
+              "setting": {
+                "type": "string",
+                "enum": [
+                  "training"
+                ]
+              },
+              "phase": {
+                "$ref": "#/components/schemas/TrainingPhase"
+              },
+              "id": {
+                "type": "string"
+              },
+              "startDate": {
+                "type": "string"
+              },
+              "endDate": {
+                "type": "string",
+                "nullable": true
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "setting",
+              "phase",
+              "id",
+              "startDate",
+              "endDate",
+              "createdAt"
+            ]
           }
-        },
-        "required": [
-          "id",
-          "setting",
-          "phase",
-          "startDate",
-          "endDate",
-          "createdAt"
         ]
       },
       "PhasesOnDateResponse": {
@@ -11603,17 +11654,151 @@
             "type": "string"
           },
           "diet": {
-            "allOf": [
+            "anyOf": [
               {
-                "$ref": "#/components/schemas/PhaseStretchResponse"
+                "type": "object",
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "enum": [
+                      "diet"
+                    ]
+                  },
+                  "phase": {
+                    "$ref": "#/components/schemas/DietPhase"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "startDate": {
+                    "type": "string"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "setting",
+                  "phase",
+                  "id",
+                  "startDate",
+                  "endDate",
+                  "createdAt"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "enum": [
+                      "training"
+                    ]
+                  },
+                  "phase": {
+                    "$ref": "#/components/schemas/TrainingPhase"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "startDate": {
+                    "type": "string"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "setting",
+                  "phase",
+                  "id",
+                  "startDate",
+                  "endDate",
+                  "createdAt"
+                ]
               }
             ],
             "nullable": true
           },
           "training": {
-            "allOf": [
+            "anyOf": [
               {
-                "$ref": "#/components/schemas/PhaseStretchResponse"
+                "type": "object",
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "enum": [
+                      "diet"
+                    ]
+                  },
+                  "phase": {
+                    "$ref": "#/components/schemas/DietPhase"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "startDate": {
+                    "type": "string"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "setting",
+                  "phase",
+                  "id",
+                  "startDate",
+                  "endDate",
+                  "createdAt"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "enum": [
+                      "training"
+                    ]
+                  },
+                  "phase": {
+                    "$ref": "#/components/schemas/TrainingPhase"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "startDate": {
+                    "type": "string"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "setting",
+                  "phase",
+                  "id",
+                  "startDate",
+                  "endDate",
+                  "createdAt"
+                ]
               }
             ],
             "nullable": true
@@ -13566,6 +13751,16 @@
           "lift",
           "weight",
           "unit"
+        ]
+      },
+      "TrainingPhase": {
+        "type": "string",
+        "enum": [
+          "hypertrophy",
+          "maintenance",
+          "peaking",
+          "power",
+          "strength"
         ]
       },
       "UnlinkResult": {

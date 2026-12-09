@@ -23,7 +23,10 @@ CREATE TABLE "phase_stretch" (
     "endDate" DATE,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "phase_stretch_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "phase_stretch_pkey" PRIMARY KEY ("id"),
+    -- The API checks these too; the table holds them whatever writes to it.
+    CONSTRAINT "phase_stretch_setting_check" CHECK ("setting" IN ('diet', 'training')),
+    CONSTRAINT "phase_stretch_dates_check" CHECK ("endDate" IS NULL OR "endDate" >= "startDate")
 );
 
 -- CreateIndex

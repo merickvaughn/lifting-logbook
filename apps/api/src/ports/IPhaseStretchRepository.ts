@@ -1,14 +1,13 @@
-import { PhaseSetting, PhaseStretch } from '@lifting-logbook/types';
+import { DietPhase, PhaseSetting, PhaseStretch, SettingPhase, TrainingPhase } from '@lifting-logbook/types';
 
-export interface CreatePhaseStretchInput {
-  setting: PhaseSetting;
-  phase: string;
+export type CreatePhaseStretchInput = SettingPhase & {
   startDate: string;
   endDate: string | null;
-}
+};
 
 export interface UpdatePhaseStretchPatch {
-  phase?: string;
+  /** Checked against the stretch's own setting by the caller. */
+  phase?: DietPhase | TrainingPhase;
   startDate?: string;
   endDate?: string | null;
 }
@@ -19,6 +18,13 @@ export interface UpdatePhaseStretchPatch {
  * `YYYY-MM-DD`. The store holds what it is given: the API checks overlaps (`planStretch` in core).
  */
 export interface IPhaseStretchRepository {
+  /**
+   * Holds this user's writes to one setting's stretches until the request's transaction ends, so
+   * two concurrent writes can't both pass the overlap check and store overlapping stretches.
+   * Call it before reading the stretches a write is checked against.
+   */
+  lockSetting(setting: PhaseSetting): Promise<void>;
+
   /** Every stretch of this user, by setting, then start date. */
   list(): Promise<PhaseStretch[]>;
 

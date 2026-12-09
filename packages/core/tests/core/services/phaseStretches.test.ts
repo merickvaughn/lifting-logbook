@@ -1,6 +1,20 @@
-import { dayBefore, planStretch, stretchHolds } from '@src/core';
+import { dayBefore, planStretch, settingPhase, stretchHolds } from '@src/core';
 
 // Dated stretches of a diet or training phase (#1560, #1562).
+describe('settingPhase', () => {
+  it('accepts a phase of its own setting, Maintenance in both', () => {
+    expect(settingPhase('diet', 'cut')).toEqual({ setting: 'diet', phase: 'cut' });
+    expect(settingPhase('diet', 'maintenance')).toEqual({ setting: 'diet', phase: 'maintenance' });
+    expect(settingPhase('training', 'maintenance')).toEqual({ setting: 'training', phase: 'maintenance' });
+  });
+
+  it('refuses a phase of the other setting, and an unknown setting', () => {
+    expect(settingPhase('diet', 'strength')).toBeUndefined();
+    expect(settingPhase('training', 'cut')).toBeUndefined();
+    expect(settingPhase('sleep', 'cut')).toBeUndefined();
+  });
+});
+
 describe('dayBefore', () => {
   it.each([
     ['2026-04-01', '2026-03-31'],

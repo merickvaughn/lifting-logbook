@@ -107,6 +107,39 @@ describeOrSkip('Diet and training phases HTTP (e2e, PrismaRepositoryFactory, #15
     await add({ setting: 'training', phase: 'hypertrophy', startDate: '2026-02-01', endDate: '2026-02-28' });
   });
 
+  it('stores one of two concurrent overlapping adds, and refuses the other', async () => {
+    await add({ setting: 'diet', phase: 'cut', startDate: '2026-01-05' });
+    const body = { setting: 'diet', phase: 'bulk', startDate: '2026-04-01' };
+    const codes = (await Promise.all([owner('POST', '/phases', body), owner('POST', '/phases', body)]))
+      .map((r) => r.statusCode)
+      .sort();
+    expect(codes).toEqual([201, 409]);
+    const stored = await prisma.phaseStretch.findMany({ where: { userId: USER_OWNER }, orderBy: { startDate: 'asc' } });
+    expect(stored.map((s) => [s.phase, s.endDate?.toISOString() ?? null])).toEqual([
+      ['cut', '2026-03-31T00:00:00.000Z'],
+      ['bulk', null],
+    ]);
+  });
+
+  it('refuses a stored phase that breaks the table’s checks', async () => {
+    await expect(
+      prisma.phaseStretch.create({
+        data: { userId: USER_OWNER, setting: 'sleep', phase: 'cut', startDate: new Date('2026-01-05T00:00:00.000Z') },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      prisma.phaseStretch.create({
+        data: {
+          userId: USER_OWNER,
+          setting: 'diet',
+          phase: 'cut',
+          startDate: new Date('2026-01-05T00:00:00.000Z'),
+          endDate: new Date('2026-01-04T00:00:00.000Z'),
+        },
+      }),
+    ).rejects.toThrow();
+  });
+
   it("can't change or delete another user's stretch", async () => {
     const cut = await add({ setting: 'diet', phase: 'cut', startDate: '2024-05-10' });
     expect((await other('PATCH', `/phases/${cut.id}`, { phase: 'bulk' })).statusCode).toBe(404);

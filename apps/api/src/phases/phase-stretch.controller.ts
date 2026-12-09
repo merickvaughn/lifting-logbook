@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post } from '@nestjs/common';
-import { planStretch, stretchHolds } from '@lifting-logbook/core';
+import { planStretch, settingPhase, stretchHolds } from '@lifting-logbook/core';
 import {
   PHASES_BY_SETTING,
   PhaseSetting,
   PhaseStretch,
   PhaseStretchResponse,
   PhasesOnDateResponse,
+  SettingPhase,
 } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { parseIsoDateParam } from '../iso-date-param';
@@ -16,22 +17,16 @@ import { IPhaseStretchRepository } from '../ports/IPhaseStretchRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { CreatePhaseStretchDto, UpdatePhaseStretchDto } from './phase-stretch.dto';
 
-function toResponse(stretch: PhaseStretch): PhaseStretchResponse {
-  return {
-    id: stretch.id,
-    setting: stretch.setting,
-    phase: stretch.phase,
-    startDate: stretch.startDate,
-    endDate: stretch.endDate,
-    createdAt: stretch.createdAt.toISOString(),
-  };
+function toResponse({ userId: _userId, createdAt, ...rest }: PhaseStretch): PhaseStretchResponse {
+  return { ...rest, createdAt: createdAt.toISOString() };
 }
 
-function checkedPhase(setting: PhaseSetting, phase: string): string {
-  if (!PHASES_BY_SETTING[setting].includes(phase)) {
+function checkedPhase(setting: PhaseSetting, phase: string): SettingPhase {
+  const checked = settingPhase(setting, phase);
+  if (checked === undefined) {
     throw new InvalidRequestError(`${phase} is not a ${setting} phase; it must be one of ${PHASES_BY_SETTING[setting].join(', ')}`);
   }
-  return phase;
+  return checked;
 }
 
 const checkedEnd = (endDate: string | null | undefined): string | null =>
@@ -56,8 +51,7 @@ function planned(
     throw new InvalidRequestError(`endDate (${candidate.endDate}) is before startDate (${candidate.startDate})`);
   }
   if (plan.kind === 'overlap') {
-    const other = stretches.find((s) => s.id === plan.with.id);
-    throw new PhaseStretchOverlapError(other?.phase ?? '', plan.with.startDate, plan.with.endDate);
+    throw new PhaseStretchOverlapError(plan.with.phase, plan.with.startDate, plan.with.endDate);
   }
   return plan.endOpen;
 }
@@ -101,12 +95,14 @@ export class PhaseStretchController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreatePhaseStretchDto, @CurrentUser() user: AuthUser): Promise<PhaseStretchResponse> {
-    const phase = checkedPhase(dto.setting, dto.phase);
+    const checked = checkedPhase(dto.setting, dto.phase);
     const candidate = { startDate: parseIsoDateParam('startDate', dto.startDate), endDate: checkedEnd(dto.endDate) };
     const { phaseStretch } = await this.factory.forUser(user);
+    // Before the read the check uses, so a concurrent write to this setting waits for this one.
+    await phaseStretch.lockSetting(dto.setting);
     const endOpen = planned(await phaseStretch.list(), dto.setting, candidate);
     await endOpenStretch(phaseStretch, endOpen);
-    return toResponse(await phaseStretch.create({ setting: dto.setting, phase, ...candidate }));
+    return toResponse(await phaseStretch.create({ ...checked, ...candidate }));
   }
 
   /** Changes a stretch's phase or dates. Ends no other stretch: a change that would overlap is a 409. */
@@ -117,10 +113,14 @@ export class PhaseStretchController {
     @CurrentUser() user: AuthUser,
   ): Promise<PhaseStretchResponse> {
     const { phaseStretch } = await this.factory.forUser(user);
+    const found = (await phaseStretch.list()).find((s) => s.id === id);
+    if (found === undefined) throw new PhaseStretchNotFoundError(id);
+    // The setting never changes, so lock it, then read again for the check.
+    await phaseStretch.lockSetting(found.setting);
     const stretches = await phaseStretch.list();
     const stored = stretches.find((s) => s.id === id);
     if (stored === undefined) throw new PhaseStretchNotFoundError(id);
-    const phase = dto.phase === undefined ? undefined : checkedPhase(stored.setting, dto.phase);
+    const phase = dto.phase === undefined ? undefined : checkedPhase(stored.setting, dto.phase).phase;
     const startDate = dto.startDate === undefined ? stored.startDate : parseIsoDateParam('startDate', dto.startDate);
     const endDate = dto.endDate === undefined ? stored.endDate : checkedEnd(dto.endDate);
     planned(stretches, stored.setting, { startDate, endDate }, id);

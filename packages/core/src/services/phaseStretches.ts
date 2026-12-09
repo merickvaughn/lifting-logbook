@@ -1,3 +1,4 @@
+import { DIET_PHASES, SettingPhase, TRAINING_PHASES } from '@lifting-logbook/types';
 import { addDaysUTC, parseIsoDate, toIsoDate } from '../utils/dates';
 
 /**
@@ -30,11 +31,27 @@ function overlaps(a: Omit<StretchSpan, 'id'>, b: Omit<StretchSpan, 'id'>): boole
   );
 }
 
+/**
+ * The setting and phase as one checked value, or undefined when `phase` is not a phase of
+ * `setting` (`strength` is not a diet phase) or `setting` is neither.
+ */
+export function settingPhase(setting: string, phase: string): SettingPhase | undefined {
+  if (setting === 'diet') {
+    const found = DIET_PHASES.find((p) => p === phase);
+    return found === undefined ? undefined : { setting, phase: found };
+  }
+  if (setting === 'training') {
+    const found = TRAINING_PHASES.find((p) => p === phase);
+    return found === undefined ? undefined : { setting, phase: found };
+  }
+  return undefined;
+}
+
 /** What a write to one setting's stretches does, or why it is refused. */
-export type StretchPlan =
+export type StretchPlan<T extends StretchSpan = StretchSpan> =
   | { kind: 'ok'; endOpen?: { id: string; endDate: string } }
   | { kind: 'end-before-start' }
-  | { kind: 'overlap'; with: StretchSpan };
+  | { kind: 'overlap'; with: T };
 
 /**
  * Checks a new or changed stretch against the other stretches of its setting.
@@ -45,11 +62,11 @@ export type StretchPlan =
  *   the day before it (`endOpen`), so moving from a cut to a bulk is one step. A change to an
  *   existing stretch ends nothing; it is refused if it would overlap.
  */
-export function planStretch(
-  existing: readonly StretchSpan[],
+export function planStretch<T extends StretchSpan>(
+  existing: readonly T[],
   candidate: Omit<StretchSpan, 'id'>,
   changingId?: string,
-): StretchPlan {
+): StretchPlan<T> {
   if (candidate.endDate !== null && candidate.endDate < candidate.startDate) return { kind: 'end-before-start' };
   const others = existing.filter((s) => s.id !== changingId);
   const open =

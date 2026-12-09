@@ -23,7 +23,7 @@ export const TRAINING_PHASES: readonly TrainingPhase[] = [
 ];
 
 /** The phases each setting accepts. `maintenance` is in both, so it is checked against its setting. */
-export const PHASES_BY_SETTING: Record<PhaseSetting, readonly string[]> = {
+export const PHASES_BY_SETTING: { diet: readonly DietPhase[]; training: readonly TrainingPhase[] } = {
   diet: DIET_PHASES,
   training: TRAINING_PHASES,
 };
@@ -31,29 +31,28 @@ export const PHASES_BY_SETTING: Record<PhaseSetting, readonly string[]> = {
 /** Every phase name once, for a request's first check before it is read against its setting. */
 export const ALL_PHASES: readonly string[] = [...new Set<string>([...DIET_PHASES, ...TRAINING_PHASES])];
 
+/** A setting and a phase of that setting: a diet phase is never stored under training. */
+export type SettingPhase = { setting: 'diet'; phase: DietPhase } | { setting: 'training'; phase: TrainingPhase };
+
 /**
  * A dated stretch of one phase. It belongs to the lifter, not to a program. Dates are calendar
  * dates (`YYYY-MM-DD`), the start and the end both inside the stretch. An open stretch has no end.
  */
-export interface PhaseStretch {
+export type PhaseStretch = SettingPhase & {
   id: string;
   userId: string;
-  setting: PhaseSetting;
-  phase: string;
   startDate: string;
   endDate: string | null;
   createdAt: Date;
-}
+};
 
 /** A stretch as the API returns it. `userId` is left out. */
-export interface PhaseStretchResponse {
+export type PhaseStretchResponse = SettingPhase & {
   id: string;
-  setting: PhaseSetting;
-  phase: string;
   startDate: string;
   endDate: string | null;
   createdAt: string; // ISO 8601 date string
-}
+};
 
 /** Request body for POST /phases. A date is `YYYY-MM-DD`; no `endDate` leaves the stretch open. */
 export interface CreatePhaseStretchRequest {

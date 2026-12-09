@@ -1,9 +1,19 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
-import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import { parseIsoDate, settingPhase, toIsoDate } from '@lifting-logbook/core';
 import { PhaseSetting, PhaseStretch } from '@lifting-logbook/types';
 import { CreatePhaseStretchInput, IPhaseStretchRepository, UpdatePhaseStretchPatch } from '../../ports/IPhaseStretchRepository';
 import { PhaseStretchNotFoundError } from '../../ports/errors';
+import { canStartTransaction } from './prisma-tx.util';
+
+/**
+ * Seeds the phase-stretch lock's hash, so it is a different lock from the user's other advisory
+ * locks (see MACROCYCLE_LOCK_NAMESPACE). Arbitrary, but fixed.
+ */
+export const PHASE_STRETCH_LOCK_NAMESPACE = 1562;
+
+const tracer = trace.getTracer('prisma-phase-stretch-repository');
 
 interface PhaseStretchRow {
   id: string;
@@ -24,6 +34,29 @@ export class PrismaPhaseStretchRepository implements IPhaseStretchRepository {
     private readonly prisma: PrismaClient,
     private readonly userId: string,
   ) {}
+
+  /**
+   * A transaction-scoped advisory lock on this user's setting, held until the request's RLS
+   * transaction ends. Raw SQL emits no span of its own (ADR-024), hence the manual one. With the
+   * base client, outside a request, the statement is its own transaction and the lock is released
+   * at once: only the request path, where every write runs, needs it.
+   */
+  async lockSetting(setting: PhaseSetting): Promise<void> {
+    await tracer.startActiveSpan('phase_stretch.lock', async (span) => {
+      try {
+        span.setAttribute('lock.in_transaction', !canStartTransaction(this.prisma));
+        span.setAttribute('phase.setting', setting);
+        // void doesn't deserialize, hence the cast to text.
+        await this.prisma.$queryRaw`
+          SELECT pg_advisory_xact_lock(hashtextextended(${this.userId} || ':' || ${setting}, ${PHASE_STRETCH_LOCK_NAMESPACE}))::text`;
+      } catch (err) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) });
+        throw err;
+      } finally {
+        span.end();
+      }
+    });
+  }
 
   async list(): Promise<PhaseStretch[]> {
     const rows = await this.prisma.phaseStretch.findMany({
@@ -74,12 +107,13 @@ export class PrismaPhaseStretchRepository implements IPhaseStretchRepository {
 }
 
 function toPhaseStretch(row: PhaseStretchRow): PhaseStretch {
+  // The table's CHECK constraint holds the setting, and the API checks the phase against it.
+  const checked = settingPhase(row.setting, row.phase);
+  if (checked === undefined) throw new Error(`phase_stretch ${row.id} holds ${row.setting} phase '${row.phase}'`);
   return {
     id: row.id,
     userId: row.userId,
-    // Written only by this repository, under the API's checks.
-    setting: row.setting as PhaseSetting,
-    phase: row.phase,
+    ...checked,
     startDate: fromDbDate(row.startDate),
     endDate: row.endDate === null ? null : fromDbDate(row.endDate),
     createdAt: row.createdAt,
