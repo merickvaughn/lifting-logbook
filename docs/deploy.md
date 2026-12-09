@@ -1087,7 +1087,8 @@ nothing: mark it rolled back as above, naming this migration, and re-run the fai
 No API revision since #1864 reads or writes `body_weight`, so the drop is safe while either
 revision serves. Production had 0 `body_weight` rows on 2026-12-09.
 
-Cloud SQL's automated daily backup holds the table as it was before the drop. To put the table back
+Production's Cloud SQL instance keeps 7 automated daily backups and point-in-time recovery, so the
+table as it was before the drop can be recovered for about a week. To put the table back
 after the migration succeeded, run its `down.sql` as the migrator (see
 [Connecting as the migrator](#connecting-as-the-migrator)), which recreates `body_weight` and fills it
 from `body_measurement`'s weigh-ins, then mark the migration rolled back so a later deploy applies it
