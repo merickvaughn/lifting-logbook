@@ -365,6 +365,10 @@ function createInitialState() {
     // The lifter's weigh-ins by date (#1629). Kept, so a refresh of the page reads back what a
     // spec saved, as the API would.
     bodyWeights: new Map(),
+    // The lifter's other body measurements (#1866), by date, kind and side; kept like the weigh-ins.
+    measurements: new Map(),
+    // The length unit the lifter chose, or null to follow the weight unit, as the API does (#1865).
+    lengthUnit: null,
   };
 }
 
@@ -1795,6 +1799,7 @@ const server = createServer(async (req, res) => {
       workoutSchedule: state.workoutSchedule,
       defaultWeightIncrement: state.defaultWeightIncrement,
       unit: state.unit,
+      lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
     });
     return;
@@ -1809,6 +1814,7 @@ const server = createServer(async (req, res) => {
     if ('workoutSchedule' in body) state.workoutSchedule = body.workoutSchedule;
     if ('defaultWeightIncrement' in body) state.defaultWeightIncrement = body.defaultWeightIncrement;
     if ('unit' in body) state.unit = body.unit;
+    if ('lengthUnit' in body) state.lengthUnit = body.lengthUnit;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -1824,6 +1830,7 @@ const server = createServer(async (req, res) => {
       workoutSchedule: state.workoutSchedule,
       defaultWeightIncrement: state.defaultWeightIncrement,
       unit: state.unit,
+      lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
     });
     return;
@@ -1951,6 +1958,35 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'DELETE' && parts.length === 2) {
       state.bodyWeights.delete(parts[1]);
+      noContent(res);
+      return;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // /measurements — the lifter's body measurements (#1865, #1866). A PUT records each value sent
+  // and, as the API does, removes a limb's other form on that date.
+  // -------------------------------------------------------------------------
+  if (parts[0] === 'measurements') {
+    if (method === 'GET' && parts.length === 1) {
+      json(
+        res,
+        [...state.measurements.values()].sort(
+          (a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.side.localeCompare(b.side),
+        ),
+      );
+      return;
+    }
+    if (method === 'PUT' && parts.length === 2) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      const date = parts[1];
+      for (const v of body.values) {
+        const side = v.side ?? 'none';
+        const others = side === 'none' ? ['left', 'right'] : ['none'];
+        for (const o of others) state.measurements.delete(`${date}|${v.kind}|${o}`);
+        state.measurements.set(`${date}|${v.kind}|${side}`, { date, kind: v.kind, side, value: v.value, unit: v.unit });
+      }
       noContent(res);
       return;
     }

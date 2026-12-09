@@ -3,13 +3,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { formatWeight, liftIdFor } from '@lifting-logbook/core';
+import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
+  BodyMeasurementResponse,
+  BodyMeasurementValue,
   BodyWeightResponse,
   ImportBatchSummary,
   MacrocycleOrigin,
   MacrocycleSummaryResponse,
+  LengthUnit,
   TrainingMaxHistoryEntryResponse,
   WeightUnit,
 } from '@lifting-logbook/types';
@@ -24,12 +27,14 @@ import { complexTag } from '@/lib/complexTag';
 import { groupPartners, setStructureTags } from '@/lib/setStructureTags';
 import type { EnrichedRecord } from './page';
 import BodyWeightTab from './BodyWeightTab';
+import MeasurementsTab from './MeasurementsTab';
 import styles from './history.module.css';
 
-type Tab = 'history' | 'timeline' | 'macrocycles' | 'bodyWeight';
+type Tab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
 
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
+const NO_MEASUREMENTS: BodyMeasurementResponse[] = [];
 
 export default function HistoryTabs({
   records,
@@ -39,6 +44,9 @@ export default function HistoryTabs({
   customLifts = NO_CUSTOM_LIFTS,
   bodyWeights = NO_BODY_WEIGHTS,
   bodyWeightsFailed = false,
+  measurements = NO_MEASUREMENTS,
+  measurementsFailed = false,
+  lengthUnit = 'in',
   unit,
 }: {
   records: EnrichedRecord[];
@@ -50,8 +58,13 @@ export default function HistoryTabs({
   customLifts?: CustomLiftName[];
   /** The lifter's weigh-ins, whichever program is shown (#1629). */
   bodyWeights?: BodyWeightResponse[];
-  /** The page couldn't read the weigh-ins, which the Body weight tab says. */
+  /** The page couldn't read the weigh-ins, which the Measurements tab says. */
   bodyWeightsFailed?: boolean;
+  /** The lifter's other body measurements, any order (#1866). */
+  measurements?: BodyMeasurementResponse[];
+  /** The page couldn't read the measurements, which the Measurements tab says. */
+  measurementsFailed?: boolean;
+  lengthUnit?: LengthUnit;
   unit: WeightUnit;
 }) {
   const [tab, setTab] = useState<Tab>('history');
@@ -73,6 +86,25 @@ export default function HistoryTabs({
   const onSaved = (saved: BodyWeightResponse[]) =>
     setChanges((held) => new Map([...held, ...saved.map((e) => [e.date, e] as const)]));
   const onDeleted = (date: string) => setChanges((held) => new Map([...held, [date, null]]));
+
+  // The measurements and length unit, held here for the same reason, and replaced by the page's
+  // when it reads them again.
+  const [measured, setMeasured] = useState({ from: measurements, list: measurements });
+  const shownMeasurements = measured.from === measurements ? measured.list : measurements;
+  const [lengthPick, setLengthPick] = useState({ from: lengthUnit, unit: lengthUnit });
+  const shownLengthUnit = lengthPick.from === lengthUnit ? lengthPick.unit : lengthUnit;
+  const onRecorded = (date: string, values: BodyMeasurementValue[]) => {
+    // What the API replaced: each value's own date, kind and side, and a limb's other form.
+    const gone = new Set(
+      values.flatMap((v) => {
+        const side = v.side ?? 'none';
+        return [side, ...replacedSides(v.kind, side)].map((s) => `${v.kind}|${s}`);
+      }),
+    );
+    const kept = shownMeasurements.filter((e) => e.date !== date || !gone.has(`${e.kind}|${e.side}`));
+    const added = values.map((v) => ({ date, kind: v.kind, side: v.side ?? 'none', value: v.value, unit: v.unit }));
+    setMeasured({ from: measurements, list: [...kept, ...added] });
+  };
 
   return (
     <div>
@@ -107,11 +139,11 @@ export default function HistoryTabs({
         <button
           type="button"
           role="tab"
-          className={`${styles.tab} ${tab === 'bodyWeight' ? styles.tabActive : ''}`}
-          onClick={() => setTab('bodyWeight')}
-          aria-selected={tab === 'bodyWeight'}
+          className={`${styles.tab} ${tab === 'measurements' ? styles.tabActive : ''}`}
+          onClick={() => setTab('measurements')}
+          aria-selected={tab === 'measurements'}
         >
-          Body weight
+          Measurements
         </button>
       </div>
 
@@ -119,13 +151,22 @@ export default function HistoryTabs({
         {tab === 'history' && <LiftHistoryTab records={records} customLifts={customLifts} unit={unit} />}
         {tab === 'timeline' && <TmTimelineTab entries={tmEntries} customLifts={customLifts} unit={unit} />}
         {tab === 'macrocycles' && <MacrocyclesTab macrocycles={macrocycles} imports={imports} />}
-        {tab === 'bodyWeight' && (
-          <BodyWeightTab
-            entries={weighIns}
-            onSaved={onSaved}
-            onDeleted={onDeleted}
-            unit={unit}
-            loadFailed={bodyWeightsFailed}
+        {tab === 'measurements' && (
+          <MeasurementsTab
+            weight={
+              <BodyWeightTab
+                entries={weighIns}
+                onSaved={onSaved}
+                onDeleted={onDeleted}
+                unit={unit}
+                loadFailed={bodyWeightsFailed}
+              />
+            }
+            measurements={shownMeasurements}
+            onRecorded={onRecorded}
+            lengthUnit={shownLengthUnit}
+            onLengthUnitChange={(next) => setLengthPick({ from: lengthUnit, unit: next })}
+            loadFailed={measurementsFailed}
           />
         )}
       </div>

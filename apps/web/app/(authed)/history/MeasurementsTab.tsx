@@ -1,0 +1,465 @@
+'use client';
+
+import { memo, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import type { MeasurementKindDef } from '@lifting-logbook/core';
+import { LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types';
+import type { BodyMeasurementResponse, BodyMeasurementSide, BodyMeasurementValue, LengthUnit } from '@lifting-logbook/types';
+import {
+  aroundToFlat,
+  convertMeasurement,
+  displayUnitFor,
+  flatToAround,
+  latestMeasurements,
+  measurementSeries,
+  MEASUREMENT_GROUP_LABELS,
+  RECORDABLE_MEASUREMENT_KINDS,
+} from '@lifting-logbook/view-models';
+import buttons from '@/components/button.module.css';
+import InfoTip from '@/components/InfoTip';
+import { recordMeasurements } from '@/lib/client-api';
+import { localToday } from '@/lib/calendarDay';
+import { logClientError } from '@/lib/log-client-error';
+import { saveLengthUnit } from '../settings/units/actions';
+import { bodyWeightError } from './bodyWeightError';
+import styles from './history.module.css';
+
+const SIDE_LABEL: Record<BodyMeasurementSide, string> = { none: '', left: 'Left', right: 'Right' };
+/** Each side's line, told apart by its pattern as well as by the legend. */
+const SIDE_LINE: Record<BodyMeasurementSide, { className: string; legend: string }> = {
+  none: { className: styles.chartLine, legend: 'One value: solid line' },
+  left: { className: styles.chartLineDotted, legend: 'Left: dotted line' },
+  right: { className: styles.chartLineDashed, legend: 'Right: dashed line' },
+};
+const GROUPS = Object.entries(MEASUREMENT_GROUP_LABELS) as [MeasurementKindDef['group'], string][];
+
+/**
+ * History > Measurements (#1866): the weigh-ins section (`weight`), then the other body
+ * measurements: a dated form to record them, each kind's latest value with its date, and a chart of
+ * one kind over time. Values show in the lifter's length unit, and a value saved here is stored in
+ * it. `HistoryTabs` holds the list and the unit, so a change survives switching tabs.
+ */
+export default function MeasurementsTab({
+  weight,
+  measurements,
+  onRecorded,
+  lengthUnit,
+  onLengthUnitChange,
+  loadFailed,
+}: {
+  weight: ReactNode;
+  measurements: BodyMeasurementResponse[];
+  onRecorded: (date: string, values: BodyMeasurementValue[]) => void;
+  lengthUnit: LengthUnit;
+  onLengthUnitChange: (unit: LengthUnit) => void;
+  loadFailed: boolean;
+}) {
+  const [unitError, setUnitError] = useState<string | null>(null);
+  const [showFlat, setShowFlat] = useState(false);
+  const latest = useMemo(() => latestMeasurements(measurements), [measurements]);
+
+  async function changeUnit(next: LengthUnit) {
+    const previous = lengthUnit;
+    setUnitError(null);
+    onLengthUnitChange(next);
+    try {
+      await saveLengthUnit(next);
+    } catch (e) {
+      logClientError('saveLengthUnit', e, { lengthUnit: next });
+      onLengthUnitChange(previous);
+      setUnitError('Saving the length unit failed. Try again in a moment.');
+    }
+  }
+
+  return (
+    <div>
+      <section aria-labelledby="weight-heading" className={styles.measureSection}>
+        <h2 id="weight-heading" className={styles.measureHeading}>
+          Weight
+        </h2>
+        {weight}
+      </section>
+
+      <section aria-labelledby="measurements-heading" className={styles.measureSection}>
+        <h2 id="measurements-heading" className={styles.measureHeading}>
+          Body measurements
+        </h2>
+        <label className={styles.measureUnit}>
+          Lengths in{' '}
+          <select
+            className={styles.select}
+            value={lengthUnit}
+            onChange={(e) => void changeUnit(e.target.value as LengthUnit)}
+          >
+            {LENGTH_UNIT_OPTIONS.map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
+          </select>
+        </label>
+        {unitError && (
+          <p role="alert" className={styles.bodyWeightError}>
+            {unitError}
+          </p>
+        )}
+        {loadFailed && (
+          <p role="status" className={styles.loadError}>
+            We couldn’t load your measurements just now. Refresh the page in a moment to try again.
+          </p>
+        )}
+
+        <RecordMeasurements lengthUnit={lengthUnit} onRecorded={onRecorded} />
+
+        {latest.length === 0 ? (
+          !loadFailed && <p className={styles.empty}>No measurements yet.</p>
+        ) : (
+          <>
+            <h3 className={styles.measureSubheading}>Latest</h3>
+            <label className={styles.measureToggle}>
+              <input type="checkbox" checked={showFlat} onChange={(e) => setShowFlat(e.target.checked)} />
+              Show flat widths
+            </label>
+            <div className={styles.tableWrapper}>
+              <table className={styles.table} aria-label="Latest measurements">
+                <thead>
+                  <tr>
+                    <th scope="col">Measurement</th>
+                    <th scope="col">Value</th>
+                    <th scope="col">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {latest.map((row) => {
+                    const unit = displayUnitFor(row.kind, lengthUnit);
+                    const shown = convertMeasurement(row.value, row.unit, unit);
+                    const flat = showFlat && row.kind.flatSpan;
+                    const name = [row.kind.label, row.side === 'none' ? '' : `(${SIDE_LABEL[row.side].toLowerCase()})`]
+                      .filter(Boolean)
+                      .join(' ');
+                    return (
+                      <tr key={`${row.kind.id}|${row.side}`}>
+                        <th scope="row" className={styles.measureRowHeader}>
+                          {name}
+                          <InfoTip label={row.kind.label} hint={row.kind.hint} />
+                        </th>
+                        <td>
+                          {flat ? `${aroundToFlat(row.kind.id, shown)} ${unit} flat` : `${shown} ${unit}`}
+                        </td>
+                        <td>{row.date}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <MeasurementChart measurements={measurements} kinds={latest.map((r) => r.kind)} lengthUnit={lengthUnit} />
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+type Fields = Record<string, string>;
+
+/** The dated form: every field optional, grouped by catalog group, limbs split on request. */
+function RecordMeasurements({
+  lengthUnit,
+  onRecorded,
+}: {
+  lengthUnit: LengthUnit;
+  onRecorded: (date: string, values: BodyMeasurementValue[]) => void;
+}) {
+  const [date, setDate] = useState(localToday);
+  const [fields, setFields] = useState<Fields>({});
+  const [split, setSplit] = useState<ReadonlySet<string>>(new Set());
+  const [flat, setFlat] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const errorId = useId();
+
+  const set = (key: string, value: string) => {
+    setFields((f) => ({ ...f, [key]: value }));
+    setSaved(null);
+  };
+  const toggle = (setter: typeof setSplit, id: string, on: boolean) =>
+    setter((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  /** The values to send, or a message naming the first field that isn't a number. */
+  function collect(): BodyMeasurementValue[] | string {
+    const values: BodyMeasurementValue[] = [];
+    for (const kind of RECORDABLE_MEASUREMENT_KINDS) {
+      const sides: BodyMeasurementSide[] = split.has(kind.id) ? ['left', 'right'] : ['none'];
+      for (const side of sides) {
+        const raw = (fields[`${kind.id}|${side}`] ?? '').trim();
+        if (raw === '') continue;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n <= 0) return `${fieldName(kind, side)} needs a number above 0.`;
+        const value = flat.has(kind.id) ? flatToAround(kind.id, n) : n;
+        values.push({ kind: kind.id, side, value, unit: displayUnitFor(kind, lengthUnit) });
+      }
+    }
+    return values.length === 0 ? 'Enter at least one measurement.' : values;
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setSaved(null);
+    const values = collect();
+    if (typeof values === 'string') {
+      setError(values);
+      return;
+    }
+    setBusy(true);
+    try {
+      await recordMeasurements(date, values);
+      onRecorded(date, values);
+      setFields({});
+      setSaved(`Saved ${values.length} measurement${values.length === 1 ? '' : 's'} for ${date}.`);
+    } catch (e) {
+      logClientError('recordMeasurements', e, { date, count: values.length });
+      const message = bodyWeightError(e, 'Saving the measurements failed. Try again in a moment.');
+      setError(message.replace(/^values\[\d+\]: /, ''));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className={styles.measureForm} onSubmit={handleSubmit} aria-label="Record measurements">
+      <h3 className={styles.measureSubheading}>Record measurements</h3>
+      <p className={styles.bodyWeightHint}>
+        Every field is optional. A measurement already recorded for this date gets the new value.
+      </p>
+      <label className={styles.bodyWeightField}>
+        Measurement date
+        <input
+          type="date"
+          className={styles.bodyWeightInput}
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          required
+        />
+      </label>
+      {GROUPS.map(([group, legend]) => (
+        <fieldset key={group} className={styles.measureGroup}>
+          <legend>{legend}</legend>
+          {RECORDABLE_MEASUREMENT_KINDS.filter((k) => k.group === group).map((kind) => {
+            const unit = displayUnitFor(kind, lengthUnit);
+            const isSplit = split.has(kind.id);
+            const isFlat = flat.has(kind.id);
+            const sides: BodyMeasurementSide[] = isSplit ? ['left', 'right'] : ['none'];
+            return (
+              <div key={kind.id} className={styles.measureRow}>
+                <span className={styles.measureName}>
+                  {kind.label}
+                  <InfoTip label={kind.label} hint={kind.hint} />
+                </span>
+                {sides.map((side) => {
+                  const key = `${kind.id}|${side}`;
+                  const raw = fields[key] ?? '';
+                  const n = Number(raw);
+                  return (
+                    <span key={side} className={styles.measureInputs}>
+                      <label className={styles.measureField}>
+                        <span className={side === 'none' ? styles.srOnly : undefined}>
+                          {side === 'none' ? fieldName(kind, side) : SIDE_LABEL[side]}
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min="0"
+                          className={styles.measureInput}
+                          aria-label={`${fieldName(kind, side)} (${unit}${isFlat ? ', flat' : ''})`}
+                          aria-invalid={error !== null && raw.trim() !== '' && !(n > 0)}
+                          aria-describedby={error ? errorId : undefined}
+                          value={raw}
+                          onChange={(e) => set(key, e.target.value)}
+                        />
+                        <span aria-hidden="true">{unit}</span>
+                      </label>
+                      {isFlat && (
+                        <span className={styles.measureFlatNote} aria-live="polite">
+                          {raw.trim() !== '' && n > 0 && `Flat ${n} ${unit} → saves ${flatToAround(kind.id, n)} ${unit} around`}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
+                {kind.flatSpan && (
+                  <span role="group" aria-label={`${kind.label}: around or flat`} className={styles.measureFormToggle}>
+                    <button
+                      type="button"
+                      aria-pressed={!isFlat}
+                      className={styles.bodyWeightButton}
+                      onClick={() => toggle(setFlat, kind.id, false)}
+                    >
+                      Around
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={isFlat}
+                      className={styles.bodyWeightButton}
+                      onClick={() => toggle(setFlat, kind.id, true)}
+                    >
+                      Flat
+                    </button>
+                  </span>
+                )}
+                {kind.limb && (
+                  <button
+                    type="button"
+                    className={styles.bodyWeightButton}
+                    aria-label={isSplit ? `${kind.label}: use one value` : `${kind.label}: add other side`}
+                    onClick={() => toggle(setSplit, kind.id, !isSplit)}
+                  >
+                    {isSplit ? 'Use one value' : 'Add other side'}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </fieldset>
+      ))}
+      {error && (
+        <p id={errorId} role="alert" className={styles.bodyWeightError}>
+          {error}
+        </p>
+      )}
+      {saved && (
+        <p role="status" className={styles.bodyWeightHint}>
+          {saved}
+        </p>
+      )}
+      <button type="submit" className={`${buttons.primary} ${styles.measureSubmit}`} disabled={busy}>
+        {busy ? 'Saving…' : 'Save measurements'}
+      </button>
+    </form>
+  );
+}
+
+function fieldName(kind: MeasurementKindDef, side: BodyMeasurementSide): string {
+  return side === 'none' ? kind.label : `${kind.label}, ${SIDE_LABEL[side].toLowerCase()}`;
+}
+
+const CHART = { width: 600, height: 200, padX: 40, padY: 16 };
+const DAY_MS = 86_400_000;
+
+/**
+ * One kind over time, picked from the kinds the lifter has recorded, one line per side, each side
+ * with its own line pattern and a legend in words.
+ */
+const MeasurementChart = memo(function MeasurementChart({
+  measurements,
+  kinds,
+  lengthUnit,
+}: {
+  measurements: BodyMeasurementResponse[];
+  /** The kinds with a value, in catalog order; a limb's sides repeat its kind. */
+  kinds: MeasurementKindDef[];
+  lengthUnit: LengthUnit;
+}) {
+  const options = kinds.filter((k, i) => kinds.findIndex((o) => o.id === k.id) === i);
+  const [picked, setPicked] = useState(options[0]?.id ?? '');
+  const kind = options.find((k) => k.id === picked) ?? options[0];
+  if (!kind) return null;
+  const unit = displayUnitFor(kind, lengthUnit);
+  const series = measurementSeries(measurements, kind.id, unit);
+  const all = series.flatMap((s) => s.points.map((p) => ({ day: Date.parse(`${p.date}T00:00:00Z`) / DAY_MS, value: p.value })));
+  const days = all.map((p) => p.day);
+  const values = all.map((p) => p.value);
+  const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
+  const [min, max] = [Math.min(...values), Math.max(...values)];
+  const { width, height, padX, padY } = CHART;
+  const x = (day: number) => (maxDay === minDay ? width / 2 : padX + ((day - minDay) / (maxDay - minDay)) * (width - 2 * padX));
+  const y = (v: number) => (max === min ? height / 2 : padY + ((max - v) / (max - min)) * (height - 2 * padY));
+  const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort();
+  const firstDate = dates[0];
+  const lastDate = dates[dates.length - 1];
+  const sideNames = series.map((s) => (s.side === 'none' ? 'one value' : SIDE_LABEL[s.side].toLowerCase()));
+  const label = `${kind.label} over time, ${sideNames.join(' and ')}, between ${min} and ${max} ${unit}`;
+
+  return (
+    <div className={styles.measureChart}>
+      <label className={styles.measureUnit}>
+        Chart{' '}
+        <select className={styles.select} value={kind.id} onChange={(e) => setPicked(e.target.value)}>
+          {options.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+        <text x={4} y={padY} className={styles.chartLabel}>
+          {max}
+        </text>
+        <text x={4} y={height - padY} className={styles.chartLabel}>
+          {min}
+        </text>
+        <text x={padX} y={height - 2} className={styles.chartLabel}>
+          {firstDate}
+        </text>
+        {lastDate !== firstDate && (
+          <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
+            {lastDate}
+          </text>
+        )}
+        {series.map((s) => (
+          <g key={s.side} data-side={s.side}>
+            <polyline
+              points={s.points.map((p) => `${x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)},${y(p.value)}`).join(' ')}
+              className={SIDE_LINE[s.side].className}
+            />
+            {s.points.map((p) => (
+              <circle
+                key={p.date}
+                cx={x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)}
+                cy={y(p.value)}
+                r={3}
+                className={styles.chartPoint}
+              />
+            ))}
+          </g>
+        ))}
+      </svg>
+      {series.some((s) => s.side !== 'none') && (
+        <p className={styles.bodyWeightHint}>{series.map((s) => SIDE_LINE[s.side].legend).join('. ')}.</p>
+      )}
+      <div className={styles.tableWrapper}>
+        <table className={styles.table} aria-label={`${kind.label} by date, newest first`}>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              {series.map((s) => (
+                <th key={s.side} scope="col">
+                  {s.side === 'none' ? kind.label : SIDE_LABEL[s.side]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[...dates].reverse().map((date) => (
+              <tr key={date}>
+                <td>{date}</td>
+                {series.map((s) => {
+                  const point = s.points.find((p) => p.date === date);
+                  return <td key={s.side}>{point ? `${point.value} ${unit}` : '—'}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+});

@@ -82,6 +82,8 @@ export const {
   // A read the lifter starts from the Body weight tab, of notes the page didn't load (#1630).
   fetchBodyWeightNoteCandidates,
   recordBodyWeights,
+  // History > Measurements (#1866).
+  recordMeasurements,
   upsertLiftOverride,
   patchLiftMetadata,
   deleteLiftOverride,

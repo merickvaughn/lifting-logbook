@@ -12,11 +12,13 @@ jest.mock('@/lib/api', () => ({
   fetchRecordedPrograms: jest.fn().mockResolvedValue([]),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
+  fetchMeasurements: jest.fn().mockResolvedValue([]),
   // Read through the real lib/active-program, so these tests hold whichever of its reads the page uses.
   fetchUserSettings: jest.fn().mockResolvedValue({ activeProgram: '5-3-1' }),
 }));
 jest.mock('@/lib/preferences', () => ({
   getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
+  getPreferredLengthUnit: jest.fn().mockResolvedValue('cm'),
 }));
 jest.mock('./HistoryTabs', () => ({
   __esModule: true,
@@ -26,12 +28,18 @@ jest.mock('./HistoryTabs', () => ({
     imports,
     bodyWeights,
     bodyWeightsFailed,
+    measurements,
+    measurementsFailed,
+    lengthUnit,
   }: {
     records: unknown;
     macrocycles: unknown;
     imports: unknown;
     bodyWeights: unknown;
     bodyWeightsFailed: boolean;
+    measurements: unknown;
+    measurementsFailed: boolean;
+    lengthUnit: string;
   }) => (
     <div
       data-records={JSON.stringify(records)}
@@ -39,6 +47,9 @@ jest.mock('./HistoryTabs', () => ({
       data-imports={JSON.stringify(imports)}
       data-body-weights={JSON.stringify(bodyWeights)}
       data-body-weights-failed={String(bodyWeightsFailed)}
+      data-measurements={JSON.stringify(measurements)}
+      data-measurements-failed={String(measurementsFailed)}
+      data-length-unit={lengthUnit}
     />
   ),
 }));
@@ -49,6 +60,7 @@ import {
   fetchImportBatches,
   fetchLiftRecords,
   fetchMacrocycles,
+  fetchMeasurements,
   fetchNonCycleRecords,
   fetchRecordedPrograms,
   fetchTrainingMaxHistory,
@@ -215,7 +227,7 @@ describe('HistoryPage imports', () => {
   });
 });
 
-// #1629: the lifter's weigh-ins for the Body weight tab, and whether they could be loaded.
+// #1629: the lifter's weigh-ins for the Measurements tab, and whether they could be loaded.
 describe('HistoryPage weigh-ins', () => {
   const WEIGH_IN = { date: '2026-11-30', weight: 181.4, unit: 'lbs' };
 
@@ -242,6 +254,39 @@ describe('HistoryPage weigh-ins', () => {
     expect(html).toContain('data-body-weights="[]"');
     expect(html).toContain('data-body-weights-failed="true"');
     // HistoryTabs is mocked, so a status here could only be one of the page's own notices.
+    expect(html).not.toContain('role="status"');
+  });
+});
+
+// #1866: the lifter's other body measurements and length unit for the Measurements tab.
+describe('HistoryPage measurements', () => {
+  const CHEST = { date: '2026-11-30', kind: 'chest', side: 'none', value: 104, unit: 'cm' };
+  const WEIGHT = { date: '2026-11-30', kind: 'weight', side: 'none', value: 181.4, unit: 'lbs' };
+
+  beforeEach(() => {
+    (fetchLiftRecords as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleRecords as jest.Mock).mockResolvedValue([]);
+    (fetchTrainingMaxHistory as jest.Mock).mockResolvedValue({ entries: [] });
+    (fetchMacrocycles as jest.Mock).mockResolvedValue([]);
+    (fetchImportBatches as jest.Mock).mockResolvedValue([]);
+  });
+
+  const attr = (html: string, name: string) =>
+    JSON.parse((html.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? '').replace(/&quot;/g, '"'));
+
+  it('passes them to the tabs without the weigh-ins, which have their own list, and the length unit', async () => {
+    (fetchMeasurements as jest.Mock).mockResolvedValueOnce([CHEST, WEIGHT]);
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+    expect(attr(html, 'data-measurements')).toEqual([CHEST]);
+    expect(html).toContain('data-measurements-failed="false"');
+    expect(html).toContain('data-length-unit="cm"');
+  });
+
+  it('tells the tab they couldn’t be loaded, and leaves the rest of the history without a notice', async () => {
+    (fetchMeasurements as jest.Mock).mockRejectedValueOnce(new Error('API unavailable'));
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+    expect(html).toContain('data-measurements="[]"');
+    expect(html).toContain('data-measurements-failed="true"');
     expect(html).not.toContain('role="status"');
   });
 });
