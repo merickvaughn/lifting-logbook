@@ -1,7 +1,7 @@
 # @lifting-logbook/core
 
 Pure domain logic for Lifting Logbook: the lift catalog, training-max and workout calculations,
-program presets, the rest timer, focus blocks, supplements, and the mappers and parsers that move
+program presets, the rest timer, focus blocks, supplements, body measurement kinds, and the mappers and parsers that move
 data between CSV rows and domain models. It has no infrastructure dependencies (no database, HTTP
 server, HTTP client, auth or cloud SDK), so the same code runs in the API, in the web app and on
 React Native. See [ADR-002](../../docs/adr/ADR-002-ports-and-adapters.md) for the
@@ -15,7 +15,7 @@ source change (`npm run dev` at the repo root does this for you; see the root
 
 | # | Import | Source | What it holds |
 |---|---|---|---|
-| 1 | `@lifting-logbook/core` | [`src/index.ts`](src/index.ts) | Everything except CSV parsing: `catalog/` (built-in lifts, aliases, muscles, slot maps), `constants/`, `models/`, `presets/` (program templates), `services/` (body weight, dashboard, maxes, sets (grouped and staged sets), strength goals, volume, workouts), `timer/` (clock, phase queue, run reducer, storage, alerts interface), `ports/` (the async `KeyValueStore` a client implements), `utils/` (mappers, import helpers, weight units), `focus/`, `supplements/` |
+| 1 | `@lifting-logbook/core` | [`src/index.ts`](src/index.ts) | Everything except CSV parsing: `catalog/` (built-in lifts, aliases, muscles, slot maps), `constants/`, `models/`, `presets/` (program templates), `services/` (body weight, dashboard, maxes, sets (grouped and staged sets), strength goals, volume, workouts), `timer/` (clock, phase queue, run reducer, storage, alerts interface), `ports/` (the async `KeyValueStore` a client implements), `utils/` (mappers, import helpers, weight units), `focus/`, `supplements/`, `measurements/` (the body measurement catalog) |
 | 2 | `@lifting-logbook/core/csv` | [`src/csv.ts`](src/csv.ts) | `parseCsvText`, `serializeCsvText`, `stringifyCsv` and the export helpers. These load [`csv-parse`](https://csv.js.org/parse/), whose CommonJS build calls the global `Buffer` |
 
 The `/csv` subpath exists because React Native's Hermes engine has no `Buffer`

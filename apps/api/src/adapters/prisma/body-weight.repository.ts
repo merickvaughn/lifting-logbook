@@ -6,8 +6,8 @@ import { PrismaExecutor, runBatch } from './prisma-tx.util';
 
 type Row = { date: Date; value: number; unit: string };
 
-/** A weigh-in is the body_measurement row of kind `weight` with no side (#1864). */
-const WEIGHT = { kind: 'weight', side: 'none' } as const;
+/** A weigh-in is the body_measurement row of kind `weight` with no side (#1864). The export uses it too. */
+export const WEIGHT = { kind: 'weight', side: 'none' } as const;
 
 const toEntry = (row: Row): BodyWeightEntry => ({ date: row.date, weight: row.value, unit: row.unit as WeightUnit });
 

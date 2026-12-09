@@ -4,7 +4,10 @@
 // nor BYPASSRLS, which FORCE ROW LEVEL SECURITY binds (#1236, as logged-body-weight-migration.db.e2e.spec.ts
 // does). Everything runs in one transaction that always rolls back.
 import 'reflect-metadata';
+import { readFileSync } from 'fs';
+import path from 'path';
 import { PrismaClient } from '@prisma/client';
+import { MEASUREMENT_SIDES, UNITS_BY_VALUE_TYPE } from '@lifting-logbook/core';
 import { migrationStatements } from '../testing/migration-statements';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
@@ -27,6 +30,27 @@ const copyStatements = (): string[] => {
 };
 
 class Rollback extends Error {}
+
+// Needs no database: the API validates against the catalog, so a side or unit the catalog allows
+// and the CHECK refuses would be a 500 on write.
+describe('20261208213000_body_measurement CHECK constraints (#1864)', () => {
+  const sql = readFileSync(
+    path.join(__dirname, `../../prisma/migrations/${MIGRATION}/migration.sql`),
+    'utf8',
+  );
+  const listed = (constraint: string): string[] => {
+    const match = new RegExp(`"${constraint}" CHECK \\("\\w+" IN \\(([^)]*)\\)\\)`).exec(sql);
+    return match?.[1]?.split(',').map((v) => v.trim().replace(/^'|'$/g, '')) ?? [];
+  };
+
+  it('allows exactly the catalog sides', () => {
+    expect(listed('body_measurement_side_check').sort()).toEqual([...MEASUREMENT_SIDES].sort());
+  });
+
+  it('allows exactly the catalog units', () => {
+    expect(listed('body_measurement_unit_check').sort()).toEqual(Object.values(UNITS_BY_VALUE_TYPE).flat().sort());
+  });
+});
 
 describeOrSkip('20261208213000_body_measurement copy (#1864)', () => {
   let owner: PrismaClient;
@@ -59,8 +83,9 @@ describeOrSkip('20261208213000_body_measurement copy (#1864)', () => {
           const [table] = await tx.$queryRaw<{ tableowner: string }[]>`
             SELECT tableowner FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'body_measurement'`;
           if (!table) throw new Error('body_measurement has no owner in pg_tables');
-          // The migration forces RLS on body_measurement only after its copy; put the table back
-          // in the state the copy ran against.
+          // Put body_measurement back in the state the copy ran against: empty (other suites on this
+          // worker leave rows, which the copy would collide with), and not yet FORCEd.
+          await tx.$executeRawUnsafe('DELETE FROM "body_measurement"');
           await tx.$executeRawUnsafe('ALTER TABLE "body_measurement" NO FORCE ROW LEVEL SECURITY');
           await tx.$executeRawUnsafe(`CREATE ROLE "${PROBE}" NOSUPERUSER NOBYPASSRLS NOLOGIN`);
           await tx.$executeRawUnsafe(`GRANT "${table.tableowner}" TO "${PROBE}"`);

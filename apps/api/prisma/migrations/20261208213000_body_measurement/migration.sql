@@ -15,17 +15,26 @@
 -- Prisma Migrate sends this file as one query string, which PostgreSQL runs as one transaction, so
 -- a failure leaves everything as it was (ADR-039, Amendment 2).
 --
--- Deploy ordering: this runs in the Cloud Run migration job ahead of the new API revision
--- (ADR-027). The old API keeps writing body_weight until the new revision serves, and the new
--- revision reads weigh-ins from body_measurement only. So a weigh-in the old revision records after
--- this migration and before the switch is not copied; that window is seconds, and the owner's
--- account is the only one with weigh-ins.
+-- Locking. ALTER TABLE "body_weight" takes an ACCESS EXCLUSIVE lock on it, held until commit, so a
+-- request writing weigh-ins (one PUT, or a batch of up to 1,000 from the note scan, inside its
+-- request transaction) makes the migration wait, and the migration makes later weigh-in requests
+-- wait for the few statements left. `lock_timeout` bounds the wait at 40 seconds, as
+-- 20261205120000_lift_record_logged_body_weight chose. A timeout rolls everything back;
+-- `docs/deploy.md` ("If the body measurement migration fails") says how to retry.
+--
+-- Deploy ordering: this runs in the migration job ahead of the new API revision (ADR-027), and the
+-- revision takes minutes to start serving. Until it does, the old revision keeps using body_weight,
+-- and the new revision reads weigh-ins from body_measurement only. So in that window a weigh-in the
+-- old revision adds, changes or deletes (the workout logger's weigh-in gate writes one on its own)
+-- is not reflected in body_measurement. #1867 copies the added ones (created after this migration
+-- finished) before it drops body_weight; a change or deletion made in the window is lost and has
+-- to be made again. Approve the production deploy while nobody is logging.
 --
 -- Rollback: reverting the API image alone is safe for reads of body_weight (it is untouched), but a
 -- weigh-in recorded by the new revision lives only in body_measurement. Dropping the new table loses
 -- those weigh-ins and every other measurement, so leave it in place unless that is intended.
 
-SET LOCAL lock_timeout = '5s';
+SET LOCAL lock_timeout = '40s';
 
 -- CreateTable
 CREATE TABLE "body_measurement" (
@@ -57,13 +66,13 @@ CREATE POLICY "body_measurement_user_isolation" ON "body_measurement"
   USING ("userId" = current_setting('app.current_user_id', true))
   WITH CHECK ("userId" = current_setting('app.current_user_id', true));
 
--- Copy the weigh-ins.
+-- Copy the weigh-ins. No ON CONFLICT: the table is new and body_weight is unique on id and on
+-- (userId, date), so a conflict can't happen, and if one did the migration should fail, not skip.
 ALTER TABLE "body_weight" NO FORCE ROW LEVEL SECURITY;
 
 INSERT INTO "body_measurement" ("id", "userId", "date", "kind", "side", "value", "unit", "createdAt")
 SELECT "id", "userId", "date", 'weight', 'none', "weight", "unit", "createdAt"
-FROM "body_weight"
-ON CONFLICT DO NOTHING;
+FROM "body_weight";
 
 ALTER TABLE "body_weight" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "body_measurement" FORCE ROW LEVEL SECURITY;

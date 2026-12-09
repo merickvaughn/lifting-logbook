@@ -5,6 +5,7 @@ import {
   LiftRecordGroup,
   UserDataRows,
 } from '../../ports/IUserDataExportRepository';
+import { WEIGHT } from './body-weight.repository';
 import { PrismaExecutor } from './prisma-tx.util';
 
 function withoutUserId<T extends { userId: string }>(rows: T[]): Omit<T, 'userId'>[] {
@@ -63,7 +64,7 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       bodyWeights: withoutUserId(
         (
           await this.prisma.bodyMeasurement.findMany({
-            where: { ...where, kind: 'weight', side: 'none' },
+            where: { ...where, ...WEIGHT },
             orderBy: { date: 'asc' },
           })
         ).map(({ id, userId, date, value, unit, createdAt }) => ({ id, userId, date, weight: value, unit, createdAt })),

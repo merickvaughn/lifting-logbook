@@ -772,8 +772,9 @@ measurement ([#1864](https://github.com/merickvaughn/lifting-logbook/issues/1864
 | **Measurement** | date, kind, side, value, unit | One `body_measurement` row, unique on `(userId, date, kind, side)`. `side` is `left` or `right` for a limb and `none` otherwise, never null, so one date and kind can't hold two unsided rows |
 
 The unit is stored per row, as entered, as for weigh-ins. The `body_weight` table still holds the
-weigh-ins it had when `body_measurement` was created, copied in by that migration; nothing reads
-it, and [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) drops it.
+weigh-ins it had when `body_measurement` was created, copied in by that migration. The API no longer
+reads or writes it; the seed cleanup, the snapshots spec and the data export's model list still
+name it, and [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) drops it.
 
 ### Non-cycle workouts sit outside every program
 

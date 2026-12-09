@@ -3,14 +3,17 @@
 // hints follow the definitions in ISO 8559-1:2017. A value is stored in the unit it was entered in;
 // a kind with a flat span is always stored as its circumference.
 
+import type { WeightUnit } from '@lifting-logbook/types';
+
 export type MeasurementValueType = 'weight' | 'length' | 'percent';
 
 export type MeasurementGroup = 'weight' | 'static' | 'circumference' | 'clothing' | 'composition';
 
 export type MeasurementSide = 'none' | 'left' | 'right';
 
-export type MeasurementUnit = 'lbs' | 'kg' | 'in' | 'cm' | '%';
+export type MeasurementUnit = WeightUnit | 'in' | 'cm' | '%';
 
+// body_measurement's CHECK constraints list these sides and units; the migration spec compares them.
 export const MEASUREMENT_SIDES: readonly MeasurementSide[] = ['none', 'left', 'right'];
 
 /** The units each value type may be stored in. */
@@ -221,8 +224,4 @@ const BY_ID: ReadonlyMap<string, MeasurementKindDef> = new Map(MEASUREMENT_KINDS
 
 export function getMeasurementKind(id: string): MeasurementKindDef | undefined {
   return BY_ID.get(id);
-}
-
-export function isMeasurementKind(id: string): boolean {
-  return BY_ID.has(id);
 }
