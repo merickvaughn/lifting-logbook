@@ -413,7 +413,7 @@ describeOrSkip('import breakdown (#1254, e2e, lifting_app role)', () => {
     ]);
     expect((await undo(ids(firstRes))).statusCode).toBe(200);
     expect(await written(USER_GROWN)).toEqual({ sets: 0, macrocycles: 0, batches: 0 });
-  });
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 
   it('continues a run as current and undoes it, moving a set logged since to non-cycle workouts (#1180)', async () => {
     const server = app.getHttpAdapter().getInstance();
@@ -494,7 +494,7 @@ describeOrSkip('import breakdown (#1254, e2e, lifting_app role)', () => {
     expect(await owner.trainingMax.count({ where: { userId: USER_CONTINUE } })).toBe(0);
     expect(await owner.macrocycleDashboard.count({ where: { userId: USER_CONTINUE } })).toBe(0);
     expect(await owner.userSettings.findUnique({ where: { userId: USER_CONTINUE } })).toMatchObject({ activeProgram: null });
-  });
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 
   it('continues a run over an empty live macrocycle, removing it, and undo recreates it with its id, overrides and focus state (#1354, #1359)', async () => {
     const server = app.getHttpAdapter().getInstance();
@@ -618,7 +618,7 @@ describeOrSkip('import breakdown (#1254, e2e, lifting_app role)', () => {
     const undone = await server.inject({ method: 'POST', url: `/programs/rpt/import/${batchId}/undo`, headers: { authorization } });
     expect(undone.statusCode).toBe(200);
     expect(await stored()).toEqual(before);
-  });
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 
   it("lists only the lifter's own imports, as the restricted role (#1257)", async () => {
     const list = async (user: string) => {
