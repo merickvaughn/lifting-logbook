@@ -167,6 +167,27 @@ export function liftModificationsDraftKey(
 }
 
 /**
+ * Clears every draft kept under `workout`, under the macrocycle's id and the number-keyed key from
+ * before it (#1198). A workout that takes a deleted workout's number calls it, so the deleted
+ * workout's unlogged sets don't show again in the new one (#1894).
+ */
+export function clearWorkoutDrafts(workout: DraftWorkout): void {
+  if (!isBrowser()) return;
+  const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+  const prefixes = [`${KEY_PREFIX}:${program}:${macrocycleNum}:${workoutNum}:`];
+  if (macrocycleId) prefixes.push(`${KEY_PREFIX}:id:${macrocycleId}:${workoutNum}:`);
+  try {
+    const storage = window.localStorage;
+    const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+    for (const key of keys) {
+      if (key !== null && prefixes.some((p) => key.startsWith(p))) storage.removeItem(key);
+    }
+  } catch {
+    // Same rationale as writeDraft: a draft is a convenience, and storage can refuse.
+  }
+}
+
+/**
  * Clears a lift occurrence's toggle draft and the draft of each of its sets, under the macrocycle's
  * id and the number-keyed key from before it (#1198). `lift` carries every set it shows, today's
  * added ones included.
