@@ -126,6 +126,10 @@ describe('Body weight HTTP (e2e, in-memory adapters, #1627)', () => {
       ['a non-numeric weight', { weight: 'heavy' }],
       ['a negative weight', { weight: -5 }],
       ['a zero weight', { weight: 0 }],
+      // The catalog's weight bounds, as PUT /measurements applies them (#1865): 20-1000 lb.
+      ['a weight below the catalog bound', { weight: 12 }],
+      ['a weight above the catalog bound', { weight: 1500 }],
+      ['a kg weight above the catalog bound once converted', { weight: 500, unit: 'kg' }],
       ['an unrecognized unit', { unit: 'stone' }],
       ['a date in the body', { date: '2026-05-01' }],
       ['an unrecognized extra field', { hacked: true }],
@@ -229,6 +233,14 @@ describe('Body weight HTTP (e2e, in-memory adapters, #1627)', () => {
         ],
       });
       expect(bad.statusCode).toBe(400);
+      const outOfBounds = await request('POST', '/body-weight/batch', {
+        entries: [
+          { date: '2025-12-17', weight: 178.6, unit: 'lbs' },
+          { date: '2025-12-18', weight: 1500, unit: 'lbs' },
+        ],
+      });
+      expect(outOfBounds.statusCode).toBe(400);
+      expect(outOfBounds.json().message).toMatch(/entries\[1\]: Weight of 1500 lbs is outside its range/);
       expect((await request('POST', '/body-weight/batch', { entries: ['178.6'] })).statusCode).toBe(400);
       expect((await request('GET', '/body-weight')).json()).toEqual([]);
     });

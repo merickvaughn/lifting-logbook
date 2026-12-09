@@ -1,0 +1,93 @@
+import { PrismaClient } from '@prisma/client';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import { parseIsoDate, replacedSides, toIsoDate } from '@lifting-logbook/core';
+import { BodyMeasurementSide, BodyMeasurementUnit } from '@lifting-logbook/types';
+import {
+  BodyMeasurementEntry,
+  BodyMeasurementInput,
+  IBodyMeasurementRepository,
+} from '../../ports/IBodyMeasurementRepository';
+import { canStartTransaction, runBatch } from './prisma-tx.util';
+
+const tracer = trace.getTracer('prisma-body-measurement-repository');
+
+type Row = { date: Date; kind: string; side: string; value: number; unit: string };
+
+const toEntry = (row: Row): BodyMeasurementEntry => ({
+  date: row.date,
+  kind: row.kind,
+  side: row.side as BodyMeasurementSide,
+  value: row.value,
+  unit: row.unit as BodyMeasurementUnit,
+});
+
+export class PrismaBodyMeasurementRepository implements IBodyMeasurementRepository {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly userId: string,
+  ) {}
+
+  async listMeasurements(filter: { from?: string; to?: string; kind?: string } = {}): Promise<BodyMeasurementEntry[]> {
+    const rows = await this.prisma.bodyMeasurement.findMany({
+      where: {
+        userId: this.userId,
+        ...(filter.kind !== undefined && { kind: filter.kind }),
+        date: {
+          ...(filter.from !== undefined && { gte: parseIsoDate(filter.from) }),
+          ...(filter.to !== undefined && { lte: parseIsoDate(filter.to) }),
+        },
+      },
+      orderBy: [{ date: 'asc' }, { kind: 'asc' }, { side: 'asc' }],
+    });
+    return rows.map(toEntry);
+  }
+
+  /**
+   * All or none, on the request's transaction client or in a transaction of their own. The unique
+   * key can't hold the one-form-per-limb rule, so each limb written takes a transaction-scoped
+   * advisory lock on (lifter, date, kind) before its other form is deleted: two requests writing
+   * `none` and `left` for one limb then run one after the other, and the second deletes the
+   * first's row. Locks are taken in key order, so two requests can't deadlock on each other.
+   */
+  async recordMeasurements(date: Date, values: readonly BodyMeasurementInput[]): Promise<void> {
+    const { userId } = this;
+    const day = toIsoDate(date);
+    const lockKeys = [
+      ...new Set(values.filter((v) => replacedSides(v.kind, v.side).length > 0).map((v) => `${userId}|${day}|${v.kind}`)),
+    ].sort();
+    // Raw SQL isn't auto-traced (ADR-024), hence the manual span.
+    await tracer.startActiveSpan('body_measurement.record', async (span) => {
+      try {
+        span.setAttribute('measurement.values', values.length);
+        span.setAttribute('lock.requested', lockKeys.length);
+        span.setAttribute('lock.in_transaction', !canStartTransaction(this.prisma));
+        await runBatch(this.prisma, (db) => [
+          ...lockKeys.map((key) => db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`),
+          ...values.flatMap(({ kind, side, value, unit }) => {
+            const others = replacedSides(kind, side);
+            return [
+              ...(others.length > 0 ? [db.bodyMeasurement.deleteMany({ where: { userId, date, kind, side: { in: others } } })] : []),
+              db.bodyMeasurement.upsert({
+                where: { userId_date_kind_side: { userId, date, kind, side } },
+                create: { userId, date, kind, side, value, unit },
+                update: { value, unit },
+              }),
+            ];
+          }),
+        ]);
+      } catch (e) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: e instanceof Error ? e.message : String(e) });
+        throw e;
+      } finally {
+        span.end();
+      }
+    });
+  }
+
+  async deleteMeasurement(date: string, kind: string, side: BodyMeasurementSide): Promise<boolean> {
+    const { count } = await this.prisma.bodyMeasurement.deleteMany({
+      where: { userId: this.userId, date: parseIsoDate(date), kind, side },
+    });
+    return count > 0;
+  }
+}

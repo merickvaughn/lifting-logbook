@@ -5,6 +5,7 @@ import { LiftRecord } from '@lifting-logbook/core';
 import { AuthUser } from '../../ports/auth';
 import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { PrismaBarbellComplexRepository } from '../prisma/barbell-complex.repository';
+import { PrismaBodyMeasurementRepository } from '../prisma/body-measurement.repository';
 import { PrismaBodyWeightRepository } from '../prisma/body-weight.repository';
 import { PrismaCustomLiftRepository } from '../prisma/custom-lift.repository';
 import { PrismaCustomProgramRepository } from '../prisma/custom-program.repository';
@@ -32,6 +33,7 @@ import { PrismaWorkoutDateOverrideRepository } from '../prisma/workout-date-over
 import { PrismaWorkoutLiftOverrideRepository } from '../prisma/workout-lift-override.repository';
 import { PrismaWorkoutRepository } from '../prisma/workout.repository';
 import { InMemoryBarbellComplexRepository } from '../in-memory/barbell-complex.adapter';
+import { InMemoryBodyMeasurementRepository } from '../in-memory/body-measurement.adapter';
 import { InMemoryBodyWeightRepository } from '../in-memory/body-weight.adapter';
 import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
 import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
@@ -123,6 +125,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       const prisma = this.getOrCreatePrisma();
       return {
         barbellComplex: new PrismaBarbellComplexRepository(prisma, userId),
+        bodyMeasurement: new PrismaBodyMeasurementRepository(prisma, userId),
         bodyWeight: new PrismaBodyWeightRepository(prisma, userId),
         customLift: new PrismaCustomLiftRepository(prisma, userId),
         customProgram: new PrismaCustomProgramRepository(prisma, userId),
@@ -177,11 +180,14 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     // unlike the shared seed, since custom programs belong to their owner.
     const customProgram = new InMemoryCustomProgramRepository();
     const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(false, customProgram);
+    // Weigh-ins are measurements of kind weight, as in Prisma's one table (#1865).
+    const bodyMeasurement = new InMemoryBodyMeasurementRepository();
     const bundle: RepositoryBundle = {
       dataSnapshot: new InMemoryDataSnapshotRepository(),
       trainingData,
       barbellComplex,
-      bodyWeight: new InMemoryBodyWeightRepository(),
+      bodyMeasurement,
+      bodyWeight: new InMemoryBodyWeightRepository(bodyMeasurement),
       customLift,
       customProgram,
       focus: new InMemoryFocusRepository(),

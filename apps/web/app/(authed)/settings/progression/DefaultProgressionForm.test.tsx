@@ -20,6 +20,7 @@ const settings = (defaultProgression: UserSettingsResponse['defaultProgression']
   workoutSchedule: null,
   defaultWeightIncrement: null,
   unit: null,
+  lengthUnit: 'in',
   defaultProgression,
 });
 

@@ -22,6 +22,7 @@ const saved = (workoutSchedule: UserSettingsResponse['workoutSchedule']): UserSe
   workoutSchedule,
   defaultWeightIncrement: null,
   unit: null,
+  lengthUnit: 'in',
   defaultProgression: null,
 });
 

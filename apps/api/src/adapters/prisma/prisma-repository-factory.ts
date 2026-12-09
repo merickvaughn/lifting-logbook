@@ -6,6 +6,7 @@ import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { PrismaService } from './prisma.service';
 import { RLS_TX_CLIENT } from './rls-context';
 import { PrismaBarbellComplexRepository } from './barbell-complex.repository';
+import { PrismaBodyMeasurementRepository } from './body-measurement.repository';
 import { PrismaBodyWeightRepository } from './body-weight.repository';
 import { PrismaCustomLiftRepository } from './custom-lift.repository';
 import { PrismaCustomProgramRepository } from './custom-program.repository';
@@ -69,6 +70,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
     const db = this.client();
     return {
       barbellComplex: new PrismaBarbellComplexRepository(db, user.id),
+      bodyMeasurement: new PrismaBodyMeasurementRepository(db, user.id),
       bodyWeight: new PrismaBodyWeightRepository(db, user.id),
       customLift: new PrismaCustomLiftRepository(db, user.id),
       customProgram: new PrismaCustomProgramRepository(db, user.id),
