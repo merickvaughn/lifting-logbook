@@ -146,6 +146,7 @@ function seedWorkout(
     lastSession?: { date: string; reps: number[] };
     group?: string;
     dayGroupId?: string;
+    complexSlot?: number;
   }[],
   { skipped = false, specOverrides = {} }: { skipped?: boolean; specOverrides?: Partial<LiftingProgramSpecResponse> } = {},
 ) {
@@ -242,6 +243,30 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
         timerAvailable: true,
       },
     ]);
+  });
+
+  it('stores a slot’s rounds where the API says, clear of a removed slot’s rows (#1790)', async () => {
+    seedWorkout([{ lift: 'complex:c-bear', planned: true, sets: [], complexSlot: 2 }]);
+    mockedMaxes.mockResolvedValue([{ lift: 'Deadlift', weight: 300 }]);
+    jest.mocked(fetchBarbellComplexes).mockResolvedValue([
+      {
+        id: 'c-bear',
+        name: 'Bear',
+        components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
+        interval: null,
+        trainingMax: null,
+        createdAt: '2026-11-27T00:00:00.000Z',
+      },
+    ]);
+
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    const html = renderToStaticMarkup(element);
+    const complexes = JSON.parse(
+      (html.match(/data-complexes="([^"]*)"/)?.[1] ?? '[]').replace(/&quot;/g, '"'),
+    ) as { ordinal: number }[];
+    expect(complexes.map((c) => c.ordinal)).toEqual([2]);
   });
 });
 

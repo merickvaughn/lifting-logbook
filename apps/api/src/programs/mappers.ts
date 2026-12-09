@@ -12,6 +12,7 @@ import {
   TrainingMaxHistoryEntry,
   buildLiftRecordId,
   complexIdOf,
+  MAX_LIFT_OCCURRENCE,
   MAX_SET_OCCURRENCE,
   isSameLift,
   liftIdFor,
@@ -524,16 +525,52 @@ export const toWorkoutResponse = (
   // `MAX_SET_OCCURRENCE - n` (`complexSetKey`), so a set goes to that slot when it names that
   // slot's complex; any other, such as an imported set, goes to the first slot of its complex.
   // One with no such slot, or no round, stays with its lift.
-  const complexSlots: { name: string | undefined; lift: string; occurrence: number }[] = [];
+  //
+  // A slot that leaves the plan after its sets were logged moves each later complex down a number,
+  // onto the removed slot's rows (#1790). So a slot stores at `n` only while no other complex's
+  // logged row sits there; otherwise it takes the lowest number no other complex's rows or slot
+  // use, and the logger is told it (`complexSlot`). A row stored at that number reads back to it.
+  const complexSlots: { name: string | undefined; lift: string; occurrence: number; storeAt: number }[] = [];
   if (plannedLifts && complexNames) {
     for (const { lift, occurrence = 0 } of plannedLifts) {
       const id = complexIdOf(lift);
-      if (id !== undefined) complexSlots.push({ name: complexNames.get(id), lift, occurrence });
+      if (id !== undefined) complexSlots.push({ name: complexNames.get(id), lift, occurrence, storeAt: complexSlots.length });
     }
+  }
+  if (complexSlots.length > 0) {
+    // The complex names whose rows each slot number holds.
+    const namesAt = new Map<number, Set<string>>();
+    for (const r of records) {
+      if (!r.complex || r.complexRound == null) continue;
+      const at = MAX_SET_OCCURRENCE - (r.occurrence ?? 0);
+      namesAt.set(at, (namesAt.get(at) ?? new Set()).add(r.complex));
+    }
+    const foreignAt = (at: number, name: string | undefined) =>
+      [...(namesAt.get(at) ?? [])].some((held) => held !== name);
+    // A slot keeps its own place unless another complex's rows are there.
+    const stays = complexSlots.map((slot, place) => !foreignAt(place, slot.name));
+    const taken = new Set<number>();
+    const free = (at: number, place: number, name: string | undefined) =>
+      !taken.has(at) && !foreignAt(at, name) && !(at !== place && at < complexSlots.length && stays[at]);
+    complexSlots.forEach((slot, place) => {
+      if (!stays[place]) {
+        // Where its own earlier rounds are, so they stay one block; else the lowest free number.
+        const own = [...namesAt.keys()]
+          .filter((at) => at >= 0 && MAX_SET_OCCURRENCE - at > MAX_LIFT_OCCURRENCE)
+          .sort((a, b) => a - b)
+          .find((at) => free(at, place, slot.name));
+        let at = own ?? 0;
+        while (own === undefined && !free(at, place, slot.name)) at++;
+        // Past the complexes' half: `complexSetKey` refuses it, so the card adds no round.
+        slot.storeAt = MAX_SET_OCCURRENCE - at > MAX_LIFT_OCCURRENCE ? at : MAX_SET_OCCURRENCE - MAX_LIFT_OCCURRENCE;
+      }
+      taken.add(slot.storeAt);
+    });
   }
   const complexSlotOf = (r: LiftRecord) => {
     if (!r.complex || r.complexRound == null) return undefined;
-    const placed = complexSlots[MAX_SET_OCCURRENCE - (r.occurrence ?? 0)];
+    const at = MAX_SET_OCCURRENCE - (r.occurrence ?? 0);
+    const placed = complexSlots.find((slot) => slot.storeAt === at) ?? complexSlots[at];
     return placed?.name === r.complex ? placed : complexSlots.find((slot) => slot.name === r.complex);
   };
 
@@ -596,7 +633,7 @@ export const toWorkoutResponse = (
       // slot's occurrence folds into it as its own block, so its rounds and set numbers move past
       // the slot's own below. Blocks past every lift occurrence keep them apart and in slot order.
       const slotIndex = MAX_SET_OCCURRENCE - (r.occurrence ?? 0);
-      const elsewhere = complexSlots[slotIndex] !== complexSlot && foldInto.has(complexSlot.lift);
+      const elsewhere = complexSlot.storeAt !== slotIndex && foldInto.has(complexSlot.lift);
       addSet(complexSlot.lift, elsewhere ? MAX_SET_OCCURRENCE + slotIndex : complexSlot.occurrence, { ...set, lift: r.lift });
       continue;
     }
@@ -687,6 +724,7 @@ export const toWorkoutResponse = (
     lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added, group, dayGroupId, lastSet }) => {
       emitted.add(liftOccurrenceKey(lift, occurrence));
       const sets = liftMap.get(liftOccurrenceKey(lift, occurrence))?.sets ?? [];
+      const complexSlot = complexSlots.find((slot) => slot.lift === lift && slot.occurrence === occurrence)?.storeAt;
       return {
         lift,
         sets,
@@ -700,6 +738,7 @@ export const toWorkoutResponse = (
         ...(dayGroupId !== undefined && { dayGroupId }),
         // The slot's last-set plan (#1740): a swapped-in lift inherits it, an added one has none.
         ...(lastSet !== undefined && { lastSet }),
+        ...(complexSlot !== undefined && { complexSlot }),
         ...withOccurrence(occurrence),
       };
     });

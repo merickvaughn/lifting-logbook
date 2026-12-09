@@ -145,7 +145,10 @@ export interface ComplexSlot {
   complex: ComplexPlan;
   tm: number;
   workWeights: number[];
-  /** Which complex slot of the workout it is, from 0, which places its sets (`complexSetKey`). */
+  /**
+   * The slot number its sets are stored under, from 0 (`complexSetKey`), unique in the workout: the
+   * API's `complexSlot`, usually its place among the day's complexes (#1790).
+   */
   ordinal: number;
   logged: LoggedComplexSet[];
   /** Whether the details page times the workout (`isTimeable`), so the card links a timed complex there. */

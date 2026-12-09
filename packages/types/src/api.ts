@@ -235,6 +235,12 @@ export interface WorkoutLiftResponse {
    */
   lastSet?: LastSetPlan;
   /**
+   * For a barbell complex's slot, the slot number its new rounds are stored under, from 0: pass it
+   * to core's `complexSetKey` (#1790). It is the slot's place among the day's complexes unless
+   * another complex's rows, logged before a slot left the plan, already sit there.
+   */
+  complexSlot?: number;
+  /**
    * Which occurrence of `lift` in this workout, from 0, present only above 0: a
    * program can plan one lift twice in a day, and each occurrence lists its own
    * sets (#1027). Log a set against an occurrence by sending this value back in
