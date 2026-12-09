@@ -73,10 +73,8 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
 // not the user's data. A Clear data snapshot (#1309) holds rows the lifter cleared, and its sets
 // download from the snapshot itself.
 // A pending Google link attempt (#1432) holds only a state hash and a PKCE verifier. An idempotency
-// key (#1662) holds a write's response, so a retry gets it again. body_weight holds only the
-// weigh-ins copied into body_measurement (#1864), which export from there, until #1867 drops it.
+// key (#1662) holds a write's response, so a retry gets it again.
 const NOT_EXPORTED = [
-  'BodyWeight',
   'DataSnapshot',
   'GoogleOauthRequest',
   'IdempotencyKey',
