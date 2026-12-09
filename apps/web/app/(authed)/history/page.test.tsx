@@ -313,7 +313,6 @@ describe('HistoryPage weigh-ins', () => {
 // #1866: the lifter's other body measurements and length unit for the Measurements tab.
 describe('HistoryPage measurements', () => {
   const CHEST = { date: '2026-11-30', kind: 'chest', side: 'none', value: 104, unit: 'cm' };
-  const WEIGHT = { date: '2026-11-30', kind: 'weight', side: 'none', value: 181.4, unit: 'lbs' };
 
   beforeEach(() => {
     (fetchLiftRecords as jest.Mock).mockResolvedValue([]);
@@ -326,10 +325,13 @@ describe('HistoryPage measurements', () => {
   const attr = (html: string, name: string) =>
     JSON.parse((html.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? '').replace(/&quot;/g, '"'));
 
-  it('passes them to the tabs without the weigh-ins, which have their own list, and the length unit', async () => {
+  it('asks for them without the weigh-ins, which have their own list, and passes them on with the length unit', async () => {
+    // The API leaves the weigh-ins out (#1928), so the page passes on whatever it gets.
+    const WEIGHT = { date: '2026-11-30', kind: 'weight', side: 'none', value: 181.4, unit: 'lbs' };
     (fetchMeasurements as jest.Mock).mockResolvedValueOnce([CHEST, WEIGHT]);
     const html = renderToStaticMarkup((await historyPage()) as ReactElement);
-    expect(attr(html, 'data-measurements')).toEqual([CHEST]);
+    expect(fetchMeasurements).toHaveBeenCalledWith({ excludeKind: 'weight' });
+    expect(attr(html, 'data-measurements')).toEqual([CHEST, WEIGHT]);
     expect(html).toContain('data-measurements-failed="false"');
     expect(html).toContain('data-length-unit="cm"');
   });

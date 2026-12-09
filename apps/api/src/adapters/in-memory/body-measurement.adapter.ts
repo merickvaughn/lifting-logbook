@@ -14,14 +14,15 @@ export class InMemoryBodyMeasurementRepository implements IBodyMeasurementReposi
   /** Keyed by date, kind and side: one value each, as the table's unique key holds. */
   private entries = new Map<string, BodyMeasurementEntry>();
 
-  async listMeasurements(filter: { from?: string; to?: string; kind?: string } = {}): Promise<BodyMeasurementEntry[]> {
+  async listMeasurements(filter: { from?: string; to?: string; kind?: string; excludeKind?: string } = {}): Promise<BodyMeasurementEntry[]> {
     return [...this.entries.values()]
       .filter((e) => {
         const date = toIsoDate(e.date);
         return (
           (filter.from === undefined || date >= filter.from) &&
           (filter.to === undefined || date <= filter.to) &&
-          (filter.kind === undefined || e.kind === filter.kind)
+          (filter.kind === undefined || e.kind === filter.kind) &&
+          (filter.excludeKind === undefined || e.kind !== filter.excludeKind)
         );
       })
       .sort((a, b) => toIsoDate(a.date).localeCompare(toIsoDate(b.date)) || a.kind.localeCompare(b.kind) || a.side.localeCompare(b.side));

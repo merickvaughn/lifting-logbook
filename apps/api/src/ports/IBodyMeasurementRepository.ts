@@ -20,8 +20,9 @@ export type BodyMeasurementInput = Omit<BodyMeasurementEntry, 'date'>;
  * range and delete arguments are bare `YYYY-MM-DD` strings, as for `IBodyWeightRepository`.
  */
 export interface IBodyMeasurementRepository {
-  /** Values in date order, then kind, then side; limited to `from`..`to` (inclusive) and `kind` when given. */
-  listMeasurements(filter?: { from?: string; to?: string; kind?: string }): Promise<BodyMeasurementEntry[]>;
+  /** Values in date order, then kind, then side; limited to `from`..`to` (inclusive) and `kind` when given, and
+   * leaving out `excludeKind` when given. */
+  listMeasurements(filter?: { from?: string; to?: string; kind?: string; excludeKind?: string }): Promise<BodyMeasurementEntry[]>;
 
   /**
    * Records each value for `date`, replacing the one stored for its kind and side, all or none. The

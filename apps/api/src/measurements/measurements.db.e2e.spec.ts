@@ -68,6 +68,10 @@ describeOrSkip('body measurements (full app, lifting_app role, #1865)', () => {
     ]);
     expect(await a.list(`?from=${D2}`)).toEqual([[D2, 'chest', 'none', 41, 'in']]);
     expect(await a.list('?kind=weight')).toEqual([[D1, 'weight', 'none', 180, 'lbs']]);
+    expect(await a.list('?excludeKind=weight')).toEqual([
+      [D1, 'body_fat', 'none', 14.5, '%'],
+      [D2, 'chest', 'none', 41, 'in'],
+    ]);
     expect(await newLifter().list()).toEqual([]);
   });
 
