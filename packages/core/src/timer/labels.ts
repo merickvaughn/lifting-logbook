@@ -70,8 +70,12 @@ const PHASE_SUB_LABEL = {
   // An activation carries the movement name and no prescription, so the
   // `label · spec` form would render a dangling separator.
   activation: (phase) => phase.set.setLabel,
+  // The next set's reps and weight too, which the lifter needs to load the bar, kept on one
+  // line so a narrow dial doesn't split "5 ×" from "300 lbs" (#1882).
   rest: (phase) =>
-    phase.next ? `Up next: ${liftLabel(phase.next)} · ${phase.next.setLabel}` : 'Last set done',
+    phase.next ?
+      `Up next: ${liftLabel(phase.next)} · ${phase.next.setLabel} · ${phase.next.spec.replace(/ /g, '\u00a0')}`
+    : 'Last set done',
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
 /** What the current phase is for: the set being performed, or what rest precedes. */
@@ -98,6 +102,31 @@ const QUEUE_ROW_DETAIL = {
 /** What follows the lift name on a session-queue row: the prescription, the movement, or a rest's round. */
 export function queueRowDetail(phase: TimerPhase): string {
   return QUEUE_ROW_DETAIL[phase.kind](phase);
+}
+
+/**
+ * Where the run is in the whole workout, for both surfaces' headers (#1882).
+ *
+ * "Workout" sets it apart from each lift's own "Set 1", since the count takes in
+ * warm-ups and every lift. During a rest the set it follows is done, so it says so
+ * rather than reading as the set still to do.
+ */
+export function workoutProgressLabel(
+  phase: TimerPhase | null,
+  ordinal: { current: number; total: number },
+): string {
+  return phase?.kind === 'rest' ?
+      `${ordinal.current} of ${ordinal.total} workout sets done`
+    : `Workout set ${ordinal.current} of ${ordinal.total}`;
+}
+
+/**
+ * Whether a rest's sub-label already names the next lift, so a surface shows no
+ * other lift beside it (#1834 on the dock, #1882 on the sheet and the page). A
+ * round's rest names its group instead, which stays.
+ */
+export function restNamesNextLift(phase: TimerPhase): boolean {
+  return phase.kind === 'rest' && phase.next != null && !isRoundRest(phase);
 }
 
 /** The primary control's label, for both surfaces. */

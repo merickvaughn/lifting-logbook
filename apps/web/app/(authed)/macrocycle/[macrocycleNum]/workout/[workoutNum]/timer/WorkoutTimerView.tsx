@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
@@ -11,6 +11,8 @@ import {
   phaseSubject,
   phaseSubLabel,
   primaryActionLabel,
+  restNamesNextLift,
+  workoutProgressLabel,
   queueRowDetail,
   queueSummary,
   signedTime,
@@ -47,6 +49,18 @@ export default function WorkoutTimerView({
   week,
 }: Props) {
   const [tab, setTab] = useState<Tab>('live');
+  // Each tab keeps its own scroll position, so going back to Settings returns to
+  // the row being edited rather than the top (#1882).
+  const tabScroll = useRef<Partial<Record<Tab, number>>>({});
+  const switchTab = (next: Tab) => {
+    if (next === tab) return;
+    tabScroll.current[tab] = window.scrollY;
+    setTab(next);
+  };
+  useLayoutEffect(() => {
+    const saved = tabScroll.current[tab];
+    if (saved !== undefined) window.scrollTo(0, saved);
+  }, [tab]);
 
   // Stable identity so the hook's mount effect does not re-run every render.
   const workout = useMemo(
@@ -154,7 +168,7 @@ export default function WorkoutTimerView({
             aria-selected={tab === 'live'}
             aria-controls="timer-panel-live"
             className={`${styles.tab} ${tab === 'live' ? styles.tabActive : ''} focus-ring`}
-            onClick={() => setTab('live')}
+            onClick={() => switchTab('live')}
           >
             Timer
           </button>
@@ -165,7 +179,7 @@ export default function WorkoutTimerView({
             aria-selected={tab === 'settings'}
             aria-controls="timer-panel-settings"
             className={`${styles.tab} ${tab === 'settings' ? styles.tabActive : ''} focus-ring`}
-            onClick={() => setTab('settings')}
+            onClick={() => switchTab('settings')}
           >
             Settings
           </button>
@@ -193,7 +207,7 @@ export default function WorkoutTimerView({
           </h1>
           <p className={styles.sessionMeta}>
             {running ?
-              `Set ${setOrdinal.current} of ${setOrdinal.total}${phase ? ` · ${phaseSubject(phase)}` : ''}`
+              `${workoutProgressLabel(phase, setOrdinal)}${phase ? ` · ${phaseSubject(phase)}` : ''}`
             : queue.length > 0 ?
               `${summary.sets} timed sets · ${formatDuration(summary.totalSeconds)} estimated`
             : 'Not started'}
@@ -225,13 +239,17 @@ export default function WorkoutTimerView({
           <span className={styles.dialSub}>{subLabel}</span>
         </TimerDial>
 
+        {/* A rest's "Up next" already names the lift to load, so the lift just finished isn't shown
+            beside it; the lines stay, empty, so the controls don't move (#1882). */}
         <div className={styles.liftLine}>
-          <p className={styles.liftLineName}>{phase ? phaseSubject(phase) : firstPhase ? phaseSubject(firstPhase) : '—'}</p>
+          <p className={styles.liftLineName}>
+            {phase ? (restNamesNextLift(phase) ? '' : phaseSubject(phase)) : firstPhase ? phaseSubject(firstPhase) : '—'}
+          </p>
           {groupPlaceLabel(phase ?? firstPhase ?? {}) && (
             <p className={styles.liftLineSpec}>{groupPlaceLabel(phase ?? firstPhase ?? {})}</p>
           )}
           {/* A round's rest is every lift's, so no one lift's training max (#1876). */}
-          <p className={styles.liftLineSpec}>{phase && isRoundRest(phase) ? '' : (phase?.tm ?? firstPhase?.tm ?? '')}</p>
+          <p className={styles.liftLineSpec}>{phase && (isRoundRest(phase) || restNamesNextLift(phase)) ? '' : (phase?.tm ?? firstPhase?.tm ?? '')}</p>
         </div>
 
         <div className={styles.controls}>

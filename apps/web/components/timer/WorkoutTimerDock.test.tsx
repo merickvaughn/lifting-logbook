@@ -128,7 +128,33 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     await user.click(screen.getByRole('button', { name: 'Skip' }));
 
-    expect(screen.getByText(/Up next:/).textContent).toBe('Up next: Bench Press · Set 2');
+    expect(screen.getByText(/Up next:/).textContent).toBe('Up next: Bench Press · Set 2 · 3 × 230 lbs');
+  });
+
+  // #1882: the sheet, like the bar, shows no other lift beside "Up next", and says the set is done.
+  it('shows only what comes next on the sheet during a rest', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    expect(within(sheet).getByText('1 of 2 workout sets done')).toBeInTheDocument();
+    expect(within(sheet).getByText('Up next: Bench Press · Set 2 · 3 × 230 lbs')).toBeInTheDocument();
+    expect(within(sheet).queryByText('Bench Press', { exact: true })).not.toBeInTheDocument();
+    expect(within(sheet).queryByText('TM: 285 lbs')).not.toBeInTheDocument();
+  });
+
+  it('names the workout’s count on the sheet during a set', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    expect(within(sheet).getByText('Workout set 1 of 2')).toBeInTheDocument();
+    expect(within(sheet).getByText('Bench Press')).toBeInTheDocument();
   });
 
   describe('the expanded sheet', () => {

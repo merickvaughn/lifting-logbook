@@ -106,6 +106,10 @@
 }
 
 .dockBtnPrimary {
+  /* Wide enough for its longest label, "Start next set", so changing label between
+     phases doesn't move the button under a finger (#1882). */
+  min-width: 8.5em;
+  white-space: nowrap;
   background: var(--color-accent);
   border-color: var(--color-accent);
   color: var(--color-on-accent);
@@ -201,6 +205,12 @@
 .sheetLiftSpec {
   color: var(--color-text-muted);
   margin: 0;
+}
+
+/* An empty line during a rest keeps its height, so the controls below stay put (#1882). */
+.sheetLiftName,
+.sheetLiftSpec {
+  min-height: 1lh;
 }
 
 .sheetControls {
