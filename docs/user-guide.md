@@ -12,9 +12,10 @@ This guide is for lifters using the Lifting Logbook web app. It walks through ev
 6. [Training maxes](#training-maxes)
 7. [Strength goals](#strength-goals)
 8. [Workout schedule](#workout-schedule)
-9. [History](#history)
-10. [Programs](#programs)
-11. [Glossary](#glossary)
+9. [Diet and training phases](#diet-and-training-phases)
+10. [History](#history)
+11. [Programs](#programs)
+12. [Glossary](#glossary)
 
 ---
 
@@ -91,7 +92,7 @@ Submitting writes a `LiftRecord` per set. As soon as the first set is logged, th
 
 **Route:** `/macrocycle/<n>/workout/<m>/detail`
 
-A summary view with the workout's status badge, date, week number, total lifts, total sets, and an expandable list of planned lifts (warm-up plus work sets, with weights filled in from your current training max).
+A summary view with the workout's status badge, date, week number, total lifts, total sets, and an expandable list of planned lifts (warm-up plus work sets, with weights filled in from your current training max). If the workout's date falls in a [diet or training phase](#diet-and-training-phases), a small tag under the date names it, such as "Cut · Strength".
 
 Actions available from here:
 
@@ -154,13 +155,27 @@ The form validates that you've picked at least one day before saving, and re-see
 
 ---
 
+## Diet and training phases
+
+**Route:** `/settings/phases`
+
+Record what you were eating for and training for over a stretch of time: a diet phase (such as Cut, Bulk or Maintenance) and a training phase (such as Strength or Hypertrophy). Each has a start date and an optional end date; leave the end empty while it is still going. Two stretches of the same kind can't overlap, and adding one that starts while another is open ends the open one the day before.
+
+The phases then show where you read your training:
+
+- **Workouts** — the [workout detail](#workout-detail) page and a non-cycle workout show a tag such as "Cut · Strength" for the workout's date: the day its sets were logged, or its scheduled date before then. Maintenance names its kind ("Diet maintenance").
+- **History** — each Lift History row carries the tag for its date.
+- **Calendar** (`/calendar`) — a Diet phase row and a Training phase row draw each stretch as a band. Tap a band to see its dates and a link back to this page.
+
+---
+
 ## History
 
 **Route:** `/history`
 
 Four tabs:
 
-- **Lift History** — every set you've ever logged. Search by lift name, filter by lift, sort by date. PR rows are flagged.
+- **Lift History** — every set you've ever logged. Search by lift name, filter by lift, sort by date. PR rows are flagged, and a row whose date falls in a [diet or training phase](#diet-and-training-phases) carries its tag.
 - **TM Timeline** — the chronological feed of training max changes across all lifts, with the percentage delta from the previous value.
 - **Macrocycles** — the program's macrocycles, and the imports you can undo.
 - **Measurements** — your weigh-ins and your other body measurements, described below.
