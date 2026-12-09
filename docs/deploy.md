@@ -1061,6 +1061,23 @@ re-run the failed deploy jobs:
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261205120000_lift_record_logged_body_weight
 ```
 
+#### If the body measurement migration fails
+
+`20261208213000_body_measurement` (#1864) creates `body_measurement` and copies every `body_weight`
+row into it. It locks `body_weight`, waiting up to 40 seconds, and holds it until it commits. It runs
+in one transaction, so a failure changes nothing and the previous API revision keeps serving.
+*Canceling statement due to lock timeout* means a weigh-in request held `body_weight`; retry while
+nobody is logging. Mark it rolled back as above, naming this migration, then re-run the failed
+deploy jobs:
+
+```bash
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261208213000_body_measurement
+```
+
+Approve this deploy while nobody is logging: until the new revision serves, a weigh-in the old one
+adds, changes or deletes stays in `body_weight` only. #1867 copies the added ones before it drops
+that table; a change or deletion made in that window has to be made again.
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

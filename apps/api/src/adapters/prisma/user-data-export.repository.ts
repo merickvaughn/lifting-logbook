@@ -5,6 +5,7 @@ import {
   LiftRecordGroup,
   UserDataRows,
 } from '../../ports/IUserDataExportRepository';
+import { WEIGHT } from './body-weight.repository';
 import { PrismaExecutor } from './prisma-tx.util';
 
 function withoutUserId<T extends { userId: string }>(rows: T[]): Omit<T, 'userId'>[] {
@@ -59,7 +60,15 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       macrocycleDashboards: withoutUserId(await this.prisma.macrocycleDashboard.findMany({ where })),
       macrocycleScheduledWorkouts: withoutUserId(await this.prisma.macrocycleScheduledWorkout.findMany({ where })),
       trainingMaxHistory: withoutUserId(await this.prisma.trainingMaxHistory.findMany({ where })),
-      bodyWeights: withoutUserId(await this.prisma.bodyWeight.findMany({ where, orderBy: { date: 'asc' } })),
+      // Weigh-ins live in body_measurement as kind `weight` (#1864); the key keeps its old shape.
+      bodyWeights: withoutUserId(
+        (
+          await this.prisma.bodyMeasurement.findMany({
+            where: { ...where, ...WEIGHT },
+            orderBy: { date: 'asc' },
+          })
+        ).map(({ id, userId, date, value, unit, createdAt }) => ({ id, userId, date, weight: value, unit, createdAt })),
+      ),
       workoutDateOverrides: withoutUserId(await this.prisma.workoutDateOverride.findMany({ where })),
       workoutSkipOverrides: withoutUserId(await this.prisma.workoutSkipOverride.findMany({ where })),
       workoutLiftOverrides: withoutUserId(await this.prisma.workoutLiftOverride.findMany({ where })),
