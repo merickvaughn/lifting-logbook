@@ -80,11 +80,10 @@ function checkedInterval(
 /**
  * A complex's name, trimmed. A lift's name is refused ({@link isLiftName}), and so is the name of
  * another of the account's complexes, `exceptId` aside, ignoring case (#1532): `Bear` and `bear`
- * would read as one complex in the editor, on the workout page and in a program row. The database
- * index on the name is case-sensitive, so the case-blind check is made here. It reads then writes,
- * so two concurrent saves of `Bear` and `bear` can both pass; a lifter's complexes come from their
- * own editor, so that is accepted rather than enforced by a case-blind index. A saved superset or
- * circuit's name is refused the same way (#1742), since Settings → Groups lists both together.
+ * would read as one complex in the editor, on the workout page and in a program row. A saved
+ * superset or circuit's name is refused the same way (#1742), since Settings → Groups lists both
+ * together. This check gives the clear error; two concurrent saves that both pass it are held by
+ * the database's case-blind index and the repositories' group-name lock (#1813).
  */
 function checkedName(
   name: string,

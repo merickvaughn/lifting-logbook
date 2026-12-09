@@ -8,6 +8,9 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { SavedGroupResponse } from '@lifting-logbook/types';
+import { PrismaBarbellComplexRepository } from '../adapters/prisma/barbell-complex.repository';
+import { PrismaSavedGroupRepository } from '../adapters/prisma/saved-group.repository';
+import { BarbellComplexConflictError, SavedGroupConflictError } from '../ports/errors';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
 
@@ -105,7 +108,7 @@ describeOrSkip('Saved groups HTTP (e2e, PrismaRepositoryFactory, #1742)', () => 
     await create('Push Pull');
     const second = await create('Arms', owner, ['Dip', 'Hammer Curl']);
     expect((await owner('POST', '/lifts/groups', { name: 'Push Pull', lifts: PUSH_PULL })).statusCode).toBe(409);
-    // The unique index is case-sensitive; the controller refuses another case.
+    // Another case is refused too.
     expect((await owner('POST', '/lifts/groups', { name: 'push pull', lifts: PUSH_PULL })).statusCode).toBe(409);
     expect((await owner('PATCH', `/lifts/groups/${second.id}`, { name: 'PUSH PULL' })).statusCode).toBe(409);
     const complex = { name: 'Bear', components: [{ lift: 'Deadlift', reps: 5 }, { lift: 'Front Squat', reps: 5 }] };
@@ -114,6 +117,52 @@ describeOrSkip('Saved groups HTTP (e2e, PrismaRepositoryFactory, #1742)', () => 
     const unknown = '00000000-0000-4000-8000-000000000000';
     expect((await owner('PATCH', `/lifts/groups/${unknown}`, { name: 'Legs' })).statusCode).toBe(404);
     expect((await owner('DELETE', `/lifts/groups/${unknown}`)).statusCode).toBe(404);
+  });
+
+  const rows = async () => {
+    const where = { userId: USER_OWNER };
+    return (await prisma.savedGroup.count({ where })) + (await prisma.barbellComplex.count({ where }));
+  };
+  const codesOf = (responses: { statusCode: number }[]) => responses.map((res) => res.statusCode).sort();
+
+  it('lets one of two concurrent groups `Arms` and `arms` through (#1813)', async () => {
+    const responses = await Promise.all([
+      owner('POST', '/lifts/groups', { name: 'Arms', lifts: PUSH_PULL }),
+      owner('POST', '/lifts/groups', { name: 'arms', lifts: PUSH_PULL }),
+    ]);
+    expect(codesOf(responses)).toEqual([201, 409]);
+    expect(await rows()).toBe(1);
+  });
+
+  it('lets one of a concurrent group `Bear` and complex `bear` through (#1813)', async () => {
+    const complex = { name: 'bear', components: [{ lift: 'Deadlift', reps: 5 }, { lift: 'Front Squat', reps: 5 }] };
+    const responses = await Promise.all([
+      owner('POST', '/lifts/groups', { name: 'Bear', lifts: PUSH_PULL }),
+      owner('POST', '/lifts/complexes', complex),
+    ]);
+    expect(codesOf(responses)).toEqual([201, 409]);
+    expect(await rows()).toBe(1);
+  });
+
+  // The repositories alone, past the controller's read-then-write check, as a save that lost the
+  // race to another would meet them (#1813).
+  it('refuses, in the database, a name another group or complex has in another case (#1813)', async () => {
+    const groups = new PrismaSavedGroupRepository(prisma, USER_OWNER);
+    const complexes = new PrismaBarbellComplexRepository(prisma, USER_OWNER);
+    const arms = await groups.create({ name: 'Arms', lifts: PUSH_PULL });
+    await expect(groups.create({ name: 'arms', lifts: PUSH_PULL })).rejects.toBeInstanceOf(SavedGroupConflictError);
+    await expect(
+      complexes.create({ name: 'ARMS', components: [{ lift: 'Deadlift', reps: 5 }], interval: null, trainingMax: null }),
+    ).rejects.toBeInstanceOf(SavedGroupConflictError);
+
+    const bear = await complexes.create({
+      name: 'Bear', components: [{ lift: 'Deadlift', reps: 5 }], interval: null, trainingMax: null,
+    });
+    await expect(groups.create({ name: 'bear', lifts: PUSH_PULL })).rejects.toBeInstanceOf(BarbellComplexConflictError);
+    await expect(groups.update(arms.id, { name: 'BEAR' })).rejects.toBeInstanceOf(BarbellComplexConflictError);
+    await expect(complexes.update(bear.id, { name: 'aRmS' })).rejects.toBeInstanceOf(SavedGroupConflictError);
+    // A rename to another case of its own name is not a clash.
+    expect(await groups.update(arms.id, { name: 'ARMS' })).toMatchObject({ name: 'ARMS' });
   });
 
   it("neither lists nor changes another user's group, and lets both users use one name", async () => {

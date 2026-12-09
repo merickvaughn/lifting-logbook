@@ -166,7 +166,7 @@ describeOrSkip('Barbell complexes HTTP (e2e, PrismaRepositoryFactory, #1495)', (
     const second = await create('Clean complex');
     expect((await owner('POST', '/lifts/complexes', { name: 'Bear', components: BEAR })).statusCode).toBe(409);
     expect((await owner('PATCH', `/lifts/complexes/${second.id}`, { name: 'Bear' })).statusCode).toBe(409);
-    // The unique index is case-sensitive; the controller refuses another case (#1532).
+    // Another case is refused too (#1532, #1813).
     expect((await owner('POST', '/lifts/complexes', { name: 'bear', components: BEAR })).statusCode).toBe(409);
     expect((await owner('PATCH', `/lifts/complexes/${second.id}`, { name: 'BEAR' })).statusCode).toBe(409);
     const unknown = '00000000-0000-4000-8000-000000000000';
