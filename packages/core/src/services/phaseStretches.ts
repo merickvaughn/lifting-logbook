@@ -61,6 +61,9 @@ export type StretchPlan<T extends StretchSpan = StretchSpan> =
  * - A new stretch (no `changingId`) that starts after an open stretch's start ends that stretch
  *   the day before it (`endOpen`), so moving from a cut to a bulk is one step. A change to an
  *   existing stretch ends nothing; it is refused if it would overlap.
+ *
+ * The web app's Playwright mock API (`apps/web/e2e/mock-api.mjs`, `/phases`) copies these rules,
+ * since it imports nothing; change it with them.
  */
 export function planStretch<T extends StretchSpan>(
   existing: readonly T[],

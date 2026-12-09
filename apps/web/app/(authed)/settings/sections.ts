@@ -44,6 +44,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
       'Choose which days of the week you train so generated workouts land on the right dates.',
   },
   {
+    href: '/settings/phases',
+    label: 'Phases',
+    description: 'Record when you were cutting, bulking or training for strength, and change it.',
+  },
+  {
     href: '/settings/weight-rounding',
     label: 'Weight Rounding',
     description:

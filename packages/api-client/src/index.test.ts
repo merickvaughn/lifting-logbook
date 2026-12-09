@@ -573,6 +573,54 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('phase stretches (#1563)', () => {
+    const stretch = {
+      id: 's 1',
+      setting: 'diet' as const,
+      phase: 'cut' as const,
+      startDate: '2026-01-05',
+      endDate: null,
+      createdAt: '2026-12-09T00:00:00.000Z',
+    };
+
+    it('lists the stretches', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([stretch]), { status: 200 }));
+      await expect(makeClient().fetchPhaseStretches()).resolves.toEqual([stretch]);
+      expect(lastCall()[0]).toBe('http://api.test/v1/phases');
+    });
+
+    it('POSTs a stretch, and returns the message on a 409', async () => {
+      const message = 'This overlaps the cut stretch from 2026-01-05, which has no end date';
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message }), { status: 409 }));
+      const body = { setting: 'diet' as const, phase: 'bulk' as const, startDate: '2026-01-01', endDate: '2026-02-01' };
+      await expect(makeClient().createPhaseStretch(body)).resolves.toEqual({ ok: false, conflictMessage: message });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/phases');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify(body));
+    });
+
+    it('PATCHes a stretch by its encoded id', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(stretch), { status: 200 }));
+      await expect(makeClient().updatePhaseStretch('s 1', { endDate: null })).resolves.toEqual({ ok: true, data: stretch });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/phases/s%201');
+      expect(init.method).toBe('PATCH');
+      expect(init.body).toBe(JSON.stringify({ endDate: null }));
+    });
+
+    it('DELETEs a stretch, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deletePhaseStretch('s1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/phases/s1');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deletePhaseStretch('s1')).rejects.toThrow();
+    });
+  });
+
   describe('program-day groups (#1743)', () => {
     const lifts = [{ lift: 'Bench Press' }, { lift: 'Barbell Row', occurrence: 1 }];
 
