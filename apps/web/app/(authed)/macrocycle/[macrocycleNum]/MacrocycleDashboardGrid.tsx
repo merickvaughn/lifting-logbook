@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import GlossaryLink from '@/components/GlossaryLink';
+import VolumeSummary from '@/components/VolumeSummary';
 import { computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
 import styles from './MacrocycleDashboardGrid.module.css';
 
@@ -32,6 +33,11 @@ export function groupWeeksIntoBlocks(
   }
   if (blocks.size <= 1) return null;
   return [...blocks.entries()].map(([block, group]) => ({ block, ...group }));
+}
+
+/** Whether a week has any set to count, planned or done, or a lift it couldn't count. */
+function hasVolume(volume: NonNullable<WeekRow['volume']>): boolean {
+  return [volume.planned.muscles, volume.done.muscles].some((v) => v.counts.length > 0 || v.uncounted.length > 0);
 }
 
 function findCurrentWeek(weeks: WeekRow[]): number {
@@ -99,12 +105,18 @@ export default function MacrocycleDashboardGrid({
   weeks,
   unit,
   mesocycleWeeks = 1,
+  unlistedLogged = [],
+  volumeNotes = {},
 }: {
   macrocycleNum: number;
   weeks: WeekRow[];
   unit: WeightUnit;
   /** Weeks per mesocycle; when > 1 the weeks are grouped under block headers. */
   mesocycleWeeks?: number;
+  /** Workouts with logged sets that the grid doesn't list, and how many sets (#1019). */
+  unlistedLogged?: { workoutNum: number; sets: number }[];
+  /** Which of the lifter's muscle settings and custom lifts failed to load for the counts. */
+  volumeNotes?: { overridesFailed?: boolean; customLiftsFailed?: boolean };
 }) {
   const currentWeek = findCurrentWeek(weeks);
 
@@ -144,6 +156,19 @@ export default function MacrocycleDashboardGrid({
             {row.workouts.map((cell) => (
               <WorkoutCard key={cell.workoutNum} cell={cell} macrocycleNum={macrocycleNum} unit={unit} />
             ))}
+            {row.volume && hasVolume(row.volume) && (
+              <VolumeSummary
+                caption={`Week ${row.week} working sets`}
+                muscles={[
+                  { label: 'Planned', volume: row.volume.planned.muscles },
+                  { label: 'Done', volume: row.volume.done.muscles },
+                ]}
+                patterns={[
+                  { label: 'Planned', volume: row.volume.planned.patterns },
+                  { label: 'Done', volume: row.volume.done.patterns },
+                ]}
+              />
+            )}
           </div>
         )}
       </div>
@@ -212,6 +237,21 @@ export default function MacrocycleDashboardGrid({
             ))
           : weeks.map(renderWeek)}
       </div>
+      {volumeNotes.overridesFailed && (
+        <p className={styles.note}>Your muscle settings didn’t load, so lifts are counted by their built-in muscles.</p>
+      )}
+      {volumeNotes.customLiftsFailed && (
+        <p className={styles.note}>Your custom lifts didn’t load, so they aren’t counted.</p>
+      )}
+      {unlistedLogged.length > 0 && (
+        <p className={styles.note}>
+          Not in any week above, so not counted:{' '}
+          {unlistedLogged
+            .map(({ workoutNum, sets }) => `workout ${workoutNum} (${sets} ${sets === 1 ? 'set' : 'sets'} logged)`)
+            .join(', ')}
+          .
+        </p>
+      )}
     </section>
   );
 }

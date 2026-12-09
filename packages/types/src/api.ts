@@ -602,6 +602,26 @@ export interface MacrocycleDashboardResponse {
   skippedWorkoutNums: number[];
   /** `workoutNum`s with at least one logged lift record in this macrocycle. */
   completedWorkoutNums: number[];
+  /**
+   * Each workout's lift overrides, keyed by `workoutNum`, in the order each was last written, as
+   * `applyLiftOverrides` needs them (#1019). Workouts with none are absent. The dashboard applies
+   * them to its cards and its weekly set counts.
+   */
+  liftOverrides: Record<number, LiftOverrideResponse[]>;
+  /** The macrocycle's logged sets, counted per workout and stored lift occurrence (#1019). */
+  loggedSetCounts: LoggedSetCountResponse[];
+}
+
+/** How many sets are logged under one stored lift occurrence of one workout (#1019). */
+export interface LoggedSetCountResponse {
+  workoutNum: number;
+  /** The lift as stored, before any swap regroups its sets. */
+  lift: string;
+  /** Which occurrence of `lift` in the workout, from 0 (#1027). */
+  occurrence: number;
+  /** True for sets logged in a barbell complex (#1496): removing the lift leaves them. */
+  inComplex: boolean;
+  sets: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -659,6 +679,10 @@ export interface LiftOverrideResponse {
   action: LiftOverrideAction;
   lift: string;
   replacedBy?: string;
+  /** Which occurrence of `lift` it stands for, present only above 0 (#1637). */
+  occurrence?: number;
+  /** For a `replace`: which occurrence of `replacedBy` the slot became, when stored (#1637). */
+  replacedByOccurrence?: number;
 }
 
 // ---------------------------------------------------------------------------

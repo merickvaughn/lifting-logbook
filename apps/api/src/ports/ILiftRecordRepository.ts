@@ -1,4 +1,4 @@
-import { LiftRecord, NotedSet, SetSlot, liftIdFor } from '@lifting-logbook/core';
+import { LiftRecord, LoggedSetGroup, NotedSet, SetSlot, liftIdFor } from '@lifting-logbook/core';
 import type { SetStage, SetStyle } from '@lifting-logbook/types';
 
 /**
@@ -65,6 +65,11 @@ export function dateRangesByMacrocycle(rows: Iterable<{ macrocycleNum: number; d
   return ranges;
 }
 
+/** How many records one stored lift occurrence of one workout holds ({@link ILiftRecordRepository.getLoggedSetCounts}). */
+export interface LoggedSetCount extends LoggedSetGroup {
+  workoutNum: number;
+}
+
 export interface ILiftRecordRepository {
   /** The macrocycle's records, or only workout `workoutNum`'s when it's given. */
   getLiftRecords(program: string, macrocycleNum: number, workoutNum?: number): Promise<LiftRecord[]>;
@@ -79,12 +84,19 @@ export interface ILiftRecordRepository {
   getRecordedPrograms(): Promise<string[]>;
 
   /**
-   * The distinct `workoutNum`s with at least one logged record in the macrocycle —
-   * what the macrocycle dashboard's `completedWorkoutNums` is built from. A grouped
+   * The distinct `workoutNum`s with at least one logged record in the macrocycle. A grouped
    * query rather than `getLiftRecords` + a reduce, which fetched every column
    * of every row in the macrocycle to keep a handful of integers (issue #982).
    */
   getLoggedWorkoutNums(program: string, macrocycleNum: number): Promise<Set<number>>;
+
+  /**
+   * The macrocycle's records counted per workout, stored lift occurrence and whether they were
+   * logged in a complex, without reading a set (#1019): what the macrocycle dashboard's weekly
+   * Done counts and its `completedWorkoutNums` are built from. Like {@link getLoggedWorkoutNums},
+   * a grouped query, not `getLiftRecords` (#982).
+   */
+  getLoggedSetCounts(program: string, macrocycleNum: number): Promise<LoggedSetCount[]>;
 
   /** How many records the macrocycle holds, counted without reading them (#1180). */
   countLiftRecords(program: string, macrocycleNum: number): Promise<number>;

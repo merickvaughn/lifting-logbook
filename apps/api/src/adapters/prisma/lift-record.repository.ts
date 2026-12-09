@@ -25,6 +25,7 @@ import {
   ILiftRecordRepository,
   LastSessionsBefore,
   LiftRecordUpdates,
+  LoggedSetCount,
   latestWorkoutByLift,
   setsByLift,
 } from '../../ports/ILiftRecordRepository';
@@ -64,6 +65,23 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
       where: { userId: this.userId, program, macrocycleNum },
     });
     return new Set(rows.map((r) => r.workoutNum));
+  }
+
+  async getLoggedSetCounts(program: string, macrocycleNum: number): Promise<LoggedSetCount[]> {
+    // Grouped in SQL like getLoggedWorkoutNums: one row per workout, stored lift occurrence and
+    // complex, not one per set. `complex` is grouped by value, then folded to whether it is set.
+    const rows = await this.prisma.liftRecord.groupBy({
+      by: ['workoutNum', 'lift', 'occurrence', 'complex'],
+      where: { userId: this.userId, program, macrocycleNum },
+      _count: { _all: true },
+    });
+    return rows.map((r) => ({
+      workoutNum: r.workoutNum,
+      lift: r.lift,
+      occurrence: r.occurrence,
+      inComplex: r.complex !== null,
+      sets: r._count._all,
+    }));
   }
 
   async countLiftRecords(program: string, macrocycleNum: number): Promise<number> {
