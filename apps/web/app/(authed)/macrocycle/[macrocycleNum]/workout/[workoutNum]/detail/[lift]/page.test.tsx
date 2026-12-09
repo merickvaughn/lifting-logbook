@@ -112,8 +112,6 @@ describe('LiftDetailPage — a lift with nothing logged yet (#1060)', () => {
 
     expect(html).toContain('Lateral Raise');
     expect(html).toContain('No sets logged yet.');
-    // A catalog lift is settled without the custom-lift fetch.
-    expect(mockedCustomLifts).not.toHaveBeenCalled();
   });
 
   it('shows one of the lifter’s custom lifts with an empty history', async () => {
@@ -161,14 +159,13 @@ describe('LiftDetailPage — a lift stored under an id (#1807)', () => {
     expect(html).toContain('history-filters:2026-01-12');
   });
 
-  it('heads a catalog id with the catalog name, reading no custom lifts', async () => {
+  it('heads a catalog id with the catalog name', async () => {
     mockedRecords.mockResolvedValue([record('barbell-row', '2026-01-12')]);
 
     const html = await renderLift('barbell-row');
 
     expect(html).toContain('>Barbell Row</h1>');
     expect(html).toContain('history-filters:2026-01-12');
-    expect(mockedCustomLifts).not.toHaveBeenCalled();
   });
 
   it('heads a custom lift by its id, and says why, when the custom-lift read fails', async () => {
@@ -198,5 +195,19 @@ describe('LiftDetailPage — grouped sets (#1746)', () => {
     mockedRecords.mockResolvedValue([set('bench', 'Bench Press'), set('row', 'barbell-row'), set('carry', ZERCHER)]);
 
     expect(await renderLift('Bench Press')).toContain('partners-bench=Barbell Row+Zercher Carry;');
+  });
+
+  it('reads a catalog lift’s custom lifts alongside its other reads, not after them (#1896)', async () => {
+    let resolveRecords: (rows: unknown[]) => void = () => undefined;
+    mockedCustomLifts.mockClear();
+    mockedRecords.mockReturnValue(new Promise((resolve) => { resolveRecords = resolve; }));
+
+    const page = renderLift('Bench Press');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockedCustomLifts).toHaveBeenCalledTimes(1);
+
+    resolveRecords([]);
+    await page;
+    expect(mockedCustomLifts).toHaveBeenCalledTimes(1);
   });
 });
