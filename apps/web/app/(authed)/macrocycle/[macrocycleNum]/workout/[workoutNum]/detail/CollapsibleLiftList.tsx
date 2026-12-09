@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { formatWeight } from '@lifting-logbook/core';
+import { formatWeight, GROUP_KIND_LABELS, groupKindOf } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { plannedRowIds } from '@/lib/focusWorkout';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
@@ -255,6 +255,15 @@ export default function CollapsibleLiftList({
   // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
   // (#1780). The History link keeps the stored `lift`.
   const liftName = useMemo(() => plannedLiftName(liftDetails, customLifts), [liftDetails, customLifts]);
+  // "Superset A" for each planned group of two or more lifts (#1876), by its letter, as the timer
+  // runs it round by round. A letter only one lift has groups nothing.
+  const groupTitles = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of liftDetails) if (d.group !== undefined) counts.set(d.group, (counts.get(d.group) ?? 0) + 1);
+    return new Map(
+      [...counts].filter(([, n]) => n > 1).map(([g, n]) => [g, `${GROUP_KIND_LABELS[groupKindOf(n)]} ${g}`]),
+    );
+  }, [liftDetails]);
   // Keyed by row id, not lift name: the same lift can appear twice in one
   // workout, so ids count occurrences, and a planned row also carries its
   // position, which is the identity the timer uses for it (issue #971).
@@ -331,7 +340,13 @@ export default function CollapsibleLiftList({
           lift = detail.lift;
           name = slotName(detail, liftName);
           historyLink = detail.complex === undefined;
-          label = detail.tm > 0 ? <span className={styles.liftTM}>TM: {formatWeight(detail.tm, 'lbs', unit)}</span> : null;
+          const groupTitle = detail.group === undefined ? undefined : groupTitles.get(detail.group);
+          label = (
+            <>
+              {detail.tm > 0 && <span className={styles.liftTM}>TM: {formatWeight(detail.tm, 'lbs', unit)}</span>}
+              {groupTitle && <span className={styles.areaTag}>{groupTitle}</span>}
+            </>
+          );
           summary = `${detail.warmUpCount > 0 ? `${detail.warmUpCount} warm-up • ` : ''}${detail.workCount} working`;
           panel = (
             <PlannedPanel

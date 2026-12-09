@@ -119,3 +119,28 @@ describe('CollapsibleLiftList — a lift stored under an id (#1780)', () => {
     expect(screen.getByRole('button', { name: 'Start timer at Landmine Press Set 1' })).toBeInTheDocument();
   });
 });
+
+describe('CollapsibleLiftList — a grouped lift (#1876)', () => {
+  it('names the superset on each of its lifts, and on no other', () => {
+    render(
+      <WorkoutTimerProvider lifts={[]} program="531" macrocycleNum={1} workoutNum={1}>
+        <CollapsibleLiftList
+          liftDetails={[
+            { ...detail('Bench Press'), group: 'A' },
+            { ...detail('Barbell Row'), group: 'A' },
+            detail('Squat'),
+            // A letter only one lift has groups nothing.
+            { ...detail('Curl'), group: 'B' },
+          ]}
+          customLifts={[]}
+          macrocycleNum={1}
+          workoutNum={1}
+          unit="lbs"
+        />
+      </WorkoutTimerProvider>,
+    );
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((item) => within(item).queryByText('Superset A') !== null)).toEqual([true, true, false, false]);
+    expect(screen.queryByText(/Superset B|Circuit/)).not.toBeInTheDocument();
+  });
+});

@@ -25,6 +25,22 @@ export function liftLabel(entry: { lift: string; name?: string | undefined }): s
   return entry.name ?? entry.lift;
 }
 
+/**
+ * Whose phase it is (#1876): a superset round's rest is the group's, "Superset A", not the last
+ * lift's; every other phase is its lift's.
+ */
+export function phaseSubject(phase: TimerPhase): string {
+  return phase.kind === 'rest' && phase.groupTitle && phase.round ? phase.groupTitle : liftLabel(phase);
+}
+
+/**
+ * `Superset A · Round 2 of 3` for a grouped working set or its round's rest. Nothing for a warm-up,
+ * which is done lift by lift before the rounds, so naming the group on each would only crowd the queue.
+ */
+export function groupPlaceLabel(phase: Pick<TimerPhase, 'groupTitle' | 'round' | 'rounds'>): string | undefined {
+  return phase.groupTitle && phase.round ? `${phase.groupTitle} · Round ${phase.round} of ${phase.rounds}` : undefined;
+}
+
 /** `Paused · Rest`, or just the phase label when running. */
 export function phaseLabel(phase: TimerPhase, paused: boolean): string {
   return `${paused ? 'Paused · ' : ''}${phase.label}`;
@@ -69,11 +85,12 @@ export const QUEUE_KIND_LABEL = {
 const QUEUE_ROW_DETAIL = {
   prep: () => '',
   set: (phase) => ` · ${phase.set.spec}`,
-  rest: () => '',
+  // A round's rest already names its group (`phaseSubject`); the round follows.
+  rest: (phase) => (phase.groupTitle && phase.round ? ` · Round ${phase.round} of ${phase.rounds}` : ''),
   activation: (phase) => ` · ${phase.set.setLabel}`,
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
-/** What follows the lift name on a session-queue row: the prescription, or the movement. */
+/** What follows the lift name on a session-queue row: the prescription, the movement, or a rest's round. */
 export function queueRowDetail(phase: TimerPhase): string {
   return QUEUE_ROW_DETAIL[phase.kind](phase);
 }

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
-  liftLabel,
+  groupPlaceLabel,
+  phaseSubject,
   phaseLabel,
   phaseSubLabel,
   primaryActionLabel,
@@ -102,7 +103,7 @@ export default function WorkoutTimerDock({
             </span>
             <span className={styles.dockSub}>
               {/* A rest's sub-label already names the next set's lift (#1834). */}
-              {phase.kind === 'rest' && phase.next ? sub : `${liftLabel(phase)} — ${sub}`}
+              {phase.kind === 'rest' && phase.next ? sub : `${phaseSubject(phase)} — ${sub}`}
             </span>
           </button>
 
@@ -158,7 +159,8 @@ export default function WorkoutTimerDock({
             </TimerDial>
 
             <div className={styles.sheetLift}>
-              <p className={styles.sheetLiftName}>{liftLabel(phase)}</p>
+              <p className={styles.sheetLiftName}>{phaseSubject(phase)}</p>
+              {groupPlaceLabel(phase) && <p className={styles.sheetLiftSpec}>{groupPlaceLabel(phase)}</p>}
               <p className={styles.sheetLiftSpec}>{phase.tm ?? phase.set.spec}</p>
             </div>
 

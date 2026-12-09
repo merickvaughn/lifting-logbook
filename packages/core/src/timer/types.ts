@@ -294,6 +294,9 @@ export interface TimerPhase {
    */
   lead?: number;
   round?: number;
+  /** A grouped lift's group, "Superset A", and its number of rounds (#1876); absent for a lift in no group. */
+  groupTitle?: string;
+  rounds?: number;
 }
 
 /**
