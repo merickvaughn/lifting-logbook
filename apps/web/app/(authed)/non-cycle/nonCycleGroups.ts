@@ -12,6 +12,13 @@ import {
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
 
+/**
+ * How far under the stage before it a drop added on this page starts. Nothing here plans the
+ * lift, so it has no increment of its own, and the 1.25 default left drops nobody loads, such as
+ * 223.75 after 225 (#1894). 5 is a pair of 2.5 plates, the largest weight-increment setting.
+ */
+export const NON_CYCLE_DROP_STEP = 5;
+
 /** A non-cycle workout as the logger's group rules read a day (#1745). */
 export interface NonCycleDay {
   /** Each lift with single sets or in a pairing, with its sets: one per round where it's grouped. */

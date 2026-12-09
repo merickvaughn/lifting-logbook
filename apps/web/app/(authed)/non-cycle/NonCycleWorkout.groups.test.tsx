@@ -14,6 +14,7 @@ import {
 import { localToday } from '@/lib/calendarDay';
 import { buildDayEditsKey, writeDayEdits } from '@/lib/workoutDayEdits';
 import { NO_DAY_EDITS } from '@lifting-logbook/view-models';
+import { buildDraftKey, writeDraft } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/workoutDraftStorage';
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
@@ -161,6 +162,22 @@ describe('a superset on a non-cycle workout', () => {
     expect(screen.queryByRole('region', { name: 'Superset A' })).not.toBeInTheDocument();
   });
 
+  it('drops a deleted workout’s unlogged round drafts when a new workout takes its number (#1894)', async () => {
+    const user = userEvent.setup();
+    // The deleted workout 7 left round 2's Barbell Row typed but not logged.
+    const staleKey = buildDraftKey('non-cycle', 1, 7, 'Barbell Row', 2, undefined, 'mc-non-cycle');
+    writeDraft(staleKey, { weight: '315', reps: '1', notes: '', weightTyped: true, repsTyped: true });
+    renderWorkout();
+    await makeSuperset(user);
+    await logRow(user, 'Bench Press set 1', '135', '8');
+    await screen.findByRole('button', { name: 'Edit Bench Press set 1' });
+
+    await user.click(screen.getByRole('button', { name: 'Add a round to Superset A' }));
+
+    expect(screen.getByLabelText('Barbell Row set 2 weight in lbs')).toHaveValue(null);
+    expect(localStorage.getItem(staleKey)).toBeNull();
+  });
+
   it('starts a regrouped letter at one round', async () => {
     const user = userEvent.setup();
     renderWorkout();
@@ -270,8 +287,9 @@ describe('staged sets from the set form', () => {
     await fillForm(user, '225', '8');
 
     await user.click(screen.getByRole('button', { name: 'Add a drop' }));
-    // A drop starts the app's default increment under the set: nothing plans one here.
-    expect(screen.getByLabelText('Stage 2 weight in lbs')).toHaveValue(223.75);
+    // Nothing plans the lift here, so a drop starts a pair of 2.5s under the set, a weight one can
+    // load, not the 1.25 default's 223.75 (#1894).
+    expect(screen.getByLabelText('Stage 2 weight in lbs')).toHaveValue(220);
     await user.clear(screen.getByLabelText('Stage 2 weight in lbs'));
     await user.type(screen.getByLabelText('Stage 2 weight in lbs'), '185');
     await user.type(screen.getByLabelText('Stage 2 reps'), '6');

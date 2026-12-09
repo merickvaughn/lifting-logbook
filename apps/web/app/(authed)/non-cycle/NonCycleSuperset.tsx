@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  DEFAULT_WEIGHT_INCREMENT,
   NON_CYCLE_PROGRAM,
   type CreateLiftRecordRequest,
   type LiftRecordResponse,
@@ -12,7 +11,7 @@ import { groupTitle, setKey, type LoggerGroup } from '@lifting-logbook/view-mode
 import SupersetCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/SupersetCard';
 import type { UngroupScope } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
 import WorkingSetRow from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkingSetRow';
-import type { NonCycleDay } from './nonCycleGroups';
+import { NON_CYCLE_DROP_STEP, type NonCycleDay } from './nonCycleGroups';
 import styles from './NonCycleWorkout.module.css';
 
 /** What a superset or circuit does to maxes outside a program: nothing until Finish asks. */
@@ -84,7 +83,7 @@ export default function NonCycleSuperset({
             held={false}
             setGroup={group.tag}
             liftLabel={listing(lift.lift)}
-            increment={DEFAULT_WEIGHT_INCREMENT}
+            increment={NON_CYCLE_DROP_STEP}
             bodyWeight={null}
             isBodyweightComponent={false}
             isReadOnly={false}

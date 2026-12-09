@@ -3,6 +3,7 @@ import {
   buildDraftKey,
   buildModificationsDraftKey,
   clearDraft,
+  clearWorkoutDrafts,
   readDraft,
   readModificationsDraft,
   writeDraft,
@@ -12,6 +13,29 @@ import {
 beforeEach(() => {
   window.localStorage.clear();
   jest.restoreAllMocks();
+});
+
+it('clears one workout’s drafts, by id and by number, and no other workout’s (#1894)', () => {
+  const draft = { weight: '140', reps: '', notes: '' };
+  const workout = { program: 'non-cycle', macrocycleNum: 1, macrocycleId: 'mc-1', workoutNum: 7 };
+  const mine = [
+    buildDraftKey('non-cycle', 1, 7, 'Bench Press', 2, undefined, 'mc-1'),
+    buildDraftKey('non-cycle', 1, 7, 'Bench Press', 2),
+    buildModificationsDraftKey('non-cycle', 1, 7, 'Bench Press', undefined, 'mc-1'),
+  ];
+  const others = [
+    buildDraftKey('non-cycle', 1, 70, 'Bench Press', 2, undefined, 'mc-1'),
+    buildDraftKey('non-cycle', 1, 7, 'Bench Press', 2, undefined, 'mc-2'),
+    buildDraftKey('5-3-1', 1, 7, 'Bench Press', 2),
+  ];
+  for (const key of [...mine, ...others]) writeDraft(key, draft);
+  window.localStorage.setItem('theme', 'navy');
+
+  clearWorkoutDrafts(workout);
+
+  for (const key of mine) expect(window.localStorage.getItem(key)).toBeNull();
+  for (const key of others) expect(readDraft(key)).toEqual(draft);
+  expect(window.localStorage.getItem('theme')).toBe('navy');
 });
 
 it('builds a namespaced key from program/macrocycle/workout/lift/set', () => {
