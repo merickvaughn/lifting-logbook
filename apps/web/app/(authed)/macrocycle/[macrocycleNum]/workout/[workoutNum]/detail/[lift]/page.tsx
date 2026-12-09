@@ -34,8 +34,8 @@ export default async function LiftDetailPage({
   // The lifter's custom lifts name a lift stored under a custom lift's id (#1807) and tell a
   // custom lift with nothing logged from an unknown one (#1060). A catalog lift's page reads them
   // too, alongside the others: a grouped set names its partners, which may be custom lifts, and
-  // waiting for the set history to know whether any are grouped would add a request's wait (#1896). The read is unbounded like its siblings, since it can decide the page is not found;
-  // a failed read shows the lift as stored.
+  // waiting for the set history to know whether any are grouped would add a request's wait (#1896). The read is unbounded like its
+  // siblings, since it can decide the page is not found; a failed read shows the lift as stored.
   // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/[lift]/page.test.tsx
   const [maxes, history, allRecords, unit, customLifts] = await Promise.all([
     fetchTrainingMaxes(program),
