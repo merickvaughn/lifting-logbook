@@ -22,8 +22,8 @@ export default async function PhasesPage() {
   return (
     <>
       <p>
-        Record what your eating and your training were aimed at, and when. A date has at most one of
-        each, and a date with neither is fine.
+        Record what your eating and your training were aimed at, and when. Each day can have one diet
+        phase and one training phase, or none.
       </p>
       <PhaseStretchesEditor setting="diet" initialStretches={stretches.filter((s) => s.setting === 'diet')} />
       <PhaseStretchesEditor setting="training" initialStretches={stretches.filter((s) => s.setting === 'training')} />

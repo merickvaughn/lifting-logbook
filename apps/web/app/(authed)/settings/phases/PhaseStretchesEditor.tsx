@@ -10,6 +10,7 @@ import { DIET_PHASE_LABELS, TRAINING_PHASE_LABELS } from '@/lib/phases';
 import { formatDay, isIsoDay } from '@/lib/supplementHistory';
 import buttons from '@/components/button.module.css';
 import styles from '../groups/GroupsEditor.module.css';
+import own from './Phases.module.css';
 
 const LABELS: Record<PhaseSetting, Record<string, string>> = {
   diet: DIET_PHASE_LABELS,
@@ -120,9 +121,12 @@ export default function PhaseStretchesEditor({
       if (!result.ok) {
         // Name the stretch in the way as the list does. The API's message, which writes dates as
         // stored, stands when this page's copy of the list doesn't explain the refusal.
-        const seen = planStretch(stretches, body, draft.id === null ? undefined : draft.id);
+        // Oldest first, so of two in the way it names the earlier one.
+        const seen = planStretch([...stretches].reverse(), body, draft.id === null ? undefined : draft.id);
         setError({
-          message: seen.kind === 'overlap' ? `This overlaps ${name(seen.with)}, ${span(seen.with)}.` : result.conflictMessage,
+          message: `${
+            seen.kind === 'overlap' ? `This overlaps ${name(seen.with)}, ${span(seen.with)}.` : result.conflictMessage
+          } Change the dates, or edit that one first.`,
           field: 'start',
         });
         setFocusTarget('start');
@@ -187,8 +191,15 @@ export default function PhaseStretchesEditor({
     }
   }
 
+  // In the form while it's open, beside the buttons that caused it; below the list otherwise.
+  const errorMessage = error && (
+    <p id={errorId} role="alert" className={own.error}>
+      {error.message}
+    </p>
+  );
+
   return (
-    <section ref={root}>
+    <section ref={root} className={own.section}>
       <h2>{heading}</h2>
 
       {stretches.length === 0 ?
@@ -312,8 +323,12 @@ export default function PhaseStretchesEditor({
             {...invalidProps('end')}
           />
           {draft.id === null && (
-            <p className={styles.hint}>A new {noun} that starts after the current one ends it the day before.</p>
+            <p className={styles.hint}>
+              If a {noun} with no end date started earlier, this one ends it the day before. Any other
+              overlap isn’t allowed.
+            </p>
           )}
+          {errorMessage}
           <div className={styles.row}>
             <button type="submit" className={buttons.primary} disabled={busy}>
               {busy ? 'Saving…' : `Save ${noun}`}
@@ -326,11 +341,7 @@ export default function PhaseStretchesEditor({
       }
 
       <p role="status">{status}</p>
-      {error && (
-        <p id={errorId} role="alert">
-          {error.message}
-        </p>
-      )}
+      {draft === null && errorMessage}
     </section>
   );
 }

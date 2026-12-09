@@ -44,7 +44,9 @@ test('reaches Phases from Settings, adds a cut then a bulk, and fixes the bulkâ€
   await diet.getByRole('button', { name: 'Edit Bulk, Apr 1, 2026 onward' }).click();
   await diet.getByLabel('Start date').fill('2026-03-01');
   await diet.getByRole('button', { name: 'Save diet phase' }).click();
-  await expect(diet.getByRole('alert')).toHaveText('This overlaps Cut, Jan 5, 2026 to Mar 31, 2026.');
+  await expect(diet.getByRole('alert')).toHaveText(
+    'This overlaps Cut, Jan 5, 2026 to Mar 31, 2026. Change the dates, or edit that one first.',
+  );
 
   await diet.getByLabel('Start date').fill('2026-04-01');
   await diet.getByLabel(/End date/).fill('2026-06-30');

@@ -139,11 +139,28 @@ describe('PhaseStretchesEditor (#1563)', () => {
     await fill(user, 'cut', '2025-12-01', '2026-01-31');
     await user.click(screen.getByRole('button', { name: 'Save diet phase' }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('This overlaps Bulk, Sep 1, 2025 to Dec 31, 2025.');
+    // In the form, beside the Save button, and saying what to do.
+    expect(within(screen.getByRole('form', { name: 'New diet phase' })).getByRole('alert')).toHaveTextContent(
+      'This overlaps Bulk, Sep 1, 2025 to Dec 31, 2025. Change the dates, or edit that one first.',
+    );
     expect(screen.getByLabelText('Start date')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Start date')).toHaveFocus();
     expect(screen.getByRole('form', { name: 'New diet phase' })).toBeInTheDocument();
     expect(logClientError).not.toHaveBeenCalled();
+  });
+
+  it('names the earlier of two stretches in the way', async () => {
+    const user = userEvent.setup();
+    const cut = { ...CUT, endDate: '2026-03-31' };
+    const bulk = { ...CUT, id: 'bulk-1', phase: 'bulk' as const, startDate: '2026-04-01' };
+    mockedCreate.mockResolvedValue({ ok: false, conflictMessage: 'from the API' });
+    render(<PhaseStretchesEditor setting="diet" initialStretches={[cut, bulk]} />);
+
+    await user.click(screen.getByRole('button', { name: 'Add diet phase' }));
+    await fill(user, 'recomp', '2026-02-01');
+    await user.click(screen.getByRole('button', { name: 'Save diet phase' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This overlaps Cut, Jan 5, 2026 to Mar 31, 2026.');
   });
 
   it('refuses an end date before the start date without asking the API', async () => {
