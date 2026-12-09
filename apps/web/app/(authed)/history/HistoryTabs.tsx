@@ -18,7 +18,7 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import PhaseTag from '@/components/PhaseTag';
-import { phaseTag } from '@/lib/phases';
+import { phaseTag, type PhaseTagText } from '@/lib/phases';
 import { undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
@@ -494,6 +494,17 @@ function LiftHistoryTab({
     });
   }, [records, search, liftFilter, listing]);
 
+  // The phase tag of each date that has one (#1564), worked out once per date rather than per row
+  // on every keystroke.
+  const tagsByDate = useMemo(() => {
+    const tags = new Map<string, PhaseTagText>();
+    for (const date of new Set(records.map((r) => r.date))) {
+      const tag = phaseTag(phaseStretches, date);
+      if (tag) tags.set(date, tag);
+    }
+    return tags;
+  }, [records, phaseStretches]);
+
   return (
     <div>
       <div className={styles.filters}>
@@ -567,9 +578,11 @@ function LiftHistoryTab({
                     {r.isPR && <span className={styles.prBadge}>PR</span>}
                     <SupplementsLink date={r.date} />
                     {/* On its own line, so the cell grows down rather than widening the table. */}
-                    <div>
-                      <PhaseTag tag={phaseTag(phaseStretches, r.date)} />
-                    </div>
+                    {tagsByDate.has(r.date) && (
+                      <div>
+                        <PhaseTag tag={tagsByDate.get(r.date)} />
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

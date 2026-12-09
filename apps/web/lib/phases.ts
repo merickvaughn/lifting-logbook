@@ -1,5 +1,5 @@
 import { stretchHolds } from '@lifting-logbook/core';
-import type { DietPhase, PhaseStretchResponse, TrainingPhase } from '@lifting-logbook/types';
+import type { DietPhase, PhaseSetting, PhaseStretchResponse, TrainingPhase } from '@lifting-logbook/types';
 
 /** How each diet phase is written on screen (#1562). */
 export const DIET_PHASE_LABELS: Record<DietPhase, string> = {
@@ -18,9 +18,19 @@ export const TRAINING_PHASE_LABELS: Record<TrainingPhase, string> = {
   maintenance: 'Maintenance',
 };
 
-/** A stretch's value as its Settings label. */
-export function stretchLabel(stretch: PhaseStretchResponse): string {
-  return stretch.setting === 'diet' ? DIET_PHASE_LABELS[stretch.phase] : TRAINING_PHASE_LABELS[stretch.phase];
+/**
+ * Each setting's name: the Settings → Phases headings, the calendar's row labels, and what a
+ * screen reader hears before a tag's value (#1564).
+ */
+export const PHASE_SETTING_LABELS: Record<PhaseSetting, string> = { diet: 'Diet phase', training: 'Training phase' };
+
+/**
+ * A stretch's value as its Settings label. A value this build doesn't know (an API newer than the
+ * web app) is shown as the API sent it, as Settings → Phases does.
+ */
+export function stretchLabel(stretch: Pick<PhaseStretchResponse, 'setting' | 'phase'>): string {
+  const labels: Record<string, string> = stretch.setting === 'diet' ? DIET_PHASE_LABELS : TRAINING_PHASE_LABELS;
+  return labels[stretch.phase] ?? stretch.phase;
 }
 
 /** A date's phase tag: the text shown, and what a screen reader hears. */
@@ -43,8 +53,10 @@ export function phaseTag(stretches: readonly PhaseStretchResponse[], date: strin
     const stretch = stretches.find((s) => s.setting === setting && stretchHolds(s, date));
     if (!stretch) continue;
     const label = stretchLabel(stretch);
-    shown.push(stretch.phase === 'maintenance' ? `${setting === 'diet' ? 'Diet' : 'Training'} maintenance` : label);
-    spoken.push(`${setting === 'diet' ? 'Diet' : 'Training'} phase ${label}`);
+    const settingName = PHASE_SETTING_LABELS[setting];
+    // "Diet phase" → "Diet maintenance".
+    shown.push(stretch.phase === 'maintenance' ? settingName.replace(/ phase$/, ' maintenance') : label);
+    spoken.push(`${settingName} ${label}`);
   }
   return shown.length > 0 ? { text: shown.join(' · '), spoken: spoken.join(', ') } : null;
 }

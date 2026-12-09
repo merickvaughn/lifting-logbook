@@ -59,6 +59,11 @@ describe('phaseTag', () => {
     );
   });
 
+  it('shows a value this build has no label for as the API sent it', () => {
+    const future = { ...stretch('diet', 'cut', '2026-01-01', null), phase: 'reverse-diet' } as unknown as PhaseStretchResponse;
+    expect(phaseTag([future], '2026-01-02')).toEqual({ text: 'reverse-diet', spoken: 'Diet phase reverse-diet' });
+  });
+
   it('says which setting each value is in, for a screen reader', () => {
     expect(phaseTag([strength, cut], '2026-03-01')?.spoken).toBe('Diet phase Cut, Training phase Strength');
     expect(phaseTag([strength], '2026-03-01')?.spoken).toBe('Training phase Strength');

@@ -21,7 +21,7 @@ import {
   type PhaseStretchResponse,
   type WeightUnit,
 } from '@lifting-logbook/types';
-import { stretchLabel } from '@/lib/phases';
+import { PHASE_SETTING_LABELS, stretchLabel } from '@/lib/phases';
 import { formatDay } from '@/lib/supplementHistory';
 import { createFocusBlock, deleteFocusBlock, fetchFocusBlocks, fetchFocusBlockSummary } from '@/lib/client-api';
 import {
@@ -66,7 +66,9 @@ interface Props {
   bodyWeightsFailed?: boolean;
   /**
    * The lifter's diet and training phase stretches (#1564), all of them: the window is only known
-   * here. Null when the page couldn't read them, which the two phase rows say.
+   * here. Null when the page couldn't read them, which the two phase rows say. (Unlike body
+   * weights, failure is null rather than a separate flag: the rows show either the stretches or
+   * the failure, never both, so one prop can't disagree with itself. Left out, it means none.)
    */
   phaseStretches?: readonly PhaseStretchResponse[] | null;
 }
@@ -337,8 +339,6 @@ export default function FocusCalendar({
   );
 }
 
-const PHASE_ROW_LABELS: Record<PhaseSetting, string> = { diet: 'Diet phase', training: 'Training phase' };
-
 /**
  * A Diet phase or Training phase row (#1564): each of the lifter's stretches of that setting as a
  * band labelled with its value. An open stretch runs to the view's end. A band is a button, like
@@ -368,7 +368,7 @@ function PhaseRow({
   return (
     <div className={styles.row}>
       <span className={styles.label}>
-        <b>{PHASE_ROW_LABELS[setting]}</b>
+        <b>{PHASE_SETTING_LABELS[setting]}</b>
       </span>
       <div className={styles.track}>
         {grid}
@@ -492,7 +492,11 @@ function BodyWeightRow({
   );
 }
 
-/** A stretch's dates: "Dec 1 – Jan 31, 2025", or "Feb 1, 2025 onward" when it has no end. */
+/**
+ * A stretch's dates: "Dec 1 – Jan 31, 2025", or "Feb 1, 2025 onward" when it has no end. A closed
+ * range uses `runLabel`, as every other bar on the calendar does, rather than Settings → Phases'
+ * "Dec 1, 2024 to Jan 31, 2025": on this page it should read like the bars beside it.
+ */
 function stretchSpan(stretch: PhaseStretchResponse): string {
   return stretch.endDate === null ?
       `${formatDay(stretch.startDate)} onward`
@@ -501,7 +505,7 @@ function stretchSpan(stretch: PhaseStretchResponse): string {
 
 /** The card for a tapped diet or training phase band (#1564): its dates and where to change it. */
 function StretchDetail({ stretch }: { stretch: PhaseStretchResponse }) {
-  const setting = PHASE_ROW_LABELS[stretch.setting];
+  const setting = PHASE_SETTING_LABELS[stretch.setting];
   return (
     <section className={styles.card} aria-label={`Selected ${setting.toLowerCase()}`}>
       <h2 className={styles.detailTitle}>

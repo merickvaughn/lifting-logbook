@@ -7,8 +7,8 @@ import styles from './PhaseTag.module.css';
  * phase, so a screen reader hears the spoken form instead ("Diet phase Cut, Training phase
  * Strength"), and a pointer gets it as a tooltip. Renders nothing when no phase holds the date.
  */
-export default function PhaseTag({ tag }: { tag: PhaseTagText | null }) {
-  if (tag === null) return null;
+export default function PhaseTag({ tag }: { tag: PhaseTagText | null | undefined }) {
+  if (!tag) return null;
   return (
     <span className={styles.tag} data-testid="phase-tag" title={tag.spoken}>
       <span className={styles.srOnly}>{tag.spoken}</span>
