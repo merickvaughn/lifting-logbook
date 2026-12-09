@@ -197,6 +197,23 @@ node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.
 Both also run as CI steps (`ci.yml` → `lint-and-test`). Change a token in both files; a new
 theme goes in `THEME_NAMES`, `themes` and a `[data-theme]` block.
 
+## Theme text contrast (`globals.css`)
+
+Every theme's text colors must reach 4.5:1 on the backgrounds they're drawn on
+([WCAG 2.2 SC 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum),
+[#1318](https://github.com/merickvaughn/lifting-logbook/issues/1318)). The check holds the list of
+text/background token pairs (`PAIRS`); a new text or surface token needs a pair there.
+
+`--color-accent` and `--color-success` are for fills and marks. Colored **text** uses
+`--color-accent-text` and `--color-success-text`, because iron's bright accent is about 2.3:1 on
+white. The check can't see which token a rule uses, and it doesn't check non-text marks.
+
+```bash
+node scripts/check-theme-contrast.mjs && node --test scripts/check-theme-contrast.test.mjs
+```
+
+Both also run as CI steps. The test also checks white text on the program purpose badges.
+
 ## OpenAPI spec (`apps/api/openapi/v1.json`)
 
 The committed spec is what a client outside the monorepo, the mobile app among them, is checked

@@ -28,7 +28,7 @@
 
 /* Links inherit the text color globally, so one inside a sentence is marked here. */
 .pageIntro a {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
 }
 
@@ -79,7 +79,7 @@
 }
 
 .tabActive {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   border-bottom-color: var(--color-accent);
   font-weight: 600;
 }

@@ -189,7 +189,7 @@
 /* Links inherit the text color globally, so one inside a sentence is marked here. */
 .trackNote a,
 .card a {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
 }
 
