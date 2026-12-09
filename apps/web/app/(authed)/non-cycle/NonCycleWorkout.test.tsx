@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
@@ -310,6 +310,30 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(errorSpy).toHaveBeenCalledWith('[client-mutation] deleteNonCycleWorkout failed', failure, { workoutNum: 3 });
     expect(mockPush).not.toHaveBeenCalled();
     confirm.mockRestore();
+  });
+
+  it('shows the phase tag it is given under the title, and none without one (#1564)', () => {
+    const { unmount } = render(
+      <NonCycleWorkout
+        program="5-3-1"
+        catalog={[]}
+        complexes={[]}
+        customLifts={[]}
+        unit="lbs"
+        workout={WORKOUT}
+        phaseTag={{
+          text: 'Diet maintenance · Training maintenance',
+          spoken: 'Diet phase Maintenance, Training phase Maintenance',
+        }}
+      />,
+    );
+    const tag = screen.getByTestId('phase-tag');
+    expect(within(tag).getByText('Diet maintenance · Training maintenance')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(tag).getByText('Diet phase Maintenance, Training phase Maintenance')).toBeInTheDocument();
+    unmount();
+
+    renderWorkout(WORKOUT);
+    expect(screen.queryByTestId('phase-tag')).not.toBeInTheDocument();
   });
 
   it('labels a set stored under a catalog or custom lift id by the lift’s name (#1718)', () => {

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { BodyWeightResponse } from '@lifting-logbook/types';
-import { fetchBodyWeights, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import { fetchBodyWeights, fetchMacrocycleDashboard, fetchPhaseStretches, fetchProgramSpec } from '@/lib/api';
 import { addDaysUTC, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import { getActiveProgram } from '@/lib/active-program';
 import { calendarWindow, datedProgramPhases, type DatedPhase } from '@/lib/focusCalendar';
@@ -27,7 +27,7 @@ export default async function CalendarPage() {
   // window later, so from that day's window start every weigh-in the calendar can draw is read.
   const bodyWeightsFrom = calendarWindow(toIsoDate(addDaysUTC(parseIsoDate(today), -1))).start;
   let bodyWeightsFailed = false;
-  const [dashboard, specs, unit, bodyWeights] = await Promise.all([
+  const [dashboard, specs, unit, bodyWeights, phaseStretches] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     getPreferredUnit(),
@@ -37,6 +37,12 @@ export default async function CalendarPage() {
       console.error('[CalendarPage] body weight read failed, the calendar shows no line', err);
       bodyWeightsFailed = true;
       return [];
+    }),
+    // The Diet phase and Training phase rows (#1564). A failed read says so on those rows.
+    // fallback-covered-by: apps/web/app/(authed)/calendar/page.test.tsx
+    fetchPhaseStretches().catch((err: unknown) => {
+      console.error('[CalendarPage] phase stretches read failed, the calendar shows no phases', err);
+      return null;
     }),
   ]);
 
@@ -48,6 +54,12 @@ export default async function CalendarPage() {
   }
 
   return (
-    <FocusCalendar phases={phases} unit={unit} bodyWeights={bodyWeights} bodyWeightsFailed={bodyWeightsFailed} />
+    <FocusCalendar
+      phases={phases}
+      unit={unit}
+      bodyWeights={bodyWeights}
+      bodyWeightsFailed={bodyWeightsFailed}
+      phaseStretches={phaseStretches}
+    />
   );
 }

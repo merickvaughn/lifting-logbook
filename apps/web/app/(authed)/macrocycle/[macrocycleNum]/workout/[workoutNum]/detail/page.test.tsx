@@ -14,6 +14,8 @@ jest.mock('@/lib/api', () => ({
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // A lift with no spec row reads the progression settings (#1249); none of the lifter's own.
   fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
+  // The phase tag's read (#1564); no stretches unless a test seeds some.
+  fetchPhaseStretches: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -89,7 +91,14 @@ jest.mock('./RescheduleForm', () => ({
 }));
 jest.mock('./SkipForm', () => ({ __esModule: true, default: () => <div>skip-form</div> }));
 
-import { fetchWorkout, fetchProgramSpec, fetchTrainingMaxes, fetchCustomLifts, fetchFocusPlan } from '@/lib/api';
+import {
+  fetchWorkout,
+  fetchProgramSpec,
+  fetchTrainingMaxes,
+  fetchCustomLifts,
+  fetchFocusPlan,
+  fetchPhaseStretches,
+} from '@/lib/api';
 import WorkoutDetailPage from './page';
 
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;
@@ -97,6 +106,7 @@ const mockedSpec = fetchProgramSpec as unknown as jest.Mock;
 const mockedMaxes = fetchTrainingMaxes as unknown as jest.Mock;
 const mockedCustomLifts = fetchCustomLifts as unknown as jest.Mock;
 const mockedFocusPlan = fetchFocusPlan as unknown as jest.Mock;
+const mockedStretches = fetchPhaseStretches as unknown as jest.Mock;
 
 // Each row names its type, as every built-in preset's does, so nothing reads the progression
 // settings (#1249); the loader's own tests cover a row that names none.
@@ -355,5 +365,124 @@ describe('WorkoutDetailPage — duplicate lift advisory (#1109)', () => {
 
     expect(html).toContain('duplicate-advisory: custom-lift-7f3a=Landmine Press');
     expect(html).toContain('custom lifts: custom-lift-7f3a=Landmine Press');
+  });
+});
+
+describe('WorkoutDetailPage — phase tag (#1564)', () => {
+  const cut = {
+    id: 'cut-1',
+    setting: 'diet',
+    phase: 'cut',
+    startDate: '2026-01-05',
+    endDate: '2026-03-30',
+    createdAt: '2026-01-05T00:00:00.000Z',
+  };
+  const strength = {
+    id: 'strength-1',
+    setting: 'training',
+    phase: 'strength',
+    startDate: '2026-02-01',
+    endDate: null,
+    createdAt: '2026-02-01T00:00:00.000Z',
+  };
+
+  /** A workout on `date`, with its Squat sets logged or still planned. */
+  function seedDated(date: string, logged: boolean) {
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date,
+      skipped: false,
+      lifts: [
+        logged ?
+          { lift: 'Squat', sets: [{ setNum: 1, weight: 225, reps: 5, notes: '' }], planned: false }
+        : { lift: 'Squat', sets: [], planned: true },
+      ],
+    });
+    mockedSpec.mockResolvedValue([spec('Squat')]);
+    mockedMaxes.mockResolvedValue([{ lift: 'Squat', weight: 200 }]);
+  }
+
+  async function renderTag(): Promise<string | null> {
+    document.body.innerHTML = await renderPage();
+    // The shown text; the spoken form beside it is covered by phases.test.ts.
+    return screen.queryByTestId('phase-tag')?.querySelector('[aria-hidden="true"]')?.textContent ?? null;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedCustomLifts.mockResolvedValue([]);
+    mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
+  });
+
+  afterEach(() => {
+    mockedStretches.mockResolvedValue([]);
+  });
+
+  it('shows "Cut · Strength" under the date when both stretches hold it', async () => {
+    seedDated('2026-03-01', false);
+    mockedStretches.mockResolvedValue([strength, cut]);
+
+    expect(await renderTag()).toBe('Cut · Strength');
+  });
+
+  it('shows "Cut" alone when only a diet phase holds the date', async () => {
+    seedDated('2026-01-20', false);
+    mockedStretches.mockResolvedValue([strength, cut]);
+
+    expect(await renderTag()).toBe('Cut');
+  });
+
+  it('shows no tag when neither phase holds the date', async () => {
+    seedDated('2026-01-01', false);
+    mockedStretches.mockResolvedValue([strength, cut]);
+
+    expect(await renderTag()).toBeNull();
+  });
+
+  it('counts a workout on the day its sets were logged, not its scheduled day', async () => {
+    // Scheduled 2026-03-30, the Cut's last day (here by a reschedule, so the page still knows
+    // that day); logged 2026-03-31, so the API dates it then.
+    seedDated('2026-03-31', true);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2026-03-30' });
+    mockedStretches.mockResolvedValue([cut]);
+
+    expect(await renderTag()).toBeNull();
+  });
+
+  it('counts a workout with no logged sets on its scheduled day', async () => {
+    seedDated('2026-03-30', false);
+    mockedStretches.mockResolvedValue([cut]);
+
+    expect(await renderTag()).toBe('Cut');
+  });
+
+  it('counts a rescheduled, unlogged workout on its new day', async () => {
+    seedDated('2026-03-30', false);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2026-04-02' });
+    mockedStretches.mockResolvedValue([cut]);
+
+    expect(await renderTag()).toBeNull();
+  });
+
+  it('shows no tag, and still renders, when the phases read fails', async () => {
+    // Paired with the success tests above: the page still shows its date and lifts.
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    seedDated('2026-03-01', false);
+    mockedStretches.mockRejectedValue(new Error('API down'));
+
+    const html = await renderPage();
+    document.body.innerHTML = html;
+
+    expect(screen.queryByTestId('phase-tag')).toBeNull();
+    expect(html).toContain('2026-03-01');
+    expect(html).toContain('collapsible-lift-list: Squat');
+    expect(errSpy).toHaveBeenCalledWith(
+      '[WorkoutDetailPage] phase stretches fetch failed, showing no phase tag',
+      expect.any(Error),
+    );
+    errSpy.mockRestore();
   });
 });
