@@ -183,7 +183,8 @@ export default async function WorkoutLoggingPage({
       complex: planned.complex,
       tm: planned.tm,
       workWeights,
-      ordinal: complexes.length,
+      // Where the API stores the slot's rounds, clear of a removed slot's rows (#1790).
+      ordinal: wl.complexSlot ?? complexes.length,
       logged,
       timerAvailable,
       ...(resetBasis && { resetBasis }),

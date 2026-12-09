@@ -106,6 +106,8 @@ const workoutLiftResponseSchema = z.object({
       rule: z.enum(STAGE_RULES),
     }),
   ),
+  // Where a complex slot stores its new rounds (#1790).
+  complexSlot: z.exactOptional(z.number()),
   lastSession: z.exactOptional(z.object({ date: z.string(), reps: z.array(z.number()) })),
 });
 

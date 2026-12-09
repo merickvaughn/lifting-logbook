@@ -14590,6 +14590,9 @@
           "lastSet": {
             "$ref": "#/components/schemas/LastSetPlan"
           },
+          "complexSlot": {
+            "type": "number"
+          },
           "occurrence": {
             "type": "number"
           },

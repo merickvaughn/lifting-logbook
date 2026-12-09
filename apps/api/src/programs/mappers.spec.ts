@@ -6,6 +6,7 @@ import {
   Weekday,
   applyLiftOverrides,
   buildLiftRecordId,
+  complexSetKey,
   liftOccurrenceKey,
 } from '@lifting-logbook/core';
 import {
@@ -420,6 +421,52 @@ describe('toWorkoutResponse with plannedLifts', () => {
         ['complex:c-pig', [[1, 'Squat', 1, 5]]],
         ['complex:c-bear', [[1, 'Squat', 1, 5], [1, 'Deadlift', 2, 5], [2, 'Squat', 3, 3], [2, 'Deadlift', 4, 3]]],
       ]);
+    });
+
+    describe('an earlier complex slot with logged rounds leaves the plan (#1790)', () => {
+      // Planned Bear, Pig, Bear; round 1 of the first Bear was logged at its slot, occurrence 20.
+      // Then the slot left: Combine kept the second Bear, or the lifter removed the first.
+      const names = new Map([...complexNames, ['c-pig', 'Pig']]);
+      const left = [{ lift: 'complex:c-pig' }, { lift: 'complex:c-bear' }];
+      const bearRound1 = [tagged('Squat', 1, 1), tagged('Deadlift', 2, 1)];
+      const occurrences = (records: { occurrence?: number }[]) => new Set(records.map((r) => r.occurrence ?? 0));
+      const slotOf = (result: ReturnType<typeof toWorkoutResponse>, lift: string) =>
+        result.lifts.find((l) => l.lift === lift)?.complexSlot;
+
+      for (const combined of [true, false]) {
+        it(`gives the later complex a slot no row uses, and keeps the old rows on their card${combined ? ', after Combine' : ''}`, () => {
+          const options = { plannedLifts: left, complexNames: names, ...(combined && { combinedLifts: new Set(['complex:c-bear']) }) };
+          const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, bearRound1, options);
+
+          // Pig's next round, set 1 of Squat as Bear's was, would clash at the old numbering.
+          const pigSlot = slotOf(result, 'complex:c-pig');
+          expect(pigSlot).toBeDefined();
+          const key = complexSetKey(pigSlot ?? 0, 1, 0, 2);
+          expect(key).toBeDefined();
+          expect(occurrences(bearRound1).has(key?.occurrence ?? -1)).toBe(false);
+          // Every complex slot has its own number.
+          expect(slotOf(result, 'complex:c-bear')).not.toBe(pigSlot);
+          // The rows logged under the old numbering still show on Bear's card.
+          expect(result.lifts.map((l) => [l.lift, l.sets.map((s) => [s.complexRound, s.lift])])).toEqual([
+            ['complex:c-pig', []],
+            ['complex:c-bear', [[1, 'Squat'], [1, 'Deadlift']]],
+          ]);
+
+          // Pig's round, stored where it was told, reads back to Pig and keeps its number.
+          const pigRound = { ...tagged('Squat', 1, 1, 'Pig'), occurrence: key?.occurrence };
+          const after = toWorkoutResponse(program, macrocycleNum, workoutNum, week, [...bearRound1, pigRound], options);
+          expect(slotOf(after, 'complex:c-pig')).toBe(pigSlot);
+          expect(after.lifts.find((l) => l.lift === 'complex:c-pig')?.sets.map((s) => s.lift)).toEqual(['Squat']);
+        });
+      }
+
+      it('keeps a slot at its place among the complexes when no other complex has rows there', () => {
+        const result = toWorkoutResponse(program, macrocycleNum, workoutNum, week, [{ ...tagged('Squat', 1, 1, 'Pig') }], {
+          plannedLifts: left,
+          complexNames: names,
+        });
+        expect([slotOf(result, 'complex:c-pig'), slotOf(result, 'complex:c-bear')]).toEqual([0, 1]);
+      });
     });
   });
 
