@@ -133,7 +133,7 @@ describeOrSkip('Diet and training phases HTTP (e2e, PrismaRepositoryFactory, #15
       .sort();
     expect(codes).toEqual([201, 409]);
     const stored = await prisma.phaseStretch.findMany({ where: { userId: USER_OWNER }, orderBy: { startDate: 'asc' } });
-    expect(stored.map((s) => [s.phase, s.endDate?.toISOString() ?? null])).toEqual([
+    expect(stored.map((s) => [s.phase, s.endDate === null ? null : s.endDate.toISOString()])).toEqual([
       ['cut', '2026-03-31T00:00:00.000Z'],
       ['bulk', null],
     ]);
