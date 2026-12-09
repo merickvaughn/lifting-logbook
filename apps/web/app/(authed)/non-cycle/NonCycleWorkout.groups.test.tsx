@@ -82,7 +82,7 @@ async function logRow(user: User, setName: string, weight: string, reps: string)
   await user.clear(repsInput);
   await user.type(repsInput, reps);
   const form = repsInput.closest('form') as HTMLFormElement;
-  await user.click(within(form).getByRole('button', { name: 'Log' }));
+  await user.click(within(form).getByRole('button', { name: /^Log / }));
 }
 
 beforeEach(() => {
@@ -111,6 +111,9 @@ describe('a superset on a non-cycle workout', () => {
     // Nothing is planned, so a round opens empty.
     expect(screen.getByLabelText('Bench Press set 1 weight in lbs')).toHaveValue(null);
     expect(screen.getByLabelText('Bench Press set 1 reps')).toHaveValue(null);
+    // Each lift's notes are named for it, as its weight and reps are (#1915).
+    expect(screen.getByRole('textbox', { name: 'Bench Press set 1 notes (optional)' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Barbell Row set 1 notes (optional)' })).toBeInTheDocument();
 
     await logRow(user, 'Bench Press set 1', '135', '8');
     await waitFor(() => expect(createNonCycleWorkout).toHaveBeenCalledTimes(1));
@@ -122,8 +125,11 @@ describe('a superset on a non-cycle workout', () => {
       reps: 8,
       setGroup: 'A',
     });
+    // A save on the card is announced, as one from the single-set form is (#1915).
+    expect(await screen.findByRole('status')).toHaveTextContent('Logged Bench Press, set 1.');
     await logRow(user, 'Barbell Row set 1', '95', '10');
     await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Logged Barbell Row, set 1.'));
     expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({
       workoutNum: 7,
       lift: 'Barbell Row',
@@ -199,7 +205,7 @@ describe('a superset on a non-cycle workout', () => {
 
     const repsInput = screen.getByLabelText('Bench Press set 1 reps');
     await user.type(repsInput, '8');
-    await user.click(within(repsInput.closest('form') as HTMLFormElement).getByRole('button', { name: 'Log' }));
+    await user.click(within(repsInput.closest('form') as HTMLFormElement).getByRole('button', { name: 'Log Bench Press, set 1' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Enter valid weight and reps.');
     expect(createNonCycleWorkout).not.toHaveBeenCalled();

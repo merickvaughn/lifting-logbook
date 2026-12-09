@@ -164,7 +164,7 @@ describe('WorkoutLogger — a planned group on one card (#1744)', () => {
     mockCreateLiftRecord.mockResolvedValueOnce(record('Barbell Row', 1, 'A'));
     render(<WorkoutLogger {...makeProps({ lifts: planned })} />);
 
-    await user.click(within(groupSetRow('Barbell Row, set 1')).getByRole('button', { name: 'Log' }));
+    await user.click(within(groupSetRow('Barbell Row, set 1')).getByRole('button', { name: 'Log Barbell Row, set 1' }));
 
     await waitFor(() =>
       expect(mockCreateLiftRecord).toHaveBeenCalledWith(
@@ -344,7 +344,7 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
     expect(await screen.findByRole('region', { name: 'Superset A' })).toBeInTheDocument();
 
     mockCreateLiftRecord.mockResolvedValueOnce(record('Bench Press', 1, 'A'));
-    await user.click(within(groupSetRow('Bench Press, set 1')).getByRole('button', { name: 'Log' }));
+    await user.click(within(groupSetRow('Bench Press, set 1')).getByRole('button', { name: 'Log Bench Press, set 1' }));
     await waitFor(() =>
       expect(mockCreateLiftRecord).toHaveBeenCalledWith(
         '5-3-1',
@@ -427,10 +427,10 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
     render(<WorkoutLogger {...makeProps()} />);
     await pairForWorkout(user);
     mockCreateLiftRecord.mockResolvedValueOnce(record('Bench Press', 1, 'A'));
-    await user.click(within(groupSetRow('Bench Press, set 1')).getByRole('button', { name: 'Log' }));
+    await user.click(within(groupSetRow('Bench Press, set 1')).getByRole('button', { name: 'Log Bench Press, set 1' }));
     await waitFor(() => expect(within(groupSetRow('Bench Press, set 1')).getByText('✓')).toBeInTheDocument());
     mockCreateLiftRecord.mockResolvedValueOnce(record('Barbell Row', 1, 'A'));
-    await user.click(within(groupSetRow('Barbell Row, set 1')).getByRole('button', { name: 'Log' }));
+    await user.click(within(groupSetRow('Barbell Row, set 1')).getByRole('button', { name: 'Log Barbell Row, set 1' }));
     await waitFor(() => expect(within(groupSetRow('Barbell Row, set 1')).getByText('✓')).toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: 'Ungroup Superset A' }));
