@@ -1,15 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import UnitForm from './UnitForm';
-import { saveLengthUnit, saveUnit } from './actions';
+import { logClientError } from '@/lib/log-client-error';
+import { saveUnit } from './actions';
 
-jest.mock('./actions', () => ({
-  saveUnit: jest.fn(),
-  saveLengthUnit: jest.fn(),
-}));
+jest.mock('./actions', () => ({ saveUnit: jest.fn() }));
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
 const mockSave = saveUnit as jest.MockedFunction<typeof saveUnit>;
-const mockSaveLength = saveLengthUnit as jest.MockedFunction<typeof saveLengthUnit>;
 const SETTINGS = {
   activeProgram: null,
   workoutSchedule: null,
@@ -47,30 +45,50 @@ describe('UnitForm', () => {
     expect(screen.getByLabelText('Length unit')).toHaveValue('cm');
   });
 
-  it('saves a length unit the lifter changed, and the weight unit with it', async () => {
+  it('saves a length unit the lifter changed, with the weight unit in one write', async () => {
     const user = userEvent.setup();
-    mockSave.mockResolvedValue({ ...SETTINGS, unit: 'lbs', lengthUnit: 'in' });
-    mockSaveLength.mockResolvedValue({ ...SETTINGS, unit: 'lbs', lengthUnit: 'cm' });
+    mockSave.mockResolvedValue({ ...SETTINGS, unit: 'lbs', lengthUnit: 'cm' });
     render(<UnitForm initialUnit="lbs" initialLengthUnit="in" />);
     await user.selectOptions(screen.getByLabelText('Length unit'), 'cm');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(mockSaveLength).toHaveBeenCalledWith('cm'));
-    expect(mockSave).toHaveBeenCalledWith('lbs');
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('lbs', 'cm'));
+    expect(mockSave).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('Length unit')).toHaveValue('cm');
   });
 
-  it('leaves an unchosen length unit unsaved, so it keeps following the weight unit', async () => {
+  it('leaves an unchanged length unit unsent when the weight unit is unchanged too', async () => {
+    const user = userEvent.setup();
+    mockSave.mockResolvedValue({ ...SETTINGS, unit: 'lbs', lengthUnit: 'in' });
+    render(<UnitForm initialUnit="lbs" initialLengthUnit="in" />);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('lbs', undefined));
+  });
+
+  it('has the length unit follow a weight-unit change in the form, and saves what it shows', async () => {
     const user = userEvent.setup();
     mockSave.mockResolvedValue(SETTINGS);
     render(<UnitForm initialUnit="lbs" initialLengthUnit="in" />);
     await user.selectOptions(screen.getByLabelText('Weight unit'), 'kg');
+    expect(screen.getByLabelText('Length unit')).toHaveValue('cm');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('kg'));
-    expect(mockSaveLength).not.toHaveBeenCalled();
-    // The API now reads cm for the kg lifter, and the form shows it.
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('kg', 'cm'));
     expect(screen.getByLabelText('Length unit')).toHaveValue('cm');
+  });
+
+  it('keeps a length unit the lifter picked when the weight unit changes', async () => {
+    const user = userEvent.setup();
+    mockSave.mockResolvedValue({ ...SETTINGS, unit: 'kg', lengthUnit: 'in' });
+    render(<UnitForm initialUnit="lbs" initialLengthUnit="in" />);
+    await user.selectOptions(screen.getByLabelText('Weight unit'), 'kg');
+    await user.selectOptions(screen.getByLabelText('Length unit'), 'in');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Sent, though it equals what the API read before: with kg, an unsent length unit would read cm.
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('kg', 'in'));
+    expect(screen.getByLabelText('Length unit')).toHaveValue('in');
   });
 
   it('saves the selected unit and shows a confirmation', async () => {
@@ -88,7 +106,7 @@ describe('UnitForm', () => {
     await user.selectOptions(screen.getByLabelText('Weight unit'), 'kg');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('kg'));
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('kg', 'cm'));
     expect(await screen.findByText(/^Saved at /)).toBeInTheDocument();
   });
 
@@ -100,5 +118,6 @@ describe('UnitForm', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('network down');
+    expect(logClientError).toHaveBeenCalledWith('saveUnit', expect.any(Error), { unit: 'lbs', lengthUnit: 'in' });
   });
 });

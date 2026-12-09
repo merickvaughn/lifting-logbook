@@ -176,7 +176,7 @@ The **Body measurements** section covers everything else you can measure: height
 - **Around / Flat** on chest, natural waist, hips / seat and pant waist chooses how you enter the measurement. Around is the tape all the way around the body. Flat is the width across the front, as a garment is measured laid flat. A flat entry is saved doubled, as the circumference, and the form shows what it will save ("Flat 52 cm → saves 104 cm around") before you press **Save measurements**.
 - The **Latest** table shows each measurement's newest value and the date it was taken. **Show flat widths** shows the four flat-span measurements as half their circumference, marked "flat", for comparing with a size chart that lists flat measurements. It changes only the table.
 - The chart shows one measurement over time; pick it with **Chart**. A limb measured left and right gets a line per side, told apart by its pattern: dotted for left, dashed for right.
-- **Lengths in** switches lengths between inches and centimetres. Until you choose one, it follows your weight unit: inches with lbs, centimetres with kg. You can also set it with **Length unit** in Settings → Units. Changing it changes only how lengths are shown. Each value keeps the unit it was entered in.
+- **Lengths in** switches lengths between inches and centimetres. Until you choose one, it follows your weight unit: inches with lbs, centimetres with kg. You can also set it with **Length unit** in Settings → Units, where changing the weight unit changes the length unit too, unless you pick one. Changing it changes only how lengths are shown. Each value keeps the unit it was entered in.
 
 ---
 

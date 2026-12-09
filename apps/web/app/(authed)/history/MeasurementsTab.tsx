@@ -13,7 +13,7 @@ import {
   measurementSeries,
   MEASUREMENT_GROUP_LABELS,
   RECORDABLE_MEASUREMENT_KINDS,
-} from '@lifting-logbook/view-models';
+} from '@lifting-logbook/view-models/measurements';
 import buttons from '@/components/button.module.css';
 import InfoTip from '@/components/InfoTip';
 import { recordMeasurements } from '@/lib/client-api';
@@ -55,11 +55,16 @@ export default function MeasurementsTab({
 }) {
   const [unitError, setUnitError] = useState<string | null>(null);
   const [showFlat, setShowFlat] = useState(false);
+  const [savingUnit, setSavingUnit] = useState(false);
   const latest = useMemo(() => latestMeasurements(measurements), [measurements]);
+  const chartKinds = useMemo(() => latest.map((r) => r.kind), [latest]);
 
+  // One save at a time (the select is disabled meanwhile), so a failure rolls back to the unit
+  // the server still holds.
   async function changeUnit(next: LengthUnit) {
     const previous = lengthUnit;
     setUnitError(null);
+    setSavingUnit(true);
     onLengthUnitChange(next);
     try {
       await saveLengthUnit(next);
@@ -67,6 +72,8 @@ export default function MeasurementsTab({
       logClientError('saveLengthUnit', e, { lengthUnit: next });
       onLengthUnitChange(previous);
       setUnitError('Saving the length unit failed. Try again in a moment.');
+    } finally {
+      setSavingUnit(false);
     }
   }
 
@@ -88,6 +95,7 @@ export default function MeasurementsTab({
           <select
             className={styles.select}
             value={lengthUnit}
+            disabled={savingUnit}
             onChange={(e) => void changeUnit(e.target.value as LengthUnit)}
           >
             {LENGTH_UNIT_OPTIONS.map((u) => (
@@ -152,7 +160,7 @@ export default function MeasurementsTab({
                 </tbody>
               </table>
             </div>
-            <MeasurementChart measurements={measurements} kinds={latest.map((r) => r.kind)} lengthUnit={lengthUnit} />
+            <MeasurementChart measurements={measurements} kinds={chartKinds} lengthUnit={lengthUnit} />
           </>
         )}
       </section>
@@ -226,7 +234,8 @@ function RecordMeasurements({
     } catch (e) {
       logClientError('recordMeasurements', e, { date, count: values.length });
       const message = bodyWeightError(e, 'Saving the measurements failed. Try again in a moment.');
-      setError(message.replace(/^values\[\d+\]: /, ''));
+      // The API names the rejected entry (`values[2]: …`, `values[2].kind …`); the form names the field.
+      setError(message.replace(/^values\[\d+\](?:: |\.)/, ''));
     } finally {
       setBusy(false);
     }

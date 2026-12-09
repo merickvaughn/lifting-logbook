@@ -13,12 +13,19 @@
       "types": "./dist/import.d.ts",
       "default": "./dist/import.js"
     },
+    "./measurements": {
+      "types": "./dist/measurements.d.ts",
+      "default": "./dist/measurements.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
       "import": [
         "dist/import.d.ts"
+      ],
+      "measurements": [
+        "dist/measurements.d.ts"
       ]
     }
   },

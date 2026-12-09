@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { LENGTH_UNIT_OPTIONS, WEIGHT_UNIT_OPTIONS, DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types';
+import { LENGTH_UNIT_OPTIONS, WEIGHT_UNIT_OPTIONS, DEFAULT_WEIGHT_UNIT, resolveLengthUnit } from '@lifting-logbook/types';
 import type { LengthUnit, WeightUnit } from '@lifting-logbook/types';
 import buttons from '@/components/button.module.css';
-import { saveLengthUnit, saveUnit } from './actions';
+import { logClientError } from '@/lib/log-client-error';
+import { saveUnit } from './actions';
 
 export default function UnitForm({
   initialUnit,
@@ -15,9 +16,12 @@ export default function UnitForm({
   initialLengthUnit?: LengthUnit;
 }) {
   const [unit, setUnit] = useState<WeightUnit>(initialUnit ?? DEFAULT_WEIGHT_UNIT);
+  const [savedUnit, setSavedUnit] = useState<WeightUnit>(initialUnit ?? DEFAULT_WEIGHT_UNIT);
   const [lengthUnit, setLengthUnit] = useState<LengthUnit>(initialLengthUnit);
-  // Saved only once changed here, so a length unit the lifter never chose keeps following the weight unit.
   const [savedLengthUnit, setSavedLengthUnit] = useState<LengthUnit>(initialLengthUnit);
+  // Until the lifter picks a length unit here, it follows a weight-unit change in the form, so the
+  // form always shows what saving will store.
+  const [lengthTouched, setLengthTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -27,13 +31,18 @@ export default function UnitForm({
     setSavedAt(null);
     setSaving(true);
     try {
-      let result = await saveUnit(unit);
-      if (lengthUnit !== savedLengthUnit) result = await saveLengthUnit(lengthUnit);
+      // The length unit is sent only when it or the weight unit changed, so one the lifter never
+      // chose keeps following the weight unit until they change either; both go in one write.
+      const sendLength = lengthUnit !== savedLengthUnit || unit !== savedUnit;
+      const result = await saveUnit(unit, sendLength ? lengthUnit : undefined);
       setUnit(result.unit ?? DEFAULT_WEIGHT_UNIT);
+      setSavedUnit(result.unit ?? DEFAULT_WEIGHT_UNIT);
       setLengthUnit(result.lengthUnit);
       setSavedLengthUnit(result.lengthUnit);
+      setLengthTouched(false);
       setSavedAt(new Date().toLocaleTimeString());
     } catch (err) {
+      logClientError('saveUnit', err, { unit, lengthUnit });
       setError(err instanceof Error ? err.message : 'Failed to save units.');
     } finally {
       setSaving(false);
@@ -45,8 +54,9 @@ export default function UnitForm({
       <h2>Units</h2>
       <p>
         Sets the unit weights are displayed in across the app — dashboard, plan, history,
-        and training maxes. The length unit does the same for body measurements, and until you
-        choose one it follows the weight unit: inches with lbs, centimetres with kg. These only
+        and training maxes. The length unit does the same for body measurements. Until you choose
+        one it follows the weight unit (inches with lbs, centimetres with kg), and changing the
+        weight unit here changes it too, unless you pick a length unit as well. These only
         change how values are shown; everything is still stored and compared at full precision.
       </p>
 
@@ -55,7 +65,9 @@ export default function UnitForm({
         id="weight-unit-select"
         value={unit}
         onChange={(e) => {
-          setUnit(e.target.value as WeightUnit);
+          const next = e.target.value as WeightUnit;
+          setUnit(next);
+          if (!lengthTouched) setLengthUnit(next === savedUnit ? savedLengthUnit : resolveLengthUnit(null, next));
           setSavedAt(null);
         }}
       >
@@ -72,6 +84,7 @@ export default function UnitForm({
         value={lengthUnit}
         onChange={(e) => {
           setLengthUnit(e.target.value as LengthUnit);
+          setLengthTouched(true);
           setSavedAt(null);
         }}
       >

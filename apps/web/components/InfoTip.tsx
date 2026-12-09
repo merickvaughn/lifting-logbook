@@ -4,10 +4,10 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import styles from './InfoTip.module.css';
 
 /**
- * An "i" button whose hint shows while it has focus or the pointer, or after a tap, and hides on
- * Escape (the WAI-ARIA tooltip pattern, https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/). The
- * hint is the button's description through `aria-describedby`, so a screen reader reads it whether
- * or not it is shown.
+ * An "i" button whose hint shows while it has focus or the pointer, or after a tap or click, and
+ * hides on Escape, blur or the pointer leaving (the WAI-ARIA tooltip pattern,
+ * https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/). The hint is the button's description through
+ * `aria-describedby`, so a screen reader reads it whether or not it is shown.
  */
 export default function InfoTip({ label, hint }: { label: string; hint: string }) {
   const id = useId();
@@ -24,7 +24,8 @@ export default function InfoTip({ label, hint }: { label: string; hint: string }
         aria-describedby={id}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        onClick={() => setOpen((o) => !o)}
+        // Opens, never toggles: a tap fires mouseenter and focus before click, which already opened it.
+        onClick={() => setOpen(true)}
         onKeyDown={onKeyDown}
       >
         i

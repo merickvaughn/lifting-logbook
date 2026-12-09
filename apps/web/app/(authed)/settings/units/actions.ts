@@ -6,8 +6,9 @@ import type { LengthUnit, UserSettingsResponse, WeightUnit } from '@lifting-logb
 
 // Server-side boundary: lib/api.ts is 'server-only', so a client component cannot import
 // it directly. Mirrors settings/weight-rounding/actions.ts's saveWeightIncrement.
-export async function saveUnit(unit: WeightUnit): Promise<UserSettingsResponse> {
-  const result = await updateUserSettings({ unit });
+// The weight unit, and the length unit with it when given, in one write (#1866).
+export async function saveUnit(unit: WeightUnit, lengthUnit?: LengthUnit): Promise<UserSettingsResponse> {
+  const result = await updateUserSettings(lengthUnit ? { unit, lengthUnit } : { unit });
   revalidatePath('/settings/units');
   return result;
 }
@@ -16,6 +17,5 @@ export async function saveUnit(unit: WeightUnit): Promise<UserSettingsResponse> 
 export async function saveLengthUnit(lengthUnit: LengthUnit): Promise<UserSettingsResponse> {
   const result = await updateUserSettings({ lengthUnit });
   revalidatePath('/settings/units');
-  revalidatePath('/history');
   return result;
 }

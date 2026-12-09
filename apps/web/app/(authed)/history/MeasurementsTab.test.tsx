@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import userEvent from '@testing-library/user-event';
 import type { BodyMeasurementResponse } from '@lifting-logbook/types';
 import { recordMeasurements } from '@/lib/client-api';
@@ -189,5 +190,54 @@ describe('MeasurementsTab (#1866)', () => {
     await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Neck (collar) needs a number above 0.');
     expect(mockRecord).not.toHaveBeenCalled();
+  });
+
+  it('shows the hint on a click, which a tap also fires after hover and focus', async () => {
+    const user = await openTab();
+    await user.click(within(form()).getByRole('button', { name: 'How to measure Chest' }));
+    expect(screen.getByRole('tooltip')).toBeVisible();
+  });
+
+  it('holds the length-unit select while its save is pending', async () => {
+    let finish: (v: Awaited<ReturnType<typeof saveLengthUnit>>) => void = () => {};
+    mockSaveUnit.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const user = await openTab([m('2026-11-01', 'upper_arm', 15)]);
+    const select = screen.getByRole('combobox', { name: 'Lengths in' });
+    await user.selectOptions(select, 'cm');
+    expect(select).toBeDisabled();
+    finish({} as Awaited<ReturnType<typeof saveLengthUnit>>);
+    await waitFor(() => expect(select).toBeEnabled());
+  });
+
+  it.each([
+    ['values[0]: chest 900 in is above the 120 in limit', 'chest 900 in is above the 120 in limit'],
+    ['values[1].kind wingspan is not a measurement', 'kind wingspan is not a measurement'],
+  ])('shows the API’s reason without its entry prefix (%s)', async (reason, shown) => {
+    mockRecord.mockRejectedValueOnce(new ApiClientError(reason, 400, undefined, { statusCode: 400, message: reason }));
+    const user = await openTab();
+    await user.type(within(form()).getByRole('spinbutton', { name: 'Chest (in)' }), '42');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(new RegExp(`^${shown}$`));
+  });
+
+  it('keeps a recorded value when the page then passes a list read before the save', async () => {
+    const before = [m('2026-11-01', 'chest', 40)];
+    const user = userEvent.setup();
+    const props = { records: [], tmEntries: [], macrocycles: [], lengthUnit: 'in' as const, unit: 'lbs' as const };
+    const { rerender } = render(<HistoryTabs {...props} measurements={before} />);
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+    await user.clear(within(form()).getByLabelText('Measurement date'));
+    await user.type(within(form()).getByLabelText('Measurement date'), '2026-12-01');
+    await user.type(within(form()).getByRole('spinbutton', { name: 'Chest (in)' }), '42');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() => expect(latestRows()).toEqual([['Chest', '42 in', '2026-12-01']]));
+
+    // A refresh that read its list before the save (#1732) still shows the recorded value…
+    rerender(<HistoryTabs {...props} measurements={[...before]} />);
+    expect(latestRows()).toEqual([['Chest', '42 in', '2026-12-01']]);
+    // …and a list that has it takes over, so a later change on the server shows.
+    rerender(<HistoryTabs {...props} measurements={[...before, m('2026-12-01', 'chest', 42)]} />);
+    rerender(<HistoryTabs {...props} measurements={[m('2026-12-01', 'chest', 43)]} />);
+    expect(latestRows()).toEqual([['Chest', '43 in', '2026-12-01']]);
   });
 });
