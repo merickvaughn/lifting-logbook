@@ -74,7 +74,9 @@ async function planDayGroups(rows: readonly DayGroupImportRow[], repos: Reposito
     const label = day === -1 ? key : `Day ${day + 1}: ${members}`;
     const base = { key, label, after: members };
     const skip = (message: string): PlannedDayGroup => ({ delta: { ...base, kind: 'skip', message } });
-    if (day === -1) return skip(`This program has no day at offset ${row.offset}`);
+    if (day === -1) {
+      return skip(`This program has no day at Day Offset ${row.offset}; its days are at ${days.join(', ') || 'none'}`);
+    }
     const resolved = row.members.map((m) => complexComponentLiftFor(m.lift, customLifts, slotMap));
     const unknown = [...new Set(row.members.filter((_, i) => resolved[i] === undefined).map((m) => m.lift))];
     if (unknown.length > 0) {

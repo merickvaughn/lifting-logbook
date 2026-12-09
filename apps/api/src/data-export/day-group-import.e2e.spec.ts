@@ -149,7 +149,7 @@ describe('day-groups.csv (e2e, in-memory adapters, #1845)', () => {
     expect(body.classification.type).toBe('day-groups');
     expect(body.errors).toEqual([]);
     expect(body.preview?.deltas.map((d) => [d.label, d.kind, d.message])).toEqual([
-      ['Day offset 1: Squat, Leg Curl', 'skip', 'This program has no day at offset 1'],
+      ['Day offset 1: Squat, Leg Curl', 'skip', 'This program has no day at Day Offset 1; its days are at 0, 2, 4'],
       ['Day 3: Squat', 'skip', 'A group has 2 to 10 lifts: two make a superset, three or more a circuit.'],
       ['Day 2: Squat, Back Squat', 'skip', 'Back Squat is in the group twice. A group has each lift once.'],
       ['Day 2: Squat, Bnech Press', 'skip', 'This account has no lift named "Bnech Press"'],
