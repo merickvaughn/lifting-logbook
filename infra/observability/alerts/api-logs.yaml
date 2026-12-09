@@ -1,0 +1,22 @@
+# Loki ruler (LogQL) alert rules for the API. Unlike api.yaml (Prometheus rules
+# for the Mimir ruler, tested with promtool), these query logs, so apply them
+# with `lokitool rules sync` (see docs/runbooks/observability.md → Postgres
+# permission / RLS alert). promtool can't evaluate LogQL.
+groups:
+  - name: api-logs
+    rules:
+      # #648: the RlsInterceptor bug (#644) made every write fail with Postgres
+      # 42501 ("new row violates row-level security policy") for 3+ weeks with no
+      # alert. Legitimate traffic never trips 42501, so any occurrence is a signal;
+      # a rate floor would only hide it. Scoped to production like api.yaml (#487):
+      # staging shares the Grafana Cloud stack, so the environment label is required.
+      - alert: APIPostgresPermissionDenied
+        expr: |
+          sum(count_over_time({service_name="lifting-logbook-api", deployment_environment_name="production"} |~ "42501|row-level security policy" [5m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Postgres permission/RLS error (42501) in production API logs"
+          description: "{{ $value }} log lines in the last 5m carry Postgres 42501 / row-level security policy errors. Likely RLS GUC not set (#644) or a missing grant."
+          runbook_url: "https://github.com/merickvaughn/lifting-logbook/blob/main/docs/runbooks/observability.md#postgres-permission--rls-alert"
