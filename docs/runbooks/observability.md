@@ -254,10 +254,11 @@ denied read is the same misconfiguration. It is scoped by `deployment_environmen
 and `LOKI_API_KEY` from the Grafana Cloud portal's Loki details):
 
 ```bash
-lokitool rules sync --rule-dirs infra/observability/alerts --id "$LOKI_ORG_ID" --address "$LOKI_ADDRESS"
+lokitool rules sync --rule-files infra/observability/alerts/api-logs.yaml --id "$LOKI_ORG_ID" --address "$LOKI_ADDRESS"
 ```
 
-The `severity: critical` label routes it to the `oncall` receiver (see below). Until
+Sync the single file, not the directory: `api.yaml` holds PromQL rules for Mimir and `api.test.yaml`
+is a promtool fixture, and neither is valid for the Loki ruler. The `severity: critical` label routes it to the `oncall` receiver (see below). Until
 [ADR-045](../adr/ADR-045-monitoring-source-of-truth.md) moves rules to Terraform this load is manual.
 
 **When it fires**
