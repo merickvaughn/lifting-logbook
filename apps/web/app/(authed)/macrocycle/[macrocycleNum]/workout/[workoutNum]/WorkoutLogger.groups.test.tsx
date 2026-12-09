@@ -201,7 +201,11 @@ describe('WorkoutLogger — a planned group on one card (#1744)', () => {
     const page = render(<WorkoutLogger {...makeProps({ lifts: planned })} />);
 
     const card = screen.getByRole('region', { name: 'Superset A' });
-    expect(within(card).getByText('Your program plans these lifts together.')).toBeInTheDocument();
+    expect(
+      within(card).getByText(
+        'Your program plans these lifts together. Ungroup splits them for this workout only; your other workouts keep them paired.',
+      ),
+    ).toBeInTheDocument();
     // No question: a row group splits for this workout only, as editing the program does the rest.
     await user.click(within(card).getByRole('button', { name: 'Ungroup Superset A' }));
 

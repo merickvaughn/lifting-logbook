@@ -108,7 +108,7 @@ test("splits a program row's superset for one workout, and the other workouts ke
   await request.get(`${MOCK_API}/__reset?withRowGroup=true`);
   await page.goto('/macrocycle/1/workout/1');
   const card = page.getByRole('region', { name: 'Superset A' });
-  await expect(card.getByText('Your program plans these lifts together.')).toBeVisible();
+  await expect(card.getByText('Ungroup splits them for this workout only; your other workouts keep them paired.', { exact: false })).toBeVisible();
 
   const override = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-overrides'));
   await card.getByRole('button', { name: 'Ungroup Superset A' }).click();

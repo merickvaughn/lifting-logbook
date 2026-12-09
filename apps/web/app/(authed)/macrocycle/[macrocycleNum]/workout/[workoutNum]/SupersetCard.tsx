@@ -70,9 +70,10 @@ export default function SupersetCard({
   const rounds = groupRounds(members);
   const everyDay = dayNumber === undefined ? 'every day like this one' : `every Day ${dayNumber}`;
 
-  const rowNote = group.source === 'row' && <p className={styles.complexNote}>Your program plans these lifts together.</p>;
+  const planned = 'Your program plans these lifts together.';
+  const rowNote = (text: string) => group.source === 'row' && <p className={styles.complexNote}>{text}</p>;
   const controls =
-    isReadOnly ? rowNote
+    isReadOnly ? rowNote(planned)
     : asking ?
       <div role="group" aria-labelledby={questionId}>
         <p id={questionId} className={styles.complexNote}>
@@ -115,7 +116,7 @@ export default function SupersetCard({
         </div>
       </div>
     : <>
-        {rowNote}
+        {rowNote(`${planned} Ungroup splits them for this workout only; your other workouts keep them paired.`)}
         <div className={styles.liftActions}>
           <button
             ref={ungroupButton}
