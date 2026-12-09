@@ -48,7 +48,8 @@ export interface SetContext {
   workoutNum: number;
   date: string;
   unit: WeightUnit;
-  onLogged: (key: string, record: LoggedSet) => void;
+  /** `setNum` names the set on the logger's status line (#1877). */
+  onLogged: (key: string, record: LoggedSet, setNum: number) => void;
   onEditStart: (key: string) => void;
   onEditSave: (key: string, record: LoggedSet) => void;
 }
@@ -130,7 +131,7 @@ export function WorkingSetItem({
       modifications={mods.modifications}
       activeModifications={mods.activeModifications}
       onRefreshModifications={mods.onRefreshModifications}
-      onLogged={(record) => context.onLogged(key, record)}
+      onLogged={(record) => context.onLogged(key, record, ws.setNum)}
       onEditStart={() => context.onEditStart(key)}
       onEditSave={(record) => context.onEditSave(key, record)}
       setGroup={setGroup}
@@ -197,6 +198,8 @@ export default function LiftView({
   const { isReadOnly, bodyWeight, unit, program } = context;
   const { modifications, activeModifications } = mods;
   const Heading = inGroup ? 'h3' : 'h2';
+  // The set lists' headings, a level under the lift's, so a screen reader can jump between them (#1877).
+  const SetsHeading = inGroup ? 'h4' : 'h3';
   return (
     <div className={styles.liftView}>
       <Heading className={styles.liftName} tabIndex={-1} {...(!inGroup && { 'data-position-heading': '' })}>
@@ -258,6 +261,7 @@ export default function LiftView({
 
       {lift.warmUpSets.length > 0 && (
         <section className={styles.warmUpSection} aria-label={inGroup ? `${name} warm-up sets` : 'Warm-up sets'}>
+          <SetsHeading className={styles.srOnly}>Warm-up sets</SetsHeading>
           {lift.warmUpImplement && (
             <p className={styles.warmUpImplement}>
               Warm-up on: <strong>{lift.warmUpImplement}</strong>
@@ -286,6 +290,7 @@ export default function LiftView({
           </button>
         )
       : <section className={styles.workingSection} aria-label="Working sets">
+          <SetsHeading className={styles.srOnly}>Working sets</SetsHeading>
           <ul className={styles.setList}>
             {lift.workingSets.map((ws) => (
               <WorkingSetItem key={setKey(lift, ws.setNum)} lift={lift} set={ws} edits={edits} context={context} mods={mods} />

@@ -12,7 +12,14 @@ export type FocusTarget = GroupMade['focus'] | { kind: 'lift'; key: string };
  * has it. `container` is the logger's root, which the headings are found in.
  */
 export function useLoggerFocus(positions: readonly LoggerPosition[], lifts: readonly LiftData[], complexes: readonly unknown[]) {
-  const [shownPosition, setShownPosition] = useState(0);
+  const [shownPosition, setPosition] = useState(0);
+  /** The complex the lift navigation last moved to (#1877), by index; null while a position is shown. */
+  const [shownComplex, setShownComplex] = useState<number | null>(null);
+  // Every move to a position leaves the complex, so the navigation marks one item current.
+  const setShownPosition = (at: number) => {
+    setShownComplex(null);
+    setPosition(at);
+  };
   const [status, setStatus] = useState('');
   const [pending, setPending] = useState<FocusTarget | null>(null);
   const [focusRequest, setFocusRequest] = useState(0);
@@ -43,6 +50,8 @@ export function useLoggerFocus(positions: readonly LoggerPosition[], lifts: read
     container,
     shownPosition,
     setShownPosition,
+    shownComplex,
+    setShownComplex,
     status,
     announce(message: string, target?: FocusTarget) {
       setStatus(message);
