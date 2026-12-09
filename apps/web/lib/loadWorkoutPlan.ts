@@ -19,7 +19,7 @@ import { getUserToday } from '@/lib/userToday';
 import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { buildLiftDetails, liftSpecsForWorkout, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
+import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { effectiveDateOf, statusOf } from '@/lib/workoutStatus';
 import type { WorkoutStatus } from '@/lib/workoutStatus';
 
@@ -58,6 +58,8 @@ export interface WorkoutPlan {
    * two drift.
    */
   effectiveDate: string;
+  /** The day of the program (`programDayNumber`); absent for a workout with no program day (#1848). */
+  dayNumber?: number;
   /**
    * One entry per `workout.lifts` entry, in order — position is a lift's
    * identity for the timer (ADR-035 Amendment 4), so nothing here filters.
@@ -294,8 +296,11 @@ export async function loadWorkoutPlan(
     isBodyweightLift(d.lift, customLifts) ? { ...d, bodyweight: { bodyWeight } } : d,
   );
 
+  // Which day of the program this is, as the logger and the overview name it (#1848).
+  const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
   return {
     workout,
+    ...(dayNumber !== undefined && { dayNumber }),
     unit,
     status: statusOf(workout, today),
     effectiveDate: effectiveDateOf(workout),

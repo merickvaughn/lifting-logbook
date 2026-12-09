@@ -55,7 +55,7 @@ export default async function WorkoutDetailPage({
 
   // `effectiveDate` comes off the plan rather than being recomputed here, so the
   // date this page displays is the same one `statusOf` derived the status from.
-  const { workout, unit, status, effectiveDate, liftDetails } = plan;
+  const { workout, dayNumber, unit, status, effectiveDate, liftDetails } = plan;
   // A program row can store a custom lift's id or a catalog id (#1780). Only the id and name
   // cross to the client components, which show a stored `lift` through `plannedLiftName`.
   const customLifts = plan.customLifts.map(({ id, name }) => ({ id, name }));
@@ -108,7 +108,8 @@ export default async function WorkoutDetailPage({
       <header className={styles.header}>
         {/* The page's title for a heading outline; the date and week below say it visibly (#1838). */}
         <h1 className={styles.srOnly}>
-          Week {workout.week} · Workout {workoutNum}
+          Week {workout.week}
+          {dayNumber !== undefined && `, Day ${dayNumber}`} · Workout {workoutNum}
         </h1>
         <div className={styles.headerMeta}>
           <time dateTime={effectiveDate} className={styles.date}>
@@ -117,7 +118,10 @@ export default async function WorkoutDetailPage({
               <span className={styles.rescheduled}> (rescheduled)</span>
             )}
           </time>
-          <span className={styles.weekLabel}>Week {workout.week}</span>
+          <span className={styles.weekLabel}>
+            Week {workout.week}
+            {dayNumber !== undefined && `, Day ${dayNumber}`}
+          </span>
           <PhaseTag tag={tag} />
         </div>
         <span className={`${styles.badge} ${styles[`badge_${status}`]}`}>
