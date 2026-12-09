@@ -68,13 +68,63 @@ describe('WorkoutTimerView', () => {
     await renderView();
 
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(screen.getByText(/Set 1 of 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Workout set 1 of 2/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     expect(screen.getByText(/^Paused ·/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Resume' }));
     expect(screen.queryByText(/^Paused ·/)).not.toBeInTheDocument();
+  });
+
+  describe('rough edges (#1882)', () => {
+    it('says during a rest which set is done and what to load next, without the lift just finished', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+
+      // Prepare, then the warm-up, then its rest.
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+      // The count alone: a lift after it read as that lift's count.
+      expect(screen.getByText('1 of 2 workout sets done')).toBeInTheDocument();
+      expect(screen.getByText('Up next: Bench Press · Set 1 · 5 × 200 lbs')).toBeInTheDocument();
+      // The lift line under the dial (the queue's rows name each lift too) and its max are empty.
+      expect(screen.queryByText('Bench Press', { selector: 'p' })).not.toBeInTheDocument();
+      expect(screen.queryByText('TM: 285 lbs', { selector: 'p' })).not.toBeInTheDocument();
+    });
+
+    it('returns to where Settings was scrolled when coming back to it', async () => {
+      const user = userEvent.setup();
+      const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+      await renderView();
+
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      Object.defineProperty(window, 'scrollY', { value: 640, configurable: true });
+      await user.click(screen.getByRole('tab', { name: 'Timer' }));
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+      expect(scrollTo).toHaveBeenLastCalledWith(0, 640);
+      scrollTo.mockRestore();
+    });
+
+    it('says the preset rows change every lift, and links to the one-lift rows', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+      expect(screen.getByText(/apply to every lift in every workout\. To change one lift, use/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Per-lift overrides' })).toHaveAttribute(
+        'href',
+        '#per-lift-overrides',
+      );
+      expect(screen.getByRole('heading', { name: 'Per-lift overrides' })).toHaveAttribute(
+        'id',
+        'per-lift-overrides',
+      );
+    });
   });
 
   it('ends the session with End timer', async () => {
@@ -536,14 +586,14 @@ describe('WorkoutTimerView', () => {
       expect(within(queue).getAllByText(new RegExp(`^${name}`)).length).toBeGreaterThan(0);
 
       await user.click(screen.getByRole('button', { name: 'Start' }));
-      expect(screen.getByText(`Set 1 of 2 · ${name}`)).toBeInTheDocument();
+      expect(screen.getByText(`Workout set 1 of 2 · ${name}`)).toBeInTheDocument();
       // The polite live region announces each phase with the lift.
       expect(screen.getByText(`Prepare, ${name}`)).toBeInTheDocument();
 
       // Prepare, then the set, then its rest, which says what comes next.
       await user.click(screen.getByRole('button', { name: 'Skip' }));
       await user.click(screen.getByRole('button', { name: 'Skip' }));
-      expect(screen.getByText(`Up next: ${name} · Set 2`)).toBeInTheDocument();
+      expect(screen.getByText(`Up next: ${name} · Set 2 · 3 × 160 lbs`)).toBeInTheDocument();
 
       expect(container).not.toHaveTextContent(stored);
     });

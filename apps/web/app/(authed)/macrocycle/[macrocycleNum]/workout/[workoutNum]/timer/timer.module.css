@@ -154,6 +154,30 @@
   margin: 0;
 }
 
+.settingsIntro {
+  margin-bottom: var(--space-4);
+}
+
+.settingsIntro a {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.settingsIntro a:hover {
+  color: var(--color-accent-hover);
+}
+
+/* Clears the sticky site header, two rows tall on a phone, when the intro's link jumps here. */
+.linkTarget {
+  scroll-margin-top: 12rem;
+}
+
+/* An empty line during a rest keeps its height, so the controls below stay put (#1882). */
+.liftLineName,
+.liftLineSpec {
+  min-height: 1lh;
+}
+
 /* --------------------------------------------------------------- controls */
 
 .controls {

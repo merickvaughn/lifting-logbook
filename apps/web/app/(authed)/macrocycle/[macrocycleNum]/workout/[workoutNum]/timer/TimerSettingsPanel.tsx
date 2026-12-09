@@ -380,8 +380,11 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
   return (
     <div className={styles.settingsPanel}>
       <h1 className={styles.settingsTitle}>Timer settings</h1>
-      <p className={styles.sessionMeta}>
-        Durations apply to every workout unless a lift overrides them.
+      {/* The preset's rows below change every lift, so say so up front, with a way to the one-lift
+          rows far down the page (#1882). */}
+      <p className={`${styles.sessionMeta} ${styles.settingsIntro}`}>
+        Durations below apply to every lift in every workout. To change one lift, use{' '}
+        <a href="#per-lift-overrides">Per-lift overrides</a>.
       </p>
 
       <h2 className={styles.sectionTitle}>Preset</h2>
@@ -443,7 +446,9 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
         phase — mid-session, the timer moves straight on to the next one.
       </p>
 
-      <h2 className={styles.sectionTitle}>Per-lift overrides</h2>
+      <h2 id="per-lift-overrides" className={`${styles.sectionTitle} ${styles.linkTarget}`}>
+        Per-lift overrides
+      </h2>
       <ul className={styles.overrideList}>
         {[...overrideRows].map(([name, slots]) => {
             const [lift] = slots;
