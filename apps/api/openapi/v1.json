@@ -10038,6 +10038,7 @@
           "load-pct-invalid",
           "logged-body-weight-invalid",
           "macrocycle-num-invalid",
+          "modifications-invalid",
           "movement-profile-invalid",
           "occurrence-invalid",
           "offset-invalid",

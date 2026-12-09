@@ -1,9 +1,9 @@
-import { ImportError, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
+import { ImportError, MAX_SET_MODIFICATIONS, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
 import { LiftingProgramSpec } from '../../models';
 import { LAST_SET_COLUMN_KEYS } from '../../constants/schema';
 import { lastSetRowProblem } from '../../services/sets/lastSetPlan';
 import { PROGRAM_GROUP_PATTERN, singletonGroups } from '../../services/sets/programGroups';
-import { integerColumnError } from './validateLiftImport';
+import { integerColumnError, modificationsLimitError } from './validateLiftImport';
 
 export interface ProgramSpecImportValidationResult {
   valid: LiftingProgramSpec[];
@@ -73,6 +73,7 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
     if (r.group != null && !PROGRAM_GROUP_PATTERN.test(r.group))
       rowErrors.push({ row, field: 'group', code: 'group-invalid', message: 'Group must be one letter, A to Z, or blank' });
+    if ((r.modifications?.length ?? 0) > MAX_SET_MODIFICATIONS) rowErrors.push(modificationsLimitError(row));
     // The last-set plan (#1740): the parser's problem with the row's cells, or the row's own (a
     // complex row has none), named by its column's key.
     const lastSetProblem = r.lastSetProblem ?? lastSetRowProblem(String(r.lift ?? ''), r.lastSet);
