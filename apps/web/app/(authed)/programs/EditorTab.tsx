@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { PROGRAMS } from '@lifting-logbook/view-models';
 import type { BarbellComplexResponse, CustomProgramResponse, CustomProgramSummaryResponse } from '@lifting-logbook/types';
 import { deleteCustomProgram, fetchCustomProgram } from './actions';
+import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import ProgramEditor from './ProgramEditor';
 import styles from './programs.module.css';
 
@@ -14,6 +15,7 @@ type Props = {
   defaultWeightIncrement: number | null;
   customPrograms: CustomProgramSummaryResponse[];
   complexes: BarbellComplexResponse[] | null;
+  volumeInputs: VolumeResolverInputs;
   onProgramSaved: (id: string) => void;
 };
 
@@ -24,6 +26,7 @@ export default function EditorTab({
   defaultWeightIncrement,
   customPrograms: initialPrograms,
   complexes,
+  volumeInputs,
   onProgramSaved,
 }: Props) {
   const [subTab, setSubTab] = useState<EditorMode>('new');
@@ -78,6 +81,7 @@ export default function EditorTab({
         activeProgram={activeProgram}
         defaultWeightIncrement={defaultWeightIncrement}
         complexes={complexes}
+        volumeInputs={volumeInputs}
         onSaved={handleSaved}
         onCancel={() => setEditingProgram(null)}
       />
@@ -107,6 +111,7 @@ export default function EditorTab({
           activeProgram={activeProgram}
           defaultWeightIncrement={defaultWeightIncrement}
           complexes={complexes}
+          volumeInputs={volumeInputs}
           onSaved={handleSaved}
           onCancel={() => {}}
         />

@@ -147,6 +147,26 @@ test('macrocycle program page marks Edit Program as coming soon', async ({ page 
 });
 
 // ---------------------------------------------------------------------------
+// 4c. Weekly working sets on the program views (#1018)
+// ---------------------------------------------------------------------------
+
+test('program views count weekly working sets per muscle', async ({ page }) => {
+  await page.goto('/macrocycle/1/program');
+  await expect(page.getByRole('table', { name: 'Weekly working sets by muscle group' })).toBeVisible();
+
+  await page.goto('/programs');
+  // The innermost box holding both the name and its View Details button is the card.
+  const leangains = page
+    .locator('div')
+    .filter({ has: page.getByText('Leangains (Berkhan)', { exact: true }) })
+    .filter({ has: page.getByRole('button', { name: 'View Details' }) })
+    .last();
+  await leangains.getByRole('button', { name: 'View Details' }).click();
+  const table = page.getByRole('table', { name: 'Weekly working sets by muscle group' });
+  await expect(table.getByRole('row', { name: /^Chest\b/ })).toContainText('9');
+});
+
+// ---------------------------------------------------------------------------
 // 5. Workout logger renders sets/reps and accepts a log submission
 // ---------------------------------------------------------------------------
 

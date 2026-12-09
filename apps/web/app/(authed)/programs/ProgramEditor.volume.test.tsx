@@ -1,0 +1,54 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import ProgramEditor from './ProgramEditor';
+
+// Stubbed as in ProgramEditor.group.test.tsx; nothing here saves.
+jest.mock('./actions', () => ({
+  createCustomProgram: jest.fn(),
+  updateCustomProgram: jest.fn(),
+  switchProgram: jest.fn(),
+}));
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+}));
+
+const MUSCLE_TABLE = 'Weekly working sets by muscle group';
+
+function chestCells() {
+  const table = screen.getByRole('table', { name: MUSCLE_TABLE });
+  const row = within(table).getByRole('rowheader', { name: 'Chest' }).closest('tr');
+  if (!row) throw new Error('no Chest row');
+  return Array.from(row.querySelectorAll('td'), (td) => td.textContent);
+}
+
+// #1018: the editor counts the program's weekly sets as it's built.
+describe('ProgramEditor — weekly sets', () => {
+  it('counts the days as they are edited, grouped lifts included', async () => {
+    const user = userEvent.setup();
+    render(
+      <ProgramEditor
+        mode="new"
+        activeProgram={null}
+        defaultWeightIncrement={null}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    // An empty day has no sets to count.
+    expect(screen.queryByRole('table', { name: MUSCLE_TABLE })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
+    expect(chestCells()).toEqual(['3']);
+
+    // A superset's sets count the same as straight sets.
+    await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Barbell Row');
+    await user.selectOptions(screen.getByLabelText('Bench Press #1 Day 1 group'), 'A');
+    await user.selectOptions(screen.getByLabelText('Barbell Row #2 Day 1 group'), 'A');
+    expect(chestCells()).toEqual(['3']);
+
+    const week2 = screen.getByLabelText('Bench Press #1 Day 1 Week 2 sets');
+    await user.clear(week2);
+    await user.type(week2, '5');
+    expect(chestCells()).toContain('5');
+  });
+});
