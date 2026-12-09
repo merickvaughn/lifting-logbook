@@ -338,6 +338,7 @@ export default async function WorkoutLoggingPage({
     // The day of the program week, which + Group pairs lifts on for every Day N (#1744).
     ...(typeof workout.offset === 'number' && { offset: workout.offset }),
     ...(dayNumber !== undefined && { dayNumber }),
+    week: workout.week,
     date: workout.date,
     lifts,
     // Names only: the Finish dialog shows a lift stored under a custom lift's id by name (#1758).

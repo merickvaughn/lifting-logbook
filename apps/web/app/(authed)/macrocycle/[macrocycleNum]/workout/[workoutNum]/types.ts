@@ -30,6 +30,8 @@ export interface WorkoutLoggerProps {
    * (`programDayNumber`), so Leangains' offsets 0, 2 and 4 are Days 1, 2 and 3 (#1744).
    */
   dayNumber?: number;
+  /** The program week, which the header names with `dayNumber`: "Week 1, Day 1" (#1848). */
+  week?: number;
   /** ISO date string for this workout (used when creating lift records). */
   date: string;
   lifts: LiftData[];

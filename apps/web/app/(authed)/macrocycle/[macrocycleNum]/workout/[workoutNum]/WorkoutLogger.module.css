@@ -24,6 +24,13 @@
   margin: 0;
 }
 
+/* "· Week 1, Day 1" after the title (#1848). */
+.screenDay {
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
 /* ---------------------------------------------------------------------------
    Overview toggle / view toggle button
    --------------------------------------------------------------------------- */

@@ -65,6 +65,7 @@ function OverviewRow({
  */
 export default function WorkoutOverview({
   workoutNum,
+  dayLabel,
   lifts,
   liftName,
   bodyWeight,
@@ -75,6 +76,8 @@ export default function WorkoutOverview({
   children,
 }: {
   workoutNum: number;
+  /** "Week 1, Day 1", after the title, for a workout with a program day (#1848). */
+  dayLabel?: string;
   lifts: readonly LiftData[];
   /** What to show a stored `lift` as, which can be an id (#1760). */
   liftName: (lift: string) => string;
@@ -88,7 +91,10 @@ export default function WorkoutOverview({
   return (
     <div className={styles.container}>
       <header className={styles.header}>
-        <h1 className={styles.screenTitle}>Workout {workoutNum}</h1>
+        <h1 className={styles.screenTitle}>
+          Workout {workoutNum}
+          {dayLabel && <span className={styles.screenDay}> · {dayLabel}</span>}
+        </h1>
         <button
           className={styles.viewToggle}
           type="button"

@@ -179,6 +179,17 @@
   gap: var(--space-2);
 }
 
+/* "Day 1 · 2026-01-05": the day of the program, then the date (#1848). */
+.cardDay {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.cardDay strong {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
 .cardHeader time {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);

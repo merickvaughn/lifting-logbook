@@ -79,7 +79,10 @@ function WorkoutCard({
       className={`${styles.workoutCard} ${styles[`card_${cell.status}`]}`}
     >
       <div className={styles.cardHeader}>
-        <time dateTime={cell.date}>{cell.date}</time>
+        <span className={styles.cardDay}>
+          {cell.dayNumber !== undefined && <strong>Day {cell.dayNumber} · </strong>}
+          <time dateTime={cell.date}>{cell.date}</time>
+        </span>
         <StatusBadge status={cell.status} />
       </div>
       <ul className={styles.liftList}>
