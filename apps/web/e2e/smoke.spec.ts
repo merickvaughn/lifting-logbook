@@ -100,6 +100,10 @@ test('macrocycle dashboard renders workout grid', async ({ page }) => {
   // week and Week 1 starts collapsed — expand it, then assert its workout entry shows.
   await page.getByRole('button', { name: 'Week 1', exact: true }).click();
   await expect(page.locator('text=2025-01-06').first()).toBeVisible();
+  // The expanded week counts its working sets, Planned against Done (#1019).
+  const volume = page.getByRole('table', { name: 'Week 1 working sets by muscle group' });
+  await expect(volume.locator('thead').getByRole('columnheader')).toHaveText(['Muscle', 'Planned', 'Done']);
+  await expect(volume.getByRole('row', { name: /^Chest / })).toBeVisible();
 
   // The screen is discoverably labeled as the dashboard.
   await expect(page.getByText('Dashboard', { exact: true })).toBeVisible();
@@ -144,6 +148,26 @@ test('macrocycle program page marks Edit Program as coming soon', async ({ page 
   await expect(editButton).toBeVisible();
   await expect(editButton).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText('Coming soon')).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------
+// 4c. Weekly working sets on the program views (#1018)
+// ---------------------------------------------------------------------------
+
+test('program views count weekly working sets per muscle', async ({ page }) => {
+  await page.goto('/macrocycle/1/program');
+  await expect(page.getByRole('table', { name: 'Weekly working sets by muscle group' })).toBeVisible();
+
+  await page.goto('/programs');
+  // The innermost box holding both the name and its View Details button is the card.
+  const leangains = page
+    .locator('div')
+    .filter({ has: page.getByText('Leangains (Berkhan)', { exact: true }) })
+    .filter({ has: page.getByRole('button', { name: 'View Details' }) })
+    .last();
+  await leangains.getByRole('button', { name: 'View Details' }).click();
+  const table = page.getByRole('table', { name: 'Weekly working sets by muscle group' });
+  await expect(table.getByRole('row', { name: /^Chest\b/ })).toContainText('9');
 });
 
 // ---------------------------------------------------------------------------

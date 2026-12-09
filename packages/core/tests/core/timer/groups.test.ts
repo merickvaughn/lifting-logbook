@@ -1,11 +1,15 @@
 import {
   buildTimerQueue,
+  normalizeTimerSettings,
   comparePhaseKeys,
   defaultTimerSettings,
   doneThroughIndex,
   flattenSets,
+  groupPlaceLabel,
   isTimerPhaseKey,
   phaseKey,
+  phaseSubject,
+  queueRowDetail,
   reanchorIndex,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerSettings } from '@src/core';
@@ -188,5 +192,78 @@ describe('the phase order and resume with a group (#1744)', () => {
     const key = phaseKey(queue[3] as TimerPhase);
     expect(isTimerPhaseKey({ ...key, round: undefined })).toBe(false);
     expect(isTimerPhaseKey({ ...key, lead: -1 })).toBe(false);
+  });
+});
+
+describe('naming a group in the timer (#1876)', () => {
+  it('names the group and round on grouped phases, and gives a round rest to the group', () => {
+    const queue = buildTimerQueue(plan(), settings());
+    const place = queue.map((p) => `${p.kind} ${phaseSubject(p)} | ${groupPlaceLabel(p) ?? '-'}`);
+    expect(place.slice(0, 5)).toEqual([
+      'set Bench Press | -',
+      'rest Bench Press | -',
+      'set Bench Press | Superset A · Round 1 of 3',
+      'set Barbell Row | Superset A · Round 1 of 3',
+      'rest Superset A (Bench Press + Barbell Row) | Superset A · Round 1 of 3',
+    ]);
+    expect(queue.find((p) => p.lift === 'Squat')?.groupTitle).toBeUndefined();
+    const roundRest = queue.find((p) => p.kind === 'rest' && p.round === 2);
+    expect(roundRest && queueRowDetail(roundRest)).toBe(' · Round 2 of 3');
+  });
+
+  it('calls a group of three or more a circuit', () => {
+    const lifts: TimerLiftPlan[] = ['Bench Press', 'Barbell Row', 'Curl'].map((lift) => ({
+      lift,
+      group: 'B',
+      sets: work(1, '5 × 100 lbs'),
+    }));
+    expect(buildTimerQueue(lifts, settings())[0]?.groupTitle).toBe('Circuit B');
+  });
+});
+
+describe('the time between lifts in a group (#1886)', () => {
+  const withGap = (seconds: number): TimerSettings => {
+    const base = settings();
+    return { ...base, behavior: { ...base.behavior, groupGap: seconds } };
+  };
+
+  it('defaults to none, leaving the queue as it was', () => {
+    expect(defaultTimerSettings().behavior.groupGap).toBe(0);
+    expect(normalizeTimerSettings({}).behavior.groupGap).toBe(0);
+    expect(buildTimerQueue(plan(), withGap(0))).toEqual(buildTimerQueue(plan(), settings()));
+  });
+
+  it('times it between the lifts of a round, not after the round or between ungrouped lifts', () => {
+    const queue = buildTimerQueue(plan(), withGap(20));
+    expect(queue.map(describePhase)).toEqual([
+      'set Bench Press Warm-up 1',
+      'rest Bench Press Warm-up 1 90',
+      'set Bench Press Set 1',
+      'rest Bench Press Set 1 20',
+      'set Barbell Row Set 1',
+      'rest Barbell Row Set 1 150',
+      'set Bench Press Set 2',
+      'rest Bench Press Set 2 20',
+      'set Barbell Row Set 2',
+      'rest Barbell Row Set 2 150',
+      'set Bench Press Set 3',
+      // Round 3 holds only Bench Press, so its rest is Bench Press's.
+      'rest Bench Press Set 3 90',
+      'set Squat Set 1',
+      'rest Squat Set 1 90',
+      'set Curl Set 1',
+    ]);
+    const gap = queue[3] as TimerPhase;
+    expect(gap).toMatchObject({ label: 'Between lifts', autoAdvance: true, groupGap: true });
+    // The lift's own rest, not the round's: it names the lift and no round.
+    expect(phaseSubject(gap)).toBe('Bench Press');
+    expect(queueRowDetail(gap)).toBe(' → Barbell Row');
+    // The set before it is done once it starts, as any rest after a set.
+    expect(doneThroughIndex(gap)).toBe(gap.setIndex);
+  });
+
+  it('keeps a stored value, and refuses one that isn’t a duration', () => {
+    expect(normalizeTimerSettings({ behavior: { groupGap: 30 } }).behavior.groupGap).toBe(30);
+    expect(normalizeTimerSettings({ behavior: { groupGap: -5 } }).behavior.groupGap).toBe(0);
   });
 });

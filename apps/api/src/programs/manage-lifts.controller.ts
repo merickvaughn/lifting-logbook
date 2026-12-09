@@ -13,7 +13,7 @@ import {
   Post,
   UseInterceptors,
 } from '@nestjs/common';
-import { LIFT_NAMES, LiftOverrideResponse, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { LIFT_NAMES, LiftOverrideResponse, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
@@ -82,13 +82,15 @@ export class ManageLiftsController {
     const idRow = await checkMacrocycleId(repos, program, macrocycleNum, macrocycleId, 'POST lift-overrides');
     assertMacrocycleWritable(program, idRow);
 
-    // An opt-out names one of this program's program-day groups, of this workout's day (#1743).
+    // An opt-out names one of this program's program-day groups, of this workout's day (#1743),
+    // or a row group of this workout's day by `rowGroupOptOut` of its letter (#1846).
     if (dto.action === 'ungroup') {
-      const group = (await repos.programDayGroup.list(program)).find((g) => g.id === dto.lift);
-      if (!group) throw new ProgramDayGroupNotFoundError(dto.lift);
-      const { workoutKey } = workoutDayRows(program, workoutNum, spec);
+      const { workoutKey, dayRows } = workoutDayRows(program, workoutNum, spec);
+      const rowGroup = dayRows.some((r) => !!r.group && rowGroupOptOut(r.group) === dto.lift);
+      const group = rowGroup ? undefined : (await repos.programDayGroup.list(program)).find((g) => g.id === dto.lift);
+      if (!rowGroup && !group) throw new ProgramDayGroupNotFoundError(dto.lift);
       if (!workoutKey) throw new BadRequestException(`Workout ${workoutNum} isn't a day of the program`);
-      if (workoutKey.offset !== group.offset) {
+      if (group && workoutKey.offset !== group.offset) {
         throw new BadRequestException(`Group '${dto.lift}' is for another day of the program`);
       }
     }

@@ -104,6 +104,26 @@ test('pairs two lifts for every Day 1, then ungroups them for one workout and fo
   await expect(page.getByRole('region', { name: 'Superset A' })).toHaveCount(0);
 });
 
+test("splits a program row's superset for one workout, and the other workouts keep it (#1846)", async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withRowGroup=true`);
+  await page.goto('/macrocycle/1/workout/1');
+  const card = page.getByRole('region', { name: 'Superset A' });
+  await expect(card.getByText('Ungroup splits them for this workout only; your other workouts keep them paired.', { exact: false })).toBeVisible();
+
+  const override = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-overrides'));
+  await card.getByRole('button', { name: 'Ungroup Superset A' }).click();
+  expect((await override).postDataJSON()).toEqual({ action: 'ungroup', lift: 'row-group:A' });
+  await expect(page.getByRole('region', { name: 'Superset A' })).toHaveCount(0);
+  await expect(page.getByText('Ungrouped Superset A for this workout only.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 2, name: 'squat' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Superset A' })).toHaveCount(0);
+
+  await page.goto('/macrocycle/1/workout/2');
+  await expect(page.getByRole('region', { name: 'Superset A', exact: true })).toBeVisible();
+});
+
 test('offers + Group, not + Complex, and makes a complex of lifts at one weight', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
   await expect(page.getByRole('button', { name: '+ Complex' })).toHaveCount(0);

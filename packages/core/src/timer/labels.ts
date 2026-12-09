@@ -25,6 +25,32 @@ export function liftLabel(entry: { lift: string; name?: string | undefined }): s
   return entry.name ?? entry.lift;
 }
 
+/**
+ * Whose phase it is (#1876): a superset round's rest is the group's, "Superset A", not the last
+ * lift's; every other phase is its lift's.
+ */
+export function phaseSubject(phase: TimerPhase): string {
+  // A round's rest names the round's lifts, so it says it covers them all (#1886).
+  if (isRoundRest(phase) && phase.groupTitle) {
+    return phase.groupLifts ? `${phase.groupTitle} (${phase.groupLifts})` : phase.groupTitle;
+  }
+  return liftLabel(phase);
+}
+
+/** The rest after a superset or circuit round (#1876): it belongs to every lift of the round, not to one. */
+export function isRoundRest(phase: Pick<TimerPhase, 'kind' | 'groupTitle' | 'round' | 'groupGap'>): boolean {
+  // The rest between two lifts of a round (#1886) is the lift's own: the round goes on after it.
+  return phase.kind === 'rest' && !!phase.groupTitle && !!phase.round && !phase.groupGap;
+}
+
+/**
+ * `Superset A · Round 2 of 3` for a grouped working set or its round's rest. Nothing for a warm-up,
+ * which is done lift by lift before the rounds, so naming the group on each would only crowd the queue.
+ */
+export function groupPlaceLabel(phase: Pick<TimerPhase, 'groupTitle' | 'round' | 'rounds'>): string | undefined {
+  return phase.groupTitle && phase.round ? `${phase.groupTitle} · Round ${phase.round} of ${phase.rounds}` : undefined;
+}
+
 /** `Paused · Rest`, or just the phase label when running. */
 export function phaseLabel(phase: TimerPhase, paused: boolean): string {
   return `${paused ? 'Paused · ' : ''}${phase.label}`;
@@ -49,8 +75,12 @@ const PHASE_SUB_LABEL = {
   // An activation carries the movement name and no prescription, so the
   // `label · spec` form would render a dangling separator.
   activation: (phase) => phase.set.setLabel,
+  // The next set's reps and weight too, which the lifter needs to load the bar, kept on one
+  // line so a narrow dial doesn't split "5 ×" from "300 lbs" (#1882).
   rest: (phase) =>
-    phase.next ? `Up next: ${liftLabel(phase.next)} · ${phase.next.setLabel}` : 'Last set done',
+    phase.next ?
+      `Up next: ${liftLabel(phase.next)} · ${phase.next.setLabel} · ${phase.next.spec.replace(/ /g, '\u00a0')}`
+    : 'Last set done',
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
 /** What the current phase is for: the set being performed, or what rest precedes. */
@@ -69,13 +99,43 @@ export const QUEUE_KIND_LABEL = {
 const QUEUE_ROW_DETAIL = {
   prep: () => '',
   set: (phase) => ` · ${phase.set.spec}`,
-  rest: () => '',
+  // A round's rest already names its group (`phaseSubject`); the round follows.
+  // The rest between two lifts of a round (#1886) says where it leads: "Bench Press → Deadlift".
+  rest: (phase) =>
+    isRoundRest(phase) ? ` · Round ${phase.round} of ${phase.rounds}`
+    : phase.groupGap && phase.next ? ` → ${liftLabel(phase.next)}`
+    : '',
   activation: (phase) => ` · ${phase.set.setLabel}`,
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
-/** What follows the lift name on a session-queue row: the prescription, or the movement. */
+/** What follows the lift name on a session-queue row: the prescription, the movement, or a rest's round. */
 export function queueRowDetail(phase: TimerPhase): string {
   return QUEUE_ROW_DETAIL[phase.kind](phase);
+}
+
+/**
+ * Where the run is in the whole workout, for both surfaces' headers (#1882).
+ *
+ * "Workout" sets it apart from each lift's own "Set 1", since the count takes in
+ * warm-ups and every lift. During a rest the set it follows is done, so it says so
+ * rather than reading as the set still to do.
+ */
+export function workoutProgressLabel(
+  phase: TimerPhase | null,
+  ordinal: { current: number; total: number },
+): string {
+  return phase?.kind === 'rest' ?
+      `${ordinal.current} of ${ordinal.total} workout sets done`
+    : `Workout set ${ordinal.current} of ${ordinal.total}`;
+}
+
+/**
+ * Whether a rest's sub-label already names the next lift, so a surface shows no
+ * other lift beside it (#1834 on the dock, #1882 on the sheet and the page). A
+ * round's rest names its group instead, which stays.
+ */
+export function restNamesNextLift(phase: TimerPhase): boolean {
+  return phase.kind === 'rest' && phase.next != null && !isRoundRest(phase);
 }
 
 /** The primary control's label, for both surfaces. */

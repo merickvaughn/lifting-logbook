@@ -5,13 +5,17 @@ jest.mock('@/lib/api', () => ({
   fetchUserSettings: jest.fn().mockResolvedValue({ activeProgram: null }),
   fetchCustomPrograms: jest.fn().mockResolvedValue([]),
   fetchBarbellComplexes: jest.fn(),
+  fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
+  fetchCustomLifts: jest.fn().mockRejectedValue(new Error('API down')),
 }));
 
-// Echo the complexes the page passes down.
+// Echo the complexes and volume inputs the page passes down.
 jest.mock('./ProgramsTabs', () => ({
   __esModule: true,
-  default: ({ complexes }: { complexes: unknown }) => (
-    <div data-complexes={JSON.stringify(complexes)}>programs-tabs</div>
+  default: ({ complexes, volumeInputs }: { complexes: unknown; volumeInputs: unknown }) => (
+    <div data-complexes={JSON.stringify(complexes)} data-volume={JSON.stringify(volumeInputs)}>
+      programs-tabs
+    </div>
   ),
 }));
 
@@ -33,6 +37,17 @@ describe('ProgramsPage — the complexes (#1495)', () => {
     const html = renderToStaticMarkup((await ProgramsPage()) as ReactElement);
     expect(html).toContain('data-complexes="null"');
     expect(error).toHaveBeenCalledWith('[ProgramsPage] complexes fetch failed, the editor offers lifts only', expect.any(Error));
+    error.mockRestore();
+  });
+});
+
+describe('ProgramsPage — weekly sets (#1018)', () => {
+  it('passes the volume inputs down, flagging the ones that failed to load', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedComplexes.mockResolvedValue([]);
+    const html = renderToStaticMarkup((await ProgramsPage()) as ReactElement);
+    expect(html).toContain('&quot;overridesFailed&quot;:false');
+    expect(html).toContain('&quot;customLiftsFailed&quot;:true');
     error.mockRestore();
   });
 });

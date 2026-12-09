@@ -1,5 +1,7 @@
 import { SET_STRUCTURE_LIMITS, type LiftClassification } from '@lifting-logbook/types';
+import { GROUP_KIND_LABELS, groupKindOf } from '../services/sets/programGroups';
 import { stageNumber } from '../services/sets/setStages';
+import { liftLabel } from './labels';
 import { resolveDuration } from './settings';
 import type {
   TimerDurationField,
@@ -56,12 +58,20 @@ export interface TimerQueueSet {
   /** Where a grouped lift's set falls (#1744), as {@link TimerPhase.lead} and {@link TimerPhase.round}. */
   lead?: number;
   round?: number;
+  /** The group's name and its number of rounds, for {@link TimerPhase.groupTitle} (#1876). */
+  groupTitle?: string;
+  rounds?: number;
+  /** The group's lifts, for {@link TimerPhase.groupLifts} (#1886). */
+  groupLifts?: string;
 }
 
 /** A grouped set's place: its group's first lift's position, and its round (0 for a warm-up). */
 interface GroupPlace {
   lead: number;
   round: number;
+  groupTitle: string;
+  rounds: number;
+  groupLifts: string;
 }
 
 /**
@@ -116,16 +126,18 @@ export function flattenSets(
     }
     for (const i of group) flattened.add(i);
     const lead = liftIndex;
+    const groupTitle = `${GROUP_KIND_LABELS[groupKindOf(group.length)]} ${lift.group}`;
+    const groupLifts = group.map((i) => liftLabel(lifts[i] ?? { lift: '' })).join(' + ');
     const sets = group.map((i) => ({ i, list: (lifts[i]?.sets ?? []).map((set, setOrdinal) => ({ set, setOrdinal })) }));
-    for (const { i, list } of sets) {
-      for (const { set, setOrdinal } of list) if (set.type === 'warmup') push(i, setOrdinal, set, { lead, round: 0 });
-    }
     const work = sets.map(({ i, list }) => ({ i, list: list.filter(({ set }) => set.type !== 'warmup') }));
     const rounds = Math.max(0, ...work.map(({ list }) => list.length));
+    for (const { i, list } of sets) {
+      for (const { set, setOrdinal } of list) if (set.type === 'warmup') push(i, setOrdinal, set, { lead, round: 0, groupTitle, rounds, groupLifts });
+    }
     for (let k = 0; k < rounds; k++) {
       for (const { i, list } of work) {
         const entry = list[k];
-        if (entry) push(i, entry.setOrdinal, entry.set, { lead, round: k + 1 });
+        if (entry) push(i, entry.setOrdinal, entry.set, { lead, round: k + 1, groupTitle, rounds, groupLifts });
       }
     }
   });
@@ -162,7 +174,8 @@ function setLabelFor(set: TimerSetPlan): string {
  *
  * A group's working sets (#1744), in the round order {@link flattenSets} gives them, rest only after
  * each round's last member, for the longest work rest among the round's members: the members
- * between run back to back, each after its own prep.
+ * between run back to back, each after its own prep, with `behavior.groupGap` between them when
+ * it is above zero (#1886).
  *
  * A lift carrying an {@link TimerLiftPlan.activation} movement additionally opens
  * with one `activation` phase, before its first timed set's `prep`. Emitting it
@@ -190,7 +203,7 @@ export function buildTimerQueue(
 
   sets.forEach(
     (entry, setIndex) => {
-      const { lift, name, tm, activation, intervals, liftIndex, setOrdinal, firstOfLift, set, lead, round } = entry;
+      const { lift, name, tm, activation, intervals, liftIndex, setOrdinal, firstOfLift, set, lead, round, groupTitle, rounds, groupLifts } = entry;
       const common = {
         lift,
         ...(name !== undefined && { name }),
@@ -200,6 +213,7 @@ export function buildTimerQueue(
         liftIndex,
         setOrdinal,
         ...(lead !== undefined && { lead, round: round ?? 0 }),
+        ...(groupTitle !== undefined && { groupTitle, rounds, groupLifts }),
         next: null,
       };
       const resolve = (field: TimerDurationField): number => resolveFor(entry, field);
@@ -267,7 +281,22 @@ export function buildTimerQueue(
         });
       });
 
-      if (roundGoesOn) return;
+      // Between two lifts of a round, the time set for moving between them (#1886), if any.
+      if (roundGoesOn) {
+        const gap = settings.behavior.groupGap;
+        if (gap > 0) {
+          queue.push({
+            ...common,
+            ...(stages.length > 0 && { stage: stages.length }),
+            kind: 'rest',
+            label: 'Between lifts',
+            dur: gap,
+            autoAdvance: true,
+            groupGap: true,
+          });
+        }
+        return;
+      }
       queue.push({
         ...common,
         ...(stages.length > 0 && { stage: stages.length }),

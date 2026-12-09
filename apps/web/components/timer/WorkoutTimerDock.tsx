@@ -4,10 +4,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
-  liftLabel,
+  groupPlaceLabel,
+  isRoundRest,
+  phaseSubject,
   phaseLabel,
   phaseSubLabel,
   primaryActionLabel,
+  restNamesNextLift,
+  workoutProgressLabel,
   signedTime,
 } from '@lifting-logbook/core';
 import { useFocusTrap } from '@/lib/useFocusTrap';
@@ -66,7 +70,15 @@ export default function WorkoutTimerDock({
       opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-timer-start]'),
   });
 
-  if (!running || !phase) return null;
+  // Rendered before a session starts, so the region is in the page when the first phase is
+  // announced; a live region added along with its text is often not read (#1838).
+  const live = (
+    <p aria-live="polite" className={styles.srOnly}>
+      {running ? timer.announcement : ''}
+    </p>
+  );
+
+  if (!running || !phase) return live;
 
   // Derived in @lifting-logbook/core (`timer/labels`) so this and the timer page cannot
   // drift — they are two views of one session, and they had already diverged on two controls.
@@ -77,6 +89,7 @@ export default function WorkoutTimerDock({
 
   return (
     <>
+      {live}
       <div className={styles.dock}>
         <div className={styles.dockInner}>
           <button
@@ -96,13 +109,18 @@ export default function WorkoutTimerDock({
           </button>
 
           <button type="button" className={`${styles.dockMeta} focus-ring`} onClick={open}>
-            <span className={styles.dockPhase}>{label}</span>
+            <span className={styles.dockPhase}>
+              {label}
+              {/* A grouped round beside the phase, kept short so a phone's narrow bar fits it, so the
+                  round shows without opening the sheet, which names the group too (#1876). */}
+              {phase.groupTitle && phase.round ? ` · Round ${phase.round} of ${phase.rounds}` : ''}
+            </span>
             <span role="timer" className={styles.dockTime}>
               {time}
             </span>
             <span className={styles.dockSub}>
               {/* A rest's sub-label already names the next set's lift (#1834). */}
-              {phase.kind === 'rest' && phase.next ? sub : `${liftLabel(phase)} — ${sub}`}
+              {phase.kind === 'rest' && phase.next ? sub : `${phaseSubject(phase)} — ${sub}`}
             </span>
           </button>
 
@@ -139,7 +157,7 @@ export default function WorkoutTimerDock({
                 ⌄ Back to workout
               </button>
               <span className={styles.sheetProgress}>
-                Set {setOrdinal.current} of {setOrdinal.total}
+                {workoutProgressLabel(phase, setOrdinal)}
               </span>
             </div>
 
@@ -157,9 +175,16 @@ export default function WorkoutTimerDock({
               <span className={styles.bigSub}>{sub}</span>
             </TimerDial>
 
+            {/* A rest's "Up next" already names the lift to load, so the lift just finished isn't
+                shown beside it, as on the docked bar (#1834, #1882). */}
             <div className={styles.sheetLift}>
-              <p className={styles.sheetLiftName}>{liftLabel(phase)}</p>
-              <p className={styles.sheetLiftSpec}>{phase.tm ?? phase.set.spec}</p>
+              {/* Kept, empty, during such a rest, so the controls below stay put. */}
+              <p className={styles.sheetLiftName}>{restNamesNextLift(phase) ? '' : phaseSubject(phase)}</p>
+              {groupPlaceLabel(phase) && <p className={styles.sheetLiftSpec}>{groupPlaceLabel(phase)}</p>}
+              {/* A round's rest is every lift's, so no one lift's training max (#1876). */}
+              <p className={styles.sheetLiftSpec}>
+                {isRoundRest(phase) || restNamesNextLift(phase) ? '' : (phase.tm ?? phase.set.spec)}
+              </p>
             </div>
 
             <div className={styles.sheetControls}>

@@ -75,6 +75,7 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     await owner.liftModification.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.barbellComplex.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.savedGroup.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
+    await owner.bodyMeasurement.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.programDayGroup.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.phaseStretch.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftAlias.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
@@ -176,6 +177,18 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     // Seed both users' saved groups (#1742).
     await owner.savedGroup.createMany({
       data: [USER_ALICE, USER_BOB].map((userId) => ({ userId, name: 'Push Pull', lifts: ['Bench Press', 'Barbell Row'] })),
+    });
+
+    // Seed both users' body measurements (#1864).
+    await owner.bodyMeasurement.createMany({
+      data: [USER_ALICE, USER_BOB].map((userId) => ({
+        userId,
+        date: new Date('2026-04-20T00:00:00.000Z'),
+        kind: 'upper_arm',
+        side: 'left',
+        value: 15,
+        unit: 'in',
+      })),
     });
 
     // Seed both users' program-day groups (#1743).
@@ -426,6 +439,29 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     expect(deleted.count).toBe(1);
     const bobRow = await owner.savedGroup.findFirstOrThrow({ where: { userId: USER_BOB } });
     expect(bobRow.name).toBe('Push Pull');
+  });
+
+  it('isolates body_measurement reads by GUC on an unscoped query, and fails closed (#1864)', async () => {
+    const rows = await asUser(appDb, USER_ALICE, (tx) => tx.bodyMeasurement.findMany());
+    expect(rows.map((row) => row.userId)).toEqual([USER_ALICE]);
+    expect(await asUser(appDb, null, (tx) => tx.bodyMeasurement.count())).toBe(0);
+  });
+
+  it("cannot write another user's body_measurement rows (#1864)", async () => {
+    await expect(
+      asUser(appDb, USER_ALICE, (tx) =>
+        tx.bodyMeasurement.create({
+          data: { userId: USER_BOB, date: new Date('2026-04-21T00:00:00.000Z'), kind: 'calf', side: 'left', value: 15, unit: 'in' },
+        }),
+      ),
+    ).rejects.toThrow();
+    // An unscoped update or delete reaches only Alice's own row.
+    const updated = await asUser(appDb, USER_ALICE, (tx) => tx.bodyMeasurement.updateMany({ data: { value: 16 } }));
+    expect(updated.count).toBe(1);
+    const deleted = await asUser(appDb, USER_ALICE, (tx) => tx.bodyMeasurement.deleteMany());
+    expect(deleted.count).toBe(1);
+    const bobRow = await owner.bodyMeasurement.findFirstOrThrow({ where: { userId: USER_BOB } });
+    expect(bobRow.value).toBe(15);
   });
 
   it('isolates program_day_group reads by GUC on an unscoped query, and fails closed (#1743)', async () => {

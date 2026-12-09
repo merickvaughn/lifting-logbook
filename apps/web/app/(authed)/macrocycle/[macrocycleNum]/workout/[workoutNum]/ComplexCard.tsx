@@ -277,7 +277,11 @@ export default function ComplexCard({
         )
       }
       {complex.missing.length > 0 && (
-        <p className={styles.complexNote}>Needs a training max for {complex.missing.map((m) => m.name).join(', ')}.</p>
+        // Says whether the missing max stops logging (#1877): it doesn't, it only leaves no weight suggested.
+        <p className={styles.complexNote}>
+          No training max for {complex.missing.map((m) => m.name).join(', ')}, so no weight is suggested. You can
+          still log it: enter the weight you lift.
+        </p>
       )}
 
       {complex.found && (

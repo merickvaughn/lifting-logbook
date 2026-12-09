@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { formatNonCycleReference, formatWeight, provisionalWorkoutKey } from '@lifting-logbook/core';
-import { DEFAULT_WEIGHT_INCREMENT, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
   BarbellComplexResponse,
   CreateLiftRecordRequest,
@@ -44,6 +44,7 @@ import rowStyles from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/SetRow
 import StageRows from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/StageRows';
 import { useRefreshAfterWrite } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useRefreshAfterWrite';
 import { useUngroup } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
+import { clearWorkoutDrafts } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/workoutDraftStorage';
 import { readNonCycleMaxReset } from './actions';
 import {
   complexesOnPage,
@@ -53,7 +54,7 @@ import {
   nonCycleTimerPlans,
   type AddedComplex,
 } from './nonCycleComplex';
-import { nonCycleDay } from './nonCycleGroups';
+import { NON_CYCLE_DROP_STEP, nonCycleDay } from './nonCycleGroups';
 import NonCycleSetRow from './NonCycleSetRow';
 import NonCycleSuperset from './NonCycleSuperset';
 import { useNonCyclePairings } from './useNonCyclePairings';
@@ -350,6 +351,9 @@ export default function NonCycleWorkout({
     }
     workoutRef.current = started;
     emptiedRef.current = false;
+    // The number may be a deleted workout's, whose unlogged sets are still kept under it (#1894).
+    // No row has kept a draft under it yet: a row keeps none before the workout has a number.
+    clearWorkoutDrafts({ program: NON_CYCLE_PROGRAM, macrocycleNum: 1, macrocycleId: started.macrocycleId, workoutNum: started.workoutNum });
     setTimerKey({ workoutNum: started.workoutNum, macrocycleId: started.macrocycleId });
     setWorkout(started);
     window.history.replaceState(null, '', `/non-cycle/${started.workoutNum}`);
@@ -616,7 +620,7 @@ export default function NonCycleWorkout({
           setNum={setNumFor(lift.trim())}
           entries={stages}
           setWeight={weight}
-          increment={DEFAULT_WEIGHT_INCREMENT}
+          increment={NON_CYCLE_DROP_STEP}
           disabled={saving}
           invalid={stageError?.invalid}
           onChange={(entries) => {

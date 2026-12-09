@@ -1,9 +1,12 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import { liftDisplayName } from '@lifting-logbook/view-models';
 import { getActiveProgram } from '@/lib/active-program';
 import GlossaryLink from '@/components/GlossaryLink';
+import ProgramVolume from '@/components/ProgramVolume';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
+import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import { deriveProgramSummary, WEEK_TYPE_LABELS } from '@/lib/programPlan';
 import styles from './program.module.css';
 import LiftRecordsImportForm from './LiftRecordsImportForm';
@@ -18,9 +21,10 @@ export default async function MacrocycleProgramPage({
   if (Number.isNaN(requestedMacrocycleNum) || requestedMacrocycleNum < 1) notFound();
   const program = await getActiveProgram();
 
-  const [dashboard, specs] = await Promise.all([
+  const [dashboard, specs, volumeInputs] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
+    loadVolumeResolvers('MacrocycleProgramPage'),
   ]);
 
   if (!dashboard || dashboard.macrocycleNum !== requestedMacrocycleNum) {
@@ -89,6 +93,13 @@ export default async function MacrocycleProgramPage({
           </li>
         ))}
       </ul>
+
+      <h3 className={styles.sectionLabel}>Sets per week</h3>
+      {/* A complex row goes by its name, so "Not counted" lists it as Lifts does. */}
+      <ProgramVolume
+        specs={specs.map(({ week, lift, sets }) => ({ week, lift: liftDisplayName(lift, complexes), sets }))}
+        inputs={volumeInputs}
+      />
 
       <h3 className={styles.sectionLabel}>Focus work</h3>
       <p className={styles.focusNote}>

@@ -634,7 +634,7 @@ describeOrSkip('Postgres backend', () => {
       const dates = (res: { json: () => unknown }) => (res.json() as { date: string }[]).map((e) => e.date);
       const cleanLifters = () =>
         Promise.all([
-          prisma.bodyWeight.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } }),
+          prisma.bodyMeasurement.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } }),
           prisma.liftRecord.deleteMany({ where: { userId: { startsWith: BW_PREFIX } } }),
         ]);
       beforeAll(cleanLifters);
@@ -648,8 +648,8 @@ describeOrSkip('Postgres backend', () => {
         const { id, call: bw } = newLifter();
         expect((await bw('PUT', '/body-weight/2026-03-02', { weight: 180, unit: 'lbs' })).statusCode).toBe(204);
         expect((await bw('GET', '/body-weight')).json()).toEqual([{ date: '2026-03-02', weight: 180, unit: 'lbs' }]);
-        const row = await prisma.bodyWeight.findFirst({ where: { userId: id } });
-        expect(row).toMatchObject({ weight: 180, unit: 'lbs' });
+        const row = await prisma.bodyMeasurement.findFirst({ where: { userId: id } });
+        expect(row).toMatchObject({ kind: 'weight', side: 'none', value: 180, unit: 'lbs' });
         expect(row).not.toHaveProperty('program');
       });
 
@@ -665,7 +665,7 @@ describeOrSkip('Postgres backend', () => {
         expect((await bw('PUT', '/body-weight/2026-03-02', { weight: 180, unit: 'lbs' })).statusCode).toBe(204);
         expect((await bw('PUT', '/body-weight/2026-03-02', { weight: 181.2, unit: 'lbs' })).statusCode).toBe(204);
         expect((await bw('GET', '/body-weight')).json()).toEqual([{ date: '2026-03-02', weight: 181.2, unit: 'lbs' }]);
-        expect(await prisma.bodyWeight.count({ where: { userId: id } })).toBe(1);
+        expect(await prisma.bodyMeasurement.count({ where: { userId: id } })).toBe(1);
       });
 
       it('latest means latest date: 2026-03-01 recorded after 2026-03-02 leaves 2026-03-02 latest', async () => {
@@ -729,8 +729,8 @@ describeOrSkip('Postgres backend', () => {
           { date: '2025-12-01', weight: 175.5, unit: 'lbs' },
           { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
         ]);
-        expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(2);
-        expect(await prisma.bodyWeight.count({ where: { userId: bob.id } })).toBe(0);
+        expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id } })).toBe(2);
+        expect(await prisma.bodyMeasurement.count({ where: { userId: bob.id } })).toBe(0);
       });
 
       it('getNotedSets reads only the date, lift and note of the lifter’s noted sets of the lifts asked for (#1722)', async () => {
@@ -791,13 +791,13 @@ describeOrSkip('Postgres backend', () => {
         }));
 
         expect((await alice.call('POST', '/body-weight/batch', { entries })).statusCode).toBe(400);
-        expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(0);
+        expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id } })).toBe(0);
 
         const atCap = entries.slice(0, MAX_BODY_WEIGHTS_PER_BATCH);
         const started = Date.now();
         expect((await alice.call('POST', '/body-weight/batch', { entries: atCap })).statusCode).toBe(204);
         console.log(`[#1630] a batch of ${atCap.length} weigh-ins committed in ${Date.now() - started} ms`);
-        expect(await prisma.bodyWeight.count({ where: { userId: alice.id } })).toBe(MAX_BODY_WEIGHTS_PER_BATCH);
+        expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id } })).toBe(MAX_BODY_WEIGHTS_PER_BATCH);
       });
 
       it('user isolation: another user can neither see nor delete a weigh-in', async () => {
@@ -805,8 +805,8 @@ describeOrSkip('Postgres backend', () => {
         const bob = newLifter();
         await alice.call('PUT', '/body-weight/2026-05-02', { weight: 150, unit: 'lbs' });
         expect((await bob.call('DELETE', '/body-weight/2026-05-02')).statusCode).toBe(404);
-        expect(await prisma.bodyWeight.findFirst({ where: { userId: alice.id, weight: 150 } })).not.toBeNull();
-        expect(await prisma.bodyWeight.findFirst({ where: { userId: bob.id } })).toBeNull();
+        expect(await prisma.bodyMeasurement.findFirst({ where: { userId: alice.id, kind: 'weight', value: 150 } })).not.toBeNull();
+        expect(await prisma.bodyMeasurement.findFirst({ where: { userId: bob.id } })).toBeNull();
       });
 
       it('the program route is gone: POST /programs/rpt/body-weight is 404', async () => {

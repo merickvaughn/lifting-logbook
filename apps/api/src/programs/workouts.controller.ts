@@ -7,7 +7,7 @@ import {
   Param,
 } from '@nestjs/common';
 import { LiftRecord, applyDayGroups, complexIdOf, liftIdFor, liftOccurrenceKey, toIsoDate } from '@lifting-logbook/core';
-import { WorkoutResponse } from '@lifting-logbook/types';
+import { WorkoutResponse, rowGroupOptOut } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { modificationNamesFor } from '../lifts/lift-modification.util';
 import { AuthUser } from '../ports/auth';
@@ -87,13 +87,18 @@ export class WorkoutsController {
     // The program-day groups of this workout's day (#1743), less any it opted out of with an
     // `ungroup` override, applied after its swaps, removes and adds, so they group the members it
     // has. The custom lifts are read only when there is a group, to match a member by its id.
+    // An `ungroup` override naming a row group (`rowGroupOptOut`) splits that row group on this
+    // workout only (#1846), before the program-day groups are applied, so they may take its letter.
     const optedOut = new Set(liftOverrides.filter((o) => o.action === 'ungroup').map((o) => o.lift));
+    const rowPlanned = dayPlanned.map(({ group, ...lift }) =>
+      group !== undefined && !optedOut.has(rowGroupOptOut(group)) ? { ...lift, group } : lift,
+    );
     const dayGroups = workoutKey
       ? programDayGroups.filter((g) => g.offset === workoutKey.offset && !optedOut.has(g.id))
       : [];
     const customLifts = dayGroups.length > 0 ? await repos.customLift.list() : [];
     const planned =
-      dayGroups.length > 0 ? applyDayGroups(dayPlanned, dayGroups, (lift) => dayGroupLiftKey(lift, customLifts)) : dayPlanned;
+      dayGroups.length > 0 ? applyDayGroups(rowPlanned, dayGroups, (lift) => dayGroupLiftKey(lift, customLifts)) : rowPlanned;
     if (!workoutKey) {
       // Structured, so it is a plain `| json` query in Loki. It fires only when such a
       // workout is opened directly, since the web never links to one. The macrocycle

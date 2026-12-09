@@ -651,7 +651,8 @@
   cursor: pointer;
 }
 
-/* Read by screen readers, not shown: announces a row's new position after a move. */
+/* Read by screen readers, not shown: a row's new position after a move, and the commas between a
+   row header's parts (#1835). */
 .srOnly {
   position: absolute;
   width: 1px;
@@ -678,6 +679,14 @@
   margin-left: var(--space-2);
   color: var(--area-color);
   background: color-mix(in oklch, var(--area-color) 14%, transparent);
+}
+
+/* A grouped lift's "Superset A · 3 rounds" (#1876), on a line of its own under the name so it
+   doesn't widen the row past a phone's width. */
+.groupTag {
+  display: block;
+  width: fit-content;
+  margin: var(--space-1) 0 0;
 }
 
 /* Each area's color comes from its theme token; `data-area` carries the area. */

@@ -196,8 +196,36 @@ describe('WorkoutLogger — a planned group on one card (#1744)', () => {
     expect(within(card).getByRole('region', { name: 'Superset A round 1' })).toBeInTheDocument();
   });
 
-  it("offers no Ungroup on a row's group, and says the program plans it", () => {
-    render(<WorkoutLogger {...makeProps({ lifts: planned })} />);
+  it("says the program plans a row's group, and Ungroup splits it for this workout only (#1846)", async () => {
+    const user = userEvent.setup();
+    const page = render(<WorkoutLogger {...makeProps({ lifts: planned })} />);
+
+    const card = screen.getByRole('region', { name: 'Superset A' });
+    expect(
+      within(card).getByText(
+        'Your program plans these lifts together. Ungroup splits them for this workout only; your other workouts keep them paired.',
+      ),
+    ).toBeInTheDocument();
+    // No question: a row group splits for this workout only, as editing the program does the rest.
+    await user.click(within(card).getByRole('button', { name: 'Ungroup Superset A' }));
+
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    expect(mockUpsertLiftOverride).toHaveBeenCalledWith(
+      '5-3-1', 1, 1, { action: 'ungroup', lift: 'row-group:A' }, undefined, expect.any(String),
+    );
+    expect(mockDeleteProgramDayGroup).not.toHaveBeenCalled();
+    expect(screen.getByText('Ungrouped Superset A for this workout only.')).toBeInTheDocument();
+
+    // The reload's workout plans the lifts with no group, so each has its own card.
+    page.rerender(
+      <WorkoutLogger {...makeProps({ lifts: planned.map(({ group: _group, ...lift }) => lift) })} />,
+    );
+    expect(screen.queryByRole('region', { name: 'Superset A' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bench Press', level: 2 })).toBeInTheDocument();
+  });
+
+  it("shows a row's group without Ungroup on a read-only workout", () => {
+    render(<WorkoutLogger {...makeProps({ lifts: planned, isReadOnly: true })} />);
 
     const card = screen.getByRole('region', { name: 'Superset A' });
     expect(within(card).getByText('Your program plans these lifts together.')).toBeInTheDocument();

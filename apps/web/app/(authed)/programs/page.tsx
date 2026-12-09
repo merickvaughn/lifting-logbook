@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { fetchBarbellComplexes, fetchCustomPrograms, fetchUserSettings } from '@/lib/api';
 import type { UserSettingsResponse } from '@lifting-logbook/types';
+import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import ProgramsTabs from './ProgramsTabs';
 import styles from './programs.module.css';
 
@@ -13,7 +14,7 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
 };
 
 export default async function ProgramsPage() {
-  const [settings, customPrograms, complexes] = await Promise.all([
+  const [settings, customPrograms, complexes, volumeInputs] = await Promise.all([
     fetchUserSettings().catch(() => DEFAULT_SETTINGS),
     fetchCustomPrograms().catch(() => []),
     // A failed read is null, not empty: the editor then offers lifts only, and names a row that
@@ -23,6 +24,7 @@ export default async function ProgramsPage() {
       console.error('[ProgramsPage] complexes fetch failed, the editor offers lifts only', err);
       return null;
     }),
+    loadVolumeResolvers('ProgramsPage'),
   ]);
 
   return (
@@ -41,6 +43,7 @@ export default async function ProgramsPage() {
         defaultWeightIncrement={settings.defaultWeightIncrement}
         customPrograms={customPrograms}
         complexes={complexes}
+        volumeInputs={volumeInputs}
       />
     </main>
   );

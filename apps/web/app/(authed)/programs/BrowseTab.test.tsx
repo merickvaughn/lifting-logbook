@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import BrowseTab from './BrowseTab';
 import { PROGRAMS, type Goal } from '@lifting-logbook/view-models';
@@ -64,6 +64,19 @@ describe('BrowseTab — leangains availability', () => {
   it('shows leangains without enabling the coming-soon toggle', () => {
     render(<BrowseTab activeProgram={null} workoutSchedule={null} />);
     expect(screen.getByText('Leangains (Berkhan)')).toBeInTheDocument();
+  });
+});
+
+describe('BrowseTab — weekly sets (#1018)', () => {
+  it("shows a built-in program's weekly sets per muscle in its details", async () => {
+    const user = userEvent.setup();
+    render(<BrowseTab activeProgram={null} workoutSchedule={null} />);
+    // The name sits in the card's header; the card is the header's parent.
+    const card = screen.getByText('Leangains (Berkhan)').parentElement?.parentElement;
+    if (!(card instanceof HTMLElement)) throw new Error('Test setup: no Leangains card');
+    await user.click(within(card).getByRole('button', { name: 'View Details' }));
+    const table = within(card).getByRole('table', { name: 'Weekly working sets by muscle group' });
+    expect(within(table).getByRole('rowheader', { name: 'Chest' }).closest('tr')).toHaveTextContent('Chest9');
   });
 });
 

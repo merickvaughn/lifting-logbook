@@ -1,12 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
 import type { WeekRow } from '@lifting-logbook/view-models';
+import { buildMuscleTargetResolver, weeklySetsByMuscleGroup } from '@lifting-logbook/core';
 
 jest.mock('@/lib/api', () => ({
   fetchMacrocycleDashboard: jest.fn(),
   fetchProgramSpec: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
+  fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
+  fetchCustomLifts: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -29,7 +32,9 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('./MacrocycleDashboardGrid', () => ({
   __esModule: true,
-  default: ({ weeks }: { weeks: WeekRow[] }) => <div data-weeks={JSON.stringify(weeks)} />,
+  default: ({ weeks, unlistedLogged }: { weeks: WeekRow[]; unlistedLogged?: unknown }) => (
+    <div data-weeks={JSON.stringify(weeks)} data-unlisted={JSON.stringify(unlistedLogged ?? [])} />
+  ),
 }));
 
 import { fetchBarbellComplexes, fetchMacrocycleDashboard, fetchProgramSpec, fetchTrainingMaxes } from '@/lib/api';
@@ -122,5 +127,120 @@ describe('MacrocycleDashboardPage (#1118)', () => {
     const bear = weeks[0]?.workouts[0]?.lifts[0];
     expect(bear?.name).toBe('Bear');
     expect(bear?.sets.filter((s) => s.type === 'work').map((s) => s.weight)).toEqual([150]);
+  });
+
+  describe('weekly working sets (#1019)', () => {
+    const row = (offset: number, lift: string, sets: number) => ({
+      week: 1,
+      offset,
+      lift,
+      order: 1,
+      increment: 5,
+      sets,
+      reps: 5,
+      amrap: false,
+      warmUpPct: '',
+      wtDecrementPct: 0,
+      activation: '',
+    });
+    const render = async () => {
+      const element = (await MacrocycleDashboardPage({
+        params: Promise.resolve({ macrocycleNum: '1' }),
+      })) as ReactElement;
+      const html = renderToStaticMarkup(element);
+      const attr = (name: string) => {
+        const encoded = html.match(new RegExp(`${name}="([^"]*)"`))?.[1];
+        if (encoded === undefined) throw new Error(`${name} attribute not found`);
+        return JSON.parse(encoded.replace(/&quot;/g, '"')) as unknown;
+      };
+      return { weeks: attr('data-weeks') as WeekRow[], unlisted: attr('data-unlisted') };
+    };
+    const musclesOf = (slots: { lift: string; sets: number }[]) =>
+      weeklySetsByMuscleGroup(
+        slots.map((s) => ({ week: 1, ...s })),
+        buildMuscleTargetResolver([], []),
+      )[0]?.counts;
+
+    beforeEach(() => {
+      // Workout 1 benches 3 sets, workout 2 squats 2.
+      (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([row(0, 'Bench Press', 3), row(2, 'Squat', 2)]);
+      (fetchTrainingMaxes as unknown as jest.Mock).mockResolvedValue([]);
+      (fetchBarbellComplexes as unknown as jest.Mock).mockResolvedValue([]);
+    });
+
+    it('applies a swap to the card and both counts, leaves out a skipped workout, and notes an unlisted one', async () => {
+      (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+        program: 'p',
+        macrocycleNum: 1,
+        macrocycleStartDate: '2026-01-05',
+        weeks: [],
+        skippedWorkoutNums: [2],
+        completedWorkoutNums: [1, 9],
+        liftOverrides: { 1: [{ lift: 'Bench Press', action: 'replace', replacedBy: 'Dip' }] },
+        loggedSetCounts: [
+          { workoutNum: 1, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 2 },
+          { workoutNum: 9, lift: 'Squat', occurrence: 0, inComplex: false, sets: 1 },
+        ],
+      });
+
+      const { weeks, unlisted } = await render();
+      const week = weeks[0];
+
+      // The swap takes the bench's slot on the card, and its 3 planned sets.
+      expect(week?.workouts[0]?.lifts.map((l) => l.name)).toEqual(['Dip']);
+      // Planned: the dip's 3 sets; the skipped squat day plans none.
+      expect(week?.volume?.planned.muscles.counts).toEqual(musclesOf([{ lift: 'Dip', sets: 3 }]));
+      // Done: the 2 bench sets logged before the swap count as the dip's.
+      expect(week?.volume?.done.muscles.counts).toEqual(musclesOf([{ lift: 'Dip', sets: 2 }]));
+      // Workout 9 is past this two-workout program, so it is noted rather than counted.
+      expect(unlisted).toEqual([{ workoutNum: 9, sets: 1 }]);
+    });
+
+    it('applies an override to a complex row as stored, on the card and in the counts', async () => {
+      // The workout page stores a complex row's override under `complex:<id>`.
+      (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([row(0, 'complex:c-bear', 2), row(0, 'Bench Press', 3)]);
+      (fetchBarbellComplexes as unknown as jest.Mock).mockResolvedValue([
+        { id: 'c-bear', name: 'Bear', components: [{ lift: 'Deadlift', reps: 1 }], createdAt: '2026-11-27T00:00:00.000Z' },
+      ]);
+      (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+        program: 'p',
+        macrocycleNum: 1,
+        macrocycleStartDate: '2026-01-05',
+        weeks: [],
+        liftOverrides: { 1: [{ lift: 'complex:c-bear', action: 'replace', replacedBy: 'Dip' }] },
+      });
+
+      const { weeks } = await render();
+
+      expect(weeks[0]?.workouts[0]?.lifts.map((l) => l.name)).toEqual(['Dip', 'Bench Press']);
+      // The dip takes the complex's 2 sets; nothing is left under the complex's name.
+      expect(weeks[0]?.volume?.planned.muscles.uncounted).toEqual([]);
+      expect(weeks[0]?.volume?.planned.muscles.counts).toEqual(
+        musclesOf([
+          { lift: 'Dip', sets: 2 },
+          { lift: 'Bench Press', sets: 3 },
+        ]),
+      );
+    });
+
+    it('counts the plan unchanged and nothing done from an API without the fields', async () => {
+      (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+        program: 'p',
+        macrocycleNum: 1,
+        macrocycleStartDate: '2026-01-05',
+        weeks: [],
+      });
+
+      const { weeks, unlisted } = await render();
+
+      expect(weeks[0]?.volume?.planned.muscles.counts).toEqual(
+        musclesOf([
+          { lift: 'Bench Press', sets: 3 },
+          { lift: 'Squat', sets: 2 },
+        ]),
+      );
+      expect(weeks[0]?.volume?.done.muscles.counts).toEqual([]);
+      expect(unlisted).toEqual([]);
+    });
   });
 });

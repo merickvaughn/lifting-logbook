@@ -78,6 +78,8 @@ describe('MacrocycleGenerationController', () => {
         dateOverrides: {},
         skippedWorkoutNums: [],
         completedWorkoutNums: [],
+        liftOverrides: {},
+        loggedSetCounts: [],
       });
     });
 
@@ -141,6 +143,8 @@ describe('MacrocycleGenerationController', () => {
         dateOverrides: {},
         skippedWorkoutNums: [],
         completedWorkoutNums: [],
+        liftOverrides: {},
+        loggedSetCounts: [],
       });
     });
 

@@ -39,7 +39,8 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   Macrocycle: 'macrocycles',
   MacrocycleDashboard: 'macrocycleDashboards',
   TrainingMaxHistory: 'trainingMaxHistory',
-  BodyWeight: 'bodyWeights',
+  // Weigh-ins are body measurements of kind weight since #1864; they still export as bodyWeights.
+  BodyMeasurement: 'bodyWeights',
   StrengthGoal: 'strengthGoals',
   WorkoutDateOverride: 'workoutDateOverrides',
   WorkoutSkipOverride: 'workoutSkipOverrides',
@@ -71,8 +72,10 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
 // not the user's data. A Clear data snapshot (#1309) holds rows the lifter cleared, and its sets
 // download from the snapshot itself.
 // A pending Google link attempt (#1432) holds only a state hash and a PKCE verifier. An idempotency
-// key (#1662) holds a write's response, so a retry gets it again.
+// key (#1662) holds a write's response, so a retry gets it again. body_weight holds only the
+// weigh-ins copied into body_measurement (#1864), which export from there, until #1867 drops it.
 const NOT_EXPORTED = [
+  'BodyWeight',
   'DataSnapshot',
   'GoogleOauthRequest',
   'IdempotencyKey',
@@ -96,7 +99,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.macrocycle.deleteMany({ where });
   await prisma.macrocycleDashboard.deleteMany({ where });
   await prisma.trainingMaxHistory.deleteMany({ where });
-  await prisma.bodyWeight.deleteMany({ where });
+  await prisma.bodyMeasurement.deleteMany({ where });
   await prisma.strengthGoal.deleteMany({ where });
   await prisma.workoutDateOverride.deleteMany({ where });
   await prisma.workoutSkipOverride.deleteMany({ where });
@@ -176,8 +179,10 @@ async function seedUser(
     data: { userId, program, lift: mark, weight: 300, date: DAY, source: 'test' },
   });
   // Two weigh-ins, the later date first, so the export's date order is visible (#1627).
-  await prisma.bodyWeight.create({ data: { userId, date: new Date('2026-01-06T00:00:00.000Z'), weight: 181, unit: 'lbs' } });
-  await prisma.bodyWeight.create({ data: { userId, date: DAY, weight: 180, unit: 'lbs' } });
+  // Stored as body measurements of kind weight since #1864; the export still lists them as weigh-ins.
+  const weighIn = { userId, kind: 'weight', side: 'none', unit: 'lbs' };
+  await prisma.bodyMeasurement.create({ data: { ...weighIn, date: new Date('2026-01-06T00:00:00.000Z'), value: 181 } });
+  await prisma.bodyMeasurement.create({ data: { ...weighIn, date: DAY, value: 180 } });
   await prisma.strengthGoal.createMany({
     data: [
       { userId, program, lift: 'Squat', goalType: 'absolute', target: 400, unit: 'lbs' },

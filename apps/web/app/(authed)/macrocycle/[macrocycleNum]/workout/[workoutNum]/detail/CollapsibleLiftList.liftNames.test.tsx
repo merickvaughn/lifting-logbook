@@ -59,6 +59,17 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
+describe('CollapsibleLiftList — a row header’s accessible name (#1835)', () => {
+  it('separates the lift name, its training max and its set summary', () => {
+    renderList();
+
+    // jsdom puts a space before each hidden comma, where a browser may not; the parts are what count.
+    expect(
+      screen.getByRole('button', { name: /^Landmine Press ?, TM: 100 lbs ?, 1 working$/ }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('CollapsibleLiftList — a lift stored under an id (#1780)', () => {
   it('shows a custom lift by its name, in the list and its move and timer labels', () => {
     renderList();
@@ -117,5 +128,36 @@ describe('CollapsibleLiftList — a lift stored under an id (#1780)', () => {
 
     expect(screen.getByRole('button', { name: /^Landmine Press/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start timer at Landmine Press Set 1' })).toBeInTheDocument();
+  });
+});
+
+describe('CollapsibleLiftList — a grouped lift (#1876)', () => {
+  it('names the superset on each of its lifts, and on no other', () => {
+    render(
+      <WorkoutTimerProvider lifts={[]} program="531" macrocycleNum={1} workoutNum={1}>
+        <CollapsibleLiftList
+          liftDetails={[
+            { ...detail('Bench Press'), group: 'A', workCount: 3 },
+            { ...detail('Barbell Row'), group: 'A', workCount: 2 },
+            detail('Squat'),
+            // A letter only one lift has groups nothing.
+            { ...detail('Curl'), group: 'B' },
+          ]}
+          customLifts={[]}
+          macrocycleNum={1}
+          workoutNum={1}
+          unit="lbs"
+        />
+      </WorkoutTimerProvider>,
+    );
+    const items = screen.getAllByRole('listitem');
+    // As many rounds as its lift with the most working sets.
+    expect(items.map((item) => within(item).queryByText('Superset A · 3 rounds') !== null)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(screen.queryByText(/Superset B|Circuit/)).not.toBeInTheDocument();
   });
 });

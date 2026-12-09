@@ -204,6 +204,24 @@ model BodyWeight {
   @@map("body_weight")
 }
 
+/// One body measurement per lifter, date, kind and side (#1864), weight included. `side` is 'none',
+/// 'left' or 'right' and is never null, since a nullable column in a unique index lets duplicates in.
+/// `body_weight` is copied in by the migration and dropped later (#1867).
+model BodyMeasurement {
+  id        String   @id @default(uuid())
+  userId    String
+  date      DateTime @db.Date
+  kind      String
+  side      String   @default("none")
+  value     Float
+  unit      String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, date, kind, side])
+  @@index([userId, kind, date])
+  @@map("body_measurement")
+}
+
 model StrengthGoal {
   id        String   @id @default(cuid())
   userId    String

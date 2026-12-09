@@ -170,6 +170,74 @@ describe('WorkoutLogger — a complex slot (#1495, #1496)', () => {
   });
 });
 
+describe('WorkoutLogger — what a screen reader is told (#1877)', () => {
+  const BEAR_SLOT = {
+    complex: {
+      found: true,
+      name: 'Bear',
+      components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
+      limitingLift: 'Deadlift',
+      missing: [],
+    },
+    tm: 150,
+    workWeights: [150],
+    ordinal: 0,
+    logged: [],
+    timerAvailable: true,
+  };
+
+  it('says a set is logged, and announces logging it', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(LOGGED);
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+
+    expect(await screen.findByText('Logged Back Squat, set 1.')).toHaveAttribute('role', 'status');
+    // The row's text a screen reader reads, the check mark hidden: "Set 1 Logged: 225 lbs × 5".
+    const row = screen.getByText('Logged:').closest('li');
+    expect(row).toHaveTextContent(/Logged: 225 lbs × 5/);
+    expect(screen.getByText('✓')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('names the next-lift button by where it goes, and marks the current dot', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(), makeLift({ lift: 'Deadlift' })] })} />);
+    const nav = within(screen.getByRole('navigation', { name: 'Lift navigation' }));
+
+    expect(nav.getByRole('button', { name: 'Go to Back Squat' })).toHaveAttribute('aria-current', 'true');
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    expect(nav.getByRole('button', { name: 'Go to Deadlift' })).toHaveAttribute('aria-current', 'true');
+    expect(nav.getByRole('button', { name: 'Go to Back Squat' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('heads the warm-up and working sets', () => {
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ warmUpSets: [{ totalLoad: 45, reps: 5 }] })] })} />);
+
+    expect(screen.getByRole('heading', { level: 3, name: 'Warm-up sets' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Working sets' })).toBeInTheDocument();
+  });
+
+  it('reaches a complex through the lift navigation, and from the last lift’s next button', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ complexes: [BEAR_SLOT] })} />);
+    const heading = screen.getByRole('heading', { level: 3, name: 'Bear' });
+    const nav = within(screen.getByRole('navigation', { name: 'Lift navigation' }));
+
+    await user.click(nav.getByRole('button', { name: 'Go to Bear, complex' }));
+    expect(heading).toHaveFocus();
+    // The current mark moves with the lifter, and nothing is next after the last complex.
+    expect(nav.getByRole('button', { name: 'Go to Bear, complex' })).toHaveAttribute('aria-current', 'true');
+    expect(nav.getByRole('button', { name: 'Go to Back Squat' })).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('button', { name: /^Next:/ })).not.toBeInTheDocument();
+
+    await user.click(nav.getByRole('button', { name: 'Go to Back Squat' }));
+    expect(nav.getByRole('button', { name: 'Go to Back Squat' })).toHaveAttribute('aria-current', 'true');
+    await user.click(screen.getByRole('button', { name: 'Next: Bear, complex' }));
+    expect(heading).toHaveFocus();
+  });
+});
+
 describe('WorkoutLogger — weight-unit display preference', () => {
   it('renders planned warm-up and working-set weights converted to the preferred unit', () => {
     render(

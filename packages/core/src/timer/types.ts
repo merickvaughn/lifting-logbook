@@ -208,6 +208,12 @@ export interface TimerBehavior {
   awake: boolean;
   /** Warm-ups run untimed — no prep, set, or rest phase is emitted for them. */
   skipWarmups: boolean;
+  /**
+   * Seconds timed between the lifts of a superset or circuit round (#1886), for moving between
+   * stations; 0, the default, goes straight to the next lift's prep. Not after a round's last lift,
+   * which rests the round's rest.
+   */
+  groupGap: number;
 }
 
 /**
@@ -294,6 +300,16 @@ export interface TimerPhase {
    */
   lead?: number;
   round?: number;
+  /** A grouped lift's group, "Superset A", and its number of rounds (#1876); absent for a lift in no group. */
+  groupTitle?: string;
+  rounds?: number;
+  /** A grouped lift's group's lifts, "Squat + Deadlift", which a round's rest names (#1886). */
+  groupLifts?: string;
+  /**
+   * Set on the rest between two lifts of a round (#1886, `behavior.groupGap`), as against the
+   * round's own rest after its last lift. It moves on by itself, as `autoAdvance` says.
+   */
+  groupGap?: true;
 }
 
 /**

@@ -59,6 +59,7 @@ const CLEARED = [
  */
 const KEPT = [
   'BodyWeight',
+  'BodyMeasurement',
   'StrengthGoal',
   'LiftMetadata',
   'CustomLift',
@@ -315,6 +316,9 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
     },
   });
   await prisma.bodyWeight.create({ data: { userId, date: day('2025-06-01'), weight: 180, unit: 'lbs' } });
+  await prisma.bodyMeasurement.create({
+    data: { userId, date: day('2025-06-01'), kind: 'weight', side: 'none', value: 180, unit: 'lbs' },
+  });
   await prisma.strengthGoal.create({ data: { userId, program, lift: 'Squat', goalType: 'absolute', target: 400, unit: 'lbs' } });
   await prisma.liftMetadata.create({ data: { userId, lift: 'Squat', muscleGroups: ['legs'], substitutions: [] } });
   await prisma.customLift.create({

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { formatWeight } from '@lifting-logbook/core';
+import { formatWeight, GROUP_KIND_LABELS, groupKindOf } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { plannedRowIds } from '@/lib/focusWorkout';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
@@ -75,6 +75,16 @@ interface Props {
   /** What to render, in order. Defaults to every planned lift in plan order. */
   rows?: LiftListRow[];
   reorder?: LiftListReorder;
+}
+
+/**
+ * A comma a screen reader hears between a row header's parts and nobody sees.
+ *
+ * The header's name, training max, tag and summary are inline spans set apart by CSS only, so
+ * the button's accessible name ran them together: "squatTM: 300 lbs3 warm-up" (#1835).
+ */
+function NameBreak() {
+  return <span className={styles.srOnly}>, </span>;
 }
 
 /** A row's position in the timer's plan, or `undefined` when the timer does not queue it. */
@@ -255,6 +265,25 @@ export default function CollapsibleLiftList({
   // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
   // (#1780). The History link keeps the stored `lift`.
   const liftName = useMemo(() => plannedLiftName(liftDetails, customLifts), [liftDetails, customLifts]);
+  // "Superset A · 3 rounds" for each planned group of two or more lifts (#1876), by its letter, as
+  // the timer runs it: round by round, as many rounds as its lift with the most working sets. A
+  // letter only one lift has groups nothing.
+  const groupTitles = useMemo(() => {
+    const groups = new Map<string, { lifts: number; rounds: number }>();
+    for (const d of liftDetails) {
+      if (d.group === undefined) continue;
+      const g = groups.get(d.group) ?? { lifts: 0, rounds: 0 };
+      groups.set(d.group, { lifts: g.lifts + 1, rounds: Math.max(g.rounds, d.workCount) });
+    }
+    return new Map(
+      [...groups]
+        .filter(([, g]) => g.lifts > 1)
+        .map(([letter, g]) => [
+          letter,
+          `${GROUP_KIND_LABELS[groupKindOf(g.lifts)]} ${letter} · ${g.rounds} round${g.rounds === 1 ? '' : 's'}`,
+        ]),
+    );
+  }, [liftDetails]);
   // Keyed by row id, not lift name: the same lift can appear twice in one
   // workout, so ids count occurrences, and a planned row also carries its
   // position, which is the identity the timer uses for it (issue #971).
@@ -331,7 +360,23 @@ export default function CollapsibleLiftList({
           lift = detail.lift;
           name = slotName(detail, liftName);
           historyLink = detail.complex === undefined;
-          label = detail.tm > 0 ? <span className={styles.liftTM}>TM: {formatWeight(detail.tm, 'lbs', unit)}</span> : null;
+          const groupTitle = detail.group === undefined ? undefined : groupTitles.get(detail.group);
+          label = (
+            <>
+              {detail.tm > 0 && (
+                <span className={styles.liftTM}>
+                  <NameBreak />
+                  TM: {formatWeight(detail.tm, 'lbs', unit)}
+                </span>
+              )}
+              {groupTitle && (
+                <span className={`${styles.areaTag} ${styles.groupTag}`}>
+                  <NameBreak />
+                  {groupTitle}
+                </span>
+              )}
+            </>
+          );
           summary = `${detail.warmUpCount > 0 ? `${detail.warmUpCount} warm-up • ` : ''}${detail.workCount} working`;
           panel = (
             <PlannedPanel
@@ -349,6 +394,7 @@ export default function CollapsibleLiftList({
           label =
             row.area !== null ?
               <span className={styles.areaTag} data-area={row.area}>
+                <NameBreak />
                 {row.area}
               </span>
             : null;
@@ -418,7 +464,10 @@ export default function CollapsibleLiftList({
                   {label}
                 </span>
 
-                <span className={styles.liftSummary}>{summary}</span>
+                <span className={styles.liftSummary}>
+                  <NameBreak />
+                  {summary}
+                </span>
               </button>
 
               {historyLink && (

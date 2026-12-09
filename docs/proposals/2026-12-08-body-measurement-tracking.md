@@ -84,7 +84,7 @@ A value is rejected with 400 when it is outside its kind's bounds, when its unit
 
 **Delivery.** Four PRs, each closing a sub-issue of this proposal's issue:
 
-1. Storage and catalog: the catalog, the `BodyMeasurement` model, the copy migration and the re-pointed weight adapter. The existing body-weight, programs, snapshots and data-export DB e2e specs pass unedited.
+1. Storage and catalog: the catalog, the `BodyMeasurement` model, the copy migration and the re-pointed weight adapter. The existing body-weight, programs, snapshots and data-export DB e2e specs pass with their API and export assertions unchanged.
 2. Measurements API: the port, both adapters, the controller, `lengthUnit` on settings, the api-client methods, the export and the regenerated OpenAPI file.
 3. Web Measurements tab and the length-unit setting.
 4. Drop `body_weight`.
@@ -97,7 +97,7 @@ Docs change in the same PRs: [`docs/domain-model.md`](../domain-model.md) says m
 - [ ] A `packages/view-models` unit test asserts the flat-span helpers: a flat entry of 52 saves 104, a stored 104 shows flat as 52, and a kind without a flat span is rejected by both.
 - [ ] `apps/api/prisma/schema.prisma` has a `BodyMeasurement` model with `@@unique([userId, date, kind, side])`, and a migration adding `body_measurement` exists under `apps/api/prisma/migrations/`.
 - [ ] A migration DB test seeds two `body_weight` rows, one in lb and one in kg, runs the migration, and finds them in `body_measurement` as kind `weight`, side `none`, with their original units; the test also asserts `body_weight` still exists after this migration.
-- [ ] After the adapter move, the existing body-weight e2e spec, `programs.db.e2e.spec.ts`, `snapshots.db.e2e.spec.ts` and `data-export.db.e2e.spec.ts` pass with no edits to those files (`git diff` on them is empty in PR 1).
+- [ ] After the adapter move, the existing body-weight e2e spec, `programs.db.e2e.spec.ts`, `snapshots.db.e2e.spec.ts` and `data-export.db.e2e.spec.ts` pass with every `/body-weight` and export assertion unchanged; only their lines that seed, count or list `body_weight` rows directly move to `body_measurement` kind `weight` (amended in PR 1: those lines read the table, not the API).
 - [ ] An API DB e2e spec records measurements for a date with `PUT /measurements/:date` and reads them back with `GET /measurements`; a second user's `GET /measurements` returns nothing.
 - [ ] The same spec records chest again for that date and finds one chest value with the new number, not two.
 - [ ] The same spec records left and right upper arm for one date and gets two values back.

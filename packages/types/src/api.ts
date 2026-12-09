@@ -602,6 +602,26 @@ export interface MacrocycleDashboardResponse {
   skippedWorkoutNums: number[];
   /** `workoutNum`s with at least one logged lift record in this macrocycle. */
   completedWorkoutNums: number[];
+  /**
+   * Each workout's lift overrides, keyed by `workoutNum`, in the order each was last written, as
+   * `applyLiftOverrides` needs them (#1019). Workouts with none are absent. The dashboard applies
+   * them to its cards and its weekly set counts.
+   */
+  liftOverrides: Record<number, LiftOverrideResponse[]>;
+  /** The macrocycle's logged sets, counted per workout and stored lift occurrence (#1019). */
+  loggedSetCounts: LoggedSetCountResponse[];
+}
+
+/** How many sets are logged under one stored lift occurrence of one workout (#1019). */
+export interface LoggedSetCountResponse {
+  workoutNum: number;
+  /** The lift as stored, before any swap regroups its sets. */
+  lift: string;
+  /** Which occurrence of `lift` in the workout, from 0 (#1027). */
+  occurrence: number;
+  /** True for sets logged in a barbell complex (#1496): removing the lift leaves them. */
+  inComplex: boolean;
+  sets: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -635,13 +655,21 @@ export interface MacrocyclePlanResponse {
 /**
  * `ungroup` opts one workout out of a program-day group (#1743): its `lift` is the group's id
  * ({@link WorkoutLiftResponse.dayGroupId}), and deleting the override groups the workout again.
+ * It opts a workout out of a row group (#1739) the same way, with {@link rowGroupOptOut} of the
+ * group's letter as its `lift` (#1846).
  */
 export type LiftOverrideAction = 'add' | 'remove' | 'replace' | 'combine' | 'keep' | 'ungroup';
+
+/**
+ * The `lift` of an `ungroup` override that splits the row group lettered `letter` on one workout
+ * (#1846). Not the bare letter, which a lift could be named.
+ */
+export const rowGroupOptOut = (letter: string): string => `row-group:${letter}`;
 
 /** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides. */
 export interface CreateLiftOverrideRequest {
   action: LiftOverrideAction;
-  /** The lift, or for `ungroup` the program-day group's id. */
+  /** The lift, or for `ungroup` the program-day group's id or {@link rowGroupOptOut} of a row group's letter. */
   lift: string;
   /** Required when action is 'replace'. */
   replacedBy?: string;
@@ -659,6 +687,10 @@ export interface LiftOverrideResponse {
   action: LiftOverrideAction;
   lift: string;
   replacedBy?: string;
+  /** Which occurrence of `lift` it stands for, present only above 0 (#1637). */
+  occurrence?: number;
+  /** For a `replace`: which occurrence of `replacedBy` the slot became, when stored (#1637). */
+  replacedByOccurrence?: number;
 }
 
 // ---------------------------------------------------------------------------

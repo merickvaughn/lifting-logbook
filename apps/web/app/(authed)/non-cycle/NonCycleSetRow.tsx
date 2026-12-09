@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
 import {
-  DEFAULT_WEIGHT_INCREMENT,
   type LiftRecordResponse,
   type UpdateLiftRecordRequest,
   type WeightUnit,
@@ -17,6 +16,7 @@ import {
   type StageEntries,
 } from '@lifting-logbook/view-models';
 import StageRows from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/StageRows';
+import { NON_CYCLE_DROP_STEP } from './nonCycleGroups';
 import styles from './NonCycleWorkout.module.css';
 
 /** One of a non-cycle workout's single sets, with its later stages (#1745), and its edit form. */
@@ -112,7 +112,7 @@ export default function NonCycleSetRow({
           setName={label}
           entries={stages}
           setWeight={weight}
-          increment={DEFAULT_WEIGHT_INCREMENT}
+          increment={NON_CYCLE_DROP_STEP}
           disabled={saving}
           invalid={stageError?.invalid}
           onChange={(entries) => {

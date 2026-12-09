@@ -672,8 +672,11 @@ offsets (`programDayNumber`), so Leangains' offsets 0, 2 and 4 are Days 1, 2 and
 uses (`nextGroupLabel`); once its sets are logged their `setGroup` groups them again on any
 device. **Ungroup** takes a pairing apart at once; for a program-day group it asks whether for
 this workout (the `ungroup` override) or every Day *N* (deleting the group). Either way the
-group's logged sets lose their `setGroup`, so a reload doesn't group them again. A row's group has
-no Ungroup ([#1846](https://github.com/merickvaughn/lifting-logbook/issues/1846)). The card says
+group's logged sets lose their `setGroup`, so a reload doesn't group them again. A row's group is
+ungrouped for this workout only, by an `ungroup` override whose `lift` is `row-group:` and the
+group's letter (`rowGroupOptOut`), since changing it for every week is editing the program; a
+program-day group may then take its letter
+([#1846](https://github.com/merickvaughn/lifting-logbook/issues/1846)). The card says
 what the kind does to training maxes: a complex's doesn't change them, a superset's or circuit's
 lifts move theirs as usual. The rest timer runs the day's groups round by round: a member's set
 leads straight into the next member's, with no rest between, and one rest follows each round, the
@@ -752,12 +755,29 @@ switch ([#1627](https://github.com/merickvaughn/lifting-logbook/issues/1627), pr
 
 | Concept | Represented as | Stored? |
 |---|---|---|
-| **Weigh-in** | `BodyWeightEntry` (`packages/types/src/domain.ts`): date, weight, unit | One `body_weight` row, unique on `(userId, date)`. Recording a date again replaces its row (`PUT /body-weight/:date`) |
+| **Weigh-in** | `BodyWeightEntry` (`packages/types/src/domain.ts`): date, weight, unit | One `body_measurement` row of kind `weight`, side `none` (see below). Recording a date again replaces its row (`PUT /body-weight/:date`) |
 | **Latest weigh-in** | The weigh-in with the latest **date** (`GET /body-weight/latest`) | **Derived** per request; the order rows were entered in doesn't matter |
 | **Weigh-in found in a note** | `BodyWeightNoteCandidate` (`packages/types/src/api.ts`): a weight the note on a bodyweight lift's set starts with ([#1630](https://github.com/merickvaughn/lifting-logbook/issues/1630), `GET /body-weight/note-candidates`) | **Derived** per request from lift-record notes; nothing is stored until the lifter saves it, through `POST /body-weight/batch`. The notes stay as they are |
 
 The unit is stored per row, as entered, so a lifter who changes their preferred unit keeps their
 past weigh-ins as they typed them; readers convert.
+
+### Body measurements belong to the lifter, keyed by date
+
+A **body measurement** is one value the lifter measured on one date: weight, a height or span, a
+circumference, a clothing length, or body fat. Weight is one kind among them, so a weigh-in is a
+measurement ([#1864](https://github.com/merickvaughn/lifting-logbook/issues/1864), proposal
+[body measurement tracking](proposals/2026-12-08-body-measurement-tracking.md)).
+
+| Concept | Represented as | Stored? |
+|---|---|---|
+| **Measurement kind** | `MeasurementKindDef` in the catalog (`packages/core/src/measurements/catalog.ts`): id, label, group, value type (weight, length or percent), whether it is a limb, whether it is taken as a flat span, a hint and plausible bounds | **Code**, not rows. The `kind` column holds the id; adding a kind needs no migration |
+| **Measurement** | date, kind, side, value, unit | One `body_measurement` row, unique on `(userId, date, kind, side)`. `side` is `left` or `right` for a limb and `none` otherwise, never null, so one date and kind can't hold two unsided rows |
+
+The unit is stored per row, as entered, as for weigh-ins. The `body_weight` table still holds the
+weigh-ins it had when `body_measurement` was created, copied in by that migration. The API no longer
+reads or writes it; the seed cleanup, the snapshots spec and the data export's model list still
+name it, and [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) drops it.
 
 ### Diet and training phases sit beside the ladder
 
@@ -1225,7 +1245,7 @@ Eleven exhaustive TypeScript unions — `WeekType`, `LiftClassification`, `Movem
 `JointAction`, `MovementComplexity`, `WeightUnit`, `LiftOverrideAction`,
 `TrainingMaxHistorySource`, `ImportKind`, `goalType`, `LiftModificationMaxMode` — are stored as
 bare `String`. CHECK constraints exist on `training_max_history.source`, `strength_goal.unit`,
-`body_weight.unit`, `lift_modification.maxMode`, and every enum column of `focus_block` (area, next area, period, alignment,
+`body_weight.unit`, `body_measurement.side` and `.unit`, `lift_modification.maxMode`, and every enum column of `focus_block` (area, next area, period, alignment,
 selection, overlap, progression, end behavior). `focus_block.pool`, `focus_block.timer` and
 `focus_day_state.state` are JSON, validated by DTOs on write and re-parsed on read
 ([ADR-039](adr/ADR-039-focus-block-persistence.md)).
