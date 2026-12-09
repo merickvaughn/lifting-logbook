@@ -122,8 +122,11 @@ describe('a superset on a non-cycle workout', () => {
       reps: 8,
       setGroup: 'A',
     });
+    // A save on the card is announced, as one from the single-set form is (#1915).
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved Bench Press, set 1.');
     await logRow(user, 'Barbell Row set 1', '95', '10');
     await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved Barbell Row, set 1.'));
     expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({
       workoutNum: 7,
       lift: 'Barbell Row',

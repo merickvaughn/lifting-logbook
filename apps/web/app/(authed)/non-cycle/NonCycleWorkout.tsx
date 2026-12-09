@@ -281,7 +281,7 @@ export default function NonCycleWorkout({
     setSaving(true);
     setError(null);
     try {
-      const record = await addSet({
+      await addSet({
         lift: name,
         setNum: setNumFor(name),
         weight: weightValue,
@@ -291,7 +291,6 @@ export default function NonCycleWorkout({
       });
       setReps('');
       setStages(NO_STAGES);
-      setStatus(`Saved ${name}, set ${record.setNum}.`);
       refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
@@ -308,10 +307,19 @@ export default function NonCycleWorkout({
   /**
    * Saves one set, from the form or a group's card: the first starts the workout on the date
    * chosen, and the rest go into it. A save made while the start is in flight waits for it.
+   * Each save is announced on the status line, wherever on the page it was made (#1915).
    */
   function addSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
     const save = saveOneSet(set);
-    track(save.then(() => true, () => false));
+    track(
+      save.then(
+        (record) => {
+          setStatus(`Saved ${listing(record.lift)}, set ${record.setNum}.`);
+          return true;
+        },
+        () => false,
+      ),
+    );
     return save;
   }
 
