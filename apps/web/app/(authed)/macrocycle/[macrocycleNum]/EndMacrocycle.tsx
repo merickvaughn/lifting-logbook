@@ -109,7 +109,9 @@ export default function EndMacrocycle({
           The next one was started somewhere else, so nothing was changed here.
         </p>
         <p className={styles.text}>
-          <Link href="/macrocycle">Go to the current macrocycle</Link>
+          <Link className={styles.link} href="/macrocycle">
+            Go to the current macrocycle
+          </Link>
         </p>
       </section>
     );
@@ -159,7 +161,9 @@ export default function EndMacrocycle({
           </p>
         )}
         <p className={styles.text}>
-          <Link href="/settings/training-maxes">Review your training maxes</Link>
+          <Link className={styles.link} href="/settings/training-maxes">
+            Review your training maxes
+          </Link>
         </p>
         <Link className={styles.primary} href={`/macrocycle/${outcome.macrocycleNum}`}>
           Go to Macrocycle {outcome.macrocycleNum}

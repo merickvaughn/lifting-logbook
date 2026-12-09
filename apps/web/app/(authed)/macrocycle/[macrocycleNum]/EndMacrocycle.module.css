@@ -22,6 +22,11 @@
   color: var(--color-text-muted);
 }
 
+.link {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
 .field {
   display: flex;
   flex-direction: column;
