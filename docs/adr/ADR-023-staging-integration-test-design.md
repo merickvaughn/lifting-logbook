@@ -169,7 +169,11 @@ It is the lightest possible probe that exercises the full auth path.
 - **`@clerk/backend` as explicit dependency:** `@clerk/backend` is used directly in
   `staging.setup.ts` (`createClerkClient`). It is bundled transitively through `@clerk/nextjs`
   at a compatible version but must be listed explicitly in `package.json` devDependencies to
-  prevent the dependency from being silently upgraded to an incompatible version.
+  prevent the dependency from being silently upgraded to an incompatible version. The pin
+  must equal the version `@clerk/nextjs` bundles under `apps/web/node_modules/@clerk/backend`
+  (currently 2.33.4): that nested copy shadows any other version for imports from `apps/web`, so
+  a different pin would be cosmetic (#574). Check with `npm ls @clerk/backend -w @lifting-logbook/web`
+  when bumping `@clerk/nextjs`.
 
 - **Test scope:** Staging tests are intentionally narrow — they verify the deployed stack is
   wired correctly, not business logic. Business logic is covered by unit and integration tests
