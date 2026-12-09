@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { planStretch } from '@lifting-logbook/core';
 import type { PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
-import { createPhaseStretch, deletePhaseStretch, updatePhaseStretch } from '@/lib/client-api';
+import { createPhaseStretch, deletePhaseStretch, fetchPhaseStretches, updatePhaseStretch } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { DIET_PHASE_LABELS, TRAINING_PHASE_LABELS } from '@/lib/phases';
 import { formatDay, isIsoDay } from '@/lib/supplementHistory';
@@ -38,9 +38,10 @@ const span = (s: Pick<PhaseStretchResponse, 'startDate' | 'endDate'>) =>
 
 /**
  * One setting's stretches on Settings → Phases (#1563): list them newest first, add, edit and
- * delete. The overlap rule is the API's: on its 409 the page names the stretch in the way as the
- * list writes it, or shows the API's message if its own copy of the list can't say. Adding a stretch after an open one's start ends the open one the day before
- * (#1562), and the list shows that new end date at once.
+ * delete. The API decides, and another tab may have changed what it holds, so after an add or a
+ * refusal the page reads the list back: an add may have ended an open stretch the day before
+ * (#1562), and a refusal names the stretch in the way as the list writes it, or shows the API's
+ * own message when the list can't be read or doesn't explain it.
  *
  * Focus moves as in the Settings → Groups editors: to the phase when the form opens, to the
  * confirm button when Delete asks, and back to **Add** when the form closes or a stretch is deleted.
@@ -103,6 +104,16 @@ export default function PhaseStretchesEditor({
     return undefined;
   }
 
+  /** This setting's stretches as stored now, newest first, or `null` when they can't be read. */
+  async function reread(): Promise<PhaseStretchResponse[] | null> {
+    try {
+      return newestFirst((await fetchPhaseStretches()).filter((s) => s.setting === setting));
+    } catch (err) {
+      logClientError('fetchPhaseStretches', err, { setting });
+      return null;
+    }
+  }
+
   async function save() {
     if (!draft) return;
     const wrong = problem(draft);
@@ -119,13 +130,17 @@ export default function PhaseStretchesEditor({
       const result =
         draft.id === null ? await createPhaseStretch({ setting, ...body }) : await updatePhaseStretch(draft.id, body);
       if (!result.ok) {
-        // Name the stretch in the way as the list does. The API's message, which writes dates as
-        // stored, stands when this page's copy of the list doesn't explain the refusal.
-        // Oldest first, so of two in the way it names the earlier one.
-        const seen = planStretch([...stretches].reverse(), body, draft.id === null ? undefined : draft.id);
+        // This page's list may be out of date (another tab), so name the stretch in the way only
+        // from the list as stored now, the way the list writes it. Oldest first, so of two in the
+        // way it names the earlier one. Without a fresh list, the API's own message stands.
+        const fresh = await reread();
+        if (fresh) setStretches(fresh);
+        const seen =
+          fresh && planStretch([...fresh].reverse(), body, draft.id === null ? undefined : draft.id);
+        const apiMessage = /[.!?]$/.test(result.conflictMessage) ? result.conflictMessage : `${result.conflictMessage}.`;
         setError({
           message: `${
-            seen.kind === 'overlap' ? `This overlaps ${name(seen.with)}, ${span(seen.with)}.` : result.conflictMessage
+            seen?.kind === 'overlap' ? `This overlaps ${name(seen.with)}, ${span(seen.with)}.` : apiMessage
           } Change the dates, or edit that one first.`,
           field: 'start',
         });
@@ -133,22 +148,18 @@ export default function PhaseStretchesEditor({
         return;
       }
       const saved = result.data;
-      // The API ended an open stretch the day before a new one, by the same rule as here.
-      const plan = draft.id === null ? planStretch(stretches, saved) : undefined;
-      const ended = plan?.kind === 'ok' ? plan.endOpen : undefined;
-      setStretches((list) =>
-        newestFirst([
-          ...list
-            .filter((s) => s.id !== saved.id)
-            .map((s) => (s.id === ended?.id ? { ...s, endDate: ended.endDate } : s)),
-          saved,
-        ]),
-      );
+      // Adding may have ended an open stretch (#1562), and the response names only the new one,
+      // so read the list back rather than guess from this page's copy.
+      const fresh = draft.id === null ? await reread() : null;
+      const ended = fresh?.find((s): s is PhaseStretchResponse & { endDate: string } => {
+        const before = stretches.find((b) => b.id === s.id);
+        return s.id !== saved.id && s.endDate !== null && before !== undefined && before.endDate !== s.endDate;
+      });
+      setStretches((list) => fresh ?? newestFirst([...list.filter((s) => s.id !== saved.id), saved]));
       close();
-      const endedStretch = ended && stretches.find((s) => s.id === ended.id);
       setStatus(
-        endedStretch ?
-          `Saved ${name(saved)}, ${span(saved)}. ${name(endedStretch)} now ends ${formatDay(ended.endDate)}.`
+        ended ? `Saved ${name(saved)}, ${span(saved)}. ${name(ended)} now ends ${formatDay(ended.endDate)}.`
+        : draft.id === null && !fresh ? `Saved ${name(saved)}, ${span(saved)}. Reload to see any phase it ended.`
         : `Saved ${name(saved)}, ${span(saved)}.`,
       );
     } catch (err) {

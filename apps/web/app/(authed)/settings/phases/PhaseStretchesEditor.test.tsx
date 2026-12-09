@@ -2,17 +2,19 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { PhaseStretchResponse } from '@lifting-logbook/types';
-import { createPhaseStretch, deletePhaseStretch, updatePhaseStretch } from '@/lib/client-api';
+import { createPhaseStretch, deletePhaseStretch, fetchPhaseStretches, updatePhaseStretch } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import PhaseStretchesEditor from './PhaseStretchesEditor';
 
 jest.mock('@/lib/client-api', () => ({
+  fetchPhaseStretches: jest.fn(),
   createPhaseStretch: jest.fn(),
   updatePhaseStretch: jest.fn(),
   deletePhaseStretch: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
+const mockedFetch = fetchPhaseStretches as jest.Mock;
 const mockedCreate = createPhaseStretch as jest.Mock;
 const mockedUpdate = updatePhaseStretch as jest.Mock;
 const mockedDelete = deletePhaseStretch as jest.Mock;
@@ -74,9 +76,13 @@ describe('PhaseStretchesEditor (#1563)', () => {
     const user = userEvent.setup();
     const bulk: PhaseStretchResponse = { ...CUT, id: 'bulk-1', phase: 'bulk', startDate: '2026-04-01' };
     mockedCreate.mockResolvedValue({ ok: true, data: bulk });
+    // As stored after the add: the API ended the open cut the day before. A training stretch in
+    // the same read stays out of this section.
+    const strength: PhaseStretchResponse = { ...CUT, id: 'str-1', setting: 'training', phase: 'strength' };
+    mockedFetch.mockResolvedValue([{ ...CUT, endDate: '2026-03-31' }, bulk, strength]);
     render(<PhaseStretchesEditor setting="diet" initialStretches={[CUT]} />);
 
-    // Add: the open cut ends the day before, as the API ended it.
+    // Add: the list is read back, showing the cut as the API ended it.
     await user.click(screen.getByRole('button', { name: 'Add diet phase' }));
     expect(screen.getByLabelText('Diet phase')).toHaveFocus();
     await fill(user, 'bulk', '2026-04-01');
@@ -117,22 +123,89 @@ describe('PhaseStretchesEditor (#1563)', () => {
 
   it('shows the API’s message on an overlap this page’s list can’t explain', async () => {
     const user = userEvent.setup();
-    // Added in another tab, so this page doesn't list it.
+    // The list can't be read back, so the page can't name the stretch itself.
     const message = 'This overlaps the bulk stretch from 2025-09-01 to 2025-12-31';
     mockedCreate.mockResolvedValue({ ok: false, conflictMessage: message });
-    render(<PhaseStretchesEditor setting="diet" initialStretches={[]} />);
+    const readErr = new Error('API down');
+    mockedFetch.mockRejectedValue(readErr);
+    render(<PhaseStretchesEditor setting="diet" initialStretches={[OLD_BULK]} />);
 
     await user.click(screen.getByRole('button', { name: 'Add diet phase' }));
     await fill(user, 'cut', '2025-12-01', '2026-01-31');
     await user.click(screen.getByRole('button', { name: 'Save diet phase' }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    // The API's message ends without a full stop; one is added before the advice.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      `${message}. Change the dates, or edit that one first.`,
+    );
+    expect(logClientError).toHaveBeenCalledWith('fetchPhaseStretches', readErr, { setting: 'diet' });
+  });
+
+  it('names the stretch in the way from the list as stored now, not the page’s out-of-date copy', async () => {
+    const user = userEvent.setup();
+    mockedCreate.mockResolvedValue({ ok: false, conflictMessage: 'from the API' });
+    // In another tab, the bulk was shortened to October and a cut added in December.
+    const shortBulk = { ...OLD_BULK, endDate: '2025-10-31' };
+    const decCut: PhaseStretchResponse = { ...CUT, id: 'cut-dec', startDate: '2025-11-15', endDate: '2025-12-31' };
+    mockedFetch.mockResolvedValue([shortBulk, decCut]);
+    render(<PhaseStretchesEditor setting="diet" initialStretches={[OLD_BULK]} />);
+
+    await user.click(screen.getByRole('button', { name: 'Add diet phase' }));
+    await fill(user, 'recomp', '2025-12-01', '2025-12-20');
+    await user.click(screen.getByRole('button', { name: 'Save diet phase' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This overlaps Cut, Nov 15, 2025 to Dec 31, 2025.');
+    // And the list now shows what is stored.
+    expect(screen.getByText('Sep 1, 2025 to Oct 31, 2025')).toBeInTheDocument();
+  });
+
+  it('reports the stretch the API ended, not one the page’s out-of-date copy would pick', async () => {
+    const user = userEvent.setup();
+    // This page still lists only the open cut; another tab added a bulk from March, which ended it.
+    const recomp: PhaseStretchResponse = { ...CUT, id: 'recomp-1', phase: 'recomp', startDate: '2026-04-01' };
+    const bulk: PhaseStretchResponse = { ...CUT, id: 'bulk-1', phase: 'bulk', startDate: '2026-03-01', endDate: '2026-03-31' };
+    mockedCreate.mockResolvedValue({ ok: true, data: recomp });
+    mockedFetch.mockResolvedValue([{ ...CUT, endDate: '2026-02-28' }, bulk, recomp]);
+    render(<PhaseStretchesEditor setting="diet" initialStretches={[CUT]} />);
+
+    await user.click(screen.getByRole('button', { name: 'Add diet phase' }));
+    await fill(user, 'recomp', '2026-04-01');
+    await user.click(screen.getByRole('button', { name: 'Save diet phase' }));
+
+    // The cut's end changed too, but in the other tab; the page can't tell which change was this
+    // add's, so it reports one the read shows. The list itself is exactly what is stored.
+    const list = within(screen.getByRole('list', { name: 'Your diet phases' }));
+    expect(list.getAllByRole('listitem').map((i) => i.textContent)).toEqual([
+      expect.stringContaining('Recomp Apr 1, 2026 onward'),
+      expect.stringContaining('Bulk Mar 1, 2026 to Mar 31, 2026'),
+      expect.stringContaining('Cut Jan 5, 2026 to Feb 28, 2026'),
+    ]);
+    expect(list.queryByText('Jan 5, 2026 to Mar 31, 2026')).not.toBeInTheDocument();
+  });
+
+  it('keeps the new stretch and says to reload when the list can’t be read back after an add', async () => {
+    const user = userEvent.setup();
+    const bulk: PhaseStretchResponse = { ...CUT, id: 'bulk-1', phase: 'bulk', startDate: '2026-04-01' };
+    mockedCreate.mockResolvedValue({ ok: true, data: bulk });
+    mockedFetch.mockRejectedValue(new Error('API down'));
+    render(<PhaseStretchesEditor setting="diet" initialStretches={[CUT]} />);
+
+    await user.click(screen.getByRole('button', { name: 'Add diet phase' }));
+    await fill(user, 'bulk', '2026-04-01');
+    await user.click(screen.getByRole('button', { name: 'Save diet phase' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Saved Bulk, Apr 1, 2026 onward. Reload to see any phase it ended.',
+    );
+    // No guess at the cut's new end.
+    expect(screen.getByText('Jan 5, 2026 onward')).toBeInTheDocument();
   });
 
   it('names the stretch in the way, as the list does, on an overlapping add, and keeps the form open', async () => {
     const user = userEvent.setup();
     const message = 'This overlaps the bulk stretch from 2025-09-01 to 2025-12-31';
     mockedCreate.mockResolvedValue({ ok: false, conflictMessage: message });
+    mockedFetch.mockResolvedValue([OLD_BULK]);
     render(<PhaseStretchesEditor setting="diet" initialStretches={[OLD_BULK]} />);
 
     await user.click(screen.getByRole('button', { name: 'Add diet phase' }));
@@ -154,6 +227,7 @@ describe('PhaseStretchesEditor (#1563)', () => {
     const cut = { ...CUT, endDate: '2026-03-31' };
     const bulk = { ...CUT, id: 'bulk-1', phase: 'bulk' as const, startDate: '2026-04-01' };
     mockedCreate.mockResolvedValue({ ok: false, conflictMessage: 'from the API' });
+    mockedFetch.mockResolvedValue([cut, bulk]);
     render(<PhaseStretchesEditor setting="diet" initialStretches={[cut, bulk]} />);
 
     await user.click(screen.getByRole('button', { name: 'Add diet phase' }));

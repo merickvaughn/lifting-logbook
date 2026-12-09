@@ -174,7 +174,9 @@ export const {
   fetchSavedGroups,
   createProgramDayGroup,
   deleteProgramDayGroup,
-  // Settings → Phases edits the lifter's diet and training phase stretches (#1563).
+  // Settings → Phases edits the lifter's diet and training phase stretches (#1563), and re-reads
+  // them after an add or a refusal, since the API may have ended or holds a stretch it didn't list.
+  fetchPhaseStretches,
   createPhaseStretch,
   updatePhaseStretch,
   deletePhaseStretch,
