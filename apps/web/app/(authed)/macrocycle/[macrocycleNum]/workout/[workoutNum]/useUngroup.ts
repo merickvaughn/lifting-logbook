@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
+import { rowGroupOptOut } from '@lifting-logbook/types';
 import { groupTitle, taggedSets, type DayState, type LoggedSet, type LoggerGroup } from '@lifting-logbook/view-models';
 import { deleteProgramDayGroup, updateLiftRecord, upsertLiftOverride } from '@/lib/client-api';
 import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
@@ -13,8 +14,9 @@ export type UngroupScope = 'workout' | 'every';
 /**
  * **Ungroup** (#1744). The workout's logged sets of the group's lifts lose their `setGroup` first,
  * whatever its letter, so a reload can't group them again from it. Then a pairing made for this
- * workout leaves the day's edits, and a program-day group is ungrouped for this workout (the
- * `ungroup` lift override) or for every Day *N* (deleted; already gone counts as done). A set whose
+ * workout leaves the day's edits, a program-day group is ungrouped for this workout (the
+ * `ungroup` lift override) or for every Day *N* (deleted; already gone counts as done), and a row
+ * group is ungrouped for this workout (the `ungroup` override of `rowGroupOptOut`, #1846). A set whose
  * tag couldn't be cleared is reported, and **Ungroup** again retries it. `onDone` is told what to
  * announce; `refresh` reloads the page with a change the API made.
  */
@@ -54,7 +56,14 @@ export function useUngroup({
     if (failed.some(followMovedMacrocycle)) return setBusy(null);
     let op = 'unpair';
     try {
-      if (group.source === 'day' && group.dayGroupId !== undefined) {
+      if (group.source === 'row') {
+        // A row group is split for this workout only (#1846), by its letter.
+        op = 'upsertLiftOverride';
+        const body = { action: 'ungroup' as const, lift: rowGroupOptOut(group.tag) };
+        await sendWithIdempotencyKey([program, macrocycleId ?? macrocycleNum, workoutNum, body], (key) =>
+          upsertLiftOverride(program, macrocycleNum, workoutNum, body, macrocycleId, key),
+        );
+      } else if (group.source === 'day' && group.dayGroupId !== undefined) {
         if (scope === 'every') {
           op = 'deleteProgramDayGroup';
           await deleteProgramDayGroup(program, group.dayGroupId).catch((err: unknown) => {
@@ -85,9 +94,9 @@ export function useUngroup({
       onDone(group, message);
       return;
     }
-    // A program-day group says how far the ungrouping reached: the other answer keeps it elsewhere.
+    // A planned group says how far the ungrouping reached: other workouts keep it.
     const reach = scope === 'every' ? ' for every workout on this day' : ' for this workout only';
-    onDone(group, `Ungrouped ${title}${group.source === 'day' ? reach : ''}.`);
+    onDone(group, `Ungrouped ${title}${group.source === 'workout' ? '' : reach}.`);
   }
 
   return {

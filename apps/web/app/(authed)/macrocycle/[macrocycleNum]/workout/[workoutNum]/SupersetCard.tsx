@@ -18,7 +18,8 @@ import styles from './WorkoutLogger.module.css';
  * A superset or circuit on the group card (#1744): each member's own controls and warm-ups, then
  * the rounds, round *k* being each member's set *k* in the day's order, each the ordinary set row
  * with its own weight, reps, Log and Edit. **Ungroup** takes a pairing made in the logger apart at
- * once and asks which for a program-day group; a group the program's rows plan has none (#1846).
+ * once and asks which for a program-day group. A group the program's rows plan is split for this
+ * workout only (#1846): changing every week's is editing the program.
  */
 export default function SupersetCard({
   group,
@@ -69,9 +70,9 @@ export default function SupersetCard({
   const rounds = groupRounds(members);
   const everyDay = dayNumber === undefined ? 'every day like this one' : `every Day ${dayNumber}`;
 
+  const rowNote = group.source === 'row' && <p className={styles.complexNote}>Your program plans these lifts together.</p>;
   const controls =
-    group.source === 'row' ? <p className={styles.complexNote}>Your program plans these lifts together.</p>
-    : isReadOnly ? null
+    isReadOnly ? rowNote
     : asking ?
       <div role="group" aria-labelledby={questionId}>
         <p id={questionId} className={styles.complexNote}>
@@ -113,18 +114,21 @@ export default function SupersetCard({
         </button>
         </div>
       </div>
-    : <div className={styles.liftActions}>
-        <button
-          ref={ungroupButton}
-          className={rowStyles.editBtn}
-          type="button"
-          disabled={busy}
-          aria-label={`Ungroup ${title}`}
-          onClick={() => (group.source === 'day' ? setAsking(true) : onUngroup('workout'))}
-        >
-          {busy ? '…' : 'Ungroup'}
-        </button>
-      </div>;
+    : <>
+        {rowNote}
+        <div className={styles.liftActions}>
+          <button
+            ref={ungroupButton}
+            className={rowStyles.editBtn}
+            type="button"
+            disabled={busy}
+            aria-label={`Ungroup ${title}`}
+            onClick={() => (group.source === 'day' ? setAsking(true) : onUngroup('workout'))}
+          >
+            {busy ? '…' : 'Ungroup'}
+          </button>
+        </div>
+      </>;
 
   return (
     <div className={styles.groupCard}>

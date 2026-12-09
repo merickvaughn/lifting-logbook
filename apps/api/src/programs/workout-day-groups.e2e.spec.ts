@@ -1,6 +1,12 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { CustomLiftResponse, MACROCYCLE_ID_HEADER, ProgramDayGroupResponse, WorkoutResponse } from '@lifting-logbook/types';
+import {
+  CustomLiftResponse,
+  MACROCYCLE_ID_HEADER,
+  ProgramDayGroupResponse,
+  WorkoutResponse,
+  rowGroupOptOut,
+} from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
 
 /**
@@ -173,6 +179,66 @@ describe('Workout program-day groups (e2e, in-memory adapters, #1743)', () => {
     const undo = await user.inject('DELETE', `${user.overrides(1)}/${encodeURIComponent(id)}`);
     expect(undo.statusCode).toBe(204);
     expect(groups(await user.workout(1))[2]).toEqual(['Bench Press', 'B', id]);
+  });
+
+  it('lets one workout split a row group, and undoing the opt-out groups it again (#1846)', async () => {
+    const user = await as('row-group-opt-out');
+    const lift = rowGroupOptOut('A');
+    await user.save({ action: 'ungroup', lift });
+    expect(groups(await user.workout(1)).slice(0, 2)).toEqual([
+      ['Squat', undefined, undefined],
+      ['Leg Curl', undefined, undefined],
+    ]);
+    // Only that workout: week 2's workout on the day keeps the row group.
+    expect(groups(await user.workout(3)).slice(0, 2)).toEqual([
+      ['Squat', 'A', undefined],
+      ['Leg Curl', 'A', undefined],
+    ]);
+
+    const undo = await user.inject('DELETE', `${user.overrides(1)}/${encodeURIComponent(lift)}`);
+    expect(undo.statusCode).toBe(204);
+    expect(groups(await user.workout(1)).slice(0, 2)).toEqual([
+      ['Squat', 'A', undefined],
+      ['Leg Curl', 'A', undefined],
+    ]);
+  });
+
+  it('gives a split row group’s letter to a program-day group of the workout (#1846)', async () => {
+    const user = await as('row-group-opt-out-letter');
+    const { id } = await user.dayGroup(0, [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }]);
+    await user.save({ action: 'ungroup', lift: rowGroupOptOut('A') });
+    expect(groups(await user.workout(1)).slice(0, 4)).toEqual([
+      ['Squat', undefined, undefined],
+      ['Leg Curl', undefined, undefined],
+      ['Bench Press', 'A', id],
+      ['Barbell Row', 'A', id],
+    ]);
+  });
+
+  it('refuses a split of a row group the workout’s day doesn’t have (404), or the bare letter (404) (#1846)', async () => {
+    const user = await as('row-group-opt-out-invalid');
+    // Workout 2 is offset 2, which has no row group.
+    const otherDay = await user.inject('POST', user.overrides(2), { action: 'ungroup', lift: rowGroupOptOut('A') });
+    expect(otherDay.statusCode).toBe(404);
+    const bare = await user.inject('POST', user.overrides(1), { action: 'ungroup', lift: 'A' });
+    expect(bare.statusCode).toBe(404);
+    expect(groups(await user.workout(1))[0]).toEqual(['Squat', 'A', undefined]);
+  });
+
+  it('clears a row-group split with the training data, and a restore brings it back (#1846)', async () => {
+    const user = await as('row-group-opt-out-clear');
+    await user.save({ action: 'ungroup', lift: rowGroupOptOut('A') });
+    const counts = (await user.inject('GET', '/users/me/training-data/counts')).json() as Record<string, number>;
+    expect(counts.workoutLiftOverrides).toBe(1);
+
+    const cleared = await user.inject('POST', '/users/me/training-data/clear', { counts });
+    expect(cleared.statusCode).toBe(201);
+    const after = (await user.inject('GET', '/users/me/training-data/counts')).json() as Record<string, number>;
+    expect(after.workoutLiftOverrides).toBe(0);
+
+    const restored = await user.inject('POST', `/users/me/snapshots/${(cleared.json() as { snapshot: { id: string } }).snapshot.id}/restore`);
+    expect(restored.statusCode).toBe(200);
+    expect((restored.json() as { restored: Record<string, number> }).restored.workoutLiftOverrides).toBe(1);
   });
 
   it("refuses an opt-out of an unknown group (404) or another day's (400)", async () => {

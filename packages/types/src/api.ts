@@ -635,13 +635,21 @@ export interface MacrocyclePlanResponse {
 /**
  * `ungroup` opts one workout out of a program-day group (#1743): its `lift` is the group's id
  * ({@link WorkoutLiftResponse.dayGroupId}), and deleting the override groups the workout again.
+ * It opts a workout out of a row group (#1739) the same way, with {@link rowGroupOptOut} of the
+ * group's letter as its `lift` (#1846).
  */
 export type LiftOverrideAction = 'add' | 'remove' | 'replace' | 'combine' | 'keep' | 'ungroup';
+
+/**
+ * The `lift` of an `ungroup` override that splits the row group lettered `letter` on one workout
+ * (#1846). Not the bare letter, which a lift could be named.
+ */
+export const rowGroupOptOut = (letter: string): string => `row-group:${letter}`;
 
 /** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides. */
 export interface CreateLiftOverrideRequest {
   action: LiftOverrideAction;
-  /** The lift, or for `ungroup` the program-day group's id. */
+  /** The lift, or for `ungroup` the program-day group's id or {@link rowGroupOptOut} of a row group's letter. */
   lift: string;
   /** Required when action is 'replace'. */
   replacedBy?: string;
