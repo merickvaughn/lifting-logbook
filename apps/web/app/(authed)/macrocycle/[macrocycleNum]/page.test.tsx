@@ -196,6 +196,33 @@ describe('MacrocycleDashboardPage (#1118)', () => {
       expect(unlisted).toEqual([{ workoutNum: 9, sets: 1 }]);
     });
 
+    it('applies an override to a complex row as stored, on the card and in the counts', async () => {
+      // The workout page stores a complex row's override under `complex:<id>`.
+      (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([row(0, 'complex:c-bear', 2), row(0, 'Bench Press', 3)]);
+      (fetchBarbellComplexes as unknown as jest.Mock).mockResolvedValue([
+        { id: 'c-bear', name: 'Bear', components: [{ lift: 'Deadlift', reps: 1 }], createdAt: '2026-11-27T00:00:00.000Z' },
+      ]);
+      (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+        program: 'p',
+        macrocycleNum: 1,
+        macrocycleStartDate: '2026-01-05',
+        weeks: [],
+        liftOverrides: { 1: [{ lift: 'complex:c-bear', action: 'replace', replacedBy: 'Dip' }] },
+      });
+
+      const { weeks } = await render();
+
+      expect(weeks[0]?.workouts[0]?.lifts.map((l) => l.name)).toEqual(['Dip', 'Bench Press']);
+      // The dip takes the complex's 2 sets; nothing is left under the complex's name.
+      expect(weeks[0]?.volume?.planned.muscles.uncounted).toEqual([]);
+      expect(weeks[0]?.volume?.planned.muscles.counts).toEqual(
+        musclesOf([
+          { lift: 'Dip', sets: 2 },
+          { lift: 'Bench Press', sets: 3 },
+        ]),
+      );
+    });
+
     it('counts the plan unchanged and nothing done from an API without the fields', async () => {
       (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
         program: 'p',

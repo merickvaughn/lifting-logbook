@@ -279,9 +279,14 @@ export function buildMacrocycleDashboardResponse(
   for (const [workoutNum, list] of inputs.liftOverrides ?? []) {
     liftOverrides[workoutNum] = list.map(toDashboardLiftOverride);
   }
-  const loggedSetCounts = [...(inputs.loggedSetCounts ?? [])]
-    .sort((a, b) => a.workoutNum - b.workoutNum || a.lift.localeCompare(b.lift) || a.occurrence - b.occurrence)
-    .map(({ workoutNum, lift, occurrence, inComplex, sets }) => ({ workoutNum, lift, occurrence, inComplex, sets }));
+  // One row per workout, lift, occurrence and inComplex, so this order is total.
+  const loggedSetCounts = [...(inputs.loggedSetCounts ?? [])].sort(
+    (a, b) =>
+      a.workoutNum - b.workoutNum ||
+      a.lift.localeCompare(b.lift) ||
+      a.occurrence - b.occurrence ||
+      Number(a.inComplex) - Number(b.inComplex),
+  );
   // Per-workout metadata for the whole macrocycle, surfaced top-level so the macrocycle
   // dashboard can render every tiled workout's status without a per-workout fetch
   // (issue #740). Populated identically in both modes; only `weeks` differs.

@@ -63,6 +63,10 @@ describeOrSkip('Dashboard set-count reads (#1019, e2e, lifting_app role)', () =>
         set(userId, 1, 'Squat', 2),
         set(userId, 1, 'Squat', 3, { occurrence: 1 }),
         set(userId, 1, 'Squat', 4, { complex: 'Bear', complexRound: 1 }),
+        // Another complex's set joins the same in-complex count.
+        set(userId, 1, 'Squat', 5, { complex: 'Wolf', complexRound: 2 }),
+        // A complex with no round isn't a complex set, as on the workout page.
+        set(userId, 1, 'Squat', 6, { complex: 'Bear' }),
         set(userId, 2, 'Bench Press', 1),
         // Another macrocycle's set, and another user's, count for neither.
         { ...set(userId, 1, 'Squat', 9), macrocycleNum: 2 },
@@ -94,8 +98,8 @@ describeOrSkip('Dashboard set-count reads (#1019, e2e, lifting_app role)', () =>
       (a, b) => a.workoutNum - b.workoutNum || a.occurrence - b.occurrence || Number(a.inComplex) - Number(b.inComplex),
     );
     expect(sorted).toEqual([
-      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: false, sets: 2 },
-      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 1 },
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: false, sets: 3 },
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2 },
       { workoutNum: 1, lift: 'Squat', occurrence: 1, inComplex: false, sets: 1 },
       { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 1 },
     ]);

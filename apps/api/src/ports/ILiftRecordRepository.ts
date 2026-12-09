@@ -65,7 +65,10 @@ export function dateRangesByMacrocycle(rows: Iterable<{ macrocycleNum: number; d
   return ranges;
 }
 
-/** How many records one stored lift occurrence of one workout holds ({@link ILiftRecordRepository.getLoggedSetCounts}). */
+/**
+ * How many records one stored lift occurrence of one workout holds, in or out of a complex: one per
+ * workout, lift, occurrence and `inComplex` ({@link ILiftRecordRepository.getLoggedSetCounts}).
+ */
 export interface LoggedSetCount extends LoggedSetGroup {
   workoutNum: number;
 }

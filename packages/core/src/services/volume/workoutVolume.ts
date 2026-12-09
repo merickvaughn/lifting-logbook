@@ -21,9 +21,15 @@ export interface LoggedSetGroup {
 }
 
 /** One workout's planned and done sets, as {@link VolumeSlot}s of its week. */
-export interface WorkoutVolumeSlots {
+export interface WorkoutVolumeSlots<Row extends VolumeDayRow = VolumeDayRow> {
   planned: VolumeSlot[];
   done: VolumeSlot[];
+  /**
+   * The day's lifts as its overrides leave them, in order, each with the row it plans from: a
+   * replacement has its slot's row, an added lift none. For a view listing the day, so it follows
+   * the same swaps the counts do.
+   */
+  lifts: { lift: string; row: Row | undefined }[];
 }
 
 /**
@@ -39,21 +45,26 @@ export interface WorkoutVolumeSlots {
  * `dayRows` are the day's spec rows in order (`specRowsForWorkoutDay`), `overrides` the workout's in
  * the order each was last written, as for `applyLiftOverrides`. A record stored under a lift's
  * catalog id follows its lift's swap or remove, as on the workout page (#1118).
+ *
+ * Overrides name lifts as they are stored (a complex row as `complex:<id>`), so they apply to the
+ * rows as stored. `countAs` then names each counted lift, such as a complex by its name.
  */
-export function workoutVolumeSlots(
+export function workoutVolumeSlots<Row extends VolumeDayRow>(
   week: number,
-  dayRows: readonly VolumeDayRow[],
+  dayRows: readonly Row[],
   overrides: readonly LiftOverride[],
   logged: readonly LoggedSetGroup[],
-): WorkoutVolumeSlots {
+  countAs: (lift: string) => string = (lift) => lift,
+): WorkoutVolumeSlots<Row> {
   const applied = applyLiftOverrides(
     dayRows.map(({ lift }) => lift),
     overrides,
   );
   const rows = plannedLiftRows(dayRows, applied.planned);
-  const planned = applied.planned.flatMap(({ lift }, i) => {
-    const sets = rows[i]?.sets ?? 0;
-    return sets > 0 ? [{ week, lift, sets }] : [];
+  const lifts = applied.planned.map(({ lift }, i) => ({ lift, row: rows[i] }));
+  const planned = lifts.flatMap(({ lift, row }) => {
+    const sets = row?.sets ?? 0;
+    return sets > 0 ? [{ week, lift: countAs(lift), sets }] : [];
   });
 
   const byId = <T>(entries: Iterable<[string, T]>, occurrenceOf: (value: T) => { lift: string; occurrence: number }) => {
@@ -69,12 +80,12 @@ export function workoutVolumeSlots(
 
   const done = logged.flatMap(({ lift, occurrence, inComplex, sets }) => {
     if (sets <= 0) return [];
-    if (inComplex) return [{ week, lift, sets }];
+    if (inComplex) return [{ week, lift: countAs(lift), sets }];
     const key = liftOccurrenceKey(lift, occurrence);
     if (applied.removed.has(key) || removedById.has(key)) return [];
     const to = applied.renamed.get(key)?.to ?? renamedById.get(key)?.to;
-    return [{ week, lift: to?.lift ?? lift, sets }];
+    return [{ week, lift: countAs(to?.lift ?? lift), sets }];
   });
 
-  return { planned, done };
+  return { planned, done, lifts };
 }

@@ -116,7 +116,7 @@ export default function MacrocycleDashboardGrid({
   /** Workouts with logged sets that the grid doesn't list, and how many sets (#1019). */
   unlistedLogged?: { workoutNum: number; sets: number }[];
   /** Which of the lifter's muscle settings and custom lifts failed to load for the counts. */
-  volumeNotes?: { overridesFailed?: boolean; customLiftsFailed?: boolean };
+  volumeNotes?: { muscleSettingsFailed?: boolean; customLiftsFailed?: boolean };
 }) {
   const currentWeek = findCurrentWeek(weeks);
 
@@ -239,7 +239,7 @@ export default function MacrocycleDashboardGrid({
             ))
           : weeks.map(renderWeek)}
       </div>
-      {volumeNotes.overridesFailed && (
+      {volumeNotes.muscleSettingsFailed && (
         <p className={styles.note}>Your muscle settings didn’t load, so lifts are counted by their built-in muscles.</p>
       )}
       {volumeNotes.customLiftsFailed && (

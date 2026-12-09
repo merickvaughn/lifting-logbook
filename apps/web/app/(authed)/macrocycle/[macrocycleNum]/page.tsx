@@ -1,10 +1,8 @@
 import { notFound } from 'next/navigation';
 import {
-  applyLiftOverrides,
   buildMuscleTargetResolver,
   currentMaxLookup,
   movementPatternsFor,
-  plannedLiftRows,
   weeklySetsByMuscleGroup,
   weeklySetsByPattern,
   workoutVolumeSlots,
@@ -83,7 +81,9 @@ export default async function MacrocycleDashboardPage({
   const liftOverrides = dashboard.liftOverrides ?? {};
   const loggedByWorkout = new Map<number, LoggedSetGroup[]>();
   for (const { workoutNum, ...group } of dashboard.loggedSetCounts ?? []) {
-    loggedByWorkout.set(workoutNum, [...(loggedByWorkout.get(workoutNum) ?? []), group]);
+    const groups = loggedByWorkout.get(workoutNum);
+    if (groups) groups.push(group);
+    else loggedByWorkout.set(workoutNum, [group]);
   }
 
   const maxFor = currentMaxLookup(maxes);
@@ -120,25 +120,24 @@ export default async function MacrocycleDashboardPage({
             : effectiveDate < today
               ? 'missed'
               : 'upcoming';
-        const overrides = liftOverrides[w.workoutNum] ?? [];
-        // A row naming a complex is counted under the complex's name, which no muscle claims.
-        const dayRows = w.lifts.map((row) => ({ lift: liftDisplayName(row.lift, complexes), sets: row.sets }));
-        const slots = workoutVolumeSlots(week, dayRows, overrides, loggedByWorkout.get(w.workoutNum) ?? []);
+        // Overrides apply to the rows as stored, once for the card and the counts. A row naming a
+        // complex is counted under the complex's name, which no muscle claims.
+        const slots = workoutVolumeSlots(
+          week,
+          w.lifts,
+          liftOverrides[w.workoutNum] ?? [],
+          loggedByWorkout.get(w.workoutNum) ?? [],
+          (lift) => liftDisplayName(lift, complexes),
+        );
         if (!skipped) planned.push(...slots.planned);
         done.push(...slots.done);
         // The card lists the day as its overrides leave it: a swap takes its slot's row, priced
         // from the replacement's own max; an added lift has no row, so no planned sets.
-        const { planned: plannedLifts } = applyLiftOverrides(
-          w.lifts.map((row) => row.lift),
-          overrides,
-        );
-        const rows = plannedLiftRows(w.lifts, plannedLifts);
         return {
           workoutNum: w.workoutNum,
           date: effectiveDate,
           status,
-          lifts: plannedLifts.map(({ lift }, i) => {
-            const row = rows[i];
+          lifts: slots.lifts.map(({ lift, row }) => {
             if (!row) return { name: liftDisplayName(lift, complexes), sets: [] };
             const spec = { ...row, lift };
             // A row naming a complex plans from its weakest lift (#1495).
@@ -154,13 +153,10 @@ export default async function MacrocycleDashboardPage({
   // Sets logged in a workout the grid doesn't list, such as one past the program's last day
   // from a schedule saved before #1023: noted under the grid, not dropped (#1019).
   const listed = new Set(workoutDays.map((w) => w.workoutNum));
-  const unlistedSets = new Map<number, number>();
-  for (const { workoutNum, sets } of dashboard.loggedSetCounts ?? []) {
-    if (!listed.has(workoutNum)) unlistedSets.set(workoutNum, (unlistedSets.get(workoutNum) ?? 0) + sets);
-  }
-  const unlistedLogged = [...unlistedSets]
+  const unlistedLogged = [...loggedByWorkout]
+    .filter(([workoutNum]) => !listed.has(workoutNum))
     .sort(([a], [b]) => a - b)
-    .map(([workoutNum, sets]) => ({ workoutNum, sets }));
+    .map(([workoutNum, groups]) => ({ workoutNum, sets: groups.reduce((sum, g) => sum + g.sets, 0) }));
 
   // Same rule as the plan page: only a 'mesocycle'-style program groups its
   // weeks into blocks. A 'repeating' program (Leangains, RPT, custom) stays flat.
@@ -175,7 +171,7 @@ export default async function MacrocycleDashboardPage({
       mesocycleWeeks={mesocycleWeeks}
       unlistedLogged={unlistedLogged}
       volumeNotes={{
-        overridesFailed: volumeInputs.overridesFailed,
+        muscleSettingsFailed: volumeInputs.overridesFailed,
         customLiftsFailed: volumeInputs.customLiftsFailed,
       }}
     />

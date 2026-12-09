@@ -20,6 +20,10 @@ describe('workoutVolumeSlots', () => {
         { week: 2, lift: 'Bench Press', sets: 4 },
       ],
       done: [{ week: 2, lift: 'Back Squat', sets: 3 }],
+      lifts: [
+        { lift: 'Back Squat', row: DAY[0] },
+        { lift: 'Bench Press', row: DAY[1] },
+      ],
     });
   });
 
@@ -70,5 +74,33 @@ describe('workoutVolumeSlots', () => {
     );
     expect(planned.map((s) => s.lift)).toEqual(['Back Squat', 'Bench Press']);
     expect(done).toEqual([{ week: 1, lift: 'Barbell Row', sets: 3 }]);
+  });
+
+  it('applies an override to a complex row as stored, and counts it by the name given', () => {
+    const day = [
+      { lift: 'complex:c-bear', sets: 2 },
+      { lift: 'Bench Press', sets: 4 },
+    ];
+    const name = (lift: string) => (lift === 'complex:c-bear' ? 'Bear' : lift);
+    const removed = workoutVolumeSlots(1, day, [{ lift: 'complex:c-bear', action: 'remove' }], [], name);
+    expect(removed.planned).toEqual([{ week: 1, lift: 'Bench Press', sets: 4 }]);
+    expect(removed.lifts.map((l) => l.lift)).toEqual(['Bench Press']);
+
+    const swapped = workoutVolumeSlots(
+      1,
+      day,
+      [{ lift: 'complex:c-bear', action: 'replace', replacedBy: 'Deadlift' }],
+      [logged('Deadlift', 1)],
+      name,
+    );
+    expect(swapped.planned).toEqual([
+      { week: 1, lift: 'Deadlift', sets: 2 },
+      { week: 1, lift: 'Bench Press', sets: 4 },
+    ]);
+    expect(swapped.done).toEqual([{ week: 1, lift: 'Deadlift', sets: 1 }]);
+    expect(swapped.lifts[0]).toEqual({ lift: 'Deadlift', row: day[0] });
+
+    const kept = workoutVolumeSlots(1, day, [], [], name);
+    expect(kept.planned[0]).toEqual({ week: 1, lift: 'Bear', sets: 2 });
   });
 });
