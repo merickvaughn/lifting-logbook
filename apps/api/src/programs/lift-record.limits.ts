@@ -48,8 +48,9 @@ export const MAX_REPS = 1000;
 // (workout-skip.controller.ts's SkipWorkoutDto.reason).
 export const MAX_NOTES_LENGTH = 500;
 
-// A bug catcher, like `occurrence`'s bound: no set has 20 modifications on.
-export const MAX_SET_MODIFICATIONS = 20;
+// A bug catcher, like `occurrence`'s bound: no set has 20 modifications on. Defined in
+// `@lifting-logbook/types`, so the imports hold to the same limit (#1931).
+export { MAX_SET_MODIFICATIONS } from '@lifting-logbook/types';
 
 // A program's workout number: far past any program's length, so a larger one is a client bug.
 export const MAX_WORKOUT_NUM = 1000;

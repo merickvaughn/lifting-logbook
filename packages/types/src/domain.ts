@@ -313,6 +313,9 @@ export interface SetStage {
   restSeconds?: number;
 }
 
+/** The most modifications a set, or a program slot's start-on list, can have: a bug catcher, as no set has 20 on. The API and the imports both hold to it (#1931). */
+export const MAX_SET_MODIFICATIONS = 20;
+
 /** The bounds a set's group label and stages are held to, by the API and import (#1738). */
 export const SET_STRUCTURE_LIMITS = {
   /** A group label is short: the logger writes `A`, `B`, …; an import keeps its sheet's own. */
