@@ -90,6 +90,10 @@ export default async function WorkoutDetailPage({
       </Link>
 
       <header className={styles.header}>
+        {/* The page's title for a heading outline; the date and week below say it visibly (#1838). */}
+        <h1 className={styles.srOnly}>
+          Week {workout.week} · Workout {workoutNum}
+        </h1>
         <div className={styles.headerMeta}>
           <time dateTime={effectiveDate} className={styles.date}>
             {effectiveDate}

@@ -45,9 +45,13 @@ function StartButton() {
 
 /** Renders, then settles the timer's async read of storage after mount. */
 async function renderHarness() {
-  render(<Harness />);
+  const result = render(<Harness />);
   await settleTimerStorage();
+  return result;
 }
+
+// The live region repeats the phase for screen readers (#1838); text queries read the dock itself.
+const VISIBLE_ONLY = 'script, style, [aria-live="polite"]';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -66,7 +70,7 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
     expect(screen.getByRole('button', { name: 'Expand timer' })).toBeInTheDocument();
-    expect(screen.getByText(/Bench Press/)).toBeInTheDocument();
+    expect(screen.getByText(/Bench Press/, { ignore: VISIBLE_ONLY })).toBeInTheDocument();
     expect(screen.getByRole('timer')).toBeInTheDocument();
   });
 
@@ -88,9 +92,24 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
     // Opens on the prep phase ("Prepare"); skipping lands on the working set.
-    expect(screen.getByText(/Prepare/i)).toBeInTheDocument();
+    expect(screen.getByText(/Prepare/i, { ignore: VISIBLE_ONLY })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Skip' }));
-    expect(screen.getByText(/Working set/i)).toBeInTheDocument();
+    expect(screen.getByText(/Working set/i, { ignore: VISIBLE_ONLY })).toBeInTheDocument();
+  });
+
+  // #1838: a lifter timing from the detail page hears each phase change.
+  it('announces each phase change in a polite live region', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderHarness();
+    const region = () => container.querySelector('[aria-live="polite"]');
+    expect(region()).toBeInTheDocument();
+    expect(region()).toHaveTextContent('');
+
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    expect(region()).toHaveTextContent(/Prepare/i);
+
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(region()).toHaveTextContent(/Working set, Bench Press/i);
   });
 
   // #1876: a superset round shows its place on the bar, and its rest shows no one lift's max.

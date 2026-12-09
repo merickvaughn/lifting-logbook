@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { emptyFocusDayState, type FocusDayPlanResponse } from '@lifting-logbook/types';
@@ -195,6 +196,10 @@ describe('WorkoutDetailPage — accessory classification', () => {
 
     expect(html).toContain('Planned Lifts');
     expect(html).toContain('✓ Done');
+    // #1838: one page title for a heading outline.
+    document.body.innerHTML = html;
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Week 1 · Workout 1');
     // The provider is the timer's mount point; its absence is the assertion.
     expect(html).not.toContain('data-lifts');
   });
