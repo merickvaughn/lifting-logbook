@@ -6,6 +6,7 @@ import { withSetStructure } from '../import/liftRecordNaturalKey';
 import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
+  DAY_GROUP_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
   SAVED_GROUP_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
@@ -389,6 +390,33 @@ export function serializeSavedGroups(groups: readonly SavedGroupExportRow[]): st
   return serializeCsvText([
     Object.keys(SAVED_GROUP_HEADER_MAP),
     ...groups.flatMap((g) => g.lifts.map((lift, i) => [escapeCsvFormula(g.name), i + 1, escapeCsvFormula(lift)])),
+  ]);
+}
+
+/** A program-day group as `day-groups.csv` writes it (#1845): its day and its members, lifts by name. */
+export interface DayGroupExportRow {
+  offset: number;
+  /** `occurrence` 0-based, as stored: 0 or absent for the day's first row of the lift. */
+  lifts: readonly { lift: string; occurrence?: number }[];
+}
+
+/**
+ * `day-groups.csv` (#1845): one row per program-day group, its `Day Offset`, then each member's
+ * lift and its 1-based `Occurrence`, which the `day-groups` import reads back (`parseDayGroups`).
+ * There are as many `Lift N` columns as the largest group has members, at least two.
+ */
+export function serializeDayGroups(groups: readonly DayGroupExportRow[]): string {
+  const width = Math.max(2, ...groups.map((g) => g.lifts.length));
+  const headers = Object.keys(DAY_GROUP_HEADER_MAP).slice(0, 1 + 2 * width);
+  return serializeCsvText([
+    headers,
+    ...groups.map((g) => [
+      g.offset,
+      ...Array.from({ length: width }, (_, i) => {
+        const member = g.lifts[i];
+        return member === undefined ? ['', ''] : [escapeCsvFormula(member.lift), (member.occurrence ?? 0) + 1];
+      }).flat(),
+    ]),
   ]);
 }
 

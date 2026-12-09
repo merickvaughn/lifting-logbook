@@ -1125,6 +1125,8 @@ export type ImportErrorCode =
   | 'saved-group-name-invalid'
   /** A `groups.csv` group with too few or too many lifts, a lift twice, or a position twice (#1742). */
   | 'saved-group-lifts-invalid'
+  /** A `day-groups.csv` row whose day offset or a member's occurrence isn't a whole number, or a member with no lift (#1845). */
+  | 'day-group-invalid'
   | 'lift-name-invalid'
   | 'classification-invalid'
   | 'movement-profile-invalid'
@@ -1212,7 +1214,8 @@ export interface ImportLiftRecordsResponse {
  * Data writes: lift history, training maxes, strength goals, a program spec, and the lifter's
  * barbell complexes (#1514), custom lifts (#1531) and saved supersets and circuits (`groups`,
  * #1742). Those three belong to the lifter, not a program, so their imports ignore the program
- * they're made in.
+ * they're made in. A program's day groups (`day-groups`, #1845) belong to the program the import is
+ * made in, as its spec does.
  */
 export type ImportKind =
   | 'lift-records'
@@ -1221,7 +1224,8 @@ export type ImportKind =
   | 'program-spec'
   | 'complexes'
   | 'custom-lifts'
-  | 'groups';
+  | 'groups'
+  | 'day-groups';
 
 /** Confidence bucket for a classification, derived from per-type thresholds. */
 export type ImportConfidenceBucket = 'high' | 'medium' | 'low';

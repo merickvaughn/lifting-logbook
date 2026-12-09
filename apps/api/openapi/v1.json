@@ -9541,6 +9541,7 @@
             "enum": [
               "complexes",
               "custom-lifts",
+              "day-groups",
               "groups",
               "lift-records",
               "program-spec",
@@ -9783,6 +9784,7 @@
             "enum": [
               "complexes",
               "custom-lifts",
+              "day-groups",
               "groups",
               "lift-records",
               "program-spec",
@@ -10025,6 +10027,7 @@
           "complex-round-invalid",
           "component-invalid",
           "date-invalid",
+          "day-group-invalid",
           "file-parse-failed",
           "goal-lift-duplicate",
           "goal-type-invalid",
@@ -10114,6 +10117,7 @@
         "enum": [
           "complexes",
           "custom-lifts",
+          "day-groups",
           "groups",
           "lift-records",
           "program-spec",
@@ -10250,6 +10254,7 @@
             "enum": [
               "complexes",
               "custom-lifts",
+              "day-groups",
               "groups",
               "lift-records",
               "program-spec",

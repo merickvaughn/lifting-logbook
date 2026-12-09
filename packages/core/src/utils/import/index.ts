@@ -34,6 +34,7 @@ export type {
 export * from './splitLiftRecords';
 export * from './validateComplexImport';
 export * from './validateCustomLiftImport';
+export * from './validateDayGroupImport';
 export * from './validateLiftImport';
 export * from './validateLiftImportSoft';
 export * from './validateProgramSpecImport';

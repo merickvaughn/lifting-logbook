@@ -13,6 +13,11 @@ export class InMemoryProgramDayGroupRepository implements IProgramDayGroupReposi
     return [...this.store.values()].filter((g) => g.program === program).map(copy);
   }
 
+  /** Every program's groups, as the export reads them (not part of the port). */
+  all(): ProgramDayGroup[] {
+    return [...this.store.values()].map(copy);
+  }
+
   async create(input: CreateProgramDayGroupInput): Promise<ProgramDayGroup> {
     const group: ProgramDayGroup = {
       id: randomUUID(),

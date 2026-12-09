@@ -1,9 +1,11 @@
 import { ZipDeflate, strToU8, Zip } from 'fflate';
 import { complexIdOf, complexIntervalOf, complexLift, toIsoDate } from '@lifting-logbook/core';
 import {
+  DayGroupExportRow,
   LiftRecordExportRow,
   serializeComplexes,
   serializeCustomLifts,
+  serializeDayGroups,
   serializeLiftRecords,
   serializeProgramSpec,
   serializeSavedGroups,
@@ -45,7 +47,8 @@ export function rowCounts(rows: UserDataRows): Record<string, number> {
  * complexes, which belong to no program, and a spec row names a complex by name for the same
  * reason (#1514). `custom-lifts.csv` defines those named lifts, so an account without them can
  * import it first and the others then resolve (#1531). `groups.csv` holds the lifter's saved
- * supersets and circuits beside the complexes (#1742).
+ * supersets and circuits beside the complexes (#1742). A program with day groups gets a
+ * `day-groups.csv` beside its spec, which names their days; import it after the spec (#1845).
  */
 export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, string> {
   return Object.fromEntries(planExportFiles(rows, now).map(([path, pieces]) => [path, [...pieces()].join('')]));
@@ -106,6 +109,20 @@ export function planExportFiles(rows: UserDataRows, now: Date): [path: string, p
   const goalsFor = (program: string) => rows.strengthGoals.filter((g) => g.program === program).map(named);
   const specsFor = (program: string) =>
     (rows.customPrograms.find((p) => p.id === program)?.specs ?? []).map(namedSpec);
+  // Written only by the program-day group repository: an offset and a list of members.
+  const dayGroupsFor = (program: string): DayGroupExportRow[] =>
+    rows.programDayGroups
+      .filter((g) => g['program'] === program)
+      .map((g) => ({
+        offset: Number(g['offset']),
+        lifts: (Array.isArray(g['lifts']) ? (g['lifts'] as { lift: string; occurrence?: number }[]) : []).map((m) => ({
+          ...m,
+          lift: names.get(m.lift) ?? m.lift,
+        })),
+      }));
+  const writeDayGroups = (path: string, program: string) => {
+    if (dayGroupsFor(program).length > 0) text(path, () => serializeDayGroups(dayGroupsFor(program)));
+  };
 
   // Split first and add each set's status as its slice is written: the split ignores status, and a
   // copy of every set up front is what a long history can't afford (#1188).
@@ -127,6 +144,7 @@ export function planExportFiles(rows: UserDataRows, now: Date): [path: string, p
       ...rows.trainingMaxes.map((m) => m.program),
       ...rows.strengthGoals.map((g) => g.program),
       ...rows.customPrograms.filter((p) => p.specs.length > 0).map((p) => p.id),
+      ...rows.programDayGroups.map((g) => String(g['program'])),
     ]),
   ].sort();
   // With no saved setting the app treats this default as active (apps/web/lib/active-program.ts),
@@ -138,6 +156,7 @@ export function planExportFiles(rows: UserDataRows, now: Date): [path: string, p
   text('training-maxes.csv', () => serializeTrainingMaxes(rootProgram ? maxesFor(rootProgram) : []));
   text('strength-goals.csv', () => serializeStrengthGoals(rootProgram ? goalsFor(rootProgram) : [], now));
   text('program-spec.csv', () => serializeProgramSpec(rootProgram ? specsFor(rootProgram) : []));
+  if (rootProgram) writeDayGroups('day-groups.csv', rootProgram);
 
   const folders = new Set<string>();
   for (const program of programs.filter((p) => p !== rootProgram)) {
@@ -151,6 +170,7 @@ export function planExportFiles(rows: UserDataRows, now: Date): [path: string, p
     if (specsFor(program).length > 0) {
       text(`${folder}/program-spec.csv`, () => serializeProgramSpec(specsFor(program)));
     }
+    writeDayGroups(`${folder}/day-groups.csv`, program);
   }
 
   text('custom-lifts.csv', () => serializeCustomLifts(rows.customLifts));

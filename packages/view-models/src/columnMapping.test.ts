@@ -1,6 +1,7 @@
 import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
+  DAY_GROUP_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
   LIFT_RECORD_OPTIONAL_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
@@ -26,6 +27,7 @@ describe('fieldsForKind', () => {
     ['program-spec', LIFTING_PROGRAM_SPEC_HEADER_MAP],
     ['complexes', COMPLEX_HEADER_MAP],
     ['groups', SAVED_GROUP_HEADER_MAP],
+    ['day-groups', DAY_GROUP_HEADER_MAP],
     ['custom-lifts', CUSTOM_LIFT_HEADER_MAP],
   ])('offers exactly the %s fields its header map can rename a column to', (kind, headerMap) => {
     expect(fieldsForKind(kind)).toEqual(Object.entries(headerMap).map(([label, { key }]) => ({ key, label })));

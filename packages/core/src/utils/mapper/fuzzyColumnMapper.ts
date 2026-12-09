@@ -8,6 +8,7 @@ import {
   TRAINING_MAX_HEADER_MAP,
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
   SAVED_GROUP_HEADER_MAP,
+  DAY_GROUP_HEADER_MAP,
 } from '../../constants';
 import { ImportKind, type ColumnMapping } from '@lifting-logbook/types';
 import {
@@ -152,6 +153,8 @@ function getRequiredFields(kind: ImportKind, assign: boolean): Set<string> {
     // The other columns have the defaults a lift created without them gets.
     ['custom-lifts', new Set(['name', 'classification'])],
     ['groups', new Set(['group', 'position', 'lift'])],
+    // A group has two members at least; occurrences default to 1.
+    ['day-groups', new Set(['offset', 'lift1', 'lift2'])],
   ]);
 
   return required.get(kind) ?? new Set();
@@ -174,6 +177,8 @@ function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; ty
       return CUSTOM_LIFT_HEADER_MAP;
     case 'groups':
       return SAVED_GROUP_HEADER_MAP;
+    case 'day-groups':
+      return DAY_GROUP_HEADER_MAP;
     default:
       return {};
   }

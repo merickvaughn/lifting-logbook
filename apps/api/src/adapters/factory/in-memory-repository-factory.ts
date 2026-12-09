@@ -69,6 +69,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed, customProgram);
       // Weigh-ins are measurements of kind weight, as in Prisma's one table (#1865).
       const bodyMeasurement = new InMemoryBodyMeasurementRepository();
+      const programDayGroup = new InMemoryProgramDayGroupRepository(user.id);
       const bundle: RepositoryBundle = {
         dataSnapshot: new InMemoryDataSnapshotRepository(),
         trainingData,
@@ -90,7 +91,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         liftModification: new InMemoryLiftModificationRepository(user.id, sharedRecords),
         liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
         phaseStretch: new InMemoryPhaseStretchRepository(user.id),
-        programDayGroup: new InMemoryProgramDayGroupRepository(user.id),
+        programDayGroup,
         programPhilosophy: new InMemoryProgramPhilosophyRepository(),
         savedGroup,
         strengthGoal,
@@ -108,6 +109,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
           supplement,
           googleSheetLink,
           liftingProgramSpec,
+          programDayGroup,
         ),
         userSettings,
         workout: new InMemoryWorkoutRepository(sharedRecords),
