@@ -1,6 +1,6 @@
 # Proposal: Supersets, Circuits, Drop Sets and Rest-Pause Sets
 
-**Status:** `accepted`
+**Status:** `shipped`
 **Date:** 2026-12-06
 **Issue:** [#1736](https://github.com/merickvaughn/lifting-logbook/issues/1736)
 
