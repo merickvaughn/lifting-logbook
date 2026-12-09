@@ -8,6 +8,7 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { PhaseStretchResponse, PhasesOnDateResponse } from '@lifting-logbook/types';
+import { PHASE_STRETCH_LOCK_NAMESPACE, PrismaPhaseStretchRepository } from '../adapters/prisma/phase-stretch.repository';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
 
@@ -107,6 +108,23 @@ describeOrSkip('Diet and training phases HTTP (e2e, PrismaRepositoryFactory, #15
     await add({ setting: 'training', phase: 'hypertrophy', startDate: '2026-02-01', endDate: '2026-02-28' });
   });
 
+  it("holds a lock on the user's setting until the write's transaction ends", async () => {
+    const tryLock = async (setting: string): Promise<boolean> => {
+      const rows = await prisma.$queryRaw<{ locked: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtextextended(${USER_OWNER} || ':' || ${setting}, ${PHASE_STRETCH_LOCK_NAMESPACE})) AS locked`;
+      return rows[0]?.locked ?? false;
+    };
+    await prisma.$transaction(async (tx) => {
+      await new PrismaPhaseStretchRepository(tx as PrismaClient, USER_OWNER).lockSetting('diet');
+      // Another connection can't take this user's diet lock, but can take their training one.
+      expect(await tryLock('diet')).toBe(false);
+      expect(await tryLock('training')).toBe(true);
+    });
+    expect(await tryLock('diet')).toBe(true);
+  });
+
+  // The lock above is what makes this hold under real interleaving; in-process requests may run
+  // one after the other, so this pins the outcome, not the race.
   it('stores one of two concurrent overlapping adds, and refuses the other', async () => {
     await add({ setting: 'diet', phase: 'cut', startDate: '2026-01-05' });
     const body = { setting: 'diet', phase: 'bulk', startDate: '2026-04-01' };
