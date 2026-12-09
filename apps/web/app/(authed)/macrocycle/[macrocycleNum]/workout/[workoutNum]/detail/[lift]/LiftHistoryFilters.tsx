@@ -5,14 +5,17 @@ import { convertWeight, formatWeight } from '@lifting-logbook/core';
 import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
 import { complexTag } from '@/lib/complexTag';
 import { modificationSuffix } from '@/lib/liftModifications';
+import { setStructureTags } from '@/lib/setStructureTags';
 import styles from './lift.module.css';
 
 interface Props {
   records: LiftRecordResponse[];
   unit: WeightUnit;
+  /** Each grouped set's other lifts by record id, which `records`, of one lift, can't tell. */
+  partners?: Record<string, string[]>;
 }
 
-export default function LiftHistoryFilters({ records, unit }: Props) {
+export default function LiftHistoryFilters({ records, unit, partners = {} }: Props) {
   const [minWeight, setMinWeight] = useState('');
   const [dateFilter, setDateFilter] = useState('');
 
@@ -71,6 +74,9 @@ export default function LiftHistoryFilters({ records, unit }: Props) {
                 <td>
                   {r.setNum}
                   {complexTag(r) && <div className={styles.complexTag}>{complexTag(r)}</div>}
+                  {setStructureTags(r, partners[r.id] ?? [], unit).map((tag) => (
+                    <div key={tag} className={styles.complexTag}>{tag}</div>
+                  ))}
                 </td>
                 <td>{formatWeight(r.weight, 'lbs', unit)}</td>
                 <td>

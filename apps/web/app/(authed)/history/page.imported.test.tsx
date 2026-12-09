@@ -18,7 +18,7 @@ jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn().mockResolved
 jest.mock('@/lib/client-api', () => ({ undoImport: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 
-import { fetchCustomLifts, fetchLiftRecords } from '@/lib/api';
+import { fetchCustomLifts, fetchLiftRecords, fetchTrainingMaxHistory } from '@/lib/api';
 import HistoryPage from './page';
 
 const imported = (id: string, macrocycleNum: number, lift: string, date: string) => ({
@@ -109,5 +109,28 @@ describe('HistoryPage with sets stored by lift id', () => {
 
     expect(html.match(/class="prBadge"/g)).toHaveLength(1);
     expect(html).toMatch(/225 lbs × 5<\/td>(?:(?!<\/tr>).)*class="prBadge"/);
+  });
+});
+
+// #1746: a staged set's own weight is its first stage, the only one a PR or % of TM reads.
+describe('HistoryPage with a staged set', () => {
+  it('gives no PR or % of TM to a heavier later stage', async () => {
+    (fetchTrainingMaxHistory as jest.Mock).mockResolvedValueOnce({
+      entries: [{ id: 'tm', lift: 'Squat', weight: 250, unit: 'lbs', date: '2021-01-01', isPR: false }],
+    });
+    (fetchLiftRecords as jest.Mock).mockResolvedValue([
+      imported('a', 1, 'Squat', '2021-03-01'),
+      { ...imported('b', 1, 'Squat', '2021-03-08'), weight: 200, setStyle: 'drop', stages: [{ weight: 240, reps: 3 }] },
+    ]);
+
+    const html = renderToStaticMarkup((await HistoryPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+    const body = html.match(/<tbody>(.*?)<\/tbody>/)?.[1] ?? '';
+    const [staged, plain] = [...body.matchAll(/<tr>.*?<\/tr>/g)].map((m) => m[0]);
+
+    expect(staged).toContain('Drop set: then 240 × 3');
+    expect(staged).toContain('80%');
+    expect(staged).not.toContain('class="prBadge"');
+    expect(plain).toContain('90%');
+    expect(plain).toContain('class="prBadge"');
   });
 });

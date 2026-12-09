@@ -120,7 +120,61 @@ describe('HistoryTabs — barbell complexes (#1721)', () => {
   });
 });
 
-// #1197: past macrocycles, newest first, with their dates, status and source.
+describe('HistoryTabs — grouped and staged sets (#1746)', () => {
+  const set = (id: string, lift: string, extra: Partial<EnrichedRecord>): EnrichedRecord => ({
+    ...RECORD,
+    id,
+    lift,
+    ...extra,
+  });
+  const rowsText = (records: EnrichedRecord[], unit: 'lbs' | 'kg' = 'lbs') => {
+    render(<HistoryTabs records={records} tmEntries={[]} macrocycles={[]} unit={unit} />);
+    return screen.getAllByRole('row').slice(1).map((row) => row.textContent);
+  };
+
+  it('names a superset’s other lift and the round, only within the same workout and group', () => {
+    const [squat, row, otherWorkout] = rowsText([
+      set('a', 'Back Squat', { setGroup: 'A', setNum: 2 }),
+      set('b', 'Barbell Row', { setGroup: 'A', setNum: 2 }),
+      set('c', 'Dips', { setGroup: 'A', workoutNum: 2 }),
+    ]);
+    expect(squat).toContain('Superset with Barbell Row, round 2');
+    expect(row).toContain('Superset with Back Squat, round 2');
+    expect(otherWorkout).toContain('Superset, round 1');
+  });
+
+  it('calls a group of three a circuit', () => {
+    const [squat] = rowsText([
+      set('a', 'Back Squat', { setGroup: 'A' }),
+      set('b', 'Dips', { setGroup: 'A' }),
+      set('c', 'Face Pulls', { setGroup: 'A' }),
+    ]);
+    expect(squat).toContain('Circuit with Dips, Face Pulls, round 1');
+  });
+
+  it('lists a drop set’s later stages and a rest-pause set’s reps, keeping the first stage in its column', () => {
+    const [drop, restPause, plain] = rowsText([
+      set('a', 'Back Squat', { setStyle: 'drop', stages: [{ weight: 185, reps: 6 }, { weight: 135, reps: 8 }] }),
+      set('b', 'Dips', {
+        weight: 185,
+        reps: 8,
+        setStyle: 'rest_pause',
+        stages: [{ weight: 185, reps: 3, restSeconds: 15 }, { weight: 185, reps: 2, restSeconds: 15 }],
+      }),
+      set('c', 'Face Pulls', {}),
+    ]);
+    expect(drop).toContain('225 lbs × 5');
+    expect(drop).toContain('Drop set: then 185 × 6, 135 × 8');
+    expect(restPause).toContain('Rest-pause: 185 × 8 + 3 + 2');
+    expect(plain).not.toMatch(/Drop set|Rest-pause|Superset|round/);
+  });
+
+  it('shows stage weights in the preferred unit', () => {
+    const [drop] = rowsText([set('a', 'Back Squat', { setStyle: 'drop', stages: [{ weight: 185, reps: 6 }] })], 'kg');
+    expect(drop).toContain('Drop set: then 83.91 × 6');
+  });
+});
+
 describe('HistoryTabs — supplements link (#1378)', () => {
   it('links a Lift History row, PR or not, to the stack for its date', () => {
     const pr: EnrichedRecord = { ...RECORD, id: 'rec-2', date: '2026-06-08', isPR: true };
@@ -146,6 +200,7 @@ describe('HistoryTabs — supplements link (#1378)', () => {
   });
 });
 
+// #1197: past macrocycles, newest first, with their dates, status and source.
 describe('HistoryTabs — Macrocycles', () => {
   const macrocycle = (overrides: Partial<MacrocycleSummaryResponse>): MacrocycleSummaryResponse => ({
     id: 'm',
