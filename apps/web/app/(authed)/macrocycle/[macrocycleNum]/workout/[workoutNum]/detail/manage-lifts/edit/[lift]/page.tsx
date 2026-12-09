@@ -68,7 +68,7 @@ export default async function EditLiftPage({
   const defaultMuscles = defaultMuscleTargetsFor(lift) ?? null;
 
   return (
-    <main style={{ maxWidth: '600px', margin: '0 auto', padding: '1.5rem 1rem' }}>
+    <div style={{ maxWidth: '600px', margin: '0 auto', padding: '1.5rem 1rem' }}>
       <Link
         href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`}
         style={{ fontSize: '0.875rem', color: 'var(--color-accent)', textDecoration: 'none' }}
@@ -88,7 +88,7 @@ export default async function EditLiftPage({
         muscles={muscles}
         defaultMuscles={defaultMuscles}
       />
-    </main>
+    </div>
   );
 }
 

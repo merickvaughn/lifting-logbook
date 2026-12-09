@@ -64,7 +64,15 @@ export function StepMethod({ method, onSelect }: Props) {
               onClick={() => onSelect(opt.id)}
               aria-pressed={method === opt.id}
             >
-              <span className={styles.optionTitle}>{opt.title}</span>
+              <span className={styles.optionTitle}>
+                {opt.title}
+                {/* The selection shown by more than tint (#1860); aria-pressed already says it. */}
+                {method === opt.id && (
+                  <span className={styles.optionCheck} aria-hidden="true">
+                    ✓ Selected
+                  </span>
+                )}
+              </span>
               <span className={styles.optionDescription}>{opt.description}</span>
             </button>
           );

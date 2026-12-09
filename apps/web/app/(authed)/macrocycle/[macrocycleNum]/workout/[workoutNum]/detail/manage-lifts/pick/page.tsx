@@ -42,7 +42,7 @@ export default async function LiftPickerPage({
   const title = validAction === 'replace' ? `Replace ${replacingName ?? 'lift'}` : 'Add Lift';
 
   return (
-    <main className={styles.container}>
+    <div className={styles.container}>
       <Link href={backHref} className={styles.backLink}>
         ← Back to Manage Lifts
       </Link>
@@ -62,7 +62,7 @@ export default async function LiftPickerPage({
         catalog={catalog}
         backHref={backHref}
       />
-    </main>
+    </div>
   );
 }
 
