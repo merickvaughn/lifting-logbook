@@ -77,8 +77,10 @@ test('the page scrolls its last action clear of the dock on a phone, and adds no
   expect(lastBox).not.toBeNull();
   expect((lastBox?.y ?? Infinity) + (lastBox?.height ?? 0)).toBeLessThanOrEqual(dockTop ?? 0);
 
-  await dockButton.click();
-  await page.getByRole('dialog').getByRole('button', { name: 'End timer' }).click();
+  // By keyboard: at phone width the dev server's overlay badge sits over the dock's corner and
+  // takes the pointer.
+  await dockButton.press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'End timer' }).press('Enter');
   await expect(dockButton).toBeHidden();
   expect(await bodyPadding()).toBe('0px');
 });
