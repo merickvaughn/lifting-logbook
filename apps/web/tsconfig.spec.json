@@ -24,7 +24,8 @@
       "@lifting-logbook/core": ["../../packages/core/src/index.ts"],
       "@lifting-logbook/core/csv": ["../../packages/core/src/csv.ts"],
       "@lifting-logbook/view-models": ["../../packages/view-models/src/index.ts"],
-      "@lifting-logbook/view-models/import": ["../../packages/view-models/src/import.ts"]
+      "@lifting-logbook/view-models/import": ["../../packages/view-models/src/import.ts"],
+      "@lifting-logbook/view-models/measurements": ["../../packages/view-models/src/measurements.ts"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],

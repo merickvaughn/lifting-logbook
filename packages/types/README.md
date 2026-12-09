@@ -20,6 +20,7 @@ Two entries, built to `dist/`. The main one, `@lifting-logbook/types`, is
 | 6 | [`src/supplements.ts`](src/supplements.ts) | Supplement types |
 | 7 | [`src/google-sheet.ts`](src/google-sheet.ts) | Google Sheets link and import types |
 | 8 | [`src/errors.ts`](src/errors.ts) | The API error contract: `ApiErrorBody` and the `ApiErrorCode` union, grouped by status (ADR-053) |
+| 9 | [`src/phases.ts`](src/phases.ts) | Diet and training phase types and constants (`DietPhase`, `TrainingPhase`, `PHASES_BY_SETTING`) and the `/phases` request and response types (#1562) |
 
 A response type with a domain counterpart is derived from it rather than written out again:
 `LiftRecordResponse` is `Serialized<LiftRecord>` (each `Date` becomes its ISO string) with the

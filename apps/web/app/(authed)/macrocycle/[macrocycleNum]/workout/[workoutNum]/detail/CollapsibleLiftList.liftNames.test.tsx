@@ -59,6 +59,17 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
+describe('CollapsibleLiftList — a row header’s accessible name (#1835)', () => {
+  it('separates the lift name, its training max and its set summary', () => {
+    renderList();
+
+    // jsdom puts a space before each hidden comma, where a browser may not; the parts are what count.
+    expect(
+      screen.getByRole('button', { name: /^Landmine Press ?, TM: 100 lbs ?, 1 working$/ }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('CollapsibleLiftList — a lift stored under an id (#1780)', () => {
   it('shows a custom lift by its name, in the list and its move and timer labels', () => {
     renderList();

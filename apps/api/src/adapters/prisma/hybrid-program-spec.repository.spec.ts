@@ -234,6 +234,27 @@ describe('HybridLiftingProgramSpecRepository.saveProgramSpec', () => {
     expect(args('Deadlift').update).toMatchObject({ loadPct: null });
   });
 
+  // #1539: the same for the start-on `modifications` and the `Modifications` column. Bench changes
+  // only its list, so this also checks that a list alone makes the row an update.
+  it('writes modifications only when the imported row carries them', async () => {
+    const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, modifications: ['m1'] });
+    const { prisma, upsert } = makeSavePrisma([stored('Squat'), stored('Bench'), stored('Deadlift')]);
+    const repo = new HybridLiftingProgramSpecRepository(prisma, 'user-1');
+
+    await repo.saveProgramSpec(CUSTOM_PROGRAM_ID, [
+      spec('Squat', 4), // no column → kept
+      { ...spec('Bench', 5), modifications: ['m1', 'm2'] }, // changed → written
+      { ...spec('Deadlift', 5), modifications: [] }, // blank cell → cleared
+    ]);
+
+    const args = (lift: string) =>
+      upsert.mock.calls.map((c) => c[0]).find((a) => a.where.programId_week_offset_lift_order.lift === lift);
+    expect(args('Squat').update).not.toHaveProperty('modifications');
+    expect(args('Squat').create).not.toHaveProperty('modifications');
+    expect(args('Bench').update).toMatchObject({ modifications: ['m1', 'm2'] });
+    expect(args('Deadlift').update).toMatchObject({ modifications: [] });
+  });
+
   // #1527: the same for `holdsMax` and the `Holds Max?` column.
   it('writes holdsMax only when the imported row carries it', async () => {
     const stored = (lift: string) => ({ ...spec(lift, 5), weekType: null, holdsMax: true, modifications: [] });

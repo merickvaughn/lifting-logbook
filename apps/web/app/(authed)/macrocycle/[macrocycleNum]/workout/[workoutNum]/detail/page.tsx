@@ -1,6 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getActiveProgram } from '@/lib/active-program';
+import { fetchPhaseStretches } from '@/lib/api';
+import { phaseTag } from '@/lib/phases';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { isTimeable } from '@/lib/workoutStatus';
@@ -8,6 +10,7 @@ import { plannedLiftName } from '@/lib/liftNames';
 import { timerGrouping } from '@/lib/timerPlan';
 import { liftDisplayName, slotName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import PhaseTag from '@/components/PhaseTag';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import DuplicateLiftAdvisory from './DuplicateLiftAdvisory';
 import FocusWorkout from './FocusWorkout';
@@ -28,6 +31,14 @@ export default async function WorkoutDetailPage({
   if (!Number.isInteger(macrocycleNum) || !Number.isInteger(workoutNum) || workoutNum < 1) {
     notFound();
   }
+
+  // The lifter's diet and training phases, for the tag under the date (#1564). Started first so it
+  // runs beside the plan's reads. A failed read shows no tag and leaves the rest of the page alone.
+  // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/page.test.tsx
+  const stretchesLoad = fetchPhaseStretches().catch((err: unknown) => {
+    console.error('[WorkoutDetailPage] phase stretches fetch failed, showing no phase tag', err);
+    return null;
+  });
 
   const program = await getActiveProgram();
   // One loader for this page and the timer route, so the plan the dock counts
@@ -66,12 +77,17 @@ export default async function WorkoutDetailPage({
     timerAvailable ?
       loadFocusPlan(program, workoutNum, 'WorkoutDetailPage')
     : Promise.resolve({ plan: null, failed: false });
-  const [focus, timerLifts] = await Promise.all([
+  const [focus, timerLifts, stretches] = await Promise.all([
     focusLoad,
     timerAvailable ? plan.timerLifts(focusLoad.then((f) => f.plan)) : Promise.resolve([]),
+    stretchesLoad,
   ]);
   // Without an active focus block the page keeps its plain layout.
   const focusPlan = focus.plan;
+  // A workout counts on the day its sets were logged (`workout.date`, the first logged record's
+  // date), or on its scheduled day when none are logged yet.
+  const logged = workout.lifts.some((l) => !l.planned);
+  const tag = stretches ? phaseTag(stretches, logged ? workout.date : effectiveDate) : null;
 
   const plannedSets = liftDetails.reduce((acc, d) => acc + d.warmUpCount + d.workCount, 0);
   const actualSets = workout.lifts.reduce((acc, wl) => acc + wl.sets.length, 0);
@@ -90,6 +106,10 @@ export default async function WorkoutDetailPage({
       </Link>
 
       <header className={styles.header}>
+        {/* The page's title for a heading outline; the date and week below say it visibly (#1838). */}
+        <h1 className={styles.srOnly}>
+          Week {workout.week} · Workout {workoutNum}
+        </h1>
         <div className={styles.headerMeta}>
           <time dateTime={effectiveDate} className={styles.date}>
             {effectiveDate}
@@ -98,6 +118,7 @@ export default async function WorkoutDetailPage({
             )}
           </time>
           <span className={styles.weekLabel}>Week {workout.week}</span>
+          <PhaseTag tag={tag} />
         </div>
         <span className={`${styles.badge} ${styles[`badge_${status}`]}`}>
           {statusLabel}

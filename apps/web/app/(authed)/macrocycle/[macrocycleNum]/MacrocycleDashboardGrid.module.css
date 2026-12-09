@@ -243,3 +243,14 @@
     min-width: 200px;
   }
 }
+
+.note {
+  margin: var(--space-3) 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+/* The week's set counts take a row of their own under the cards (#1019). */
+.weekVolume {
+  flex-basis: 100%;
+}

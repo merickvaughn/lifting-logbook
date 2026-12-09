@@ -9,6 +9,7 @@ import { MacrocycleDashboard, LiftRecord, LiftingProgramSpec, TrainingMax, Train
 import { BodyWeightEntry, DEFAULT_FOCUS_BUDGET } from '@lifting-logbook/types';
 import { AuthUser, IAuthProvider } from './auth';
 import { IBarbellComplexRepository } from './IBarbellComplexRepository';
+import { BodyMeasurementEntry, IBodyMeasurementRepository } from './IBodyMeasurementRepository';
 import { IBodyWeightRepository } from './IBodyWeightRepository';
 import { IRepositoryFactory, RepositoryBundle } from './factory';
 import { ICustomLiftRepository } from './ICustomLiftRepository';
@@ -23,6 +24,7 @@ import { ILiftRecordRepository } from './ILiftRecordRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
 import { IProgramDayGroupRepository } from './IProgramDayGroupRepository';
 import { ISavedGroupRepository } from './ISavedGroupRepository';
+import { IPhaseStretchRepository } from './IPhaseStretchRepository';
 import { ITrainingMaxRepository } from './ITrainingMaxRepository';
 import { ITrainingMaxHistoryRepository } from './ITrainingMaxHistoryRepository';
 import { ILiftAliasRepository } from './ILiftAliasRepository';
@@ -79,6 +81,7 @@ const _liftRecordRepo: ILiftRecordRepository = {
     Promise.resolve([]),
   getLoggedWorkoutNums: (): Promise<Set<number>> =>
     Promise.resolve(new Set()),
+  getLoggedSetCounts: () => Promise.resolve([]),
   countLiftRecords: () => Promise.resolve(0),
   getLastSessions: (): Promise<Map<string, LiftRecord[]>> =>
     Promise.resolve(new Map()),
@@ -102,6 +105,16 @@ const _liftRecordRepo: ILiftRecordRepository = {
     Promise.resolve(null),
   deleteLiftRecordsByNaturalKeys: (): Promise<number> =>
     Promise.resolve(0),
+};
+
+// ---------------------------------------------------------------------------
+// IBodyMeasurementRepository
+// ---------------------------------------------------------------------------
+
+const _bodyMeasurementRepo: IBodyMeasurementRepository = {
+  listMeasurements: (): Promise<BodyMeasurementEntry[]> => Promise.resolve([]),
+  recordMeasurements: (): Promise<void> => Promise.resolve(),
+  deleteMeasurement: (): Promise<boolean> => Promise.resolve(false),
 };
 
 // ---------------------------------------------------------------------------
@@ -238,6 +251,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       workoutSchedule: null,
       defaultWeightIncrement: null,
       unit: null,
+      lengthUnit: 'in',
       defaultProgression: null,
     }),
   upsertSettings: () =>
@@ -246,6 +260,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       workoutSchedule: null,
       defaultWeightIncrement: null,
       unit: null,
+      lengthUnit: 'in',
       defaultProgression: null,
     }),
 };
@@ -331,6 +346,14 @@ const _savedGroupRepo: ISavedGroupRepository = {
   delete: () => Promise.resolve(),
 };
 
+const _phaseStretchRepo: IPhaseStretchRepository = {
+  lockSetting: () => Promise.resolve(),
+  list: () => Promise.resolve([]),
+  create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date() }),
+  update: (id) => Promise.reject(new Error(id)),
+  delete: () => Promise.resolve(),
+};
+
 const _programDayGroupRepo: IProgramDayGroupRepository = {
   list: () => Promise.resolve([]),
   create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date() }),
@@ -398,6 +421,7 @@ const _importBatchRepo: IImportBatchRepository = {
 
 const _repositoryBundle: RepositoryBundle = {
   barbellComplex: _barbellComplexRepo,
+  bodyMeasurement: _bodyMeasurementRepo,
   bodyWeight: _bodyWeightRepo,
   customLift: _customLiftRepo,
   customProgram: _customProgramRepo,
@@ -410,6 +434,7 @@ const _repositoryBundle: RepositoryBundle = {
   liftingProgramSpec: _programSpecRepo,
   liftModification: _liftModificationRepo,
   liftRecord: _liftRecordRepo,
+  phaseStretch: _phaseStretchRepo,
   programDayGroup: _programDayGroupRepo,
   programPhilosophy: _programPhilosophyRepo,
   savedGroup: _savedGroupRepo,

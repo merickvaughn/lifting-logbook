@@ -6,6 +6,7 @@ jest.mock('@/lib/api', () => ({
   fetchCustomLifts: jest.fn(),
   fetchLiftCatalog: jest.fn(),
   fetchNonCycleWorkout: jest.fn(),
+  fetchPhaseStretches: jest.fn(),
 }));
 jest.mock('@/lib/active-program', () => ({
   getActiveProgram: jest.fn().mockResolvedValue('5-3-1'),
@@ -20,7 +21,13 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('./NonCycleWorkout', () => ({ __esModule: true, default: () => null }));
 
-import { fetchBarbellComplexes, fetchCustomLifts, fetchLiftCatalog, fetchNonCycleWorkout } from '@/lib/api';
+import {
+  fetchBarbellComplexes,
+  fetchCustomLifts,
+  fetchLiftCatalog,
+  fetchNonCycleWorkout,
+  fetchPhaseStretches,
+} from '@/lib/api';
 import NewNonCycleWorkoutPage from './new/page';
 import NonCycleWorkoutPage from './[workoutNum]/page';
 
@@ -32,6 +39,35 @@ describe('non-cycle workout pages (#1184)', () => {
     jest.clearAllMocks();
     (fetchBarbellComplexes as jest.Mock).mockResolvedValue([]);
     (fetchCustomLifts as jest.Mock).mockResolvedValue([]);
+    (fetchPhaseStretches as jest.Mock).mockResolvedValue([]);
+  });
+
+  it('tags the workout with the phases of its date, and with none when they can’t be loaded (#1564)', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    (fetchLiftCatalog as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);
+    (fetchPhaseStretches as jest.Mock).mockResolvedValue([
+      { id: 'd', setting: 'diet', phase: 'cut', startDate: '2026-11-01', endDate: '2026-11-30', createdAt: '' },
+      { id: 't', setting: 'training', phase: 'strength', startDate: '2026-10-01', endDate: null, createdAt: '' },
+    ]);
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      phaseTag: { text: 'Cut · Strength' },
+    });
+
+    (fetchPhaseStretches as jest.Mock).mockResolvedValue([
+      { id: 'd', setting: 'diet', phase: 'cut', startDate: '2026-12-01', endDate: null, createdAt: '' },
+    ]);
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      phaseTag: null,
+    });
+
+    (fetchPhaseStretches as jest.Mock).mockRejectedValue(new Error('API unavailable'));
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      phaseTag: null,
+      workout: WORKOUT,
+    });
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('phase stretches fetch failed'), expect.any(Error));
+    errorSpy.mockRestore();
   });
 
   it('passes the active program’s lifts and the preferred unit to a new workout', async () => {

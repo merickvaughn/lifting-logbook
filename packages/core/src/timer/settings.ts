@@ -157,6 +157,7 @@ const DEFAULT_BEHAVIOR: Omit<TimerBehavior, 'sounds'> = {
   countUp: true,
   awake: true,
   skipWarmups: false,
+  groupGap: 0,
 };
 
 /**
@@ -496,6 +497,7 @@ export function normalizeTimerSettings(raw: unknown): TimerSettings {
       countUp: toBool(rawBehavior.countUp, DEFAULT_BEHAVIOR.countUp),
       awake: toBool(rawBehavior.awake, DEFAULT_BEHAVIOR.awake),
       skipWarmups: toBool(rawBehavior.skipWarmups, DEFAULT_BEHAVIOR.skipWarmups),
+      groupGap: toDuration(rawBehavior.groupGap) ?? DEFAULT_BEHAVIOR.groupGap,
     },
   };
 }

@@ -2,6 +2,9 @@ import type {
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
+  BodyMeasurementResponse,
+  BodyMeasurementSide,
+  BodyMeasurementValue,
   BodyWeightNoteCandidate,
   BodyWeightResponse,
   CreateBarbellComplexRequest,
@@ -56,11 +59,15 @@ import type {
   NonCycleWorkoutResponse,
   PatchLiftMetadataRequest,
   PutModificationMaxRequest,
+  RecordBodyMeasurementsRequest,
   RecordBodyWeightRequest,
   RecordBodyWeightsRequest,
   RedateMacrocycleResponse,
   RescheduleRequest,
   RestoreSnapshotResponse,
+  PhaseStretchResponse,
+  CreatePhaseStretchRequest,
+  UpdatePhaseStretchRequest,
   SavedGroupResponse,
   CreateSavedGroupRequest,
   UpdateSavedGroupRequest,
@@ -1209,6 +1216,34 @@ export function createApiClient(config: ApiClientConfig) {
       });
     },
 
+    // -- Body measurements (#1865) -----------------------------------------
+    /** The lifter's measurements in date order, optionally limited to `from`..`to` (inclusive) and one kind. */
+    fetchMeasurements(filter: { from?: string; to?: string; kind?: string } = {}): Promise<BodyMeasurementResponse[]> {
+      const params = new URLSearchParams();
+      if (filter.from) params.set('from', filter.from);
+      if (filter.to) params.set('to', filter.to);
+      if (filter.kind) params.set('kind', filter.kind);
+      const qs = params.toString();
+      return request(`/measurements${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
+    },
+    /** Records each value for `date`, replacing the one stored for its kind and side; all or none. */
+    recordMeasurements(date: string, values: BodyMeasurementValue[]): Promise<void> {
+      const body: RecordBodyMeasurementsRequest = { values };
+      return request(`/measurements/${enc(date)}`, {
+        method: 'PUT',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    /** Deletes one value; one that is already gone counts as deleted. */
+    deleteMeasurement(date: string, kind: string, side: BodyMeasurementSide = 'none'): Promise<void> {
+      return requestVoidIdempotent(`/measurements/${enc(date)}/${enc(kind)}?side=${enc(side)}`, {
+        method: 'DELETE',
+        cache: 'no-store',
+      });
+    },
+
     // -- Strength goals ----------------------------------------------------
     fetchStrengthGoals(program: string): Promise<StrengthGoalResponse[]> {
       return request(`/programs/${enc(program)}/strength-goals`, { cache: 'no-store' });
@@ -1408,6 +1443,36 @@ export function createApiClient(config: ApiClientConfig) {
     // Idempotent: a group already gone is the end state asked for.
     deleteSavedGroup(id: string): Promise<void> {
       return requestVoidIdempotent(`/lifts/groups/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
+    },
+    // -- Diet and training phase stretches (#1563) ---------------------------
+    fetchPhaseStretches(): Promise<PhaseStretchResponse[]> {
+      return request('/phases', { cache: 'no-store' });
+    },
+    // A 409 means the stretch overlaps another of its setting; the message names that one.
+    createPhaseStretch(
+      body: CreatePhaseStretchRequest,
+    ): Promise<{ ok: true; data: PhaseStretchResponse } | { ok: false; conflictMessage: string }> {
+      return requestOrConflictWithReason('/phases', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    updatePhaseStretch(
+      id: string,
+      body: UpdatePhaseStretchRequest,
+    ): Promise<{ ok: true; data: PhaseStretchResponse } | { ok: false; conflictMessage: string }> {
+      return requestOrConflictWithReason(`/phases/${enc(id)}`, {
+        method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    // Idempotent: a stretch already gone is the end state asked for.
+    deletePhaseStretch(id: string): Promise<void> {
+      return requestVoidIdempotent(`/phases/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
     },
     // -- Program-day groups (#1743) ------------------------------------------
     fetchProgramDayGroups(program: string): Promise<ProgramDayGroupResponse[]> {

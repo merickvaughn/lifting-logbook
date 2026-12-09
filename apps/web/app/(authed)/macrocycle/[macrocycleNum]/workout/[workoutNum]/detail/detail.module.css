@@ -651,7 +651,8 @@
   cursor: pointer;
 }
 
-/* Read by screen readers, not shown: announces a row's new position after a move. */
+/* Read by screen readers, not shown: a row's new position after a move, and the commas between a
+   row header's parts (#1835). */
 .srOnly {
   position: absolute;
   width: 1px;

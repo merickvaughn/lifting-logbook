@@ -17,7 +17,7 @@ import {
   programWorkoutKeys,
   specRowsForWorkoutDay,
 } from '@lifting-logbook/core';
-import type { ResolvedProgression } from '@lifting-logbook/core';
+import type { ResolvedProgression, WeeklyVolume } from '@lifting-logbook/core';
 import type {
   WeightUnit,
   BarbellComplexResponse,
@@ -88,9 +88,20 @@ export interface WorkoutCell {
   lifts: { name: string; sets: PlannedSet[] }[];
 }
 
+/** One week's working sets counted per muscle group and per movement pattern. */
+export interface WeekVolumeCounts {
+  muscles: WeeklyVolume;
+  patterns: WeeklyVolume;
+}
+
 export interface WeekRow {
   week: number;
   workouts: WorkoutCell[];
+  /**
+   * The week's working sets (#1019): Planned from its workouts that aren't skipped, Done from the
+   * sets logged, both once each workout's lift overrides apply. Absent where nothing was counted.
+   */
+  volume?: { planned: WeekVolumeCounts; done: WeekVolumeCounts };
 }
 
 /**

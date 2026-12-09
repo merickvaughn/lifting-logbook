@@ -12,7 +12,8 @@ React hooks and components stay in each app.
 ## Entry points
 
 Two entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
-rows 1 to 7 and 14 below. `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
+rows 1 to 7 and 14 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
+History's Measurements tab uses. `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
 re-exports the import wizard's modules, rows 8 to 13. They're kept apart because the package builds
 to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
 every page that imports anything from the package, including the workout pages (#991). A new
@@ -34,6 +35,7 @@ module that only one screen uses should get its own entry the same way.
 | 12 | [`assignDraft.ts`](src/assignDraft.ts), [`suggestionDraft.ts`](src/suggestionDraft.ts) | The import Assign step's draft grouping and its suggestions |
 | 13 | [`trainingMaxCommit.ts`](src/trainingMaxCommit.ts), [`liftSuggestions.ts`](src/liftSuggestions.ts), [`liftClassifications.ts`](src/liftClassifications.ts) | A training-max import's commit rows, catalog suggestions for unknown lift names, and the lift classifications a new lift can take |
 | 14 | [`nonCycleMaxReset.ts`](src/nonCycleMaxReset.ts) | Finish workout's max resets on a non-cycle workout, read against the active program ([#1719](https://github.com/merickvaughn/lifting-logbook/issues/1719)) (`nonCycleMaxResets`, `NonCycleResetBasis`, `NonCycleMaxReset`) |
+| 15 | [`measurements.ts`](src/measurements.ts) | Body measurements on History's Measurements tab ([#1866](https://github.com/merickvaughn/lifting-logbook/issues/1866)): flat widths and circumferences, inches and centimetres, the latest value per kind and side, and a kind's series for the chart (`flatToAround`, `aroundToFlat`, `convertMeasurement`, `latestMeasurements`, `measurementSeries`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.

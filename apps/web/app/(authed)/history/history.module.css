@@ -330,3 +330,125 @@
   fill: var(--color-text-muted, #6b7280);
   font-size: 12px;
 }
+
+.chartLineDotted {
+  composes: chartLine;
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+
+.chartLineDashed {
+  composes: chartLine;
+  stroke-dasharray: 8 5;
+}
+
+/* Measurements tab (#1866). */
+.measureSection {
+  margin-bottom: 2rem;
+}
+
+.measureHeading {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+}
+
+.measureSubheading {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.measureUnit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.measureForm {
+  margin-bottom: 1.5rem;
+}
+
+.measureGroup {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.measureGroup legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.measureRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.375rem 0;
+}
+
+.measureName {
+  display: inline-flex;
+  align-items: center;
+  min-width: 9rem;
+  font-size: 0.875rem;
+}
+
+.measureInputs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.measureField {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.measureInput {
+  composes: select;
+  width: 6rem;
+}
+
+.measureFlatNote {
+  color: var(--color-text-muted, #6b7280);
+  font-size: 0.8125rem;
+}
+
+.measureFormToggle {
+  display: inline-flex;
+}
+
+.measureFormToggle button[aria-pressed='true'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.measureToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.measureChart {
+  margin-top: 1rem;
+}
+
+/* A row header in the Latest table reads like the cells beside it. */
+.table tbody th.measureRowHeader {
+  border-bottom-width: 1px;
+  font-weight: 400;
+}
+
+.measureSubmit {
+  margin-top: 0.5rem;
+}

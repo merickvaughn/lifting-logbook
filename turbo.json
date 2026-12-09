@@ -50,7 +50,7 @@
       "cache": true
     },
     // Inputs must cover every path a workspace's `eslint <paths>` script lints (apps/web lints
-    // lib/ and components/; apps/mobile lints its root App.tsx) plus the shared root config and
+    // lib/ and components/; apps/mobile lints its root files, jest.config.js included) plus the shared root config and
     // the custom rules it loads, or a change there replays a cached pass without linting.
     // The rule files are listed without their unit tests, README or turbo log, none of which
     // ESLint loads. no-uncovered-error-fallback also reads test files across apps/ and
@@ -59,7 +59,7 @@
     // $TURBO_ROOT$ ones are not. See #845.
     "lint": {
       "inputs": [
-        "src/**", "app/**", "lib/**", "components/**", "e2e/**", "scripts/**", "prisma/**", "*.ts", "*.tsx", ".eslintrc*", "eslint.config*",
+        "src/**", "app/**", "lib/**", "components/**", "e2e/**", "scripts/**", "prisma/**", "*.ts", "*.tsx", "jest.config.js", ".eslintrc*", "eslint.config*",
         "$TURBO_ROOT$/eslint.config.js", "$TURBO_ROOT$/tools/eslint-rules/*.js", "!$TURBO_ROOT$/tools/eslint-rules/*.test.js",
         "$TURBO_ROOT$/apps/web/**/*.test.*", "$TURBO_ROOT$/apps/web/**/*.spec.*",
         "$TURBO_ROOT$/apps/api/src/**/*.test.*", "$TURBO_ROOT$/apps/api/src/**/*.spec.*",

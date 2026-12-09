@@ -1,6 +1,13 @@
 import { notFound } from 'next/navigation';
-import { fetchBarbellComplexes, fetchCustomLifts, fetchLiftCatalog, fetchNonCycleWorkout } from '@/lib/api';
+import {
+  fetchBarbellComplexes,
+  fetchCustomLifts,
+  fetchLiftCatalog,
+  fetchNonCycleWorkout,
+  fetchPhaseStretches,
+} from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
+import { phaseTag } from '@/lib/phases';
 import { getPreferredUnit } from '@/lib/preferences';
 import NonCycleWorkout from '../NonCycleWorkout';
 
@@ -9,7 +16,7 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
   const workoutNum = Number((await params).workoutNum);
   if (!Number.isInteger(workoutNum) || workoutNum < 1) notFound();
   const program = await getActiveProgram();
-  const [workout, catalog, unit, complexes, customLifts] = await Promise.all([
+  const [workout, catalog, unit, complexes, customLifts, stretches] = await Promise.all([
     fetchNonCycleWorkout(workoutNum),
     // Suggestions only: any lift name can be typed, so the page works without them.
     // fallback-covered-by: apps/web/app/(authed)/non-cycle/page.test.tsx
@@ -28,6 +35,12 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
       console.error('[NonCycleWorkoutPage] custom lifts fetch failed, their sets show ids', err);
       return [];
     }),
+    // The diet and training phases for the tag under the title (#1564); without them, no tag.
+    // fallback-covered-by: apps/web/app/(authed)/non-cycle/page.test.tsx
+    fetchPhaseStretches().catch((err: unknown) => {
+      console.error('[NonCycleWorkoutPage] phase stretches fetch failed, showing no phase tag', err);
+      return null;
+    }),
   ]);
   if (!workout) notFound();
   return (
@@ -38,6 +51,7 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
       customLifts={customLifts.map(({ id, name }) => ({ id, name }))}
       unit={unit}
       workout={workout}
+      phaseTag={stretches ? phaseTag(stretches, workout.date) : null}
     />
   );
 }

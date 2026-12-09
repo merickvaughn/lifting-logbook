@@ -7,6 +7,7 @@ import { ILiftRecordRepository } from '../ports/ILiftRecordRepository';
 import { ILiftingProgramSpecRepository } from '../ports/ILiftingProgramSpecRepository';
 import { IWorkoutDateOverrideRepository } from '../ports/IWorkoutDateOverrideRepository';
 import { IWorkoutSkipOverrideRepository } from '../ports/IWorkoutSkipOverrideRepository';
+import { IWorkoutLiftOverrideRepository } from '../ports/IWorkoutLiftOverrideRepository';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { MacrocycleDashboardController } from './macrocycle-dashboard.controller';
@@ -51,6 +52,10 @@ const stubSpec = (weekType: 'training' | 'test' | 'deload' = 'training', weeks =
 const SCHEDULED_PROGRAM = 'my-program';
 const SCHEDULED_SPEC = () => stubSpec('training', 2);
 
+// One set of Squat logged in each of `workoutNums`, as the grouped count returns it.
+const loggedIn = (...workoutNums: number[]) =>
+  workoutNums.map((workoutNum) => ({ workoutNum, lift: 'Squat', occurrence: 0, inComplex: false, sets: 1 }));
+
 const stubScheduled = (): ScheduledWorkout[] => [
   { workoutNum: 1, weekNum: 1, scheduledDate: new Date('2026-04-21T00:00:00.000Z') },
   { workoutNum: 2, weekNum: 1, scheduledDate: new Date('2026-04-23T00:00:00.000Z') },
@@ -66,6 +71,7 @@ describe('MacrocycleDashboardController', () => {
   let liftRecordRepo: jest.Mocked<ILiftRecordRepository>;
   let overrideRepo: jest.Mocked<IWorkoutDateOverrideRepository>;
   let skipRepo: jest.Mocked<IWorkoutSkipOverrideRepository>;
+  let liftOverrideRepo: jest.Mocked<Pick<IWorkoutLiftOverrideRepository, 'getOverridesForMacrocycle'>>;
   let factory: jest.Mocked<IRepositoryFactory>;
   let macrocycleGenerationService: jest.Mocked<Pick<MacrocycleGenerationService, 'deleteCurrentMacrocycle'>>;
 
@@ -81,7 +87,7 @@ describe('MacrocycleDashboardController', () => {
     };
     liftRecordRepo = {
       getLiftRecords: jest.fn().mockResolvedValue([]),
-      getLoggedWorkoutNums: jest.fn().mockResolvedValue(new Set<number>()),
+      getLoggedSetCounts: jest.fn().mockResolvedValue([]),
       appendLiftRecords: jest.fn(),
       findStoredSets: jest.fn(),
       updateLiftRecord: jest.fn(),
@@ -98,6 +104,7 @@ describe('MacrocycleDashboardController', () => {
       skipWorkout: jest.fn(),
       unskipWorkout: jest.fn(),
     };
+    liftOverrideRepo = { getOverridesForMacrocycle: jest.fn().mockResolvedValue(new Map()) };
     factory = {
       forUser: jest.fn().mockResolvedValue({
         macrocycleDashboard: repo,
@@ -106,6 +113,7 @@ describe('MacrocycleDashboardController', () => {
         liftRecord: liftRecordRepo,
         workoutDateOverride: overrideRepo,
         workoutSkipOverride: skipRepo,
+        workoutLiftOverride: liftOverrideRepo,
       }),
     };
     macrocycleGenerationService = { deleteCurrentMacrocycle: jest.fn().mockResolvedValue(undefined) };
@@ -138,6 +146,8 @@ describe('MacrocycleDashboardController', () => {
       dateOverrides: {},
       skippedWorkoutNums: [],
       completedWorkoutNums: [],
+      liftOverrides: {},
+      loggedSetCounts: [],
     });
   });
 
@@ -294,7 +304,7 @@ describe('MacrocycleDashboardController', () => {
     repo.getMacrocycleDashboard.mockResolvedValue(stubDashboard(SCHEDULED_PROGRAM));
     specRepo.getProgramSpec.mockResolvedValue(SCHEDULED_SPEC());
     scheduledRepo.getScheduledWorkouts.mockResolvedValue(stubScheduled());
-    liftRecordRepo.getLoggedWorkoutNums.mockResolvedValue(new Set([1, 2]));
+    liftRecordRepo.getLoggedSetCounts.mockResolvedValue(loggedIn(1, 2));
 
     const result = await controller.getCurrentMacrocycle(SCHEDULED_PROGRAM, MOCK_USER);
 
@@ -305,7 +315,7 @@ describe('MacrocycleDashboardController', () => {
     repo.getMacrocycleDashboard.mockResolvedValue(stubDashboard(SCHEDULED_PROGRAM));
     specRepo.getProgramSpec.mockResolvedValue(SCHEDULED_SPEC());
     scheduledRepo.getScheduledWorkouts.mockResolvedValue(stubScheduled());
-    liftRecordRepo.getLoggedWorkoutNums.mockResolvedValue(new Set([1]));
+    liftRecordRepo.getLoggedSetCounts.mockResolvedValue(loggedIn(1));
 
     const result = await controller.getCurrentMacrocycle(SCHEDULED_PROGRAM, MOCK_USER);
 
@@ -323,7 +333,7 @@ describe('MacrocycleDashboardController', () => {
       new Map([[2, new Date('2026-04-30T00:00:00.000Z')]]),
     );
     skipRepo.getSkipsForMacrocycle.mockResolvedValue(new Set([3]));
-    liftRecordRepo.getLoggedWorkoutNums.mockResolvedValue(new Set([1]));
+    liftRecordRepo.getLoggedSetCounts.mockResolvedValue(loggedIn(1));
 
     const result = await controller.getCurrentMacrocycle('5-3-1', MOCK_USER);
 
@@ -331,6 +341,42 @@ describe('MacrocycleDashboardController', () => {
     expect(result.dateOverrides).toEqual({ 2: '2026-04-30' });
     expect(result.skippedWorkoutNums).toEqual([3]);
     expect(result.completedWorkoutNums).toEqual([1]);
+  });
+
+  it('sends each workout’s lift overrides and the grouped set counts for the weekly counts (#1019)', async () => {
+    repo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
+    specRepo.getProgramSpec.mockResolvedValue(stubSpec());
+    liftOverrideRepo.getOverridesForMacrocycle.mockResolvedValue(
+      new Map([
+        [
+          1,
+          [
+            { lift: 'Squat', action: 'replace', replacedBy: 'Front Squat', replacedByOccurrence: 0 },
+            { lift: 'Squat', action: 'remove', occurrence: 1 },
+          ],
+        ],
+      ]),
+    );
+    liftRecordRepo.getLoggedSetCounts.mockResolvedValue([
+      { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 3 },
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2 },
+    ]);
+
+    const result = await controller.getCurrentMacrocycle('5-3-1', MOCK_USER);
+
+    expect(liftOverrideRepo.getOverridesForMacrocycle).toHaveBeenCalledWith('5-3-1', 2);
+    expect(result.liftOverrides).toEqual({
+      1: [
+        { lift: 'Squat', action: 'replace', replacedBy: 'Front Squat', replacedByOccurrence: 0 },
+        { lift: 'Squat', action: 'remove', occurrence: 1 },
+      ],
+    });
+    // In workout order, and a workout with any set counts as completed.
+    expect(result.loggedSetCounts).toEqual([
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2 },
+      { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 3 },
+    ]);
+    expect(result.completedWorkoutNums).toEqual([1, 2]);
   });
 
   it('DELETE /programs/:program/macrocycles/current calls service.deleteCurrentMacrocycle with repos and program', async () => {

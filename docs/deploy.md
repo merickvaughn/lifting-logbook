@@ -1078,6 +1078,28 @@ Approve this deploy while nobody is logging: until the new revision serves, a we
 adds, changes or deletes stays in `body_weight` only. #1867 copies the added ones before it drops
 that table; a change or deletion made in that window has to be made again.
 
+#### If the body_weight drop fails or needs reversing
+
+`20261209190000_drop_body_weight` (#1867) copies the `body_weight` rows created after
+`20261208213000_body_measurement` finished into `body_measurement`, then drops `body_weight`. It
+locks `body_weight`, waiting up to 40 seconds, and runs in one transaction, so a failure changes
+nothing: mark it rolled back as above, naming this migration, and re-run the failed deploy jobs.
+No API revision since #1864 reads or writes `body_weight`, so the drop is safe while either
+revision serves. Production had 0 `body_weight` rows on 2026-12-09.
+
+Production's Cloud SQL instance keeps 7 automated daily backups and point-in-time recovery, so the
+table as it was before the drop can be recovered for about a week. To put the table back
+after the migration succeeded, run its `down.sql` as the migrator (see
+[Connecting as the migrator](#connecting-as-the-migrator)), which recreates `body_weight` and fills it
+from `body_measurement`'s weigh-ins, then mark the migration rolled back so a later deploy applies it
+again:
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261209190000_drop_body_weight/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261209190000_drop_body_weight
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

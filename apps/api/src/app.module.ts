@@ -9,6 +9,7 @@ import { RepositoryFactoryModule } from './adapters/factory/repository-factory.m
 import { AuthModule } from './auth/auth.module';
 import type { RequestWithUserTag } from './auth/user-tag';
 import { BodyWeightModule } from './body-weight/body-weight.module';
+import { MeasurementsModule } from './measurements/measurements.module';
 import { CustomProgramsModule } from './custom-programs/custom-programs.module';
 import { DataExportModule } from './data-export/data-export.module';
 import { SnapshotsModule } from './snapshots/snapshots.module';
@@ -18,6 +19,7 @@ import { SupplementSheetMirrorModule } from './supplement-sheet-mirror/supplemen
 import { SupplementsModule } from './supplements/supplements.module';
 import { HealthModule } from './health/health.module';
 import { LiftsModule } from './lifts/lifts.module';
+import { PhasesModule } from './phases/phases.module';
 import { ProgramsModule } from './programs/programs.module';
 import { ThrownErrorInterceptor, withThrownError } from './observability/thrown-error.interceptor';
 import { UserSettingsModule } from './user-settings/user-settings.module';
@@ -148,9 +150,11 @@ export const pinoHttpOptions: PinoHttpOptions = {
     DataExportModule,
     FocusModule,
     GoogleSheetModule,
+    MeasurementsModule,
     SupplementSheetMirrorModule,
     HealthModule,
     LiftsModule,
+    PhasesModule,
     ProgramsModule,
     RepositoryFactoryModule,
     SnapshotsModule,

@@ -43,6 +43,11 @@ export interface UserDataRows {
    * and its members, where a custom lift is its id. In `logbook.json` only; no CSV writes them.
    */
   programDayGroups: StoredRow[];
+  /**
+   * Dated diet and training phase stretches (#1562): each a setting, a phase, a start date and an
+   * optional end date. In `logbook.json` only; no CSV writes them.
+   */
+  phaseStretches: StoredRow[];
   /** Null until the user changes a setting. */
   userSettings: { activeProgram: string | null } | null;
   /** Typed where the lift-record CSV reads each set's status (#1308). */
@@ -51,6 +56,8 @@ export interface UserDataRows {
   macrocycleScheduledWorkouts: StoredRow[];
   trainingMaxHistory: StoredRow[];
   bodyWeights: StoredRow[];
+  /** Every body measurement except weight, which `bodyWeights` holds (#1865). */
+  bodyMeasurements: StoredRow[];
   workoutDateOverrides: StoredRow[];
   workoutSkipOverrides: StoredRow[];
   workoutLiftOverrides: StoredRow[];

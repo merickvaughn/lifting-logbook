@@ -17,6 +17,7 @@ import {
   LiftOverrideLimitError,
   MacrocycleNumberConflictError,
   ProgramDayGroupOverlapError,
+  PhaseStretchOverlapError,
   ReservedLiftNameConflictError,
   SavedGroupConflictError,
   SupplementNotRemovedError,
@@ -27,6 +28,7 @@ type DomainConflict =
   | BarbellComplexConflictError
   | SavedGroupConflictError
   | ProgramDayGroupOverlapError
+  | PhaseStretchOverlapError
   | CustomLiftConflictError
   | ReservedLiftNameConflictError
   | FocusBlockConflictError
@@ -48,6 +50,7 @@ type DomainConflict =
   BarbellComplexConflictError,
   SavedGroupConflictError,
   ProgramDayGroupOverlapError,
+  PhaseStretchOverlapError,
   CustomLiftConflictError,
   ReservedLiftNameConflictError,
   FocusBlockConflictError,

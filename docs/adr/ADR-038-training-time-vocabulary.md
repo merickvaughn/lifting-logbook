@@ -118,6 +118,31 @@ said "lift" almost everywhere and "exercise" in about fifteen user-visible place
   "Exercise" column header is input data that import maps onto Lift. Code comments, CSS class
   names and internal identifiers no user sees are not renamed.
 
+## Amendment 2: Phase means a diet or training phase (#1562)
+
+**Date:** 2026-12-08 · **Issue:** [#1562](https://github.com/merickvaughn/lifting-logbook/issues/1562)
+
+The lifter can now record a **diet phase** and a **training phase** over stretches of dates
+([proposal](../proposals/2026-12-03-diet-and-training-phases.md)). Until now the UI used "phase"
+for spans of a program: the plan page headed a repeating program's list "Phases", and the
+calendar's card was "Selected program phase". Two meanings of one word on screen is what this ADR
+exists to prevent, so:
+
+- **"Phase" on screen is always qualified**, "diet phase" or "training phase", and means the
+  lifter's dated stretch. The glossary's Phase entry becomes Training phase, with Phase as its
+  alias, and a Diet phase entry joins it.
+- **A program's spans are not called phases on screen.** The plan page heads a repeating
+  program's list **"Weeks"**, linking to the week (microcycle) entry, and the calendar's card is
+  **"Selected program span"**.
+- **Code names that describe program structure stay** (`phaseStyle`, `ProgramPhase`, `PhaseType`,
+  `deriveProgramPhases`, `datedProgramPhases`): none is shown, and renaming them would touch the
+  plan and calendar code for no reader's gain. New code names the stored values `DietPhase` and
+  `TrainingPhase`, which don't collide with them.
+
+Rejected: an unqualified "Phase" setting (the owner found it too vague), and "goal" or
+"macro"/"micro" for either setting, which already mean a per-lift strength goal and the
+macrocycle/microcycle or macronutrients. The proposal's naming taxonomy has the sources weighed.
+
 ## References
 
 1. Bompa, T. O., & Buzzichelli, C. (2018). *Periodization: Theory and Methodology of Training*

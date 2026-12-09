@@ -24,7 +24,8 @@
       "@lifting-logbook/types": ["../../packages/types/src/index.ts"],
       "@lifting-logbook/types/response-schemas": ["../../packages/types/src/response-schemas.ts"],
       "@lifting-logbook/view-models": ["../../packages/view-models/src/index.ts"],
-      "@lifting-logbook/view-models/import": ["../../packages/view-models/src/import.ts"]
+      "@lifting-logbook/view-models/import": ["../../packages/view-models/src/import.ts"],
+      "@lifting-logbook/view-models/measurements": ["../../packages/view-models/src/measurements.ts"]
     }
   },
   "exclude": ["node_modules", "e2e"]

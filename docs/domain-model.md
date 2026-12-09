@@ -774,10 +774,40 @@ measurement ([#1864](https://github.com/merickvaughn/lifting-logbook/issues/1864
 | **Measurement kind** | `MeasurementKindDef` in the catalog (`packages/core/src/measurements/catalog.ts`): id, label, group, value type (weight, length or percent), whether it is a limb, whether it is taken as a flat span, a hint and plausible bounds | **Code**, not rows. The `kind` column holds the id; adding a kind needs no migration |
 | **Measurement** | date, kind, side, value, unit | One `body_measurement` row, unique on `(userId, date, kind, side)`. `side` is `left` or `right` for a limb and `none` otherwise, never null, so one date and kind can't hold two unsided rows |
 
-The unit is stored per row, as entered, as for weigh-ins. The `body_weight` table still holds the
-weigh-ins it had when `body_measurement` was created, copied in by that migration. The API no longer
-reads or writes it; the seed cleanup, the snapshots spec and the data export's model list still
-name it, and [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) drops it.
+The unit is stored per row, as entered, as for weigh-ins. The lifter's `lengthUnit` setting (`in` or
+`cm`; unset, it follows the weight unit) only chooses how lengths are shown.
+
+The routes are `GET /measurements`, `PUT /measurements/:date` and `DELETE
+/measurements/:date/:kind?side=` ([#1865](https://github.com/merickvaughn/lifting-logbook/issues/1865)).
+A `PUT` records only the values it sends; the date's other values stay. A limb holds one form per
+date, either one `none` value or a `left` and a `right`, so recording one form removes the other.
+`findMeasurementProblem` in `packages/core/src/measurements/validate.ts` checks each value's kind,
+side, unit and bounds before anything is stored. `/body-weight` reads and writes the same rows, kind
+`weight`. The data export lists weight under `bodyWeights` and every other kind under
+`bodyMeasurements`.
+
+Weigh-ins were in a `body_weight` table until `body_measurement` took them over;
+[#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) dropped it.
+
+### Diet and training phases sit beside the ladder
+
+A **diet phase** (cut, bulk, recomp, maintenance) and a **training phase** (hypertrophy,
+strength, power, peaking, maintenance) are the lifter's, over stretches of dates
+([#1560](https://github.com/merickvaughn/lifting-logbook/issues/1560), proposal
+[diet and training phases](proposals/2026-12-03-diet-and-training-phases.md)). Like focus blocks
+and weigh-ins they sit beside the ladder: keyed by date, not by program, macrocycle or workout, so
+a stretch carries on unchanged across a program switch, and a workout is never written with a
+phase.
+
+| Concept | Represented as | Stored? |
+|---|---|---|
+| **Phase stretch** | `PhaseStretch` (`packages/types/src/phases.ts`): setting, phase, start date, optional end date | One `phase_stretch` row, keyed by user, with no program column. Both dates are `DATE` columns |
+| **No overlap within a setting** | `planStretch` (`packages/core/src/services/phaseStretches.ts`) | **Checked** by the API on every write; a new stretch after an open one's start ends it the day before |
+| **A date's phases** | The stretch of each setting that holds the date (`GET /phases/on/:date`) | **Derived** per request |
+
+The two settings are read apart: a date has at most one diet phase and one training phase, and
+may have neither. These are not a program's spans: the program-structure names `ProgramPhase`,
+`PhaseType` and `deriveProgramPhases` (above) are never shown as "phase".
 
 ### Non-cycle workouts sit outside every program
 

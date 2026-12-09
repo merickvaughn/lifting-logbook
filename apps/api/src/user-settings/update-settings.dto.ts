@@ -20,12 +20,14 @@ import {
   ValidationArguments,
 } from 'class-validator';
 import {
+  LENGTH_UNIT_OPTIONS,
   SCHEDULE_LIMITS,
   WEIGHT_INCREMENT_OPTIONS,
   WEIGHT_UNIT_OPTIONS,
   isValidSchedule,
 } from '@lifting-logbook/types';
 import type {
+  LengthUnit,
   LiftProgressionType,
   UpdateUserSettingsRequest,
   UserWorkoutSchedule,
@@ -142,6 +144,13 @@ export class UpdateSettingsDto implements UpdateUserSettingsRequest {
   @ValidateIf((o: UpdateSettingsDto) => o.unit !== null)
   @IsIn(WEIGHT_UNIT_OPTIONS)
   unit?: WeightUnit | null;
+
+  // null clears the choice, so the length unit follows `unit` again (#1865); undefined leaves it
+  // unchanged. Display preference only: stored measurements keep the unit they were entered in.
+  @IsOptional()
+  @ValidateIf((o: UpdateSettingsDto) => o.lengthUnit !== null)
+  @IsIn(LENGTH_UNIT_OPTIONS)
+  lengthUnit?: LengthUnit | null;
 
   // null clears the default so each lift's catalog default applies; undefined leaves it
   // unchanged. The object check rejects a primitive the nested validation would skip.

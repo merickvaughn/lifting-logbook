@@ -178,6 +178,34 @@ export class SavedGroupConflictError extends Error {
   }
 }
 
+export class PhaseStretchNotFoundError extends Error {
+  readonly code = 'phase-stretch-not-found';
+
+  constructor(public readonly id: string) {
+    super(`Phase stretch '${id}' not found`);
+    this.name = 'PhaseStretchNotFoundError';
+  }
+}
+
+/**
+ * A diet or training phase stretch would share a date with another of the same setting (#1562).
+ * The message names the stretch it runs into, so the lifter can see which one to change.
+ */
+export class PhaseStretchOverlapError extends Error {
+  readonly code = 'phase-stretch-overlap';
+
+  constructor(
+    public readonly phase: string,
+    public readonly startDate: string,
+    public readonly endDate: string | null,
+  ) {
+    super(
+      `This overlaps the ${phase} stretch from ${startDate}${endDate === null ? ', which has no end date' : ` to ${endDate}`}`,
+    );
+    this.name = 'PhaseStretchOverlapError';
+  }
+}
+
 export class ProgramDayGroupNotFoundError extends Error {
   readonly code = 'program-day-group-not-found';
 

@@ -398,7 +398,7 @@ describe('serializeProgramSpec', () => {
   // percentage, rather than a file without the column (#1526).
   it('reads back through parseLiftingProgramSpec and is classified', () => {
     const table = parseCsvText(serializeProgramSpec([spec]));
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: null, group: null, lastSet: null }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: null, group: null, lastSet: null, modifications: [] }]);
     expect(classifyImport(table).type).toBe('program-spec');
   });
 
@@ -406,14 +406,27 @@ describe('serializeProgramSpec', () => {
     const table = parseCsvText(serializeProgramSpec([{ ...spec, loadPct: 0.85 }]));
     const [header = [], row = []] = table;
     expect(row[header.indexOf('Load %')]).toBe('0.85');
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: 0.85, holdsMax: null, group: null, lastSet: null }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: 0.85, holdsMax: null, group: null, lastSet: null, modifications: [] }]);
   });
 
   it('writes TRUE for a row that holds the max, which reads back unchanged (#1527)', () => {
     const table = parseCsvText(serializeProgramSpec([{ ...spec, holdsMax: true }]));
     const [header = [], row = []] = table;
     expect(row[header.indexOf('Holds Max?')]).toBe('TRUE');
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: true, group: null, lastSet: null }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, loadPct: null, holdsMax: true, group: null, lastSet: null, modifications: [] }]);
+  });
+
+  // #1539: a slot's start-on list, joined as a set's `Modifications` are, and blank for none, which
+  // reads back as [] (clear) rather than as a file without the column (keep).
+  it('writes each row its start-on modifications, which read back unchanged', () => {
+    const table = parseCsvText(
+      serializeProgramSpec([{ ...spec, modifications: ['m1', 'm2'] }, { ...spec, lift: 'Squat', order: 2 }]),
+    );
+    const [header = [], modified = [], plain = []] = table;
+    expect(modified[header.indexOf('Modifications')]).toBe('m1;m2');
+    expect(plain[header.indexOf('Modifications')]).toBe('');
+    expect(parseLiftingProgramSpec(table).map((r) => r.modifications)).toEqual([['m1', 'm2'], []]);
+    expect(classifyImport(table).type).toBe('program-spec');
   });
 
   it('writes each row its group letter, which reads back and validates unchanged (#1739)', () => {
@@ -426,7 +439,7 @@ describe('serializeProgramSpec', () => {
     const [header = [], first = []] = table;
     expect(first[header.indexOf('Group')]).toBe('A');
     const parsed = parseLiftingProgramSpec(table);
-    expect(parsed).toEqual(rows.map((r) => ({ group: null, ...r, loadPct: null, holdsMax: null, lastSet: null })));
+    expect(parsed).toEqual(rows.map((r) => ({ group: null, ...r, loadPct: null, holdsMax: null, lastSet: null, modifications: [] })));
     expect(validateProgramSpecImport(parsed).errors).toEqual([]);
     expect(classifyImport(table).type).toBe('program-spec');
   });
@@ -451,7 +464,7 @@ describe('serializeProgramSpec', () => {
     expect(cells(restPause)).toEqual(['rest-pause', '3', '', '', '20', 'first']);
     expect(cells(none)).toEqual(['', '', '', '', '', '']);
     const parsed = parseLiftingProgramSpec(table);
-    expect(parsed).toEqual(rows.map((r) => ({ ...r, loadPct: null, holdsMax: null, group: null })));
+    expect(parsed).toEqual(rows.map((r) => ({ ...r, loadPct: null, holdsMax: null, group: null, modifications: [] })));
     expect(validateProgramSpecImport(parsed).errors).toEqual([]);
     expect(classifyImport(table).type).toBe('program-spec');
   });
@@ -468,6 +481,6 @@ describe('serializeProgramSpec', () => {
 
   it('leaves a missing week type empty, which the parser defaults', () => {
     const table = parseCsvText(serializeProgramSpec([{ ...spec, amrap: 'FALSE', weekType: null }]));
-    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, amrap: false, weekType: 'training', loadPct: null, holdsMax: null, group: null, lastSet: null }]);
+    expect(parseLiftingProgramSpec(table)).toEqual([{ ...spec, amrap: false, weekType: 'training', loadPct: null, holdsMax: null, group: null, lastSet: null, modifications: [] }]);
   });
 });

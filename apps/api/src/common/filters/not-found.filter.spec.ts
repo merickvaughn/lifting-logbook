@@ -7,6 +7,7 @@ import {
   LiftAliasNotFoundError,
   LiftModificationNotFoundError,
   ProgramDayGroupNotFoundError,
+  PhaseStretchNotFoundError,
   ProgramNotFoundError,
   SavedGroupNotFoundError,
   StrengthGoalNotFoundError,
@@ -27,6 +28,7 @@ const cases = [
   [new BarbellComplexNotFoundError('x'), 'barbell-complex-not-found'],
   [new SavedGroupNotFoundError('g'), 'saved-group-not-found'],
   [new ProgramDayGroupNotFoundError('d'), 'program-day-group-not-found'],
+  [new PhaseStretchNotFoundError('s'), 'phase-stretch-not-found'],
 ] as const;
 
 describe('DomainNotFoundFilter', () => {

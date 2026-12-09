@@ -45,9 +45,13 @@ function StartButton() {
 
 /** Renders, then settles the timer's async read of storage after mount. */
 async function renderHarness() {
-  render(<Harness />);
+  const result = render(<Harness />);
   await settleTimerStorage();
+  return result;
 }
+
+// The live region repeats the phase for screen readers (#1838); text queries read the dock itself.
+const VISIBLE_ONLY = 'script, style, [aria-live="polite"]';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -66,7 +70,7 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
     expect(screen.getByRole('button', { name: 'Expand timer' })).toBeInTheDocument();
-    expect(screen.getByText(/Bench Press/)).toBeInTheDocument();
+    expect(screen.getByText(/Bench Press/, { ignore: VISIBLE_ONLY })).toBeInTheDocument();
     expect(screen.getByRole('timer')).toBeInTheDocument();
   });
 
@@ -88,9 +92,27 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
     // Opens on the prep phase ("Prepare"); skipping lands on the working set.
-    expect(screen.getByText(/Prepare/i)).toBeInTheDocument();
+    expect(screen.getByText(/Prepare/i, { ignore: VISIBLE_ONLY })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Skip' }));
-    expect(screen.getByText(/Working set/i)).toBeInTheDocument();
+    expect(screen.getByText(/Working set/i, { ignore: VISIBLE_ONLY })).toBeInTheDocument();
+  });
+
+  // #1838: a lifter timing from the detail page hears each phase change.
+  it('announces each phase change in a polite live region', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderHarness();
+    const region = () => container.querySelector('[aria-live="polite"]');
+    expect(region()).toBeInTheDocument();
+    expect(region()).toHaveTextContent('');
+    const before = region();
+
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    // The same node: a region remounted with its text is often not read.
+    expect(region()).toBe(before);
+    expect(region()).toHaveTextContent(/Prepare/i);
+
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(region()).toHaveTextContent(/Working set, Bench Press/i);
   });
 
   // #1876: a superset round shows its place on the bar, and its rest shows no one lift's max.
@@ -114,7 +136,7 @@ describe('WorkoutTimerDock', () => {
     for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
     const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
-    expect(within(sheet).getByText('Superset A')).toBeInTheDocument();
+    expect(within(sheet).getByText('Superset A (Bench Press + Deadlift)')).toBeInTheDocument();
     expect(within(sheet).queryByText(/TM:/)).not.toBeInTheDocument();
   });
 
@@ -128,7 +150,33 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     await user.click(screen.getByRole('button', { name: 'Skip' }));
 
-    expect(screen.getByText(/Up next:/).textContent).toBe('Up next: Bench Press · Set 2');
+    expect(screen.getByText(/Up next:/).textContent).toBe('Up next: Bench Press · Set 2 · 3 × 230 lbs');
+  });
+
+  // #1882: the sheet, like the bar, shows no other lift beside "Up next", and says the set is done.
+  it('shows only what comes next on the sheet during a rest', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    expect(within(sheet).getByText('1 of 2 workout sets done')).toBeInTheDocument();
+    expect(within(sheet).getByText('Up next: Bench Press · Set 2 · 3 × 230 lbs')).toBeInTheDocument();
+    expect(within(sheet).queryByText('Bench Press', { exact: true })).not.toBeInTheDocument();
+    expect(within(sheet).queryByText('TM: 285 lbs')).not.toBeInTheDocument();
+  });
+
+  it('names the workout’s count on the sheet during a set', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    expect(within(sheet).getByText('Workout set 1 of 2')).toBeInTheDocument();
+    expect(within(sheet).getByText('Bench Press')).toBeInTheDocument();
   });
 
   describe('the expanded sheet', () => {

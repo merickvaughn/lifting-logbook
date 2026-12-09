@@ -37,6 +37,7 @@ import {
   LiftModificationRef,
   LiftOverrideResponse,
   LiftRecordResponse,
+  LoggedSetCountResponse,
   LiftingProgramSpecResponse,
   MissingTrainingMaxResponse,
   ModificationMaxResponse,
@@ -53,6 +54,7 @@ import {
 import { MacrocyclePlanResult } from '../ports/IMacrocyclePlanningAgent';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { ScheduledWorkout } from '../ports/IMacrocycleScheduledWorkoutRepository';
+import { LoggedSetCount } from '../ports/ILiftRecordRepository';
 import { LiftOverride } from '../ports/IWorkoutLiftOverrideRepository';
 
 // All API date fields are emitted as `YYYY-MM-DD` in UTC. Domain `Date`
@@ -211,6 +213,8 @@ export const toMacrocycleDashboardResponse = (
   dateOverrides: Record<number, string> = {},
   skippedWorkoutNums: number[] = [],
   completedWorkoutNums: number[] = [],
+  liftOverrides: Record<number, LiftOverrideResponse[]> = {},
+  loggedSetCounts: LoggedSetCountResponse[] = [],
 ): MacrocycleDashboardResponse => ({
   program: d.program,
   macrocycleNum: d.macrocycleNum,
@@ -220,6 +224,8 @@ export const toMacrocycleDashboardResponse = (
   dateOverrides,
   skippedWorkoutNums,
   completedWorkoutNums,
+  liftOverrides,
+  loggedSetCounts,
 });
 
 /**
@@ -242,6 +248,10 @@ export interface MacrocycleDashboardInputs {
   completedWorkoutNums: ReadonlySet<number>;
   /** `workoutNum`s explicitly skipped. */
   skippedNums?: ReadonlySet<number> | undefined;
+  /** Each workout's lift overrides, by `workoutNum`, in the order each was last written (#1019). */
+  liftOverrides?: ReadonlyMap<number, readonly LiftOverride[]> | undefined;
+  /** The macrocycle's logged sets, counted per workout and stored lift occurrence (#1019). */
+  loggedSetCounts?: readonly LoggedSetCount[] | undefined;
 }
 
 /**
@@ -265,6 +275,18 @@ export function buildMacrocycleDashboardResponse(
   inputs: MacrocycleDashboardInputs,
 ): MacrocycleDashboardResponse {
   const { spec, scheduled, overrides, completedWorkoutNums, skippedNums = new Set<number>() } = inputs;
+  const liftOverrides: Record<number, LiftOverrideResponse[]> = {};
+  for (const [workoutNum, list] of inputs.liftOverrides ?? []) {
+    liftOverrides[workoutNum] = list.map(toDashboardLiftOverride);
+  }
+  // One row per workout, lift, occurrence and inComplex, so this order is total.
+  const loggedSetCounts = [...(inputs.loggedSetCounts ?? [])].sort(
+    (a, b) =>
+      a.workoutNum - b.workoutNum ||
+      a.lift.localeCompare(b.lift) ||
+      a.occurrence - b.occurrence ||
+      Number(a.inComplex) - Number(b.inComplex),
+  );
   // Per-workout metadata for the whole macrocycle, surfaced top-level so the macrocycle
   // dashboard can render every tiled workout's status without a per-workout fetch
   // (issue #740). Populated identically in both modes; only `weeks` differs.
@@ -282,6 +304,8 @@ export function buildMacrocycleDashboardResponse(
       dateOverrides,
       skippedList,
       completedList,
+      liftOverrides,
+      loggedSetCounts,
     );
   }
 
@@ -319,6 +343,8 @@ export function buildMacrocycleDashboardResponse(
     dateOverrides,
     skippedWorkoutNums: skippedList,
     completedWorkoutNums: completedList,
+    liftOverrides,
+    loggedSetCounts,
   };
 }
 
@@ -362,6 +388,16 @@ export const toLiftOverrideResponse = (o: LiftOverride): LiftOverrideResponse =>
   action: o.action,
   lift: o.lift,
   ...(o.replacedBy !== undefined && { replacedBy: o.replacedBy }),
+});
+
+/**
+ * An override as the dashboard sends it (#1019): with the occurrences `applyLiftOverrides` needs to
+ * replay it, which {@link toLiftOverrideResponse} leaves off.
+ */
+const toDashboardLiftOverride = (o: LiftOverride): LiftOverrideResponse => ({
+  ...toLiftOverrideResponse(o),
+  ...(o.occurrence !== undefined && o.occurrence > 0 && { occurrence: o.occurrence }),
+  ...(o.replacedByOccurrence !== undefined && { replacedByOccurrence: o.replacedByOccurrence }),
 });
 
 export const isValidWorkoutNum = (n: number): boolean =>

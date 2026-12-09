@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import type { WeekRow } from '@lifting-logbook/view-models';
 import MacrocycleDashboardGrid, { groupWeeksIntoBlocks } from './MacrocycleDashboardGrid';
 
@@ -77,5 +77,38 @@ describe('MacrocycleDashboardGrid', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksOf(3)} unit="lbs" />);
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
     expect(screen.getAllByRole('button', { name: /Week \d/ })).toHaveLength(3);
+  });
+
+  it('shows the current week’s Planned and Done sets, and notes sets it couldn’t place (#1019)', () => {
+    const volume = (chest: number) => ({
+      week: 1,
+      counts: chest > 0 ? [{ key: 'Chest', sets: chest }] : [],
+      uncounted: [],
+    });
+    const weeks: WeekRow[] = [
+      {
+        week: 1,
+        workouts: [{ workoutNum: 1, date: '2099-01-01', status: 'upcoming', lifts: [] }],
+        volume: {
+          planned: { muscles: volume(6), patterns: { week: 1, counts: [{ key: 'Horizontal Push', sets: 6 }], uncounted: [] } },
+          done: { muscles: volume(3), patterns: { week: 1, counts: [{ key: 'Horizontal Push', sets: 3 }], uncounted: [] } },
+        },
+      },
+    ];
+    render(
+      <MacrocycleDashboardGrid
+        macrocycleNum={1}
+        weeks={weeks}
+        unit="lbs"
+        unlistedLogged={[{ workoutNum: 7, sets: 1 }]}
+        volumeNotes={{ customLiftsFailed: true }}
+      />,
+    );
+
+    const table = screen.getByRole('table', { name: 'Week 1 working sets by muscle group' });
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Muscle', 'Planned', 'Done']);
+    expect(within(table).getByRole('row', { name: /Chest/ })).toHaveTextContent(/Chest\s*6\s*3/);
+    expect(screen.getByText(/workout 7 \(1 set logged\)/)).toBeInTheDocument();
+    expect(screen.getByText(/custom lifts didn’t load/)).toBeInTheDocument();
   });
 });

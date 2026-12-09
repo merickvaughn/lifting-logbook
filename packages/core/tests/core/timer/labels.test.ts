@@ -7,7 +7,9 @@ import {
   phaseSubLabel,
   primaryActionLabel,
   queueRowDetail,
+  restNamesNextLift,
   signedTime,
+  workoutProgressLabel,
 } from '@src/core';
 import type { TimerPhase, TimerPhaseKind } from '@src/core';
 
@@ -41,16 +43,44 @@ describe('phaseSubLabel', () => {
     expect(phaseSubLabel(phase('activation'))).toBe('Hip Airplane');
   });
 
-  it('says what a rest precedes, or that the last set is done', () => {
+  it('says what a rest precedes, with its reps and weight, or that the last set is done (#1882)', () => {
     expect(phaseSubLabel(phase('rest', { lift: 'Bench', setLabel: 'Set 1', spec: '5 × 185' }))).toBe(
-      'Up next: Bench · Set 1',
+      'Up next: Bench · Set 1 · 5 × 185',
     );
     expect(phaseSubLabel(phase('rest'))).toBe('Last set done');
   });
 
   it('names what a rest precedes by its display name, not the stored lift (#1811)', () => {
     const next = { lift: 'custom-lift-7f3a', name: 'Landmine Press', setLabel: 'Set 1', spec: '5 × 95' };
-    expect(phaseSubLabel(phase('rest', next))).toBe('Up next: Landmine Press · Set 1');
+    expect(phaseSubLabel(phase('rest', next))).toBe('Up next: Landmine Press · Set 1 · 5 × 95');
+  });
+});
+
+describe('workoutProgressLabel (#1882)', () => {
+  const ordinal = { current: 7, total: 12 };
+
+  it('names the count as the workout’s, apart from a lift’s own set numbers', () => {
+    expect(workoutProgressLabel(phase('prep'), ordinal)).toBe('Workout set 7 of 12');
+    expect(workoutProgressLabel(phase('set'), ordinal)).toBe('Workout set 7 of 12');
+    expect(workoutProgressLabel(null, ordinal)).toBe('Workout set 7 of 12');
+  });
+
+  it('says during a rest that the set it follows is done', () => {
+    expect(workoutProgressLabel(phase('rest'), ordinal)).toBe('7 of 12 workout sets done');
+  });
+});
+
+describe('restNamesNextLift (#1882)', () => {
+  const next = { lift: 'Bench', setLabel: 'Set 1', spec: '5 × 185' };
+
+  it('is true only for a rest that leads to another set', () => {
+    expect(restNamesNextLift(phase('rest', next))).toBe(true);
+    expect(restNamesNextLift(phase('rest'))).toBe(false);
+    expect(restNamesNextLift(phase('set', next))).toBe(false);
+  });
+
+  it('is false for a round’s rest, which names its group', () => {
+    expect(restNamesNextLift({ ...phase('rest', next), groupTitle: 'Superset A', round: 1, rounds: 3 })).toBe(false);
   });
 });
 
