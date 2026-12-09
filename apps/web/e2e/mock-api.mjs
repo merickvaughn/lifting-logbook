@@ -260,6 +260,8 @@ const GOOGLE_SHEET_LINKED = {
 function createInitialState() {
   return {
     noCurrentMacrocycle: false,
+    // Starting the next macrocycle (#1862) moves the current one's number on.
+    macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
     // POST /programs/:p/switch changes it, as on the API, so History can be read after a switch (#1304).
     activeProgram: '5-3-1',
     // What Clear data would remove, and the backups it leaves (#1310).
@@ -2166,12 +2168,26 @@ const server = createServer(async (req, res) => {
           week.completed = week.workouts.every((wo) => wo.skipped);
         }
         dashboard.skippedWorkoutNums = [...state.skippedWorkouts];
+        dashboard.macrocycleNum = state.macrocycleNum;
         json(res, dashboard);
       }
       return;
     }
 
     // POST /programs/:p/macrocycles/initialize
+    // POST /programs/:p/macrocycles (#1862): ends the current macrocycle, starts the next and
+    // recalculates the maxes. Only squat goes up, so the page shows a changed and an unchanged row.
+    if (method === 'POST' && rest[0] === 'macrocycles' && rest.length === 1) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      state.macrocycleNum += 1;
+      state.trainingMaxes = state.trainingMaxes.map((max) =>
+        max.lift === 'squat' ? { ...max, weight: max.weight + 10 } : max,
+      );
+      json(res, { ...MACROCYCLE_DASHBOARD, macrocycleNum: state.macrocycleNum }, 201);
+      return;
+    }
+
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[1] === 'initialize') {
       // The macrocycle it starts is now current (#1550).
       state.noCurrentMacrocycle = false;

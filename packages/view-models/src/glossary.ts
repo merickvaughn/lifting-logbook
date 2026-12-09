@@ -42,7 +42,7 @@ export const GLOSSARY = [
         term: 'Macrocycle',
         aka: ['Program run'],
         definition:
-          'One complete run through a program, start to finish — 12 weeks for 5/3/1 here. The dashboard shows your current macrocycle. Starting the next one, which will recalculate your training maxes from the sets you logged, is not available in the app yet.',
+          'One complete run through a program, start to finish — 12 weeks for 5/3/1 here. The dashboard shows your current macrocycle. Start the next one from the dashboard: it recalculates your training maxes from the sets you logged.',
         otherMeanings: [
           'In sport science a macrocycle is usually a whole season or year of training, often built toward a competition.',
           'Lifters often say "cycle" for this, but just as often for a much shorter block — see Cycle below.',

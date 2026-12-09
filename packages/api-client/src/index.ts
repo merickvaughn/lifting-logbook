@@ -111,6 +111,7 @@ import type {
   GoogleSheetCallbackRequest,
   SkipWorkoutRequest,
   InitializeMacrocycleRequest,
+  StartNewMacrocycleRequest,
 } from '@lifting-logbook/types';
 import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
 import type { ApiErrorCode } from '@lifting-logbook/types';
@@ -561,11 +562,15 @@ export function createApiClient(config: ApiClientConfig) {
     fetchMacrocycleDashboard(program: string): Promise<MacrocycleDashboardResponse | null> {
       return requestNullable(`/programs/${enc(program)}/macrocycles/current`, { cache: 'no-store' });
     },
-    createMacrocycle(programId: string): Promise<MacrocycleDashboardResponse> {
+    // Ends the current macrocycle, recalculates the training maxes and starts the next one.
+    createMacrocycle(
+      programId: string,
+      options: StartNewMacrocycleRequest = {},
+    ): Promise<MacrocycleDashboardResponse> {
       return request(`/programs/${enc(programId)}/macrocycles`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({}),
+        body: JSON.stringify(options),
         cache: 'no-store',
       });
     },

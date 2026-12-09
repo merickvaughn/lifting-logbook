@@ -273,6 +273,20 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('createMacrocycle (#1862)', () => {
+    it('posts the chosen start date', async () => {
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify({ program: 'rpt', macrocycleNum: 2 }), { status: 200 }),
+      );
+      const client = makeClient();
+      await client.createMacrocycle('rpt', { macrocycleDate: '2026-03-02' });
+      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toContain('/programs/rpt/macrocycles');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify({ macrocycleDate: '2026-03-02' }));
+    });
+  });
+
   describe('conflict-with-reason POSTs (createCustomLift)', () => {
     // Unlike initializeMacrocycle's single conflict cause, custom-lift creation
     // 409s for two distinct, both-true reasons (a duplicate name vs. a name
