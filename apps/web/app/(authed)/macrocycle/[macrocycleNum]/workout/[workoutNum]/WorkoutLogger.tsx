@@ -161,11 +161,23 @@ export default function WorkoutLogger({
     refreshAfterWrite();
   }
 
-  const firstComplex = complexes[0];
+  /** Which complex the lifter last moved to (#1877), as an index into `complexes`; null on a lift. */
+  const [shownComplex, setShownComplex] = useState<number | null>(null);
+  const onLift = shownComplex === null;
+  const nextComplex = complexes[onLift ? 0 : shownComplex + 1];
+
+  /** Shows a lift position, leaving any complex the navigation marked. */
+  function showPosition(i: number) {
+    setShownComplex(null);
+    setShownPosition(i);
+  }
 
   /** Moves to a complex's card below the lifts (#1877), focusing its heading as a position's is. */
-  function goToComplex(ordinal: number) {
-    const heading = document.getElementById(`complex-${ordinal}-heading`);
+  function goToComplex(index: number) {
+    const slot = complexes[index];
+    if (!slot) return;
+    setShownComplex(index);
+    const heading = document.getElementById(`complex-${slot.ordinal}-heading`);
     heading?.scrollIntoView?.({ block: 'start' });
     heading?.focus();
   }
@@ -269,7 +281,7 @@ export default function WorkoutLogger({
         unit={unit}
         onClose={() => setViewMode('per-lift')}
         onGoTo={(i) => {
-          setShownPosition(positionOf(i));
+          showPosition(positionOf(i));
           setViewMode('per-lift');
         }}
       >
@@ -458,21 +470,22 @@ export default function WorkoutLogger({
         {positions.map((p, i) => (
           <button
             key={p.kind === 'group' ? `group-${p.group.label}` : occurrenceKey(lifts[p.index] as LiftData)}
-            className={`${styles.dot} ${i === positionIdx ? styles.dotActive : ''} ${positionLogged(p) ? styles.dotDone : ''}`}
+            className={`${styles.dot} ${onLift && i === positionIdx ? styles.dotActive : ''} ${positionLogged(p) ? styles.dotDone : ''}`}
             type="button"
             aria-label={`Go to ${positionName(p)}`}
-            aria-current={i === positionIdx ? 'true' : undefined}
-            onClick={() => setShownPosition(i)}
+            aria-current={onLift && i === positionIdx ? 'true' : undefined}
+            onClick={() => showPosition(i)}
           />
         ))}
         {/* The day's complexes (#1877), always shown below the lifts: a dot moves to the card. */}
-        {complexes.map((slot) => (
+        {complexes.map((slot, i) => (
           <button
             key={`complex-${slot.ordinal}`}
-            className={styles.dot}
+            className={`${styles.dot} ${i === shownComplex ? styles.dotActive : ''}`}
             type="button"
             aria-label={`Go to ${slot.complex.name}, complex`}
-            onClick={() => goToComplex(slot.ordinal)}
+            aria-current={i === shownComplex ? 'true' : undefined}
+            onClick={() => goToComplex(i)}
           />
         ))}
       </nav>
@@ -512,7 +525,7 @@ export default function WorkoutLogger({
 
       {/* Bottom strip */}
       <footer className={styles.bottomStrip}>
-        {nextPosition ? (
+        {onLift && nextPosition ? (
           <>
             <span className={styles.nextLabel}>Next:</span>
             <span className={styles.nextName}>{positionName(nextPosition)}</span>
@@ -531,21 +544,21 @@ export default function WorkoutLogger({
               className={styles.nextBtn}
               type="button"
               aria-label={`Next: ${positionName(nextPosition)}`}
-              onClick={() => setShownPosition(positionIdx + 1)}
+              onClick={() => showPosition(positionIdx + 1)}
             >
               →
             </button>
           </>
-        ) : firstComplex ? (
+        ) : nextComplex ? (
           // After the last lift, the complexes below it are next (#1877).
           <>
             <span className={styles.nextLabel}>Next:</span>
-            <span className={styles.nextName}>{firstComplex.complex.name}</span>
+            <span className={styles.nextName}>{nextComplex.complex.name}</span>
             <button
               className={styles.nextBtn}
               type="button"
-              aria-label={`Next: ${firstComplex.complex.name}, complex`}
-              onClick={() => goToComplex(firstComplex.ordinal)}
+              aria-label={`Next: ${nextComplex.complex.name}, complex`}
+              onClick={() => goToComplex(shownComplex === null ? 0 : shownComplex + 1)}
             >
               →
             </button>

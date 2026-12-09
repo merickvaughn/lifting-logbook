@@ -222,15 +222,17 @@ describe('WorkoutLogger — what a screen reader is told (#1877)', () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps({ complexes: [BEAR_SLOT] })} />);
     const heading = screen.getByRole('heading', { level: 3, name: 'Bear' });
+    const nav = within(screen.getByRole('navigation', { name: 'Lift navigation' }));
 
-    await user.click(
-      within(screen.getByRole('navigation', { name: 'Lift navigation' })).getByRole('button', {
-        name: 'Go to Bear, complex',
-      }),
-    );
+    await user.click(nav.getByRole('button', { name: 'Go to Bear, complex' }));
     expect(heading).toHaveFocus();
+    // The current mark moves with the lifter, and nothing is next after the last complex.
+    expect(nav.getByRole('button', { name: 'Go to Bear, complex' })).toHaveAttribute('aria-current', 'true');
+    expect(nav.getByRole('button', { name: 'Go to Back Squat' })).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('button', { name: /^Next:/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Go to Back Squat' }));
+    await user.click(nav.getByRole('button', { name: 'Go to Back Squat' }));
+    expect(nav.getByRole('button', { name: 'Go to Back Squat' })).toHaveAttribute('aria-current', 'true');
     await user.click(screen.getByRole('button', { name: 'Next: Bear, complex' }));
     expect(heading).toHaveFocus();
   });
