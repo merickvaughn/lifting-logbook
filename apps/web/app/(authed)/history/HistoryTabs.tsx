@@ -13,9 +13,12 @@ import type {
   MacrocycleOrigin,
   MacrocycleSummaryResponse,
   LengthUnit,
+  PhaseStretchResponse,
   TrainingMaxHistoryEntryResponse,
   WeightUnit,
 } from '@lifting-logbook/types';
+import PhaseTag from '@/components/PhaseTag';
+import { phaseTag, type PhaseTagText } from '@/lib/phases';
 import { undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
@@ -35,6 +38,7 @@ type Tab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
 const NO_MEASUREMENTS: BodyMeasurementResponse[] = [];
+const NO_PHASE_STRETCHES: PhaseStretchResponse[] = [];
 
 export default function HistoryTabs({
   records,
@@ -47,6 +51,7 @@ export default function HistoryTabs({
   measurements = NO_MEASUREMENTS,
   measurementsFailed = false,
   lengthUnit = 'in',
+  phaseStretches = NO_PHASE_STRETCHES,
   unit,
 }: {
   records: EnrichedRecord[];
@@ -65,6 +70,8 @@ export default function HistoryTabs({
   /** The page couldn't read the measurements, which the Measurements tab says. */
   measurementsFailed?: boolean;
   lengthUnit?: LengthUnit;
+  /** The lifter's diet and training phases, for each Lift History row's tag (#1564). */
+  phaseStretches?: readonly PhaseStretchResponse[];
   unit: WeightUnit;
 }) {
   const [tab, setTab] = useState<Tab>('history');
@@ -163,7 +170,9 @@ export default function HistoryTabs({
       </div>
 
       <div role="tabpanel">
-        {tab === 'history' && <LiftHistoryTab records={records} customLifts={customLifts} unit={unit} />}
+        {tab === 'history' && (
+          <LiftHistoryTab records={records} customLifts={customLifts} phaseStretches={phaseStretches} unit={unit} />
+        )}
         {tab === 'timeline' && <TmTimelineTab entries={tmEntries} customLifts={customLifts} unit={unit} />}
         {tab === 'macrocycles' && <MacrocyclesTab macrocycles={macrocycles} imports={imports} />}
         {tab === 'measurements' && (
@@ -449,10 +458,12 @@ function UndoResult({
 function LiftHistoryTab({
   records,
   customLifts,
+  phaseStretches,
   unit,
 }: {
   records: EnrichedRecord[];
   customLifts: readonly CustomLiftName[];
+  phaseStretches: readonly PhaseStretchResponse[];
   unit: WeightUnit;
 }) {
   const [search, setSearch] = useState('');
@@ -482,6 +493,17 @@ function LiftHistoryTab({
       return true;
     });
   }, [records, search, liftFilter, listing]);
+
+  // The phase tag of each date that has one (#1564), worked out once per date rather than per row
+  // on every keystroke.
+  const tagsByDate = useMemo(() => {
+    const tags = new Map<string, PhaseTagText>();
+    for (const date of new Set(records.map((r) => r.date))) {
+      const tag = phaseTag(phaseStretches, date);
+      if (tag) tags.set(date, tag);
+    }
+    return tags;
+  }, [records, phaseStretches]);
 
   return (
     <div>
@@ -555,6 +577,12 @@ function LiftHistoryTab({
                   <td>
                     {r.isPR && <span className={styles.prBadge}>PR</span>}
                     <SupplementsLink date={r.date} />
+                    {/* On its own line, so the cell grows down rather than widening the table. */}
+                    {tagsByDate.has(r.date) && (
+                      <div>
+                        <PhaseTag tag={tagsByDate.get(r.date)} />
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

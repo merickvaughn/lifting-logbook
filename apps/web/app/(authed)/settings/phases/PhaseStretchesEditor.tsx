@@ -6,7 +6,7 @@ import { planStretch } from '@lifting-logbook/core';
 import type { PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
 import { createPhaseStretch, deletePhaseStretch, fetchPhaseStretches, updatePhaseStretch } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { DIET_PHASE_LABELS, TRAINING_PHASE_LABELS } from '@/lib/phases';
+import { DIET_PHASE_LABELS, PHASE_SETTING_LABELS, TRAINING_PHASE_LABELS, stretchLabel } from '@/lib/phases';
 import { formatDay, isIsoDay } from '@/lib/supplementHistory';
 import buttons from '@/components/button.module.css';
 import styles from '../groups/GroupsEditor.module.css';
@@ -16,8 +16,6 @@ const LABELS: Record<PhaseSetting, Record<string, string>> = {
   diet: DIET_PHASE_LABELS,
   training: TRAINING_PHASE_LABELS,
 };
-
-const HEADINGS: Record<PhaseSetting, string> = { diet: 'Diet phase', training: 'Training phase' };
 
 /** The stretch being written: a new one, or an existing one by id. Dates are `YYYY-MM-DD` or ''. */
 interface Draft {
@@ -64,9 +62,9 @@ export default function PhaseStretchesEditor({
   const ids = useId();
   const errorId = `${ids}-error`;
   const labels = LABELS[setting];
-  const heading = HEADINGS[setting];
+  const heading = PHASE_SETTING_LABELS[setting];
   const noun = heading.toLowerCase();
-  const name = (s: Pick<PhaseStretchResponse, 'phase'>) => labels[s.phase] ?? s.phase;
+  const name = (s: Pick<PhaseStretchResponse, 'phase'>) => stretchLabel({ setting, phase: s.phase });
 
   useEffect(() => {
     if (focusTarget === null) return;

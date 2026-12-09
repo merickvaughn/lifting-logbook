@@ -14,6 +14,7 @@ jest.mock('@/lib/api', () => ({
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
   fetchMeasurements: jest.fn().mockResolvedValue([]),
+  fetchPhaseStretches: jest.fn().mockResolvedValue([]),
 }));
 jest.mock('@/lib/preferences', () => ({
   getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
