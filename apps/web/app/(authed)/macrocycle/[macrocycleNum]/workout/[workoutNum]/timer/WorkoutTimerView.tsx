@@ -120,7 +120,7 @@ export default function WorkoutTimerView({
             <li key={`${item.kind}-${i}`} className={`${styles.queueRow} ${state}`}>
               <span className={styles.queueLabel}>
                 <span className={styles.queueKind}>
-                  {/* The time between a round's lifts is for moving, not resting (#1886). */}
+                  {/* The phase's own name, as the dial and the docked bar show it (#1921). */}
                   {item.label}
                 </span>
                 <span>
@@ -234,7 +234,7 @@ export default function WorkoutTimerView({
           overrun={overrun}
         >
           <span className={styles.phaseLabel}>
-            {!running ? (timer.finished ? 'Done' : 'Ready') :`${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
+            {!running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
           </span>
           <span
             role="timer"
