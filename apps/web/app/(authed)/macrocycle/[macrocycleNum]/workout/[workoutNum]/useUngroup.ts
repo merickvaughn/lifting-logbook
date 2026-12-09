@@ -16,9 +16,9 @@ export type UngroupScope = 'workout' | 'every';
  * whatever its letter, so a reload can't group them again from it. Then a pairing made for this
  * workout leaves the day's edits, a program-day group is ungrouped for this workout (the
  * `ungroup` lift override) or for every Day *N* (deleted; already gone counts as done), and a row
- * group is ungrouped for this workout (the `ungroup` override of `rowGroupOptOut`, #1846). A set whose
- * tag couldn't be cleared is reported, and **Ungroup** again retries it. `onDone` is told what to
- * announce; `refresh` reloads the page with a change the API made.
+ * group is ungrouped for this workout (the `ungroup` override of `rowGroupOptOut`, #1846). A set
+ * whose tag couldn't be cleared is reported, and **Ungroup** again retries it. `onDone` is told what
+ * to announce; `refresh` reloads the page with a change the API made.
  */
 export function useUngroup({
   workout,
