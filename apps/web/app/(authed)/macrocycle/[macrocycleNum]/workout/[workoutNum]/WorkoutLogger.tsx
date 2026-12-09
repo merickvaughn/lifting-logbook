@@ -137,7 +137,7 @@ export default function WorkoutLogger({
   const positions = useMemo(() => loggerPositions(lifts, groups), [lifts, groups]);
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
   const focus = useLoggerFocus(positions, lifts, complexes);
-  const { container, shownPosition, setShownPosition } = focus;
+  const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
 
   const ungroup = useUngroup({
     workout,
@@ -161,16 +161,8 @@ export default function WorkoutLogger({
     refreshAfterWrite();
   }
 
-  /** Which complex the lifter last moved to (#1877), as an index into `complexes`; null on a lift. */
-  const [shownComplex, setShownComplex] = useState<number | null>(null);
   const onLift = shownComplex === null;
   const nextComplex = complexes[onLift ? 0 : shownComplex + 1];
-
-  /** Shows a lift position, leaving any complex the navigation marked. */
-  function showPosition(i: number) {
-    setShownComplex(null);
-    setShownPosition(i);
-  }
 
   /** Moves to a complex's card below the lifts (#1877), focusing its heading as a position's is. */
   function goToComplex(index: number) {
@@ -281,7 +273,7 @@ export default function WorkoutLogger({
         unit={unit}
         onClose={() => setViewMode('per-lift')}
         onGoTo={(i) => {
-          showPosition(positionOf(i));
+          setShownPosition(positionOf(i));
           setViewMode('per-lift');
         }}
       >
@@ -474,7 +466,7 @@ export default function WorkoutLogger({
             type="button"
             aria-label={`Go to ${positionName(p)}`}
             aria-current={onLift && i === positionIdx ? 'true' : undefined}
-            onClick={() => showPosition(i)}
+            onClick={() => setShownPosition(i)}
           />
         ))}
         {/* The day's complexes (#1877), always shown below the lifts: a dot moves to the card. */}
@@ -544,7 +536,7 @@ export default function WorkoutLogger({
               className={styles.nextBtn}
               type="button"
               aria-label={`Next: ${positionName(nextPosition)}`}
-              onClick={() => showPosition(positionIdx + 1)}
+              onClick={() => setShownPosition(positionIdx + 1)}
             >
               →
             </button>
