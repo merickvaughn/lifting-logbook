@@ -209,7 +209,7 @@ Both directions are wired via Grafana datasource provisioning in
 
 ### Alert rules
 
-Four Prometheus alert rules are defined in
+Four Prometheus alert rules (plus one Loki rule, [below](#postgres-permission--rls-alert)) are defined in
 [`infra/observability/alerts/api.yaml`](../../infra/observability/alerts/api.yaml). **All four are
 scoped to production** via the `deployment_environment_name="production"` label — staging and
 production share one free-tier Grafana Cloud stack, so without scoping a staging 5xx would page on
@@ -236,6 +236,41 @@ queries in [slo.md → Calibrating `APIRouteHighErrorRate`](../operations/slo.md
 > has no `for:` grace period. This is a documented open item in ADR-018. The Alertmanager
 > route (below) holds `severity=info` back from paging; you can also silence it during
 > off-hours.
+
+### Postgres permission / RLS alert
+
+`APIPostgresPermissionDenied` ([`infra/observability/alerts/api-logs.yaml`](../../infra/observability/alerts/api-logs.yaml))
+pages (critical) when any production API log line matches `42501` or `row-level security policy`
+within 5 minutes. It is a **Loki** (LogQL) rule, not a Mimir one: the signal is the Postgres error
+that `nestjs-pino` logs in `err.message`/`err.stack`, and no metric carries it. Origin:
+[#644](https://github.com/merickvaughn/lifting-logbook/issues/644), where `RlsInterceptor` never set
+the RLS GUC and every write failed with `42501` from 2026-06-11 for 3+ weeks unnoticed
+([#648](https://github.com/merickvaughn/lifting-logbook/issues/648)). The error should never occur
+legitimately, so there is no rate floor or `for:` delay. It matches reads as well as writes, since a
+denied read is the same misconfiguration. It is scoped by `deployment_environment_name="production"`
+(#487), so staging never pages it.
+
+**Apply** (Loki ruler; `lokitool` is separate from `mimirtool`; set `LOKI_ADDRESS`, `LOKI_ORG_ID`
+and `LOKI_API_KEY` from the Grafana Cloud portal's Loki details):
+
+```bash
+lokitool rules sync --rule-files infra/observability/alerts/api-logs.yaml --id "$LOKI_ORG_ID" --address "$LOKI_ADDRESS"
+```
+
+Sync the single file, not the directory: `api.yaml` holds PromQL rules for Mimir and `api.test.yaml`
+is a promtool fixture, and neither is valid for the Loki ruler. The `severity: critical` label routes it to the `oncall` receiver (see below). Until
+[ADR-045](../adr/ADR-045-monitoring-source-of-truth.md) moves rules to Terraform this load is manual.
+
+**When it fires**
+
+1. Explore → Loki: `{service_name="lifting-logbook-api", deployment_environment_name="production"} |~ "42501|row-level security policy" | json`. Note the route, `trace_id` and table.
+2. Check that `RlsInterceptor` is registered and sets the GUC for the request (#644), and that
+   the DB role has the grants the migration assumes.
+3. If a migration just deployed, compare it against the last good release; roll back if writes are failing.
+
+**Verify** (manual, staging; acceptance criterion of #648): temporarily evaluate the same expression
+with `deployment_environment_name="staging"` in Explore after forcing a `42501` (e.g. a write with
+the GUC unset), confirm the line matches, then confirm the production-scoped rule stays quiet.
 
 ### Notification routing
 
