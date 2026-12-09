@@ -33,6 +33,7 @@ import {
   ensureCurrentRow,
   forgetBatchKeys,
   nextMacrocycleNumber,
+  notCurrent,
 } from './macrocycle-history.util';
 import { renumberProgram } from './macrocycle-renumbering';
 import { progressionSettingsFor } from './effective-slot-map.util';
@@ -290,6 +291,11 @@ export class MacrocycleGenerationService {
       await lockForMacrocycleWrite(repos);
     }
     const dashboard = await repos.macrocycleDashboard.getMacrocycleDashboard(program);
+    // A second tab or a repeated request can't end a second macrocycle (#1862). The lock is
+    // shared, so this doesn't cover two starts that arrive at the same instant.
+    if (dto.expectedMacrocycleNum !== undefined && dto.expectedMacrocycleNum !== dashboard.macrocycleNum) {
+      throw notCurrent(program, dashboard.macrocycleNum);
+    }
     const sourceMacrocycleNum = dto.fromMacrocycleNum ?? dashboard.macrocycleNum;
     const closingRow = await ensureCurrentRow(repos, dashboard);
     if (sourceRow) assertMacrocycleWritable(program, sourceRow);

@@ -1,19 +1,18 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMacrocycle, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/client-api';
+import { ApiClientError } from '@lifting-logbook/api-client';
+import { createMacrocycle, fetchTrainingMaxes } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import EndMacrocycle from './EndMacrocycle';
 
 jest.mock('@/lib/client-api', () => ({
   createMacrocycle: jest.fn(),
-  fetchMacrocycleDashboard: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
 const create = createMacrocycle as jest.Mock;
-const dashboard = fetchMacrocycleDashboard as jest.Mock;
 const maxes = fetchTrainingMaxes as jest.Mock;
 
 const max = (lift: string, weight: number) => ({ lift, weight, unit: 'lbs', dateUpdated: '2025-01-01' });
@@ -40,7 +39,6 @@ async function confirm(user: ReturnType<typeof userEvent.setup>) {
 
 beforeEach(() => {
   jest.resetAllMocks();
-  dashboard.mockResolvedValue({ macrocycleNum: 2 });
   create.mockResolvedValue({ macrocycleNum: 3 });
 });
 
@@ -67,7 +65,10 @@ describe('EndMacrocycle (#1862)', () => {
     await confirm(user);
 
     expect(await screen.findByRole('heading', { name: 'Macrocycle 3 has started' })).toBeInTheDocument();
-    expect(create).toHaveBeenCalledWith('5-3-1', { macrocycleDate: localToday() });
+    expect(create).toHaveBeenCalledWith('5-3-1', {
+      macrocycleDate: localToday(),
+      expectedMacrocycleNum: 2,
+    });
     const squat = screen.getByRole('row', { name: /squat/i });
     expect(within(squat).getAllByRole('cell').map((c) => c.textContent)).toEqual(['300 lbs', '310 lbs']);
     expect(screen.getByRole('link', { name: 'Go to Macrocycle 3' })).toHaveAttribute('href', '/macrocycle/3');
@@ -75,15 +76,31 @@ describe('EndMacrocycle (#1862)', () => {
     expect(screen.queryByText('the grid')).not.toBeInTheDocument();
   });
 
-  it('writes nothing when another tab already started the next one', async () => {
-    dashboard.mockResolvedValue({ macrocycleNum: 3 });
+  it('says so when another tab already started the next one', async () => {
+    maxes.mockResolvedValue([]);
+    create.mockRejectedValue(new ApiClientError('stale', 409, 'macrocycle-not-current'));
     const user = userEvent.setup();
     renderControl();
 
     await confirm(user);
 
-    expect(await screen.findByRole('heading', { name: 'Macrocycle 2 has already ended' })).toBeInTheDocument();
-    expect(create).not.toHaveBeenCalled();
+    const heading = await screen.findByRole('heading', { name: 'Macrocycle 2 has already ended' });
+    expect(heading).toHaveFocus();
+    expect(logClientError).not.toHaveBeenCalled();
+  });
+
+  it('still starts, showing only the new maxes, when the earlier ones cannot be read', async () => {
+    maxes.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce([max('squat', 310)]);
+    const user = userEvent.setup();
+    renderControl();
+
+    await confirm(user);
+
+    expect(await screen.findByRole('heading', { name: 'Macrocycle 3 has started' })).toHaveFocus();
+    expect(screen.getByText(/earlier training maxes couldn’t be loaded/)).toBeInTheDocument();
+    const squat = screen.getByRole('row', { name: /squat/i });
+    expect(within(squat).getAllByRole('cell').map((c) => c.textContent)).toEqual(['—', '310 lbs']);
+    expect(logClientError).toHaveBeenCalledWith('fetchTrainingMaxes', expect.any(Error), { program: '5-3-1' });
   });
 
   it('reports a failed start and leaves the dashboard in place', async () => {

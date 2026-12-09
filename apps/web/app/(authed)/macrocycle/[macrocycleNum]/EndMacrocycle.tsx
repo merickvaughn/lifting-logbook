@@ -1,13 +1,15 @@
 'use client';
 
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { builtInLiftFor, formatWeight } from '@lifting-logbook/core';
+import { ApiClientError } from '@lifting-logbook/api-client';
+import { formatWeight } from '@lifting-logbook/core';
 import type { CustomLiftResponse, TrainingMaxResponse, WeightUnit } from '@lifting-logbook/types';
-import { createMacrocycle, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/client-api';
+import { createMacrocycle, fetchTrainingMaxes } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
+import { trainingMaxLiftName } from '@/lib/trainingMaxLiftName';
 import styles from './EndMacrocycle.module.css';
 
 interface Props {
@@ -24,11 +26,11 @@ interface Props {
 type Outcome =
   // Another tab or device had already moved on, so nothing was written.
   | { kind: 'alreadyStarted' }
-  // `after` is null when the new maxes couldn't be read back; the start itself succeeded.
+  // `before` or `after` is null when those maxes couldn't be read; the start itself succeeded.
   | {
       kind: 'started';
       macrocycleNum: number;
-      before: TrainingMaxResponse[];
+      before: TrainingMaxResponse[] | null;
       after: TrainingMaxResponse[] | null;
     };
 
@@ -57,26 +59,39 @@ export default function EndMacrocycle({
     setStartDate((current) => current || localToday());
   }, []);
 
+  // The result replaces the page, so move focus to its heading: that also announces it.
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (outcome) resultHeading.current?.focus();
+  }, [outcome]);
+
+  /** The maxes, or null when they can't be read: a missing comparison never blocks the start. */
+  function readMaxes(): Promise<TrainingMaxResponse[] | null> {
+    // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/EndMacrocycle.test.tsx
+    return fetchTrainingMaxes(program).catch((err: unknown) => {
+      logClientError('fetchTrainingMaxes', err, { program });
+      return null;
+    });
+  }
+
   async function handleStart() {
     if (!startDate) return;
     setLoading(true);
     setError(null);
     try {
-      // Re-read first: a tab left open could otherwise end the macrocycle after this one.
-      const current = await fetchMacrocycleDashboard(program);
-      if (current?.macrocycleNum !== macrocycleNum) {
+      const before = await readMaxes();
+      // The API refuses if this page's macrocycle is no longer the current one.
+      const next = await createMacrocycle(program, {
+        macrocycleDate: startDate,
+        expectedMacrocycleNum: macrocycleNum,
+      });
+      const after = await readMaxes();
+      setOutcome({ kind: 'started', macrocycleNum: next.macrocycleNum, before, after });
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'macrocycle-not-current') {
         setOutcome({ kind: 'alreadyStarted' });
         return;
       }
-      const before = await fetchTrainingMaxes(program);
-      const next = await createMacrocycle(program, { macrocycleDate: startDate });
-      // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/EndMacrocycle.test.tsx
-      const after = await fetchTrainingMaxes(program).catch((err: unknown) => {
-        logClientError('fetchTrainingMaxes', err, { program });
-        return null;
-      });
-      setOutcome({ kind: 'started', macrocycleNum: next.macrocycleNum, before, after });
-    } catch (err) {
       logClientError('createMacrocycle', err, { program });
       setError(writeFailureMessage(err, 'Failed to start the next macrocycle. Please try again.'));
     } finally {
@@ -87,7 +102,7 @@ export default function EndMacrocycle({
   if (outcome?.kind === 'alreadyStarted') {
     return (
       <section className={styles.card} aria-labelledby="next-macrocycle-heading">
-        <h1 id="next-macrocycle-heading" className={styles.heading}>
+        <h1 id="next-macrocycle-heading" className={styles.heading} ref={resultHeading} tabIndex={-1}>
           Macrocycle {macrocycleNum} has already ended
         </h1>
         <p className={styles.text} role="status">
@@ -101,21 +116,19 @@ export default function EndMacrocycle({
   }
 
   if (outcome?.kind === 'started') {
-    // Same naming as the Training Maxes page: a custom lift or a built-in stored by id reads by name.
-    const nameOf = (lift: string) => {
-      const custom = customLifts.find((l) => l.id === lift);
-      if (custom) return custom.name;
-      const builtIn = builtInLiftFor(lift);
-      return builtIn?.id === lift ? builtIn.name : lift;
-    };
     const show = (max: TrainingMaxResponse | undefined) =>
       max ? formatWeight(max.weight, max.unit, unit) : '—';
 
     return (
       <section className={styles.card} aria-labelledby="next-macrocycle-heading">
-        <h1 id="next-macrocycle-heading" className={styles.heading}>
+        <h1 id="next-macrocycle-heading" className={styles.heading} ref={resultHeading} tabIndex={-1}>
           Macrocycle {outcome.macrocycleNum} has started
         </h1>
+        {outcome.after && !outcome.before && (
+          <p className={styles.text}>
+            Your earlier training maxes couldn’t be loaded, so only the new ones are shown.
+          </p>
+        )}
         {outcome.after ? (
           <table className={styles.table}>
             <caption className={styles.caption}>Training maxes</caption>
@@ -128,11 +141,11 @@ export default function EndMacrocycle({
             </thead>
             <tbody>
               {outcome.after.map((max) => {
-                const before = outcome.before.find((m) => m.lift === max.lift);
-                const changed = show(before) !== show(max);
+                const before = outcome.before?.find((m) => m.lift === max.lift);
+                const changed = outcome.before !== null && show(before) !== show(max);
                 return (
                   <tr key={max.lift} className={changed ? styles.changed : undefined}>
-                    <th scope="row">{nameOf(max.lift)}</th>
+                    <th scope="row">{trainingMaxLiftName(max.lift, customLifts)}</th>
                     <td>{show(before)}</td>
                     <td>{show(max)}</td>
                   </tr>

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { builtInLiftFor, formatWeight } from '@lifting-logbook/core';
+import { formatWeight } from '@lifting-logbook/core';
+import { trainingMaxLiftName } from '@/lib/trainingMaxLiftName';
 import {
   DEFAULT_WEIGHT_INCREMENT,
   type CustomLiftResponse,
@@ -76,14 +77,8 @@ export default function TrainingMaxesForm({
     return null;
   }
 
-  // A max is usually stored by lift id; the row shows that lift's name and saves under the id
-  // (#1291). A max stored by name keeps it.
-  function nameOf(lift: string): string {
-    const custom = customLifts.find((l) => l.id === lift);
-    if (custom) return custom.name;
-    const builtIn = builtInLiftFor(lift);
-    return builtIn?.id === lift ? builtIn.name : lift;
-  }
+  // The row shows a stored lift id's name and saves under the id (#1291).
+  const nameOf = (lift: string) => trainingMaxLiftName(lift, customLifts);
 
   // Stored maxes can mix a lift's spellings (#1135), so two rows can name the same lift. Those
   // rows add their stored value, so neither they nor their inputs' labels read the same.

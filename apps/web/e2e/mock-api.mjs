@@ -2174,12 +2174,17 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    // POST /programs/:p/macrocycles/initialize
     // POST /programs/:p/macrocycles (#1862): ends the current macrocycle, starts the next and
     // recalculates the maxes. Only squat goes up, so the page shows a changed and an unchanged row.
     if (method === 'POST' && rest[0] === 'macrocycles' && rest.length === 1) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
+      const expected = body.expectedMacrocycleNum;
+      if (expected !== undefined && expected !== state.macrocycleNum) {
+        const conflict = { statusCode: 409, message: 'Not the current macrocycle', code: 'macrocycle-not-current' };
+        json(res, { ...conflict, macrocycleNum: state.macrocycleNum }, 409);
+        return;
+      }
       state.macrocycleNum += 1;
       state.trainingMaxes = state.trainingMaxes.map((max) =>
         max.lift === 'squat' ? { ...max, weight: max.weight + 10 } : max,
@@ -2188,6 +2193,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // POST /programs/:p/macrocycles/initialize
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[1] === 'initialize') {
       // The macrocycle it starts is now current (#1550).
       state.noCurrentMacrocycle = false;
