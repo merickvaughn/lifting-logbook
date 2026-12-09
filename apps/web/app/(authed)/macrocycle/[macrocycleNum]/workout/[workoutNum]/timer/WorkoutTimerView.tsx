@@ -207,7 +207,8 @@ export default function WorkoutTimerView({
           </h1>
           <p className={styles.sessionMeta}>
             {running ?
-              `${workoutProgressLabel(phase, setOrdinal)}${phase ? ` · ${phaseSubject(phase)}` : ''}`
+              // No finished lift after "… sets done", where it read as that lift's count (#1882).
+              `${workoutProgressLabel(phase, setOrdinal)}${phase && !restNamesNextLift(phase) ? ` · ${phaseSubject(phase)}` : ''}`
             : queue.length > 0 ?
               `${summary.sets} timed sets · ${formatDuration(summary.totalSeconds)} estimated`
             : 'Not started'}

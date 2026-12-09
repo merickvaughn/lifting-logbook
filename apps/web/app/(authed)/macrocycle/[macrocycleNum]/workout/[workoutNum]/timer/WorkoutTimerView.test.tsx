@@ -87,7 +87,8 @@ describe('WorkoutTimerView', () => {
       await user.click(screen.getByRole('button', { name: 'Skip' }));
       await user.click(screen.getByRole('button', { name: 'Skip' }));
 
-      expect(screen.getByText('1 of 2 workout sets done · Bench Press')).toBeInTheDocument();
+      // The count alone: a lift after it read as that lift's count.
+      expect(screen.getByText('1 of 2 workout sets done')).toBeInTheDocument();
       expect(screen.getByText('Up next: Bench Press · Set 1 · 5 × 200 lbs')).toBeInTheDocument();
       // The lift line under the dial (the queue's rows name each lift too) and its max are empty.
       expect(screen.queryByText('Bench Press', { selector: 'p' })).not.toBeInTheDocument();

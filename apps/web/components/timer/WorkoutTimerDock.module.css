@@ -73,19 +73,25 @@
   color: var(--color-text-heading);
 }
 
+/* Two lines, so a rest's "Up next" keeps the weight on a phone (#1882). */
 .dockSub {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 100%;
+  text-align: left;
 }
 
+/* On the dock's bottom edge, which is fixed, so a second line above doesn't move them (#1882). */
 .dockBtns {
   display: flex;
   gap: var(--space-2);
   flex-shrink: 0;
+  align-self: flex-end;
 }
 
 .dockBtn {
