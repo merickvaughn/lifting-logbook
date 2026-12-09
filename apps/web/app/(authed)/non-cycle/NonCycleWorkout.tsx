@@ -26,6 +26,7 @@ import {
   type StageEntries,
 } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import PhaseTag from '@/components/PhaseTag';
 import {
   createLiftRecord,
   createNonCycleWorkout,
@@ -81,6 +82,8 @@ interface Props {
   unit: WeightUnit;
   /** The workout being added to; none on a new one, which its first set starts. */
   workout: NonCycleWorkoutResponse | null;
+  /** The diet and training phases of the workout's date, as `phaseTag` writes them (#1564). */
+  phaseTag?: string | null;
 }
 
 /**
@@ -102,6 +105,7 @@ export default function NonCycleWorkout({
   customLifts,
   unit,
   workout: initial,
+  phaseTag = null,
 }: Props) {
   const router = useRouter();
   const refreshAfterWrite = useRefreshAfterWrite();
@@ -543,6 +547,7 @@ export default function NonCycleWorkout({
       <h1 className={styles.title}>
         {workout ? `Non-cycle workout ${workout.workoutNum}` : 'New non-cycle workout'}
       </h1>
+      <PhaseTag tag={phaseTag} />
       <p className={styles.intro}>
         Training outside your program. These sets are kept in your history and count toward
         PRs, and they change a training max only if you say yes when you finish.

@@ -7,6 +7,7 @@ import type {
   BodyWeightResponse,
   ImportBatchSummary,
   MacrocycleSummaryResponse,
+  PhaseStretchResponse,
   TrainingMaxHistoryEntryResponse,
 } from '@lifting-logbook/types';
 import {
@@ -197,6 +198,32 @@ describe('HistoryTabs — supplements link (#1378)', () => {
   it('shows no link for a date that is not YYYY-MM-DD', () => {
     render(<HistoryTabs records={[{ ...RECORD, date: '06/01/2026' }]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     expect(screen.queryByRole('link', { name: /Supplements on/ })).toBeNull();
+  });
+});
+
+describe('HistoryTabs — phase tag (#1564)', () => {
+  it('tags a Lift History row dated inside a stretch, and not one outside any', () => {
+    const cut: PhaseStretchResponse = {
+      id: 'cut-1',
+      setting: 'diet',
+      phase: 'cut',
+      startDate: '2026-05-01',
+      endDate: '2026-06-05',
+      createdAt: '2026-05-01T00:00:00.000Z',
+    };
+    const inside: EnrichedRecord = { ...RECORD, id: 'in', date: '2026-06-01' };
+    const outside: EnrichedRecord = { ...RECORD, id: 'out', date: '2026-06-08' };
+    render(
+      <HistoryTabs records={[inside, outside]} tmEntries={[]} macrocycles={[]} phaseStretches={[cut]} unit="lbs" />,
+    );
+
+    const insideRow = screen.getByText('2026-06-01').closest('tr') as HTMLElement;
+    const outsideRow = screen.getByText('2026-06-08').closest('tr') as HTMLElement;
+    expect(within(insideRow).getByTestId('phase-tag')).toHaveTextContent('Phases: Cut');
+    expect(within(outsideRow).queryByTestId('phase-tag')).toBeNull();
+    // Beside the supplements link, in the row's last cell: no new column.
+    expect(within(insideRow).getAllByRole('cell')).toHaveLength(8);
+    expect(within(insideRow).getAllByRole('cell')[7]).toContainElement(within(insideRow).getByTestId('phase-tag'));
   });
 });
 

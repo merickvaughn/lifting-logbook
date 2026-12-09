@@ -203,6 +203,26 @@
   background: var(--color-text-heading);
 }
 
+/* A diet or training phase stretch (#1564): placed like a bar, but not a button. The info text
+   color has at least 3:1 contrast with the track (--color-surface) in all four themes (about 5:1
+   in navy and iron, 8:1 in the dark themes), and the label is set in the track's color on it. */
+.phaseBand {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-info-text);
+  color: var(--color-surface);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
 .deload {
   background: var(--color-border-strong);
   /* A pale fill in a light theme and a dim one in a dark theme, so the label follows the text. */

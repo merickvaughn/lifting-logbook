@@ -6,6 +6,7 @@ import {
   fetchLiftRecords,
   fetchMacrocycles,
   fetchNonCycleRecords,
+  fetchPhaseStretches,
   fetchTrainingMaxHistory,
 } from '@/lib/api';
 import { getPreferredUnit } from '@/lib/preferences';
@@ -17,6 +18,7 @@ import type {
   ImportBatchSummary,
   LiftRecordResponse,
   MacrocycleSummaryResponse,
+  PhaseStretchResponse,
   TrainingMaxHistoryEntryResponse,
   WeightUnit,
 } from '@lifting-logbook/types';
@@ -58,7 +60,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const fromProgram = <T,>(load: (program: string) => Promise<T>, none: T): Promise<T> =>
     program === undefined ? Promise.resolve(none) : load(program);
 
-  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, bodyWeights, unit] = await Promise.all([
+  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, bodyWeights, unit, phaseStretches] = await Promise.all([
     // fallback-covered-by: apps/web/e2e/staging.spec.ts
     fromProgram(fetchLiftRecords, []).catch((): LiftRecordResponse[] => {
       loadFailed = true;
@@ -101,6 +103,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       return [];
     }),
     getPreferredUnit(),
+    // The diet and training phases each Lift History row is tagged with (#1564). Without them the
+    // rows show no tag, and nothing else changes.
+    // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
+    fetchPhaseStretches().catch((err: unknown): PhaseStretchResponse[] => {
+      console.error('[HistoryPage] phase stretches fetch failed, showing no phase tags', err);
+      return [];
+    }),
   ]);
 
   const records = [...programRecords, ...nonCycleRecords];
@@ -186,6 +195,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         customLifts={liftNames}
         bodyWeights={bodyWeights}
         bodyWeightsFailed={bodyWeightsFailed}
+        phaseStretches={phaseStretches}
         unit={unit}
       />
     </main>

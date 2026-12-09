@@ -13,6 +13,7 @@ jest.mock('@/lib/api', () => ({
   fetchUserSettings: jest.fn().mockResolvedValue({ activeProgram: '5-3-1' }),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
+  fetchPhaseStretches: jest.fn().mockResolvedValue([]),
 }));
 jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn().mockResolvedValue('lbs') }));
 jest.mock('@/lib/client-api', () => ({ undoImport: jest.fn() }));

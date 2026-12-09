@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { PhaseStretchResponse } from '@lifting-logbook/types';
 import FocusCalendar from './FocusCalendar';
 import {
   createFocusBlock,
@@ -444,5 +445,91 @@ describe('FocusCalendar — Body weight line (#1631)', () => {
     render(<FocusCalendar phases={PHASES} unit="lbs" bodyWeightsFailed />);
     expect(await screen.findByText('Couldn’t load your weigh-ins.')).toBeInTheDocument();
     expect(screen.queryByText('No weigh-ins in this window.')).not.toBeInTheDocument();
+  });
+});
+
+describe('FocusCalendar — Diet phase and Training phase rows (#1564)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // Window Sep 1 2026 – Mar 31 2027.
+    mockToday.mockReturnValue('2026-10-23');
+    mockFetchBlocks.mockResolvedValue([]);
+  });
+
+  const stretch = (
+    id: string,
+    setting: 'diet' | 'training',
+    phase: string,
+    startDate: string,
+    endDate: string | null,
+  ): PhaseStretchResponse =>
+    ({ id, setting, phase, startDate, endDate, createdAt: '2026-01-01T00:00:00.000Z' }) as PhaseStretchResponse;
+
+  /** The track of the row whose label reads `label`. */
+  const track = (label: string) => {
+    const row = screen.getByText(label, { selector: 'b' }).closest('div') as HTMLElement;
+    return within(row);
+  };
+
+  it('draws a band per stretch, labelled with its value and named with its dates', async () => {
+    render(
+      <FocusCalendar
+        phases={PHASES}
+        unit="lbs"
+        phaseStretches={[
+          stretch('cut', 'diet', 'cut', '2026-10-01', '2026-12-31'),
+          stretch('old', 'diet', 'bulk', '2026-01-01', '2026-03-31'), // before the window
+          stretch('power', 'training', 'power', '2026-09-01', '2026-10-31'),
+        ]}
+      />,
+    );
+
+    const cut = await screen.findByRole('img', { name: 'Cut, Oct 1 – Dec 31, 2026' });
+    expect(cut).toHaveTextContent('Cut');
+    expect(cut).toHaveAttribute('title', 'Cut, Oct 1 – Dec 31, 2026');
+    expect(leftWidth(cut)[0]).toBeCloseTo(pct(30));
+    expect(leftWidth(cut)[1]).toBeCloseTo(pct(92));
+    // The bands are in their own rows, with the Settings labels, and nothing to press.
+    expect(track('Diet phase').getByRole('img')).toBe(cut);
+    expect(track('Training phase').getByRole('img', { name: 'Power (plyometric), Sep 1 – Oct 31, 2026' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Bulk/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cut/ })).not.toBeInTheDocument();
+  });
+
+  it('runs an open stretch to the edge of the view, and says "onward"', async () => {
+    render(
+      <FocusCalendar
+        phases={PHASES}
+        unit="lbs"
+        phaseStretches={[stretch('str', 'training', 'strength', '2026-11-01', null)]}
+      />,
+    );
+
+    const band = await screen.findByRole('img', { name: 'Strength, Nov 1, 2026 onward' });
+    const [left, width] = leftWidth(band);
+    expect(left).toBeCloseTo(pct(61)); // Nov 1
+    expect(left + width).toBeCloseTo(100);
+  });
+
+  it('says a row has none in view, and links to Settings', async () => {
+    render(
+      <FocusCalendar
+        phases={PHASES}
+        unit="lbs"
+        phaseStretches={[stretch('old', 'diet', 'cut', '2026-01-01', '2026-03-31')]}
+      />,
+    );
+
+    expect(await screen.findAllByText('None in view.', { exact: false })).toHaveLength(2);
+    expect(track('Diet phase').getByRole('link', { name: 'Add in Settings' })).toHaveAttribute('href', '/settings/phases');
+    expect(track('Training phase').getByRole('link', { name: 'Add in Settings' })).toHaveAttribute('href', '/settings/phases');
+  });
+
+  it('says the phases couldn’t be loaded rather than that there are none', async () => {
+    render(<FocusCalendar phases={PHASES} unit="lbs" phaseStretches={null} />);
+
+    expect(await screen.findAllByText('Couldn’t load your phases.')).toHaveLength(2);
+    expect(screen.queryByText('None in view.', { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Add in Settings' })).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
-import type { DietPhase, TrainingPhase } from '@lifting-logbook/types';
+import { stretchHolds } from '@lifting-logbook/core';
+import type { DietPhase, PhaseStretchResponse, TrainingPhase } from '@lifting-logbook/types';
 
 /** How each diet phase is written on screen (#1562). */
 export const DIET_PHASE_LABELS: Record<DietPhase, string> = {
@@ -16,3 +17,27 @@ export const TRAINING_PHASE_LABELS: Record<TrainingPhase, string> = {
   peaking: 'Peaking',
   maintenance: 'Maintenance',
 };
+
+/** A stretch's value as its Settings label. */
+export function stretchLabel(stretch: PhaseStretchResponse): string {
+  return stretch.setting === 'diet' ? DIET_PHASE_LABELS[stretch.phase] : TRAINING_PHASE_LABELS[stretch.phase];
+}
+
+/**
+ * The tag for a date (#1564): the diet phase, then the training phase, of the stretches holding
+ * `date`, joined with " · ", as in "Cut · Strength". Maintenance is in both settings, so it names
+ * its setting ("Diet maintenance"). Null when no stretch holds the date.
+ */
+export function phaseTag(stretches: readonly PhaseStretchResponse[], date: string): string | null {
+  const parts: string[] = [];
+  for (const setting of ['diet', 'training'] as const) {
+    const stretch = stretches.find((s) => s.setting === setting && stretchHolds(s, date));
+    if (!stretch) continue;
+    parts.push(
+      stretch.phase === 'maintenance' ?
+        setting === 'diet' ? 'Diet maintenance' : 'Training maintenance'
+      : stretchLabel(stretch),
+    );
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
+}

@@ -17,8 +17,12 @@ import {
   type FocusBlockResponse,
   type FocusBlockStatus,
   type FocusBlockSummaryResponse,
+  type PhaseSetting,
+  type PhaseStretchResponse,
   type WeightUnit,
 } from '@lifting-logbook/types';
+import { stretchLabel } from '@/lib/phases';
+import { formatDay } from '@/lib/supplementHistory';
 import { createFocusBlock, deleteFocusBlock, fetchFocusBlocks, fetchFocusBlockSummary } from '@/lib/client-api';
 import {
   autoRollSource,
@@ -60,9 +64,15 @@ interface Props {
   bodyWeights?: BodyWeightResponse[];
   /** The page couldn't read the weigh-ins, which the Body weight row says. */
   bodyWeightsFailed?: boolean;
+  /**
+   * The lifter's diet and training phase stretches (#1564), all of them: the window is only known
+   * here. Null when the page couldn't read them, which the two phase rows say.
+   */
+  phaseStretches?: readonly PhaseStretchResponse[] | null;
 }
 
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
+const NO_PHASE_STRETCHES: PhaseStretchResponse[] = [];
 
 function placementStyle(start: string, end: string, view: CalendarWindow): CSSProperties | null {
   const placement = barPlacement(start, end, view);
@@ -78,6 +88,7 @@ export default function FocusCalendar({
   unit,
   bodyWeights = NO_BODY_WEIGHTS,
   bodyWeightsFailed = false,
+  phaseStretches = NO_PHASE_STRETCHES,
 }: Props) {
   // Set after mount: the server doesn't know the user's calendar day (ADR-039 §5), and
   // rendering it on the server would mismatch on hydration.
@@ -219,6 +230,9 @@ export default function FocusCalendar({
           </div>
         </div>
 
+        <PhaseRow setting="diet" stretches={phaseStretches} view={view} grid={grid} />
+        <PhaseRow setting="training" stretches={phaseStretches} view={view} grid={grid} />
+
         <BodyWeightRow entries={bodyWeights} failed={bodyWeightsFailed} view={view} unit={unit} grid={grid} />
 
         <div className={styles.divider}>Focus</div>
@@ -311,10 +325,71 @@ export default function FocusCalendar({
   );
 }
 
+const PHASE_ROW_LABELS: Record<PhaseSetting, string> = { diet: 'Diet phase', training: 'Training phase' };
+
+/**
+ * A Diet phase or Training phase row (#1564): each of the lifter's stretches of that setting as a
+ * band labelled with its value. An open stretch runs to the view's end. Bands aren't buttons: the
+ * band already shows all there is, and its accessible name carries the value and the dates.
+ * `stretches` is null when the page couldn't read them.
+ */
+function PhaseRow({
+  setting,
+  stretches,
+  view,
+  grid,
+}: {
+  setting: PhaseSetting;
+  stretches: readonly PhaseStretchResponse[] | null;
+  view: CalendarWindow;
+  grid: ReactNode;
+}) {
+  const bands = (stretches ?? [])
+    .filter((s) => s.setting === setting)
+    .map((s) => ({ stretch: s, style: placementStyle(s.startDate, s.endDate ?? view.end, view) }))
+    .filter((b): b is { stretch: PhaseStretchResponse; style: CSSProperties } => b.style !== null);
+
+  return (
+    <div className={styles.row}>
+      <span className={styles.label}>
+        <b>{PHASE_ROW_LABELS[setting]}</b>
+      </span>
+      <div className={styles.track}>
+        {grid}
+        {bands.length === 0 && (
+          <span className={styles.trackNote}>
+            <span>
+              {stretches === null ? (
+                'Couldn’t load your phases.'
+              ) : (
+                <>
+                  None in view. <Link href="/settings/phases">Add in Settings</Link>
+                </>
+              )}
+            </span>
+          </span>
+        )}
+        {bands.map(({ stretch, style }) => {
+          const label = stretchLabel(stretch);
+          const name =
+            stretch.endDate === null ?
+              `${label}, ${formatDay(stretch.startDate)} onward`
+            : `${label}, ${runLabel(stretch.startDate, stretch.endDate)}`;
+          return (
+            <span key={stretch.id} role="img" className={styles.phaseBand} style={style} aria-label={name} title={name}>
+              {label}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /**
  * The Body weight row (#1631): a line through the weigh-ins in view, on the calendar's date axis,
  * so a program phase sits above the weight that went with it. Each weight shows in the preferred
- * unit. It sits under the program row; #1560's Diet phase row, when it ships, goes above it.
+ * unit. It sits under the Diet phase and Training phase rows (#1564).
  */
 function BodyWeightRow({
   entries,

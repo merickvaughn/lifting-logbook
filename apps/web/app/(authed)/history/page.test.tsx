@@ -12,6 +12,7 @@ jest.mock('@/lib/api', () => ({
   fetchRecordedPrograms: jest.fn().mockResolvedValue([]),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
+  fetchPhaseStretches: jest.fn().mockResolvedValue([]),
   // Read through the real lib/active-program, so these tests hold whichever of its reads the page uses.
   fetchUserSettings: jest.fn().mockResolvedValue({ activeProgram: '5-3-1' }),
 }));
@@ -26,12 +27,14 @@ jest.mock('./HistoryTabs', () => ({
     imports,
     bodyWeights,
     bodyWeightsFailed,
+    phaseStretches,
   }: {
     records: unknown;
     macrocycles: unknown;
     imports: unknown;
     bodyWeights: unknown;
     bodyWeightsFailed: boolean;
+    phaseStretches: unknown;
   }) => (
     <div
       data-records={JSON.stringify(records)}
@@ -39,6 +42,7 @@ jest.mock('./HistoryTabs', () => ({
       data-imports={JSON.stringify(imports)}
       data-body-weights={JSON.stringify(bodyWeights)}
       data-body-weights-failed={String(bodyWeightsFailed)}
+      data-phase-stretches={JSON.stringify(phaseStretches)}
     />
   ),
 }));
@@ -50,6 +54,7 @@ import {
   fetchLiftRecords,
   fetchMacrocycles,
   fetchNonCycleRecords,
+  fetchPhaseStretches,
   fetchRecordedPrograms,
   fetchTrainingMaxHistory,
   fetchUserSettings,
@@ -212,6 +217,39 @@ describe('HistoryPage imports', () => {
     // The history itself loaded, so its notice isn't shown.
     expect(html).not.toContain('latest history');
     expect(html).toContain('data-imports="[]"');
+  });
+});
+
+// #1564: the diet and training phases each Lift History row is tagged with.
+describe('HistoryPage phase stretches', () => {
+  const CUT = { id: 'c', setting: 'diet', phase: 'cut', startDate: '2026-01-05', endDate: null, createdAt: '' };
+
+  beforeEach(() => {
+    (fetchLiftRecords as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleRecords as jest.Mock).mockResolvedValue([]);
+    (fetchTrainingMaxHistory as jest.Mock).mockResolvedValue({ entries: [] });
+    (fetchMacrocycles as jest.Mock).mockResolvedValue([]);
+    (fetchImportBatches as jest.Mock).mockResolvedValue([]);
+  });
+
+  it('passes them to the tabs', async () => {
+    (fetchPhaseStretches as jest.Mock).mockResolvedValueOnce([CUT]);
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+    const encoded = html.match(/data-phase-stretches="([^"]*)"/)?.[1] ?? '';
+    expect(JSON.parse(encoded.replace(/&quot;/g, '"'))).toEqual([CUT]);
+  });
+
+  it('passes none, with no notice, when they can’t be loaded', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    (fetchPhaseStretches as jest.Mock).mockRejectedValueOnce(new Error('API unavailable'));
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+    expect(html).toContain('data-phase-stretches="[]"');
+    expect(html).not.toContain('role="status"');
+    expect(errSpy).toHaveBeenCalledWith(
+      '[HistoryPage] phase stretches fetch failed, showing no phase tags',
+      expect.any(Error),
+    );
+    errSpy.mockRestore();
   });
 });
 

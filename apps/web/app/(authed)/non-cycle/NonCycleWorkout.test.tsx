@@ -312,6 +312,25 @@ describe('NonCycleWorkout (#1184)', () => {
     confirm.mockRestore();
   });
 
+  it('shows the phase tag it is given under the title, and none without one (#1564)', () => {
+    const { unmount } = render(
+      <NonCycleWorkout
+        program="5-3-1"
+        catalog={[]}
+        complexes={[]}
+        customLifts={[]}
+        unit="lbs"
+        workout={WORKOUT}
+        phaseTag="Diet maintenance · Training maintenance"
+      />,
+    );
+    expect(screen.getByTestId('phase-tag')).toHaveTextContent('Phases: Diet maintenance · Training maintenance');
+    unmount();
+
+    renderWorkout(WORKOUT);
+    expect(screen.queryByTestId('phase-tag')).not.toBeInTheDocument();
+  });
+
   it('labels a set stored under a catalog or custom lift id by the lift’s name (#1718)', () => {
     renderWorkout(
       {
