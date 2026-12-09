@@ -9,6 +9,7 @@ import { MacrocycleDashboard, LiftRecord, LiftingProgramSpec, TrainingMax, Train
 import { BodyWeightEntry, DEFAULT_FOCUS_BUDGET } from '@lifting-logbook/types';
 import { AuthUser, IAuthProvider } from './auth';
 import { IBarbellComplexRepository } from './IBarbellComplexRepository';
+import { BodyMeasurementEntry, IBodyMeasurementRepository } from './IBodyMeasurementRepository';
 import { IBodyWeightRepository } from './IBodyWeightRepository';
 import { IRepositoryFactory, RepositoryBundle } from './factory';
 import { ICustomLiftRepository } from './ICustomLiftRepository';
@@ -104,6 +105,16 @@ const _liftRecordRepo: ILiftRecordRepository = {
     Promise.resolve(null),
   deleteLiftRecordsByNaturalKeys: (): Promise<number> =>
     Promise.resolve(0),
+};
+
+// ---------------------------------------------------------------------------
+// IBodyMeasurementRepository
+// ---------------------------------------------------------------------------
+
+const _bodyMeasurementRepo: IBodyMeasurementRepository = {
+  listMeasurements: (): Promise<BodyMeasurementEntry[]> => Promise.resolve([]),
+  recordMeasurements: (): Promise<void> => Promise.resolve(),
+  deleteMeasurement: (): Promise<boolean> => Promise.resolve(false),
 };
 
 // ---------------------------------------------------------------------------
@@ -240,6 +251,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       workoutSchedule: null,
       defaultWeightIncrement: null,
       unit: null,
+      lengthUnit: 'in',
       defaultProgression: null,
     }),
   upsertSettings: () =>
@@ -248,6 +260,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       workoutSchedule: null,
       defaultWeightIncrement: null,
       unit: null,
+      lengthUnit: 'in',
       defaultProgression: null,
     }),
 };
@@ -408,6 +421,7 @@ const _importBatchRepo: IImportBatchRepository = {
 
 const _repositoryBundle: RepositoryBundle = {
   barbellComplex: _barbellComplexRepo,
+  bodyMeasurement: _bodyMeasurementRepo,
   bodyWeight: _bodyWeightRepo,
   customLift: _customLiftRepo,
   customProgram: _customProgramRepo,

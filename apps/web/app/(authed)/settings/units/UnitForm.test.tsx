@@ -37,6 +37,7 @@ describe('UnitForm', () => {
       workoutSchedule: null,
       defaultWeightIncrement: null,
       unit: 'kg',
+      lengthUnit: 'cm',
       defaultProgression: null,
     });
 

@@ -1,4 +1,5 @@
 import {
+  LengthUnit,
   LiftProgressionType,
   UserSettingsResponse,
   UserWorkoutSchedule,
@@ -26,6 +27,9 @@ export interface UpsertSettingsPatch {
   // Explicit `null` clears the preference (falls back to 'lbs'); `undefined`
   // leaves it unchanged.
   unit?: WeightUnit | null;
+  // Explicit `null` clears the choice, so the length unit follows `unit` again (#1865);
+  // `undefined` leaves it unchanged.
+  lengthUnit?: LengthUnit | null;
   // Replaces the whole default progression (#1210); explicit `null` clears it so each lift's
   // catalog default applies; `undefined` leaves it unchanged.
   defaultProgression?: DefaultProgressionPatch | null;

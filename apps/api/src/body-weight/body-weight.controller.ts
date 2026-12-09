@@ -14,6 +14,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  findMeasurementProblem,
   findWeighInsInNotes,
   getBodyweightComponentLifts,
   LIFT_CATALOG,
@@ -29,10 +30,20 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator';
 import { parseIsoDateParam, parseWriteDate } from '../iso-date-param';
 import { AuthUser } from '../ports/auth';
+import { InvalidRequestError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { PutBodyWeightDto } from './put-body-weight.dto';
 import { RecordBodyWeightsDto } from './record-body-weights.dto';
+
+/**
+ * A weigh-in is the measurement of kind weight, so it takes the catalog's bounds, the ones
+ * `PUT /measurements/:date` applies (#1865): what one route stores, the other can save back.
+ */
+function checkWeighIn(name: string, weight: number, unit: BodyWeightEntry['unit']): void {
+  const problem = findMeasurementProblem([{ kind: 'weight', value: weight, unit }]);
+  if (problem) throw new InvalidRequestError(`${name}: ${problem.replace(/^values\[0\]: /, '')}`);
+}
 
 const toResponse = (entry: BodyWeightEntry): BodyWeightResponse => ({
   date: toIsoDate(entry.date),
@@ -99,6 +110,7 @@ export class BodyWeightController {
     const entries = body.entries.map((entry, i) => {
       const date = parseWriteDate(`entries[${i}].date`, entry.date);
       if (seen.has(date)) throw new BadRequestException(`entries has ${date} more than once`);
+      checkWeighIn(`entries[${i}]`, entry.weight, entry.unit);
       seen.add(date);
       return { date: parseIsoDate(date), weight: entry.weight, unit: entry.unit };
     });
@@ -127,6 +139,7 @@ export class BodyWeightController {
     @CurrentUser() user: AuthUser,
   ): Promise<void> {
     const date = parseWriteDate('date', dateParam);
+    checkWeighIn('weight', body.weight, body.unit);
     const { bodyWeight } = await this.factory.forUser(user);
     await bodyWeight.recordBodyWeight({ date: parseIsoDate(date), weight: body.weight, unit: body.unit });
   }

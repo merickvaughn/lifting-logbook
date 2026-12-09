@@ -50,6 +50,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       workoutSchedule: null,
       defaultWeightIncrement: null,
       unit: null,
+      lengthUnit: 'in',
       defaultProgression: null,
     });
   });
@@ -70,6 +71,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       workoutSchedule: { type: 'fixed', days: [0, 2, 4] },
       defaultWeightIncrement: 0.625,
       unit: 'kg',
+      lengthUnit: 'cm',
       defaultProgression: { type: 'double', increment: null, repsLow: 8, repsHigh: 12 },
     });
 
@@ -91,6 +93,27 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
     const cleared = await patchJson('/users/me/settings', token, { unit: null });
     expect(cleared.statusCode).toBe(200);
     expect(cleared.json().unit).toBeNull();
+  });
+
+  describe('lengthUnit (#1865)', () => {
+    it('reads in for an lb lifter, cm for a kg lifter and in with no unit set, while unset', async () => {
+      expect((await get('/users/me/settings', 'settings-length-none')).json().lengthUnit).toBe('in');
+      expect((await patchJson('/users/me/settings', 'settings-length-lb', { unit: 'lbs' })).json().lengthUnit).toBe('in');
+      expect((await patchJson('/users/me/settings', 'settings-length-kg', { unit: 'kg' })).json().lengthUnit).toBe('cm');
+    });
+
+    it('returns a chosen length unit on the next read, and follows the weight unit again once cleared', async () => {
+      const token = 'settings-length-chosen';
+      await patchJson('/users/me/settings', token, { unit: 'lbs' });
+      expect((await patchJson('/users/me/settings', token, { lengthUnit: 'cm' })).statusCode).toBe(200);
+      expect((await get('/users/me/settings', token)).json()).toMatchObject({ unit: 'lbs', lengthUnit: 'cm' });
+      await patchJson('/users/me/settings', token, { lengthUnit: null });
+      expect((await get('/users/me/settings', token)).json().lengthUnit).toBe('in');
+    });
+
+    it('refuses a length unit other than in or cm', async () => {
+      expect((await patchJson('/users/me/settings', 'settings-length-bad', { lengthUnit: 'mm' })).statusCode).toBe(400);
+    });
   });
 
   // Regression coverage for #1034: the schedule-shape check used to hang off a placeholder

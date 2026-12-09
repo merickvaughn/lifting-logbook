@@ -1,0 +1,72 @@
+import type { BodyMeasurementValue } from '@lifting-logbook/types';
+import { findMeasurementProblem, replacedSides } from '../../../src/measurements';
+
+describe('replacedSides (#1865)', () => {
+  it('replaces the sides with none, none with a side, and nothing for a kind that is not a limb', () => {
+    expect(replacedSides('upper_arm', 'none')).toEqual(['left', 'right']);
+    expect(replacedSides('upper_arm', 'left')).toEqual(['none']);
+    expect(replacedSides('chest', 'none')).toEqual([]);
+    expect(replacedSides('wingspan', 'none')).toEqual([]);
+  });
+});
+
+const ok = (values: BodyMeasurementValue[]) => expect(findMeasurementProblem(values)).toBeNull();
+const refused = (values: BodyMeasurementValue[], why: RegExp) => expect(findMeasurementProblem(values)).toMatch(why);
+
+describe('findMeasurementProblem (#1865)', () => {
+  it('accepts values inside their bounds, in a unit that fits their kind', () => {
+    ok([
+      { kind: 'weight', value: 180, unit: 'lbs' },
+      { kind: 'chest', value: 104, unit: 'cm' },
+      { kind: 'upper_arm', side: 'left', value: 15, unit: 'in' },
+      { kind: 'upper_arm', side: 'right', value: 15.25, unit: 'in' },
+      { kind: 'body_fat', value: 14, unit: '%' },
+    ]);
+  });
+
+  it('checks bounds in the base unit, so a value in cm or kg is converted first', () => {
+    ok([{ kind: 'chest', value: 200, unit: 'cm' }]); // 78.7 in
+    refused([{ kind: 'chest', value: 240, unit: 'cm' }], /outside its range/); // 94.5 in
+    ok([{ kind: 'weight', value: 400, unit: 'kg' }]); // 882 lb
+    refused([{ kind: 'weight', value: 500, unit: 'kg' }], /outside its range/); // 1102 lb
+  });
+
+  it('refuses a value outside its bounds', () => {
+    refused([{ kind: 'chest', value: 400, unit: 'in' }], /Chest of 400 in is outside its range/);
+    refused([{ kind: 'chest', value: 0, unit: 'in' }], /outside its range/);
+  });
+
+  it("refuses a unit that doesn't fit the kind's value type", () => {
+    refused([{ kind: 'chest', value: 40, unit: 'kg' }], /Chest is recorded in in or cm, not kg/);
+    refused([{ kind: 'body_fat', value: 14, unit: 'cm' }], /recorded in %/);
+    refused([{ kind: 'weight', value: 180, unit: 'in' }], /recorded in lbs or kg/);
+  });
+
+  it('refuses an unknown kind, a side on a kind that is not a limb, and an unknown side', () => {
+    refused([{ kind: 'wingspan', value: 70, unit: 'in' }], /not a measurement/);
+    refused([{ kind: 'chest', side: 'left', value: 40, unit: 'in' }], /Chest has no sides/);
+    refused([{ kind: 'upper_arm', side: 'middle' as 'left', value: 15, unit: 'in' }], /side must be one of/);
+  });
+
+  it('refuses a kind and side sent twice, and a limb sent both once and by side', () => {
+    refused(
+      [
+        { kind: 'chest', value: 40, unit: 'in' },
+        { kind: 'chest', value: 41, unit: 'in' },
+      ],
+      /Chest \(none\) more than once/,
+    );
+    refused(
+      [
+        { kind: 'upper_arm', value: 15, unit: 'in' },
+        { kind: 'upper_arm', side: 'left', value: 15, unit: 'in' },
+      ],
+      /both once and by side/,
+    );
+  });
+
+  it('refuses an empty request and a value that is not a finite number', () => {
+    refused([], /must not be empty/);
+    refused([{ kind: 'chest', value: Number.NaN, unit: 'in' }], /must be a number/);
+  });
+});

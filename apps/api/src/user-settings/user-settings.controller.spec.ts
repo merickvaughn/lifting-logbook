@@ -17,6 +17,7 @@ const EMPTY_SETTINGS: UserSettingsResponse = {
   workoutSchedule: null,
   defaultWeightIncrement: null,
   unit: null,
+  lengthUnit: 'in',
   defaultProgression: null,
 };
 
@@ -47,6 +48,7 @@ describe('UserSettingsController', () => {
         workoutSchedule: { type: 'fixed', days: [0, 2, 4] },
         defaultWeightIncrement: 0.625,
         unit: 'kg',
+        lengthUnit: 'cm',
         defaultProgression: null,
       });
 
@@ -58,6 +60,7 @@ describe('UserSettingsController', () => {
         workoutSchedule: { type: 'fixed', days: [0, 2, 4] },
         defaultWeightIncrement: 0.625,
         unit: 'kg',
+        lengthUnit: 'cm',
         defaultProgression: null,
       });
     });

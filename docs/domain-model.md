@@ -774,7 +774,19 @@ measurement ([#1864](https://github.com/merickvaughn/lifting-logbook/issues/1864
 | **Measurement kind** | `MeasurementKindDef` in the catalog (`packages/core/src/measurements/catalog.ts`): id, label, group, value type (weight, length or percent), whether it is a limb, whether it is taken as a flat span, a hint and plausible bounds | **Code**, not rows. The `kind` column holds the id; adding a kind needs no migration |
 | **Measurement** | date, kind, side, value, unit | One `body_measurement` row, unique on `(userId, date, kind, side)`. `side` is `left` or `right` for a limb and `none` otherwise, never null, so one date and kind can't hold two unsided rows |
 
-The unit is stored per row, as entered, as for weigh-ins. The `body_weight` table still holds the
+The unit is stored per row, as entered, as for weigh-ins. The lifter's `lengthUnit` setting (`in` or
+`cm`; unset, it follows the weight unit) only chooses how lengths are shown.
+
+The routes are `GET /measurements`, `PUT /measurements/:date` and `DELETE
+/measurements/:date/:kind?side=` ([#1865](https://github.com/merickvaughn/lifting-logbook/issues/1865)).
+A `PUT` records only the values it sends; the date's other values stay. A limb holds one form per
+date, either one `none` value or a `left` and a `right`, so recording one form removes the other.
+`findMeasurementProblem` in `packages/core/src/measurements/validate.ts` checks each value's kind,
+side, unit and bounds before anything is stored. `/body-weight` reads and writes the same rows, kind
+`weight`. The data export lists weight under `bodyWeights` and every other kind under
+`bodyMeasurements`.
+
+The `body_weight` table still holds the
 weigh-ins it had when `body_measurement` was created, copied in by that migration. The API no longer
 reads or writes it; the seed cleanup, the snapshots spec and the data export's model list still
 name it, and [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) drops it.

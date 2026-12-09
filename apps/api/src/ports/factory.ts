@@ -1,5 +1,6 @@
 import { AuthUser } from './auth';
 import { IBarbellComplexRepository } from './IBarbellComplexRepository';
+import { IBodyMeasurementRepository } from './IBodyMeasurementRepository';
 import { IBodyWeightRepository } from './IBodyWeightRepository';
 import { ICustomLiftRepository } from './ICustomLiftRepository';
 import { ICustomProgramRepository } from './ICustomProgramRepository';
@@ -34,6 +35,7 @@ import { IWorkoutSkipOverrideRepository } from './IWorkoutSkipOverrideRepository
 
 export interface RepositoryBundle {
   barbellComplex: IBarbellComplexRepository;
+  bodyMeasurement: IBodyMeasurementRepository;
   bodyWeight: IBodyWeightRepository;
   customLift: ICustomLiftRepository;
   customProgram: ICustomProgramRepository;

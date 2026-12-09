@@ -9,6 +9,7 @@ type Row = {
   workoutSchedule: unknown;
   defaultWeightIncrement: number | null;
   unit: string | null;
+  lengthUnit?: string | null;
   // Optional so the older fixtures below, seeded without them, read as an unset default.
   defaultProgression?: string | null;
   defaultProgressionIncrement?: number | null;
@@ -42,6 +43,7 @@ function makePrismaMock(): { client: PrismaExecutor; store: Map<string, Row> } {
                 workoutSchedule: create.workoutSchedule ?? null,
                 defaultWeightIncrement: create.defaultWeightIncrement ?? null,
                 unit: create.unit ?? null,
+                lengthUnit: create.lengthUnit ?? null,
                 defaultProgression: create.defaultProgression ?? null,
                 defaultProgressionIncrement: create.defaultProgressionIncrement ?? null,
                 defaultProgressionRepsLow: create.defaultProgressionRepsLow ?? null,
@@ -72,6 +74,7 @@ describe('PrismaUserSettingsRepository', () => {
       workoutSchedule: null,
       defaultWeightIncrement: null,
       unit: null,
+      lengthUnit: 'in',
       defaultProgression: null,
     });
   });
@@ -210,7 +213,22 @@ describe('PrismaUserSettingsRepository', () => {
       workoutSchedule: null,
       defaultWeightIncrement: 2.5,
       unit: 'kg',
+      lengthUnit: 'cm',
       defaultProgression: null,
     });
+  });
+
+  // #1865: unset, the length unit follows the weight unit; a choice is stored and can be cleared.
+  it('stores a chosen length unit and clears it back to the derived one', async () => {
+    await repo.upsertSettings({ unit: 'kg' });
+    expect((await repo.upsertSettings({ lengthUnit: 'in' })).lengthUnit).toBe('in');
+    expect(mock.store.get(USER_ID)?.lengthUnit).toBe('in');
+    expect((await repo.getSettings()).lengthUnit).toBe('in');
+    expect((await repo.upsertSettings({ lengthUnit: null })).lengthUnit).toBe('cm');
+  });
+
+  it('creates a row with a chosen length unit', async () => {
+    await repo.upsertSettings({ lengthUnit: 'cm' });
+    expect((await repo.getSettings()).lengthUnit).toBe('cm');
   });
 });

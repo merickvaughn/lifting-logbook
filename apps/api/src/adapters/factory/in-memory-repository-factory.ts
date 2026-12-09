@@ -3,6 +3,7 @@ import { LiftRecord } from '@lifting-logbook/core';
 import { AuthUser } from '../../ports/auth';
 import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { InMemoryBarbellComplexRepository } from '../in-memory/barbell-complex.adapter';
+import { InMemoryBodyMeasurementRepository } from '../in-memory/body-measurement.adapter';
 import { InMemoryBodyWeightRepository } from '../in-memory/body-weight.adapter';
 import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
 import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
@@ -66,11 +67,14 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       // One store for custom programs and their spec rows, as Prisma has one table (#1667).
       const customProgram = new InMemoryCustomProgramRepository();
       const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed, customProgram);
+      // Weigh-ins are measurements of kind weight, as in Prisma's one table (#1865).
+      const bodyMeasurement = new InMemoryBodyMeasurementRepository();
       const bundle: RepositoryBundle = {
         dataSnapshot: new InMemoryDataSnapshotRepository(),
         trainingData,
         barbellComplex,
-        bodyWeight: new InMemoryBodyWeightRepository(),
+        bodyMeasurement,
+        bodyWeight: new InMemoryBodyWeightRepository(bodyMeasurement),
         customLift,
         customProgram,
         focus: new InMemoryFocusRepository(),
