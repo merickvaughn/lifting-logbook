@@ -195,6 +195,7 @@ describe('ComplexCard (#1496)', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 2' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm remove Bear round 2' }));
 
     await waitFor(() => expect(mockedDelete).toHaveBeenCalledTimes(2));
     expect(mockedDelete.mock.calls).toEqual([
@@ -222,6 +223,7 @@ describe('ComplexCard (#1496)', () => {
     expect(onWritten).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 2' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm remove Bear round 2' }));
     await waitFor(() => expect(mockedDelete).toHaveBeenCalledTimes(2));
     await screen.findByText('Removed round 2.');
     expect(onWritten).toHaveBeenCalledTimes(2);
@@ -320,8 +322,23 @@ describe('ComplexCard (#1496)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Discarded round 2.');
 
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm remove Bear round 1' }));
     await waitFor(() => expect(add).toHaveFocus());
     expect(screen.getByRole('status')).toHaveTextContent('Removed round 1.');
+  });
+
+  it('asks before removing a saved round, and Keep deletes nothing (#1949)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot({ logged: [{ id: 'r1-d', setNum: 1, weight: 135, reps: 1, lift: 'Deadlift', complexRound: 1 }] }));
+
+    await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));
+    expect(mockedDelete).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Confirm remove Bear round 1' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Keep Bear round 1' }));
+    expect(mockedDelete).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Confirm remove Bear round 1' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Bear round 1' })).toHaveFocus();
   });
 
   it('reports a failed delete through logClientError and keeps the round', async () => {
@@ -331,6 +348,7 @@ describe('ComplexCard (#1496)', () => {
     renderCard(slot({ logged: [{ id: 'r1-d', setNum: 1, weight: 135, reps: 1, lift: 'Deadlift', complexRound: 1 }] }));
 
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm remove Bear round 1' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to remove round 1. Try again.');
     expect(logClientError).toHaveBeenCalledWith('deleteLiftRecord', failure, expect.objectContaining({ id: 'r1-d' }));

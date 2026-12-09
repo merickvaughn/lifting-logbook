@@ -290,6 +290,12 @@
   color: var(--color-text-muted);
 }
 
+/* On a logged row's green the muted text fell under 4.5:1 in navy (#1949), so it takes the
+   body text colour there. */
+.setRowLogged .cancelBtn {
+  color: var(--color-text);
+}
+
 .setCheck {
   color: var(--color-success-text);
   font-weight: var(--font-weight-bold);

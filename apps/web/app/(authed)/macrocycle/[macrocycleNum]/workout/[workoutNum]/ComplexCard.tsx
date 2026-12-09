@@ -101,6 +101,19 @@ export default function ComplexCard({
   const [refocus, setRefocus] = useState(0);
   const addRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // A saved round's Remove asks first (#1949): the round it would delete, and where focus goes
+  // when the asking starts (its Confirm) or ends with Keep (its Remove).
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [focusRound, setFocusRound] = useState<{ round: number; on: 'confirm' | 'remove' } | null>(null);
+  const roundButtons = useRef(new Map<string, HTMLButtonElement>());
+  const keepButton = (key: string) => (el: HTMLButtonElement | null) => {
+    if (el) roundButtons.current.set(key, el);
+    else roundButtons.current.delete(key);
+  };
+  useEffect(() => {
+    if (focusRound === null) return;
+    roundButtons.current.get(`${focusRound.on}-${focusRound.round}`)?.focus();
+  }, [focusRound]);
 
   const rounds = byRound(logged);
   const nextRound = Math.max(0, ...rounds.map(([round]) => round), ...pending.map((p) => p.round)) + 1;
@@ -210,6 +223,7 @@ export default function ComplexCard({
   }
 
   async function removeRound(round: number, sets: readonly LoggedComplexSet[]) {
+    setConfirming(null);
     setBusy(true);
     setError(null);
     setStatus('');
@@ -317,15 +331,46 @@ export default function ComplexCard({
                     Round {round}: {sets.map((s) => `${nameOf(s.lift)} × ${s.reps}`).join(', ')} at{' '}
                     {formatWeight(sets[0]?.weight ?? 0, 'lbs', unit)}
                   </span>{' '}
-                  <button
-                    type="button"
-                    className={rowStyles.cancelBtn}
-                    disabled={busy}
-                    aria-label={`Remove ${name} round ${round}`}
-                    onClick={() => void removeRound(round, sets)}
-                  >
-                    Remove
-                  </button>
+                  {confirming === round ? (
+                    <>
+                      <button
+                        ref={keepButton(`confirm-${round}`)}
+                        type="button"
+                        className={rowStyles.cancelBtn}
+                        disabled={busy}
+                        aria-label={`Confirm remove ${name} round ${round}`}
+                        onClick={() => void removeRound(round, sets)}
+                      >
+                        Confirm remove
+                      </button>{' '}
+                      <button
+                        type="button"
+                        className={rowStyles.cancelBtn}
+                        disabled={busy}
+                        aria-label={`Keep ${name} round ${round}`}
+                        onClick={() => {
+                          setConfirming(null);
+                          setFocusRound({ round, on: 'remove' });
+                        }}
+                      >
+                        Keep
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      ref={keepButton(`remove-${round}`)}
+                      type="button"
+                      className={rowStyles.cancelBtn}
+                      disabled={busy}
+                      aria-label={`Remove ${name} round ${round}`}
+                      onClick={() => {
+                        setConfirming(round);
+                        setFocusRound({ round, on: 'confirm' });
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>

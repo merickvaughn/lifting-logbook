@@ -344,6 +344,7 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
     });
 
     await user.click(screen.getByRole('button', { name: `Remove ${COMPLEX.name} round 1` }));
+    await user.click(screen.getByRole('button', { name: `Confirm remove ${COMPLEX.name} round 1` }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'New non-cycle workout' })).toBeInTheDocument();
     expect(replaceState).toHaveBeenLastCalledWith(null, '', '/non-cycle/new');
@@ -373,6 +374,7 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
     expect(mockRefresh).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: `Remove ${COMPLEX.name} round 1` }));
+    await user.click(screen.getByRole('button', { name: `Confirm remove ${COMPLEX.name} round 1` }));
     await waitFor(() => expect(deleteLiftRecord).toHaveBeenCalledTimes(4));
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(2));
   });
