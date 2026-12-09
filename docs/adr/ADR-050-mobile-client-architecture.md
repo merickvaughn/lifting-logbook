@@ -143,6 +143,12 @@ blocks differ from the TypeScript source. Generating it would have moved the tok
 rationale comments beside them, out of `globals.css`, and given web's build and the three guards a
 generation step to depend on.
 
+**As built (#1802):** `apps/mobile/theme.tsx` is the theme context. Its `ThemeProvider` reads
+`useColorScheme()` and supplies `navy-dark` when the device is dark and `navy` otherwise (a `null`
+scheme counts as light); screens read colors with `useTheme()`. `app.json` sets
+`userInterfaceStyle` to `automatic`, without which `useColorScheme()` always reports light. There is
+no in-app override yet, because mobile has no settings screen.
+
 **Dark mode (#1801):** web's dark modes are themes of their own, `navy-dark` and `iron-dark`, in the
 same module. See [ADR-057](ADR-057-color-mode-as-dark-theme-variants.md).
 
