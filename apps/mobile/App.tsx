@@ -12,7 +12,7 @@ export default function App() {
   );
 }
 
-export function HomeScreen() {
+function HomeScreen() {
   const { theme, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   return (

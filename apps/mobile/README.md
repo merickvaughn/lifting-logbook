@@ -31,7 +31,14 @@ npm run lint -w @lifting-logbook/mobile
 Tests run on [`jest-expo`](https://docs.expo.dev/develop/unit-testing/) with
 [React Native Testing Library](https://callstack.github.io/react-native-testing-library/).
 `jest-expo` is built on Jest 29, so this workspace has its own Jest 29 rather than the root's
-Jest 30. The workspace has no `typecheck` script.
+Jest 30. `react-test-renderer` is pinned to exactly the `react` version; bump the two together,
+or React Native Testing Library fails with "Incompatible React versions". The workspace has no
+`typecheck` script.
+
+The app follows the device's light or dark setting through `app.json`'s
+`userInterfaceStyle: "automatic"`. Android development and production builds apply that setting
+only with `expo-system-ui` installed, which is why it is a dependency
+([Expo color themes](https://docs.expo.dev/develop/user-interface/color-themes/)).
 
 ## Import rules
 

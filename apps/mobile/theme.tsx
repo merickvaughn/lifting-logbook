@@ -11,27 +11,23 @@ import { useColorScheme } from 'react-native';
  */
 export type Theme = typeof sharedTokens & ThemeTokens;
 
-export type Scheme = 'light' | 'dark';
-
-/**
- * Anything but an explicit `dark` is light, including the `null` or `undefined` the device reports
- * when it has no setting.
- */
-export function schemeOf(name: string | null | undefined): Scheme {
-  return name === 'dark' ? 'dark' : 'light';
-}
-
-export function themeFor(scheme: Scheme): Theme {
-  return { ...sharedTokens, ...themes[scheme === 'dark' ? 'navy-dark' : 'navy'] };
-}
+type Scheme = 'light' | 'dark';
 
 type ThemeContextValue = { theme: Theme; scheme: Scheme };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const scheme = schemeOf(useColorScheme());
-  const value = useMemo(() => ({ theme: themeFor(scheme), scheme }), [scheme]);
+  // Anything but an explicit `dark` is light, including the `unspecified` (or, on older React
+  // Native, `null`) a device reports when it has no setting.
+  const scheme: Scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const value = useMemo(
+    () => ({
+      theme: { ...sharedTokens, ...themes[scheme === 'dark' ? 'navy-dark' : 'navy'] },
+      scheme,
+    }),
+    [scheme],
+  );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
