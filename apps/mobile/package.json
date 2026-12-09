@@ -10,6 +10,7 @@
     "web": "expo start --web",
     "export": "expo export",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "test": "jest"
   },
   "dependencies": {

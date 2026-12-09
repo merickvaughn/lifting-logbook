@@ -1,0 +1,14 @@
+{
+  // Type-check gate for mobile (app source and tests), run by the `typecheck` task as
+  // `tsc --noEmit -p tsconfig.typecheck.json`. Workspace packages resolve to their TypeScript
+  // source, matching jest.config.js, because the `typecheck` Turbo task has no build dependency
+  // and a clean CI checkout has no packages/*/dist. Same approach as apps/web (#651, #1906).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@lifting-logbook/design-tokens": ["../../packages/design-tokens/src/index.ts"],
+      "@lifting-logbook/types": ["../../packages/types/src/index.ts"]
+    }
+  }
+}
