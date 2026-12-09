@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, useTransition } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import type { InputHTMLAttributes } from 'react';
 import {
   LIFT_CATALOG,
@@ -31,6 +31,8 @@ import type {
 } from '@lifting-logbook/types';
 import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
 import { templateSeedSpecs } from '@lifting-logbook/view-models';
+import ProgramVolume from '@/components/ProgramVolume';
+import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import { localToday } from '@/lib/calendarDay';
 import { fetchLiftModificationsByLift } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -67,6 +69,8 @@ type Props = {
    * be read: none is offered, and a row naming one says so rather than calling it deleted.
    */
   complexes?: readonly BarbellComplexResponse[] | null;
+  /** What the live weekly set counts need besides the sets (#1018). */
+  volumeInputs?: VolumeResolverInputs;
   onSaved: (id: string) => void;
   onCancel: () => void;
 };
@@ -286,6 +290,7 @@ export default function ProgramEditor({
   activeProgram: _activeProgram,
   defaultWeightIncrement,
   complexes = [],
+  volumeInputs,
   onSaved,
   onCancel,
 }: Props) {
@@ -334,6 +339,20 @@ export default function ProgramEditor({
     // with one empty day so there is somewhere to add the first exercise.
     return [{ id: uid(), instances: [] }];
   });
+
+  // Live weekly set counts for the days as edited (#1018). Read straight from the days, not
+  // through specsFromDays, which checks each last-set plan and throws on one still being typed.
+  // A complex row goes by its name, so "Not counted" lists it as the day does, not by its id.
+  const volumeSpecs = useMemo(
+    () =>
+      days.flatMap((day) =>
+        day.instances.flatMap((inst) =>
+          WEEKS.map((week) => ({ week, lift: liftLabel(inst.lift), sets: inst.weeks[week].sets })),
+        ),
+      ),
+    // liftLabel reads only `complexes`.
+    [days, complexes],
+  );
 
   function addDay() {
     setDays((prev) => (prev.length >= MAX_DAYS ? prev : [...prev, { id: uid(), instances: [] }]));
@@ -935,6 +954,9 @@ export default function ProgramEditor({
         >
           + Add Day
         </button>
+
+        <h3 className={styles.sectionLabel}>Sets per week</h3>
+        <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} />
       </div>
 
       {error && <p className={styles.errorNote}>{error}</p>}

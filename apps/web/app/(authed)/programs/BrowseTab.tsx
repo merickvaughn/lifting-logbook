@@ -9,6 +9,9 @@ import {
   type Program,
   type Purpose,
 } from '@lifting-logbook/view-models';
+import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
+import ProgramVolume from '@/components/ProgramVolume';
+import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import SwitchProgramDialog from './SwitchProgramDialog';
 import styles from './programs.module.css';
 
@@ -34,9 +37,11 @@ const GOAL_OPTIONS: { label: string; value: 'all' | Goal }[] = [
 type Props = {
   activeProgram: string | null;
   workoutSchedule: UserWorkoutSchedule | null;
+  /** The lifter's muscle settings and custom lifts, for the weekly set counts (#1018). */
+  volumeInputs?: VolumeResolverInputs;
 };
 
-export default function BrowseTab({ activeProgram, workoutSchedule }: Props) {
+export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs }: Props) {
   const [experienceFilter, setExperienceFilter] = useState<Experience | 'all'>('all');
   const [goalFilter, setGoalFilter] = useState<'all' | Goal>('all');
   // Unavailable ("coming soon") presets are hidden by default; this toggle reveals
@@ -153,6 +158,12 @@ export default function BrowseTab({ activeProgram, workoutSchedule }: Props) {
             <div className={styles.liftChips}>
               {p.lifts.map((l) => <span key={l} className={styles.liftChip}>{l}</span>)}
             </div>
+            {PRESET_BASE_SPECS[p.id] && (
+              <>
+                <p className={styles.sectionLabel}>Sets per week</p>
+                <ProgramVolume specs={PRESET_BASE_SPECS[p.id]} inputs={volumeInputs} />
+              </>
+            )}
             <p className={styles.sectionLabel}>Sample Schedule</p>
             <div className={styles.scheduleList}>
               {p.schedule.map((day) => (

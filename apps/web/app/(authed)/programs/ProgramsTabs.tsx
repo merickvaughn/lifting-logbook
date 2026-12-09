@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { BarbellComplexResponse, CustomProgramSummaryResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import BrowseTab from './BrowseTab';
 import EditorTab from './EditorTab';
 import styles from './programs.module.css';
@@ -15,6 +16,8 @@ type Props = {
   customPrograms: CustomProgramSummaryResponse[];
   /** The lifter's complexes, which a program row can plan (#1495); null when they couldn't be read. */
   complexes: BarbellComplexResponse[] | null;
+  /** What the weekly set counts need besides the sets (#1018). */
+  volumeInputs: VolumeResolverInputs;
 };
 
 export default function ProgramsTabs({
@@ -23,6 +26,7 @@ export default function ProgramsTabs({
   defaultWeightIncrement,
   customPrograms,
   complexes,
+  volumeInputs,
 }: Props) {
   const [activeTab, setActiveTab] = useState<Tab>('browse');
   const [currentActive, _setCurrentActive] = useState(activeProgram);
@@ -54,7 +58,7 @@ export default function ProgramsTabs({
       </div>
 
       {activeTab === 'browse' && (
-        <BrowseTab activeProgram={currentActive} workoutSchedule={workoutSchedule} />
+        <BrowseTab activeProgram={currentActive} workoutSchedule={workoutSchedule} volumeInputs={volumeInputs} />
       )}
 
       {activeTab === 'editor' && (
@@ -63,6 +67,7 @@ export default function ProgramsTabs({
           defaultWeightIncrement={defaultWeightIncrement}
           customPrograms={customPrograms}
           complexes={complexes}
+          volumeInputs={volumeInputs}
           onProgramSaved={handleProgramSaved}
         />
       )}
