@@ -15,7 +15,8 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 1 | [`index.ts`](index.ts) | The package `main`: registers `App` with `registerRootComponent` |
 | 2 | [`App.tsx`](App.tsx) | The root component |
 | 3 | [`app.json`](app.json) | Expo app configuration |
-| 4 | [`theme.ts`](theme.ts) | The app's colors, from `@lifting-logbook/design-tokens` |
+| 4 | [`theme.tsx`](theme.tsx) | The theme context: `ThemeProvider` and `useTheme()`, with colors from `@lifting-logbook/design-tokens` that follow the device's light or dark setting |
+| 5 | [`jest.config.js`](jest.config.js) | Jest on the `jest-expo` preset |
 
 Start the Expo dev server with `npm run dev -w @lifting-logbook/mobile` (or the `android`, `ios`
 and `web` scripts in [`package.json`](package.json)).
@@ -27,7 +28,10 @@ npm test -w @lifting-logbook/mobile
 npm run lint -w @lifting-logbook/mobile
 ```
 
-There are no tests yet (`jest --passWithNoTests`), and the workspace has no `typecheck` script.
+Tests run on [`jest-expo`](https://docs.expo.dev/develop/unit-testing/) with
+[React Native Testing Library](https://callstack.github.io/react-native-testing-library/).
+`jest-expo` is built on Jest 29, so this workspace has its own Jest 29 rather than the root's
+Jest 30. The workspace has no `typecheck` script.
 
 ## Import rules
 
@@ -38,8 +42,8 @@ The app runs on Hermes, which has no Node built-ins, no `Buffer` and no DOM.
   `@lifting-logbook/api-client` and `@lifting-logbook/view-models` (screen data built from API
   responses). Add each to `package.json` before importing it; today `types` and `design-tokens`
   are there.
-- **Colors come from [`theme.ts`](theme.ts)**, never a literal in a screen, so they can't drift
-  from web's ([ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) §5).
+- **Colors come from `useTheme()` in [`theme.tsx`](theme.tsx)**, never a literal in a screen, so
+  they can't drift from web's and they follow the device's dark setting ([ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) §5).
 - **Never import `@lifting-logbook/core/csv`.** It loads `csv-parse`, which needs `Buffer`
   ([#1618](https://github.com/merickvaughn/lifting-logbook/issues/1618)).
 - **Never import from `apps/api` or `apps/web`.** Shared code goes in a `packages/*` workspace.
