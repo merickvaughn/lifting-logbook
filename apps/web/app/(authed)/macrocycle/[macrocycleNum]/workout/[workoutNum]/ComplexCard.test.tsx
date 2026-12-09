@@ -94,6 +94,23 @@ describe('ComplexCard (#1496)', () => {
     expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
   });
 
+  // #1877: the note says a missing max leaves no weight suggested, not that it blocks logging, and it doesn't.
+  it('says a complex with a missing training max can still be logged, and logs it at the weight entered', async () => {
+    const user = userEvent.setup();
+    renderCard(slot({ complex: { ...BEAR, missing: [{ lift: 'front-squat', name: 'Front Squat' }] }, tm: 0, workWeights: [] }));
+
+    expect(
+      screen.getByText(
+        'No training max for Front Squat, so no weight is suggested. You can still log it: enter the weight you lift.',
+      ),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Weight (lbs) for Bear'), '95');
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledTimes(2));
+    expect(sent().map((s) => s.weight)).toEqual([95, 95]);
+  });
+
   it('saves one set per lift per round, tagged with the complex and its round, at the card’s weight', async () => {
     const user = userEvent.setup();
     renderCard();

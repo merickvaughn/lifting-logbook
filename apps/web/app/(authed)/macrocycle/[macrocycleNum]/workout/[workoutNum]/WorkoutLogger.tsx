@@ -153,10 +153,21 @@ export default function WorkoutLogger({
   /** The lift as the logger shows it: today's added sets, planned as it plans now. */
   const shown = (lift: LiftData) => mods.planned(withAddedSets(lift, dayEdits));
 
-  function handleLogged(lift: LiftData, key: string, record: LoggedSet) {
+  function handleLogged(lift: LiftData, key: string, record: LoggedSet, setNum: number) {
     mods.logged(lift, record);
     sets.logged(key, record);
+    // Said on the status line, as the colour and check mark aren't (#1877).
+    focus.announce(`Logged ${liftName(lift.lift)}, set ${setNum}.`);
     refreshAfterWrite();
+  }
+
+  const firstComplex = complexes[0];
+
+  /** Moves to a complex's card below the lifts (#1877), focusing its heading as a position's is. */
+  function goToComplex(ordinal: number) {
+    const heading = document.getElementById(`complex-${ordinal}-heading`);
+    heading?.scrollIntoView?.({ block: 'start' });
+    heading?.focus();
   }
 
   /** An edit saved, or cancelled with the set as it was: Cancel hands back the stored set itself. */
@@ -309,7 +320,7 @@ export default function WorkoutLogger({
       workoutNum,
       date: workoutDate.date,
       unit,
-      onLogged: (key, record) => handleLogged(lift, key, record),
+      onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
       onEditStart: sets.startEdit,
       onEditSave: handleEdited,
     };
@@ -454,6 +465,16 @@ export default function WorkoutLogger({
             onClick={() => setShownPosition(i)}
           />
         ))}
+        {/* The day's complexes (#1877), always shown below the lifts: a dot moves to the card. */}
+        {complexes.map((slot) => (
+          <button
+            key={`complex-${slot.ordinal}`}
+            className={styles.dot}
+            type="button"
+            aria-label={`Go to ${slot.complex.name}, complex`}
+            onClick={() => goToComplex(slot.ordinal)}
+          />
+        ))}
       </nav>
 
       {position?.kind === 'lift' && lifts[position.index] && liftView(lifts[position.index] as LiftData, false)}
@@ -509,7 +530,22 @@ export default function WorkoutLogger({
             <button
               className={styles.nextBtn}
               type="button"
+              aria-label={`Next: ${positionName(nextPosition)}`}
               onClick={() => setShownPosition(positionIdx + 1)}
+            >
+              →
+            </button>
+          </>
+        ) : firstComplex ? (
+          // After the last lift, the complexes below it are next (#1877).
+          <>
+            <span className={styles.nextLabel}>Next:</span>
+            <span className={styles.nextName}>{firstComplex.complex.name}</span>
+            <button
+              className={styles.nextBtn}
+              type="button"
+              aria-label={`Next: ${firstComplex.complex.name}, complex`}
+              onClick={() => goToComplex(firstComplex.ordinal)}
             >
               →
             </button>

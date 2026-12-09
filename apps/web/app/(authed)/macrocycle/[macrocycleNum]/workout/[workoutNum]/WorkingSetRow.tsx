@@ -272,7 +272,11 @@ export default function WorkingSetRow({
     return (
       <li className={`${styles.setRow} ${styles.setRowLogged}`}>
         <span className={styles.setNum}>{setTitle}</span>
-        <span className={styles.setCheck}>✓</span>
+        {/* The check mark and colour mark it logged to the eye; the text says so to a screen reader (#1877). */}
+        <span className={styles.setCheck} aria-hidden="true">
+          ✓
+        </span>
+        {loggedRecord && <span className={styles.srOnly}>Logged: </span>}
         <span className={styles.setSummary}>
           {`${displayWeight} × ${loggedRecord ? loggedRecord.reps : set.reps}`}
           {modificationSuffix(loggedRecord)}
