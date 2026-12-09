@@ -102,6 +102,27 @@ glossary has the same entry.
 
 ---
 
+## Diet phase and training phase
+
+**Training phase** — what the lifter's training is aimed at over a stretch of dates: Hypertrophy,
+Strength, Power (plyometric), Peaking or Maintenance. **Diet phase** — what their diet is for over
+a stretch of dates: Cut, Bulk, Recomp or Maintenance. Both are the lifter's, not a program's, and
+each is kept apart: a date has at most one of each, and may have neither. Maintenance is a value of
+both; where a label doesn't name the setting it is written "Diet maintenance" or "Training
+maintenance".
+
+In code a stretch is a `phase_stretch` row: a setting (`diet` or `training`), a phase
+(`DietPhase` or `TrainingPhase` in `packages/types/src/phases.ts`), a start date and an optional
+end date, both dates inside the stretch. Stretches of one setting never overlap; the API refuses
+one that would (409 `phase-stretch-overlap`), and a new stretch starting after an open one's start
+ends the open one the day before. A diet phase is not nutrition tracking: it holds one word and the
+app computes nothing from it. The program-structure code names `phaseStyle`, `ProgramPhase`,
+`PhaseType` and `deriveProgramPhases` are a program's spans, never shown as "phase". See
+[domain-model.md](domain-model.md#diet-and-training-phases-sit-beside-the-ladder) and the
+[proposal](proposals/2026-12-03-diet-and-training-phases.md). The in-app glossary has both entries.
+
+---
+
 ## Rep max
 
 **Rep max (RM)** — the heaviest weight you can manage for a given number of reps of a lift, so a
@@ -124,7 +145,7 @@ has the same entry.
 | **Wave** | (1) A block repeated across weeks (Juggernaut's 10s/8s/5s/3s waves; the 5/3/1 three-week wave). (2) "Wave loading": sets climb, drop back and climb again within one session. | **Mesocycle** for (1). (2) is not modeled. |
 | **Block** | A mesocycle. "Block periodization" sequences short blocks that each train one quality [2]. | Used as the UI label for a mesocycle. A **focus block** is a different thing (below), and is never shortened to "block". |
 | **Focus block** | Extra accessory work for one muscle area (Shoulders, Biceps, Triceps, Back, Chest, Calves, Glutes, Core) over a calendar month or quarter, layered onto every workout on a timeline separate from the program ([#1053](https://github.com/merickvaughn/lifting-logbook/issues/1053)). | Always the full term, in UI copy, docs, identifiers (`FocusBlock`, `focus_block`) and API routes (`/focus/blocks`). How it is stored: [domain-model §3](domain-model.md#focus-blocks-sit-beside-the-ladder-not-on-it), [ADR-039](adr/ADR-039-focus-block-persistence.md). |
-| **Phase** | A goal-defined stretch (hypertrophy, strength, peaking): one mesocycle or several. Bompa also uses phase for the preparatory/competitive/transition parts of a macrocycle [1]. | The plan page heads its list "Mesocycles" for mesocycle programs and "Phases" for repeating ones. |
+| **Phase** | A goal-defined stretch (hypertrophy, strength, peaking): one mesocycle or several. Bompa also uses phase for the preparatory/competitive/transition parts of a macrocycle [1]. A diet's cut, bulk or recomp is also called a phase. | Always qualified on screen: **training phase** for the first meaning and **diet phase** for the diet's ([above](#diet-phase-and-training-phase)). A program's own spans are not called phases on screen: the plan page heads a repeating program's list "Weeks", and the calendar's card is "Selected program span". |
 | **Session** | A workout. | **Workout**, except the timer's "session queue". |
 | **Program run** | One time through a program. | **Macrocycle** (shown as an alias in the in-app glossary). |
 | **Exercise** | A movement you train: the same thing as a lift. | **Lift**. UI labels, aria-labels and error messages say "lift". Program catalog copy keeps its author's words, and a CSV's "Exercise" column maps onto Lift on import. |

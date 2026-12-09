@@ -49,6 +49,7 @@ function seed(): UserDataRows {
     barbellComplexes: [],
     savedGroups: [],
     programDayGroups: [],
+    phaseStretches: [],
     userSettings: null,
     macrocycles: [],
     macrocycleDashboards: many(),

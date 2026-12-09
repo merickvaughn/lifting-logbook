@@ -1,0 +1,141 @@
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post } from '@nestjs/common';
+import { planStretch, stretchHolds } from '@lifting-logbook/core';
+import {
+  PHASES_BY_SETTING,
+  PhaseSetting,
+  PhaseStretch,
+  PhaseStretchResponse,
+  PhasesOnDateResponse,
+} from '@lifting-logbook/types';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { parseIsoDateParam } from '../iso-date-param';
+import { AuthUser } from '../ports/auth';
+import { InvalidRequestError, PhaseStretchNotFoundError, PhaseStretchOverlapError } from '../ports/errors';
+import { IRepositoryFactory } from '../ports/factory';
+import { IPhaseStretchRepository } from '../ports/IPhaseStretchRepository';
+import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { CreatePhaseStretchDto, UpdatePhaseStretchDto } from './phase-stretch.dto';
+
+function toResponse(stretch: PhaseStretch): PhaseStretchResponse {
+  return {
+    id: stretch.id,
+    setting: stretch.setting,
+    phase: stretch.phase,
+    startDate: stretch.startDate,
+    endDate: stretch.endDate,
+    createdAt: stretch.createdAt.toISOString(),
+  };
+}
+
+function checkedPhase(setting: PhaseSetting, phase: string): string {
+  if (!PHASES_BY_SETTING[setting].includes(phase)) {
+    throw new InvalidRequestError(`${phase} is not a ${setting} phase; it must be one of ${PHASES_BY_SETTING[setting].join(', ')}`);
+  }
+  return phase;
+}
+
+const checkedEnd = (endDate: string | null | undefined): string | null =>
+  endDate === undefined || endDate === null ? null : parseIsoDateParam('endDate', endDate);
+
+/**
+ * Plans a write against the other stretches of its setting (`planStretch` in core): refuses an end
+ * before the start and an overlap, and returns the open stretch a new one ends, if any.
+ */
+function planned(
+  stretches: readonly PhaseStretch[],
+  setting: PhaseSetting,
+  candidate: { startDate: string; endDate: string | null },
+  changingId?: string,
+): { id: string; endDate: string } | undefined {
+  const plan = planStretch(
+    stretches.filter((s) => s.setting === setting),
+    candidate,
+    changingId,
+  );
+  if (plan.kind === 'end-before-start') {
+    throw new InvalidRequestError(`endDate (${candidate.endDate}) is before startDate (${candidate.startDate})`);
+  }
+  if (plan.kind === 'overlap') {
+    const other = stretches.find((s) => s.id === plan.with.id);
+    throw new PhaseStretchOverlapError(other?.phase ?? '', plan.with.startDate, plan.with.endDate);
+  }
+  return plan.endOpen;
+}
+
+async function endOpenStretch(repo: IPhaseStretchRepository, endOpen: { id: string; endDate: string } | undefined) {
+  if (endOpen !== undefined) await repo.update(endOpen.id, { endDate: endOpen.endDate });
+}
+
+/**
+ * A lifter's diet and training phases (#1562): dated stretches, each of one setting. Stretches of a
+ * setting never share a date; gaps are allowed. They belong to the lifter, not to a program.
+ */
+@Controller('phases')
+export class PhaseStretchController {
+  constructor(@Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory) {}
+
+  /** Every stretch, by setting, then start date. */
+  @Get()
+  async list(@CurrentUser() user: AuthUser): Promise<PhaseStretchResponse[]> {
+    const { phaseStretch } = await this.factory.forUser(user);
+    return (await phaseStretch.list()).map(toResponse);
+  }
+
+  /** The stretch of each setting that holds the date, or null for a setting with none. */
+  @Get('on/:date')
+  async on(@Param('date') date: string, @CurrentUser() user: AuthUser): Promise<PhasesOnDateResponse> {
+    const day = parseIsoDateParam('date', date);
+    const { phaseStretch } = await this.factory.forUser(user);
+    const stretches = await phaseStretch.list();
+    const holding = (setting: PhaseSetting): PhaseStretchResponse | null => {
+      const found = stretches.find((s) => s.setting === setting && stretchHolds(s, day));
+      return found === undefined ? null : toResponse(found);
+    };
+    return { date: day, diet: holding('diet'), training: holding('training') };
+  }
+
+  /**
+   * Adds a stretch. One that starts after an open stretch of its setting began ends that stretch
+   * the day before. Refused with a 409 naming the stretch it would overlap.
+   */
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  async create(@Body() dto: CreatePhaseStretchDto, @CurrentUser() user: AuthUser): Promise<PhaseStretchResponse> {
+    const phase = checkedPhase(dto.setting, dto.phase);
+    const candidate = { startDate: parseIsoDateParam('startDate', dto.startDate), endDate: checkedEnd(dto.endDate) };
+    const { phaseStretch } = await this.factory.forUser(user);
+    const endOpen = planned(await phaseStretch.list(), dto.setting, candidate);
+    await endOpenStretch(phaseStretch, endOpen);
+    return toResponse(await phaseStretch.create({ setting: dto.setting, phase, ...candidate }));
+  }
+
+  /** Changes a stretch's phase or dates. Ends no other stretch: a change that would overlap is a 409. */
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdatePhaseStretchDto,
+    @CurrentUser() user: AuthUser,
+  ): Promise<PhaseStretchResponse> {
+    const { phaseStretch } = await this.factory.forUser(user);
+    const stretches = await phaseStretch.list();
+    const stored = stretches.find((s) => s.id === id);
+    if (stored === undefined) throw new PhaseStretchNotFoundError(id);
+    const phase = dto.phase === undefined ? undefined : checkedPhase(stored.setting, dto.phase);
+    const startDate = dto.startDate === undefined ? stored.startDate : parseIsoDateParam('startDate', dto.startDate);
+    const endDate = dto.endDate === undefined ? stored.endDate : checkedEnd(dto.endDate);
+    planned(stretches, stored.setting, { startDate, endDate }, id);
+    const updated = await phaseStretch.update(id, {
+      ...(phase !== undefined ? { phase } : {}),
+      ...(dto.startDate !== undefined ? { startDate } : {}),
+      ...(dto.endDate !== undefined ? { endDate } : {}),
+    });
+    return toResponse(updated);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param('id') id: string, @CurrentUser() user: AuthUser): Promise<void> {
+    const { phaseStretch } = await this.factory.forUser(user);
+    await phaseStretch.delete(id);
+  }
+}

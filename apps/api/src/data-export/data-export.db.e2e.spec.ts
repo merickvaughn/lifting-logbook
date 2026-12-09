@@ -49,6 +49,7 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   BarbellComplex: 'barbellComplexes',
   SavedGroup: 'savedGroups',
   ProgramDayGroup: 'programDayGroups',
+  PhaseStretch: 'phaseStretches',
   LiftAlias: 'liftAliases',
   LiftModification: 'liftModifications',
   LiftModificationMax: 'liftModificationMaxes',
@@ -105,6 +106,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.barbellComplex.deleteMany({ where });
   await prisma.savedGroup.deleteMany({ where });
   await prisma.programDayGroup.deleteMany({ where });
+  await prisma.phaseStretch.deleteMany({ where });
   await prisma.liftAlias.deleteMany({ where });
   await prisma.liftModification.deleteMany({ where });
   await prisma.missingMaxDismissal.deleteMany({ where });
@@ -222,6 +224,10 @@ async function seedUser(
   // A program-day group, in logbook.json only (#1743).
   await prisma.programDayGroup.create({
     data: { userId, program: mark, offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: customLift.id, occurrence: 1 }] },
+  });
+  // A diet phase stretch, in logbook.json only (#1562).
+  await prisma.phaseStretch.create({
+    data: { userId, setting: 'diet', phase: 'cut', startDate: DAY, endDate: null },
   });
   await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
   const modification = await prisma.liftModification.create({ data: { userId, lift: 'bench-press', name: mark } });

@@ -72,9 +72,9 @@ export default async function ProgramPlanPage({
 
       <div className={styles.sectionLabelRow}>
         <h2 className={styles.sectionLabel}>
-          {meta.phaseStyle === 'mesocycle' ? 'Mesocycles' : 'Phases'}
+          {meta.phaseStyle === 'mesocycle' ? 'Mesocycles' : 'Weeks'}
         </h2>
-        <GlossaryLink id={meta.phaseStyle === 'mesocycle' ? 'mesocycle' : 'phase'} />
+        <GlossaryLink id={meta.phaseStyle === 'mesocycle' ? 'mesocycle' : 'microcycle'} />
       </div>
       <ul className={styles.phaseList}>
         {phases.map((phase) => (

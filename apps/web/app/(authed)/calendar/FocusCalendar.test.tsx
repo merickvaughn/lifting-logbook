@@ -152,7 +152,7 @@ describe('FocusCalendar', () => {
     const user = userEvent.setup();
     renderCalendar();
     await user.click(await screen.findByRole('button', { name: /Mesocycle 1/ }));
-    const card = screen.getByRole('region', { name: 'Selected program phase' });
+    const card = screen.getByRole('region', { name: 'Selected program span' });
     expect(within(card).getByText('Sep 7 – Sep 21, 2026 · 3 weeks')).toBeInTheDocument();
   });
 

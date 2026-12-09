@@ -23,6 +23,7 @@ import { ILiftRecordRepository } from './ILiftRecordRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
 import { IProgramDayGroupRepository } from './IProgramDayGroupRepository';
 import { ISavedGroupRepository } from './ISavedGroupRepository';
+import { IPhaseStretchRepository } from './IPhaseStretchRepository';
 import { ITrainingMaxRepository } from './ITrainingMaxRepository';
 import { ITrainingMaxHistoryRepository } from './ITrainingMaxHistoryRepository';
 import { ILiftAliasRepository } from './ILiftAliasRepository';
@@ -331,6 +332,13 @@ const _savedGroupRepo: ISavedGroupRepository = {
   delete: () => Promise.resolve(),
 };
 
+const _phaseStretchRepo: IPhaseStretchRepository = {
+  list: () => Promise.resolve([]),
+  create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date() }),
+  update: (id) => Promise.reject(new Error(id)),
+  delete: () => Promise.resolve(),
+};
+
 const _programDayGroupRepo: IProgramDayGroupRepository = {
   list: () => Promise.resolve([]),
   create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date() }),
@@ -410,6 +418,7 @@ const _repositoryBundle: RepositoryBundle = {
   liftingProgramSpec: _programSpecRepo,
   liftModification: _liftModificationRepo,
   liftRecord: _liftRecordRepo,
+  phaseStretch: _phaseStretchRepo,
   programDayGroup: _programDayGroupRepo,
   programPhilosophy: _programPhilosophyRepo,
   savedGroup: _savedGroupRepo,

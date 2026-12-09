@@ -76,6 +76,7 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     await owner.barbellComplex.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.savedGroup.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.programDayGroup.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
+    await owner.phaseStretch.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftAlias.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.liftMetadata.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.missingMaxDismissal.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
@@ -184,6 +185,16 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
         program: PROGRAM,
         offset: 0,
         lifts: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }],
+      })),
+    });
+
+    // Seed both users' diet phase stretches (#1562).
+    await owner.phaseStretch.createMany({
+      data: [USER_ALICE, USER_BOB].map((userId) => ({
+        userId,
+        setting: 'diet',
+        phase: 'cut',
+        startDate: new Date('2026-01-05T00:00:00.000Z'),
       })),
     });
 
@@ -438,6 +449,29 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     expect(deleted.count).toBe(1);
     const bobRow = await owner.programDayGroup.findFirstOrThrow({ where: { userId: USER_BOB } });
     expect(bobRow.offset).toBe(0);
+  });
+
+  it('isolates phase_stretch reads by GUC on an unscoped query, and fails closed (#1562)', async () => {
+    const rows = await asUser(appDb, USER_ALICE, (tx) => tx.phaseStretch.findMany());
+    expect(rows.map((row) => row.userId)).toEqual([USER_ALICE]);
+    expect(await asUser(appDb, null, (tx) => tx.phaseStretch.count())).toBe(0);
+  });
+
+  it("cannot write another user's phase_stretch rows (#1562)", async () => {
+    await expect(
+      asUser(appDb, USER_ALICE, (tx) =>
+        tx.phaseStretch.create({
+          data: { userId: USER_BOB, setting: 'training', phase: 'strength', startDate: new Date('2026-02-01T00:00:00.000Z') },
+        }),
+      ),
+    ).rejects.toThrow();
+    // An unscoped update or delete reaches only Alice's own row.
+    const updated = await asUser(appDb, USER_ALICE, (tx) => tx.phaseStretch.updateMany({ data: { phase: 'bulk' } }));
+    expect(updated.count).toBe(1);
+    const deleted = await asUser(appDb, USER_ALICE, (tx) => tx.phaseStretch.deleteMany());
+    expect(deleted.count).toBe(1);
+    const bobRow = await owner.phaseStretch.findFirstOrThrow({ where: { userId: USER_BOB } });
+    expect(bobRow.phase).toBe('cut');
   });
 
   it('isolates lift_alias reads by GUC on an unscoped query, and fails closed (#1574)', async () => {

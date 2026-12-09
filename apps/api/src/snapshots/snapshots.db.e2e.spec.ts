@@ -65,6 +65,7 @@ const KEPT = [
   'BarbellComplex',
   'SavedGroup',
   'ProgramDayGroup',
+  'PhaseStretch',
   'LiftAlias',
   'LiftModification',
   'MissingMaxDismissal',
@@ -325,6 +326,9 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
   await prisma.savedGroup.create({ data: { userId, name: 'Push pair', lifts: ['Bench Press', 'Barbell Row'] } });
   await prisma.programDayGroup.create({
     data: { userId, program, offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }] },
+  });
+  await prisma.phaseStretch.create({
+    data: { userId, setting: 'diet', phase: 'cut', startDate: new Date('2026-01-05T00:00:00.000Z') },
   });
   await prisma.liftAlias.create({ data: { userId, name: 'Sqaut', liftId: 'back-squat' } });
   await prisma.missingMaxDismissal.create({ data: { userId, program, liftId: 'romanian-deadlift' } });

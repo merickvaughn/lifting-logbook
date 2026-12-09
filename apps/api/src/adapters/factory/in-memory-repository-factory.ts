@@ -22,6 +22,7 @@ import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
 import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
 import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
+import { InMemoryPhaseStretchRepository } from '../in-memory/phase-stretch.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
 import { InMemoryTrainingMaxHistoryRepository } from '../in-memory/training-max-history.adapter';
@@ -84,6 +85,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         liftingProgramSpec,
         liftModification: new InMemoryLiftModificationRepository(user.id, sharedRecords),
         liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
+        phaseStretch: new InMemoryPhaseStretchRepository(user.id),
         programDayGroup: new InMemoryProgramDayGroupRepository(user.id),
         programPhilosophy: new InMemoryProgramPhilosophyRepository(),
         savedGroup,

@@ -2270,6 +2270,193 @@
         }
       }
     },
+    "/v1/phases": {
+      "get": {
+        "operationId": "PhaseStretchController_list",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PhaseStretchResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "PhaseStretchController_create",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePhaseStretchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhaseStretchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/phases/on/{date}": {
+      "get": {
+        "operationId": "PhaseStretchController_on",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhasesOnDateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/phases/{id}": {
+      "delete": {
+        "operationId": "PhaseStretchController_remove",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "PhaseStretchController_update",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePhaseStretchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhaseStretchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/programs/{program}/macrocycles/current": {
       "get": {
         "operationId": "MacrocycleDashboardController_getCurrentMacrocycle",
@@ -6073,6 +6260,8 @@
           "overwrite-counts-changed",
           "overwrite-undo-backup-gone",
           "overwrite-undo-later-overwrite",
+          "phase-stretch-not-found",
+          "phase-stretch-overlap",
           "program-day-group-not-found",
           "program-day-group-overlap",
           "program-not-found",
@@ -7552,6 +7741,29 @@
           "setNum",
           "weight",
           "reps"
+        ]
+      },
+      "CreatePhaseStretchDto": {
+        "type": "object",
+        "properties": {
+          "setting": {
+            "$ref": "#/components/schemas/PhaseSetting"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "setting",
+          "phase",
+          "startDate"
         ]
       },
       "CreateProgramDayGroupDto": {
@@ -11345,6 +11557,74 @@
           }
         }
       },
+      "PhaseSetting": {
+        "type": "string",
+        "enum": [
+          "diet",
+          "training"
+        ]
+      },
+      "PhaseStretchResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "setting": {
+            "$ref": "#/components/schemas/PhaseSetting"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "setting",
+          "phase",
+          "startDate",
+          "endDate",
+          "createdAt"
+        ]
+      },
+      "PhasesOnDateResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "diet": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhaseStretchResponse"
+              }
+            ],
+            "nullable": true
+          },
+          "training": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhaseStretchResponse"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "date",
+          "diet",
+          "training"
+        ]
+      },
       "ProgramDayGroupLiftDto": {
         "type": "object",
         "properties": {
@@ -13520,6 +13800,21 @@
             "items": {
               "$ref": "#/components/schemas/SetStageDto"
             },
+            "nullable": true
+          }
+        }
+      },
+      "UpdatePhaseStretchDto": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string",
             "nullable": true
           }
         }

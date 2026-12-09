@@ -16,6 +16,7 @@ export type NotFoundErrorCode =
   | 'barbell-complex-not-found'
   | 'saved-group-not-found'
   | 'program-day-group-not-found'
+  | 'phase-stretch-not-found'
   | 'lift-alias-not-found'
   | 'focus-block-not-found'
   | 'macrocycle-not-found';
@@ -30,6 +31,7 @@ export type ConflictErrorCode =
   | 'barbell-complex-exists'
   | 'saved-group-exists'
   | 'program-day-group-overlap'
+  | 'phase-stretch-overlap'
   | 'focus-block-exists'
   | 'focus-block-stale'
   | 'macrocycle-number-taken'
