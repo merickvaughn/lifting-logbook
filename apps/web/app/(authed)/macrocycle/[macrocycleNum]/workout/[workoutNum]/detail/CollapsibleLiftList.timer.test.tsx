@@ -1,9 +1,11 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { END_SESSION_LABEL } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { timerStorage } from '@/lib/timerSettings';
 import CollapsibleLiftList from './CollapsibleLiftList';
+import StartTimedWorkout from './StartTimedWorkout';
 import type { LiftDetail } from './CollapsibleLiftList';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -203,6 +205,62 @@ describe('CollapsibleLiftList with the timer', () => {
     expect(rowFor('Set 1')?.className).toContain('setRowActive');
     expect(rowFor('Warm-up 1')?.className).toContain('setRowDone');
     expect(rowFor('Set 2')?.className).not.toContain('setRowDone');
+  });
+
+  // During a rest the set just done is done, and the set the rest leads to is current (#1921).
+  it('marks the set a rest leads to as current, not the set just done', async () => {
+    const user = userEvent.setup();
+    renderList({ withTimer: true });
+
+    await user.click(screen.getByRole('button', { name: 'Start timer at Bench Press Set 1' }));
+    // Prep, then the set, then its rest.
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(screen.getByRole('button', { name: 'Skip rest' })).toBeInTheDocument();
+
+    const rowFor = (label: string) => screen.getByText(label).closest('div[class*="setRow"]');
+    expect(rowFor('Set 1')?.className).toContain('setRowDone');
+    expect(rowFor('Set 1')?.className).not.toContain('setRowActive');
+    expect(rowFor('Set 2')?.className).toContain('setRowActive');
+  });
+
+  // Skipping past the last set says the workout's timed sets are done, rather than only going quiet (#1921).
+  it('says every timed set is done once the last set is skipped, until the next start', async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkoutTimerProvider lifts={TIMER_LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
+        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+        <CollapsibleLiftList liftDetails={LIFT_DETAILS} macrocycleNum={1} workoutNum={1} unit="lbs" />
+      </WorkoutTimerProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Start timer at Bench Press Set 2' }));
+    expect(screen.queryByTestId('timer-finished')).not.toBeInTheDocument();
+    // Prep, then the last set; the queue ends on it.
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+    expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('timer-finished')).toHaveTextContent('Every timed set is done.');
+
+    await user.click(screen.getByRole('button', { name: /Start timed workout/ }));
+    expect(screen.queryByTestId('timer-finished')).not.toBeInTheDocument();
+  });
+
+  it('says nothing is done when the lifter ends the session', async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkoutTimerProvider lifts={TIMER_LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
+        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+      </WorkoutTimerProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Start timed workout/ }));
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    await user.click(screen.getByRole('button', { name: END_SESSION_LABEL }));
+
+    expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('timer-finished')).not.toBeInTheDocument();
   });
 
   describe('focus lifts in the timer’s plan (#1060)', () => {

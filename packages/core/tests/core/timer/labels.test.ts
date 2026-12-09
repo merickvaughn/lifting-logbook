@@ -1,7 +1,6 @@
 import {
   END_SESSION_LABEL,
   TIMER_PHASE_KINDS,
-  QUEUE_KIND_LABEL,
   liftLabel,
   phaseLabel,
   phaseSubLabel,
@@ -19,12 +18,25 @@ import type { TimerPhase, TimerPhaseKind } from '@src/core';
  * runtime companion: they iterate the same array so every kind is exercised,
  * and they pin the copy each kind actually produces.
  */
-function phase(kind: TimerPhaseKind, next: TimerPhase['next'] = null): TimerPhase {
+function phase(
+  kind: TimerPhaseKind,
+  next: Omit<NonNullable<TimerPhase['next']>, 'setIndex' | 'liftIndex'> | null = null,
+): TimerPhase {
   const set =
     kind === 'activation' ?
       { type: 'activation' as const, setLabel: 'Hip Airplane', spec: '' }
     : { type: 'work' as const, setLabel: 'Set 2', spec: '5 × 225 lbs' };
-  return { kind, label: kind, dur: 60, lift: 'Squat', set, setIndex: 1, liftIndex: 0, setOrdinal: 1, next };
+  return {
+    kind,
+    label: kind,
+    dur: 60,
+    lift: 'Squat',
+    set,
+    setIndex: 1,
+    liftIndex: 0,
+    setOrdinal: 1,
+    next: next && { ...next, setIndex: 2, liftIndex: 1 },
+  };
 }
 
 const EVERY_KIND = TIMER_PHASE_KINDS.map((kind) => [kind] as const);
@@ -92,15 +104,6 @@ describe('liftLabel', () => {
 });
 
 describe('queue row copy', () => {
-  it.each(EVERY_KIND)('has a badge for a %s phase', (kind) => {
-    expect(QUEUE_KIND_LABEL[kind]).not.toBe('');
-  });
-
-  it('gives every kind a badge of its own', () => {
-    const badges = TIMER_PHASE_KINDS.map((kind) => QUEUE_KIND_LABEL[kind]);
-    expect(new Set(badges).size).toBe(TIMER_PHASE_KINDS.length);
-  });
-
   it('shows the prescription after a set, the movement after an activation, nothing otherwise', () => {
     expect(queueRowDetail(phase('set'))).toBe(' · 5 × 225 lbs');
     expect(queueRowDetail(phase('activation'))).toBe(' · Hip Airplane');

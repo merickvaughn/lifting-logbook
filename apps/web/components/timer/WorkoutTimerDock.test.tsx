@@ -115,6 +115,37 @@ describe('WorkoutTimerDock', () => {
     expect(region()).toHaveTextContent(/Working set, Bench Press/i);
   });
 
+  // #1921: running past the last set is announced, not only the dock going away.
+  it('announces that every timed set is done after the last one', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    // Prep, set 1, rest, prep, set 2: the queue ends on the last set.
+    for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
+
+    expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
+    expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('Every timed set is done');
+  });
+
+  // #1923: the fixed dock pads the page by its own height, so the page's end scrolls clear of it.
+  it('pads the page by its height while it shows, and not otherwise', async () => {
+    const user = userEvent.setup();
+    const height = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(96);
+    try {
+      await renderHarness();
+      expect(document.body.style.paddingBottom).toBe('');
+
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      expect(document.body.style.paddingBottom).toBe('96px');
+
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      expect(document.body.style.paddingBottom).toBe('');
+    } finally {
+      height.mockRestore();
+    }
+  });
+
   // #1876: a superset round shows its place on the bar, and its rest shows no one lift's max.
   it('shows the round on the bar, and no training max on a round rest', async () => {
     const user = userEvent.setup();

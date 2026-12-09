@@ -127,6 +127,33 @@ describe('WorkoutTimerView', () => {
     });
   });
 
+  describe('one name per phase, and the end (#1921)', () => {
+    it('badges each queue row with the name the dial and the docked bar use', async () => {
+      await renderView();
+      const rows = within(screen.getByRole('list')).getAllByRole('listitem');
+      expect(rows.map((row) => row.firstElementChild?.firstElementChild?.textContent)).toEqual([
+        'Prepare',
+        'Warm-up set',
+        'Rest',
+        'Prepare',
+        'Working set',
+      ]);
+    });
+
+    it('says every timed set is done after skipping past the last, until the next start', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
+
+      expect(screen.getByText('Done')).toBeInTheDocument();
+      expect(screen.getByText('Every timed set is done · tap start to go again')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      expect(screen.queryByText('Done')).not.toBeInTheDocument();
+    });
+  });
+
   it('ends the session with End timer', async () => {
     const user = userEvent.setup();
     await renderView();
@@ -161,7 +188,7 @@ describe('WorkoutTimerView', () => {
     const rows = within(screen.getByRole('list'))
       .getAllByRole('listitem')
       .map((row) => row.textContent);
-    expect(rows.find((text) => text?.startsWith('SetDeadlift'))).toContain('Superset A · Round 1 of 2');
+    expect(rows.find((text) => text?.startsWith('Working setDeadlift'))).toContain('Superset A · Round 1 of 2');
     const rests = rows.filter((text) => text?.startsWith('Rest'));
     // The round's rest names the round's lifts, so it says it covers both (#1886).
     expect(rests[0]).toContain('Superset A (Bench Press + Deadlift) · Round 1 of 2');
@@ -192,8 +219,12 @@ describe('WorkoutTimerView', () => {
       await user.tab();
       await user.click(screen.getByRole('tab', { name: 'Timer' }));
 
-      // One per round, between Bench Press and Deadlift, timed as set; none after Deadlift.
-      expect(gaps()).toEqual(['MoveBench Press → Deadlift0:20', 'MoveBench Press → Deadlift0:20']);
+      // One per round, between Bench Press and Deadlift, timed as set; none after Deadlift. Badged
+      // "Between lifts", as the setting and the dial call it (#1921).
+      expect(gaps()).toEqual([
+        'Between liftsBench Press → Deadlift0:20',
+        'Between liftsBench Press → Deadlift0:20',
+      ]);
     });
 
     it('says, where a grouped lift’s rest is set, that the round uses the longest rest', async () => {
@@ -712,9 +743,8 @@ describe('WorkoutTimerView', () => {
       await renderView(WITH_ACTIVATION);
       const rows = within(screen.getByRole('list')).getAllByRole('listitem');
 
-      // The badge is an exhaustive per-kind lookup (`QUEUE_KIND_LABEL`), so a
-      // missing entry is a type error rather than a row that reads as a set;
-      // this pins the copy itself and that the movement name is shown.
+      // The badge is the phase's own label (#1921); this pins the copy and that
+      // the movement name is shown.
       expect(rows[0]).toHaveTextContent('Activation');
       expect(rows[0]).toHaveTextContent('Hip Airplane');
       expect(rows).toHaveLength(6);
