@@ -1,5 +1,6 @@
 import { AuthUser } from './auth';
 import { IBarbellComplexRepository } from './IBarbellComplexRepository';
+import { IBodyMeasurementRepository } from './IBodyMeasurementRepository';
 import { IBodyWeightRepository } from './IBodyWeightRepository';
 import { ICustomLiftRepository } from './ICustomLiftRepository';
 import { ICustomProgramRepository } from './ICustomProgramRepository';
@@ -16,6 +17,7 @@ import { ILiftMetadataRepository } from './ILiftMetadataRepository';
 import { ILiftingProgramSpecRepository } from './ILiftingProgramSpecRepository';
 import { ILiftModificationRepository } from './ILiftModificationRepository';
 import { ILiftRecordRepository } from './ILiftRecordRepository';
+import { IPhaseStretchRepository } from './IPhaseStretchRepository';
 import { IProgramDayGroupRepository } from './IProgramDayGroupRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
 import { ISavedGroupRepository } from './ISavedGroupRepository';
@@ -33,6 +35,7 @@ import { IWorkoutSkipOverrideRepository } from './IWorkoutSkipOverrideRepository
 
 export interface RepositoryBundle {
   barbellComplex: IBarbellComplexRepository;
+  bodyMeasurement: IBodyMeasurementRepository;
   bodyWeight: IBodyWeightRepository;
   customLift: ICustomLiftRepository;
   customProgram: ICustomProgramRepository;
@@ -49,6 +52,7 @@ export interface RepositoryBundle {
   liftingProgramSpec: ILiftingProgramSpecRepository;
   liftModification: ILiftModificationRepository;
   liftRecord: ILiftRecordRepository;
+  phaseStretch: IPhaseStretchRepository;
   programDayGroup: IProgramDayGroupRepository;
   programPhilosophy: IProgramPhilosophyRepository;
   savedGroup: ISavedGroupRepository;

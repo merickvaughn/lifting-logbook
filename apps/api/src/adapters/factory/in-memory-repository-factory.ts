@@ -3,6 +3,7 @@ import { LiftRecord } from '@lifting-logbook/core';
 import { AuthUser } from '../../ports/auth';
 import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { InMemoryBarbellComplexRepository } from '../in-memory/barbell-complex.adapter';
+import { InMemoryBodyMeasurementRepository } from '../in-memory/body-measurement.adapter';
 import { InMemoryBodyWeightRepository } from '../in-memory/body-weight.adapter';
 import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
 import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
@@ -22,6 +23,7 @@ import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
 import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
 import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
+import { InMemoryPhaseStretchRepository } from '../in-memory/phase-stretch.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
 import { InMemoryTrainingMaxHistoryRepository } from '../in-memory/training-max-history.adapter';
@@ -65,11 +67,14 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       // One store for custom programs and their spec rows, as Prisma has one table (#1667).
       const customProgram = new InMemoryCustomProgramRepository();
       const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed, customProgram);
+      // Weigh-ins are measurements of kind weight, as in Prisma's one table (#1865).
+      const bodyMeasurement = new InMemoryBodyMeasurementRepository();
       const bundle: RepositoryBundle = {
         dataSnapshot: new InMemoryDataSnapshotRepository(),
         trainingData,
         barbellComplex,
-        bodyWeight: new InMemoryBodyWeightRepository(),
+        bodyMeasurement,
+        bodyWeight: new InMemoryBodyWeightRepository(bodyMeasurement),
         customLift,
         customProgram,
         focus: new InMemoryFocusRepository(),
@@ -84,6 +89,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         liftingProgramSpec,
         liftModification: new InMemoryLiftModificationRepository(user.id, sharedRecords),
         liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
+        phaseStretch: new InMemoryPhaseStretchRepository(user.id),
         programDayGroup: new InMemoryProgramDayGroupRepository(user.id),
         programPhilosophy: new InMemoryProgramPhilosophyRepository(),
         savedGroup,

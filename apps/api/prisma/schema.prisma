@@ -191,22 +191,9 @@ model TrainingMaxHistory {
   @@map("training_max_history")
 }
 
-/// One weigh-in per lifter and date (#1627): it belongs to the lifter, not to a program.
-model BodyWeight {
-  id        String   @id @default(uuid())
-  userId    String
-  date      DateTime @db.Date
-  weight    Float
-  unit      String
-  createdAt DateTime @default(now())
-
-  @@unique([userId, date])
-  @@map("body_weight")
-}
-
 /// One body measurement per lifter, date, kind and side (#1864), weight included. `side` is 'none',
 /// 'left' or 'right' and is never null, since a nullable column in a unique index lets duplicates in.
-/// `body_weight` is copied in by the migration and dropped later (#1867).
+/// Weigh-ins were in `body_weight` until #1867 dropped it.
 model BodyMeasurement {
   id        String   @id @default(uuid())
   userId    String
@@ -432,6 +419,25 @@ model ProgramDayGroup {
   @@map("program_day_group")
 }
 
+// A dated stretch of a diet or training phase (#1562): the lifter's, not a program's. Stretches of
+// one setting never share a date, which the API checks. The dates are calendar dates, the end
+// inside the stretch; an open stretch has no end. See docs/proposals/2026-12-03-diet-and-training-phases.md.
+model PhaseStretch {
+  id        String    @id @default(uuid())
+  userId    String
+  // 'diet' or 'training'.
+  setting   String
+  // A diet phase (cut, bulk, recomp, maintenance) or a training phase (hypertrophy, strength,
+  // power, peaking, maintenance), checked against the setting by the API.
+  phase     String
+  startDate DateTime  @db.Date
+  endDate   DateTime? @db.Date
+  createdAt DateTime  @default(now())
+
+  @@index([userId, setting, startDate])
+  @@map("phase_stretch")
+}
+
 // A modification's own training max (#1153), scoped to a program the way training_max is. A side
 // table rather than a row in training_max, so readers that look a max up by lift are unaffected.
 model LiftModificationMax {
@@ -454,6 +460,8 @@ model UserSettings {
   workoutSchedule        Json?
   defaultWeightIncrement Float?
   unit                   String?
+  // The unit body measurements are shown in: 'in' or 'cm'; null derives it from `unit` (#1865).
+  lengthUnit             String?
   // The daily focus guide (#1056). Null falls back to DEFAULT_FOCUS_BUDGET.
   focusBudgetSets        Int?
   focusBudgetMinutes     Int?

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// History's Body weight tab (#1629): the lifter's weigh-ins, to add, correct or delete one.
+// History's Measurements tab, formerly Body weight (#1629, #1866): the lifter's weigh-ins, to add, correct or delete one.
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
@@ -10,10 +10,10 @@ test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset`);
 });
 
-test('adds, edits and deletes a weigh-in on the Body weight tab', async ({ page }) => {
+test('adds, edits and deletes a weigh-in on the Measurements tab', async ({ page }) => {
   await page.goto('/history');
-  await page.getByRole('tab', { name: 'Body weight' }).click();
-  await expect(page.getByRole('tab', { name: 'Body weight' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  await expect(page.getByRole('tab', { name: 'Measurements' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('No weigh-ins yet.')).toBeVisible();
 
   const putRequest = page.waitForRequest(
@@ -31,7 +31,7 @@ test('adds, edits and deletes a weigh-in on the Body weight tab', async ({ page 
 
   await page.getByRole('button', { name: 'Edit weigh-in of 2026-12-01' }).click();
   await page.getByLabel('Weight on 2026-12-01 (lbs)', { exact: true }).fill('180.6');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(list.getByRole('row', { name: /2026-12-01 180\.6 lbs/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Delete weigh-in of 2026-12-01' }).click();
@@ -41,7 +41,7 @@ test('adds, edits and deletes a weigh-in on the Body weight tab', async ({ page 
 
 test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)', async ({ page }) => {
   await page.goto('/history');
-  await page.getByRole('tab', { name: 'Body weight' }).click();
+  await page.getByRole('tab', { name: 'Measurements' }).click();
   await page.getByRole('button', { name: 'Find weigh-ins in my notes' }).click();
 
   const found = page.getByRole('table', { name: 'Weigh-ins found in your notes' });

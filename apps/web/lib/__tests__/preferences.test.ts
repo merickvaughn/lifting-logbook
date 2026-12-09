@@ -3,7 +3,7 @@ jest.mock('@/lib/active-program', () => ({
 }));
 
 import { getUserSettings } from '@/lib/active-program';
-import { getPreferredUnit } from '@/lib/preferences';
+import { getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
 
 const mockedSettings = getUserSettings as unknown as jest.Mock;
 
@@ -28,5 +28,17 @@ describe('getPreferredUnit', () => {
     // or a rejection) is what a page that stopped reading settings would fail.
     mockedSettings.mockRejectedValue(new Error('API down'));
     await expect(getPreferredUnit()).resolves.toBe('lbs');
+  });
+});
+
+describe('getPreferredLengthUnit', () => {
+  it('returns the length unit the settings give', async () => {
+    mockedSettings.mockResolvedValue({ unit: 'lbs', lengthUnit: 'cm' });
+    await expect(getPreferredLengthUnit()).resolves.toBe('cm');
+  });
+
+  it('falls back to inches, without throwing, when the settings fetch fails', async () => {
+    mockedSettings.mockRejectedValue(new Error('API down'));
+    await expect(getPreferredLengthUnit()).resolves.toBe('in');
   });
 });

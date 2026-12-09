@@ -3,16 +3,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { formatWeight, liftIdFor } from '@lifting-logbook/core';
+import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
+  BodyMeasurementResponse,
+  BodyMeasurementValue,
   BodyWeightResponse,
   ImportBatchSummary,
   MacrocycleOrigin,
   MacrocycleSummaryResponse,
+  LengthUnit,
+  PhaseStretchResponse,
   TrainingMaxHistoryEntryResponse,
   WeightUnit,
 } from '@lifting-logbook/types';
+import PhaseTag from '@/components/PhaseTag';
+import { phaseTag, type PhaseTagText } from '@/lib/phases';
 import { undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
@@ -24,12 +30,15 @@ import { complexTag } from '@/lib/complexTag';
 import { groupPartners, setStructureTags } from '@/lib/setStructureTags';
 import type { EnrichedRecord } from './page';
 import BodyWeightTab from './BodyWeightTab';
+import MeasurementsTab from './MeasurementsTab';
 import styles from './history.module.css';
 
-type Tab = 'history' | 'timeline' | 'macrocycles' | 'bodyWeight';
+type Tab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
 
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
+const NO_MEASUREMENTS: BodyMeasurementResponse[] = [];
+const NO_PHASE_STRETCHES: PhaseStretchResponse[] = [];
 
 export default function HistoryTabs({
   records,
@@ -39,6 +48,10 @@ export default function HistoryTabs({
   customLifts = NO_CUSTOM_LIFTS,
   bodyWeights = NO_BODY_WEIGHTS,
   bodyWeightsFailed = false,
+  measurements = NO_MEASUREMENTS,
+  measurementsFailed = false,
+  lengthUnit = 'in',
+  phaseStretches = NO_PHASE_STRETCHES,
   unit,
 }: {
   records: EnrichedRecord[];
@@ -50,8 +63,15 @@ export default function HistoryTabs({
   customLifts?: CustomLiftName[];
   /** The lifter's weigh-ins, whichever program is shown (#1629). */
   bodyWeights?: BodyWeightResponse[];
-  /** The page couldn't read the weigh-ins, which the Body weight tab says. */
+  /** The page couldn't read the weigh-ins, which the Measurements tab says. */
   bodyWeightsFailed?: boolean;
+  /** The lifter's other body measurements, any order (#1866). */
+  measurements?: BodyMeasurementResponse[];
+  /** The page couldn't read the measurements, which the Measurements tab says. */
+  measurementsFailed?: boolean;
+  lengthUnit?: LengthUnit;
+  /** The lifter's diet and training phases, for each Lift History row's tag (#1564). */
+  phaseStretches?: readonly PhaseStretchResponse[];
   unit: WeightUnit;
 }) {
   const [tab, setTab] = useState<Tab>('history');
@@ -73,6 +93,40 @@ export default function HistoryTabs({
   const onSaved = (saved: BodyWeightResponse[]) =>
     setChanges((held) => new Map([...held, ...saved.map((e) => [e.date, e] as const)]));
   const onDeleted = (date: string) => setChanges((held) => new Map([...held, [date, null]]));
+
+  // The recorded measurements, held the same way: by date, kind and side (null for one the API
+  // replaced), each until a list from the page shows it.
+  const [recorded, setRecorded] = useState<ReadonlyMap<string, BodyMeasurementResponse | null>>(new Map());
+  const [loadedMeasurements, setLoadedMeasurements] = useState(measurements);
+  if (loadedMeasurements !== measurements) {
+    setLoadedMeasurements(measurements);
+    setRecorded((held) => measurementsNotShown(held, measurements));
+  }
+  const shownMeasurements = useMemo(() => {
+    if (recorded.size === 0) return measurements;
+    const saved = [...recorded.values()].filter((e): e is BodyMeasurementResponse => e !== null);
+    return [...measurements.filter((e) => !recorded.has(measurementKey(e))), ...saved];
+  }, [measurements, recorded]);
+  const [lengthPick, setLengthPick] = useState({ from: lengthUnit, unit: lengthUnit });
+  const shownLengthUnit = lengthPick.from === lengthUnit ? lengthPick.unit : lengthUnit;
+  const onRecorded = (date: string, values: BodyMeasurementValue[]) => {
+    // What the API replaced: each value's own date, kind and side, and a limb's other form.
+    const gone = values.flatMap((v) => {
+      const side = v.side ?? 'none';
+      return replacedSides(v.kind, side).map((s) => `${date}|${v.kind}|${s}`);
+    });
+    const added = values.map(
+      (v): BodyMeasurementResponse => ({ date, kind: v.kind, side: v.side ?? 'none', value: v.value, unit: v.unit }),
+    );
+    setRecorded(
+      (held) =>
+        new Map([
+          ...held,
+          ...gone.map((key) => [key, null] as const),
+          ...added.map((e) => [measurementKey(e), e] as const),
+        ]),
+    );
+  };
 
   return (
     <div>
@@ -107,25 +161,36 @@ export default function HistoryTabs({
         <button
           type="button"
           role="tab"
-          className={`${styles.tab} ${tab === 'bodyWeight' ? styles.tabActive : ''}`}
-          onClick={() => setTab('bodyWeight')}
-          aria-selected={tab === 'bodyWeight'}
+          className={`${styles.tab} ${tab === 'measurements' ? styles.tabActive : ''}`}
+          onClick={() => setTab('measurements')}
+          aria-selected={tab === 'measurements'}
         >
-          Body weight
+          Measurements
         </button>
       </div>
 
       <div role="tabpanel">
-        {tab === 'history' && <LiftHistoryTab records={records} customLifts={customLifts} unit={unit} />}
+        {tab === 'history' && (
+          <LiftHistoryTab records={records} customLifts={customLifts} phaseStretches={phaseStretches} unit={unit} />
+        )}
         {tab === 'timeline' && <TmTimelineTab entries={tmEntries} customLifts={customLifts} unit={unit} />}
         {tab === 'macrocycles' && <MacrocyclesTab macrocycles={macrocycles} imports={imports} />}
-        {tab === 'bodyWeight' && (
-          <BodyWeightTab
-            entries={weighIns}
-            onSaved={onSaved}
-            onDeleted={onDeleted}
-            unit={unit}
-            loadFailed={bodyWeightsFailed}
+        {tab === 'measurements' && (
+          <MeasurementsTab
+            weight={
+              <BodyWeightTab
+                entries={weighIns}
+                onSaved={onSaved}
+                onDeleted={onDeleted}
+                unit={unit}
+                loadFailed={bodyWeightsFailed}
+              />
+            }
+            measurements={shownMeasurements}
+            onRecorded={onRecorded}
+            lengthUnit={shownLengthUnit}
+            onLengthUnitChange={(next) => setLengthPick({ from: lengthUnit, unit: next })}
+            loadFailed={measurementsFailed}
           />
         )}
       </div>
@@ -147,6 +212,23 @@ function withoutShown(
     if (shown) held.delete(date);
   }
   return held.size === changes.size ? changes : held;
+}
+
+const measurementKey = (e: BodyMeasurementResponse) => `${e.date}|${e.kind}|${e.side}`;
+
+/** The recorded measurements `list` doesn't show yet: a saved value it lacks, or a replaced one it still has. */
+function measurementsNotShown(
+  recorded: ReadonlyMap<string, BodyMeasurementResponse | null>,
+  list: BodyMeasurementResponse[],
+): ReadonlyMap<string, BodyMeasurementResponse | null> {
+  const byKey = new Map(list.map((e) => [measurementKey(e), e]));
+  const held = new Map(recorded);
+  for (const [key, change] of recorded) {
+    const listed = byKey.get(key);
+    const shown = change === null ? listed === undefined : listed?.value === change.value && listed.unit === change.unit;
+    if (shown) held.delete(key);
+  }
+  return held.size === recorded.size ? recorded : held;
 }
 
 const ORIGIN_LABEL: Record<MacrocycleOrigin, string> = {
@@ -376,10 +458,12 @@ function UndoResult({
 function LiftHistoryTab({
   records,
   customLifts,
+  phaseStretches,
   unit,
 }: {
   records: EnrichedRecord[];
   customLifts: readonly CustomLiftName[];
+  phaseStretches: readonly PhaseStretchResponse[];
   unit: WeightUnit;
 }) {
   const [search, setSearch] = useState('');
@@ -409,6 +493,17 @@ function LiftHistoryTab({
       return true;
     });
   }, [records, search, liftFilter, listing]);
+
+  // The phase tag of each date that has one (#1564), worked out once per date rather than per row
+  // on every keystroke.
+  const tagsByDate = useMemo(() => {
+    const tags = new Map<string, PhaseTagText>();
+    for (const date of new Set(records.map((r) => r.date))) {
+      const tag = phaseTag(phaseStretches, date);
+      if (tag) tags.set(date, tag);
+    }
+    return tags;
+  }, [records, phaseStretches]);
 
   return (
     <div>
@@ -482,6 +577,12 @@ function LiftHistoryTab({
                   <td>
                     {r.isPR && <span className={styles.prBadge}>PR</span>}
                     <SupplementsLink date={r.date} />
+                    {/* On its own line, so the cell grows down rather than widening the table. */}
+                    {tagsByDate.has(r.date) && (
+                      <div>
+                        <PhaseTag tag={tagsByDate.get(r.date)} />
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

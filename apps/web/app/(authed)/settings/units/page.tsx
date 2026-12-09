@@ -8,6 +8,7 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   workoutSchedule: null,
   defaultWeightIncrement: null,
   unit: null,
+  lengthUnit: 'in',
   defaultProgression: null,
 };
 
@@ -19,7 +20,7 @@ export default async function UnitsPage() {
   const settings = await fetchUserSettings().catch(() => DEFAULT_SETTINGS);
   return (
     <div className={styles.plain}>
-      <UnitForm initialUnit={settings.unit} />
+      <UnitForm initialUnit={settings.unit} initialLengthUnit={settings.lengthUnit} />
     </div>
   );
 }

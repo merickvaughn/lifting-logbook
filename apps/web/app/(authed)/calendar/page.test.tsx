@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 jest.mock('@/lib/api', () => ({
   fetchBodyWeights: jest.fn(),
   fetchMacrocycleDashboard: jest.fn(),
+  fetchPhaseStretches: jest.fn(),
   fetchProgramSpec: jest.fn(),
 }));
 jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn() }));
@@ -19,24 +20,27 @@ jest.mock('./FocusCalendar', () => ({
     unit,
     bodyWeights,
     bodyWeightsFailed,
+    phaseStretches,
   }: {
     phases: unknown[];
     unit: unknown;
     bodyWeights: unknown[];
     bodyWeightsFailed: boolean;
+    phaseStretches: unknown[] | null;
   }) => (
     <div
       data-phases={JSON.stringify(phases)}
       data-unit={JSON.stringify(unit)}
       data-body-weights={JSON.stringify(bodyWeights)}
       data-body-weights-failed={JSON.stringify(bodyWeightsFailed)}
+      data-phase-stretches={JSON.stringify(phaseStretches)}
     >
       focus-calendar
     </div>
   ),
 }));
 
-import { fetchBodyWeights, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import { fetchBodyWeights, fetchMacrocycleDashboard, fetchPhaseStretches, fetchProgramSpec } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
@@ -48,6 +52,7 @@ const mockProgram = getActiveProgram as unknown as jest.Mock;
 const mockUnit = getPreferredUnit as unknown as jest.Mock;
 const mockBodyWeights = fetchBodyWeights as unknown as jest.Mock;
 const mockToday = getUserToday as unknown as jest.Mock;
+const mockStretches = fetchPhaseStretches as unknown as jest.Mock;
 
 // One workout a week, as the Playwright mock's 5-3-1 spec gives.
 const SPEC = [
@@ -59,6 +64,7 @@ async function renderedProps(): Promise<{
   unit: string;
   bodyWeights: unknown[];
   bodyWeightsFailed: boolean;
+  phaseStretches: unknown[] | null;
 }> {
   const html = renderToStaticMarkup((await CalendarPage()) as ReactElement);
   const attr = (name: string) => {
@@ -70,6 +76,7 @@ async function renderedProps(): Promise<{
     unit: attr('data-unit'),
     bodyWeights: attr('data-body-weights'),
     bodyWeightsFailed: attr('data-body-weights-failed'),
+    phaseStretches: attr('data-phase-stretches'),
   };
 }
 
@@ -81,11 +88,39 @@ describe('CalendarPage', () => {
     mockUnit.mockResolvedValue('kg');
     mockBodyWeights.mockResolvedValue([]);
     mockToday.mockResolvedValue('2026-11-15');
+    mockStretches.mockResolvedValue([]);
   });
 
   it('passes no phases when there is no current macrocycle', async () => {
     mockDashboard.mockResolvedValue(null);
-    expect(await renderedProps()).toEqual({ phases: [], unit: 'kg', bodyWeights: [], bodyWeightsFailed: false });
+    expect(await renderedProps()).toEqual({
+      phases: [],
+      unit: 'kg',
+      bodyWeights: [],
+      bodyWeightsFailed: false,
+      phaseStretches: [],
+    });
+  });
+
+  describe('diet and training phases (#1564)', () => {
+    beforeEach(() => mockDashboard.mockResolvedValue(null));
+
+    it('passes the lifter’s stretches down', async () => {
+      const stretches = [{ id: 'c', setting: 'diet', phase: 'cut', startDate: '2026-11-01', endDate: null, createdAt: '' }];
+      mockStretches.mockResolvedValueOnce(stretches);
+      expect(await renderedProps()).toMatchObject({ phaseStretches: stretches });
+    });
+
+    it('passes null when the read fails, and still renders the rest', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockStretches.mockRejectedValueOnce(new Error('down'));
+      expect(await renderedProps()).toMatchObject({ phases: [], bodyWeightsFailed: false, phaseStretches: null });
+      expect(error).toHaveBeenCalledWith(
+        '[CalendarPage] phase stretches read failed, the calendar shows no phases',
+        expect.any(Error),
+      );
+      error.mockRestore();
+    });
   });
 
   it('dates each mesocycle from its workouts, following a rescheduled one', async () => {

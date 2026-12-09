@@ -24,6 +24,13 @@ describe('SettingsNav', () => {
     expect(nav.getAllByRole('link')).toHaveLength(SETTINGS_SECTIONS.length);
   });
 
+  it('links to the diet and training phases page (#1563)', () => {
+    mockedUsePathname.mockReturnValue('/settings');
+    render(<SettingsNav />);
+
+    expect(screen.getByRole('link', { name: 'Phases' })).toHaveAttribute('href', '/settings/phases');
+  });
+
   it('marks the current section with aria-current and leaves siblings unmarked', () => {
     // aria-current stays set across a section's sub-routes, not just its index.
     mockedUsePathname.mockReturnValue('/settings/schedule');

@@ -1,5 +1,6 @@
 /* Settings → Groups: its complexes (#1495, #1556) and saved groups (#1742). Its buttons take the
-   shared styles in components/button.module.css (#1557). */
+   shared styles in components/button.module.css (#1557). Settings → Phases (#1563) also uses its
+   list, item, summary, actions, form, row and hint rules, so a change here restyles that page. */
 
 .list {
   display: flex;

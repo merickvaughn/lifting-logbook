@@ -1,6 +1,6 @@
 # Proposal: Body Measurement Tracking
 
-**Status:** `accepted`
+**Status:** `shipped`
 **Date:** 2026-12-08
 **Issue:** [#1853](https://github.com/merickvaughn/lifting-logbook/issues/1853)
 

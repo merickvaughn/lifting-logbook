@@ -95,17 +95,17 @@ export class InMemoryLiftingProgramSpecRepository
         // and the stored `loadPct` when the file has no `Load %` column (#1526), and the stored
         // `holdsMax` when it has no `Holds Max?` column (#1527), and the stored `group` when it has
         // no `Group` column (#1739), and the stored `lastSet` when it has no `Last Set` column
-        // (#1740). Never the imported row's start-on `modifications` either, but the stored row's
-        // (#1155), nor a parse-only `lastSetProblem`.
+        // (#1740), and the stored start-on `modifications` (#1155) when it has no `Modifications`
+        // column (#1539). Never a parse-only `lastSetProblem`.
         const {
           progression: _p,
           repsLow: _r,
-          modifications: _m,
           lastSetProblem: _l,
           loadPct,
           holdsMax,
           group,
           lastSet,
+          modifications,
           ...imported
         } = r;
         const stored = existingByKey.get(key);
@@ -113,6 +113,7 @@ export class InMemoryLiftingProgramSpecRepository
         const keptHoldsMax = holdsMax === undefined ? stored?.holdsMax : holdsMax;
         const keptGroup = group === undefined ? stored?.group : group;
         const keptLastSet = lastSet === undefined ? stored?.lastSet : lastSet;
+        const keptModifications = modifications === undefined ? stored?.modifications : modifications;
         byKey.set(key, {
           ...imported,
           ...(keptLoadPct != null && { loadPct: keptLoadPct }),
@@ -120,7 +121,9 @@ export class InMemoryLiftingProgramSpecRepository
           ...(keptGroup != null && { group: keptGroup }),
           ...(keptLastSet != null && { lastSet: keptLastSet }),
           ...(stored?.progression !== undefined && { progression: stored.progression }),
-          ...(stored?.modifications !== undefined && { modifications: stored.modifications }),
+          // Absent for none, as a stored row reads (`toLiftingSpec`).
+          ...(keptModifications !== undefined &&
+            keptModifications.length > 0 && { modifications: [...keptModifications] }),
           ...(stored?.repsLow !== undefined && stored.repsLow <= r.reps && { repsLow: stored.repsLow }),
         });
       },

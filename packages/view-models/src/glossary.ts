@@ -218,10 +218,20 @@ export const GLOSSARY = [
         ],
       },
       {
-        id: 'phase',
-        term: 'Phase',
+        id: 'training-phase',
+        term: 'Training phase',
+        aka: ['Phase'],
         definition:
-          'A stretch of training defined by its goal, such as a hypertrophy phase or a peaking phase. A phase can be one mesocycle or several. The Macrocycle Plan lists "Phases" in place of mesocycles for programs that repeat a single week.',
+          'What your training is aimed at over a stretch of dates: Hypertrophy, Strength, Power (plyometric), Peaking or Maintenance, which holds strength and size on reduced training. It is yours, not a program’s, and can span one mesocycle, several, or a program change. Stretches never overlap, and a date can have none.',
+        otherMeanings: [
+          'Bompa also calls the preparatory, competitive and transition parts of a yearly plan phases.',
+        ],
+      },
+      {
+        id: 'diet-phase',
+        term: 'Diet phase',
+        definition:
+          'What your diet is for over a stretch of dates: Cut, Bulk, Recomp or Maintenance. It records only that word, with no calories or foods, as context for reading your training. It is kept apart from the training phase, so a date can have one of each.',
       },
     ],
   },

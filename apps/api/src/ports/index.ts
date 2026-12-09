@@ -2,6 +2,7 @@ export * from './auth';
 export * from './errors';
 export * from './factory';
 export * from './tokens';
+export * from './IBodyMeasurementRepository';
 export * from './IBodyWeightRepository';
 export * from './ICustomProgramRepository';
 export * from './IFocusRepository';

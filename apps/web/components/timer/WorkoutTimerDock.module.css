@@ -73,19 +73,25 @@
   color: var(--color-text-heading);
 }
 
+/* Two lines, so a rest's "Up next" keeps the weight on a phone (#1882). */
 .dockSub {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 100%;
+  text-align: left;
 }
 
+/* On the dock's bottom edge, which is fixed, so a second line above doesn't move them (#1882). */
 .dockBtns {
   display: flex;
   gap: var(--space-2);
   flex-shrink: 0;
+  align-self: flex-end;
 }
 
 .dockBtn {
@@ -106,6 +112,10 @@
 }
 
 .dockBtnPrimary {
+  /* Wide enough for its longest label, "Start next set", so changing label between
+     phases doesn't move the button under a finger (#1882). */
+  min-width: 8.5em;
+  white-space: nowrap;
   background: var(--color-accent);
   border-color: var(--color-accent);
   color: var(--color-on-accent);
@@ -203,6 +213,12 @@
   margin: 0;
 }
 
+/* An empty line during a rest keeps its height, so the controls below stay put (#1882). */
+.sheetLiftName,
+.sheetLiftSpec {
+  min-height: 1lh;
+}
+
 .sheetControls {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -288,4 +304,17 @@
   .microBtn {
     transition: none;
   }
+}
+
+/* Read by screen readers, not shown: the live region that announces each phase change (#1838). */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

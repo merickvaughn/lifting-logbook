@@ -6,6 +6,7 @@ import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { PrismaService } from './prisma.service';
 import { RLS_TX_CLIENT } from './rls-context';
 import { PrismaBarbellComplexRepository } from './barbell-complex.repository';
+import { PrismaBodyMeasurementRepository } from './body-measurement.repository';
 import { PrismaBodyWeightRepository } from './body-weight.repository';
 import { PrismaCustomLiftRepository } from './custom-lift.repository';
 import { PrismaCustomProgramRepository } from './custom-program.repository';
@@ -24,6 +25,7 @@ import { PrismaLiftModificationRepository } from './lift-modification.repository
 import { PrismaLiftRecordRepository } from './lift-record.repository';
 import { PrismaProgramDayGroupRepository } from './program-day-group.repository';
 import { PrismaSavedGroupRepository } from './saved-group.repository';
+import { PrismaPhaseStretchRepository } from './phase-stretch.repository';
 import { PrismaStrengthGoalRepository } from './strength-goal.repository';
 import { PrismaSupplementRepository } from './supplement.repository';
 import { PrismaTrainingMaxRepository } from './training-max.repository';
@@ -68,6 +70,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
     const db = this.client();
     return {
       barbellComplex: new PrismaBarbellComplexRepository(db, user.id),
+      bodyMeasurement: new PrismaBodyMeasurementRepository(db, user.id),
       bodyWeight: new PrismaBodyWeightRepository(db, user.id),
       customLift: new PrismaCustomLiftRepository(db, user.id),
       customProgram: new PrismaCustomProgramRepository(db, user.id),
@@ -83,6 +86,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       liftMetadata: new PrismaLiftMetadataRepository(db, user.id),
       liftModification: new PrismaLiftModificationRepository(db, user.id),
       liftRecord: new PrismaLiftRecordRepository(db, user.id),
+      phaseStretch: new PrismaPhaseStretchRepository(db, user.id),
       programDayGroup: new PrismaProgramDayGroupRepository(db, user.id),
       programPhilosophy: this.philosophyRepo,
       savedGroup: new PrismaSavedGroupRepository(db, user.id),

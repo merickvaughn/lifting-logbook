@@ -5,6 +5,7 @@ import { LiftRecord } from '@lifting-logbook/core';
 import { AuthUser } from '../../ports/auth';
 import { IRepositoryFactory, RepositoryBundle } from '../../ports/factory';
 import { PrismaBarbellComplexRepository } from '../prisma/barbell-complex.repository';
+import { PrismaBodyMeasurementRepository } from '../prisma/body-measurement.repository';
 import { PrismaBodyWeightRepository } from '../prisma/body-weight.repository';
 import { PrismaCustomLiftRepository } from '../prisma/custom-lift.repository';
 import { PrismaCustomProgramRepository } from '../prisma/custom-program.repository';
@@ -20,6 +21,7 @@ import { PrismaLiftModificationRepository } from '../prisma/lift-modification.re
 import { PrismaLiftRecordRepository } from '../prisma/lift-record.repository';
 import { PrismaProgramDayGroupRepository } from '../prisma/program-day-group.repository';
 import { PrismaSavedGroupRepository } from '../prisma/saved-group.repository';
+import { PrismaPhaseStretchRepository } from '../prisma/phase-stretch.repository';
 import { PrismaStrengthGoalRepository } from '../prisma/strength-goal.repository';
 import { PrismaTrainingMaxRepository } from '../prisma/training-max.repository';
 import { PrismaTrainingMaxHistoryRepository } from '../prisma/training-max-history.repository';
@@ -31,6 +33,7 @@ import { PrismaWorkoutDateOverrideRepository } from '../prisma/workout-date-over
 import { PrismaWorkoutLiftOverrideRepository } from '../prisma/workout-lift-override.repository';
 import { PrismaWorkoutRepository } from '../prisma/workout.repository';
 import { InMemoryBarbellComplexRepository } from '../in-memory/barbell-complex.adapter';
+import { InMemoryBodyMeasurementRepository } from '../in-memory/body-measurement.adapter';
 import { InMemoryBodyWeightRepository } from '../in-memory/body-weight.adapter';
 import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
 import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
@@ -46,6 +49,7 @@ import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
 import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
 import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
+import { InMemoryPhaseStretchRepository } from '../in-memory/phase-stretch.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
 import { InMemoryTrainingMaxHistoryRepository } from '../in-memory/training-max-history.adapter';
@@ -121,6 +125,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       const prisma = this.getOrCreatePrisma();
       return {
         barbellComplex: new PrismaBarbellComplexRepository(prisma, userId),
+        bodyMeasurement: new PrismaBodyMeasurementRepository(prisma, userId),
         bodyWeight: new PrismaBodyWeightRepository(prisma, userId),
         customLift: new PrismaCustomLiftRepository(prisma, userId),
         customProgram: new PrismaCustomProgramRepository(prisma, userId),
@@ -137,6 +142,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         liftMetadata: new PrismaLiftMetadataRepository(prisma, userId),
         liftModification: new PrismaLiftModificationRepository(prisma, userId),
         liftRecord: new PrismaLiftRecordRepository(prisma, userId),
+        phaseStretch: new PrismaPhaseStretchRepository(prisma, userId),
         programDayGroup: new PrismaProgramDayGroupRepository(prisma, userId),
         programPhilosophy: this.philosophyRepo,
         savedGroup: new PrismaSavedGroupRepository(prisma, userId),
@@ -174,11 +180,14 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     // unlike the shared seed, since custom programs belong to their owner.
     const customProgram = new InMemoryCustomProgramRepository();
     const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(false, customProgram);
+    // Weigh-ins are measurements of kind weight, as in Prisma's one table (#1865).
+    const bodyMeasurement = new InMemoryBodyMeasurementRepository();
     const bundle: RepositoryBundle = {
       dataSnapshot: new InMemoryDataSnapshotRepository(),
       trainingData,
       barbellComplex,
-      bodyWeight: new InMemoryBodyWeightRepository(),
+      bodyMeasurement,
+      bodyWeight: new InMemoryBodyWeightRepository(bodyMeasurement),
       customLift,
       customProgram,
       focus: new InMemoryFocusRepository(),
@@ -194,6 +203,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       liftingProgramSpec,
       liftModification: new InMemoryLiftModificationRepository(userId, sharedRecords),
       liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
+      phaseStretch: new InMemoryPhaseStretchRepository(userId),
       programDayGroup: new InMemoryProgramDayGroupRepository(userId),
       programPhilosophy: this.philosophyRepo,
       savedGroup,

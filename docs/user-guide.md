@@ -12,9 +12,10 @@ This guide is for lifters using the Lifting Logbook web app. It walks through ev
 6. [Training maxes](#training-maxes)
 7. [Strength goals](#strength-goals)
 8. [Workout schedule](#workout-schedule)
-9. [History](#history)
-10. [Programs](#programs)
-11. [Glossary](#glossary)
+9. [Diet and training phases](#diet-and-training-phases)
+10. [History](#history)
+11. [Programs](#programs)
+12. [Glossary](#glossary)
 
 ---
 
@@ -91,7 +92,7 @@ Submitting writes a `LiftRecord` per set. As soon as the first set is logged, th
 
 **Route:** `/macrocycle/<n>/workout/<m>/detail`
 
-A summary view with the workout's status badge, date, week number, total lifts, total sets, and an expandable list of planned lifts (warm-up plus work sets, with weights filled in from your current training max).
+A summary view with the workout's status badge, date, week number, total lifts, total sets, and an expandable list of planned lifts (warm-up plus work sets, with weights filled in from your current training max). If the workout's date falls in a [diet or training phase](#diet-and-training-phases), a small tag under the date names it, such as "Cut · Strength".
 
 Actions available from here:
 
@@ -154,14 +155,43 @@ The form validates that you've picked at least one day before saving, and re-see
 
 ---
 
+## Diet and training phases
+
+**Route:** `/settings/phases`
+
+Record what you were eating for and training for over a stretch of time: a diet phase (such as Cut, Bulk or Maintenance) and a training phase (such as Strength or Hypertrophy). Each has a start date and an optional end date; leave the end empty while it is still going. Two stretches of the same kind can't overlap, and adding one that starts while another is open ends the open one the day before.
+
+The phases then show where you read your training:
+
+- **Workouts** — the [workout detail](#workout-detail) page and a non-cycle workout show a tag such as "Cut · Strength" for the workout's date: the day its sets were logged, or its scheduled date before then. Maintenance names its kind ("Diet maintenance").
+- **History** — each Lift History row carries the tag for its date.
+- **Calendar** (`/calendar`) — a Diet phase row and a Training phase row draw each stretch as a band. Tap a band to see its dates and a link back to this page.
+
+---
+
 ## History
 
 **Route:** `/history`
 
-Two tabs:
+Four tabs:
 
-- **Lift History** — every set you've ever logged. Search by lift name, filter by lift, sort by date. PR rows are flagged.
+- **Lift History** — every set you've ever logged. Search by lift name, filter by lift, sort by date. PR rows are flagged, and a row whose date falls in a [diet or training phase](#diet-and-training-phases) carries its tag.
 - **TM Timeline** — the chronological feed of training max changes across all lifts, with the percentage delta from the previous value.
+- **Macrocycles** — the program's macrocycles, and the imports you can undo.
+- **Measurements** — your weigh-ins and your other body measurements, described below.
+
+### Measurements
+
+The **Weight** section keeps your weigh-ins: a chart of weight over time, the list to add, correct or delete one, and **Find weigh-ins in my notes**, which offers the body weights you wrote in Chin-up notes.
+
+The **Body measurements** section covers everything else you can measure: height and reach, circumferences such as chest, waist and upper arm, clothing sizes such as inseam and sleeve, and body fat.
+
+- **Record measurements** is a dated form. Every field is optional, so fill in only what you measured. A measurement already recorded for that date gets the new value; the others stay as they are. Each field has an **i** button that says where the tape goes and how to hold it. It opens when the button has focus or the pointer, or when you tap it, and Escape closes it.
+- **Add other side** on upper arm, forearm, thigh and calf records left and right separately. **Use one value** goes back to a single field. A date holds one or the other for a limb, so saving sides replaces that date's single value, and the other way round.
+- **Around / Flat** on chest, natural waist, hips / seat and pant waist chooses how you enter the measurement. Around is the tape all the way around the body. Flat is the width across the front, as a garment is measured laid flat. A flat entry is saved doubled, as the circumference, and the form shows what it will save ("Flat 52 cm → saves 104 cm around") before you press **Save measurements**.
+- The **Latest** table shows each measurement's newest value and the date it was taken. **Show flat widths** shows the four flat-span measurements as half their circumference, marked "flat", for comparing with a size chart that lists flat measurements. It changes only the table.
+- The chart shows one measurement over time; pick it with **Chart**. A limb measured left and right gets a line per side, told apart by its pattern: dotted for left, dashed for right.
+- **Lengths in** switches lengths between inches and centimetres. Until you choose one, it follows your weight unit: inches with lbs, centimetres with kg. You can also set it with **Length unit** in Settings → Units, where changing the weight unit changes the length unit too, unless you pick one. Changing it changes only how lengths are shown. Each value keeps the unit it was entered in.
 
 ---
 

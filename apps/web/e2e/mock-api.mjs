@@ -31,6 +31,9 @@ const MACROCYCLE_DASHBOARD = {
   dateOverrides: {},
   skippedWorkoutNums: [],
   completedWorkoutNums: [],
+  // Each workout's lift overrides and logged set counts, for the weekly counts (#1019).
+  liftOverrides: {},
+  loggedSetCounts: [],
 };
 
 const WORKOUT = {
@@ -320,6 +323,9 @@ function createInitialState() {
     // /lifts/groups (#1742) — the user's saved supersets and circuits, as stored (lifts without names).
     savedGroups: [],
     groupSeq: 0,
+    // /phases (#1563) — the user's diet and training phase stretches.
+    phaseStretches: [],
+    phaseSeq: 0,
     // /__reset?withComplex=true (#1496): workout 1 also plans COMPLEX_SLOT, and the sets logged in
     // it are kept here, as the API lists them under the slot (`toWorkoutResponse`).
     complexSlot: false,
@@ -362,6 +368,10 @@ function createInitialState() {
     // The lifter's weigh-ins by date (#1629). Kept, so a refresh of the page reads back what a
     // spec saved, as the API would.
     bodyWeights: new Map(),
+    // The lifter's other body measurements (#1866), by date, kind and side; kept like the weigh-ins.
+    measurements: new Map(),
+    // The length unit the lifter chose, or null to follow the weight unit, as the API does (#1865).
+    lengthUnit: null,
   };
 }
 
@@ -1339,6 +1349,75 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // /phases (#1563) — list, create, edit and delete phase stretches, with the API's rules
+  // (planStretch in packages/core): no overlap within a setting, and a new stretch that starts
+  // after an open one's start ends it the day before. The mock doesn't check phase names.
+  // -------------------------------------------------------------------------
+  const dayBefore = (iso) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const stretchEnd = (s) => s.endDate ?? '9999-12-31';
+  const phaseClash = (candidate, exceptId) => {
+    const others = state.phaseStretches.filter((s) => s.setting === candidate.setting && s.id !== exceptId);
+    const open =
+      exceptId === undefined ?
+        others.find((s) => s.endDate === null && s.startDate < candidate.startDate)
+      : undefined;
+    const clash = others.find(
+      (s) =>
+        s !== open && s.startDate <= stretchEnd(candidate) && candidate.startDate <= stretchEnd(s),
+    );
+    return { open, clash };
+  };
+  const overlapMessage = (s) =>
+    s.endDate === null ?
+      `This overlaps the ${s.phase} stretch from ${s.startDate}, which has no end date`
+    : `This overlaps the ${s.phase} stretch from ${s.startDate} to ${s.endDate}`;
+  if (method === 'GET' && url.pathname === '/phases') {
+    json(res, state.phaseStretches);
+    return;
+  }
+  if (method === 'POST' && url.pathname === '/phases') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const candidate = { setting: body.setting, phase: body.phase, startDate: body.startDate, endDate: body.endDate ?? null };
+    const { open, clash } = phaseClash(candidate);
+    if (clash) {
+      json(res, { statusCode: 409, message: overlapMessage(clash) }, 409);
+      return;
+    }
+    if (open) open.endDate = dayBefore(candidate.startDate);
+    state.phaseSeq += 1;
+    const created = { id: `phase-${state.phaseSeq}`, ...candidate, createdAt: '2026-01-01T00:00:00.000Z' };
+    state.phaseStretches.push(created);
+    json(res, created, 201);
+    return;
+  }
+  const phaseMatch = url.pathname.match(/^\/phases\/([^/]+)$/);
+  if (phaseMatch && (method === 'PATCH' || method === 'DELETE')) {
+    const id = decodeURIComponent(phaseMatch[1]);
+    const existing = state.phaseStretches.find((s) => s.id === id);
+    if (!existing) {
+      json(res, { statusCode: 404, message: 'Phase stretch not found' }, 404);
+      return;
+    }
+    if (method === 'DELETE') {
+      state.phaseStretches = state.phaseStretches.filter((s) => s.id !== id);
+      noContent(res);
+      return;
+    }
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const candidate = { ...existing, ...body };
+    const { clash } = phaseClash(candidate, id);
+    if (clash) {
+      json(res, { statusCode: 409, message: overlapMessage(clash) }, 409);
+      return;
+    }
+    Object.assign(existing, body);
+    json(res, existing);
+    return;
+  }
+
+  // -------------------------------------------------------------------------
   // GET /lifts/modifications?lift= — a lift's modifications, which the logger reads (#1152).
   // The mock doesn't resolve lifts, so every lift lists every modification.
   // -------------------------------------------------------------------------
@@ -1792,6 +1871,7 @@ const server = createServer(async (req, res) => {
       workoutSchedule: state.workoutSchedule,
       defaultWeightIncrement: state.defaultWeightIncrement,
       unit: state.unit,
+      lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
     });
     return;
@@ -1806,6 +1886,7 @@ const server = createServer(async (req, res) => {
     if ('workoutSchedule' in body) state.workoutSchedule = body.workoutSchedule;
     if ('defaultWeightIncrement' in body) state.defaultWeightIncrement = body.defaultWeightIncrement;
     if ('unit' in body) state.unit = body.unit;
+    if ('lengthUnit' in body) state.lengthUnit = body.lengthUnit;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -1821,6 +1902,7 @@ const server = createServer(async (req, res) => {
       workoutSchedule: state.workoutSchedule,
       defaultWeightIncrement: state.defaultWeightIncrement,
       unit: state.unit,
+      lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
     });
     return;
@@ -1948,6 +2030,35 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'DELETE' && parts.length === 2) {
       state.bodyWeights.delete(parts[1]);
+      noContent(res);
+      return;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // /measurements — the lifter's body measurements (#1865, #1866). A PUT records each value sent
+  // and, as the API does, removes a limb's other form on that date.
+  // -------------------------------------------------------------------------
+  if (parts[0] === 'measurements') {
+    if (method === 'GET' && parts.length === 1) {
+      json(
+        res,
+        [...state.measurements.values()].sort(
+          (a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.side.localeCompare(b.side),
+        ),
+      );
+      return;
+    }
+    if (method === 'PUT' && parts.length === 2) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      const date = parts[1];
+      for (const v of body.values) {
+        const side = v.side ?? 'none';
+        const others = side === 'none' ? ['left', 'right'] : ['none'];
+        for (const o of others) state.measurements.delete(`${date}|${v.kind}|${o}`);
+        state.measurements.set(`${date}|${v.kind}|${side}`, { date, kind: v.kind, side, value: v.value, unit: v.unit });
+      }
       noContent(res);
       return;
     }

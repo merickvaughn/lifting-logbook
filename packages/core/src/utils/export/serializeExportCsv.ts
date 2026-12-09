@@ -91,6 +91,8 @@ export interface ProgramSpecExportRow {
    * back as JSON, so it is read through `readLastSetPlan`, and anything else exports as no plan.
    */
   lastSet?: unknown;
+  /** The modification ids the row starts with on (#1155); absent or empty is none. */
+  modifications?: readonly string[];
 }
 
 /**
@@ -321,6 +323,8 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
   // The row's group letter on its day (#1739), blank for a row in no group.
   ['Group', (r) => r.group ?? ''],
+  // The modification ids the row starts with on (#1155, #1539), joined as a set's are; blank for none.
+  ['Modifications', (r) => (r.modifications ?? []).join(LIFT_RECORD_MODIFICATION_SEPARATOR)],
 ];
 
 /**

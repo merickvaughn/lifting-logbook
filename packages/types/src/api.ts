@@ -511,6 +511,55 @@ export interface RecordBodyWeightsRequest {
 }
 
 // ---------------------------------------------------------------------------
+// Body measurements (#1865). The kinds, their bounds and their units are the catalog in
+// packages/core/src/measurements/catalog.ts; weight is one kind.
+// ---------------------------------------------------------------------------
+
+/** The unit lengths are shown in. Stored values keep the unit they were entered in. */
+export type LengthUnit = 'in' | 'cm';
+
+/** The only values the `lengthUnit` setting may take. */
+export const LENGTH_UNIT_OPTIONS = ['in', 'cm'] as const;
+
+/** `none` for a kind that isn't a limb, or a limb measured once; `left` and `right` otherwise. */
+export type BodyMeasurementSide = 'none' | 'left' | 'right';
+
+export type BodyMeasurementUnit = WeightUnit | LengthUnit | '%';
+
+/**
+ * The length unit a lifter's settings read as: the one they chose, else `cm` for a kg lifter and
+ * `in` otherwise, `lbs` being the app's default weight unit.
+ */
+export function resolveLengthUnit(stored: LengthUnit | null | undefined, weightUnit: WeightUnit | null | undefined): LengthUnit {
+  return stored ?? (weightUnit === 'kg' ? 'cm' : 'in');
+}
+
+/** One recorded value, as `GET /measurements` returns it. */
+export interface BodyMeasurementResponse {
+  date: string; // "YYYY-MM-DD"
+  kind: string;
+  side: BodyMeasurementSide;
+  value: number;
+  unit: BodyMeasurementUnit;
+}
+
+/** One value in `PUT /measurements/:date`. `side` defaults to `none`. */
+export interface BodyMeasurementValue {
+  kind: string;
+  side?: BodyMeasurementSide;
+  value: number;
+  unit: BodyMeasurementUnit;
+}
+
+/**
+ * `PUT /measurements/:date`: records or replaces each value sent; the date's other values are left
+ * as they are. Recording a limb's side replaces its `none` value, and `none` replaces its sides.
+ */
+export interface RecordBodyMeasurementsRequest {
+  values: BodyMeasurementValue[];
+}
+
+// ---------------------------------------------------------------------------
 // Strength Goals
 // ---------------------------------------------------------------------------
 
@@ -602,6 +651,26 @@ export interface MacrocycleDashboardResponse {
   skippedWorkoutNums: number[];
   /** `workoutNum`s with at least one logged lift record in this macrocycle. */
   completedWorkoutNums: number[];
+  /**
+   * Each workout's lift overrides, keyed by `workoutNum`, in the order each was last written, as
+   * `applyLiftOverrides` needs them (#1019). Workouts with none are absent. The dashboard applies
+   * them to its cards and its weekly set counts.
+   */
+  liftOverrides: Record<number, LiftOverrideResponse[]>;
+  /** The macrocycle's logged sets, counted per workout and stored lift occurrence (#1019). */
+  loggedSetCounts: LoggedSetCountResponse[];
+}
+
+/** How many sets are logged under one stored lift occurrence of one workout (#1019). */
+export interface LoggedSetCountResponse {
+  workoutNum: number;
+  /** The lift as stored, before any swap regroups its sets. */
+  lift: string;
+  /** Which occurrence of `lift` in the workout, from 0 (#1027). */
+  occurrence: number;
+  /** True for sets logged in a barbell complex (#1496): removing the lift leaves them. */
+  inComplex: boolean;
+  sets: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -667,6 +736,10 @@ export interface LiftOverrideResponse {
   action: LiftOverrideAction;
   lift: string;
   replacedBy?: string;
+  /** Which occurrence of `lift` it stands for, present only above 0 (#1637). */
+  occurrence?: number;
+  /** For a `replace`: which occurrence of `replacedBy` the slot became, when stored (#1637). */
+  replacedByOccurrence?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -844,6 +917,11 @@ export interface UserSettingsResponse {
   defaultWeightIncrement: number | null;
   /** Null when unset — callers fall back to 'lbs' (see DEFAULT_WEIGHT_UNIT). Display preference only; stored weights are unaffected. */
   unit: WeightUnit | null;
+  /**
+   * The unit body measurements are shown in (#1865): the lifter's choice, else what
+   * `resolveLengthUnit` derives from `unit`. Never null. Stored measurements are unaffected.
+   */
+  lengthUnit: LengthUnit;
   /** Null when unset: each lift's catalog default applies (#1210). */
   defaultProgression: DefaultProgressionSetting | null;
 }
@@ -852,6 +930,8 @@ export interface UpdateUserSettingsRequest {
   workoutSchedule?: UserWorkoutSchedule | null;
   defaultWeightIncrement?: number | null;
   unit?: WeightUnit | null;
+  /** `null` clears the choice, so the length unit follows the weight unit again. */
+  lengthUnit?: LengthUnit | null;
   /** Replaces the whole default; `null` clears it so the catalog applies again. */
   defaultProgression?: DefaultProgressionRequest | null;
 }

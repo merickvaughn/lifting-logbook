@@ -68,13 +68,63 @@ describe('WorkoutTimerView', () => {
     await renderView();
 
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(screen.getByText(/Set 1 of 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Workout set 1 of 2/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     expect(screen.getByText(/^Paused ·/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Resume' }));
     expect(screen.queryByText(/^Paused ·/)).not.toBeInTheDocument();
+  });
+
+  describe('rough edges (#1882)', () => {
+    it('says during a rest which set is done and what to load next, without the lift just finished', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+
+      // Prepare, then the warm-up, then its rest.
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+      // The count alone: a lift after it read as that lift's count.
+      expect(screen.getByText('1 of 2 workout sets done')).toBeInTheDocument();
+      expect(screen.getByText('Up next: Bench Press · Set 1 · 5 × 200 lbs')).toBeInTheDocument();
+      // The lift line under the dial (the queue's rows name each lift too) and its max are empty.
+      expect(screen.queryByText('Bench Press', { selector: 'p' })).not.toBeInTheDocument();
+      expect(screen.queryByText('TM: 285 lbs', { selector: 'p' })).not.toBeInTheDocument();
+    });
+
+    it('returns to where Settings was scrolled when coming back to it', async () => {
+      const user = userEvent.setup();
+      const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+      await renderView();
+
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      Object.defineProperty(window, 'scrollY', { value: 640, configurable: true });
+      await user.click(screen.getByRole('tab', { name: 'Timer' }));
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+      expect(scrollTo).toHaveBeenLastCalledWith(0, 640);
+      scrollTo.mockRestore();
+    });
+
+    it('says the preset rows change every lift, and links to the one-lift rows', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+      expect(screen.getByText(/apply to every lift in every workout\. To change one lift, use/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Per-lift overrides' })).toHaveAttribute(
+        'href',
+        '#per-lift-overrides',
+      );
+      expect(screen.getByRole('heading', { name: 'Per-lift overrides' })).toHaveAttribute(
+        'id',
+        'per-lift-overrides',
+      );
+    });
   });
 
   it('ends the session with End timer', async () => {
@@ -113,8 +163,53 @@ describe('WorkoutTimerView', () => {
       .map((row) => row.textContent);
     expect(rows.find((text) => text?.startsWith('SetDeadlift'))).toContain('Superset A · Round 1 of 2');
     const rests = rows.filter((text) => text?.startsWith('Rest'));
-    expect(rests[0]).toContain('Superset A · Round 1 of 2');
-    expect(rests.some((text) => text?.includes('Deadlift'))).toBe(false);
+    // The round's rest names the round's lifts, so it says it covers both (#1886).
+    expect(rests[0]).toContain('Superset A (Bench Press + Deadlift) · Round 1 of 2');
+  });
+
+  describe('the time between lifts in a group (#1886)', () => {
+    const work = (spec: string) => [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, spec }));
+    const superset: TimerLiftPlan[] = [
+      { lift: 'Bench Press', group: 'A', sets: work('5 × 200 lbs') },
+      { lift: 'Deadlift', group: 'A', sets: work('5 × 300 lbs') },
+    ];
+
+    it('is set under Settings, starts at none, and adds a step between the lifts of each round', async () => {
+      const user = userEvent.setup();
+      await renderView(superset);
+      const queueText = () =>
+        within(screen.getByRole('list'))
+          .getAllByRole('listitem')
+          .map((row) => row.textContent ?? '');
+      const gaps = () => queueText().filter((text) => text.includes('Bench Press → Deadlift'));
+      expect(gaps()).toEqual([]);
+
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      const gap = screen.getByLabelText('Between lifts');
+      expect(gap).toHaveValue('0:00');
+      await user.clear(gap);
+      await user.type(gap, '0:20');
+      await user.tab();
+      await user.click(screen.getByRole('tab', { name: 'Timer' }));
+
+      // One per round, between Bench Press and Deadlift, timed as set; none after Deadlift.
+      expect(gaps()).toEqual(['MoveBench Press → Deadlift0:20', 'MoveBench Press → Deadlift0:20']);
+    });
+
+    it('says, where a grouped lift’s rest is set, that the round uses the longest rest', async () => {
+      const user = userEvent.setup();
+      await renderView([...superset, { lift: 'Curl', sets: work('10 × 40 lbs') }]);
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+      await user.click(screen.getByRole('button', { name: /Bench Press/ }));
+      expect(
+        screen.getByText(
+          'Bench Press is in a superset or circuit: its round rests for the longest “Between working sets” rest among the round’s lifts, so shortening this one alone may change nothing.',
+        ),
+      ).toBeVisible();
+      await user.click(screen.getByRole('button', { name: /Curl/ }));
+      expect(screen.queryByText(/Curl is in a superset/)).not.toBeInTheDocument();
+    });
   });
 
   it('exposes the countdown as a timer, not a chatty live region', async () => {
@@ -491,14 +586,14 @@ describe('WorkoutTimerView', () => {
       expect(within(queue).getAllByText(new RegExp(`^${name}`)).length).toBeGreaterThan(0);
 
       await user.click(screen.getByRole('button', { name: 'Start' }));
-      expect(screen.getByText(`Set 1 of 2 · ${name}`)).toBeInTheDocument();
+      expect(screen.getByText(`Workout set 1 of 2 · ${name}`)).toBeInTheDocument();
       // The polite live region announces each phase with the lift.
       expect(screen.getByText(`Prepare, ${name}`)).toBeInTheDocument();
 
       // Prepare, then the set, then its rest, which says what comes next.
       await user.click(screen.getByRole('button', { name: 'Skip' }));
       await user.click(screen.getByRole('button', { name: 'Skip' }));
-      expect(screen.getByText(`Up next: ${name} · Set 2`)).toBeInTheDocument();
+      expect(screen.getByText(`Up next: ${name} · Set 2 · 3 × 160 lbs`)).toBeInTheDocument();
 
       expect(container).not.toHaveTextContent(stored);
     });

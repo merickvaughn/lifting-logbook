@@ -39,8 +39,9 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   Macrocycle: 'macrocycles',
   MacrocycleDashboard: 'macrocycleDashboards',
   TrainingMaxHistory: 'trainingMaxHistory',
-  // Weigh-ins are body measurements of kind weight since #1864; they still export as bodyWeights.
-  BodyMeasurement: 'bodyWeights',
+  // Weigh-ins are body measurements of kind weight (#1864) and export as bodyWeights; the other
+  // kinds export as bodyMeasurements (#1865). The two together hold every row, checked below.
+  BodyMeasurement: 'bodyMeasurements',
   StrengthGoal: 'strengthGoals',
   WorkoutDateOverride: 'workoutDateOverrides',
   WorkoutSkipOverride: 'workoutSkipOverrides',
@@ -50,6 +51,7 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   BarbellComplex: 'barbellComplexes',
   SavedGroup: 'savedGroups',
   ProgramDayGroup: 'programDayGroups',
+  PhaseStretch: 'phaseStretches',
   LiftAlias: 'liftAliases',
   LiftModification: 'liftModifications',
   LiftModificationMax: 'liftModificationMaxes',
@@ -71,10 +73,8 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
 // not the user's data. A Clear data snapshot (#1309) holds rows the lifter cleared, and its sets
 // download from the snapshot itself.
 // A pending Google link attempt (#1432) holds only a state hash and a PKCE verifier. An idempotency
-// key (#1662) holds a write's response, so a retry gets it again. body_weight holds only the
-// weigh-ins copied into body_measurement (#1864), which export from there, until #1867 drops it.
+// key (#1662) holds a write's response, so a retry gets it again.
 const NOT_EXPORTED = [
-  'BodyWeight',
   'DataSnapshot',
   'GoogleOauthRequest',
   'IdempotencyKey',
@@ -108,6 +108,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.barbellComplex.deleteMany({ where });
   await prisma.savedGroup.deleteMany({ where });
   await prisma.programDayGroup.deleteMany({ where });
+  await prisma.phaseStretch.deleteMany({ where });
   await prisma.liftAlias.deleteMany({ where });
   await prisma.liftModification.deleteMany({ where });
   await prisma.missingMaxDismissal.deleteMany({ where });
@@ -181,6 +182,12 @@ async function seedUser(
   const weighIn = { userId, kind: 'weight', side: 'none', unit: 'lbs' };
   await prisma.bodyMeasurement.create({ data: { ...weighIn, date: new Date('2026-01-06T00:00:00.000Z'), value: 181 } });
   await prisma.bodyMeasurement.create({ data: { ...weighIn, date: DAY, value: 180 } });
+  await prisma.bodyMeasurement.createMany({
+    data: [
+      { userId, date: DAY, kind: 'upper_arm', side: 'right', value: 15.5, unit: 'in' },
+      { userId, date: new Date('2026-01-06T00:00:00.000Z'), kind: 'chest', side: 'none', value: 104, unit: 'cm' },
+    ],
+  });
   await prisma.strengthGoal.createMany({
     data: [
       { userId, program, lift: 'Squat', goalType: 'absolute', target: 400, unit: 'lbs' },
@@ -227,6 +234,10 @@ async function seedUser(
   // A program-day group, in logbook.json only (#1743).
   await prisma.programDayGroup.create({
     data: { userId, program: mark, offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: customLift.id, occurrence: 1 }] },
+  });
+  // A diet phase stretch, in logbook.json only (#1562).
+  await prisma.phaseStretch.create({
+    data: { userId, setting: 'diet', phase: 'cut', startDate: DAY, endDate: null },
   });
   await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
   const modification = await prisma.liftModification.create({ data: { userId, lift: 'bench-press', name: mark } });
@@ -306,6 +317,8 @@ async function seedUser(
             warmUpPct: '.5',
             wtDecrementPct: 0,
             activation: mark,
+            // A slot that starts with a modification on (#1155), which the export carries (#1539).
+            modifications: [modification.id],
           },
           // A row that plans the complex (#1514).
           {
@@ -450,7 +463,8 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   });
 
   // USER_OTHER has rows in every table too, so a leak from any of them changes the count.
-  it.each(Object.entries(LOGBOOK_KEYS).filter(([model]) => model !== 'CustomProgramSpec'))(
+  // BodyMeasurement's rows are split between two keys; its own test follows.
+  it.each(Object.entries(LOGBOOK_KEYS).filter(([model]) => model !== 'CustomProgramSpec' && model !== 'BodyMeasurement'))(
     "holds exactly the owner's %s rows in %s",
     async (model, key) => {
       const delegates = prisma as unknown as Record<
@@ -568,6 +582,17 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     }
   });
 
+  it('exports the other body measurements in date order, without userId, and every row once across the two keys (#1865)', async () => {
+    const rows = logbook.tables['bodyMeasurements'] as Record<string, unknown>[];
+    expect(rows.map((row) => [row['kind'], row['side'], row['value'], row['unit']])).toEqual([
+      ['upper_arm', 'right', 15.5, 'in'],
+      ['chest', 'none', 104, 'cm'],
+    ]);
+    for (const row of rows) expect(row).not.toHaveProperty('userId');
+    const stored = await prisma.bodyMeasurement.count({ where: { userId: USER_OWNER } });
+    expect(rows.length + (logbook.tables['bodyWeights'] as unknown[]).length).toBe(stored);
+  });
+
   it('writes the second program and the custom program to their own folders', () => {
     expect(files[`other-programs/${SECOND_PROGRAM}/training-maxes.csv`]).toContain('280');
     expect(files[`other-programs/owner-marker-plan-${OWNER_PROGRAM_ID.slice(0, 8)}/program-spec.csv`]).toContain(
@@ -659,6 +684,20 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     expect(restored).toMatchObject({ workSeconds: 45, restSeconds: 15, rounds: 8, trainingMax: 152.5 });
     const row = await prisma.customProgramSpec.findFirstOrThrow({ where: { programId: IMPORT_PROGRAM_ID, order: 2 } });
     expect(row.lift).toBe(`complex:${restored.id}`);
+  });
+
+  // The program spec's import ran above. The ids are the exporting account's, as a restore into the
+  // same account needs; the logger drops any id another account doesn't list.
+  it("keeps each slot's start-on modifications through the export and import (#1539)", async () => {
+    const modification = await prisma.liftModification.findFirstOrThrow({ where: { userId: USER_OWNER } });
+    const spec = files[`other-programs/owner-marker-plan-${OWNER_PROGRAM_ID.slice(0, 8)}/program-spec.csv`]!;
+    const [header = [], squat = []] = parseCsvText(spec);
+    expect(squat[header.indexOf('Modifications')]).toBe(modification.id);
+    const rows = await prisma.customProgramSpec.findMany({ where: { programId: IMPORT_PROGRAM_ID }, orderBy: { order: 'asc' } });
+    expect(rows.map((r) => [r.order, r.modifications])).toEqual([
+      [1, [modification.id]],
+      [2, []],
+    ]);
   });
 
   it("writes groups.csv with each lift by name, and restores the group on the importing account's lifts (#1742)", async () => {

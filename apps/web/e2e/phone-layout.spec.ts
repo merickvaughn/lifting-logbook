@@ -27,8 +27,14 @@ const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.s
 
 test('History keeps its tabs on screen and marks the link in its intro', async ({ page }) => {
   await page.goto('/history');
-  await expect(page.getByRole('tab', { name: 'Body weight' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('tab', { name: 'Measurements' })).toBeInViewport({ ratio: 1 });
   expect(await pageWidth(page)).toBe(375);
+  // The Measurements form, with a limb split into sides, fits too (#1866).
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  await page.getByRole('button', { name: 'Upper arm: add other side' }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Upper arm, right (in)' })).toBeVisible();
+  expect(await pageWidth(page)).toBe(375);
+  await page.getByRole('tab', { name: 'Lift History' }).click();
   await expect(page.getByRole('link', { name: 'Record a non-cycle workout' })).toHaveCSS(
     'text-decoration-line',
     'underline',

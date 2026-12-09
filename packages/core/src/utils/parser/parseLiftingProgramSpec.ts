@@ -3,7 +3,7 @@ import { LAST_SET_COLUMN_KEYS, LAST_SET_HEADERS, LIFTING_PROGRAM_SPEC_HEADER_MAP
 import { LiftingProgramSpec, SpreadsheetCell } from "@src/core/models";
 import { readLastSetCells } from "../../services/sets/lastSetPlan";
 import { PROGRAM_GROUP_PATTERN } from "../../services/sets/programGroups";
-import { unescapeCsvFormula } from "../export/serializeExportCsv";
+import { LIFT_RECORD_MODIFICATION_SEPARATOR, unescapeCsvFormula } from "../export/serializeExportCsv";
 import { tableToObjects } from "./tableToObjects";
 
 /** The header map's keys of the last-set columns (#1740), which the parser reads as one `lastSet`. */
@@ -44,6 +44,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
   const hasLoadPctColumn = headers.includes("Load %");
   const hasHoldsMaxColumn = headers.includes("Holds Max?");
   const hasGroupColumn = headers.includes("Group");
+  const hasModificationsColumn = headers.includes("Modifications");
   const hasLastSetColumn = headers.includes(LAST_SET_HEADERS.style);
   const useWeightPct = !headers.includes("WT Decrement %") && headers.includes("Weight %");
   const parsed = rawObjects.map((obj) => {
@@ -55,7 +56,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       // sheet carrying both columns keeps `WT Decrement %` as its decrement, and an
       // always-set `weightPct` would re-point that column's validation error at
       // `weightPct` (validateProgramSpecImport).
-      if (key === "weightPct" || key === "loadPct" || key === "holdsMax" || key === "group" || LAST_SET_KEYS.has(key)) {
+      if (key === "weightPct" || key === "loadPct" || key === "holdsMax" || key === "group" || key === "modifications" || LAST_SET_KEYS.has(key)) {
         continue;
       }
       let value: unknown = key === "week" && !hasWeekColumn ? 1 : obj[header];
@@ -98,6 +99,15 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       const raw = String(obj["Group"] ?? "").trim();
       const upper = raw.toUpperCase();
       result.group = raw === "" ? null : PROGRAM_GROUP_PATTERN.test(upper) ? upper : raw;
+    }
+    // `Modifications` (#1539), the same way: no column keeps the stored list, and a blank cell is
+    // [], none. Ids joined as a set's are, each trimmed, empties and repeats dropped.
+    if (hasModificationsColumn) {
+      const ids = String(obj["Modifications"] ?? "")
+        .split(LIFT_RECORD_MODIFICATION_SEPARATOR)
+        .map((id) => id.trim())
+        .filter((id) => id !== "");
+      result.modifications = [...new Set(ids)];
     }
     // The last-set plan (#1740), from its six columns, the same way: no `Last Set` column keeps the
     // stored plan, and a row whose six cells are blank is null, no plan. A missing column of the

@@ -1238,6 +1238,154 @@
         }
       }
     },
+    "/v1/measurements": {
+      "get": {
+        "operationId": "MeasurementsController_listMeasurements",
+        "tags": [
+          "Measurements"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BodyMeasurementResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/measurements/{date}": {
+      "put": {
+        "operationId": "MeasurementsController_recordMeasurements",
+        "tags": [
+          "Measurements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordMeasurementsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/measurements/{date}/{kind}": {
+      "delete": {
+        "operationId": "MeasurementsController_deleteMeasurement",
+        "tags": [
+          "Measurements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/internal/supplement-sheet-mirror": {
       "post": {
         "operationId": "SupplementSheetMirrorController_run",
@@ -2257,6 +2405,193 @@
         "responses": {
           "204": {
             "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/phases": {
+      "get": {
+        "operationId": "PhaseStretchController_list",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PhaseStretchResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "PhaseStretchController_create",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePhaseStretchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhaseStretchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/phases/on/{date}": {
+      "get": {
+        "operationId": "PhaseStretchController_on",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhasesOnDateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/phases/{id}": {
+      "delete": {
+        "operationId": "PhaseStretchController_remove",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "PhaseStretchController_update",
+        "tags": [
+          "PhaseStretch"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePhaseStretchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhaseStretchResponse"
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -6073,6 +6408,8 @@
           "overwrite-counts-changed",
           "overwrite-undo-backup-gone",
           "overwrite-undo-later-overwrite",
+          "phase-stretch-not-found",
+          "phase-stretch-overlap",
           "program-day-group-not-found",
           "program-day-group-overlap",
           "program-not-found",
@@ -6951,6 +7288,73 @@
           "createdAt"
         ]
       },
+      "BodyMeasurementResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/BodyMeasurementSide"
+          },
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/BodyMeasurementUnit"
+          }
+        },
+        "required": [
+          "date",
+          "kind",
+          "side",
+          "value",
+          "unit"
+        ]
+      },
+      "BodyMeasurementSide": {
+        "type": "string",
+        "enum": [
+          "left",
+          "none",
+          "right"
+        ]
+      },
+      "BodyMeasurementUnit": {
+        "type": "string",
+        "enum": [
+          "%",
+          "cm",
+          "in",
+          "kg",
+          "lbs"
+        ]
+      },
+      "BodyMeasurementValueDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/BodyMeasurementSide"
+          },
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/BodyMeasurementUnit"
+          }
+        },
+        "required": [
+          "kind",
+          "value",
+          "unit"
+        ]
+      },
       "BodyWeightEntryDto": {
         "type": "object",
         "properties": {
@@ -7554,6 +7958,29 @@
           "reps"
         ]
       },
+      "CreatePhaseStretchDto": {
+        "type": "object",
+        "properties": {
+          "setting": {
+            "$ref": "#/components/schemas/PhaseSetting"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "setting",
+          "phase",
+          "startDate"
+        ]
+      },
       "CreateProgramDayGroupDto": {
         "type": "object",
         "properties": {
@@ -8061,6 +8488,15 @@
           "increment",
           "repsLow",
           "repsHigh"
+        ]
+      },
+      "DietPhase": {
+        "type": "string",
+        "enum": [
+          "bulk",
+          "cut",
+          "maintenance",
+          "recomp"
         ]
       },
       "DoseDto": {
@@ -10382,6 +10818,13 @@
           "rule"
         ]
       },
+      "LengthUnit": {
+        "type": "string",
+        "enum": [
+          "cm",
+          "in"
+        ]
+      },
       "LiftAliasResponse": {
         "type": "object",
         "properties": {
@@ -10593,6 +11036,12 @@
           },
           "replacedBy": {
             "type": "string"
+          },
+          "occurrence": {
+            "type": "number"
+          },
+          "replacedByOccurrence": {
+            "type": "number"
           }
         },
         "required": [
@@ -10842,6 +11291,33 @@
           "url"
         ]
       },
+      "LoggedSetCountResponse": {
+        "type": "object",
+        "properties": {
+          "workoutNum": {
+            "type": "number"
+          },
+          "lift": {
+            "type": "string"
+          },
+          "occurrence": {
+            "type": "number"
+          },
+          "inComplex": {
+            "type": "boolean"
+          },
+          "sets": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "workoutNum",
+          "lift",
+          "occurrence",
+          "inComplex",
+          "sets"
+        ]
+      },
       "MacrocycleDashboardResponse": {
         "type": "object",
         "properties": {
@@ -10885,6 +11361,21 @@
             "items": {
               "type": "number"
             }
+          },
+          "liftOverrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/LiftOverrideResponse"
+              }
+            }
+          },
+          "loggedSetCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoggedSetCountResponse"
+            }
           }
         },
         "required": [
@@ -10895,7 +11386,9 @@
           "currentWeekType",
           "dateOverrides",
           "skippedWorkoutNums",
-          "completedWorkoutNums"
+          "completedWorkoutNums",
+          "liftOverrides",
+          "loggedSetCounts"
         ]
       },
       "MacrocyclePlanRequestDto": {
@@ -11345,6 +11838,250 @@
           }
         }
       },
+      "PhaseSetting": {
+        "type": "string",
+        "enum": [
+          "diet",
+          "training"
+        ]
+      },
+      "PhaseStretchResponse": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "setting": {
+                "type": "string",
+                "enum": [
+                  "diet"
+                ]
+              },
+              "phase": {
+                "$ref": "#/components/schemas/DietPhase"
+              },
+              "id": {
+                "type": "string"
+              },
+              "startDate": {
+                "type": "string"
+              },
+              "endDate": {
+                "type": "string",
+                "nullable": true
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "setting",
+              "phase",
+              "id",
+              "startDate",
+              "endDate",
+              "createdAt"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "setting": {
+                "type": "string",
+                "enum": [
+                  "training"
+                ]
+              },
+              "phase": {
+                "$ref": "#/components/schemas/TrainingPhase"
+              },
+              "id": {
+                "type": "string"
+              },
+              "startDate": {
+                "type": "string"
+              },
+              "endDate": {
+                "type": "string",
+                "nullable": true
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "setting",
+              "phase",
+              "id",
+              "startDate",
+              "endDate",
+              "createdAt"
+            ]
+          }
+        ]
+      },
+      "PhasesOnDateResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "diet": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "enum": [
+                      "diet"
+                    ]
+                  },
+                  "phase": {
+                    "$ref": "#/components/schemas/DietPhase"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "startDate": {
+                    "type": "string"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "setting",
+                  "phase",
+                  "id",
+                  "startDate",
+                  "endDate",
+                  "createdAt"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "enum": [
+                      "training"
+                    ]
+                  },
+                  "phase": {
+                    "$ref": "#/components/schemas/TrainingPhase"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "startDate": {
+                    "type": "string"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "setting",
+                  "phase",
+                  "id",
+                  "startDate",
+                  "endDate",
+                  "createdAt"
+                ]
+              }
+            ],
+            "nullable": true
+          },
+          "training": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "enum": [
+                      "diet"
+                    ]
+                  },
+                  "phase": {
+                    "$ref": "#/components/schemas/DietPhase"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "startDate": {
+                    "type": "string"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "setting",
+                  "phase",
+                  "id",
+                  "startDate",
+                  "endDate",
+                  "createdAt"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "enum": [
+                      "training"
+                    ]
+                  },
+                  "phase": {
+                    "$ref": "#/components/schemas/TrainingPhase"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "startDate": {
+                    "type": "string"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "setting",
+                  "phase",
+                  "id",
+                  "startDate",
+                  "endDate",
+                  "createdAt"
+                ]
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "date",
+          "diet",
+          "training"
+        ]
+      },
       "ProgramDayGroupLiftDto": {
         "type": "object",
         "properties": {
@@ -11515,6 +12252,20 @@
         },
         "required": [
           "entries"
+        ]
+      },
+      "RecordMeasurementsDto": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BodyMeasurementValueDto"
+            }
+          }
+        },
+        "required": [
+          "values"
         ]
       },
       "RedateMacrocycleDto": {
@@ -13288,6 +14039,16 @@
           "unit"
         ]
       },
+      "TrainingPhase": {
+        "type": "string",
+        "enum": [
+          "hypertrophy",
+          "maintenance",
+          "peaking",
+          "power",
+          "strength"
+        ]
+      },
       "UnlinkResult": {
         "type": "object",
         "properties": {
@@ -13524,6 +14285,21 @@
           }
         }
       },
+      "UpdatePhaseStretchDto": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "UpdateSavedGroupDto": {
         "type": "object",
         "properties": {
@@ -13561,6 +14337,15 @@
             "enum": [
               "kg",
               "lbs",
+              null
+            ],
+            "nullable": true
+          },
+          "lengthUnit": {
+            "type": "string",
+            "enum": [
+              "cm",
+              "in",
               null
             ],
             "nullable": true
@@ -13710,6 +14495,9 @@
             ],
             "nullable": true
           },
+          "lengthUnit": {
+            "$ref": "#/components/schemas/LengthUnit"
+          },
           "defaultProgression": {
             "allOf": [
               {
@@ -13724,6 +14512,7 @@
           "workoutSchedule",
           "defaultWeightIncrement",
           "unit",
+          "lengthUnit",
           "defaultProgression"
         ]
       },

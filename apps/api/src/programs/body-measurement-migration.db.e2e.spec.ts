@@ -8,7 +8,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { PrismaClient } from '@prisma/client';
 import { MEASUREMENT_SIDES, UNITS_BY_VALUE_TYPE } from '@lifting-logbook/core';
-import { migrationStatements } from '../testing/migration-statements';
+import { migrationStatements, restoreBodyWeightTable } from '../testing/migration-statements';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -69,16 +69,14 @@ describeOrSkip('20261208213000_body_measurement copy (#1864)', () => {
     try {
       await owner.$transaction(
         async (tx) => {
-          const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
-          await tx.bodyWeight.create({
-            data: { id: 'bm-mig-lb', userId: USER, date: day('2026-04-20'), weight: 180.5, unit: 'lbs' },
-          });
-          await tx.bodyWeight.create({
-            data: { id: 'bm-mig-kg', userId: USER, date: day('2026-04-23'), weight: 81.6, unit: 'kg' },
-          });
-          await tx.bodyWeight.create({
-            data: { id: 'bm-mig-other', userId: OTHER_USER, date: day('2026-04-20'), weight: 150, unit: 'lbs' },
-          });
+          // 20261209190000_drop_body_weight (#1867) dropped the table; put it back for this test.
+          await restoreBodyWeightTable(tx);
+          const weighIn = (id: string, userId: string, date: string, weight: number, unit: string) =>
+            tx.$executeRaw`INSERT INTO "body_weight" ("id", "userId", "date", "weight", "unit")
+              VALUES (${id}, ${userId}, ${date}::date, ${weight}, ${unit})`;
+          await weighIn('bm-mig-lb', USER, '2026-04-20', 180.5, 'lbs');
+          await weighIn('bm-mig-kg', USER, '2026-04-23', 81.6, 'kg');
+          await weighIn('bm-mig-other', OTHER_USER, '2026-04-20', 150, 'lbs');
 
           const [table] = await tx.$queryRaw<{ tableowner: string }[]>`
             SELECT tableowner FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'body_measurement'`;
@@ -115,7 +113,9 @@ describeOrSkip('20261208213000_body_measurement copy (#1864)', () => {
           ]);
 
           // body_weight is still there, with its rows.
-          expect(await tx.bodyWeight.count({ where: { userId: { in: [USER, OTHER_USER] } } })).toBe(3);
+          const [left] = await tx.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM "body_weight" WHERE "userId" IN (${USER}, ${OTHER_USER})`;
+          expect(left?.n).toBe(3);
 
           // Both tables are FORCEd again once the copy is done.
           const forced = await tx.$queryRaw<{ relname: string; relforcerowsecurity: boolean }[]>`

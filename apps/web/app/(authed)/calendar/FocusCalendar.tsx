@@ -17,8 +17,12 @@ import {
   type FocusBlockResponse,
   type FocusBlockStatus,
   type FocusBlockSummaryResponse,
+  type PhaseSetting,
+  type PhaseStretchResponse,
   type WeightUnit,
 } from '@lifting-logbook/types';
+import { PHASE_SETTING_LABELS, stretchLabel } from '@/lib/phases';
+import { formatDay } from '@/lib/supplementHistory';
 import { createFocusBlock, deleteFocusBlock, fetchFocusBlocks, fetchFocusBlockSummary } from '@/lib/client-api';
 import {
   autoRollSource,
@@ -51,7 +55,7 @@ const STATUS_LABELS: Record<FocusBlockStatus, string> = {
   queued: 'Queued',
 };
 
-type Selection = { kind: 'phase'; index: number } | { kind: 'block'; id: string };
+type Selection = { kind: 'phase'; index: number } | { kind: 'block'; id: string } | { kind: 'stretch'; id: string };
 
 interface Props {
   phases: DatedPhase[];
@@ -60,9 +64,17 @@ interface Props {
   bodyWeights?: BodyWeightResponse[];
   /** The page couldn't read the weigh-ins, which the Body weight row says. */
   bodyWeightsFailed?: boolean;
+  /**
+   * The lifter's diet and training phase stretches (#1564), all of them: the window is only known
+   * here. Null when the page couldn't read them, which the two phase rows say. (Unlike body
+   * weights, failure is null rather than a separate flag: the rows show either the stretches or
+   * the failure, never both, so one prop can't disagree with itself. Left out, it means none.)
+   */
+  phaseStretches?: readonly PhaseStretchResponse[] | null;
 }
 
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
+const NO_PHASE_STRETCHES: PhaseStretchResponse[] = [];
 
 function placementStyle(start: string, end: string, view: CalendarWindow): CSSProperties | null {
   const placement = barPlacement(start, end, view);
@@ -78,6 +90,7 @@ export default function FocusCalendar({
   unit,
   bodyWeights = NO_BODY_WEIGHTS,
   bodyWeightsFailed = false,
+  phaseStretches = NO_PHASE_STRETCHES,
 }: Props) {
   // Set after mount: the server doesn't know the user's calendar day (ADR-039 §5), and
   // rendering it on the server would mismatch on hydration.
@@ -147,6 +160,8 @@ export default function FocusCalendar({
   const selectedPhase = selection?.kind === 'phase' ? phases[selection.index] : undefined;
   const selectedBlock =
     selection?.kind === 'block' ? blocks?.find((b) => b.id === selection.id) : undefined;
+  const selectedStretch =
+    selection?.kind === 'stretch' ? phaseStretches?.find((s) => s.id === selection.id) : undefined;
 
   return (
     <main className={styles.page}>
@@ -218,6 +233,18 @@ export default function FocusCalendar({
             })}
           </div>
         </div>
+
+        {(['diet', 'training'] as const).map((setting) => (
+          <PhaseRow
+            key={setting}
+            setting={setting}
+            stretches={phaseStretches}
+            view={view}
+            grid={grid}
+            selectedId={selection?.kind === 'stretch' ? selection.id : null}
+            onSelect={(id) => setSelection({ kind: 'stretch', id })}
+          />
+        ))}
 
         <BodyWeightRow entries={bodyWeights} failed={bodyWeightsFailed} view={view} unit={unit} grid={grid} />
 
@@ -292,6 +319,7 @@ export default function FocusCalendar({
       </div>
 
       {selectedPhase && <PhaseDetail phase={selectedPhase} />}
+      {selectedStretch && <StretchDetail stretch={selectedStretch} />}
       {selectedBlock && blocks && (
         <BlockDetail
           key={selectedBlock.id}
@@ -312,9 +340,79 @@ export default function FocusCalendar({
 }
 
 /**
+ * A Diet phase or Training phase row (#1564): each of the lifter's stretches of that setting as a
+ * band labelled with its value. An open stretch runs to the view's end. A band is a button, like
+ * the other bars: tapping it shows its dates and where to change it, which a phone can't hover
+ * for. `stretches` is null when the page couldn't read them.
+ */
+function PhaseRow({
+  setting,
+  stretches,
+  view,
+  grid,
+  selectedId,
+  onSelect,
+}: {
+  setting: PhaseSetting;
+  stretches: readonly PhaseStretchResponse[] | null;
+  view: CalendarWindow;
+  grid: ReactNode;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const bands = (stretches ?? [])
+    .filter((s) => s.setting === setting)
+    .map((s) => ({ stretch: s, style: placementStyle(s.startDate, s.endDate ?? view.end, view) }))
+    .filter((b): b is { stretch: PhaseStretchResponse; style: CSSProperties } => b.style !== null);
+
+  return (
+    <div className={styles.row}>
+      <span className={styles.label}>
+        <b>{PHASE_SETTING_LABELS[setting]}</b>
+      </span>
+      <div className={styles.track}>
+        {grid}
+        {bands.length === 0 && (
+          <span className={styles.trackNote}>
+            <span>
+              {stretches === null ? (
+                'Couldn’t load your phases.'
+              ) : (
+                <>
+                  None in view. <Link href="/settings/phases">Add in Settings</Link>
+                </>
+              )}
+            </span>
+          </span>
+        )}
+        {bands.map(({ stretch, style }) => {
+          const label = stretchLabel(stretch);
+          const name = `${label}, ${stretchSpan(stretch)}`;
+          const selected = stretch.id === selectedId;
+          return (
+            <button
+              key={stretch.id}
+              type="button"
+              className={[styles.phaseBand, selected && styles.selected].filter(Boolean).join(' ')}
+              style={style}
+              aria-label={name}
+              aria-pressed={selected}
+              title={name}
+              onClick={() => onSelect(stretch.id)}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
  * The Body weight row (#1631): a line through the weigh-ins in view, on the calendar's date axis,
  * so a program phase sits above the weight that went with it. Each weight shows in the preferred
- * unit. It sits under the program row; #1560's Diet phase row, when it ships, goes above it.
+ * unit. It sits under the Diet phase and Training phase rows (#1564).
  */
 function BodyWeightRow({
   entries,
@@ -394,9 +492,37 @@ function BodyWeightRow({
   );
 }
 
+/**
+ * A stretch's dates: "Dec 1 – Jan 31, 2025", or "Feb 1, 2025 onward" when it has no end. A closed
+ * range uses `runLabel`, as every other bar on the calendar does, rather than Settings → Phases'
+ * "Dec 1, 2024 to Jan 31, 2025": on this page it should read like the bars beside it.
+ */
+function stretchSpan(stretch: PhaseStretchResponse): string {
+  return stretch.endDate === null ?
+      `${formatDay(stretch.startDate)} onward`
+    : runLabel(stretch.startDate, stretch.endDate);
+}
+
+/** The card for a tapped diet or training phase band (#1564): its dates and where to change it. */
+function StretchDetail({ stretch }: { stretch: PhaseStretchResponse }) {
+  const setting = PHASE_SETTING_LABELS[stretch.setting];
+  return (
+    <section className={styles.card} aria-label={`Selected ${setting.toLowerCase()}`}>
+      <h2 className={styles.detailTitle}>
+        {stretchLabel(stretch)} · {setting.toLowerCase()}
+      </h2>
+      <p className={styles.hint}>
+        {stretchSpan(stretch)}
+        {stretch.endDate === null && ', with no end date yet'}
+      </p>
+      <Link href="/settings/phases">Change it in Settings → Phases</Link>
+    </section>
+  );
+}
+
 function PhaseDetail({ phase }: { phase: DatedPhase }) {
   return (
-    <section className={styles.card} aria-label="Selected program phase">
+    <section className={styles.card} aria-label="Selected program span">
       <h2 className={styles.detailTitle}>{phase.name}</h2>
       <p className={styles.hint}>
         {runLabel(phase.start, phase.end)} · {phase.weeks} {phase.weeks === 1 ? 'week' : 'weeks'}

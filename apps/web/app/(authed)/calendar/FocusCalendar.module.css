@@ -186,6 +186,13 @@
   background: var(--color-surface);
 }
 
+/* Links inherit the text color globally, so one inside a sentence is marked here. */
+.trackNote a,
+.card a {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
 .ended {
   opacity: 0.4;
 }
@@ -201,6 +208,37 @@
 
 .program {
   background: var(--color-text-heading);
+}
+
+/* A diet or training phase stretch (#1564): placed like a bar, but not a button. The info text
+   color has at least 3:1 contrast with the track (--color-surface) in all four themes (about 5:1
+   in navy and iron, 8:1 in the dark themes), and the label is set in the track's color on it. */
+.phaseBand {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  /* An edge in the track's color, so a stretch that starts the day after another ends (the usual
+     case: adding one ends the open one) shows where one stops and the next starts. */
+  border: 2px solid var(--color-surface);
+  box-sizing: border-box;
+  background: var(--color-info-text);
+  color: var(--color-surface);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.phaseBand:focus-visible {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: 3px;
 }
 
 .deload {

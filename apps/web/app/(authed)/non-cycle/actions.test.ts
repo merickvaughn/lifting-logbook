@@ -42,6 +42,7 @@ const settings = (activeProgram: string | null): UserSettingsResponse => ({
   workoutSchedule: null,
   defaultWeightIncrement: null,
   unit: null,
+  lengthUnit: 'in',
   defaultProgression: null,
 });
 

@@ -6,7 +6,7 @@
 import 'reflect-metadata';
 import { PrismaClient } from '@prisma/client';
 import { liftRecordNaturalKey } from '@lifting-logbook/core';
-import { migrationStatements } from '../testing/migration-statements';
+import { migrationStatements, restoreBodyWeightTable } from '../testing/migration-statements';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -69,10 +69,11 @@ describeOrSkip('20261205120000_lift_record_logged_body_weight backfill (#1613)',
             return row.id;
           };
           // One weigh-in per user and date, as 20261205100000_body_weight_per_lifter (#1627) leaves them.
+          // 20261209190000_drop_body_weight (#1867) dropped the table; put it back for this test.
+          await restoreBodyWeightTable(tx);
           const weighIn = (userId: string, date: string, createdAt: string, weight = 180, unit = 'lbs') =>
-            tx.bodyWeight.create({
-              data: { userId, date: day(date), weight, unit, createdAt: new Date(createdAt) },
-            });
+            tx.$executeRaw`INSERT INTO "body_weight" ("id", "userId", "date", "weight", "unit", "createdAt")
+              VALUES (gen_random_uuid()::text, ${userId}, ${date}::date, ${weight}, ${unit}, ${createdAt}::timestamptz AT TIME ZONE 'UTC')`;
 
           await weighIn(USER, '2026-04-20', '2026-04-20T18:00:00Z', 180);
           await weighIn(USER, '2026-04-23', '2026-04-23T18:00:00Z', 81.646627, 'kg');

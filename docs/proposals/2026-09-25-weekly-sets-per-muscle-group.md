@@ -1,6 +1,6 @@
 # Proposal: Weekly Sets per Muscle Group and Movement Pattern
 
-**Status:** `accepted`
+**Status:** `shipped`
 **Date:** 2026-09-25
 **Issue:** [#1013](https://github.com/merickvaughn/lifting-logbook/issues/1013). Sub-issues: [#1016](https://github.com/merickvaughn/lifting-logbook/issues/1016), [#1017](https://github.com/merickvaughn/lifting-logbook/issues/1017), [#1018](https://github.com/merickvaughn/lifting-logbook/issues/1018), [#1019](https://github.com/merickvaughn/lifting-logbook/issues/1019).
 

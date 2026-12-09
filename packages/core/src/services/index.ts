@@ -1,6 +1,7 @@
 export * from './bodyWeight';
 export * from './dashboard';
 export * from './maxes';
+export * from './phaseStretches';
 export * from './sets';
 export * from './strengthGoals';
 export * from './volume';

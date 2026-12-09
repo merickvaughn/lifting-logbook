@@ -7,6 +7,7 @@ import type {
   BodyWeightResponse,
   ImportBatchSummary,
   MacrocycleSummaryResponse,
+  PhaseStretchResponse,
   TrainingMaxHistoryEntryResponse,
 } from '@lifting-logbook/types';
 import {
@@ -28,7 +29,9 @@ jest.mock('@/lib/client-api', () => ({
   deleteBodyWeight: jest.fn(),
   fetchBodyWeightNoteCandidates: jest.fn(),
   recordBodyWeights: jest.fn(),
+  recordMeasurements: jest.fn(),
 }));
+jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 const mockUndo = undoImport as jest.MockedFunction<typeof undoImport>;
 const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;
@@ -197,6 +200,32 @@ describe('HistoryTabs — supplements link (#1378)', () => {
   it('shows no link for a date that is not YYYY-MM-DD', () => {
     render(<HistoryTabs records={[{ ...RECORD, date: '06/01/2026' }]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     expect(screen.queryByRole('link', { name: /Supplements on/ })).toBeNull();
+  });
+});
+
+describe('HistoryTabs — phase tag (#1564)', () => {
+  it('tags a Lift History row dated inside a stretch, and not one outside any', () => {
+    const cut: PhaseStretchResponse = {
+      id: 'cut-1',
+      setting: 'diet',
+      phase: 'cut',
+      startDate: '2026-05-01',
+      endDate: '2026-06-05',
+      createdAt: '2026-05-01T00:00:00.000Z',
+    };
+    const inside: EnrichedRecord = { ...RECORD, id: 'in', date: '2026-06-01' };
+    const outside: EnrichedRecord = { ...RECORD, id: 'out', date: '2026-06-08' };
+    render(
+      <HistoryTabs records={[inside, outside]} tmEntries={[]} macrocycles={[]} phaseStretches={[cut]} unit="lbs" />,
+    );
+
+    const insideRow = screen.getByText('2026-06-01').closest('tr') as HTMLElement;
+    const outsideRow = screen.getByText('2026-06-08').closest('tr') as HTMLElement;
+    expect(within(insideRow).getByTestId('phase-tag')).toHaveTextContent('Diet phase Cut');
+    expect(within(outsideRow).queryByTestId('phase-tag')).toBeNull();
+    // Beside the supplements link, in the row's last cell: no new column.
+    expect(within(insideRow).getAllByRole('cell')).toHaveLength(8);
+    expect(within(insideRow).getAllByRole('cell')[7]).toContainElement(within(insideRow).getByTestId('phase-tag'));
   });
 });
 
@@ -427,7 +456,7 @@ describe('HistoryTabs — Body weight', () => {
   async function openTab(entries: BodyWeightResponse[] = WEIGH_INS, unit: 'lbs' | 'kg' = 'lbs') {
     const user = userEvent.setup();
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={entries} unit={unit} />);
-    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     return user;
   }
 
@@ -439,6 +468,17 @@ describe('HistoryTabs — Body weight', () => {
       .slice(1)
       .map((row) => within(row).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent ?? ''));
   }
+
+  it('is the Measurements tab, with no Body weight tab, and holds the weight chart, list and note scan (#1866)', async () => {
+    await openTab();
+    expect(screen.queryByRole('tab', { name: 'Body weight' })).not.toBeInTheDocument();
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByRole('heading', { name: 'Weight' })).toBeInTheDocument();
+    expect(within(panel).getByRole('img', { name: /^Body weight from/ })).toBeInTheDocument();
+    expect(within(panel).getByRole('table', { name: 'Weigh-ins, newest first' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Find weigh-ins in my notes' })).toBeInTheDocument();
+    expect(within(panel).getByRole('form', { name: 'Record measurements' })).toBeInTheDocument();
+  });
 
   it('shows a chart and the weigh-ins newest first', async () => {
     await openTab();
@@ -559,7 +599,7 @@ describe('HistoryTabs — Body weight', () => {
     await waitFor(() => expect(rows()).toHaveLength(4));
 
     await user.click(screen.getByRole('tab', { name: 'Lift History' }));
-    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     expect(rows()[0]).toEqual(['2026-12-01', '179.8 lbs']);
   });
 
@@ -618,7 +658,7 @@ describe('HistoryTabs — Body weight', () => {
     const { rerender } = render(
       <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[]} bodyWeightsFailed unit="lbs" />,
     );
-    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     // The first read failed; a refresh (an import's Undo) reads them.
     rerender(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={WEIGH_INS} unit="lbs" />);
 
@@ -633,7 +673,7 @@ describe('HistoryTabs — Body weight', () => {
     const { rerender } = render(
       <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={WEIGH_INS} unit="lbs" />,
     );
-    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
     await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
     await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
@@ -656,7 +696,7 @@ describe('HistoryTabs — Body weight', () => {
     const { rerender } = render(
       <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={WEIGH_INS} unit="lbs" />,
     );
-    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
     await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
     await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
@@ -676,7 +716,7 @@ describe('HistoryTabs — Body weight', () => {
   it('says the weigh-ins couldn’t be loaded instead of that there are none', async () => {
     const user = userEvent.setup();
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeightsFailed unit="lbs" />);
-    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     expect(screen.getByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.');
     expect(screen.queryByText('No weigh-ins yet.')).not.toBeInTheDocument();
   });
@@ -762,7 +802,7 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
         unit="lbs"
       />,
     );
-    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
     await screen.findByRole('table', { name: 'Weigh-ins found in your notes' });
     return user;
@@ -812,18 +852,18 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
     mockScan.mockResolvedValueOnce([]);
     const user = userEvent.setup();
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[]} unit="lbs" />);
-    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
 
     expect(await screen.findByText(/No weigh-ins found in your notes/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Save \d+ weigh-in/ })).not.toBeInTheDocument();
   });
 
   it('reports a failed read or save and keeps the list to try again', async () => {
     mockScan.mockRejectedValueOnce(new Error('network'));
     const user = userEvent.setup();
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[]} unit="lbs" />);
-    await user.click(screen.getByRole('tab', { name: 'Body weight' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Reading your notes failed. Try again in a moment.');
     expect(mockLog).toHaveBeenCalledWith('fetchBodyWeightNoteCandidates', expect.any(Error));
