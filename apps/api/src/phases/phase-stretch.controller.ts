@@ -13,7 +13,6 @@ import { parseIsoDateParam } from '../iso-date-param';
 import { AuthUser } from '../ports/auth';
 import { InvalidRequestError, PhaseStretchNotFoundError, PhaseStretchOverlapError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
-import { IPhaseStretchRepository } from '../ports/IPhaseStretchRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { CreatePhaseStretchDto, UpdatePhaseStretchDto } from './phase-stretch.dto';
 
@@ -54,10 +53,6 @@ function planned(
     throw new PhaseStretchOverlapError(plan.with.phase, plan.with.startDate, plan.with.endDate);
   }
   return plan.endOpen;
-}
-
-async function endOpenStretch(repo: IPhaseStretchRepository, endOpen: { id: string; endDate: string } | undefined) {
-  if (endOpen !== undefined) await repo.update(endOpen.id, { endDate: endOpen.endDate });
 }
 
 /**
@@ -101,8 +96,7 @@ export class PhaseStretchController {
     // Before the read the check uses, so a concurrent write to this setting waits for this one.
     await phaseStretch.lockSetting(dto.setting);
     const endOpen = planned(await phaseStretch.list(), dto.setting, candidate);
-    await endOpenStretch(phaseStretch, endOpen);
-    return toResponse(await phaseStretch.create({ ...checked, ...candidate }));
+    return toResponse(await phaseStretch.create({ ...checked, ...candidate }, endOpen));
   }
 
   /** Changes a stretch's phase or dates. Ends no other stretch: a change that would overlap is a 409. */

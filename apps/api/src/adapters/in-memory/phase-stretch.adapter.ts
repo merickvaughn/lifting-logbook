@@ -18,7 +18,9 @@ export class InMemoryPhaseStretchRepository implements IPhaseStretchRepository {
       .map((s) => ({ ...s }));
   }
 
-  async create(input: CreatePhaseStretchInput): Promise<PhaseStretch> {
+  async create(input: CreatePhaseStretchInput, endOpen?: { id: string; endDate: string }): Promise<PhaseStretch> {
+    const open = endOpen === undefined ? undefined : this.store.get(endOpen.id);
+    if (open !== undefined && endOpen !== undefined) this.store.set(open.id, { ...open, endDate: endOpen.endDate });
     const stretch: PhaseStretch = { id: randomUUID(), userId: this.userId, ...input, createdAt: new Date() };
     this.store.set(stretch.id, stretch);
     return { ...stretch };

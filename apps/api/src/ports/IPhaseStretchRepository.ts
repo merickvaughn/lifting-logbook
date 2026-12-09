@@ -28,7 +28,11 @@ export interface IPhaseStretchRepository {
   /** Every stretch of this user, by setting, then start date. */
   list(): Promise<PhaseStretch[]>;
 
-  create(input: CreatePhaseStretchInput): Promise<PhaseStretch>;
+  /**
+   * Adds a stretch, first setting `endOpen`'s stretch to end on its date when given. Both writes
+   * land or neither does.
+   */
+  create(input: CreatePhaseStretchInput, endOpen?: { id: string; endDate: string }): Promise<PhaseStretch>;
 
   /** Throws `PhaseStretchNotFoundError` for an unknown id. */
   update(id: string, patch: UpdatePhaseStretchPatch): Promise<PhaseStretch>;

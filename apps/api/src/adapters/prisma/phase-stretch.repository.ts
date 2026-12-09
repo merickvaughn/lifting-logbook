@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
@@ -5,7 +6,7 @@ import { parseIsoDate, settingPhase, toIsoDate } from '@lifting-logbook/core';
 import { PhaseSetting, PhaseStretch } from '@lifting-logbook/types';
 import { CreatePhaseStretchInput, IPhaseStretchRepository, UpdatePhaseStretchPatch } from '../../ports/IPhaseStretchRepository';
 import { PhaseStretchNotFoundError } from '../../ports/errors';
-import { canStartTransaction } from './prisma-tx.util';
+import { canStartTransaction, runBatch } from './prisma-tx.util';
 
 /**
  * Seeds the phase-stretch lock's hash, so it is a different lock from the user's other advisory
@@ -66,17 +67,31 @@ export class PrismaPhaseStretchRepository implements IPhaseStretchRepository {
     return rows.map(toPhaseStretch);
   }
 
-  async create(input: CreatePhaseStretchInput): Promise<PhaseStretch> {
-    const row = await this.prisma.phaseStretch.create({
-      data: {
-        userId: this.userId,
-        setting: input.setting,
-        phase: input.phase,
-        startDate: toDbDate(input.startDate),
-        endDate: input.endDate === null ? null : toDbDate(input.endDate),
-      },
-    });
-    return toPhaseStretch(row);
+  async create(input: CreatePhaseStretchInput, endOpen?: { id: string; endDate: string }): Promise<PhaseStretch> {
+    const id = randomUUID();
+    // One batch, so the open stretch is ended only if the new one is stored: inside the request's
+    // transaction it already is one, and with the base client runBatch opens one.
+    await runBatch(this.prisma, (db) => [
+      ...(endOpen === undefined
+        ? []
+        : [
+            db.phaseStretch.updateMany({
+              where: { id: endOpen.id, userId: this.userId },
+              data: { endDate: toDbDate(endOpen.endDate) },
+            }),
+          ]),
+      db.phaseStretch.create({
+        data: {
+          id,
+          userId: this.userId,
+          setting: input.setting,
+          phase: input.phase,
+          startDate: toDbDate(input.startDate),
+          endDate: input.endDate === null ? null : toDbDate(input.endDate),
+        },
+      }),
+    ]);
+    return toPhaseStretch(await this.prisma.phaseStretch.findUniqueOrThrow({ where: { id } }));
   }
 
   async update(id: string, patch: UpdatePhaseStretchPatch): Promise<PhaseStretch> {
