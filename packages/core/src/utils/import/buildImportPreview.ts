@@ -1,5 +1,5 @@
 import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
-import { LAST_SET_FIELDS } from '../../constants/schema';
+import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -354,10 +354,21 @@ export function programSpecRowKind(
 ): ImportRowKind {
   const prior = existingByKey.get(programSpecNaturalKey(r));
   if (!prior) return 'create';
-  // A file with no `Load %` column keeps the stored value (#1526), so it can't differ on it.
-  // Nor can a file with no `Holds Max?` column (#1527), no `Group` column (#1739), or no `Last Set`
-  // column (#1740), or no `Modifications` column (#1539).
-  const incoming = {
+  return programSpecComparable(prior) === programSpecComparable(withStoredColumns(r, prior))
+    ? 'skip'
+    : 'update';
+}
+
+/**
+ * A file's row as the commit would store it: a column the file leaves out keeps the stored value,
+ * so the row can't differ on it. That is so for `Load %` (#1526), `Holds Max?` (#1527), `Group`
+ * (#1739), `Last Set` (#1740) and `Modifications` (#1539).
+ */
+function withStoredColumns(
+  r: LiftingProgramSpec,
+  prior: LiftingProgramSpec,
+): LiftingProgramSpec {
+  return {
     ...r,
     ...(r.loadPct === undefined && { loadPct: prior.loadPct ?? null }),
     ...(r.holdsMax === undefined && { holdsMax: prior.holdsMax ?? null }),
@@ -365,7 +376,44 @@ export function programSpecRowKind(
     ...(r.lastSet === undefined && { lastSet: prior.lastSet ?? null }),
     ...(r.modifications === undefined && { modifications: prior.modifications ?? [] }),
   };
-  return programSpecComparable(prior) === programSpecComparable(incoming) ? 'skip' : 'update';
+}
+
+/** The compared columns {@link specValue} doesn't show, by CSV header, each as a delta prints it. */
+const UNSUMMARIZED_COLUMNS: ReadonlyArray<
+  readonly [header: string, value: (r: LiftingProgramSpec) => unknown]
+> = [
+  ['Increment', (r) => r.increment],
+  ['WT Decrement %', (r) => r.wtDecrementPct],
+  ['Activation', (r) => r.activation],
+  ['Week Type', (r) => r.weekType],
+  ['Load %', (r) => r.loadPct],
+  ['Holds Max?', (r) => (r.holdsMax === true ? 'TRUE' : 'FALSE')],
+  ['Group', (r) => r.group],
+  ['Modifications', (r) => r.modifications?.join(';')],
+  ...LAST_SET_FIELDS.map(
+    (field) => [LAST_SET_HEADERS[field], (r: LiftingProgramSpec) => r.lastSet?.[field]] as const,
+  ),
+];
+
+/**
+ * An update's before and after (#1932): the summary, then each column the summary doesn't show
+ * that differs, by name, so the two sides never read alike for a row that will change.
+ */
+function updateValues(
+  r: LiftingProgramSpec,
+  prior: LiftingProgramSpec,
+): { before: string; after: string } {
+  const incoming = withStoredColumns(r, prior);
+  let before = specValue(prior);
+  let after = specValue(incoming);
+  for (const [header, value] of UNSUMMARIZED_COLUMNS) {
+    const was = String(value(prior) ?? '') || 'none';
+    const now = String(value(incoming) ?? '') || 'none';
+    if (was === now) continue;
+    before += `, ${header} ${was}`;
+    after += `, ${header} ${now}`;
+  }
+  return { before, after };
 }
 
 /**
@@ -396,11 +444,10 @@ export function buildProgramSpecPreview(
     const prior = existingByKey.get(key);
     const displayKey = dedupeDisplayKey(key, seenCounts);
     const label = `Week ${r.week} · ${liftLabel(r.lift)} (#${r.order})`;
-    const after = specValue(r);
     deltas.push(
       prior
-        ? { key: displayKey, label, kind, before: specValue(prior), after, rowIndex }
-        : { key: displayKey, label, kind, after, rowIndex },
+        ? { key: displayKey, label, kind, ...updateValues(r, prior), rowIndex }
+        : { key: displayKey, label, kind, after: specValue(r), rowIndex },
     );
   }
   return tally(deltas);

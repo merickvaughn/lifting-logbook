@@ -1119,6 +1119,8 @@ export type ImportErrorCode =
   | 'row-limit-exceeded'
   | 'occurrence-invalid'
   | 'status-invalid'
+  /** A row's `Modifications` cell naming more ids than a set or program slot can have (#1931). */
+  | 'modifications-invalid'
   | 'complex-round-invalid'
   | 'set-group-invalid'
   | 'set-style-invalid'

@@ -307,10 +307,19 @@ export default function NonCycleWorkout({
   /**
    * Saves one set, from the form or a group's card: the first starts the workout on the date
    * chosen, and the rest go into it. A save made while the start is in flight waits for it.
+   * Each save is announced on the status line, wherever on the page it was made (#1915).
    */
   function addSet(set: Omit<CreateNonCycleWorkoutRequest, 'date'>): Promise<LiftRecordResponse> {
     const save = saveOneSet(set);
-    track(save.then(() => true, () => false));
+    track(
+      save.then(
+        (record) => {
+          setStatus(`Logged ${listing(record.lift)}, set ${record.setNum}.`);
+          return true;
+        },
+        () => false,
+      ),
+    );
     return save;
   }
 
@@ -556,7 +565,8 @@ export default function NonCycleWorkout({
 
       {error && <p className={styles.error} role="alert">{error}</p>}
 
-      <form className={styles.form} onSubmit={(e) => void saveSet(e)}>
+      <form className={styles.form} aria-labelledby={`${ids}-set-form`} onSubmit={(e) => void saveSet(e)}>
+        <h2 id={`${ids}-set-form`} className={styles.subtitle}>Log a set</h2>
         <label className={styles.field}>
           <span>Date</span>
           <input

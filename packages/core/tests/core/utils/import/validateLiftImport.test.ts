@@ -50,6 +50,16 @@ describe("validateLiftImport", () => {
     expect(errors.map((e) => [e.row, e.code])).toEqual([[3, "complex-round-invalid"], [4, "complex-round-invalid"]]);
   });
 
+  it("rejects a row naming more modifications than the API allows a set (#1931)", () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `mod-${i}`);
+    const { valid, errors } = validateLiftImport(
+      [makeRecord({ modifications: ids(20) }), makeRecord({ setNum: 2, modifications: ids(21) })],
+      TEST_SLOT_MAP,
+    );
+    expect(valid.map((r) => r.setNum)).toEqual([1]);
+    expect(errors.map((e) => [e.row, e.code])).toEqual([[2, "modifications-invalid"]]);
+  });
+
   it("keeps a held set, and rejects a Holds Max? cell that isn't TRUE, FALSE or blank (#1578)", () => {
     const unreadable = { ...makeRecord({ setNum: 2 }), holdsMax: "yes" } as unknown as LiftRecord;
     const { valid, errors } = validateLiftImport([makeRecord({ holdsMax: true }), unreadable], TEST_SLOT_MAP);

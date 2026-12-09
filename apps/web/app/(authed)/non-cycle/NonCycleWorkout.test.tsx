@@ -118,6 +118,9 @@ describe('NonCycleWorkout (#1184)', () => {
       'mc-non-cycle',
     );
     expect(await screen.findByText(/Squat set 2:/)).toHaveTextContent('Squat set 2: 235 lbs × 3');
+    // The save is announced, and the single-set form has a heading (#1915).
+    expect(screen.getByRole('status')).toHaveTextContent('Logged Squat, set 2.');
+    expect(screen.getByRole('heading', { name: 'Log a set' })).toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
     replaceState.mockRestore();
   });

@@ -284,6 +284,14 @@ export default function ComplexCard({
         </p>
       )}
 
+      {complex.found && complex.missing.length === 0 && workWeights.length === 0 && logged.length === 0 && (
+        // No missing max, and still nothing planned (#1912). Non-cycle workouts share this card, so no "program".
+        <p className={styles.complexNote}>
+          No working weight is planned for {name}, so none is suggested. You can still log it: enter the weight you
+          lift.
+        </p>
+      )}
+
       {complex.found && (
         <>
           <label className={styles.complexNote}>
