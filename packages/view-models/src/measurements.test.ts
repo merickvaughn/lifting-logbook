@@ -1,0 +1,100 @@
+import type { BodyMeasurementResponse } from '@lifting-logbook/types';
+import {
+  aroundToFlat,
+  convertMeasurement,
+  flatToAround,
+  latestMeasurements,
+  measurementSeries,
+  RECORDABLE_MEASUREMENT_KINDS,
+} from './measurements';
+
+const m = (date: string, kind: string, value: number, side: BodyMeasurementResponse['side'] = 'none', unit: BodyMeasurementResponse['unit'] = 'in'): BodyMeasurementResponse => ({
+  date,
+  kind,
+  side,
+  value,
+  unit,
+});
+
+describe('flat span helpers', () => {
+  it('saves a flat entry of 52 as 104 around', () => {
+    expect(flatToAround('chest', 52)).toBe(104);
+  });
+
+  it('shows a stored 104 as 52 flat', () => {
+    expect(aroundToFlat('chest', 104)).toBe(52);
+  });
+
+  it('rejects a kind without a flat span in both directions', () => {
+    expect(() => flatToAround('upper_arm', 7)).toThrow('upper_arm has no flat span');
+    expect(() => aroundToFlat('upper_arm', 14)).toThrow('upper_arm has no flat span');
+    expect(() => flatToAround('not_a_kind', 7)).toThrow();
+  });
+});
+
+describe('convertMeasurement', () => {
+  it('converts inches and centimetres to one decimal, and passes the same unit through', () => {
+    expect(convertMeasurement(15, 'in', 'cm')).toBe(38.1);
+    expect(convertMeasurement(38.1, 'cm', 'in')).toBe(15);
+    expect(convertMeasurement(18.5, '%', '%')).toBe(18.5);
+  });
+
+  it('refuses to convert between value types', () => {
+    expect(() => convertMeasurement(18, '%', 'cm')).toThrow();
+  });
+});
+
+describe('latestMeasurements', () => {
+  it('leaves weight out of the recordable kinds', () => {
+    expect(RECORDABLE_MEASUREMENT_KINDS.map((k) => k.id)).not.toContain('weight');
+  });
+
+  it('gives each kind its newest value and date, in catalog order', () => {
+    const rows = latestMeasurements([
+      m('2026-01-01', 'chest', 40),
+      m('2026-02-01', 'chest', 41),
+      m('2026-01-15', 'neck', 15),
+      m('2026-02-01', 'weight', 180, 'none', 'lbs'),
+    ]);
+    expect(rows.map((r) => [r.kind.id, r.date, r.value])).toEqual([
+      ['neck', '2026-01-15', 15],
+      ['chest', '2026-02-01', 41],
+    ]);
+  });
+
+  it('shows the form a limb was recorded in last', () => {
+    const sidesLast = latestMeasurements([
+      m('2026-01-01', 'upper_arm', 14),
+      m('2026-02-01', 'upper_arm', 14.5, 'left'),
+      m('2026-02-01', 'upper_arm', 14.2, 'right'),
+    ]);
+    expect(sidesLast.map((r) => [r.side, r.value])).toEqual([
+      ['left', 14.5],
+      ['right', 14.2],
+    ]);
+    const singleLast = latestMeasurements([
+      m('2026-01-01', 'upper_arm', 14.5, 'left'),
+      m('2026-02-01', 'upper_arm', 15),
+    ]);
+    expect(singleLast.map((r) => [r.side, r.value])).toEqual([['none', 15]]);
+  });
+});
+
+describe('measurementSeries', () => {
+  it('draws one series per side, oldest first, in the unit shown', () => {
+    const series = measurementSeries(
+      [
+        m('2026-02-01', 'upper_arm', 15, 'left'),
+        m('2026-01-01', 'upper_arm', 14, 'left'),
+        m('2026-01-01', 'upper_arm', 35, 'right', 'cm'),
+        m('2026-01-01', 'chest', 40),
+      ],
+      'upper_arm',
+      'in',
+    );
+    expect(series).toEqual([
+      { side: 'left', points: [{ date: '2026-01-01', value: 14 }, { date: '2026-02-01', value: 15 }] },
+      { side: 'right', points: [{ date: '2026-01-01', value: 13.8 }] },
+    ]);
+  });
+});

@@ -101,6 +101,7 @@ export const {
   recordBodyWeight,
   fetchLatestBodyWeight,
   fetchBodyWeights,
+  fetchMeasurements,
   fetchStrengthGoals,
   upsertStrengthGoal,
   deleteStrengthGoal,

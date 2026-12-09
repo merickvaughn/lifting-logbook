@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import type { TrainingMaxHistoryEntryResponse } from '@lifting-logbook/types';
 import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
+// MeasurementsTab saves the length unit through a server action, which Jest can't load (#1866).
+jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
 
 const record = (id: string, lift: string, weight: number): EnrichedRecord => ({
   id,

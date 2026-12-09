@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types';
-import type { WeightUnit } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_UNIT, resolveLengthUnit } from '@lifting-logbook/types';
+import type { LengthUnit, WeightUnit } from '@lifting-logbook/types';
 import { getUserSettings } from './active-program';
 
 /**
@@ -19,4 +19,15 @@ export async function getPreferredUnit(): Promise<WeightUnit> {
   // fallback-covered-by: apps/web/lib/__tests__/preferences.test.ts
   const settings = await getUserSettings().catch(() => null);
   return settings?.unit ?? DEFAULT_WEIGHT_UNIT;
+}
+
+/**
+ * The unit body measurements are shown in (#1866): the lifter's choice, which the API already
+ * defaults from the weight unit. Falls back to inches, the default for lbs, when the API is
+ * unreachable, and never throws.
+ */
+export async function getPreferredLengthUnit(): Promise<LengthUnit> {
+  // fallback-covered-by: apps/web/lib/__tests__/preferences.test.ts
+  const settings = await getUserSettings().catch(() => null);
+  return settings?.lengthUnit ?? resolveLengthUnit(null, settings?.unit);
 }

@@ -158,10 +158,25 @@ The form validates that you've picked at least one day before saving, and re-see
 
 **Route:** `/history`
 
-Two tabs:
+Four tabs:
 
 - **Lift History** — every set you've ever logged. Search by lift name, filter by lift, sort by date. PR rows are flagged.
 - **TM Timeline** — the chronological feed of training max changes across all lifts, with the percentage delta from the previous value.
+- **Macrocycles** — the program's macrocycles, and the imports you can undo.
+- **Measurements** — your weigh-ins and your other body measurements, described below.
+
+### Measurements
+
+The **Weight** section keeps your weigh-ins: a chart of weight over time, the list to add, correct or delete one, and **Find weigh-ins in my notes**, which offers the body weights you wrote in Chin-up notes.
+
+The **Body measurements** section covers everything else you can measure: height and reach, circumferences such as chest, waist and upper arm, clothing sizes such as inseam and sleeve, and body fat.
+
+- **Record measurements** is a dated form. Every field is optional, so fill in only what you measured. A measurement already recorded for that date gets the new value; the others stay as they are. Each field has an **i** button that says where the tape goes and how to hold it. It opens when the button has focus or the pointer, or when you tap it, and Escape closes it.
+- **Add other side** on upper arm, forearm, thigh and calf records left and right separately. **Use one value** goes back to a single field. A date holds one or the other for a limb, so saving sides replaces that date's single value, and the other way round.
+- **Around / Flat** on chest, natural waist, hips / seat and pant waist chooses how you enter the measurement. Around is the tape all the way around the body. Flat is the width across the front, as a garment is measured laid flat. A flat entry is saved doubled, as the circumference, and the form shows what it will save ("Flat 52 cm → saves 104 cm around") before you press **Save measurements**.
+- The **Latest** table shows each measurement's newest value and the date it was taken. **Show flat widths** shows the four flat-span measurements as half their circumference, marked "flat", for comparing with a size chart that lists flat measurements. It changes only the table.
+- The chart shows one measurement over time; pick it with **Chart**. A limb measured left and right gets a line per side, told apart by its pattern: dotted for left, dashed for right.
+- **Lengths in** switches lengths between inches and centimetres. Until you choose one, it follows your weight unit: inches with lbs, centimetres with kg. You can also set it with **Length unit** in Settings → Units, where changing the weight unit changes the length unit too, unless you pick one. Changing it changes only how lengths are shown. Each value keeps the unit it was entered in.
 
 ---
 
