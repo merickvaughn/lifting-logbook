@@ -284,11 +284,11 @@ export default function ComplexCard({
         </p>
       )}
 
-      {complex.found && complex.missing.length === 0 && workWeights.length === 0 && (
-        // A max is known but the program plans no weight for this complex today (#1912).
+      {complex.found && complex.missing.length === 0 && workWeights.length === 0 && logged.length === 0 && (
+        // No missing max, and still nothing planned (#1912). Non-cycle workouts share this card, so no "program".
         <p className={styles.complexNote}>
-          This program plans no working weight for {name} today, so none is suggested. You can still log it: enter
-          the weight you lift.
+          No working weight is planned for {name}, so none is suggested. You can still log it: enter the weight you
+          lift.
         </p>
       )}
 

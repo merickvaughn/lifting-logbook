@@ -56,13 +56,19 @@ function sent() {
 
 it('says why no weight is suggested when the complex has no working weights', () => {
   renderCard(slot({ workWeights: [] }));
-  expect(screen.getByText(/plans no working weight for Bear today, so none is suggested/)).toBeInTheDocument();
-  expect(screen.getByText(/enter the weight you lift/)).toBeInTheDocument();
+  expect(screen.getByText(/No working weight is planned for Bear, so none is suggested/)).toBeInTheDocument();
+  expect(screen.getByText(/enter the weight you/)).toBeInTheDocument();
 });
 
 it('does not say no weight is planned when a working weight is planned', () => {
   renderCard();
-  expect(screen.queryByText(/plans no working weight/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/No working weight is planned/)).not.toBeInTheDocument();
+});
+
+it('does not say no weight is suggested once a round is logged', () => {
+  const logged = [{ id: 'r1', setNum: 1, weight: 95, reps: 1, lift: 'Deadlift', complexRound: 1 }];
+  renderCard(slot({ workWeights: [], logged }));
+  expect(screen.queryByText(/No working weight is planned/)).not.toBeInTheDocument();
 });
 
 beforeEach(() => {
