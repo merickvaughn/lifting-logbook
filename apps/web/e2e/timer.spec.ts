@@ -36,7 +36,7 @@ test('start a timed workout — dock appears, expands, pauses and ends', async (
   await dock.click();
   const sheet = page.getByRole('dialog', { name: 'Workout timer' });
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByText(/Set \d+ of \d+/)).toBeVisible();
+  await expect(sheet.getByText(/Workout set \d+ of \d+/)).toBeVisible();
 
   // Pause and resume from inside the sheet.
   await sheet.getByRole('button', { name: 'Pause' }).click();
@@ -101,7 +101,7 @@ test('the timer page shows the live dial and the session queue', async ({ page }
   await expect(start).toBeEnabled();
   await start.click();
 
-  await expect(page.getByText(/Set \d+ of \d+/)).toBeVisible();
+  await expect(page.getByText(/Workout set \d+ of \d+/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled();
 });
 
