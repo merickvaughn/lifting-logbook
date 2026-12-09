@@ -10593,6 +10593,12 @@
           },
           "replacedBy": {
             "type": "string"
+          },
+          "occurrence": {
+            "type": "number"
+          },
+          "replacedByOccurrence": {
+            "type": "number"
           }
         },
         "required": [
@@ -10842,6 +10848,33 @@
           "url"
         ]
       },
+      "LoggedSetCountResponse": {
+        "type": "object",
+        "properties": {
+          "workoutNum": {
+            "type": "number"
+          },
+          "lift": {
+            "type": "string"
+          },
+          "occurrence": {
+            "type": "number"
+          },
+          "inComplex": {
+            "type": "boolean"
+          },
+          "sets": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "workoutNum",
+          "lift",
+          "occurrence",
+          "inComplex",
+          "sets"
+        ]
+      },
       "MacrocycleDashboardResponse": {
         "type": "object",
         "properties": {
@@ -10885,6 +10918,21 @@
             "items": {
               "type": "number"
             }
+          },
+          "liftOverrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/LiftOverrideResponse"
+              }
+            }
+          },
+          "loggedSetCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoggedSetCountResponse"
+            }
           }
         },
         "required": [
@@ -10895,7 +10943,9 @@
           "currentWeekType",
           "dateOverrides",
           "skippedWorkoutNums",
-          "completedWorkoutNums"
+          "completedWorkoutNums",
+          "liftOverrides",
+          "loggedSetCounts"
         ]
       },
       "MacrocyclePlanRequestDto": {

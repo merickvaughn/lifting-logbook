@@ -23,21 +23,30 @@ export class MacrocycleDashboardController {
     @Param('program') program: string,
     @CurrentUser() user: AuthUser,
   ): Promise<MacrocycleDashboardResponse> {
-    const { macrocycleDashboard, macrocycleScheduledWorkout, liftingProgramSpec, liftRecord, workoutDateOverride, workoutSkipOverride } =
-      await this.factory.forUser(user);
+    const {
+      macrocycleDashboard,
+      macrocycleScheduledWorkout,
+      liftingProgramSpec,
+      liftRecord,
+      workoutDateOverride,
+      workoutSkipOverride,
+      workoutLiftOverride,
+    } = await this.factory.forUser(user);
 
     const [dashboard, programSpec] = await Promise.all([
       macrocycleDashboard.getMacrocycleDashboard(program),
       liftingProgramSpec.getProgramSpec(program),
     ]);
-    const [scheduledWorkouts, completedWorkoutNums, overrideMap, skippedNums] = await Promise.all([
+    const [scheduledWorkouts, loggedSetCounts, overrideMap, skippedNums, liftOverrides] = await Promise.all([
       macrocycleScheduledWorkout.getScheduledWorkouts(program, dashboard.macrocycleNum),
-      // Only the workout numbers are needed here; the full records were fetched
-      // and reduced to this set before (issue #982).
-      liftRecord.getLoggedWorkoutNums(program, dashboard.macrocycleNum),
+      // Counts per workout and lift, grouped in SQL: the full records were fetched before and
+      // reduced to the workout numbers (issue #982). The weekly Done counts read them (#1019).
+      liftRecord.getLoggedSetCounts(program, dashboard.macrocycleNum),
       workoutDateOverride.getOverridesForMacrocycle(program, dashboard.macrocycleNum),
       workoutSkipOverride.getSkipsForMacrocycle(program, dashboard.macrocycleNum),
+      workoutLiftOverride.getOverridesForMacrocycle(program, dashboard.macrocycleNum),
     ]);
+    const completedWorkoutNums = new Set(loggedSetCounts.map((c) => c.workoutNum));
     const currentWeekType = weekTypeForDate(program, dashboard.macrocycleDate, programSpec, {
       scheduled: scheduledWorkouts,
       overrides: overrideMap,
@@ -49,6 +58,8 @@ export class MacrocycleDashboardController {
       overrides: overrideMap,
       completedWorkoutNums,
       skippedNums,
+      liftOverrides,
+      loggedSetCounts,
     });
 
     // Since #1023 a macrocycle's scheduled rows are exactly its program's days (ADR-037).

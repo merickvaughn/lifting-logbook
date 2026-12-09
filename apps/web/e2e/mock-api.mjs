@@ -31,6 +31,9 @@ const MACROCYCLE_DASHBOARD = {
   dateOverrides: {},
   skippedWorkoutNums: [],
   completedWorkoutNums: [],
+  // Each workout's lift overrides and logged set counts, for the weekly counts (#1019).
+  liftOverrides: {},
+  loggedSetCounts: [],
 };
 
 const WORKOUT = {

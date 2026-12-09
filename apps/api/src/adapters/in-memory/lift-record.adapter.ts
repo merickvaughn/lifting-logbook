@@ -16,6 +16,7 @@ import {
   ILiftRecordRepository,
   LastSessionsBefore,
   LiftRecordUpdates,
+  LoggedSetCount,
   latestWorkoutByLift,
   setsByLift,
 } from '../../ports/ILiftRecordRepository';
@@ -104,6 +105,21 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
         .filter((r) => r.macrocycleNum === macrocycleNum)
         .map((r) => r.workoutNum),
     );
+  }
+
+  async getLoggedSetCounts(program: string, macrocycleNum: number): Promise<LoggedSetCount[]> {
+    const counts = new Map<string, LoggedSetCount>();
+    for (const r of this.store.get(program) ?? []) {
+      if (r.macrocycleNum !== macrocycleNum) continue;
+      const occurrence = r.occurrence ?? 0;
+      // The workout page's rule for a set in a complex (workouts.controller.ts).
+      const inComplex = Boolean(r.complex) && r.complexRound != null;
+      const key = JSON.stringify([r.workoutNum, r.lift, occurrence, inComplex]);
+      const count = counts.get(key);
+      if (count) count.sets += 1;
+      else counts.set(key, { workoutNum: r.workoutNum, lift: r.lift, occurrence, inComplex, sets: 1 });
+    }
+    return [...counts.values()];
   }
 
   async countLiftRecords(program: string, macrocycleNum: number): Promise<number> {

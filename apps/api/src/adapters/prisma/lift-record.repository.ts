@@ -25,6 +25,7 @@ import {
   ILiftRecordRepository,
   LastSessionsBefore,
   LiftRecordUpdates,
+  LoggedSetCount,
   latestWorkoutByLift,
   setsByLift,
 } from '../../ports/ILiftRecordRepository';
@@ -64,6 +65,26 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
       where: { userId: this.userId, program, macrocycleNum },
     });
     return new Set(rows.map((r) => r.workoutNum));
+  }
+
+  async getLoggedSetCounts(program: string, macrocycleNum: number): Promise<LoggedSetCount[]> {
+    // Grouped in SQL like getLoggedWorkoutNums, not one row per set. `complex` and `complexRound`
+    // are grouped by value, then folded to whether the set is in a complex by the workout page's
+    // rule (workouts.controller.ts), and the rows that fold together are summed.
+    const rows = await this.prisma.liftRecord.groupBy({
+      by: ['workoutNum', 'lift', 'occurrence', 'complex', 'complexRound'],
+      where: { userId: this.userId, program, macrocycleNum },
+      _count: { _all: true },
+    });
+    const counts = new Map<string, LoggedSetCount>();
+    for (const r of rows) {
+      const inComplex = Boolean(r.complex) && r.complexRound !== null;
+      const key = JSON.stringify([r.workoutNum, r.lift, r.occurrence, inComplex]);
+      const count = counts.get(key);
+      if (count) count.sets += r._count._all;
+      else counts.set(key, { workoutNum: r.workoutNum, lift: r.lift, occurrence: r.occurrence, inComplex, sets: r._count._all });
+    }
+    return [...counts.values()];
   }
 
   async countLiftRecords(program: string, macrocycleNum: number): Promise<number> {
