@@ -18,6 +18,10 @@ import { createTestApp } from '../testing/create-test-app';
 const PROGRAM = '5-3-1';
 const USER = 'saved-group-import-e2e';
 
+// The first hook boots the whole app, which a loaded win32 full run takes past the 15 s default
+// (#1891, #1901). The DB suites give their beforeAll the same 30 s.
+const APP_HOOK_TIMEOUT_MS = 30_000;
+
 // One group per outcome: a name the account uses with other lifts, the same name with the same
 // lifts (case differs), a complex's name, a lift the account lacks, a lift twice once resolved (the
 // lifter's alias `Zercher` means Zercher Hold), and one that imports.
@@ -92,7 +96,7 @@ describe('groups import (e2e, in-memory adapters)', () => {
     expect((await json('POST', '/lifts/groups', { name: 'Push Pull', lifts: ['Bench Press', 'Barbell Row'] })).statusCode).toBe(201);
     const complex = { name: 'Bear', components: [{ lift: 'Deadlift', reps: 1 }, { lift: 'Front Squat', reps: 1 }] };
     expect((await json('POST', '/lifts/complexes', complex)).statusCode).toBe(201);
-  });
+  }, APP_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await app.close();
