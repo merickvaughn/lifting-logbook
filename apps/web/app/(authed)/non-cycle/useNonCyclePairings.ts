@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NON_CYCLE_PROGRAM, type NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import { NO_DAY_EDITS, withoutPairing, withPairing, type DayPairing, type WorkoutDayEdits } from '@lifting-logbook/view-models';
 import { buildDayEditsKey, readDayEdits, writeDayEdits } from '@/lib/workoutDayEdits';
@@ -14,24 +14,26 @@ export function useNonCyclePairings(workout: NonCycleWorkoutResponse | null, loa
   const key = keyOf(workout);
   const loadedKey = keyOf(loaded);
   const [edits, setEdits] = useState<WorkoutDayEdits>(NO_DAY_EDITS);
+  // The edits as of the last change. Storage is written from these at once: a write left inside a
+  // state updater runs only if React renders again, which a page left right away doesn't (#1926).
+  const editsRef = useRef(edits);
+  function keep(next: WorkoutDayEdits) {
+    editsRef.current = next;
+    setEdits(next);
+  }
   // Read after mount, since the server render can't see this device's storage, and only for the
   // workout the page was opened on. A workout started here may reuse a deleted workout's number,
   // so the page's own pairings replace whatever is stored under it.
   useEffect(() => {
     if (!key) return;
-    setEdits((current) => {
-      if (!current.pairings && key === loadedKey) return readDayEdits(key);
-      writeDayEdits(key, current);
-      return current;
-    });
+    if (!editsRef.current.pairings && key === loadedKey) keep(readDayEdits(key));
+    else writeDayEdits(key, editsRef.current);
   }, [key, loadedKey]);
 
   function change(update: (prev: WorkoutDayEdits) => WorkoutDayEdits) {
-    setEdits((prev) => {
-      const next = update(prev);
-      if (key) writeDayEdits(key, next);
-      return next;
-    });
+    const next = update(editsRef.current);
+    if (key) writeDayEdits(key, next);
+    keep(next);
   }
 
   return {
