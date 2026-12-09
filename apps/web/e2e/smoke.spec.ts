@@ -102,8 +102,8 @@ test('macrocycle dashboard renders workout grid', async ({ page }) => {
   await expect(page.locator('text=2025-01-06').first()).toBeVisible();
   // The expanded week counts its working sets, Planned against Done (#1019).
   const volume = page.getByRole('table', { name: 'Week 1 working sets by muscle group' });
-  await expect(volume.getByRole('columnheader')).toHaveText(['Muscle', 'Planned', 'Done']);
-  await expect(volume.getByRole('row', { name: /Quads/ })).toBeVisible();
+  await expect(volume.locator('thead').getByRole('columnheader')).toHaveText(['Muscle', 'Planned', 'Done']);
+  await expect(volume.getByRole('row', { name: /^Chest / })).toBeVisible();
 
   // The screen is discoverably labeled as the dashboard.
   await expect(page.getByText('Dashboard', { exact: true })).toBeVisible();

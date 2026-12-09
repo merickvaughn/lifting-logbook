@@ -157,17 +157,19 @@ export default function MacrocycleDashboardGrid({
               <WorkoutCard key={cell.workoutNum} cell={cell} macrocycleNum={macrocycleNum} unit={unit} />
             ))}
             {row.volume && hasVolume(row.volume) && (
-              <VolumeSummary
-                caption={`Week ${row.week} working sets`}
-                muscles={[
-                  { label: 'Planned', volume: row.volume.planned.muscles },
-                  { label: 'Done', volume: row.volume.done.muscles },
-                ]}
-                patterns={[
-                  { label: 'Planned', volume: row.volume.planned.patterns },
-                  { label: 'Done', volume: row.volume.done.patterns },
-                ]}
-              />
+              <div className={styles.weekVolume}>
+                <VolumeSummary
+                  caption={`Week ${row.week} working sets`}
+                  muscles={[
+                    { label: 'Planned', volume: row.volume.planned.muscles },
+                    { label: 'Done', volume: row.volume.done.muscles },
+                  ]}
+                  patterns={[
+                    { label: 'Planned', volume: row.volume.planned.patterns },
+                    { label: 'Done', volume: row.volume.done.patterns },
+                  ]}
+                />
+              </div>
             )}
           </div>
         )}
