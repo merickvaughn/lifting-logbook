@@ -102,9 +102,10 @@ export default function ComplexCard({
   const addRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // A saved round's Remove asks first (#1949): the round it would delete, and where focus goes
-  // when the asking starts (its Confirm) or ends with Keep (its Remove).
+  // when the asking starts (its Keep, so a second key press can't delete) or ends with Keep (its
+  // Remove).
   const [confirming, setConfirming] = useState<number | null>(null);
-  const [focusRound, setFocusRound] = useState<{ round: number; on: 'confirm' | 'remove' } | null>(null);
+  const [focusRound, setFocusRound] = useState<{ round: number; on: 'keep' | 'remove' } | null>(null);
   const roundButtons = useRef(new Map<string, HTMLButtonElement>());
   const keepButton = (key: string) => (el: HTMLButtonElement | null) => {
     if (el) roundButtons.current.set(key, el);
@@ -222,6 +223,17 @@ export default function ComplexCard({
     setRefocus((n) => n + 1);
   }
 
+  function keepRound(round: number) {
+    setConfirming(null);
+    setStatus(`Kept round ${round}.`);
+    setFocusRound({ round, on: 'remove' });
+  }
+
+  /** Escape on either of a removal's buttons keeps the round, as Keep does. */
+  function escapeKeeps(e: { key: string }, round: number) {
+    if (e.key === 'Escape') keepRound(round);
+  }
+
   async function removeRound(round: number, sets: readonly LoggedComplexSet[]) {
     setConfirming(null);
     setBusy(true);
@@ -332,30 +344,29 @@ export default function ComplexCard({
                     {formatWeight(sets[0]?.weight ?? 0, 'lbs', unit)}
                   </span>{' '}
                   {confirming === round ? (
-                    <>
+                    <span className={rowStyles.confirmPair}>
                       <button
-                        ref={keepButton(`confirm-${round}`)}
                         type="button"
                         className={rowStyles.cancelBtn}
                         disabled={busy}
                         aria-label={`Confirm remove ${name} round ${round}`}
                         onClick={() => void removeRound(round, sets)}
+                        onKeyDown={(e) => escapeKeeps(e, round)}
                       >
                         Confirm remove
-                      </button>{' '}
+                      </button>
                       <button
+                        ref={keepButton(`keep-${round}`)}
                         type="button"
                         className={rowStyles.cancelBtn}
                         disabled={busy}
                         aria-label={`Keep ${name} round ${round}`}
-                        onClick={() => {
-                          setConfirming(null);
-                          setFocusRound({ round, on: 'remove' });
-                        }}
+                        onClick={() => keepRound(round)}
+                        onKeyDown={(e) => escapeKeeps(e, round)}
                       >
                         Keep
                       </button>
-                    </>
+                    </span>
                   ) : (
                     <button
                       ref={keepButton(`remove-${round}`)}
@@ -365,7 +376,8 @@ export default function ComplexCard({
                       aria-label={`Remove ${name} round ${round}`}
                       onClick={() => {
                         setConfirming(round);
-                        setFocusRound({ round, on: 'confirm' });
+                        setStatus(`Remove round ${round}? Confirm remove, or Keep.`);
+                        setFocusRound({ round, on: 'keep' });
                       }}
                     >
                       Remove

@@ -333,11 +333,21 @@ describe('ComplexCard (#1496)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));
     expect(mockedDelete).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Confirm remove Bear round 1' })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Remove round 1? Confirm remove, or Keep.');
+    // Focus lands on Keep, so a second key press keeps the round.
+    expect(screen.getByRole('button', { name: 'Keep Bear round 1' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Confirm remove Bear round 1' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Keep Bear round 1' }));
     expect(mockedDelete).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Confirm remove Bear round 1' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Bear round 1' })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Kept round 1.');
+
+    // Escape keeps it too.
+    await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));
+    await user.keyboard('{Escape}');
+    expect(mockedDelete).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Remove Bear round 1' })).toHaveFocus();
   });
 

@@ -296,6 +296,13 @@
   color: var(--color-text);
 }
 
+/* A removal's Confirm remove and Keep, kept together with room between them (#1949). */
+.confirmPair {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .setCheck {
   color: var(--color-success-text);
   font-weight: var(--font-weight-bold);
