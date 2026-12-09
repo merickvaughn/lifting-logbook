@@ -110,6 +110,7 @@ export const {
   fetchCustomLifts,
   fetchBarbellComplexes,
   fetchSavedGroups,
+  fetchPhaseStretches,
   fetchLiftAliases,
   fetchUserSettings,
   updateUserSettings,

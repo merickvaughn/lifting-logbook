@@ -323,6 +323,9 @@ function createInitialState() {
     // /lifts/groups (#1742) — the user's saved supersets and circuits, as stored (lifts without names).
     savedGroups: [],
     groupSeq: 0,
+    // /phases (#1563) — the user's diet and training phase stretches.
+    phaseStretches: [],
+    phaseSeq: 0,
     // /__reset?withComplex=true (#1496): workout 1 also plans COMPLEX_SLOT, and the sets logged in
     // it are kept here, as the API lists them under the slot (`toWorkoutResponse`).
     complexSlot: false,
@@ -1338,6 +1341,75 @@ const server = createServer(async (req, res) => {
     }
     Object.assign(existing, body);
     json(res, groupResponse(existing));
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // /phases (#1563) — list, create, edit and delete phase stretches, with the API's rules
+  // (planStretch in packages/core): no overlap within a setting, and a new stretch that starts
+  // after an open one's start ends it the day before. The mock doesn't check phase names.
+  // -------------------------------------------------------------------------
+  const dayBefore = (iso) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const stretchEnd = (s) => s.endDate ?? '9999-12-31';
+  const phaseClash = (candidate, exceptId) => {
+    const others = state.phaseStretches.filter((s) => s.setting === candidate.setting && s.id !== exceptId);
+    const open =
+      exceptId === undefined ?
+        others.find((s) => s.endDate === null && s.startDate < candidate.startDate)
+      : undefined;
+    const clash = others.find(
+      (s) =>
+        s !== open && s.startDate <= stretchEnd(candidate) && candidate.startDate <= stretchEnd(s),
+    );
+    return { open, clash };
+  };
+  const overlapMessage = (s) =>
+    s.endDate === null ?
+      `This overlaps the ${s.phase} stretch from ${s.startDate}, which has no end date`
+    : `This overlaps the ${s.phase} stretch from ${s.startDate} to ${s.endDate}`;
+  if (method === 'GET' && url.pathname === '/phases') {
+    json(res, state.phaseStretches);
+    return;
+  }
+  if (method === 'POST' && url.pathname === '/phases') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const candidate = { setting: body.setting, phase: body.phase, startDate: body.startDate, endDate: body.endDate ?? null };
+    const { open, clash } = phaseClash(candidate);
+    if (clash) {
+      json(res, { statusCode: 409, message: overlapMessage(clash) }, 409);
+      return;
+    }
+    if (open) open.endDate = dayBefore(candidate.startDate);
+    state.phaseSeq += 1;
+    const created = { id: `phase-${state.phaseSeq}`, ...candidate, createdAt: '2026-01-01T00:00:00.000Z' };
+    state.phaseStretches.push(created);
+    json(res, created, 201);
+    return;
+  }
+  const phaseMatch = url.pathname.match(/^\/phases\/([^/]+)$/);
+  if (phaseMatch && (method === 'PATCH' || method === 'DELETE')) {
+    const id = decodeURIComponent(phaseMatch[1]);
+    const existing = state.phaseStretches.find((s) => s.id === id);
+    if (!existing) {
+      json(res, { statusCode: 404, message: 'Phase stretch not found' }, 404);
+      return;
+    }
+    if (method === 'DELETE') {
+      state.phaseStretches = state.phaseStretches.filter((s) => s.id !== id);
+      noContent(res);
+      return;
+    }
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const candidate = { ...existing, ...body };
+    const { clash } = phaseClash(candidate, id);
+    if (clash) {
+      json(res, { statusCode: 409, message: overlapMessage(clash) }, 409);
+      return;
+    }
+    Object.assign(existing, body);
+    json(res, existing);
     return;
   }
 

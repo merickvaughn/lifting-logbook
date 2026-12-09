@@ -1,0 +1,32 @@
+import { fetchPhaseStretches } from '@/lib/api';
+import PhaseStretchesEditor from './PhaseStretchesEditor';
+
+/**
+ * Settings → Phases (#1563): the lifter's diet phase and training phase over stretches of dates
+ * (#1560). Each setting is its own timeline, so each gets its own list and form.
+ */
+export default async function PhasesPage() {
+  // fallback-covered-by: apps/web/app/(authed)/settings/phases/page.test.tsx
+  const stretches = await fetchPhaseStretches().catch((err: unknown) => {
+    console.error('[PhasesPage] phase stretches fetch failed, showing the page as not loaded', err);
+    return null;
+  });
+  if (stretches === null) {
+    return (
+      <section>
+        <h2>Phases</h2>
+        <p role="alert">Couldn’t load your diet and training phases. Reload the page to try again.</p>
+      </section>
+    );
+  }
+  return (
+    <>
+      <p>
+        Record what your eating and your training were aimed at, and when. A date has at most one of
+        each, and a date with neither is fine.
+      </p>
+      <PhaseStretchesEditor setting="diet" initialStretches={stretches.filter((s) => s.setting === 'diet')} />
+      <PhaseStretchesEditor setting="training" initialStretches={stretches.filter((s) => s.setting === 'training')} />
+    </>
+  );
+}

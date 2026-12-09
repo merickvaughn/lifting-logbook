@@ -61,6 +61,9 @@ import type {
   RedateMacrocycleResponse,
   RescheduleRequest,
   RestoreSnapshotResponse,
+  PhaseStretchResponse,
+  CreatePhaseStretchRequest,
+  UpdatePhaseStretchRequest,
   SavedGroupResponse,
   CreateSavedGroupRequest,
   UpdateSavedGroupRequest,
@@ -1408,6 +1411,36 @@ export function createApiClient(config: ApiClientConfig) {
     // Idempotent: a group already gone is the end state asked for.
     deleteSavedGroup(id: string): Promise<void> {
       return requestVoidIdempotent(`/lifts/groups/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
+    },
+    // -- Diet and training phase stretches (#1563) ---------------------------
+    fetchPhaseStretches(): Promise<PhaseStretchResponse[]> {
+      return request('/phases', { cache: 'no-store' });
+    },
+    // A 409 means the stretch overlaps another of its setting; the message names that one.
+    createPhaseStretch(
+      body: CreatePhaseStretchRequest,
+    ): Promise<{ ok: true; data: PhaseStretchResponse } | { ok: false; conflictMessage: string }> {
+      return requestOrConflictWithReason('/phases', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    updatePhaseStretch(
+      id: string,
+      body: UpdatePhaseStretchRequest,
+    ): Promise<{ ok: true; data: PhaseStretchResponse } | { ok: false; conflictMessage: string }> {
+      return requestOrConflictWithReason(`/phases/${enc(id)}`, {
+        method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    // Idempotent: a stretch already gone is the end state asked for.
+    deletePhaseStretch(id: string): Promise<void> {
+      return requestVoidIdempotent(`/phases/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
     },
     // -- Program-day groups (#1743) ------------------------------------------
     fetchProgramDayGroups(program: string): Promise<ProgramDayGroupResponse[]> {
