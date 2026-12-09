@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Logger, NotFoundException, Param, Put, Query } from '@nestjs/common';
-import { findMeasurementProblem, getMeasurementKind, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
+import { findMeasurementProblem, getMeasurementKind, MEASUREMENT_SIDES, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import { BodyMeasurementResponse, BodyMeasurementSide } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { parseIsoDateParam, parseWriteDate } from '../iso-date-param';
@@ -17,8 +17,6 @@ const toResponse = (entry: BodyMeasurementEntry): BodyMeasurementResponse => ({
   value: entry.value,
   unit: entry.unit,
 });
-
-const SIDES: readonly BodyMeasurementSide[] = ['none', 'left', 'right'];
 
 function parseKind(kind: string): string {
   if (!getMeasurementKind(kind)) throw new InvalidRequestError(`kind ${kind} is not a measurement`);
@@ -73,7 +71,7 @@ export class MeasurementsController {
       body.values.map(({ kind, side = 'none', value, unit }) => ({ kind, side, value, unit })),
     );
     const kinds = [...new Set(body.values.map((v) => v.kind))].sort();
-    this.logger.log(`Recorded ${body.values.length} measurement value(s): ${kinds.join(', ')}`);
+    this.logger.log({ count: body.values.length, kinds }, 'Body measurements recorded');
   }
 
   /** Deletes one value; `side` defaults to `none`. */
@@ -88,11 +86,11 @@ export class MeasurementsController {
     const date = parseIsoDateParam('date', dateParam);
     const kind = parseKind(kindParam);
     const side = (sideParam ?? 'none') as BodyMeasurementSide;
-    if (!SIDES.includes(side)) throw new InvalidRequestError(`side must be one of ${SIDES.join(', ')}`);
+    if (!MEASUREMENT_SIDES.includes(side)) throw new InvalidRequestError(`side must be one of ${MEASUREMENT_SIDES.join(', ')}`);
     const { bodyMeasurement } = await this.factory.forUser(user);
     if (!(await bodyMeasurement.deleteMeasurement(date, kind, side))) {
       throw new NotFoundException(`No ${kind} (${side}) recorded for ${date}`);
     }
-    this.logger.log(`Deleted 1 measurement value: ${kind}`);
+    this.logger.log({ count: 1, kinds: [kind] }, 'Body measurement deleted');
   }
 }

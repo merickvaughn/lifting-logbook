@@ -9,7 +9,7 @@ const toEntry = ({ date, value, unit }: BodyMeasurementEntry): BodyWeightEntry =
 /** Weigh-ins are the measurement store's kind `weight` values, as in the Prisma adapter (#1864, #1865). */
 @Injectable()
 export class InMemoryBodyWeightRepository implements IBodyWeightRepository {
-  constructor(private readonly measurements = new InMemoryBodyMeasurementRepository()) {}
+  constructor(private readonly measurements: InMemoryBodyMeasurementRepository) {}
 
   async recordBodyWeight(entry: BodyWeightEntry): Promise<void> {
     await this.recordBodyWeights([entry]);

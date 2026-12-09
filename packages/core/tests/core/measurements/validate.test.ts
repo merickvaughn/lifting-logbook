@@ -1,5 +1,14 @@
 import type { BodyMeasurementValue } from '@lifting-logbook/types';
-import { findMeasurementProblem } from '../../../src/measurements';
+import { findMeasurementProblem, replacedSides } from '../../../src/measurements';
+
+describe('replacedSides (#1865)', () => {
+  it('replaces the sides with none, none with a side, and nothing for a kind that is not a limb', () => {
+    expect(replacedSides('upper_arm', 'none')).toEqual(['left', 'right']);
+    expect(replacedSides('upper_arm', 'left')).toEqual(['none']);
+    expect(replacedSides('chest', 'none')).toEqual([]);
+    expect(replacedSides('wingspan', 'none')).toEqual([]);
+  });
+});
 
 const ok = (values: BodyMeasurementValue[]) => expect(findMeasurementProblem(values)).toBeNull();
 const refused = (values: BodyMeasurementValue[], why: RegExp) => expect(findMeasurementProblem(values)).toMatch(why);

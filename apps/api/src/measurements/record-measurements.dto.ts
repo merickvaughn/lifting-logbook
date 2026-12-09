@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsIn, IsNumber, IsObject, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
-import { MEASUREMENT_KINDS } from '@lifting-logbook/core';
+import { MEASUREMENT_KINDS, MEASUREMENT_SIDES } from '@lifting-logbook/core';
 import type { BodyMeasurementSide, BodyMeasurementUnit, BodyMeasurementValue, RecordBodyMeasurementsRequest } from '@lifting-logbook/types';
 
 /** Every kind once, and each limb's left and right: the most one date can hold. */
@@ -16,7 +16,7 @@ export class BodyMeasurementValueDto implements BodyMeasurementValue {
   kind!: string;
 
   @IsOptional()
-  @IsIn(['none', 'left', 'right'])
+  @IsIn(MEASUREMENT_SIDES)
   side?: BodyMeasurementSide;
 
   @IsNumber({ allowNaN: false, allowInfinity: false })

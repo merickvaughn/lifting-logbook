@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { getMeasurementKind, toIsoDate } from '@lifting-logbook/core';
+import { replacedSides, toIsoDate } from '@lifting-logbook/core';
 import { BodyMeasurementSide } from '@lifting-logbook/types';
 import {
   BodyMeasurementEntry,
@@ -30,10 +30,7 @@ export class InMemoryBodyMeasurementRepository implements IBodyMeasurementReposi
   async recordMeasurements(date: Date, values: readonly BodyMeasurementInput[]): Promise<void> {
     const day = toIsoDate(date);
     for (const value of values) {
-      if (getMeasurementKind(value.kind)?.limb) {
-        const others: BodyMeasurementSide[] = value.side === 'none' ? ['left', 'right'] : ['none'];
-        for (const side of others) this.entries.delete(key(day, value.kind, side));
-      }
+      for (const side of replacedSides(value.kind, value.side)) this.entries.delete(key(day, value.kind, side));
       this.entries.set(key(day, value.kind, value.side), { date, ...value });
     }
   }

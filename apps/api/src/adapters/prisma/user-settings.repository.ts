@@ -3,6 +3,7 @@ import {
   DefaultProgressionSetting,
   UserSettingsResponse,
   isLiftProgressionType,
+  LENGTH_UNIT_OPTIONS,
   LengthUnit,
   resolveLengthUnit,
   WeightUnit,
@@ -28,7 +29,7 @@ function parseUnit(value: unknown): WeightUnit | null {
 
 // The column has a CHECK, but an unknown value still reads as unset rather than failing (#1865).
 function parseLengthUnit(value: unknown): LengthUnit | null {
-  return value === 'in' || value === 'cm' ? value : null;
+  return LENGTH_UNIT_OPTIONS.find((unit) => unit === value) ?? null;
 }
 
 function toResponse(row: UserSettings | null): UserSettingsResponse {

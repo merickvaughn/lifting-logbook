@@ -4,14 +4,14 @@
 // Postgres comes from jest.global-setup.js, which exposes LIFTING_TC_DATABASE_URL (the restricted
 // lifting_app role) and LIFTING_TC_OWNER_DATABASE_URL (the owner). Every request runs as
 // lifting_app, so a second lifter's empty read is the policy at work; the owner only cleans up and
-// reads the stored rows.
+// reads the stored rows. Logging and request shapes are measurements.e2e.spec.ts.
 import 'reflect-metadata';
-import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
-import type { BodyMeasurementResponse, BodyMeasurementValue } from '@lifting-logbook/types';
+import type { BodyMeasurementValue } from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
 import { deleteUserRows } from '../testing/db-cleanup';
+import { measurementClient } from '../testing/measurement-client';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
 const OWNER_TC_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
@@ -45,26 +45,7 @@ describeOrSkip('body measurements (full app, lifting_app role, #1865)', () => {
 
   // A new lifter per test, so each starts from an empty store and passes on its own.
   let lifters = 0;
-  const newLifter = () => {
-    const user = `${PREFIX}${++lifters}`;
-    const send = (method: 'GET' | 'PUT' | 'DELETE', url: string, body?: unknown) =>
-      app.inject({
-        method,
-        url,
-        headers: {
-          authorization: `Bearer ${user}`,
-          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        },
-        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
-      });
-    const put = (date: string, values: BodyMeasurementValue[]) => send('PUT', `/measurements/${date}`, { values });
-    const list = async (query = '') => {
-      const res = await send('GET', `/measurements${query}`);
-      expect(res.statusCode).toBe(200);
-      return (res.json() as BodyMeasurementResponse[]).map(({ date, kind, side, value, unit }) => [date, kind, side, value, unit]);
-    };
-    return { user, send, put, list };
-  };
+  const newLifter = () => measurementClient(app, `${PREFIX}${++lifters}`);
 
   const D1 = '2026-11-02';
   const D2 = '2026-11-09';
@@ -169,19 +150,21 @@ describeOrSkip('body measurements (full app, lifting_app role, #1865)', () => {
     expect(res.json()).toEqual([{ date: D1, weight: 82.5, unit: 'kg' }]);
   });
 
-  it('logs the count and kinds it recorded, never a value', async () => {
-    const log = jest.spyOn(Logger.prototype, 'log');
-    try {
-      const a = newLifter();
-      await a.put(D1, [
-        { kind: 'chest', value: 41.37, unit: 'in' },
-        { kind: 'upper_arm', side: 'left', value: 15.83, unit: 'in' },
-      ]);
-      const lines = log.mock.calls.map((call) => call.map(String).join(' '));
-      expect(lines).toContain('Recorded 2 measurement value(s): chest, upper_arm');
-      for (const line of lines) expect(line).not.toMatch(/41\.37|15\.83/);
-    } finally {
-      log.mockRestore();
+  // Without the advisory lock, each request's delete misses the other's uncommitted row and both
+  // forms survive; the race needs both in flight at once, hence several dates.
+  it('keeps one form per limb when a value and a side are written at the same time', async () => {
+    const a = newLifter();
+    const days = Array.from({ length: 8 }, (_, i) => `2026-10-${String(i + 1).padStart(2, '0')}`);
+    await Promise.all(
+      days.flatMap((day) => [
+        a.put(day, [{ kind: 'forearm', value: 12, unit: 'in' }]),
+        a.put(day, [{ kind: 'forearm', side: 'left', value: 12.5, unit: 'in' }]),
+      ]),
+    );
+    const rows = await owner.bodyMeasurement.findMany({ where: { userId: a.user, kind: 'forearm' } });
+    for (const day of days) {
+      const sides = rows.filter((row) => row.date.toISOString().startsWith(day)).map((row) => row.side);
+      expect(sides.length === 1 && (sides[0] === 'none' || sides[0] === 'left')).toBe(true);
     }
   });
 

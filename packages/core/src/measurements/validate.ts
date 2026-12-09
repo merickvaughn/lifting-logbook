@@ -1,7 +1,13 @@
 // Validation of the values one `PUT /measurements/:date` records (#1865), against the catalog.
 import type { BodyMeasurementValue } from '@lifting-logbook/types';
 import { convertWeight } from '../utils/weightUnit';
-import { getMeasurementKind, MEASUREMENT_SIDES, UNITS_BY_VALUE_TYPE, type MeasurementKindDef } from './catalog';
+import {
+  getMeasurementKind,
+  MEASUREMENT_SIDES,
+  UNITS_BY_VALUE_TYPE,
+  type MeasurementKindDef,
+  type MeasurementSide,
+} from './catalog';
 
 const CM_PER_IN = 2.54;
 
@@ -21,6 +27,15 @@ function problemWith(def: MeasurementKindDef, { side = 'none', value, unit }: Bo
   const base = inBaseUnit(value, unit);
   if (base < def.bounds.min || base > def.bounds.max) return `${def.label} of ${value} ${unit} is outside its range`;
   return null;
+}
+
+/**
+ * The sides a value of `kind` on `side` replaces besides its own: a limb holds one form per date,
+ * one `none` value or a `left` and a `right`. Empty for a kind that isn't a limb.
+ */
+export function replacedSides(kind: string, side: MeasurementSide): MeasurementSide[] {
+  if (!getMeasurementKind(kind)?.limb) return [];
+  return side === 'none' ? ['left', 'right'] : ['none'];
 }
 
 /**

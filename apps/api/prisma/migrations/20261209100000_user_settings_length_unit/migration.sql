@@ -2,8 +2,8 @@
 -- derives it from the weight unit (resolveLengthUnit in packages/types). It is a display preference:
 -- stored measurements keep the unit they were entered in.
 --
--- Adding a nullable column with no default is a catalog-only change, so the lock it takes on
--- user_settings is brief. The old API revision neither reads nor writes the column, so it can run
+-- Adding a nullable column with no default is a catalog-only change. The CHECK then scans
+-- user_settings under its lock, which is brief because the table has one row per lifter. The old API revision neither reads nor writes the column, so it can run
 -- ahead of the new revision (ADR-027). Rollback: the column can stay; dropping it loses only the
 -- lifters' choices.
 
