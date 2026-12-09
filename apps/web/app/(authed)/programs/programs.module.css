@@ -23,7 +23,7 @@
 }
 
 .focusLink a {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
 }
 
@@ -49,7 +49,7 @@
 .tab:hover { color: var(--color-text, #111827); }
 
 .tabActive {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   border-bottom-color: var(--color-accent);
   font-weight: 600;
 }
@@ -374,7 +374,7 @@
   border: 1px dashed var(--color-border, #d1d5db);
   border-radius: 6px;
   background: none;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   font-size: 0.875rem;
   cursor: pointer;
 }

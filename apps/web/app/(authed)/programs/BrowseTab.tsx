@@ -16,13 +16,13 @@ import SwitchProgramDialog from './SwitchProgramDialog';
 import styles from './programs.module.css';
 
 const PURPOSE_COLORS: Record<Purpose, string> = {
-  Strength: '#e74c3c',
-  Hypertrophy: '#3498db',
-  Bodybuilding: '#9b59b6',
+  Strength: '#d63031',
+  Hypertrophy: '#2471a3',
+  Bodybuilding: '#8e44ad',
   Powerlifting: '#c0392b',
-  Sports: '#27ae60',
-  Beginner: '#27ae60',
-  Intermediate: '#f39c12',
+  Sports: '#1e8449',
+  Beginner: '#1e8449',
+  Intermediate: '#b45309',
 };
 
 const EXPERIENCE_LEVELS: Experience[] = ['beginner', 'intermediate', 'advanced'];

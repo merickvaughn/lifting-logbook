@@ -42,7 +42,7 @@
 .btnSecondary {
   padding: 0.375rem 0.75rem;
   font-size: 0.8125rem;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   border: 1px solid var(--color-accent);
   border-radius: 5px;
   text-decoration: none;

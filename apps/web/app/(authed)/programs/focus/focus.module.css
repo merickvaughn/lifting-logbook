@@ -107,7 +107,7 @@
   background: none;
   font: inherit;
   font-size: var(--font-size-sm);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   cursor: pointer;
 }
 

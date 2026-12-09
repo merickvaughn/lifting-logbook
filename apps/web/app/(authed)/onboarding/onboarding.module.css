@@ -31,7 +31,7 @@
   background: none;
   border: none;
   padding: 0;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   cursor: pointer;
   font: inherit;
   text-decoration: underline;
