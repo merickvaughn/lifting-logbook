@@ -164,7 +164,7 @@
 }
 
 .settingsIntro a:hover {
-  color: var(--color-accent-hover);
+  text-decoration-thickness: 2px;
 }
 
 /* Clears the sticky site header, two rows tall on a phone, when the intro's link jumps here. */

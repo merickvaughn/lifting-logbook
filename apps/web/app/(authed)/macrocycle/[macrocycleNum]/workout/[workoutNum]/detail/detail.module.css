@@ -362,7 +362,7 @@
 }
 
 .timerHint a:hover {
-  color: var(--color-accent-hover);
+  text-decoration-thickness: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
