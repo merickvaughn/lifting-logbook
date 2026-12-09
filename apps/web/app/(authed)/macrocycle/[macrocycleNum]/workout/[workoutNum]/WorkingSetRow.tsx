@@ -360,6 +360,7 @@ export default function WorkingSetRow({
           value={entry.notes}
           onChange={(e) => entry.changeNotes(e.target.value)}
           disabled={submitting}
+          aria-label={liftLabel === undefined ? undefined : `${setName} notes (optional)`}
         />
         <StageRows
           setNum={set.setNum}

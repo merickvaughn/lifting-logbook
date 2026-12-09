@@ -314,7 +314,7 @@ export default function NonCycleWorkout({
     track(
       save.then(
         (record) => {
-          setStatus(`Saved ${listing(record.lift)}, set ${record.setNum}.`);
+          setStatus(`Logged ${listing(record.lift)}, set ${record.setNum}.`);
           return true;
         },
         () => false,
