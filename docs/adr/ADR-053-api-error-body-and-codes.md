@@ -92,8 +92,8 @@ and `ServiceUnavailableException`, so those rules depended on Nest and couldn't 
   errors the not-found and conflict filters map.
 - **Controllers, pipes and guards keep Nest's exceptions.** They are the HTTP layer already. So do
   `import-file.util.ts`, which reads the multipart request, and the Clerk and dev auth adapters,
-  which the auth guard calls. The Google Sheets and sheet-mirror services still build an
-  `HttpException` themselves; moving them is follow-up work (#1720).
+  which the auth guard calls. The Google Sheets and sheet-mirror services, which built an
+  `HttpException` themselves, moved to `GoogleSheetError` in Amendment 2 (#1720).
 - **A 500 stays an `InternalServerErrorException`.** `macrocycle-generation.service.ts` throws one
   when the schedule can't date the remaining workouts. There is no 500 kind: a plain `Error` would
   send Nest's generic message in place of this one.
@@ -101,6 +101,26 @@ and `ServiceUnavailableException`, so those rules depended on Nest and couldn't 
 **Alternative considered:** a named class per error, as decision 4 has for not-found and conflict
 errors. About seventy throw sites, most of them one-off validation messages, would each need a
 class and a code, for no client that branches on them.
+
+## Amendment 2: Google Sheet errors (#1720)
+
+**Date:** 2026-12-10
+
+The Google Sheets link, sheet-mirror and mirror-trigger services built their own `HttpException`,
+with a body whose `error` field names the error (`google-sheet-not-linked`, `sheet-mirror-failed`)
+rather than a reason phrase. Settings reads that name to show the link's state, Cloud Tasks retries
+on the status, and two of the statuses (403 and 502) have no `RequestError` kind. They now throw
+`GoogleSheetError` in `apps/api/src/ports/errors.ts`. It is a named domain error carrying its
+status, typed to the six these services send, and its error name, typed to the eleven they use.
+`GoogleSheetErrorFilter` in `common/filters/` sends `{ statusCode, error, message }`, the same body
+as before, and is registered in `configureApp` beside the other filters.
+
+**Alternatives considered:**
+- *New `RequestError` kinds for 403 and 502.* `RequestErrorFilter` sends a reason phrase in `error`
+  and the name in `code`, so the bodies Settings and the e2e specs read would change for every one
+  of these errors.
+- *Moving the names into `code` with an `ApiErrorCode` group.* That is the same body change, and it
+  is a client contract change, which this refactor doesn't need.
 
 ## References
 
