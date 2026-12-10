@@ -24,9 +24,9 @@ export function SourceStep({ w }: { w: ImportWizardController }) {
         !programsLoadFailed && (
           // Analyze stays off with no program to import into, so say why (#1964).
           <p className={styles.infoBox}>
-            Analyze needs a program to import into, and you don&apos;t have one yet. Pick a
-            program to start from on <Link href="/programs">Programs → Browse</Link>, then
-            come back here.
+            Analyze needs a program to import into, and you don&apos;t have one yet. On{' '}
+            <Link href="/programs">Programs</Link>, choose one under Browse Programs or build your
+            own under My Programs, then come back here.
           </p>
         )
       ) : (

@@ -2192,8 +2192,8 @@ describe('ImportWizard', () => {
       'Row 1: Zottman Curl · macrocycle 1 workout 1 set 1 (20260101)',
     );
     // #1964: why they were skipped, and where the records are.
-    expect(screen.getByText('These sets are already in your history, so they were left as they are.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See them in History' })).toHaveAttribute('href', '/history');
+    expect(screen.getByText('The skipped sets are already in your history, so they were left as they are.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See them in History' })).toHaveAttribute('href', '/history?program=prog-1');
     // #1158: the natural key holds a custom lift's id, which a person never sees.
     expect(skippedRow).not.toHaveTextContent('c29d9b22');
   });
@@ -6840,7 +6840,8 @@ describe('ImportWizard reachability and wording (#1964)', () => {
   it('says why Analyze is off with no program, and links to where one is chosen', () => {
     render(<ImportWizard programs={[]} customLifts={[]} />);
     expect(screen.getByText(/Analyze needs a program to import into/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Programs → Browse' })).toHaveAttribute('href', '/programs');
+    expect(screen.getByRole('link', { name: 'Programs' })).toHaveAttribute('href', '/programs');
+    expect(screen.getByText(/build your\s+own under My Programs/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled();
   });
 
@@ -6880,5 +6881,8 @@ describe('ImportWizard reachability and wording (#1964)', () => {
       'href',
       '/settings/training-maxes',
     );
+    // The maxes are the chosen program's, and that page shows only the active program's.
+    expect(screen.getByText(/^Training Maxes into /)).toBeInTheDocument();
+    expect(screen.getByText(/That page shows your active program/)).toBeInTheDocument();
   });
 });
