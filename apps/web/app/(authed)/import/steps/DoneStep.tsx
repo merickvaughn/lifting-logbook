@@ -93,7 +93,7 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
               <p className={styles.stepHint}>
                 {flaggedProgram ? `Left for you to check in ${flaggedProgram}:` : 'Left for you to check:'}
               </p>
-              <ul className={styles.skippedDetailList}>
+              <ul className={styles.flaggedList}>
                 {flaggedReasons(undoResult).map(({ reason, count }) => (
                   <li key={reason}>{count > 1 ? `${reason} (${count} rows)` : reason}</li>
                 ))}
