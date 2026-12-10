@@ -236,7 +236,7 @@ describe('ManageLiftsController', () => {
       expect(liftOverrideRepoA.deleteOverride).toHaveBeenCalledWith('5-3-1', 3, 1, 'Squat', 2);
     });
 
-    it.each(['-1', '1.5', 'x', String(MAX_LIFT_OCCURRENCE + 1)])('refuses occurrence=%s with 400, deleting nothing (#1778)', async (occurrence) => {
+    it.each(['-1', '1.5', 'x', '', ' ', '0x1', String(MAX_LIFT_OCCURRENCE + 1)])('refuses occurrence=%s with 400, deleting nothing (#1778)', async (occurrence) => {
       await expect(
         controller.deleteOverride('5-3-1', '3', '1', 'Squat', MOCK_USER_A, 'm-3', occurrence),
       ).rejects.toBeInstanceOf(BadRequestException);

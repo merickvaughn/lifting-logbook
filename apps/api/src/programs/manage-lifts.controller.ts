@@ -152,7 +152,8 @@ export class ManageLiftsController {
   ): Promise<void> {
     const macrocycleNum = Number.parseInt(macrocycleNumParam, 10);
     const workoutNum = Number.parseInt(workoutNumParam, 10);
-    const occurrence = occurrenceParam === undefined ? 0 : Number(occurrenceParam);
+    // Digits only: Number() would read '', ' ' and '0x1' as numbers.
+    const occurrence = occurrenceParam === undefined ? 0 : /^\d+$/.test(occurrenceParam) ? Number(occurrenceParam) : NaN;
 
     if (!Number.isInteger(macrocycleNum) || macrocycleNum < 1) {
       throw new BadRequestException('macrocycleNum must be a positive integer');
