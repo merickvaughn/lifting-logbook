@@ -45,6 +45,8 @@ describe('ManageLiftsActions — a lift planned twice in a day (#1027)', () => {
     await user.click(firstSquatRemove);
 
     expect(screen.getAllByText('…')).toHaveLength(1);
+    // The pending button says it's busy, since its "…" isn't in its name (#1868).
+    expect(firstSquatRemove).toHaveAttribute('aria-busy', 'true');
     finish();
     await waitFor(() => expect(screen.queryByText('…')).not.toBeInTheDocument());
   });
@@ -60,6 +62,10 @@ describe('ManageLiftsActions — a lift planned twice in a day (#1027)', () => {
     expect(
       screen.getByText('Remove takes a lift out of this workout only. To bring it back, add it again with Add Lift.'),
     ).toBeInTheDocument();
+
+    // The two Squat rows' buttons name which Squat they act on.
+    expect(screen.getByRole('link', { name: 'Replace Squat (1 of 2)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Squat (2 of 2) from this workout' })).toBeInTheDocument();
   });
 
   it('removes and replaces the second Squat by its occurrence, leaving the first alone (#1637)', async () => {

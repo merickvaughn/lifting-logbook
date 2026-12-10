@@ -28,9 +28,8 @@ import { fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import ProgramPlanPage from './page';
 
 describe('ProgramPlanPage', () => {
-  // "Phase" now means a diet or training phase on screen (#1562), so a repeating program's list of
-  // spans is headed "Weeks" and links to the week (microcycle) glossary entry.
-  it('heads a repeating program’s list "Weeks", not "Phases"', async () => {
+  // A one-week repeating program, as both tests read it.
+  beforeEach(() => {
     (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
       program: 'my-repeating-program',
       macrocycleNum: 1,
@@ -52,7 +51,11 @@ describe('ProgramPlanPage', () => {
         activation: '',
       },
     ]);
+  });
 
+  // "Phase" now means a diet or training phase on screen (#1562), so a repeating program's list of
+  // spans is headed "Weeks" and links to the week (microcycle) glossary entry.
+  it('heads a repeating program’s list "Weeks", not "Phases"', async () => {
     const html = renderToStaticMarkup(
       (await ProgramPlanPage({ params: Promise.resolve({ macrocycleNum: '1' }) })) as ReactElement,
     );
