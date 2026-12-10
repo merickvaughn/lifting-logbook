@@ -149,7 +149,7 @@ describe('WorkoutTimerView', () => {
       expect(screen.getByText('Done')).toBeInTheDocument();
       // It says the timer recorded nothing, and where to log the sets (#1977).
       expect(
-        screen.getByText("Every timed set is done · The timer logs nothing: log each set on its lift's page"),
+        screen.getByText("Every timed set is done · The timer logs nothing: record your sets with Start Logging"),
       ).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Start' }));
