@@ -39,7 +39,9 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
   });
 
   it('passes the computed maxes to createFirstMacrocycle on completion (estimate method)', async () => {
-    const user = userEvent.setup();
+    // No delay between actions, and pasted values: 18 fields (9 lifts) typed key by key timed
+    // out at 15 s under a loaded full web run (#1680). This test is about the maxes, not typing.
+    const user = userEvent.setup({ delay: null });
     const rpt = PROGRAMS.find((p) => p.id === 'rpt');
     if (!rpt) throw new Error('Test setup: rpt missing from PROGRAMS catalog');
 
@@ -54,8 +56,10 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
     // Step 2: fill each seeded lift with 200 × 5 → Brzycki 1RM 225 → TM 202.5
     // (floored to the nearest 2.5, not rounded — 225 * 0.9 = 202.5 exactly)
     for (const lift of RPT_LIFTS) {
-      await user.type(weightInput(lift), '200');
-      await user.type(screen.getByLabelText(`${lift} reps`), '5');
+      await user.click(weightInput(lift));
+      await user.paste('200');
+      await user.click(screen.getByLabelText(`${lift} reps`));
+      await user.paste('5');
     }
 
     // Step 2 → Step 3 (Confirm)
