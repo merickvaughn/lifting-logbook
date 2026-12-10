@@ -334,10 +334,23 @@ describe('ManageLiftsController', () => {
   });
 
   describe('deleteOverride', () => {
-    it('calls deleteOverride on the repo', async () => {
+    it('deletes the first occurrence when none is named, as POST does (#1778)', async () => {
       await controller.deleteOverride('5-3-1', '3', '1', 'Squat', MOCK_USER_A, 'm-3');
 
-      expect(liftOverrideRepoA.deleteOverride).toHaveBeenCalledWith('5-3-1', 3, 1, 'Squat');
+      expect(liftOverrideRepoA.deleteOverride).toHaveBeenCalledWith('5-3-1', 3, 1, 'Squat', 0);
+    });
+
+    it('deletes only the occurrence the query names (#1778)', async () => {
+      await controller.deleteOverride('5-3-1', '3', '1', 'Squat', MOCK_USER_A, 'm-3', '2');
+
+      expect(liftOverrideRepoA.deleteOverride).toHaveBeenCalledWith('5-3-1', 3, 1, 'Squat', 2);
+    });
+
+    it.each(['-1', '1.5', 'x', '', ' ', '0x1', String(MAX_LIFT_OCCURRENCE + 1)])('refuses occurrence=%s with 400, deleting nothing (#1778)', async (occurrence) => {
+      await expect(
+        controller.deleteOverride('5-3-1', '3', '1', 'Squat', MOCK_USER_A, 'm-3', occurrence),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(liftOverrideRepoA.deleteOverride).not.toHaveBeenCalled();
     });
 
     it('takes the override lock before deleting (#1637)', async () => {
@@ -358,7 +371,7 @@ describe('ManageLiftsController', () => {
     it('decodes URL-encoded lift name', async () => {
       await controller.deleteOverride('5-3-1', '3', '1', 'Bench%20Press', MOCK_USER_A, 'm-3');
 
-      expect(liftOverrideRepoA.deleteOverride).toHaveBeenCalledWith('5-3-1', 3, 1, 'Bench Press');
+      expect(liftOverrideRepoA.deleteOverride).toHaveBeenCalledWith('5-3-1', 3, 1, 'Bench Press', 0);
     });
 
     it('user isolation — user B repo is not touched by user A request', async () => {

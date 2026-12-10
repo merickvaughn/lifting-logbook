@@ -1154,7 +1154,9 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           expect(squats(combined)).toBe(1);
           expect(combined.duplicateLifts).toBeUndefined();
 
+          // The Combine answer is stored at occurrence 0, the add at 1 (#1778).
           await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+          await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=1`);
           await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'remove', lift: 'Squat' });
           await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'add', lift: 'Squat' });
           const restored = await workout();
@@ -1162,7 +1164,37 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           expect(restored.duplicateLifts).toBeUndefined();
         } finally {
           await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+          await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=1`);
         }
+      });
+
+      it('DELETE clears one occurrence of a lift the workout lists twice, leaving the other (#1778)', async () => {
+        const { macrocycleNum } = (await get(`${API}/programs/${PROGRAM}/macrocycles/current`)).json() as { macrocycleNum: number };
+        const squats = async () =>
+          ((await get(`${API}/programs/${PROGRAM}/workouts/1`)).json() as { lifts: { lift: string; occurrence?: number; replaces?: string }[] }).lifts
+            .filter((l) => l.lift === 'Front Squat' || l.lift === 'Box Squat')
+            .map((l) => [l.lift, l.occurrence ?? 0, l.replaces]);
+        try {
+          // Workout 1 lists Squat twice once one is added; each occurrence is then swapped.
+          await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'add', lift: 'Squat' });
+          await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'replace', lift: 'Squat', replacedBy: 'Front Squat' });
+          await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'replace', lift: 'Squat', occurrence: 1, replacedBy: 'Box Squat' });
+          expect(await squats()).toEqual([['Front Squat', 0, 'Squat'], ['Box Squat', 0, 'Squat']]);
+
+          expect((await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=1`)).statusCode).toBe(204);
+
+          // The second occurrence's add and swap are gone; the first occurrence's swap stays.
+          expect(await squats()).toEqual([['Front Squat', 0, 'Squat']]);
+        } finally {
+          await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+          await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=1`);
+        }
+      });
+
+      it('DELETE refuses an occurrence that is not a whole number (#1778)', async () => {
+        const { macrocycleNum } = (await get(`${API}/programs/${PROGRAM}/macrocycles/current`)).json() as { macrocycleNum: number };
+        expect((await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=-1`)).statusCode).toBe(400);
+        expect((await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=x`)).statusCode).toBe(400);
       });
 
       describe('replacing an added lift (issue #1026)', () => {

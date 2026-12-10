@@ -112,11 +112,15 @@ export interface IWorkoutLiftOverrideRepository {
     rows: readonly LiftOverride[],
   ): Promise<void>;
 
-  /** Deletes every override of `lift`, of every kind and every occurrence. */
+  /**
+   * Deletes the overrides of one occurrence of `lift`, of every kind; another occurrence's stay
+   * (#1778). A lift-level row (`combine`, `keep`, `ungroup`) is stored at occurrence 0.
+   */
   deleteOverride(
     program: string,
     macrocycleNum: number,
     workoutNum: number,
     lift: string,
+    occurrence: number,
   ): Promise<void>;
 }

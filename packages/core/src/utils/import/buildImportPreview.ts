@@ -327,7 +327,8 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     warmUpPct: r.warmUpPct,
     wtDecrementPct: r.wtDecrementPct,
     activation: r.activation,
-    weekType: r.weekType ?? null,
+    // No week type is a training week, as the parser fills a blank cell and the app reads it (#1947).
+    weekType: r.weekType ?? 'training',
     loadPct: r.loadPct ?? null,
     // Null and false both move the max (#1527), so a blank cell matches a stored false.
     holdsMax: r.holdsMax === true,
@@ -385,7 +386,7 @@ const UNSUMMARIZED_COLUMNS: ReadonlyArray<
   ['Increment', (r) => r.increment],
   ['WT Decrement %', (r) => r.wtDecrementPct],
   ['Activation', (r) => r.activation],
-  ['Week Type', (r) => r.weekType],
+  ['Week Type', (r) => r.weekType ?? 'training'],
   ['Load %', (r) => r.loadPct],
   ['Holds Max?', (r) => (r.holdsMax === true ? 'TRUE' : 'FALSE')],
   ['Group', (r) => r.group],

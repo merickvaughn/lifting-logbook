@@ -657,13 +657,20 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
           <fieldset className={styles.links}>
             <legend>
               Product links <Suggested show={suggested.has('links')} />{' '}
-              <span className={styles.muted}>(where you buy it; shown under “How you take it”)</span>
+              <span className={styles.muted}>(where you buy it; shown under “Where to buy”)</span>
             </legend>
             {values.links.length === 0 && <p className={styles.muted}>No links yet.</p>}
             {values.links.map((l, i) => (
               <div key={i} className={styles.linkRow}>
-                <input aria-label={`Link ${i + 1} label`} placeholder="Amazon" maxLength={SUPPLEMENT_TEXT_MAX.linkLabel} value={l.label} onChange={(e) => setLink(i, { label: e.target.value })} />
-                <input aria-label={`Link ${i + 1} URL`} maxLength={SUPPLEMENT_TEXT_MAX.text} placeholder="https://www.amazon.com/dp/…" value={l.url} onChange={(e) => setLink(i, { url: e.target.value })} />
+                {/* Visible labels, since the placeholders alone read like filled-in values (#1884). */}
+                <label>
+                  Store <span className={styles.muted}>(link {i + 1})</span>
+                  <input placeholder="e.g. Amazon" maxLength={SUPPLEMENT_TEXT_MAX.linkLabel} value={l.label} onChange={(e) => setLink(i, { label: e.target.value })} />
+                </label>
+                <label>
+                  Web address <span className={styles.muted}>(link {i + 1})</span>
+                  <input maxLength={SUPPLEMENT_TEXT_MAX.text} placeholder="e.g. https://www.amazon.com/dp/…" value={l.url} onChange={(e) => setLink(i, { url: e.target.value })} />
+                </label>
                 <button
                   type="button"
                   aria-label={`Remove link ${i + 1}`}

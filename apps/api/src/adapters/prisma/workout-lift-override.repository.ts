@@ -185,9 +185,10 @@ export class PrismaWorkoutLiftOverrideRepository
     macrocycleNum: number,
     workoutNum: number,
     lift: string,
+    occurrence: number,
   ): Promise<void> {
     await this.prisma.workoutLiftOverride.deleteMany({
-      where: { userId: this.userId, program, macrocycleNum, workoutNum, lift },
+      where: { userId: this.userId, program, macrocycleNum, workoutNum, lift, occurrence },
     });
   }
 }

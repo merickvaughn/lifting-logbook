@@ -2,6 +2,7 @@
 
 import styles from '../onboarding.module.css';
 import { valuesAreTrainingMax, type DiscoveryMethod } from '../lib';
+import { isDumbbell } from './StepLifts';
 
 type Max = { lift: string; oneRm: number | null; trainingMax: number };
 
@@ -23,14 +24,24 @@ export function StepConfirm({ maxes, method, onConfirm, isPending, macrocycleErr
     <>
       <h2 className={styles.stepTitle}>Confirm your training maxes</h2>
       <p className={styles.stepHint}>
+        {/* Says where the 1-rep max came from, and spells out the training max (TM) and its
+            rounding, which the rows below abbreviate (#1859). */}
         {tmDirect
-          ? "Training maxes as entered — we'll use these as-is."
-          : 'Estimated 1-rep maxes based on what you entered. Training maxes use 90% of the 1RM.'}
+          ? "Training maxes (TM) as entered — we'll use these as-is."
+          : `${
+              method === 'manual'
+                ? 'The 1-rep maxes you entered, rounded down to the nearest 2.5 lb.'
+                : 'Estimated 1-rep maxes from the sets you entered, rounded down to the nearest 2.5 lb.'
+            } Each training max (TM) is 90% of the 1RM, rounded down to the nearest 2.5 lb.`}
       </p>
       <div className={styles.maxesGrid}>
         {maxes.map(({ lift, oneRm, trainingMax }) => (
           <div key={lift} className={styles.maxRow}>
-            <span className={styles.maxRowLabel}>{lift}</span>
+            <span className={styles.maxRowLabel}>
+              {lift}
+              {/* As the entry row said, a dumbbell lift's weight is one dumbbell's (#1859). */}
+              {isDumbbell(lift) && <span className={styles.unitLabel}> (one dumbbell)</span>}
+            </span>
             <span className={styles.maxRowValue}>
               {tmDirect ? (
                 trainingMax > 0 ? `TM ${trainingMax} lb` : '—'

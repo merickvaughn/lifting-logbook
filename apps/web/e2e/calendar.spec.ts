@@ -98,6 +98,23 @@ test('an ended focus block shows its summary', async ({ page }) => {
   await expect(card).toContainText('Hammer Curl: 40 lbs × 12 (+5 lbs)');
 });
 
+// #1884: links inherit the text color, so these two read as plain text; and the rows' names
+// weren't in the heading outline.
+test('underlines its links to Programs, and names each row with a heading', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?noCurrentMacrocycle=true`);
+  await page.goto('/calendar');
+  await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible({ timeout: 90_000 });
+
+  for (const name of ['Choose a program', 'Add one in Programs']) {
+    const link = page.getByRole('link', { name });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveCSS('text-decoration-line', 'underline');
+  }
+  for (const name of ['Program', 'Body weight', 'Focus']) {
+    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+  }
+});
+
 test('cancelling a queued auto-roll removes it and stops the roll', async ({ page }) => {
   await openCalendar(page);
   await page.getByRole('button', { name: 'Back focus block, Q2 2025, queued' }).click();
