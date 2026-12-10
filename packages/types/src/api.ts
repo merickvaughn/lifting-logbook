@@ -968,6 +968,7 @@ export const DEFAULT_WEIGHT_UNIT: WeightUnit = 'lbs';
 export const LOAD_PCT_MIN = 0.01;
 export const LOAD_PCT_MAX = 1;
 
+/** A custom program's row as a create or update request sends it. */
 export interface CustomProgramSpecRow {
   week: number;
   offset: number;
@@ -981,11 +982,10 @@ export interface CustomProgramSpecRow {
   wtDecrementPct: number;
   activation: string;
   /**
-   * One of `WEEK_TYPES` in a request: the create and update DTOs refuse any other value (#1187).
-   * It stays `string` because this type is also the response row, and a row stored before #1187
-   * reads back with whatever value it was saved with (#1685).
+   * The week's type; the create and update DTOs refuse any other value (#1187). Unset is a
+   * training week. A response row may hold another value: see {@link CustomProgramSpecResponseRow}.
    */
-  weekType?: string;
+  weekType?: WeekType;
   /**
    * The row's progression override (#1210). Unset means the lift's own value applies. A
    * response leaves it out when unset. In a request, null sets it unset; an update that leaves
@@ -1030,6 +1030,15 @@ export interface CustomProgramSpecRow {
   modifications?: string[];
 }
 
+/**
+ * A custom program's row as the API returns it. Its `weekType` is a `string`, not a `WeekType`: a
+ * row stored before #1187 checked the value reads back with whatever it was saved with (#1685). A
+ * client sending the row back maps that value to a `WeekType` or leaves it out.
+ */
+export interface CustomProgramSpecResponseRow extends Omit<CustomProgramSpecRow, 'weekType'> {
+  weekType?: string;
+}
+
 export interface CustomProgramResponse {
   id: string;
   name: string;
@@ -1038,7 +1047,7 @@ export interface CustomProgramResponse {
   /** How many weeks a macrocycle of the program runs (#1552). Null runs one spec block. */
   lengthWeeks: number | null;
   createdAt: string;
-  specs: CustomProgramSpecRow[];
+  specs: CustomProgramSpecResponseRow[];
 }
 
 export interface CustomProgramSummaryResponse {
