@@ -64,8 +64,8 @@ import {
 } from './macrocycle-history.util';
 import { liftNamesFor, effectiveSlotMapFor } from './effective-slot-map.util';
 import { writeFileNumberRows } from './import-handlers';
-import { RlsTxTimeout } from '../adapters/prisma/rls-context';
-import { IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
+import { ReadBeforeRlsTransaction, RlsTxTimeout } from '../adapters/prisma/rls-context';
+import { IMPORT_TX_MAX_WAIT_MS, IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 
 /** Whether two sets carry the same modifications, in any order. */
@@ -277,10 +277,10 @@ export class LiftRecordsController {
   // Same import transaction budget as ImportController's own import path (#532) — this
   // endpoint runs the identical shape of work (bulk validate + createMany, now also an
   // effectiveSlotMapFor query added by #911) inside the same per-request RLS transaction.
-  // Widens how long a pooled connection can be pinned by a slow client upload too, not
-  // just DB work — parity with an already-shipped property on ImportController's own
-  // import path, not a new exposure class; structural fix tracked in #925.
-  @RlsTxTimeout(IMPORT_TX_TIMEOUT_MS)
+  // The upload is read before the transaction opens, so a slow client doesn't pin a pooled
+  // connection (#925), and the transaction waits as long as an import's own does for one (#924).
+  @RlsTxTimeout(IMPORT_TX_TIMEOUT_MS, IMPORT_TX_MAX_WAIT_MS)
+  @ReadBeforeRlsTransaction(readUploadedCsv)
   async importLiftRecords(
     @Param('program') program: string,
     @Req() req: FastifyRequest,
