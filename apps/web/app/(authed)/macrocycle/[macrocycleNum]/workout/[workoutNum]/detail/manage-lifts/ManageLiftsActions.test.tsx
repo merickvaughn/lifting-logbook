@@ -178,7 +178,7 @@ describe('ManageLiftsActions — a lift the workout no longer lists (#1777)', ()
     mockUpsert.mockRejectedValue(new ApiClientError(message, 409, 'lift-occurrence-not-listed'));
     render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={lifts} />);
 
-    await user.click(screen.getAllByRole('button', { name: 'Remove' })[2] as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'Remove Squat (2 of 2) from this workout' }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.queryByText(/Please try again/)).not.toBeInTheDocument();
