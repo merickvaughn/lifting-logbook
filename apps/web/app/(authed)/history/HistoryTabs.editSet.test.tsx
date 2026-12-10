@@ -169,6 +169,22 @@ describe('Lift History set edit (#1995)', () => {
 
     expect(await within(form).findByRole('alert')).toHaveTextContent('Enter reps as a whole number of 1 or more.');
     expect(mockUpdate).not.toHaveBeenCalled();
+    const repsField = within(form).getByLabelText('Reps');
+    expect(repsField).toHaveAttribute('aria-invalid', 'true');
+    expect(repsField).toHaveFocus();
+    expect(within(form).getByLabelText('Weight (lbs)')).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('Escape closes the form like Cancel', async () => {
+    const user = userEvent.setup();
+    renderHistory([record({})]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' })).toHaveFocus();
   });
 
   it('Cancel closes the form, sends nothing and returns focus to Edit', async () => {
@@ -182,5 +198,77 @@ describe('Lift History set edit (#1995)', () => {
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' })).toHaveFocus();
+  });
+
+  it.each<[string, Partial<EnrichedRecord>, string]>([
+    ['a complex round', { complex: 'Bear complex' }, 'A complex round has one weight for every lift'],
+    [
+      'a rest-pause set',
+      { setStyle: 'rest_pause', stages: [{ weight: 225, reps: 3, restSeconds: 15 }] },
+      'This set’s stages are weighed against its weight',
+    ],
+  ])('keeps the weight of %s fixed and sends only reps and notes', async (_name, overrides, hint) => {
+    const user = userEvent.setup();
+    mockUpdate.mockResolvedValue({} as LiftRecordResponse);
+    renderHistory([record(overrides)]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    const form = screen.getByRole('form', { name: 'Edit Back Squat set of 2026-03-02' });
+    const weight = within(form).getByLabelText('Weight (lbs)');
+    expect(weight).toHaveAttribute('readonly');
+    expect(weight).toHaveAccessibleDescription(expect.stringContaining(hint));
+    expect(within(form).getByLabelText('Reps')).toHaveFocus();
+    await user.type(weight, '0');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    expect(mockUpdate.mock.calls[0][2]).toEqual({ reps: 5, notes: '' });
+  });
+
+  it('shows what a 400 says is wrong with the set', async () => {
+    const user = userEvent.setup();
+    mockUpdate.mockRejectedValue(new ApiClientError('weight must not be greater than 10000', 400));
+    renderHistory([record({})]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('weight must not be greater than 10000');
+  });
+
+  it('holds other rows’ Edit while a save is in flight, and says when it lands', async () => {
+    const user = userEvent.setup();
+    let land: (value: LiftRecordResponse) => void = () => {};
+    mockUpdate.mockReturnValue(new Promise((resolve) => (land = resolve)));
+    renderHistory([record({ id: 'a', date: '2026-03-02' }), record({ id: 'b', date: '2026-03-04' })]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-04' })).toBeDisabled();
+
+    land({} as LiftRecordResponse);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Set saved.'));
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-04' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' })).toHaveFocus();
+  });
+
+  it('moves focus to the search box when the refreshed rows no longer match it', async () => {
+    const user = userEvent.setup();
+    mockUpdate.mockResolvedValue({} as LiftRecordResponse);
+    const props = { tmEntries: [], macrocycles: MACROCYCLES, unit: 'lbs' as const };
+    const { rerender } = render(<HistoryTabs records={[record({ notes: 'belt' })]} {...props} />);
+
+    await user.type(screen.getByRole('textbox', { name: 'Search records' }), 'belt');
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    await user.clear(screen.getByLabelText('Notes'));
+    await user.type(screen.getByLabelText('Notes'), 'strap');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+
+    // The refresh brings the saved note, which the search no longer matches.
+    (document.activeElement as HTMLElement).blur();
+    rerender(<HistoryTabs records={[record({ notes: 'strap' })]} {...props} />);
+
+    expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveFocus();
   });
 });

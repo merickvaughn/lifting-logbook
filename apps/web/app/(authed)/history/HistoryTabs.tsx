@@ -483,6 +483,9 @@ function UndoResult({
   );
 }
 
+/** The Lift History table's column count: the edit form's row spans them all. Keep in step with its `<th>`s. */
+const LIFT_HISTORY_COLUMNS = 8;
+
 function LiftHistoryTab({
   records,
   macrocycles,
@@ -512,6 +515,12 @@ function LiftHistoryTab({
   const macrocycleIdOf = (r: EnrichedRecord) =>
     r.program === NON_CYCLE_PROGRAM ? undefined : editableIn.get(r.macrocycleNum);
 
+  /** True while a save is in flight: no other row's form opens until it settles. */
+  const [saving, setSaving] = useState(false);
+  /** Says a save went through, for screen readers and for a row the search now hides. */
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+
   /** The set whose Edit button takes focus back once its form has closed. */
   const [refocus, setRefocus] = useState<string | null>(null);
   useEffect(() => {
@@ -519,9 +528,14 @@ function LiftHistoryTab({
     editButtons.current.get(refocus)?.focus();
     setRefocus(null);
   }, [refocus]);
-  const closeEdit = (id: string) => {
-    setEditing(null);
+  /** The set last saved: a changed note can drop it out of the search once the page refreshes. */
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const closeEdit = (id: string, saved: boolean) => {
+    setSaving(false);
+    setEditing((open) => (open === id ? null : open));
     setRefocus(id);
+    setSavedNote(saved ? 'Set saved.' : null);
+    setLastSaved(saved ? id : null);
   };
 
   const listing = useMemo(() => liftListing(records.map((r) => r.lift), customLifts), [records, customLifts]);
@@ -549,6 +563,14 @@ function LiftHistoryTab({
     });
   }, [records, search, liftFilter, listing]);
 
+  // When the refreshed rows no longer hold the saved set, its Edit button took focus with it:
+  // hand focus to the search box, which is what hid the set.
+  useEffect(() => {
+    if (lastSaved === null || editButtons.current.has(lastSaved)) return;
+    if (document.activeElement === document.body) searchInput.current?.focus();
+    setLastSaved(null);
+  }, [visible, lastSaved]);
+
   // The phase tag of each date that has one (#1564), worked out once per date rather than per row
   // on every keystroke.
   const tagsByDate = useMemo(() => {
@@ -564,6 +586,7 @@ function LiftHistoryTab({
     <div>
       <div className={styles.filters}>
         <input
+          ref={searchInput}
           type="text"
           placeholder="Search lift, date, complex, or notes…"
           value={search}
@@ -583,6 +606,9 @@ function LiftHistoryTab({
           ))}
         </select>
       </div>
+      <p role="status" className={styles.editSetHint}>
+        {savedNote}
+      </p>
 
       {visible.length === 0 ? (
         <p className={styles.empty}>No records match the current filters.</p>
@@ -608,7 +634,30 @@ function LiftHistoryTab({
                 <Fragment key={r.id}>
                 <tr>
                   <td>{r.date}</td>
-                  <td>{listing(r.lift)}</td>
+                  <td>
+                    {listing(r.lift)}
+                    {/* In the Lift column, which stays on screen while a phone scrolls the table. */}
+                    {macrocycleId !== undefined && editing !== r.id && (
+                      <div>
+                        <button
+                          ref={(el) => {
+                            if (el) editButtons.current.set(r.id, el);
+                            else editButtons.current.delete(r.id);
+                          }}
+                          type="button"
+                          className={styles.inlineButton}
+                          aria-label={`Edit ${listing(r.lift)} set of ${r.date}`}
+                          disabled={saving}
+                          onClick={() => {
+                            setSavedNote(null);
+                            setEditing(r.id);
+                          }}
+                        >
+                          Edit
+                        </button>
+                      </div>
+                    )}
+                  </td>
                   <td>
                     {formatWeight(r.weight, 'lbs', unit)} × {r.reps}
                   </td>
@@ -641,33 +690,18 @@ function LiftHistoryTab({
                         <PhaseTag tag={tagsByDate.get(r.date)} />
                       </div>
                     )}
-                    {macrocycleId !== undefined && editing !== r.id && (
-                      <div>
-                        <button
-                          ref={(el) => {
-                            if (el) editButtons.current.set(r.id, el);
-                            else editButtons.current.delete(r.id);
-                          }}
-                          type="button"
-                          className={styles.inlineButton}
-                          aria-label={`Edit ${listing(r.lift)} set of ${r.date}`}
-                          onClick={() => setEditing(r.id)}
-                        >
-                          Edit
-                        </button>
-                      </div>
-                    )}
                   </td>
                 </tr>
                 {macrocycleId !== undefined && editing === r.id && (
                   <tr>
-                    <td colSpan={8}>
+                    <td colSpan={LIFT_HISTORY_COLUMNS}>
                       <EditSetForm
                         record={r}
                         liftName={listing(r.lift)}
                         macrocycleId={macrocycleId}
                         unit={unit}
-                        onDone={() => closeEdit(r.id)}
+                        onDone={(saved) => closeEdit(r.id, saved)}
+                        onSaving={setSaving}
                       />
                     </td>
                   </tr>
