@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ManageLiftsActions from './ManageLiftsActions';
 import { upsertLiftOverride } from '@/lib/client-api';
+import { ApiClientError } from '@lifting-logbook/api-client';
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: jest.fn() }),
@@ -148,6 +149,20 @@ describe('ManageLiftsActions — a lift stored under an id (#1807)', () => {
   it('shows a custom lift by its id when it wasn’t given the custom lifts', () => {
     render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={byId} />);
     expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('custom-lift-zc');
+  });
+});
+
+describe('ManageLiftsActions — a lift the workout no longer lists (#1777)', () => {
+  it('shows the API’s reload message when the remove names a lift the page is out of date about', async () => {
+    const user = userEvent.setup();
+    const message = 'That lift is no longer on this workout. Reload the page to see its lifts.';
+    mockUpsert.mockRejectedValue(new ApiClientError(message, 409, 'lift-occurrence-not-listed'));
+    render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={lifts} />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Remove' })[2] as HTMLElement);
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/Please try again/)).not.toBeInTheDocument();
   });
 });
 

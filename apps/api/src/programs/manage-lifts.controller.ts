@@ -18,8 +18,19 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { MAX_LIFT_OCCURRENCE, nextAddOccurrence, nextReplaceOccurrence, restoration } from '@lifting-logbook/core';
-import { LiftOverrideLimitError, ProgramDayGroupNotFoundError } from '../ports/errors';
+import {
+  AppliedLiftOverrides,
+  LiftOccurrence,
+  MAX_LIFT_OCCURRENCE,
+  applyLiftOverrides,
+  liftIdFor,
+  liftOccurrenceKey,
+  nextAddOccurrence,
+  nextReplaceOccurrence,
+  restoration,
+} from '@lifting-logbook/core';
+import { RepositoryBundle } from '../ports/factory';
+import { LiftOccurrenceNotListedError, LiftOverrideLimitError, ProgramDayGroupNotFoundError } from '../ports/errors';
 import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
 import { workoutDayRows } from './workout-day.util';
 import { LiftOverrideDto } from './lift-override.dto';
@@ -104,9 +115,20 @@ export class ManageLiftsController {
     let occurrence = dto.action === 'replace' || dto.action === 'remove' ? (dto.occurrence ?? 0) : 0;
     let replacedByOccurrence: number | undefined;
     await workoutLiftOverride.lockOverrides();
-    if (dto.action === 'add' || dto.action === 'replace') {
+    if (dto.action === 'add' || dto.action === 'replace' || dto.action === 'remove') {
       const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
       const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);
+      // A replace or remove acts on an occurrence the workout shows (#1777). One it doesn't came
+      // from a page loaded before another change: stored, it would do nothing the lifter sees, and
+      // would later move or hide whatever sets are logged at that number.
+      if (dto.action !== 'add') {
+        const target = { lift: dto.lift, occurrence };
+        const applied = applyLiftOverrides(dayLifts, overrides);
+        const planned = applied.planned.some((l) => l.lift === target.lift && (l.occurrence ?? 0) === target.occurrence);
+        if (!planned && !(await hasLoggedSets(repos, program, macrocycleNum, workoutNum, applied, target))) {
+          throw new LiftOccurrenceNotListedError(dto.lift);
+        }
+      }
       if (dto.action === 'add') {
         // Adding a removed lift back restores the removed occurrence as it was (#1637): a spec or
         // swapped slot by deleting its remove, an added one by storing its add again, which
@@ -163,4 +185,28 @@ export class ManageLiftsController {
     await repos.workoutLiftOverride.lockOverrides();
     await repos.workoutLiftOverride.deleteOverride(program, macrocycleNum, workoutNum, decodeURIComponent(lift));
   }
+}
+
+/**
+ * Whether the workout shows `target` for its logged sets though the plan doesn't list it: an
+ * unplanned (ad hoc) lift. Its sets are stored under it, by name or catalog id (#1118), or under
+ * a lift an earlier replace regrouped into it. A set logged in a complex is the complex's (#1496).
+ */
+async function hasLoggedSets(
+  repos: RepositoryBundle,
+  program: string,
+  macrocycleNum: number,
+  workoutNum: number,
+  applied: AppliedLiftOverrides,
+  target: LiftOccurrence,
+): Promise<boolean> {
+  const records = await repos.liftRecord.getLiftRecords(program, macrocycleNum, workoutNum);
+  const names = new Set([target.lift, liftIdFor(target.lift)]);
+  return records.some((r) => {
+    if (r.complex && r.complexRound != null) return false;
+    const occurrence = r.occurrence ?? 0;
+    if (names.has(r.lift) && occurrence === target.occurrence) return true;
+    const to = applied.renamed.get(liftOccurrenceKey(r.lift, occurrence))?.to;
+    return to?.lift === target.lift && to.occurrence === target.occurrence;
+  });
 }

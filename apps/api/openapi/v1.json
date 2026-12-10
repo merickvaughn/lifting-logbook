@@ -6401,6 +6401,7 @@
           "lift-alias-not-found",
           "lift-modification-exists",
           "lift-modification-not-found",
+          "lift-occurrence-not-listed",
           "lift-override-exists",
           "lift-override-limit",
           "macrocycle-busy",
