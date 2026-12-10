@@ -34,6 +34,7 @@ import {
   liftProgression,
   maxChoice,
   moveStart,
+  openContinueDecisions,
   openDecisions,
   outsideLifts,
   overlaps,
@@ -162,6 +163,9 @@ const CHOICES: Record<SessionChoice, { label: string; name: (day: string) => str
 const cardId = (id: string) => `assign-card-${id}`;
 const DECISIONS_ID = 'assign-decisions';
 const HEADING_ID = 'assign-heading';
+/** Marks a control that is an open decision, which "Go to the first decision" focuses (#1870). */
+const OPEN_DECISION = 'data-open-decision';
+const openDecision = (open: boolean) => (open ? { [OPEN_DECISION]: '' } : {});
 const CONTINUE_ID = 'assign-continue';
 const CONTINUE_LOCK_ID = 'assign-continue-lock';
 
@@ -521,8 +525,14 @@ export default function AssignStep({
   targets?: readonly string[];
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  // An edit that withdraws the continue offer drops the lifter's choices for it (#1180).
-  const onChange = (next: AssignDraft) => reportChange(withoutWithdrawnContinue(next, res));
+  // The stretch whose start the lifter last moved, which is announced as it now reads (#1870).
+  const [moved, setMoved] = useState<string | null>(null);
+  // An edit that withdraws the continue offer drops the lifter's choices for it (#1180). Any edit
+  // ends the moved announcement; a boundary move sets it again after this.
+  const onChange = (next: AssignDraft) => {
+    setMoved(null);
+    reportChange(withoutWithdrawnContinue(next, res));
+  };
   const name = programNamer(res);
   const effective = effectiveStretches(draft, res);
   const offered = continueTarget(draft, res, effective);
@@ -559,6 +569,25 @@ export default function AssignStep({
   useEffect(() => {
     if (focusHeading) setFocusTarget(HEADING_ID);
   }, [focusHeading]);
+  const movedStretch = stretches.find((s) => s.id === moved);
+  const movedNote = movedStretch && storedPlacement(movedStretch);
+  const movedText = movedStretch
+    ? [
+        `${stretchName(movedStretch, name)} now runs to ${fmtDay(endOf(movedStretch))}, ${movedStretch.sessions.length} workouts.`,
+        movedStretch.status && `${STATUS_LABEL[movedStretch.status]}.`,
+        movedNote === null
+          ? 'Where it meets stored macrocycles is known once you preview.'
+          : movedNote && storedNote(movedNote, name),
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : '';
+  // Moves focus to the first control still waiting on the lifter, in page order (#1870). A decision
+  // counted but not marked falls back to the count line, so the button never does nothing.
+  const goToDecision = () =>
+    (
+      document.querySelector<HTMLElement>(`[${OPEN_DECISION}]`) ?? document.getElementById(DECISIONS_ID)
+    )?.focus();
 
   return (
     <div className={styles.step}>
@@ -619,7 +648,7 @@ export default function AssignStep({
             Some macrocycles in this export share dates. They’re kept as the export has them.
           </p>
         ) : (
-          <section className={styles.decide} aria-labelledby="assign-overlaps">
+          <section className={styles.decide} aria-labelledby="assign-overlaps" tabIndex={-1} {...openDecision(true)}>
             <p className={styles.eyebrow} id="assign-overlaps">
               MACROCYCLES SHARE DATES
             </p>
@@ -660,11 +689,11 @@ export default function AssignStep({
               const headingId = `assign-pending-${p.session.date}`;
               return (
                 <li key={p.session.date} className={styles.panel}>
-                  <p className={styles.heading} id={headingId}>
+                  <h3 className={styles.heading} id={headingId}>
                     {p.unnumbered
                       ? `Workout on ${day} has no macrocycle number`
                       : `One-lift workout on ${day}, in a break`}
-                  </p>
+                  </h3>
                   <p className={styles.reason}>
                     {p.session.lifts.join(', ')}
                     {p.daysAfterPrevious !== null && `, ${p.daysAfterPrevious} days after the workout before it`}
@@ -672,7 +701,7 @@ export default function AssignStep({
                   </p>
                   {/* One choice per session: the group says which session its buttons file. */}
                   <div className={styles.options} role="group" aria-labelledby={headingId}>
-                    {choicesFor(p, res).map((choice) => {
+                    {choicesFor(p, res).map((choice, index) => {
                       const { label, name: controlName } = CHOICES[choice];
                       const unavailable =
                         (choice === 'earlier' || choice === 'later') && !canFile(draft, p.session.date, choice);
@@ -684,6 +713,7 @@ export default function AssignStep({
                           aria-pressed={chosen === choice}
                           aria-disabled={unavailable || undefined}
                           aria-label={controlName(day)}
+                          {...openDecision(chosen === undefined && index === 0)}
                           onClick={() => {
                             if (!unavailable) onChange(fileSession(draft, p.session.date, choice));
                           }}
@@ -701,12 +731,14 @@ export default function AssignStep({
       )}
 
       {offered && res.continue && (
-        <ContinuePanel
-          offer={res.continue}
-          label={stretchName(offered, name)}
-          draft={draft}
-          onChange={onChange}
-        />
+        <div tabIndex={-1} {...openDecision(openContinueDecisions(draft, res, continued) > 0)}>
+          <ContinuePanel
+            offer={res.continue}
+            label={stretchName(offered, name)}
+            draft={draft}
+            onChange={onChange}
+          />
+        </div>
       )}
 
       <ol className={styles.list} aria-label="Macrocycles">
@@ -737,7 +769,9 @@ export default function AssignStep({
                         aria-disabled={!able || undefined}
                         aria-label={`Start ${label} one workout ${direction}`}
                         onClick={() => {
-                          if (able) onChange(moveStart(draft, s.id, direction));
+                          if (!able) return;
+                          onChange(moveStart(draft, s.id, direction));
+                          setMoved(s.id);
                         }}
                       >
                         {direction === 'earlier' ? '← Earlier' : 'Later →'}
@@ -783,9 +817,9 @@ export default function AssignStep({
                   className={`${styles.card} ${statusClass(s.status)}`}
                   aria-label={label}
                 >
-                  <p className={styles.heading}>
+                  <h3 className={styles.heading}>
                     {name(s.program)} · {span}
-                  </p>
+                  </h3>
                   <Badge status={s.status} />
                   {note && <p className={styles.reason}>{note}</p>}
                   {placement === null && (
@@ -840,6 +874,7 @@ export default function AssignStep({
                                 aria-pressed={confirmed}
                                 aria-disabled={pending !== undefined || undefined}
                                 aria-label={`Confirm the progression for ${lift.name} in ${label}`}
+                                {...openDecision(!confirmed)}
                                 onClick={() => {
                                   if (pending !== undefined || confirmed) return;
                                   toggle(s.id, true);
@@ -887,6 +922,11 @@ export default function AssignStep({
                         aria-describedby={s.id === continued?.id ? CONTINUE_LOCK_ID : undefined}
                         value={s.status ?? ''}
                         disabled={s.id === continued?.id}
+                        {...openDecision(
+                          s.status === null &&
+                            s.id !== continued?.id &&
+                            storedPlacement(s)?.kind !== 'already-imported',
+                        )}
                         onChange={(e) => {
                           const value = MACROCYCLE_STATUSES.find((status) => status === e.target.value);
                           if (value) editStretch(s.id, setStatus(draft, s.id, value));
@@ -927,13 +967,26 @@ export default function AssignStep({
         })}
       </ol>
 
-      <OverwritePanel draft={draft} onChange={onChange} counts={overwriteCounts} />
+      <div
+        tabIndex={-1}
+        {...openDecision(!!draft.overwrite && !(draft.overwrite.counts && draft.overwrite.confirmed))}
+      >
+        <OverwritePanel draft={draft} onChange={onChange} counts={overwriteCounts} />
+      </div>
 
+      <p className={styles.srOnly} role="status" data-testid="assign-moved">
+        {movedText}
+      </p>
       <p className={styles.summary} role="status" id={DECISIONS_ID} tabIndex={-1} data-testid="assign-decisions">
         {left === 0
           ? 'Nothing left to decide. Continue to Preview.'
           : `${left} decision${left === 1 ? '' : 's'} left before Preview.`}
       </p>
+      {left > 0 && (
+        <button type="button" className={styles.btn} onClick={goToDecision}>
+          Go to the first decision
+        </button>
+      )}
     </div>
   );
 }
