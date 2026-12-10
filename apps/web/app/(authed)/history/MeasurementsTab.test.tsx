@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import userEvent from '@testing-library/user-event';
 import type { BodyMeasurementResponse } from '@lifting-logbook/types';
-import { recordMeasurements } from '@/lib/client-api';
+import { deleteMeasurement, recordMeasurements } from '@/lib/client-api';
+import { logClientError } from '@/lib/log-client-error';
 import { saveLengthUnit } from '../settings/units/actions';
 import HistoryTabs from './HistoryTabs';
 
@@ -16,6 +17,7 @@ jest.mock('@/lib/client-api', () => ({
   fetchBodyWeightNoteCandidates: jest.fn(),
   recordBodyWeights: jest.fn(),
   recordMeasurements: jest.fn(),
+  deleteMeasurement: jest.fn(),
 }));
 jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
@@ -62,7 +64,11 @@ function latestRows(): string[][] {
     .slice(1)
     .map((row) => [
       within(row).getByRole('rowheader').firstChild?.textContent ?? '',
-      ...within(row).getAllByRole('cell').map((c) => c.textContent ?? ''),
+      // The last cell holds the row's Delete (#1999), not a value.
+      ...within(row)
+        .getAllByRole('cell')
+        .slice(0, -1)
+        .map((c) => c.textContent ?? ''),
     ]);
 }
 
@@ -241,5 +247,88 @@ describe('MeasurementsTab (#1866)', () => {
     rerender(<HistoryTabs {...props} measurements={[...before, m('2026-12-01', 'chest', 42)]} />);
     rerender(<HistoryTabs {...props} measurements={[m('2026-12-01', 'chest', 43)]} />);
     expect(latestRows()).toEqual([['Chest', '43 in', '2026-12-01']]);
+  });
+});
+
+describe('Deleting a measurement (#1999)', () => {
+  const mockDelete = deleteMeasurement as jest.MockedFunction<typeof deleteMeasurement>;
+  const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;
+  beforeEach(() => {
+    mockDelete.mockReset().mockResolvedValue(undefined);
+    mockLog.mockReset();
+  });
+
+  it('asks to confirm, deletes the value, and shows the earlier one in its place', async () => {
+    const user = await openTab([m('2026-11-01', 'chest', 40), m('2026-11-20', 'chest', 41)]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' }));
+
+    expect(mockDelete).toHaveBeenCalledWith('2026-11-20', 'chest', 'none');
+    await waitFor(() => expect(latestRows()).toEqual([['Chest', '40 in', '2026-11-01']]));
+    expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-01' })).toHaveFocus();
+  });
+
+  it('Keep sends nothing and returns focus to Delete', async () => {
+    const user = await openTab([m('2026-11-20', 'chest', 41)]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(screen.getByRole('button', { name: 'Keep Chest of 2026-11-20' }));
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(latestRows()).toEqual([['Chest', '41 in', '2026-11-20']]);
+    expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' })).toHaveFocus();
+  });
+
+  it('deletes one side of a split measurement and leaves the other', async () => {
+    const user = await openTab([m('2026-11-01', 'upper_arm', 14.5, 'left'), m('2026-11-01', 'upper_arm', 14.2, 'right')]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Upper arm (left) of 2026-11-01' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete: Upper arm (left) of 2026-11-01' }));
+
+    expect(mockDelete).toHaveBeenCalledWith('2026-11-01', 'upper_arm', 'left');
+    await waitFor(() => expect(latestRows()).toEqual([['Upper arm (right)', '14.2 in', '2026-11-01']]));
+  });
+
+  it('shows the API reason when the delete is refused and keeps the row', async () => {
+    mockDelete.mockRejectedValue(
+      new ApiClientError('date must be a calendar date', 400, undefined, { message: 'date must be a calendar date' }),
+    );
+    const user = await openTab([m('2026-11-20', 'chest', 41)]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('date must be a calendar date');
+    expect(latestRows()).toEqual([['Chest', '41 in', '2026-11-20']]);
+    expect(mockLog).toHaveBeenCalledWith('deleteMeasurement', expect.any(ApiClientError), {
+      date: '2026-11-20',
+      kind: 'chest',
+      side: 'none',
+    });
+    expect(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' })).toHaveFocus();
+  });
+
+  it('falls back to a generic message when the delete fails otherwise', async () => {
+    mockDelete.mockRejectedValue(new Error('offline'));
+    const user = await openTab([m('2026-11-20', 'chest', 41)]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Deleting the measurement failed. Try again in a moment.');
+    expect(latestRows()).toEqual([['Chest', '41 in', '2026-11-20']]);
+  });
+
+  it('moves focus to the section heading when the last value is deleted', async () => {
+    const user = await openTab([m('2026-11-20', 'chest', 41)]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' }));
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Body measurements' })).toHaveFocus());
+    expect(screen.getByText('No measurements yet.')).toBeInTheDocument();
   });
 });

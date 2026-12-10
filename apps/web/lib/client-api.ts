@@ -86,6 +86,7 @@ export const {
   recordBodyWeights,
   // History > Measurements (#1866).
   recordMeasurements,
+  deleteMeasurement,
   upsertLiftOverride,
   patchLiftMetadata,
   deleteLiftOverride,

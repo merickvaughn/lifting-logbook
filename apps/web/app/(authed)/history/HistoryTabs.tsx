@@ -147,6 +147,9 @@ export default function HistoryTabs({
         ]),
     );
   };
+  /** A deleted value leaves the list now; the next read no longer has it either (#1999). */
+  const onMeasurementDeleted = (deleted: BodyMeasurementResponse) =>
+    setRecorded((held) => new Map([...held, [measurementKey(deleted), null]]));
 
   return (
     <div>
@@ -209,6 +212,7 @@ export default function HistoryTabs({
             }
             measurements={shownMeasurements}
             onRecorded={onRecorded}
+            onDeleted={onMeasurementDeleted}
             lengthUnit={shownLengthUnit}
             onLengthUnitChange={(next) => setLengthPick({ from: lengthUnit, unit: next })}
             loadFailed={measurementsFailed}

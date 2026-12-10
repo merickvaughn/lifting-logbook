@@ -2067,6 +2067,13 @@ const server = createServer(async (req, res) => {
       noContent(res);
       return;
     }
+    // DELETE /measurements/:date/:kind?side= removes one value; one already gone counts (#1999).
+    if (method === 'DELETE' && parts.length === 3) {
+      const side = url.searchParams.get('side') ?? 'none';
+      state.measurements.delete(`${parts[1]}|${parts[2]}|${side}`);
+      noContent(res);
+      return;
+    }
   }
 
   // -------------------------------------------------------------------------

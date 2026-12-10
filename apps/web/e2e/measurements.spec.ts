@@ -43,3 +43,27 @@ test('records measurements and shows the latest values after a reload', async ({
   await expect(latest.getByRole('row', { name: /Upper arm \(left\).*15 in 2026-12-01/ })).toBeVisible();
   await expect(latest.getByRole('row', { name: /Upper arm \(right\).*14\.5 in 2026-12-01/ })).toBeVisible();
 });
+
+test('deletes one side of a measurement after confirming, and it stays gone after a reload (#1999)', async ({ page }) => {
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const form = page.getByRole('form', { name: 'Record measurements' });
+  await form.getByLabel('Measurement date').fill('2026-12-01');
+  await form.getByRole('button', { name: 'Upper arm: add other side' }).click();
+  await form.getByRole('spinbutton', { name: 'Upper arm, left (in)' }).fill('15');
+  await form.getByRole('spinbutton', { name: 'Upper arm, right (in)' }).fill('14.5');
+  await form.getByRole('button', { name: 'Save measurements' }).click();
+  await expect(form.getByText('Saved 2 measurements for 2026-12-01.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }).click();
+  const deleteRequest = page.waitForRequest((req) => req.method() === 'DELETE');
+  await page.getByRole('button', { name: 'Confirm delete: Upper arm (left) of 2026-12-01' }).click();
+  expect((await deleteRequest).url()).toMatch(/\/measurements\/2026-12-01\/upper_arm\?side=left$/);
+
+  const latest = page.getByRole('table', { name: 'Latest measurements' });
+  await expect(latest.getByRole('row', { name: /Upper arm \(left\)/ })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  await expect(latest.getByRole('row', { name: /Upper arm \(right\).*14\.5 in 2026-12-01/ })).toBeVisible();
+  await expect(latest.getByRole('row', { name: /Upper arm \(left\)/ })).toHaveCount(0);
+});
