@@ -8,24 +8,8 @@
 // declarations reference Node's types. Node's declarations would clash with this file, so this
 // file sits outside `src` and neither config includes it.
 //
-// URL: React Native installs its own `URL` as the global, but it is a partial polyfill: getters
-// only, and a constructor that doesn't validate. `canonicalProductUrl` assigns `username`,
-// `password` and `hash`, which that class doesn't support. Neither caller runs in apps/mobile yet;
-// #1649 tracks making them behave the same there.
+// Core uses none at present. `URL` was declared here until #1649: React Native's global `URL` is a
+// partial polyfill (getters only, a constructor that doesn't validate), so core parses links
+// itself in `src/utils/httpUrl.ts`. Don't declare `URL` again; use `parseHttpUrl`.
 
-interface URLSearchParams {
-  keys(): IterableIterator<string>;
-  delete(name: string): void;
-}
-
-interface URL {
-  readonly protocol: string;
-  readonly hostname: string;
-  readonly pathname: string;
-  readonly searchParams: URLSearchParams;
-  username: string;
-  password: string;
-  hash: string;
-  toString(): string;
-}
-declare const URL: { prototype: URL; new (url: string): URL };
+export {};
