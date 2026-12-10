@@ -38,4 +38,11 @@ export interface UpsertSettingsPatch {
 export interface IUserSettingsRepository {
   getSettings(): Promise<UserSettingsResponse>;
   upsertSettings(patch: UpsertSettingsPatch): Promise<UserSettingsResponse>;
+  /**
+   * The rest timer's settings as last saved (#962), or null if never saved. Stored as JSON and
+   * returned as read: the caller normalizes it with core's `normalizeTimerSettings`.
+   */
+  getTimerSettings(): Promise<unknown>;
+  /** Replaces the rest timer's settings; the caller has already normalized them. */
+  setTimerSettings(settings: object): Promise<void>;
 }

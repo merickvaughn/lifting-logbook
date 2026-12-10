@@ -1,7 +1,21 @@
 import { TIMER_RUN_SHAPE, TIMER_STORAGE_KEY } from '@lifting-logbook/core';
 import type { TimerWorkoutKey } from '@lifting-logbook/core';
-import { localStorageKeyValueStore, timerStorage } from '../timerSettings';
+import {
+  localStorageKeyValueStore,
+  saveTimerSettings,
+  syncTimerSettings,
+  timerStorage,
+} from '../timerSettings';
 import { makeRun } from './support/timerRunFixture';
+
+jest.mock('../client-api', () => ({
+  fetchTimerSettings: jest.fn(),
+  putTimerSettings: jest.fn(async (body: { settings: unknown }) => body),
+}));
+jest.mock('../log-client-error', () => ({ logClientError: jest.fn() }));
+
+import { fetchTimerSettings, putTimerSettings } from '../client-api';
+import { logClientError } from '../log-client-error';
 
 // What the blob holds and how it is validated is covered in core
 // (packages/core/tests/core/timer/storage.test.ts). This covers web's half: the
@@ -63,5 +77,63 @@ describe('timerStorage', () => {
     expect((await timerStorage.loadSettings()).preset).toBe('Standard');
 
     getItem.mockRestore();
+  });
+});
+
+// The server copy (#962).
+describe('syncTimerSettings and saveTimerSettings', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  async function saveLocal(preset: string) {
+    const settings = await timerStorage.loadSettings();
+    settings.preset = preset;
+    await timerStorage.saveSettings(settings);
+    return settings;
+  }
+
+  it("returns the server's settings, leaving the local cache for the caller to write", async () => {
+    await saveLocal('Standard');
+    const server = { ...(await timerStorage.loadSettings()), preset: 'Heavy day' };
+    jest.mocked(fetchTimerSettings).mockResolvedValue({ settings: server });
+
+    expect((await syncTimerSettings())?.preset).toBe('Heavy day');
+    expect((await timerStorage.loadSettings()).preset).toBe('Standard');
+    expect(putTimerSettings).not.toHaveBeenCalled();
+  });
+
+  it('uploads settings saved in this browser once, when the server has none', async () => {
+    await saveLocal('Heavy day');
+    jest.mocked(fetchTimerSettings).mockResolvedValue({ settings: null });
+
+    expect(await syncTimerSettings()).toBeNull();
+    expect(putTimerSettings).toHaveBeenCalledTimes(1);
+    expect(putTimerSettings).toHaveBeenCalledWith({ settings: expect.objectContaining({ preset: 'Heavy day' }) });
+  });
+
+  it('uploads nothing when neither copy has settings', async () => {
+    jest.mocked(fetchTimerSettings).mockResolvedValue({ settings: null });
+
+    expect(await syncTimerSettings()).toBeNull();
+    expect(putTimerSettings).not.toHaveBeenCalled();
+  });
+
+  it('keeps the local settings, reporting nothing, when the server is unreachable', async () => {
+    await saveLocal('Heavy day');
+    jest.mocked(fetchTimerSettings).mockRejectedValue(new TypeError('Failed to fetch'));
+
+    expect(await syncTimerSettings()).toBeNull();
+    expect((await timerStorage.loadSettings()).preset).toBe('Heavy day');
+    expect(logClientError).not.toHaveBeenCalled();
+  });
+
+  it('saves locally even when the server save fails, and reports the failure', async () => {
+    const settings = { ...(await timerStorage.loadSettings()), preset: 'Heavy day' };
+    const failure = new Error('offline');
+    jest.mocked(putTimerSettings).mockRejectedValueOnce(failure);
+
+    await saveTimerSettings(settings);
+
+    expect((await timerStorage.loadSettings()).preset).toBe('Heavy day');
+    expect(logClientError).toHaveBeenCalledWith('putTimerSettings', failure);
   });
 });

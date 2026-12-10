@@ -130,4 +130,51 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
     const fetched = await get('/users/me/settings', token);
     expect(fetched.json().workoutSchedule).toBeNull();
   });
+
+  // The rest timer's settings follow the lifter between devices (#962).
+  describe('/users/me/settings/timer', () => {
+    const putJson = (token: string, body: unknown) =>
+      app.getHttpAdapter().getInstance().inject({
+        method: 'PUT',
+        url: '/users/me/settings/timer',
+        headers: { 'content-type': 'application/json', ...authFor(token) },
+        payload: JSON.stringify(body),
+      });
+
+    it('returns null settings for a lifter who never saved any', async () => {
+      const res = await get('/users/me/settings/timer', 'timer-settings-fresh');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ settings: null });
+    });
+
+    it('stores normalized settings that the next read returns', async () => {
+      const token = 'timer-settings-roundtrip';
+      const res = await putJson(token, {
+        settings: { preset: 'Heavy day', overrides: { Squat: { restWork: 360, bogus: 1 }, Bench: {} }, junk: true },
+      });
+      expect(res.statusCode).toBe(200);
+      const { settings } = res.json();
+      // Normalized: the unknown field and the override that narrowed to nothing are gone.
+      expect(settings.preset).toBe('Heavy day');
+      expect(settings.overrides).toEqual({ Squat: { restWork: 360 } });
+      expect(settings).not.toHaveProperty('junk');
+      expect(settings.presets).toHaveProperty('Standard');
+      expect((await get('/users/me/settings/timer', token)).json()).toEqual({ settings });
+    });
+
+    it('refuses a body whose settings are not an object', async () => {
+      expect((await putJson('timer-settings-bad', { settings: 'x' })).statusCode).toBe(400);
+      expect((await putJson('timer-settings-bad', {})).statusCode).toBe(400);
+      expect((await get('/users/me/settings/timer', 'timer-settings-bad')).json()).toEqual({ settings: null });
+    });
+
+    it('refuses settings over the size cap, storing nothing', async () => {
+      const overrides = Object.fromEntries(
+        Array.from({ length: 1200 }, (_, i) => [`Lift number ${i}`, { restWork: 90 }]),
+      );
+      const res = await putJson('timer-settings-big', { settings: { overrides } });
+      expect(res.statusCode).toBe(400);
+      expect((await get('/users/me/settings/timer', 'timer-settings-big')).json()).toEqual({ settings: null });
+    });
+  });
 });

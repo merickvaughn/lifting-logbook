@@ -15,6 +15,7 @@ import {
   reduceTimerRun,
   setProgress,
   startedNewPhase,
+  TIMER_STORAGE_KEY,
   timerTickCue,
 } from '@lifting-logbook/core';
 import type {
@@ -26,7 +27,7 @@ import type {
   TimerWakeLock,
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
-import { timerStorage } from './timerSettings';
+import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerSettings';
 import { webTimerAlerts } from './webTimerAlerts';
 
 /**
@@ -138,6 +139,9 @@ export function useWorkoutTimer(
   // Set once the lifter changes settings, so a load that resolves afterwards
   // doesn't put the old ones back.
   const settingsTouchedRef = useRef(false);
+  // Set once the server's settings are applied (#962), so a local read that resolves later
+  // doesn't put the older local copy back.
+  const serverSettingsRef = useRef(false);
   // Counts commits, so the async read below can tell whether the lifter started,
   // moved or ended the run while it was in flight. Comparing the run itself can't:
   // a run started and then ended reads `null` again, the same as before the read.
@@ -181,7 +185,7 @@ export function useWorkoutTimer(
     void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(
       ([loaded, stored]) => {
         if (cancelled) return;
-        if (!settingsTouchedRef.current) setSettings(loaded);
+        if (!settingsTouchedRef.current && !serverSettingsRef.current) setSettings(loaded);
         if (runCommitsRef.current === commits) {
           runRef.current = stored;
           setRun(stored);
@@ -193,6 +197,42 @@ export function useWorkoutTimer(
       cancelled = true;
     };
   }, [workout, commitRun]);
+
+  // The settings saved on another device (#962), fetched once per mount after the local read.
+  // The local copy stands when the server has none or can't be reached, and a change the lifter
+  // made meanwhile wins over both.
+  useEffect(() => {
+    let cancelled = false;
+    void syncTimerSettings().then((synced) => {
+      if (cancelled || !synced || settingsTouchedRef.current) return;
+      serverSettingsRef.current = true;
+      setSettings(synced);
+      void timerStorage.saveSettings(synced);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Another tab's write to the stored blob (#962): adopt its settings, and its run for this
+  // workout, so this tab's stale copy can't overwrite them on its next save. The blob holds one
+  // run, so a run the other tab ended or replaced ends here too. The `storage` event fires only
+  // in other tabs, never for this tab's own writes.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== TIMER_STORAGE_KEY && event.key !== null) return;
+      void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(
+        ([loaded, stored]) => {
+          setSettings(loaded);
+          runCommitsRef.current += 1;
+          runRef.current = stored;
+          setRun(stored);
+        },
+      );
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [workout]);
 
   // A live run pins its lifts' classification (see `TimerRunState.classifications`
   // in @lifting-logbook/core) so that once a run exists, every queue rebuild — on
@@ -254,7 +294,7 @@ export function useWorkoutTimer(
   const updateSettings = useCallback((next: TimerSettings) => {
     settingsTouchedRef.current = true;
     setSettings(next);
-    void timerStorage.saveSettings(next);
+    void saveTimerSettings(next);
   }, []);
 
   // ---------------------------------------------------------------------------
