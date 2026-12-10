@@ -27,11 +27,14 @@ export class PrismaBodyMeasurementRepository implements IBodyMeasurementReposito
     private readonly userId: string,
   ) {}
 
-  async listMeasurements(filter: { from?: string; to?: string; kind?: string } = {}): Promise<BodyMeasurementEntry[]> {
+  async listMeasurements(filter: { from?: string; to?: string; kind?: string; excludeKind?: string } = {}): Promise<BodyMeasurementEntry[]> {
     const rows = await this.prisma.bodyMeasurement.findMany({
       where: {
         userId: this.userId,
-        ...(filter.kind !== undefined && { kind: filter.kind }),
+        kind: {
+          ...(filter.kind !== undefined && { equals: filter.kind }),
+          ...(filter.excludeKind !== undefined && { not: filter.excludeKind }),
+        },
         date: {
           ...(filter.from !== undefined && { gte: parseIsoDate(filter.from) }),
           ...(filter.to !== undefined && { lte: parseIsoDate(filter.to) }),

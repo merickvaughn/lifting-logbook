@@ -2043,9 +2043,12 @@ const server = createServer(async (req, res) => {
   // -------------------------------------------------------------------------
   if (parts[0] === 'measurements') {
     if (method === 'GET' && parts.length === 1) {
+      // `kind` keeps one kind and `excludeKind` leaves one out (#1928), as the API does.
+      const kind = url.searchParams.get('kind');
+      const excludeKind = url.searchParams.get('excludeKind');
       json(
         res,
-        [...state.measurements.values()].sort(
+        [...state.measurements.values()].filter((m) => (!kind || m.kind === kind) && m.kind !== excludeKind).sort(
           (a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.side.localeCompare(b.side),
         ),
       );

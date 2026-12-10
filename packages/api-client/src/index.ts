@@ -1223,11 +1223,12 @@ export function createApiClient(config: ApiClientConfig) {
 
     // -- Body measurements (#1865) -----------------------------------------
     /** The lifter's measurements in date order, optionally limited to `from`..`to` (inclusive) and one kind. */
-    fetchMeasurements(filter: { from?: string; to?: string; kind?: string } = {}): Promise<BodyMeasurementResponse[]> {
+    fetchMeasurements(filter: { from?: string; to?: string; kind?: string; excludeKind?: string } = {}): Promise<BodyMeasurementResponse[]> {
       const params = new URLSearchParams();
       if (filter.from) params.set('from', filter.from);
       if (filter.to) params.set('to', filter.to);
       if (filter.kind) params.set('kind', filter.kind);
+      if (filter.excludeKind) params.set('excludeKind', filter.excludeKind);
       const qs = params.toString();
       return request(`/measurements${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
     },

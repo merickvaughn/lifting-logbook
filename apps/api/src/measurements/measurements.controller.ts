@@ -33,18 +33,21 @@ export class MeasurementsController {
 
   constructor(@Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory) {}
 
-  /** Values in date order, then kind and side; limited to `from`..`to` (inclusive) and `kind` when given. */
+  /** Values in date order, then kind and side; limited to `from`..`to` (inclusive) and `kind` when given, and
+   * leaving out `excludeKind` when given (History reads weigh-ins on their own, #1928). */
   @Get()
   async listMeasurements(
     @Query('from') from: string | undefined,
     @Query('to') to: string | undefined,
     @Query('kind') kind: string | undefined,
+    @Query('excludeKind') excludeKind: string | undefined,
     @CurrentUser() user: AuthUser,
   ): Promise<BodyMeasurementResponse[]> {
     const filter = {
       ...(from !== undefined && { from: parseIsoDateParam('from', from) }),
       ...(to !== undefined && { to: parseIsoDateParam('to', to) }),
       ...(kind !== undefined && { kind: parseKind(kind) }),
+      ...(excludeKind !== undefined && { excludeKind: parseKind(excludeKind) }),
     };
     const { bodyMeasurement } = await this.factory.forUser(user);
     return (await bodyMeasurement.listMeasurements(filter)).map(toResponse);
