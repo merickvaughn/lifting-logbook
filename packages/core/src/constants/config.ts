@@ -32,6 +32,30 @@ export const floorToIncrement = (value: number, increment = ESTIMATE_FLOOR_INCRE
   return Math.floor(value / increment) * increment;
 };
 
+/** What a row's set order and set targets are read from (#1819). */
+type SetPlanRow = {
+  sets: number;
+  reps: number;
+  wtDecrementPct: number;
+  ascending?: boolean | null;
+  setReps?: readonly number[] | null;
+};
+
+/**
+ * A row's working-set percentages of its load, in the order the sets are done (#1819): descending
+ * from set 1, or, for an ascending row, the same list reversed, so the heaviest set is the last.
+ */
+export const rowWorkPcts = (spec: SetPlanRow): number[] => {
+  const pcts = PROG_SPEC_WORK_PCTS(spec.sets, spec.wtDecrementPct) as number[];
+  return spec.ascending === true ? pcts.reverse() : pcts;
+};
+
+/** The number of a row's top set, the one at its load that moves the max (#1819): its last when ascending, else 1. */
+export const topSetNum = (spec: SetPlanRow): number => (spec.ascending === true ? spec.sets : 1);
+
+/** A working set's rep target (#1819): the row's per-set target for it when it has them, else the row's `reps`. */
+export const setRepsTarget = (spec: SetPlanRow, setNum: number): number => spec.setReps?.[setNum - 1] ?? spec.reps;
+
 export const PROG_SPEC_WORK_PCTS = (
   numSets: number,
   wtDecrementPct: number,

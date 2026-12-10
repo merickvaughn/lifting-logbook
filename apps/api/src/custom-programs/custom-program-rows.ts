@@ -29,6 +29,10 @@ export type StoredColumns = ProgressionColumns & {
   holdsMax: boolean | null;
   group: string | null;
   lastSet: LastSetPlan | null;
+  /** True for a row whose sets climb (#1819); null descends. */
+  ascending: boolean | null;
+  /** Each set's rep target, in the order done (#1819); [] is `reps` on every set. */
+  setReps: number[];
 };
 
 /** A spec row as stored: every optional field is a column, null when unset. */
@@ -114,6 +118,17 @@ export function holdsMaxColumn(s: CustomProgramSpecRow, stored?: StoredColumns):
 /** The row's group letter (#1739), kept and cleared the way {@link loadPctColumn} is. */
 export function groupColumn(s: CustomProgramSpecRow, stored?: StoredColumns): string | null {
   return s.group === undefined ? stored?.group ?? null : s.group;
+}
+
+/** Whether the row's sets climb (#1819), kept and cleared, and stored, the way {@link holdsMaxColumn} is. */
+export function ascendingColumn(s: CustomProgramSpecRow, stored?: StoredColumns): true | null {
+  const value = s.ascending === undefined ? stored?.ascending : s.ascending;
+  return value === true ? true : null;
+}
+
+/** The row's per-set rep targets (#1819), kept and cleared the way {@link loadPctColumn} is; stored as [] for none. */
+export function setRepsColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number[] {
+  return s.setReps === undefined ? [...(stored?.setReps ?? [])] : [...(s.setReps ?? [])];
 }
 
 /**
@@ -207,6 +222,8 @@ export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): Stor
     holdsMax: holdsMaxColumn(s, stored),
     group: groupColumn(s, stored),
     lastSet: lastSetColumn(s, stored),
+    ascending: ascendingColumn(s, stored),
+    setReps: setRepsColumn(s, stored),
     ...progressionColumns(s, stored),
   };
 }
@@ -234,6 +251,8 @@ export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
     ...(s.group !== null && { group: s.group }),
     ...(lastSet && { lastSet }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
+    ...(s.ascending === true && { ascending: true }),
+    ...(s.setReps.length > 0 && { setReps: [...s.setReps] }),
   };
 }
 
@@ -260,5 +279,7 @@ export function toSpecRow(s: ReadSpecRow): CustomProgramSpecResponseRow {
     ...(s.group !== null && { group: s.group }),
     ...(lastSet && { lastSet }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
+    ...(s.ascending === true && { ascending: true }),
+    ...(s.setReps.length > 0 && { setReps: [...s.setReps] }),
   };
 }

@@ -175,6 +175,12 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // Optional (#1539), read by the parser itself as `Load %` is: the modification ids the row starts
   // with on, joined by `;` as a set's are. A blank cell is none, and no column keeps what is stored.
   Modifications: { key: "modifications", type: "string" },
+  // Optional (#1819), read by the parser itself as `Holds Max?` is: TRUE for a row whose sets climb,
+  // FALSE or a blank cell for one that descends, and no column keeps what is stored.
+  "Ascending?": { key: "ascending", type: "boolean|string" },
+  // Optional (#1819), read by the parser itself: each working set's rep target in the order the sets
+  // are done, joined by commas (`5,3,1`). A blank cell is none, and no column keeps what is stored.
+  "Set Reps": { key: "setReps", type: "string" },
   // Optional (#1740): the row's last-set plan, read by the parser itself (`readLastSetCells`) as one
   // `lastSet`. Built from LAST_SET_HEADERS and LAST_SET_COLUMN_KEYS, so a header and its key can't
   // drift apart. Every cell blank is no plan, and no `Last Set` column keeps what is stored.

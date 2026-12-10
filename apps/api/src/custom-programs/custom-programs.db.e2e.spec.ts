@@ -147,6 +147,41 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
     expect((await owner.customProgramSpec.findFirst({ where: { programId: id } }))?.holdsMax).toBeNull();
   });
 
+  // #1819: a row's set order and per-set reps are stored, read back by the editor and by planning,
+  // kept by a save that leaves them out, and cleared by one that sends null.
+  it('stores an ascending row and its per-set reps, returns them, and clears them on null', async () => {
+    const created = await post('ascending', { ascending: true, setReps: [5, 3, 1] });
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json() as { id: string };
+    const auth = { authorization: `Bearer ${USER}` };
+    type Row = { ascending?: boolean; setReps?: number[] };
+
+    const read = await server().inject({ method: 'GET', url: `/programs/custom/${id}`, headers: auth });
+    expect((read.json() as { specs: Row[] }).specs[0]).toMatchObject({ ascending: true, setReps: [5, 3, 1] });
+    const plan = await server().inject({ method: 'GET', url: `/programs/${id}/spec`, headers: auth });
+    expect(plan.statusCode).toBe(200);
+    expect((plan.json() as Row[])[0]).toMatchObject({ ascending: true, setReps: [5, 3, 1] });
+
+    const put = (row: Record<string, unknown>) =>
+      server().inject({
+        method: 'PUT',
+        url: `/programs/custom/${id}`,
+        headers: { ...auth, 'content-type': 'application/json' },
+        payload: JSON.stringify({ specs: [{ ...SPEC_ROW, ...row }] }),
+      });
+    const kept = await put({});
+    expect(kept.statusCode).toBe(200);
+    expect((kept.json() as { specs: Row[] }).specs[0]).toMatchObject({ ascending: true, setReps: [5, 3, 1] });
+
+    const cleared = await put({ ascending: null, setReps: null });
+    expect(cleared.statusCode).toBe(200);
+    const clearedRow = (cleared.json() as { specs: Array<Record<string, unknown>> }).specs[0];
+    expect(clearedRow).not.toHaveProperty('ascending');
+    expect(clearedRow).not.toHaveProperty('setReps');
+    const stored = await owner.customProgramSpec.findFirst({ where: { programId: id } });
+    expect([stored?.ascending, stored?.setReps]).toEqual([null, []]);
+  });
+
   it('returns 400 for a holds-max setting that is not a boolean', async () => {
     const res = await post('holds max text', { holdsMax: 'yes' });
     expect(res.statusCode).toBe(400);

@@ -84,6 +84,9 @@ export function templateSeedSpecs(templateId: string): CustomProgramSpecRow[] {
     // A clone keeps the preset's `amrap_gated`, so it progresses like the original (#1210).
     ...(s.progression !== undefined ? { progression: s.progression } : {}),
     ...(s.repsLow !== undefined ? { repsLow: s.repsLow } : {}),
+    // A clone keeps its set order and per-set targets, or 5/3/1 would descend again (#1819).
+    ...(s.ascending === true ? { ascending: true } : {}),
+    ...(s.setReps != null ? { setReps: [...s.setReps] } : {}),
   }));
 }
 

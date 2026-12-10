@@ -837,6 +837,16 @@ export interface LiftingProgramSpecResponse {
   /** Ids of the modifications this slot starts with on (#1155). Absent means none. */
   modifications?: string[];
   /**
+   * True for a row whose working sets climb (#1819): the same weights, done lightest first, so the
+   * top set is the last. Absent descends from set 1.
+   */
+  ascending?: boolean;
+  /**
+   * Each working set's rep target, in the order done (#1819), one per set; it replaces `reps` set
+   * by set. Absent is `reps` on every set.
+   */
+  setReps?: number[];
+  /**
    * The custom program's macrocycle length in weeks (#1552), the same on every row of its spec.
    * Absent for a built-in program and a custom program with none set.
    */
@@ -1045,6 +1055,18 @@ export interface CustomProgramSpecRow {
    * list, so a client that predates the field can't clear it; `[]` clears it.
    */
   modifications?: string[];
+  /**
+   * True for a row whose working sets climb (#1819), done lightest first so the top set is the
+   * last. A response leaves it out unless true. In a request, null or false descends; an update
+   * that leaves it out keeps the stored value, as `holdsMax` does.
+   */
+  ascending?: boolean | null;
+  /**
+   * Each working set's rep target, in the order done (#1819): one whole number of at least 1 per
+   * set, replacing `reps` set by set. A response leaves it out when unset. In a request, null sets
+   * it unset; an update that leaves it out keeps the stored value, as `group` does.
+   */
+  setReps?: number[] | null;
 }
 
 /**
@@ -1146,6 +1168,10 @@ export type ImportErrorCode =
   | 'group-too-small'
   /** A program row's last-set plan (`Last Set` to `Stage Rule`) that is missing a field or contradicts itself (#1740). */
   | 'last-set-invalid'
+  /** A program row's `Ascending?` that isn't TRUE, FALSE or blank (#1819). */
+  | 'ascending-invalid'
+  /** A program row's `Set Reps` that isn't one whole number of at least 1 per set (#1819). */
+  | 'set-reps-invalid'
   | 'logged-body-weight-invalid'
   | 'file-parse-failed'
   | 'row-limit-exceeded'

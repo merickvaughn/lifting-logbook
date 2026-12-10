@@ -106,6 +106,8 @@ export class InMemoryLiftingProgramSpecRepository
           group,
           lastSet,
           modifications,
+          ascending,
+          setReps,
           ...imported
         } = r;
         const stored = existingByKey.get(key);
@@ -114,12 +116,17 @@ export class InMemoryLiftingProgramSpecRepository
         const keptGroup = group === undefined ? stored?.group : group;
         const keptLastSet = lastSet === undefined ? stored?.lastSet : lastSet;
         const keptModifications = modifications === undefined ? stored?.modifications : modifications;
+        // And the stored `ascending` and `setReps` with no `Ascending?` or `Set Reps` column (#1819).
+        const keptAscending = ascending === undefined ? stored?.ascending : ascending;
+        const keptSetReps = setReps === undefined ? stored?.setReps : setReps;
         byKey.set(key, {
           ...imported,
           ...(keptLoadPct != null && { loadPct: keptLoadPct }),
           ...(keptHoldsMax === true && { holdsMax: true }),
           ...(keptGroup != null && { group: keptGroup }),
           ...(keptLastSet != null && { lastSet: keptLastSet }),
+          ...(keptAscending === true && { ascending: true }),
+          ...(keptSetReps != null && keptSetReps.length > 0 && { setReps: [...keptSetReps] }),
           ...(stored?.progression !== undefined && { progression: stored.progression }),
           // Absent for none, as a stored row reads (`toLiftingSpec`).
           ...(keptModifications !== undefined &&

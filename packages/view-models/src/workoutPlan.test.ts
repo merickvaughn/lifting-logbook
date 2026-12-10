@@ -233,6 +233,25 @@ describe('computePlannedSets', () => {
     expect(worksets[2]?.weight).toBe(90); // 100 * 0.90 = 90 → MROUND(90, 2.5) = 90
   });
 
+  it('lists an ascending row lightest first, each set at its own rep target (#1819)', () => {
+    // 5/3/1's 5/3/1+ week from a 200 max: 75/85/95%, climbing, 5, 3 and 1+ reps.
+    const spec = makeSpec({
+      warmUpPct: '',
+      sets: 3,
+      reps: 1,
+      loadPct: 0.95,
+      wtDecrementPct: 0.1 / 0.95,
+      ascending: true,
+      setReps: [5, 3, 1],
+    });
+    const work = computePlannedSets(spec, 200).map((s) => [s.setLabel, s.weight, s.reps]);
+    expect(work).toEqual([
+      ['Set 1', 150, 5],
+      ['Set 2', 170, 3],
+      ['Set 3', 190, 1],
+    ]);
+  });
+
   it('omits warmup sets when warmUpPct is empty', () => {
     const spec = makeSpec({ warmUpPct: '', sets: 2, wtDecrementPct: 0 });
     const sets = computePlannedSets(spec, 100);

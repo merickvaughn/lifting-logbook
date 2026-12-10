@@ -336,6 +336,9 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     lastSet: lastSetComparable(r.lastSet),
     // Absent and empty are both none (#1539).
     modifications: r.modifications ?? [],
+    // Null and false both descend (#1819), and absent and empty are both no per-set targets.
+    ascending: r.ascending === true,
+    setReps: r.setReps && r.setReps.length > 0 ? r.setReps : null,
   });
 }
 
@@ -363,7 +366,7 @@ export function programSpecRowKind(
 /**
  * A file's row as the commit would store it: a column the file leaves out keeps the stored value,
  * so the row can't differ on it. That is so for `Load %` (#1526), `Holds Max?` (#1527), `Group`
- * (#1739), `Last Set` (#1740) and `Modifications` (#1539).
+ * (#1739), `Last Set` (#1740), `Modifications` (#1539), `Ascending?` and `Set Reps` (#1819).
  */
 function withStoredColumns(
   r: LiftingProgramSpec,
@@ -376,6 +379,8 @@ function withStoredColumns(
     ...(r.group === undefined && { group: prior.group ?? null }),
     ...(r.lastSet === undefined && { lastSet: prior.lastSet ?? null }),
     ...(r.modifications === undefined && { modifications: prior.modifications ?? [] }),
+    ...(r.ascending === undefined && { ascending: prior.ascending ?? null }),
+    ...(r.setReps === undefined && { setReps: prior.setReps ?? null }),
   };
 }
 
@@ -391,6 +396,8 @@ const UNSUMMARIZED_COLUMNS: ReadonlyArray<
   ['Holds Max?', (r) => (r.holdsMax === true ? 'TRUE' : 'FALSE')],
   ['Group', (r) => r.group],
   ['Modifications', (r) => r.modifications?.join(';')],
+  ['Ascending?', (r) => (r.ascending === true ? 'TRUE' : 'FALSE')],
+  ['Set Reps', (r) => r.setReps?.join(',')],
   ...LAST_SET_FIELDS.map(
     (field) => [LAST_SET_HEADERS[field], (r: LiftingProgramSpec) => r.lastSet?.[field]] as const,
   ),

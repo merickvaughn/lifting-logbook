@@ -69,6 +69,19 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'loadPct', code: 'load-pct-invalid', message: 'Load % must be from 0.01 to 1 (1% to 100%), or blank' });
     if (r.holdsMax != null && typeof r.holdsMax !== 'boolean')
       rowErrors.push({ row, field: 'holdsMax', code: 'holds-max-invalid', message: 'Holds Max? must be TRUE, FALSE, or blank' });
+    if (r.ascending != null && typeof r.ascending !== 'boolean')
+      rowErrors.push({ row, field: 'ascending', code: 'ascending-invalid', message: 'Ascending? must be TRUE, FALSE, or blank' });
+    // One whole-number target of at least 1 per working set (#1819).
+    if (
+      r.setReps != null &&
+      (r.setReps.length !== r.sets || !r.setReps.every((n) => Number.isInteger(n) && n >= 1))
+    )
+      rowErrors.push({
+        row,
+        field: 'setReps',
+        code: 'set-reps-invalid',
+        message: `Set Reps must give ${isNum(r.sets) ? r.sets : 'one'} whole number${r.sets === 1 ? '' : 's'} of at least 1, one per set, separated by commas, or be blank`,
+      });
     if (r.weekType !== undefined && !['training', 'test', 'deload'].includes(r.weekType))
       rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
     if (r.group != null && !PROGRAM_GROUP_PATTERN.test(r.group))

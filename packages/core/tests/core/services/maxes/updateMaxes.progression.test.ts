@@ -641,3 +641,44 @@ describe("updateMaxes — a held set (#1578)", () => {
     );
   });
 });
+
+// #1819: an ascending row's top set is its last, and a row's per-set targets give each set its own.
+describe("updateMaxes: ascending rows and per-set targets (#1819)", () => {
+  /** One session of sets at the given weights and reps, set 1 first. */
+  const climb = (lift: string, sets: ReadonlyArray<readonly [weight: number, reps: number]>): LiftRecord[] =>
+    sets.map(([weight, reps], i) => ({
+      program: "Custom",
+      macrocycleNum: 1,
+      workoutNum: 1,
+      date: new Date("2026-01-05"),
+      lift,
+      setNum: i + 1,
+      weight,
+      reps,
+      notes: "",
+    }));
+
+  it("reads an ascending amrap_gated row's last set, the top set, against its own target", () => {
+    // 5/3/1's 5/3/1+ week: 5, 3 and 1+ reps, climbing to the top set.
+    const spec = [row("Squat", { progression: "amrap_gated", reps: 1, wtDecrementPct: 0.1, ascending: true, setReps: [5, 3, 1] })];
+    const records = climb("Squat", [[150, 5], [170, 3], [190, 4]]);
+    const result = updateMaxes(spec, [max("Squat", 190)], records, BASE);
+    expect(result.maxes).toEqual([max("Squat", 192.5, "2026-01-05")]);
+  });
+
+  it("doesn't read set 1 of an ascending row: a light set 1 that hit its reps moves nothing", () => {
+    const spec = [row("Squat", { progression: "amrap_gated", reps: 5, wtDecrementPct: 0.1, ascending: true })];
+    // The top set (set 3) missed its 5.
+    const records = climb("Squat", [[150, 5], [170, 5], [190, 3]]);
+    const result = updateMaxes(spec, [max("Squat", 190)], records, BASE);
+    expect(result.maxes).toEqual([max("Squat", 190)]);
+  });
+
+  it("holds a linear row to each set's own target, so a set short of its own blocks the bump", () => {
+    const spec = [row("Bench Press", { progression: "linear", reps: 1, setReps: [5, 3, 1] })];
+    const hit = updateMaxes(spec, [max("Bench Press", 200)], session("Bench Press", 1, "2026-01-05", 200, [5, 3, 1]), BASE);
+    expect(hit.maxes).toEqual([max("Bench Press", 202.5, "2026-01-05")]);
+    const short = updateMaxes(spec, [max("Bench Press", 200)], session("Bench Press", 1, "2026-01-05", 200, [5, 2, 1]), BASE);
+    expect(short.maxes).toEqual([max("Bench Press", 200)]);
+  });
+});

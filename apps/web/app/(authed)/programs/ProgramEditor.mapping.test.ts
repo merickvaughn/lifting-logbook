@@ -201,6 +201,26 @@ describe('daysFromSpecs', () => {
     ]);
   });
 
+  // #1819: the editor doesn't show a row's set order or per-set reps, so a save carries them through,
+  // and drops per-set reps that no longer give one target per set once Sets changed.
+  it('carries each week’s set order and per-set reps through an edit, clearing reps that no longer fit', () => {
+    const rows: CustomProgramSpecRow[] = [1, 2, 3].map((week) => ({
+      ...legacyRow(week, 'Squat', 1),
+      ...(week !== 3 && { ascending: true, setReps: week === 1 ? [5, 3, 1] : [3, 3, 3] }),
+    }));
+    const days = daysFromSpecs(rows);
+    const saved = specsFromDays(days);
+    expect(saved.map((s) => [s.week, s.ascending, s.setReps])).toEqual([
+      [1, true, [5, 3, 1]],
+      [2, true, [3, 3, 3]],
+      [3, null, null],
+    ]);
+    const week2 = days[0]?.instances[0]?.weeks[2];
+    if (!week2) throw new Error('no week 2');
+    week2.sets = 4;
+    expect(specsFromDays(days).map((s) => s.setReps)).toEqual([[5, 3, 1], null, null]);
+  });
+
   // #1739: a save replaces every row, so a dropped group would split the superset.
   it('carries each slot’s group through an edit round-trip, null for a slot in none', () => {
     const rows: CustomProgramSpecRow[] = [1, 2, 3].flatMap((week) => [

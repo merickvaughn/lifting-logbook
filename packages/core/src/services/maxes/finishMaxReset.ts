@@ -25,8 +25,12 @@ export interface FinishedLift {
    * load, body weight plus added, while a set logs the added load alone. Absent for any other lift.
    */
   bodyWeight?: number;
-  /** Each set the plan has today, by number, at the weight it was planned at (the total load). */
-  planned: readonly { setNum: number; weight: number }[];
+  /**
+   * Each set the plan has today, by number, at the weight it was planned at (the total load), with
+   * its own rep target when the row gives each set one (#1819); without it the set's target is
+   * {@link target}.
+   */
+  planned: readonly { setNum: number; weight: number; reps?: number }[];
   /**
    * The row's last-set plan (#1740). With the stage rule `all`, the target is reached only when the
    * plan's last set (its highest set number in `planned`) was logged with its planned stages done,
@@ -116,7 +120,9 @@ export function proposeMaxReset(lift: FinishedLift): MaxResetProposal | null {
   // `updateMaxes` reads it.
   const lastPlanned = lift.planned.length > 0 ? Math.max(...lift.planned.map((p) => p.setNum)) : undefined;
   const targetHit =
-    lift.logged.filter((s) => sameWeight(s.weight, topLogged)).every((s) => s.reps >= target) &&
+    lift.logged
+      .filter((s) => sameWeight(s.weight, topLogged))
+      .every((s) => s.reps >= (lift.planned.find((p) => p.setNum === s.setNum)?.reps ?? target)) &&
     sessionMeetsLastSetPlan(lift.logged, lift.lastSet, lastPlanned, lift.lastSetIncrement ?? lift.increment);
   // A body weight entered in kg converts with float noise, which rounding for display drops.
   const topWeight = bodyWeight === undefined ? topLogged : roundToDisplay(topLogged + bodyWeight);

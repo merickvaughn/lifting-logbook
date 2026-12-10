@@ -8315,6 +8315,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "ascending": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
           }
         },
         "required": [
@@ -8416,6 +8427,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "ascending": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
           }
         },
         "required": [
@@ -10103,6 +10125,7 @@
       "ImportErrorCode": {
         "type": "string",
         "enum": [
+          "ascending-invalid",
           "bodyweight-invalid",
           "classification-invalid",
           "complex-interval-invalid",
@@ -10136,6 +10159,7 @@
           "saved-group-name-invalid",
           "set-group-invalid",
           "set-num-invalid",
+          "set-reps-invalid",
           "set-style-invalid",
           "sets-invalid",
           "stages-invalid",
@@ -11345,6 +11369,15 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "ascending": {
+            "type": "boolean"
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
             }
           },
           "lengthWeeks": {

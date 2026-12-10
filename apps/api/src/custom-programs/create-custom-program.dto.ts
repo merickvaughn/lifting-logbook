@@ -56,6 +56,21 @@ export class WtDecrementWithinSetBound implements ValidatorConstraintInterface {
   }
 }
 
+// A row's per-set rep targets (#1819): one per working set, so the list's length is the row's
+// `sets`. Each entry's type and range are checked by the decorators on the field.
+@ValidatorConstraint({ name: 'setRepsMatchSets', async: false })
+export class SetRepsMatchSets implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    const { sets } = args.object as { sets?: unknown };
+    if (!Array.isArray(value) || typeof sets !== 'number') return true;
+    return value.length === sets;
+  }
+  defaultMessage(args: ValidationArguments): string {
+    const { sets } = args.object as { sets?: number };
+    return `setReps must give one target per set (${sets ?? '?'})`;
+  }
+}
+
 // A row's last-set plan (#1740), checked by the core check the CSV import and the editor share,
 // so the API refuses what they refuse, with the same message: a plan that doesn't hold together,
 // or any plan on a complex row.
@@ -115,6 +130,14 @@ export class CustomProgramSpecRowDto {
   // archived one starts nothing.
   @IsOptional() @IsArray() @ArrayMaxSize(MAX_SET_MODIFICATIONS) @ArrayUnique() @IsString({ each: true })
   modifications?: string[];
+  // True for a row whose sets climb, lightest first (#1819). Null or false descends; on an update,
+  // leaving it out keeps the stored value.
+  @IsOptional() @IsBoolean() ascending?: boolean | null;
+  // Each working set's rep target, in the order done (#1819), within the bounds `reps` has. Null
+  // is `reps` on every set; on an update, leaving it out keeps the stored value.
+  @IsOptional() @IsArray() @IsInt({ each: true }) @Min(1, { each: true }) @Max(20, { each: true })
+  @Validate(SetRepsMatchSets)
+  setReps?: number[] | null;
 }
 
 export class CreateCustomProgramDto implements CreateCustomProgramRequest {
