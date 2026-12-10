@@ -60,13 +60,14 @@ export default function LiftRecordsImportForm({ program }: Props) {
         Upload a CSV file exported from Google Sheets. All rows are validated before
         any data is written — if any row fails, the entire upload is rejected.
       </p>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+      <form onSubmit={handleSubmit} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center' }}>
         <input
           ref={fileRef}
           type="file"
           accept=".csv"
           disabled={status === 'loading'}
           aria-label="CSV file"
+          style={{ minWidth: 0, maxWidth: '100%' }}
           required
         />
         <button type="submit" disabled={status === 'loading'}>
