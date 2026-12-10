@@ -1,6 +1,7 @@
 import type { ImportCommitResponse } from '@lifting-logbook/types';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
 import { MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
+import { flaggedReasons, undoSummary } from '@/lib/importUndo';
 import ImportMissingMaxes from '../ImportMissingMaxes';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
@@ -9,6 +10,11 @@ import styles from '../import.module.css';
 export function DoneStep({ w, commitResult }: { w: ImportWizardController; commitResult: ImportCommitResponse }) {
   const { state, props, source, commit } = w;
   const { undoResult, busy } = state;
+  // A program-spec import writes to one program, the one its flagged rows are in.
+  const flaggedProgram =
+    commitResult.destination === 'program-spec'
+      ? props.programs.find((p) => p.id === state.programId)?.name
+      : undefined;
   return (
     <div className={styles.successBanner}>
       <p className={styles.successTitle}>Import complete</p>
@@ -64,14 +70,21 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
 
       {undoResult !== null && (
         <div className={styles.undoBanner}>
-          <p>
-            Undo complete: {undoResult.restored} restored
-            {undoResult.skipped > 0 ? `, ${undoResult.skipped} skipped` : ''}
-            {undoResult.flagged.length > 0
-              ? `, ${undoResult.flagged.length} flagged (modified since import)`
-              : ''}
-            .
-          </p>
+          <p>{undoSummary(undoResult)}</p>
+          {/* Why each flagged row wasn't undone (#1795). A program's rows are named by week and
+              offset in the reason, so the heading names the program. */}
+          {undoResult.flagged.length > 0 && (
+            <>
+              <p className={styles.stepHint}>
+                {flaggedProgram ? `Left for you to check in ${flaggedProgram}:` : 'Left for you to check:'}
+              </p>
+              <ul className={styles.skippedDetailList}>
+                {flaggedReasons(undoResult).map(({ reason, count }) => (
+                  <li key={reason}>{count > 1 ? `${reason} (${count} rows)` : reason}</li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
 

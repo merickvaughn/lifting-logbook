@@ -6384,6 +6384,56 @@ describe('ImportWizard program-spec Map columns (#1401)', () => {
   });
 });
 
+// An undo flags rows for more than one reason, and the lifter needs each one to know what to fix
+// (#1795). The reasons below are the API's own wording (undo-import.ts, programGroups.ts).
+describe('ImportWizard Done: why an undo flagged rows (#1795)', () => {
+  const UPDATED = 'program-spec row updates cannot be undone automatically';
+  const ALONE =
+    'Week 2, offset 1: group A has only one lift. A group needs two or more: two make a superset, ' +
+    'three or more a circuit. Undo deleted the rows grouped with it: edit the program to group it ' +
+    'again or clear its group.';
+
+  it('lists each reason, with its row count, under the program the rows are in', async () => {
+    jest.clearAllMocks();
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(specPreview(SPEC_2024_HEADERS));
+    mockDryRun.mockResolvedValue({
+      ok: true,
+      data: { destination: 'program-spec', created: 1, updated: 2, skipped: 0 },
+    });
+    mockCommit.mockResolvedValue({
+      ok: true,
+      data: { destination: 'program-spec', created: 1, updated: 2, skipped: 0, batchId: 'batch-1795' },
+    });
+    mockUndo.mockResolvedValue({
+      batchId: 'batch-1795',
+      restored: 1,
+      skipped: 0,
+      flagged: [
+        { key: '1:0:squat:1', reason: UPDATED },
+        { key: '1:0:bench-press:2', reason: UPDATED },
+        { key: '2:1:barbell-row:1', reason: ALONE },
+      ],
+    });
+
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(screen.getByLabelText('CSV file'), specCsv(SPEC_2024_HEADERS));
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' })); // Classify → Map columns
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Map columns → Review
+    await screen.findByRole('heading', { name: 'Review' });
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await user.click(await screen.findByRole('button', { name: 'Commit import' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo this import' }));
+
+    expect(await screen.findByText('Undo complete: 1 restored, 3 flagged.')).toBeInTheDocument();
+    expect(screen.getByText('Left for you to check in My Program:')).toBeInTheDocument();
+    expect(screen.getByText(`${UPDATED} (2 rows)`)).toBeInTheDocument();
+    expect(screen.getByText(ALONE)).toBeInTheDocument();
+    expect(screen.queryByText(/modified since import/)).not.toBeInTheDocument();
+  });
+});
+
 // A required field the file has no column for gets a row of its own, and that row used to
 // carry the same destination dropdown as every other: picking anything on it cleared the gate
 // without supplying the column, and the choice was then dropped before the commit (#1442).
