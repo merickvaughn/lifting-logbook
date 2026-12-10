@@ -299,6 +299,10 @@ export default function ComplexCard({
         workWeights.length > 0 && (
           <p className={styles.complexNote}>
             {plannedRounds(workWeights.map((w) => formatWeight(w, 'lbs', unit)))}
+            {/* Acknowledges a typed weight off the plan, so the plan doesn't read as overruling it (#1966). */}
+            {weight.trim() !== '' && Number.isFinite(Number(weight)) && !workWeights.includes(Number(weight)) && (
+              <>. You’re using {formatWeight(Number(weight), 'lbs', unit)}</>
+            )}
           </p>
         )
       : (workWeights[0] !== undefined || slot.timerAvailable) && (

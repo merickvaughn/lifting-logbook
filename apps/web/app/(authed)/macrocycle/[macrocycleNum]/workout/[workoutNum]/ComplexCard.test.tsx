@@ -109,6 +109,18 @@ describe('ComplexCard (#1496)', () => {
     expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
   });
 
+  it('acknowledges a typed weight off the plan, and drops it when back on the plan (#1966)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot({ workWeights: [300, 300] }));
+    const weight = screen.getByLabelText('Weight (lbs) for Bear');
+    await user.clear(weight);
+    await user.type(weight, '135');
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs. You’re using 135 lbs')).toBeInTheDocument();
+    await user.clear(weight);
+    await user.type(weight, '300');
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
+  });
+
   it('lists an untimed complex’s working sets, with no timing or timer link', () => {
     renderCard(slot({ workWeights: [135, 115] }));
     // Labelled as the plan and by round, so it can't read as contradicting a typed weight (#1966).
