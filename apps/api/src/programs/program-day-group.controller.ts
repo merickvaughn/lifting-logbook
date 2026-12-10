@@ -18,7 +18,7 @@ import { AuthUser } from '../ports/auth';
 import { ProgramDayGroupOverlapError, ProgramNotFoundError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { dayGroupLiftKey } from './program-day-group.util';
+import { dayGroupOverlap } from './program-day-group.util';
 import { CreateProgramDayGroupDto } from './program-day-group.dto';
 
 function toProgramDayGroupResponse(group: ProgramDayGroup, customLifts: readonly NamedLift[]): ProgramDayGroupResponse {
@@ -98,12 +98,7 @@ export class ProgramDayGroupController {
       throw new BadRequestException(`Program '${program}' has no day at offset ${dto.offset}`);
     }
     const lifts = checkedLifts(customLifts, dto.lifts);
-    const keyOf = (lift: string) => dayGroupLiftKey(lift, customLifts);
-    const taken = groups
-      .filter((g) => g.offset === dto.offset)
-      .flatMap((g) => g.lifts)
-      .map((m) => `${m.occurrence ?? 0}:${keyOf(m.lift)}`);
-    const overlap = lifts.find((m) => taken.includes(`${m.occurrence ?? 0}:${keyOf(m.lift)}`));
+    const overlap = dayGroupOverlap(groups, dto.offset, lifts, customLifts);
     if (overlap) throw new ProgramDayGroupOverlapError(storedLiftName(overlap.lift, customLifts));
     const created = await repos.programDayGroup.create({ program, offset: dto.offset, lifts });
     return toProgramDayGroupResponse(created, customLifts);

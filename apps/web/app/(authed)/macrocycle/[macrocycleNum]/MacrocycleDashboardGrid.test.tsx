@@ -112,3 +112,24 @@ describe('MacrocycleDashboardGrid', () => {
     expect(screen.getByText(/custom lifts didn’t load/)).toBeInTheDocument();
   });
 });
+
+describe('the day of the program on each workout card (#1848)', () => {
+  it('leads a card with its day of the program, and a card with none with its date', () => {
+    const weeks: WeekRow[] = [
+      {
+        week: 2,
+        workouts: [
+          { workoutNum: 4, dayNumber: 1, date: '2099-01-08', status: 'upcoming', lifts: [] },
+          { workoutNum: 5, date: '2099-01-10', status: 'upcoming', lifts: [] },
+        ],
+      },
+    ];
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeks} unit="lbs" />);
+
+    const card = (n: number) =>
+      screen.getAllByRole('link').find((l) => l.getAttribute('href') === `/macrocycle/1/workout/${n}/detail`);
+    expect(card(4)).toHaveTextContent(/^Day 1 · 2099-01-08/);
+    expect(card(5)).toHaveTextContent(/^2099-01-10/);
+    expect(card(5)).not.toHaveTextContent(/Day \d/);
+  });
+});

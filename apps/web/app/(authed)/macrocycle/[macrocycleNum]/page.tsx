@@ -22,15 +22,18 @@ import { getUserToday } from '@/lib/userToday';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import {
   buildWorkoutDays,
+  computeMacrocycleProgress,
   computePlannedSets,
   liftDisplayName,
   planComplex,
+  programDayNumber,
   workoutDateResolver,
   type WeekRow,
   type WeekVolumeCounts,
   type WorkoutCell,
 } from '@lifting-logbook/view-models';
 import { resolveProgramPlanMeta } from '@/lib/programPlan';
+import EndMacrocycle from './EndMacrocycle';
 import MacrocycleDashboardGrid from './MacrocycleDashboardGrid';
 
 export default async function MacrocycleDashboardPage({
@@ -133,8 +136,11 @@ export default async function MacrocycleDashboardPage({
         done.push(...slots.done);
         // The card lists the day as its overrides leave it: a swap takes its slot's row, priced
         // from the replacement's own max; an added lift has no row, so no planned sets.
+        // Which day of the program the workout is, as the logger's header names it (#1848).
+        const dayNumber = programDayNumber(specs, w.offset);
         return {
           workoutNum: w.workoutNum,
+          ...(dayNumber !== undefined && { dayNumber }),
           date: effectiveDate,
           status,
           lifts: slots.lifts.map(({ lift, row }) => {
@@ -163,17 +169,28 @@ export default async function MacrocycleDashboardPage({
   const planMeta = resolveProgramPlanMeta(program, specs);
   const mesocycleWeeks = planMeta.phaseStyle === 'mesocycle' ? planMeta.mesocycleWeeks : 1;
 
+  const progress = computeMacrocycleProgress(weeks);
+
   return (
-    <MacrocycleDashboardGrid
+    <EndMacrocycle
+      program={program}
       macrocycleNum={dashboard.macrocycleNum}
-      weeks={weeks}
+      completedWorkouts={progress.completedWorkouts}
+      totalWorkouts={progress.totalWorkouts}
       unit={unit}
-      mesocycleWeeks={mesocycleWeeks}
-      unlistedLogged={unlistedLogged}
-      volumeNotes={{
-        muscleSettingsFailed: volumeInputs.overridesFailed,
-        customLiftsFailed: volumeInputs.customLiftsFailed,
-      }}
-    />
+      customLifts={volumeInputs.customLifts}
+    >
+      <MacrocycleDashboardGrid
+        macrocycleNum={dashboard.macrocycleNum}
+        weeks={weeks}
+        unit={unit}
+        mesocycleWeeks={mesocycleWeeks}
+        unlistedLogged={unlistedLogged}
+        volumeNotes={{
+          muscleSettingsFailed: volumeInputs.overridesFailed,
+          customLiftsFailed: volumeInputs.customLiftsFailed,
+        }}
+      />
+    </EndMacrocycle>
   );
 }

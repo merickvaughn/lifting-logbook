@@ -54,9 +54,9 @@ function checkedLifts(customLifts: readonly NamedLift[], lifts: readonly string[
 /**
  * A saved group's name, trimmed. Refused, ignoring case, when another of the account's saved
  * groups (`exceptId` aside) or one of its complexes has it (#1742): Settings → Groups lists both
- * and the logger's **+ Group** offers both by name, so two of one name would read as one. As for a
- * complex's name (#1532), the database index is case-sensitive, so the case-blind check is made
- * here, and two concurrent saves of `Arms` and `arms` can both pass.
+ * and the logger's **+ Group** offers both by name, so two of one name would read as one. This
+ * check gives the clear error; two concurrent saves that both pass it are held by the database's
+ * case-blind index and the repositories' group-name lock (#1813).
  */
 function checkedName(
   name: string,

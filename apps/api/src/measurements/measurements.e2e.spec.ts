@@ -34,6 +34,16 @@ describe('Body measurements HTTP (e2e, in-memory adapters, #1865)', () => {
     expect(await newLifter().list()).toEqual([]);
   });
 
+  it('leaves out the kind a read excludes, and refuses one that is not a measurement (#1928)', async () => {
+    const a = newLifter();
+    await a.put(D1, [
+      { kind: 'weight', value: 180, unit: 'lbs' },
+      { kind: 'chest', value: 41, unit: 'in' },
+    ]);
+    expect(await a.list('?excludeKind=weight')).toEqual([[D1, 'chest', 'none', 41, 'in']]);
+    expect((await a.send('GET', '/measurements?excludeKind=wingspan')).statusCode).toBe(400);
+  });
+
   it('keeps one form per limb, and deletes one side', async () => {
     const a = newLifter();
     await a.put(D1, [{ kind: 'thigh', value: 24, unit: 'in' }]);

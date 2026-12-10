@@ -21,7 +21,7 @@
 .line1 { display: flex; justify-content: space-between; gap: 1rem; }
 .name { font-weight: 600; }
 .dose { font-weight: 700; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
-.protein { font-weight: 400; font-size: 0.85rem; color: var(--color-accent); }
+.protein { font-weight: 400; font-size: 0.85rem; color: var(--color-accent-text); }
 .line2 { font-size: 0.85rem; color: var(--color-text-muted); }
 /* The lifter's own note: a left bar and darker text set it apart from the reference line above. */
 .line3 { font-size: 0.85rem; color: var(--color-text); border-left: 2px solid var(--color-border-strong); padding-left: 0.5rem; }
@@ -67,7 +67,7 @@
   .twoCol { grid-template-columns: minmax(0, 1fr); }
   .linkRow { grid-template-columns: minmax(0, 1fr) auto; }
 }
-.suggestedTag { color: var(--color-accent); font-size: 0.65rem; letter-spacing: 0.06em; }
+.suggestedTag { color: var(--color-accent-text); font-size: 0.65rem; letter-spacing: 0.06em; }
 .aiTag { color: var(--color-ai); font-size: 0.65rem; letter-spacing: 0.06em; }
 /* AI-suggested fields (#1381): purple until the lifter confirms the item. */
 label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow: 0 0 0 1px var(--color-ai); }
@@ -80,7 +80,7 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .infoBanner, .noMatchBanner { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--color-surface); font-size: 0.85rem; }
 .formButtons { display: flex; gap: 0.5rem; }
 .danger { margin-left: auto; color: var(--color-error-text); background: none; border: 0; cursor: pointer; }
-.addLink { display: block; background: none; border: 0; padding: 0.5rem 0 0; cursor: pointer; color: var(--color-accent); font: inherit; }
+.addLink { display: block; background: none; border: 0; padding: 0.5rem 0 0; cursor: pointer; color: var(--color-accent-text); font: inherit; }
 
 /* Edit stack mode (#1410) */
 .toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; }

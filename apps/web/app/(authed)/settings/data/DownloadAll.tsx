@@ -55,6 +55,11 @@ export default function DownloadAll() {
           own folder under <code>other-programs</code>.
         </li>
         <li>
+          <code>day-groups.csv</code>, beside a program&apos;s other files, has the supersets and
+          circuits you made for every week of one of its days. Upload it after that
+          program&apos;s spec, so its days exist.
+        </li>
+        <li>
           <code>complexes.csv</code> has your barbell complexes. Upload it before a program that
           plans one, so the program finds them.
         </li>

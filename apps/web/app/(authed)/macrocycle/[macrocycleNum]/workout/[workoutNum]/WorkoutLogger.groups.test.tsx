@@ -588,3 +588,21 @@ describe('WorkoutLogger — what a group does to training maxes (#1744)', () => 
     expect(within(superset).getByText('Each lift at its own weight. Moves your training maxes as usual.')).toBeInTheDocument();
   });
 });
+
+describe('the day of the program in the header (#1848)', () => {
+  it('names the week and day of the program, in both views', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ workoutNum: 3, week: 1, offset: 4, dayNumber: 3 })} />);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Workout 3 · Week 1, Day 3');
+    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Workout 3 · Week 1, Day 3');
+  });
+
+  it('says nothing more for a workout with no program day', () => {
+    const { dayNumber: _dayNumber, offset: _offset, ...props } = makeProps({ workoutNum: 3, week: 1 });
+    render(<WorkoutLogger {...props} />);
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Workout 3');
+  });
+});

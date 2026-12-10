@@ -106,11 +106,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       return [];
     }),
     getPreferredUnit(),
-    // The lifter's other body measurements (#1866), weigh-ins aside; like the weigh-ins, only the
-    // Measurements tab says when they couldn't be read.
+    // The lifter's other body measurements (#1866). The API leaves out the weigh-ins, read above
+    // (#1928). Like the weigh-ins, only the Measurements tab says when they couldn't be read.
     // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
-    fetchMeasurements()
-      .then((all) => all.filter((m) => m.kind !== 'weight'))
+    fetchMeasurements({ excludeKind: 'weight' })
       .catch((): BodyMeasurementResponse[] => {
         measurementsFailed = true;
         return [];

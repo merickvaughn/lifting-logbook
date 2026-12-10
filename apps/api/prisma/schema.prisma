@@ -384,6 +384,8 @@ model BarbellComplex {
   trainingMax Float?
   createdAt   DateTime @default(now())
 
+  // Also unique on (userId, lower(name)), an index Prisma can't express: it is in migration
+  // 20261209220000_case_blind_group_complex_names (#1813).
   @@unique([userId, name])
   @@map("barbell_complex")
 }
@@ -399,6 +401,8 @@ model SavedGroup {
   lifts     Json
   createdAt DateTime @default(now())
 
+  // Also unique on (userId, lower(name)), an index Prisma can't express: it is in migration
+  // 20261209220000_case_blind_group_complex_names (#1813).
   @@unique([userId, name])
   @@map("saved_group")
 }

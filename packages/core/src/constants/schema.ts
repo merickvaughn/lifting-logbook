@@ -91,6 +91,23 @@ export const SAVED_GROUP_HEADER_MAP: Record<
   Position: { key: "position", type: "number" },
   Lift: { key: "lift", type: "string" },
 };
+/** Most members a program-day group has, so most `Lift N` columns `day-groups.csv` has (#1845). */
+export const DAY_GROUP_MAX_MEMBERS = 10;
+// Program-day group header mapping (#1845): one row per group, its day's offset in the program
+// week (as `program-spec.csv`'s `Offset`), then each member's lift and, 1-based, which of the day's
+// rows of that lift it is. `Day Offset`, not `Offset`, so the file isn't taken for a program spec.
+export const DAY_GROUP_HEADER_MAP: Record<
+  string,
+  { key: string; type: "string" | "number" }
+> = {
+  "Day Offset": { key: "offset", type: "number" },
+  ...Object.fromEntries(
+    Array.from({ length: DAY_GROUP_MAX_MEMBERS }, (_, i) => [
+      [`Lift ${i + 1}`, { key: `lift${i + 1}`, type: "string" as const }],
+      [`Occurrence ${i + 1}`, { key: `occurrence${i + 1}`, type: "number" as const }],
+    ]).flat(),
+  ),
+};
 /**
  * The program CSV's columns for a row's last-set plan (#1740), by the plan field each carries.
  * Defined once here: the header map below, the parser, the validator, the export and the column

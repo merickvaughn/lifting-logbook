@@ -212,6 +212,9 @@ export const {
   undismissMissingTrainingMax,
   // /macrocycle starts the next macrocycle from the stored maxes when none is current (#1550).
   initializeMacrocycle,
+  // The dashboard ends the current macrocycle and starts the next one (#1862). It names the one it
+  // shows (`expectedMacrocycleNum`), so the API refuses a request from a stale page.
+  createMacrocycle,
 } = createApiClient({
   baseUrl: getApiUrl,
   getAuthHeaders: getClientAuthHeaders,

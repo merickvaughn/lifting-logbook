@@ -26,22 +26,23 @@ function unknownLiftsOfPlan(planned: readonly PlannedCreate<unknown>[]): ImportU
 }
 
 /**
- * An import of account-wide records that only creates (complexes #1514, custom lifts #1531). The
- * program the import is made in only files its batch for undo. A commit plans again against what is
+ * An import of records that only creates (complexes #1514, custom lifts #1531, program-day groups
+ * #1845). For account-wide records the program the import is made in only files its batch for
+ * undo; `plan` and `create` get it for records that belong to it. A commit plans again against what is
  * stored now, creates what the plan shows as new and leaves the rest; its pre-image keys each
  * created record by id, with what `create` reports it wrote, which undo compares against.
  */
 export function createOnlyHandler<T, C>(kind: {
   parse(table: SpreadsheetCell[][]): T[];
   validate(parsed: T[]): { valid: T[]; errors: ImportError[] };
-  plan(rows: readonly T[], repos: RepositoryBundle): Promise<PlannedCreate<C>[]>;
-  create(input: C, repos: RepositoryBundle): Promise<{ id: string; wrote: Record<string, unknown> }>;
+  plan(rows: readonly T[], repos: RepositoryBundle, program: string): Promise<PlannedCreate<C>[]>;
+  create(input: C, repos: RepositoryBundle, program: string): Promise<{ id: string; wrote: Record<string, unknown> }>;
 }): ImportHandler<T> {
   return {
     parse: (table) => kind.parse(table),
     validate: (parsed) => kind.validate(parsed),
-    async preview(valid, _program, repos): Promise<ImportPreview> {
-      const planned = await kind.plan(valid, repos);
+    async preview(valid, program, repos): Promise<ImportPreview> {
+      const planned = await kind.plan(valid, repos, program);
       const deltas = planned.map((p) => p.delta);
       const count = (k: ImportDelta['kind']) => deltas.filter((d) => d.kind === k).length;
       const unknownLifts = unknownLiftsOfPlan(planned);
@@ -54,12 +55,12 @@ export function createOnlyHandler<T, C>(kind: {
         ...(unknownLifts.length > 0 ? { unknownLifts } : {}),
       };
     },
-    async commit(valid, _program, repos) {
-      const planned = await kind.plan(valid, repos);
+    async commit(valid, program, repos) {
+      const planned = await kind.plan(valid, repos, program);
       const preImage: ImportPreImage = {};
       for (const { create } of planned) {
         if (create === undefined) continue;
-        const { id, wrote } = await kind.create(create, repos);
+        const { id, wrote } = await kind.create(create, repos, program);
         preImage[id] = { kind: 'created', wrote };
       }
       const created = Object.keys(preImage).length;

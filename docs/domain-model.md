@@ -645,7 +645,13 @@ first letter no row group of the workout uses, and `WorkoutLiftResponse.dayGroup
 workout opts out of one with an `ungroup` lift override whose `lift` is the group's id, which
 `applyLiftOverrides` ignores; deleting the override groups the workout again. Program-day groups
 are setup, so Clear data keeps them, while an `ungroup` override is cleared with the workout's other
-overrides. `logbook.json` carries them; no CSV does. Deleting a custom lift or a custom program
+overrides. `logbook.json` carries them, and Download My Data writes each program's to a
+`day-groups.csv` beside its `program-spec.csv` (#1845): one row per group, its `Day Offset` and
+up to ten `Lift N` / `Occurrence N` pairs, the occurrence from 1. `/import` reads that file back as
+the `day-groups` kind into the program the import is made in, skipping, with the reason, a row the
+create route would refuse (no such day, the wrong number of members, a lift twice, a lift the
+account lacks, a member another group of the day has) and silently one the program already has.
+Undo deletes the groups an import created. Deleting a custom lift or a custom program
 leaves them. A deleted custom lift's member keeps the id it was stored by as its key, so it still
 matches a planned entry that names that id, as a day that still plans the lift does, and not one
 that names the lift by its old name. Deleting a group leaves any `ungroup` override naming it,

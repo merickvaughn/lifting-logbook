@@ -255,6 +255,34 @@ describe('MacrocycleGenerationService', () => {
       ]);
     });
 
+    // #1862: a second tab asking to end a macrocycle that has already ended writes nothing.
+    it('rejects an expectedMacrocycleNum that is no longer current, writing nothing', async () => {
+      macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue({ ...stubDashboard(), macrocycleNum: 3 });
+      programSpecRepo.getProgramSpec.mockResolvedValue(stubProgramSpec());
+      trainingMaxRepo.getTrainingMaxes.mockResolvedValue(stubTrainingMaxes());
+      liftRecordRepo.getLiftRecords.mockResolvedValue(stubLiftRecords());
+
+      await expect(
+        service.startNewMacrocycle(repos, PROGRAM, { expectedMacrocycleNum: 2 }),
+      ).rejects.toMatchObject({ code: 'macrocycle-not-current' });
+
+      expect(macrocycleDashboardRepo.saveMacrocycleDashboard).not.toHaveBeenCalled();
+      expect(trainingMaxRepo.saveTrainingMaxes).not.toHaveBeenCalled();
+    });
+
+    it('starts the next macrocycle when expectedMacrocycleNum is the current one', async () => {
+      macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
+      programSpecRepo.getProgramSpec.mockResolvedValue(stubProgramSpec());
+      trainingMaxRepo.getTrainingMaxes.mockResolvedValue(stubTrainingMaxes());
+      liftRecordRepo.getLiftRecords.mockResolvedValue(stubLiftRecords());
+
+      const { dashboard: result } = await service.startNewMacrocycle(repos, PROGRAM, {
+        expectedMacrocycleNum: 1,
+      });
+
+      expect(result.macrocycleNum).toBe(2);
+    });
+
     it('fetches lift records for the current macrocycle number', async () => {
       macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
       programSpecRepo.getProgramSpec.mockResolvedValue(stubProgramSpec());

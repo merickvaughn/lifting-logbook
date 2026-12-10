@@ -165,6 +165,12 @@ jobs:
       - name: Unit test design-token sync check
         run: node --test scripts/check-design-tokens.test.mjs
 
+      - name: Verify theme text colors meet WCAG contrast
+        run: node scripts/check-theme-contrast.mjs
+
+      - name: Unit test theme contrast check
+        run: node --test scripts/check-theme-contrast.test.mjs
+
       - name: Unit test turbo cache pruning
         run: node --test scripts/prune-turbo-cache.test.mjs
 

@@ -7,7 +7,8 @@ import {
   IBarbellComplexRepository,
   UpdateBarbellComplexPatch,
 } from '../../ports/IBarbellComplexRepository';
-import { BarbellComplexConflictError, BarbellComplexNotFoundError } from '../../ports/errors';
+import { BarbellComplexConflictError, BarbellComplexNotFoundError, SavedGroupConflictError } from '../../ports/errors';
+import { isGroupNameHeld, withGroupNameLock } from './group-name-lock';
 
 interface BarbellComplexRow {
   id: string;
@@ -35,16 +36,25 @@ export class PrismaBarbellComplexRepository implements IBarbellComplexRepository
     return rows.map(toBarbellComplex);
   }
 
+  /**
+   * Under the lifter's group-name lock, refused when a saved group has the name, ignoring case
+   * (#1813); another complex with it is refused by the `(userId, lower(name))` index.
+   */
   async create(input: CreateBarbellComplexInput): Promise<BarbellComplex> {
     try {
-      const row = await this.prisma.barbellComplex.create({
-        data: {
-          userId: this.userId,
-          name: input.name,
-          components: toJson(input.components),
-          ...intervalColumns(input.interval),
-          trainingMax: input.trainingMax,
-        },
+      const row = await withGroupNameLock(this.prisma, this.userId, 'barbell_complex.create', async (tx) => {
+        if (await isGroupNameHeld(tx, 'saved_group', this.userId, input.name)) {
+          throw new SavedGroupConflictError(input.name);
+        }
+        return tx.barbellComplex.create({
+          data: {
+            userId: this.userId,
+            name: input.name,
+            components: toJson(input.components),
+            ...intervalColumns(input.interval),
+            trainingMax: input.trainingMax,
+          },
+        });
       });
       return toBarbellComplex(row);
     } catch (e) {
@@ -56,16 +66,24 @@ export class PrismaBarbellComplexRepository implements IBarbellComplexRepository
     // The PK is `id` alone, so guard on userId, as PrismaLiftModificationRepository does.
     const owned = await this.prisma.barbellComplex.findFirst({ where: { id, userId: this.userId } });
     if (!owned) throw new BarbellComplexNotFoundError(id);
+    const data = {
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.components !== undefined ? { components: toJson(patch.components) } : {}),
+      ...(patch.interval !== undefined ? intervalColumns(patch.interval) : {}),
+      ...(patch.trainingMax !== undefined ? { trainingMax: patch.trainingMax } : {}),
+    };
+    const { name } = patch;
     try {
-      const row = await this.prisma.barbellComplex.update({
-        where: { id },
-        data: {
-          ...(patch.name !== undefined ? { name: patch.name } : {}),
-          ...(patch.components !== undefined ? { components: toJson(patch.components) } : {}),
-          ...(patch.interval !== undefined ? intervalColumns(patch.interval) : {}),
-          ...(patch.trainingMax !== undefined ? { trainingMax: patch.trainingMax } : {}),
-        },
-      });
+      // A rename takes the group-name lock, as a create does (#1813).
+      const row =
+        name === undefined || name === owned.name
+          ? await this.prisma.barbellComplex.update({ where: { id }, data })
+          : await withGroupNameLock(this.prisma, this.userId, 'barbell_complex.rename', async (tx) => {
+              if (await isGroupNameHeld(tx, 'saved_group', this.userId, name)) {
+                throw new SavedGroupConflictError(name);
+              }
+              return tx.barbellComplex.update({ where: { id }, data });
+            });
       return toBarbellComplex(row);
     } catch (e) {
       throw translateWriteError(e, id, patch.name ?? owned.name);

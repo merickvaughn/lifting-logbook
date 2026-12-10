@@ -1268,6 +1268,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "excludeKind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -9541,6 +9549,7 @@
             "enum": [
               "complexes",
               "custom-lifts",
+              "day-groups",
               "groups",
               "lift-records",
               "program-spec",
@@ -9783,6 +9792,7 @@
             "enum": [
               "complexes",
               "custom-lifts",
+              "day-groups",
               "groups",
               "lift-records",
               "program-spec",
@@ -10025,6 +10035,7 @@
           "complex-round-invalid",
           "component-invalid",
           "date-invalid",
+          "day-group-invalid",
           "file-parse-failed",
           "goal-lift-duplicate",
           "goal-type-invalid",
@@ -10115,6 +10126,7 @@
         "enum": [
           "complexes",
           "custom-lifts",
+          "day-groups",
           "groups",
           "lift-records",
           "program-spec",
@@ -10251,6 +10263,7 @@
             "enum": [
               "complexes",
               "custom-lifts",
+              "day-groups",
               "groups",
               "lift-records",
               "program-spec",
@@ -12597,6 +12610,9 @@
           },
           "macrocycleDate": {
             "type": "string"
+          },
+          "expectedMacrocycleNum": {
+            "type": "number"
           }
         }
       },
@@ -14589,6 +14605,9 @@
           },
           "lastSet": {
             "$ref": "#/components/schemas/LastSetPlan"
+          },
+          "complexSlot": {
+            "type": "number"
           },
           "occurrence": {
             "type": "number"

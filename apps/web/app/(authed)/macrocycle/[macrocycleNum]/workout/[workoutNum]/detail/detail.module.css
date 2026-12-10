@@ -357,12 +357,12 @@
 }
 
 .timerHint a {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
 }
 
 .timerHint a:hover {
-  color: var(--color-accent-hover);
+  text-decoration-thickness: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -500,13 +500,13 @@
 }
 
 .quiet a {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 .linkBtn {
   font: inherit;
   font-size: var(--font-size-xs);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
   background: none;
   border: none;
@@ -835,7 +835,7 @@
 .chipOn {
   border-style: solid;
   border-color: var(--color-accent);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   background: var(--color-accent-soft);
 }
 

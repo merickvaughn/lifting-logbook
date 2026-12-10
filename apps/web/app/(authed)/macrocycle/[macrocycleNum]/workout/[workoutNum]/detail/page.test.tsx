@@ -173,6 +173,28 @@ describe('WorkoutDetailPage — accessory classification', () => {
     ]);
   });
 
+  it('names the day of the program, numbered among the program’s day offsets (#1848)', async () => {
+    mockedCustomLifts.mockResolvedValue([]);
+    seedWorkout(['Squat', 'Cable Curls']);
+    mockedWorkout.mockResolvedValue({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      offset: 4,
+      date: '2999-01-01',
+      skipped: false,
+      lifts: [{ lift: 'Cable Curls', sets: [], planned: true }],
+    });
+    // Offsets 0 and 4: the workout on 4 is Day 2.
+    mockedSpec.mockResolvedValue([spec('Squat'), { ...spec('Cable Curls'), offset: 4 }]);
+
+    document.body.innerHTML = await renderPage();
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Week 1, Day 2 · Workout 1');
+    expect(screen.getByText('Week 1, Day 2', { exact: false, selector: 'span' })).toBeInTheDocument();
+  });
+
   it('hands the timer every lift in plan order, including one the spec does not plan', async () => {
     // Position is a lift's identity for the timer (issue #980): the plan the
     // provider receives must line up index-for-index with the list this page

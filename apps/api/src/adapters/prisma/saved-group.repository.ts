@@ -2,7 +2,8 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { SavedGroup } from '@lifting-logbook/types';
 import { CreateSavedGroupInput, ISavedGroupRepository, UpdateSavedGroupPatch } from '../../ports/ISavedGroupRepository';
-import { SavedGroupConflictError, SavedGroupNotFoundError } from '../../ports/errors';
+import { BarbellComplexConflictError, SavedGroupConflictError, SavedGroupNotFoundError } from '../../ports/errors';
+import { isGroupNameHeld, withGroupNameLock } from './group-name-lock';
 
 interface SavedGroupRow {
   id: string;
@@ -26,10 +27,19 @@ export class PrismaSavedGroupRepository implements ISavedGroupRepository {
     return rows.map(toSavedGroup);
   }
 
+  /**
+   * Under the lifter's group-name lock, refused when a complex has the name, ignoring case (#1813);
+   * another group with it is refused by the `(userId, lower(name))` index.
+   */
   async create(input: CreateSavedGroupInput): Promise<SavedGroup> {
     try {
-      const row = await this.prisma.savedGroup.create({
-        data: { userId: this.userId, name: input.name, lifts: [...input.lifts] },
+      const row = await withGroupNameLock(this.prisma, this.userId, 'saved_group.create', async (tx) => {
+        if (await isGroupNameHeld(tx, 'barbell_complex', this.userId, input.name)) {
+          throw new BarbellComplexConflictError(input.name);
+        }
+        return tx.savedGroup.create({
+          data: { userId: this.userId, name: input.name, lifts: [...input.lifts] },
+        });
       });
       return toSavedGroup(row);
     } catch (e) {
@@ -41,14 +51,22 @@ export class PrismaSavedGroupRepository implements ISavedGroupRepository {
     // The PK is `id` alone, so guard on userId, as PrismaBarbellComplexRepository does.
     const owned = await this.prisma.savedGroup.findFirst({ where: { id, userId: this.userId } });
     if (!owned) throw new SavedGroupNotFoundError(id);
+    const data = {
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.lifts !== undefined ? { lifts: [...patch.lifts] } : {}),
+    };
+    const { name } = patch;
     try {
-      const row = await this.prisma.savedGroup.update({
-        where: { id },
-        data: {
-          ...(patch.name !== undefined ? { name: patch.name } : {}),
-          ...(patch.lifts !== undefined ? { lifts: [...patch.lifts] } : {}),
-        },
-      });
+      // A rename takes the group-name lock, as a create does (#1813).
+      const row =
+        name === undefined || name === owned.name
+          ? await this.prisma.savedGroup.update({ where: { id }, data })
+          : await withGroupNameLock(this.prisma, this.userId, 'saved_group.rename', async (tx) => {
+              if (await isGroupNameHeld(tx, 'barbell_complex', this.userId, name)) {
+                throw new BarbellComplexConflictError(name);
+              }
+              return tx.savedGroup.update({ where: { id }, data });
+            });
       return toSavedGroup(row);
     } catch (e) {
       throw translateWriteError(e, id, patch.name ?? owned.name);

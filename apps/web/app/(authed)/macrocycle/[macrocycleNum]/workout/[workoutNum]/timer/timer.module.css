@@ -127,7 +127,7 @@
 
 .dialTimeCounting {
   font-size: 88px;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 .dialSub {
@@ -159,12 +159,12 @@
 }
 
 .settingsIntro a {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
 }
 
 .settingsIntro a:hover {
-  color: var(--color-accent-hover);
+  text-decoration-thickness: 2px;
 }
 
 /* Clears the sticky site header, two rows tall on a phone, when the intro's link jumps here. */
@@ -598,7 +598,7 @@
 }
 
 .overrideStateSet {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   font-weight: var(--font-weight-semibold, 600);
 }
 

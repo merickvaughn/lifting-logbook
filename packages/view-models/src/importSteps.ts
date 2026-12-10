@@ -8,6 +8,7 @@ export const IMPORT_KIND_LABEL: Record<ImportKind, string> = {
   complexes: 'Complexes',
   groups: 'Supersets and circuits',
   'custom-lifts': 'Custom Lifts',
+  'day-groups': 'Day supersets and circuits',
 };
 
 export const ALL_IMPORT_KINDS: ImportKind[] = [
@@ -15,6 +16,7 @@ export const ALL_IMPORT_KINDS: ImportKind[] = [
   'training-maxes',
   'strength-goals',
   'program-spec',
+  'day-groups',
   'complexes',
   'groups',
   'custom-lifts',

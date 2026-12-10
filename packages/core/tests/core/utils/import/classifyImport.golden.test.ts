@@ -23,6 +23,9 @@ import { loadCsvFixture } from "../../../testUtils";
  *
  * #1742 added the groups profile the same way: each fixture gains it at 0, and no
  * score of an existing profile moved.
+ *
+ * #1845 added the day-groups profile the same way: groups.csv (its `Lift` column) and the
+ * ambiguous table (its shape) give it a little, every other fixture 0, and nothing else moved.
  */
 const AMBIGUOUS = [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]];
 
@@ -66,6 +69,11 @@ describe("classifyImport — golden outputs", () => {
         },
         {
           type: "groups",
+          confidence: 0,
+          closeCall: false
+        },
+        {
+          type: "day-groups",
           confidence: 0,
           closeCall: false
         }
@@ -114,6 +122,11 @@ describe("classifyImport — golden outputs", () => {
           type: "groups",
           confidence: 0,
           closeCall: false
+        },
+        {
+          type: "day-groups",
+          confidence: 0,
+          closeCall: false
         }
       ]
     });
@@ -157,6 +170,11 @@ describe("classifyImport — golden outputs", () => {
         },
         {
           type: "groups",
+          confidence: 0,
+          closeCall: false
+        },
+        {
+          type: "day-groups",
           confidence: 0,
           closeCall: false
         }
@@ -205,6 +223,11 @@ describe("classifyImport — golden outputs", () => {
           type: "groups",
           confidence: 0,
           closeCall: false
+        },
+        {
+          type: "day-groups",
+          confidence: 0,
+          closeCall: false
         }
       ]
     });
@@ -229,7 +252,8 @@ describe("classifyImport — golden outputs", () => {
         { type: "program-spec", confidence: 0.2288, closeCall: false },
         { type: "strength-goals", confidence: 0.1356, closeCall: false },
         { type: "custom-lifts", confidence: 0, closeCall: false },
-        { type: "groups", confidence: 0, closeCall: false }
+        { type: "groups", confidence: 0, closeCall: false },
+        { type: "day-groups", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -251,7 +275,8 @@ describe("classifyImport — golden outputs", () => {
         { type: "lift-records", confidence: 0.1889, closeCall: false },
         { type: "program-spec", confidence: 0.1508, closeCall: false },
         { type: "complexes", confidence: 0, closeCall: false },
-        { type: "groups", confidence: 0, closeCall: false }
+        { type: "groups", confidence: 0, closeCall: false },
+        { type: "day-groups", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -270,6 +295,7 @@ describe("classifyImport — golden outputs", () => {
       alternatives: [
         { type: "training-maxes", confidence: 0.5, closeCall: false },
         { type: "lift-records", confidence: 0.3444, closeCall: false },
+        { type: "day-groups", confidence: 0.2867, closeCall: false },
         { type: "complexes", confidence: 0.2, closeCall: false },
         { type: "strength-goals", confidence: 0.1756, closeCall: false },
         { type: "custom-lifts", confidence: 0.1, closeCall: false },
@@ -298,6 +324,11 @@ describe("classifyImport — golden outputs", () => {
         },
         {
           type: "strength-goals",
+          confidence: 0.12,
+          closeCall: true
+        },
+        {
+          type: "day-groups",
           confidence: 0.12,
           closeCall: true
         },

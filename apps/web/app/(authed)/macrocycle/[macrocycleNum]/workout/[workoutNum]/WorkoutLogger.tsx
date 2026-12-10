@@ -68,6 +68,7 @@ export default function WorkoutLogger({
   workoutNum,
   offset,
   dayNumber,
+  week,
   date,
   lifts,
   customLifts,
@@ -92,6 +93,9 @@ export default function WorkoutLogger({
   // Editable date — initialized from the server-provided scheduled date, user can override.
   const workoutDate = useWorkoutDate(workout, date, isReadOnly);
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
+  // Which day of the program this is, so "Every Day N" can be checked against it (#1848). A
+  // workout with no program day says nothing.
+  const dayLabel = week !== undefined && dayNumber !== undefined ? `Week ${week}, Day ${dayNumber}` : undefined;
 
   // Each complex slot's logged sets, by its ordinal, once a set is saved or removed on its card, so
   // the reset reads the rounds saved on this visit and a card the overview remounted shows them (#1594).
@@ -266,6 +270,7 @@ export default function WorkoutLogger({
     return (
       <WorkoutOverview
         workoutNum={workoutNum}
+        {...(dayLabel && { dayLabel })}
         lifts={lifts.map((lift) => withoutDropped(lift, shown(lift), state))}
         bodyWeight={bodyWeight}
         liftName={liftName}
@@ -444,7 +449,10 @@ export default function WorkoutLogger({
   return (
     <div className={styles.container} ref={container}>
       <header className={styles.header}>
-        <h1 className={styles.screenTitle}>Workout {workoutNum}</h1>
+        <h1 className={styles.screenTitle}>
+          Workout {workoutNum}
+          {dayLabel && <span className={styles.screenDay}> · {dayLabel}</span>}
+        </h1>
         <button
           className={styles.viewToggle}
           type="button"

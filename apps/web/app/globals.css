@@ -116,7 +116,7 @@ a {
   --color-surface-alt: #ecf0f1;
   --color-border: #ecf0f1;
   --color-border-strong: #ddd;
-  --color-text-muted: #7f8c8d;
+  --color-text-muted: #5f6b6d;
   --color-text-heading: #2c3e50;
   --color-header-from: #2c3e50;
   --color-header-to: #34495e;
@@ -125,9 +125,10 @@ a {
   --color-brand-to: #34495e;
   /* AI-suggested, unverified supplement fields (#1381). */
   --color-ai: #7c3aed;
-  --color-accent: #3498db;
-  --color-accent-hover: #2980b9;
-  --color-accent-glow: rgba(52, 152, 219, 0.3);
+  --color-accent: #2471a3;
+  --color-accent-text: #2471a3;
+  --color-accent-hover: #1f618d;
+  --color-accent-glow: rgba(36, 113, 163, 0.3);
   /* Accent-tinted surface — the active row in a timed set list (#958). */
   --color-accent-soft: #eef7fd;
   /* Rest-timer phase colors (#958, #960). The dial paints one of five — set
@@ -163,8 +164,8 @@ a {
   --color-area-calves: oklch(0.5 0.13 70);
   --color-area-glutes: oklch(0.5 0.13 350);
   --color-area-core: oklch(0.5 0.13 115);
-  --color-success: #27ae60;
-  --color-success-text: #00b894;
+  --color-success: #1e8449;
+  --color-success-text: #14633a;
   --color-success-bg: #a8e6cf;
   --color-success-border: #c3e6cb;
   --color-error-text: #c0392b;
@@ -186,7 +187,7 @@ a {
 
 [data-theme="iron"] {
   --color-text: #1a1a1a;
-  --color-error: #dc2626;
+  --color-error: #c11d1d;
   --color-warn-text: #856404;
   --color-text-inverted: #fff;
   --color-on-accent: #1a1a1a;
@@ -196,7 +197,7 @@ a {
   --color-surface-alt: #eeeeee;
   --color-border: #dddddd;
   --color-border-strong: #cccccc;
-  --color-text-muted: #6b7280;
+  --color-text-muted: #5f6673;
   --color-text-heading: #1a1a1a;
   --color-header-from: #1a1a1a;
   --color-header-to: #2d2d2d;
@@ -206,6 +207,7 @@ a {
   /* AI-suggested, unverified supplement fields (#1381). */
   --color-ai: #7c3aed;
   --color-accent: #22c55e;
+  --color-accent-text: #15703a;
   --color-accent-hover: #16a34a;
   --color-accent-glow: rgba(34, 197, 94, 0.3);
   /* Green-tinted rather than blue, to track this theme's accent (#958). */
@@ -239,10 +241,10 @@ a {
   --color-area-glutes: oklch(0.5 0.13 350);
   --color-area-core: oklch(0.5 0.13 115);
   --color-success: #22c55e;
-  --color-success-text: #16a34a;
+  --color-success-text: #15703a;
   --color-success-bg: #f0fdf4;
   --color-success-border: #bbf7d0;
-  --color-error-text: #dc2626;
+  --color-error-text: #c11d1d;
   --color-error-bg: #fef2f2;
   --color-warn-bg: #fef9c3;
   --color-warn-border: #fde047;
@@ -250,7 +252,7 @@ a {
   --color-info-text: #0369a1;
   --color-completed-bg: #f0fdf4;
   --color-upcoming-bg: #fef9c3;
-  --color-upcoming-text: #dc2626;
+  --color-upcoming-text: #c11d1d;
   --color-missed-bg: #fef2f2;
   --color-missed-border: #fecaca;
 }
@@ -280,6 +282,7 @@ a {
   --color-brand-to: #a9bdd2;
   --color-ai: #b794f6;
   --color-accent: #4aa3e0;
+  --color-accent-text: #4aa3e0;
   --color-accent-hover: #6bb7ea;
   --color-accent-glow: rgba(74, 163, 224, 0.35);
   --color-accent-soft: #17303f;
@@ -346,6 +349,7 @@ a {
   --color-brand-to: #c9c9c9;
   --color-ai: #b794f6;
   --color-accent: #22c55e;
+  --color-accent-text: #22c55e;
   --color-accent-hover: #4ade80;
   --color-accent-glow: rgba(34, 197, 94, 0.35);
   --color-accent-soft: #14271b;

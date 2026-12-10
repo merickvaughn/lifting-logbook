@@ -144,7 +144,7 @@
 
 .reasonList li::before {
   content: '✓ ';
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .candidateList {
@@ -827,7 +827,7 @@
 
 .undoExclude:hover {
   background: var(--color-info-bg);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 /* ── Preview step (split card) ──────────────────────────────── */

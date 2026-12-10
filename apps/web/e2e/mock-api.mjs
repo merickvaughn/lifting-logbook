@@ -260,6 +260,8 @@ const GOOGLE_SHEET_LINKED = {
 function createInitialState() {
   return {
     noCurrentMacrocycle: false,
+    // Starting the next macrocycle (#1862) moves the current one's number on.
+    macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
     // POST /programs/:p/switch changes it, as on the API, so History can be read after a switch (#1304).
     activeProgram: '5-3-1',
     // What Clear data would remove, and the backups it leaves (#1310).
@@ -2041,9 +2043,12 @@ const server = createServer(async (req, res) => {
   // -------------------------------------------------------------------------
   if (parts[0] === 'measurements') {
     if (method === 'GET' && parts.length === 1) {
+      // `kind` keeps one kind and `excludeKind` leaves one out (#1928), as the API does.
+      const kind = url.searchParams.get('kind');
+      const excludeKind = url.searchParams.get('excludeKind');
       json(
         res,
-        [...state.measurements.values()].sort(
+        [...state.measurements.values()].filter((m) => (!kind || m.kind === kind) && m.kind !== excludeKind).sort(
           (a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.side.localeCompare(b.side),
         ),
       );
@@ -2166,8 +2171,28 @@ const server = createServer(async (req, res) => {
           week.completed = week.workouts.every((wo) => wo.skipped);
         }
         dashboard.skippedWorkoutNums = [...state.skippedWorkouts];
+        dashboard.macrocycleNum = state.macrocycleNum;
         json(res, dashboard);
       }
+      return;
+    }
+
+    // POST /programs/:p/macrocycles (#1862): ends the current macrocycle, starts the next and
+    // recalculates the maxes. Only squat goes up, so the page shows a changed and an unchanged row.
+    if (method === 'POST' && rest[0] === 'macrocycles' && rest.length === 1) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      const expected = body.expectedMacrocycleNum;
+      if (expected !== undefined && expected !== state.macrocycleNum) {
+        const conflict = { statusCode: 409, message: 'Not the current macrocycle', code: 'macrocycle-not-current' };
+        json(res, { ...conflict, macrocycleNum: state.macrocycleNum }, 409);
+        return;
+      }
+      state.macrocycleNum += 1;
+      state.trainingMaxes = state.trainingMaxes.map((max) =>
+        max.lift === 'squat' ? { ...max, weight: max.weight + 10 } : max,
+      );
+      json(res, { ...MACROCYCLE_DASHBOARD, macrocycleNum: state.macrocycleNum }, 201);
       return;
     }
 
