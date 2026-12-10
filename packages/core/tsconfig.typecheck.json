@@ -17,7 +17,7 @@
       "@lifting-logbook/types/values": ["../types/src/values.ts"], "@lifting-logbook/types": ["../types/src/index.ts"]
     }
   },
-  // platform-globals.d.ts declares the globals core may use beyond ES2020 (#1649 tracks `URL`).
+  // platform-globals.d.ts declares the globals core may use beyond ES2020 (none at present; #1649 removed `URL`).
   "include": ["src/**/*.ts", "platform-globals.d.ts"],
   // csv-parse's declarations reference Node's types (`/// <reference types="node" />`), so a
   // program holding a file that imports it gets every Node global and the check would pass

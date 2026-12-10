@@ -1,6 +1,7 @@
 import type { SupplementDose, SupplementImportRowBody, SupplementLink, SupplementSheetTab, SupplementSlot } from '@lifting-logbook/types';
 import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import { findSupplement } from '../catalog/supplements';
+import { parseHttpUrl } from '../utils/httpUrl';
 
 /**
  * Maps the rows of a supplement sheet (Nutrition_2026 › Supplements: `Compound | Amount | Timing |
@@ -84,23 +85,28 @@ const SAVABLE_HOST = /^([a-z0-9-]+\.)+([a-z]{2,}|xn--[a-z0-9-]+)$/;
  * when the item form couldn't save it: not an http(s) URL, a host `@IsUrl` rejects, or too long.
  */
 export function canonicalProductUrl(raw: string): string | undefined {
-  let url: URL;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    return undefined;
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
-  if (!SAVABLE_HOST.test(url.hostname)) return undefined;
-  url.username = '';
-  url.password = '';
+  const url = parseHttpUrl(raw.trim());
+  if (!url || !SAVABLE_HOST.test(url.hostname)) return undefined;
   const domain = url.hostname.replace(/^www\./, '');
   const asin = /\/(?:dp|gp\/product|gp\/aw\/d|exec\/obidos\/ASIN)\/([A-Z0-9]{10})(?:[/?]|$)/i.exec(url.pathname);
   if (AMAZON_DOMAINS.has(domain) && asin) return `https://www.${domain}/dp/${(asin[1] ?? '').toUpperCase()}`;
-  for (const key of [...url.searchParams.keys()]) if (TRACKING_PARAM.test(key)) url.searchParams.delete(key);
-  url.hash = '';
-  const out = url.toString();
+  const query = url.search
+    .slice(1)
+    .split('&')
+    .filter((pair) => !TRACKING_PARAM.test(queryKey(pair)))
+    .join('&');
+  const out = `${url.protocol}//${url.hostname}${url.port ? `:${url.port}` : ''}${url.pathname}${query ? `?${query}` : ''}`;
   return out.length > TEXT_MAX ? undefined : out;
+}
+
+/** A query pair's key, decoded as a form value is (`+` is a space). */
+function queryKey(pair: string): string {
+  const key = (pair.split('=')[0] ?? '').replace(/\+/g, ' ');
+  try {
+    return decodeURIComponent(key);
+  } catch {
+    return key;
+  }
 }
 
 /** A sheet row mapped to an item to import, before the lifter reviews it. */

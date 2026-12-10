@@ -1,4 +1,5 @@
 import type {
+  CustomProgramSpecResponseRow,
   CustomProgramSpecRow,
   ImportError,
   LastSetPlan,
@@ -238,7 +239,8 @@ export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
   };
 }
 
-export function toSpecRow(s: ReadSpecRow): CustomProgramSpecRow {
+/** A stored row as the API returns it: a legacy `weekType` reads back as stored (#1685). */
+export function toSpecRow(s: ReadSpecRow): CustomProgramSpecResponseRow {
   const lastSet = readStoredLastSet(s);
   return {
     week: s.week,

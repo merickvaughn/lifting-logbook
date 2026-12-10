@@ -4346,6 +4346,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "occurrence",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6401,6 +6409,7 @@
           "lift-alias-not-found",
           "lift-modification-exists",
           "lift-modification-not-found",
+          "lift-occurrence-not-listed",
           "lift-override-exists",
           "lift-override-limit",
           "macrocycle-busy",
@@ -8146,7 +8155,7 @@
           "specs": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CustomProgramSpecRow"
+              "$ref": "#/components/schemas/CustomProgramSpecResponseRow"
             }
           }
         },
@@ -8160,9 +8169,12 @@
           "specs"
         ]
       },
-      "CustomProgramSpecRow": {
+      "CustomProgramSpecResponseRow": {
         "type": "object",
         "properties": {
+          "weekType": {
+            "type": "string"
+          },
           "week": {
             "type": "number"
           },
@@ -8194,9 +8206,6 @@
             "type": "number"
           },
           "activation": {
-            "type": "string"
-          },
-          "weekType": {
             "type": "string"
           },
           "progression": {
@@ -11114,6 +11123,9 @@
           "lift": {
             "$ref": "#/components/schemas/LiftName"
           },
+          "reps": {
+            "type": "number"
+          },
           "program": {
             "type": "string"
           },
@@ -11133,9 +11145,6 @@
             "type": "number"
           },
           "weight": {
-            "type": "number"
-          },
-          "reps": {
             "type": "number"
           },
           "notes": {
@@ -11187,13 +11196,13 @@
         },
         "required": [
           "lift",
+          "reps",
           "program",
           "macrocycleNum",
           "workoutNum",
           "date",
           "setNum",
           "weight",
-          "reps",
           "notes",
           "id"
         ]

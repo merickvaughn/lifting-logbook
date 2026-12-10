@@ -22,9 +22,11 @@ export function SourceStep({ w }: { w: ImportWizardController }) {
       )}
       {programs.length === 0 ? (
         !programsLoadFailed && (
+          // Analyze stays off with no program to import into, so say why (#1964).
           <p className={styles.infoBox}>
-            You don&apos;t have a program yet.{' '}
-            <Link href="/programs">Choose one</Link> to import into.
+            Analyze needs a program to import into, and you don&apos;t have one yet. On{' '}
+            <Link href="/programs">Programs</Link>, choose one under Browse Programs or build your
+            own under My Programs, then come back here.
           </p>
         )
       ) : (
@@ -53,6 +55,8 @@ export function SourceStep({ w }: { w: ImportWizardController }) {
             <input
               type="radio"
               name="import-source"
+              // A radio with no value reports "on", which some assistive tools read out (#1964).
+              value="file"
               checked={state.sourceMode === 'file'}
               onChange={() => dispatch({ type: 'sourceModeSet', mode: 'file' })}
             />{' '}
@@ -62,6 +66,7 @@ export function SourceStep({ w }: { w: ImportWizardController }) {
             <input
               type="radio"
               name="import-source"
+              value="sheet"
               checked={state.sourceMode === 'sheet'}
               onChange={() => dispatch({ type: 'sourceModeSet', mode: 'sheet' })}
             />{' '}

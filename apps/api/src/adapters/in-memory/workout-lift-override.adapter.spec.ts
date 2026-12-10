@@ -125,15 +125,19 @@ describe('InMemoryWorkoutLiftOverrideRepository', () => {
     ]);
   });
 
-  it('deletes every override of a lift, of either kind', async () => {
+  it('deletes every override of one occurrence of a lift, of either kind, leaving its other occurrences (#1778)', async () => {
     const repo = new InMemoryWorkoutLiftOverrideRepository();
     await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'add' });
     await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'replace', replacedBy: 'Pull-up' });
+    await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'add', occurrence: 1 });
     await repo.upsertOverride(...W, { lift: 'Face Pulls', action: 'add' });
 
-    await repo.deleteOverride(...W, 'Chin-up');
+    await repo.deleteOverride(...W, 'Chin-up', 0);
 
-    expect(await repo.getOverrides(...W)).toEqual([{ lift: 'Face Pulls', action: 'add' }]);
+    expect(await repo.getOverrides(...W)).toEqual([
+      { lift: 'Chin-up', action: 'add', occurrence: 1 },
+      { lift: 'Face Pulls', action: 'add' },
+    ]);
   });
 
   it("reads one macrocycle's overrides by workout, leaving other macrocycles, programs and emptied workouts out (#1028)", async () => {
@@ -141,7 +145,7 @@ describe('InMemoryWorkoutLiftOverrideRepository', () => {
     await repo.upsertOverride('5-3-1', 2, 7, { lift: 'Squat', action: 'replace', replacedBy: 'Front Squat' });
     await repo.upsertOverride('5-3-1', 2, 7, { lift: 'Front Squat', action: 'replace', replacedBy: 'Box Squat' });
     await repo.upsertOverride('5-3-1', 2, 8, { lift: 'Dips', action: 'add' });
-    await repo.deleteOverride('5-3-1', 2, 8, 'Dips');
+    await repo.deleteOverride('5-3-1', 2, 8, 'Dips', 0);
     await repo.upsertOverride('5-3-1', 3, 7, { lift: 'Dips', action: 'add' });
     await repo.upsertOverride('leangains', 2, 7, { lift: 'Dips', action: 'add' });
 
