@@ -11,6 +11,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
   UseInterceptors,
 } from '@nestjs/common';
 import { LIFT_NAMES, LiftOverrideResponse, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types';
@@ -146,9 +147,12 @@ export class ManageLiftsController {
     @Param('lift') lift: string,
     @CurrentUser() user: AuthUser,
     @Headers(MACROCYCLE_ID_HEADER) macrocycleId?: string,
+    // Which occurrence of the lift, as POST names it: absent is the first (#1778).
+    @Query('occurrence') occurrenceParam?: string,
   ): Promise<void> {
     const macrocycleNum = Number.parseInt(macrocycleNumParam, 10);
     const workoutNum = Number.parseInt(workoutNumParam, 10);
+    const occurrence = occurrenceParam === undefined ? 0 : Number(occurrenceParam);
 
     if (!Number.isInteger(macrocycleNum) || macrocycleNum < 1) {
       throw new BadRequestException('macrocycleNum must be a positive integer');
@@ -156,11 +160,14 @@ export class ManageLiftsController {
     if (!isValidWorkoutNum(workoutNum)) {
       throw new BadRequestException('workoutNum must be a positive integer');
     }
+    if (!Number.isInteger(occurrence) || occurrence < 0 || occurrence > MAX_LIFT_OCCURRENCE) {
+      throw new BadRequestException(`occurrence must be a whole number from 0 to ${MAX_LIFT_OCCURRENCE}`);
+    }
 
     const repos = await this.factory.forUser(user);
     const idRow = await checkMacrocycleId(repos, program, macrocycleNum, macrocycleId, 'DELETE lift-overrides');
     assertMacrocycleWritable(program, idRow);
     await repos.workoutLiftOverride.lockOverrides();
-    await repos.workoutLiftOverride.deleteOverride(program, macrocycleNum, workoutNum, decodeURIComponent(lift));
+    await repos.workoutLiftOverride.deleteOverride(program, macrocycleNum, workoutNum, decodeURIComponent(lift), occurrence);
   }
 }
