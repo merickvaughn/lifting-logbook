@@ -32,6 +32,11 @@ const SIDE_LINE: Record<BodyMeasurementSide, { className: string; legend: string
 };
 const GROUPS = Object.entries(MEASUREMENT_GROUP_LABELS) as [MeasurementKindDef['group'], string][];
 
+/** A latest row's name, its side in brackets: "Upper arm (left)". */
+function rowName(row: { kind: { label: string }; side: BodyMeasurementSide }): string {
+  return [row.kind.label, row.side === 'none' ? '' : `(${SIDE_LABEL[row.side].toLowerCase()})`].filter(Boolean).join(' ');
+}
+
 /**
  * History > Measurements (#1866): the weigh-ins section (`weight`), then the other body
  * measurements: a dated form to record them, each kind's latest value with its date, and a chart of
@@ -67,29 +72,49 @@ export default function MeasurementsTab({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const actionButtons = useRef(new Map<string, HTMLButtonElement>());
   const heading = useRef<HTMLHeadingElement>(null);
-  /** The row whose button takes focus after a render: its Confirm, its Delete, or the heading if it's gone. */
-  const [focusRow, setFocusRow] = useState<string | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
+  /**
+   * The rows whose button may take focus after a render, first one still shown wins: its Confirm or
+   * Delete, then the row after it, then the one before; the heading if none is left.
+   */
+  const [focusRows, setFocusRows] = useState<string[] | null>(null);
   useEffect(() => {
-    if (focusRow === null) return;
-    (actionButtons.current.get(focusRow) ?? heading.current)?.focus();
-    setFocusRow(null);
-  }, [focusRow]);
+    if (focusRows === null) return;
+    const button = focusRows.map((k) => actionButtons.current.get(k)).find(Boolean);
+    (button ?? heading.current)?.focus();
+    setFocusRows(null);
+  }, [focusRows]);
+  const rowKey = (row: { kind: { id: string }; side: BodyMeasurementSide }) => `${row.kind.id}|${row.side}`;
 
-  async function handleDelete(row: { date: string; kind: { id: string }; side: BodyMeasurementSide }, key: string) {
+  function cancelDelete(key: string) {
+    setConfirming(null);
+    setDeleteError(null);
+    setFocusRows([key]);
+  }
+
+  async function handleDelete(
+    row: { date: string; kind: { id: string; label: string }; side: BodyMeasurementSide },
+    key: string,
+  ) {
     setDeleting(true);
     setDeleteError(null);
+    setDeleted(null);
+    const at = latest.findIndex((r) => rowKey(r) === key);
+    const neighbours = [latest[at + 1], latest[at - 1]].flatMap((r) => (r ? [rowKey(r)] : []));
     try {
       await deleteMeasurement(row.date, row.kind.id, row.side);
       const gone = measurements.find((e) => e.date === row.date && e.kind === row.kind.id && e.side === row.side);
       if (gone) onDeleted(gone);
       setConfirming(null);
+      setDeleted(`Deleted ${rowName(row)} of ${row.date}.`);
+      // An earlier value of the same kind and side takes the row's place; else a neighbour's Delete takes focus.
+      setFocusRows([key, ...neighbours]);
     } catch (e) {
       logClientError('deleteMeasurement', e, { date: row.date, kind: row.kind.id, side: row.side });
       setDeleteError(bodyWeightError(e, 'Deleting the measurement failed. Try again in a moment.'));
+      setFocusRows([key]);
     } finally {
       setDeleting(false);
-      // An earlier value of the same kind and side takes the row's place, and its Delete takes focus.
-      setFocusRow(key);
     }
   }
 
@@ -152,6 +177,12 @@ export default function MeasurementsTab({
 
         <RecordMeasurements lengthUnit={lengthUnit} onRecorded={onRecorded} />
 
+        {deleted && (
+          <p role="status" className={styles.bodyWeightHint}>
+            {deleted}
+          </p>
+        )}
+
         {latest.length === 0 ? (
           !loadFailed && <p className={styles.empty}>No measurements yet.</p>
         ) : (
@@ -167,7 +198,7 @@ export default function MeasurementsTab({
               </p>
             )}
             <div className={styles.tableWrapper}>
-              <table className={styles.table} aria-label="Latest measurements">
+              <table className={`${styles.table} ${styles.measureTable}`} aria-label="Latest measurements">
                 <thead>
                   <tr>
                     <th scope="col">Measurement</th>
@@ -183,10 +214,8 @@ export default function MeasurementsTab({
                     const unit = displayUnitFor(row.kind, lengthUnit);
                     const shown = convertMeasurement(row.value, row.unit, unit);
                     const flat = showFlat && row.kind.flatSpan;
-                    const name = [row.kind.label, row.side === 'none' ? '' : `(${SIDE_LABEL[row.side].toLowerCase()})`]
-                      .filter(Boolean)
-                      .join(' ');
-                    const key = `${row.kind.id}|${row.side}`;
+                    const name = rowName(row);
+                    const key = rowKey(row);
                     const keep = (el: HTMLButtonElement | null) => {
                       if (el) actionButtons.current.set(key, el);
                       else actionButtons.current.delete(key);
@@ -201,7 +230,12 @@ export default function MeasurementsTab({
                           {flat ? `${aroundToFlat(row.kind.id, shown)} ${unit} flat` : `${shown} ${unit}`}
                         </td>
                         <td>{row.date}</td>
-                        <td>
+                        <td
+                          className={styles.measureActions}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape' && confirming === key && !deleting) cancelDelete(key);
+                          }}
+                        >
                           {confirming === key ? (
                             <>
                               <button
@@ -218,10 +252,7 @@ export default function MeasurementsTab({
                                 type="button"
                                 className={styles.bodyWeightButton}
                                 aria-label={`Keep ${name} of ${row.date}`}
-                                onClick={() => {
-                                  setConfirming(null);
-                                  setFocusRow(key);
-                                }}
+                                onClick={() => cancelDelete(key)}
                                 disabled={deleting}
                               >
                                 Keep
@@ -236,7 +267,8 @@ export default function MeasurementsTab({
                               onClick={() => {
                                 setConfirming(key);
                                 setDeleteError(null);
-                                setFocusRow(key);
+                                setDeleted(null);
+                                setFocusRows([key]);
                               }}
                               disabled={deleting}
                             >

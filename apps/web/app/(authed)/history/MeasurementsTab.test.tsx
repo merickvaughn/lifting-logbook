@@ -309,6 +309,10 @@ describe('Deleting a measurement (#1999)', () => {
       side: 'none',
     });
     expect(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' })).toHaveFocus();
+
+    // Keeping the value clears the failure, which no longer applies.
+    await user.click(screen.getByRole('button', { name: 'Keep Chest of 2026-11-20' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('falls back to a generic message when the delete fails otherwise', async () => {
@@ -330,5 +334,26 @@ describe('Deleting a measurement (#1999)', () => {
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Body measurements' })).toHaveFocus());
     expect(screen.getByText('No measurements yet.')).toBeInTheDocument();
+    expect(screen.getByText('Deleted Chest of 2026-11-20.')).toHaveAttribute('role', 'status');
+  });
+
+  it('moves focus to the next row’s Delete when the deleted row leaves the table', async () => {
+    const user = await openTab([m('2026-11-10', 'neck', 15.5), m('2026-11-20', 'chest', 41)]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Neck (collar) of 2026-11-10' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete: Neck (collar) of 2026-11-10' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' })).toHaveFocus());
+    expect(screen.getByText('Deleted Neck (collar) of 2026-11-10.')).toBeInTheDocument();
+  });
+
+  it('Escape cancels the confirm step like Keep', async () => {
+    const user = await openTab([m('2026-11-20', 'chest', 41)]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.keyboard('{Escape}');
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' })).toHaveFocus();
   });
 });
