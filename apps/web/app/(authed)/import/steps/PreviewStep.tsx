@@ -7,6 +7,7 @@ import styles from '../import.module.css';
 export function PreviewStep({ w }: { w: ImportWizardController }) {
   const { plannedCommit, commitErrors } = w.state;
   const { unresolvedCount, changedCount } = w.model;
+  const excludedCount = (w.model.previewBody?.deltas ?? []).filter((d) => w.state.excludedKeys.has(d.key)).length;
   return (
     <>
       <h2 className={styles.stepTitle}>Preview changes</h2>
@@ -25,6 +26,13 @@ export function PreviewStep({ w }: { w: ImportWizardController }) {
               <span className={styles.countValue}>{plannedCommit.counts.skipped}</span>
               <span className={styles.countLabel}>Skip</span>
             </div>
+            {/* Rows the lifter left out at Review, which the counts above don't include (#1948). */}
+            {excludedCount > 0 && (
+              <div className={styles.countPill}>
+                <span className={styles.countValue}>{excludedCount}</span>
+                <span className={styles.countLabel}>Excluded</span>
+              </div>
+            )}
           </>
         )}
         {unresolvedCount > 0 && (

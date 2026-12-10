@@ -1283,8 +1283,10 @@ export type ImportRowStatus = 'ok' | 'incomplete' | 'ambiguous' | 'undated';
 export interface ImportDelta {
   /** Stable identity of the affected entity (lift id, spec-row natural key, …). */
   key: string;
-  /** Display label (e.g. "Back Squat", "Week 1 · Bench Press"). */
+  /** Display label (e.g. "Back Squat", "Week 1, Day 1 · Bench Press (#1)"). */
   label: string;
+  /** The program week, on program-spec deltas only, so Review can group rows by week (#1948). */
+  week?: number;
   kind: 'create' | 'update' | 'skip';
   /** Prior stored value, present for updates and skips; absent for creates. */
   before?: string;

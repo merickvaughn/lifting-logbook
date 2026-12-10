@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { ImportPreview } from '@lifting-logbook/types';
 import { writtenGoalRows, type ReviewFilter } from '@lifting-logbook/view-models/import';
 import SpellingCollisionNotice from '../../SpellingCollisionNotice';
@@ -157,8 +158,18 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
           </tr>
         </thead>
         <tbody>
-          {model.visibleDeltas.map((d) => (
-            <DeltaRow key={d.key} w={w} d={d} />
+          {/* A program's rows sit under a heading per week (#1948). */}
+          {model.visibleDeltas.map((d, i) => (
+            <Fragment key={d.key}>
+              {d.week !== undefined && d.week !== model.visibleDeltas[i - 1]?.week && (
+                <tr className={styles.deltaWeekRow}>
+                  <th colSpan={5} scope="colgroup">
+                    Week {d.week}
+                  </th>
+                </tr>
+              )}
+              <DeltaRow w={w} d={d} />
+            </Fragment>
           ))}
         </tbody>
       </table>

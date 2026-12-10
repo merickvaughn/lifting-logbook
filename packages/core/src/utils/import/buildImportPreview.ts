@@ -307,9 +307,21 @@ export function buildStrengthGoalPreview(
   return tally(deltas);
 }
 
+/**
+ * A row's warm-up fractions as percentages, `40/50/60%`, or '' when it has none (#1948: a blank
+ * cell read `5×10 @ ,`). A part that isn't a number shows as written.
+ */
+function warmUpText(warmUpPct: string): string {
+  const parts = (warmUpPct ?? '').split(',').map((p) => p.trim()).filter((p) => p !== '');
+  if (parts.length === 0) return '';
+  const numbers = parts.map(Number);
+  if (numbers.some((n) => !Number.isFinite(n))) return `, warm-up ${parts.join('/')}`;
+  return `, warm-up ${numbers.map((n) => Number((n <= 1 ? n * 100 : n).toFixed(1))).join('/')}%`;
+}
+
 function specValue(r: LiftingProgramSpec): string {
   const amrap = normalizeAmrap(r.amrap) ? ' AMRAP' : '';
-  return `${r.sets}×${r.reps}${amrap} @ ${r.warmUpPct}`;
+  return `${r.sets}×${r.reps}${amrap}${warmUpText(r.warmUpPct)}`;
 }
 
 /**
@@ -404,16 +416,23 @@ function updateValues(
   prior: LiftingProgramSpec,
 ): { before: string; after: string } {
   const incoming = withStoredColumns(r, prior);
-  let before = specValue(prior);
-  let after = specValue(incoming);
+  const was: string[] = [];
+  const now: string[] = [];
   for (const [header, value] of UNSUMMARIZED_COLUMNS) {
-    const was = String(value(prior) ?? '') || 'none';
-    const now = String(value(incoming) ?? '') || 'none';
-    if (was === now) continue;
-    before += `, ${header} ${was}`;
-    after += `, ${header} ${now}`;
+    const a = String(value(prior) ?? '') || 'none';
+    const b = String(value(incoming) ?? '') || 'none';
+    if (a === b) continue;
+    was.push(`${header} ${a}`);
+    now.push(`${header} ${b}`);
   }
-  return { before, after };
+  // An unchanged summary is left off both sides, so only what changes shows (#1948).
+  const beforeSummary = specValue(prior);
+  const afterSummary = specValue(incoming);
+  if (beforeSummary !== afterSummary || was.length === 0) {
+    was.unshift(beforeSummary);
+    now.unshift(afterSummary);
+  }
+  return { before: was.join(', '), after: now.join(', ') };
 }
 
 /**
@@ -443,11 +462,14 @@ export function buildProgramSpecPreview(
     // about-to-be-created) spec row as its first occurrence.
     const prior = existingByKey.get(key);
     const displayKey = dedupeDisplayKey(key, seenCounts);
-    const label = `Week ${r.week} · ${liftLabel(r.lift)} (#${r.order})`;
+    // The day, as the program editor numbers it, so rows on different days don't share a label
+    // (#1948). `week` lets Review group rows under a heading.
+    const label = `Week ${r.week}, Day ${r.offset + 1} · ${liftLabel(r.lift)} (#${r.order})`;
+    const week = r.week;
     deltas.push(
       prior
-        ? { key: displayKey, label, kind, ...updateValues(r, prior), rowIndex }
-        : { key: displayKey, label, kind, after: specValue(r), rowIndex },
+        ? { key: displayKey, label, kind, ...updateValues(r, prior), rowIndex, week }
+        : { key: displayKey, label, kind, after: specValue(r), rowIndex, week },
     );
   }
   return tally(deltas);
