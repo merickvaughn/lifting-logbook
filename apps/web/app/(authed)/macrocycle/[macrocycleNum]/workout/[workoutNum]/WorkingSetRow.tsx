@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type {
   CreateLiftRecordRequest,
   LiftModificationResponse,
@@ -154,6 +154,8 @@ export default function WorkingSetRow({
   const setName = liftLabel === undefined ? `set ${set.setNum}` : `${liftLabel} set ${set.setNum}`;
   const choices = editChoices(modifications, loggedRecord);
   const errorId = useId();
+  const weightInput = useRef<HTMLInputElement>(null);
+  const repsInput = useRef<HTMLInputElement>(null);
 
   function handleEditStart() {
     setEditModifications(modificationIds(loggedRecord));
@@ -167,11 +169,18 @@ export default function WorkingSetRow({
     setBadEntry(null);
     const parsed = unplanned && entry.weight.trim() === '' ? null : parseSetEntry(entry.weight, entry.reps);
     if (!parsed) {
-      setError('Enter valid weight and reps.');
-      setBadEntry({
+      const bad = {
         weight: (unplanned && entry.weight.trim() === '') || parseSetEntry(entry.weight, '1') === null,
         reps: parseSetEntry('0', entry.reps) === null,
-      });
+      };
+      // Says which input is wrong, and goes to it, so a screen reader user needn't look (#1945).
+      setError(
+        bad.weight && !bad.reps ? 'Enter a valid weight.'
+        : bad.reps && !bad.weight ? 'Enter valid reps.'
+        : 'Enter valid weight and reps.',
+      );
+      setBadEntry(bad);
+      (bad.weight ? weightInput : repsInput).current?.focus();
       return null;
     }
     const staged = parseStageEntries(stageEntries, parsed.weight);
@@ -329,6 +338,7 @@ export default function WorkingSetRow({
         </label>
         <input
           id={`weight-${lift}-${set.setNum}`}
+          ref={weightInput}
           className={styles.setInput}
           type="number"
           min="0"
@@ -353,6 +363,7 @@ export default function WorkingSetRow({
         </label>
         <input
           id={`reps-${lift}-${set.setNum}`}
+          ref={repsInput}
           className={styles.setInput}
           type="number"
           min="0"

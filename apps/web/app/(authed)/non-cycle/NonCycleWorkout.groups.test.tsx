@@ -207,12 +207,13 @@ describe('a superset on a non-cycle workout', () => {
     await user.type(repsInput, '8');
     await user.click(within(repsInput.closest('form') as HTMLFormElement).getByRole('button', { name: 'Log Bench Press, set 1' }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter valid weight and reps.');
+    // The error says which input is wrong, marks it and goes to it; the reps that are fine aren't marked (#1945).
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid weight.');
     expect(createNonCycleWorkout).not.toHaveBeenCalled();
-    // The empty weight is marked, and the reps that are fine aren't (#1945).
     const weightInput = screen.getByLabelText('Bench Press set 1 weight in lbs');
     expect(weightInput).toHaveAttribute('aria-invalid', 'true');
-    expect(weightInput).toHaveAccessibleDescription('Enter valid weight and reps.');
+    expect(weightInput).toHaveAccessibleDescription('Enter a valid weight.');
+    expect(weightInput).toHaveFocus();
     expect(repsInput).not.toHaveAttribute('aria-invalid');
     await user.type(weightInput, '135');
     expect(weightInput).not.toHaveAttribute('aria-invalid');
@@ -226,6 +227,11 @@ describe('a superset on a non-cycle workout', () => {
 
     expect(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add a rest-pause to Barbell Row, set 1' })).toBeInTheDocument();
+    // A stage's inputs and Remove are named for the lift and set too.
+    await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
+    expect(screen.getByLabelText('Bench Press, set 1 stage 2 weight in lbs')).toBeInTheDocument();
+    expect(screen.getByLabelText('Bench Press, set 1 stage 2 reps')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Remove Bench Press, set 1 stage 2' })).toBeInTheDocument();
     expect(
       screen.getByText('For a lift outside your groups. Log a group’s sets on its card below.'),
     ).toBeInTheDocument();
