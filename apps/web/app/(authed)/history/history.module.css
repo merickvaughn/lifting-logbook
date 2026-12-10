@@ -110,6 +110,7 @@
    page-colored layers scroll with the table and cover the shadow at each end. */
 .tableWrapper {
   --scroll-shadow: color-mix(in srgb, var(--color-text) 22%, transparent);
+  container-type: inline-size;
   overflow-x: auto;
   background:
     linear-gradient(to right, var(--color-bg) 40%, transparent) left / 3rem 100% no-repeat local,
@@ -217,6 +218,45 @@
 
 .undoButton {
   composes: inlineButton;
+}
+
+/* Lift History's form for correcting a logged set (#1995), in the row under the set. */
+/* The form's row spans the whole table, which can be wider than a phone screen. Holding the
+   form at the scroll box's left edge, no wider than the box, keeps Save and Cancel on screen. */
+.editSetForm {
+  position: sticky;
+  left: 0;
+  max-width: calc(100cqi - 1.5rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.editSetField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.editSetField input {
+  width: 6rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 1rem;
+}
+
+.editSetNotes {
+  flex: 1 1 12rem;
+}
+
+.editSetNotes input {
+  width: 100%;
+}
+
+.editSetActions {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .undoError {

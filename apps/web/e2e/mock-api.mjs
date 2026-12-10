@@ -259,6 +259,11 @@ const GOOGLE_SHEET_LINKED = {
 
 function createInitialState() {
   return {
+    // GET /programs/:p/lift-records, and a PATCH's change to one (#1995), so a reload shows it.
+    liftRecords: LIFT_RECORDS.map((r) => ({ ...r })),
+    // /__reset?withLegacyHistory=true (#1995): macrocycle 1 is `legacy`, not `imported`, so History
+    // offers its sets for editing.
+    legacyHistory: false,
     noCurrentMacrocycle: false,
     // Starting the next macrocycle (#1862) moves the current one's number on.
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
@@ -1001,6 +1006,9 @@ const server = createServer(async (req, res) => {
     }
     if (url.searchParams.get('withRowGroup') === 'true') {
       state.rowGroup = true;
+    }
+    if (url.searchParams.get('withLegacyHistory') === 'true') {
+      state.legacyHistory = true;
     }
     if (url.searchParams.get('withNonCycleWorkout') === 'true') {
       state.nonCycleRecords = [1, 2, 3].map((setNum) =>
@@ -2141,7 +2149,12 @@ const server = createServer(async (req, res) => {
       // Each program lists its own: the fixtures are the active program's (#1300).
       const program = decodeURIComponent(parts[1]);
       const assigned = program === state.assignedProgram ? state.assignedMacrocycles : [];
-      const fixtures = program === '5-3-1' ? MACROCYCLES : [];
+      const fixtures =
+        program !== '5-3-1'
+          ? []
+          : state.legacyHistory
+            ? MACROCYCLES.map((m) => (m.origin === 'imported' ? { ...m, origin: 'legacy' } : m))
+            : MACROCYCLES;
       json(res, [...assigned, ...fixtures].map((m, i) => ({ ...m, macrocycleNum: i + 1 })));
       return;
     }
@@ -2388,7 +2401,7 @@ const server = createServer(async (req, res) => {
 
     // GET /programs/:p/lift-records
     if (method === 'GET' && rest[0] === 'lift-records' && rest.length === 1) {
-      json(res, LIFT_RECORDS);
+      json(res, state.liftRecords);
       return;
     }
 
@@ -2438,6 +2451,13 @@ const server = createServer(async (req, res) => {
         Object.assign(kept, body);
         if (kept.setGroup === null) delete kept.setGroup;
         json(res, kept);
+        return;
+      }
+      // A listed set, as History's edit changes it (#1995).
+      const listed = state.liftRecords.find((r) => r.id === id);
+      if (listed) {
+        Object.assign(listed, body);
+        json(res, listed);
         return;
       }
       json(res, { id, ...body });

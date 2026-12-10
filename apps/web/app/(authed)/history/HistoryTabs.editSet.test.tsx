@@ -1,0 +1,186 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ApiClientError } from '@lifting-logbook/api-client';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { LiftRecordResponse, MacrocycleSummaryResponse } from '@lifting-logbook/types';
+import { updateLiftRecord } from '@/lib/client-api';
+import { logClientError } from '@/lib/log-client-error';
+import HistoryTabs from './HistoryTabs';
+import type { EnrichedRecord } from './page';
+
+// Correcting a logged set from Lift History (#1995).
+
+const refresh = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+jest.mock('@/lib/client-api', () => ({
+  updateLiftRecord: jest.fn(),
+  fetchBodyWeights: jest.fn(async () => []),
+}));
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
+const mockUpdate = updateLiftRecord as jest.MockedFunction<typeof updateLiftRecord>;
+const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;
+
+beforeEach(() => {
+  refresh.mockReset();
+  mockUpdate.mockReset();
+  mockLog.mockReset();
+});
+
+const macrocycle = (
+  macrocycleNum: number,
+  origin: MacrocycleSummaryResponse['origin'],
+): MacrocycleSummaryResponse => ({
+  id: `mc-${macrocycleNum}`,
+  macrocycleNum,
+  startDate: '2026-01-05',
+  endDate: null,
+  status: 'completed',
+  origin,
+  current: false,
+  unmatched: false,
+});
+
+const MACROCYCLES = [macrocycle(1, 'imported'), macrocycle(2, 'legacy'), macrocycle(3, 'live')];
+
+const record = (overrides: Partial<EnrichedRecord>): EnrichedRecord => ({
+  id: 'rec-1',
+  program: '5-3-1',
+  macrocycleNum: 2,
+  workoutNum: 1,
+  date: '2026-03-02',
+  lift: 'Back Squat',
+  setNum: 1,
+  weight: 225,
+  reps: 5,
+  notes: '',
+  tmAtTime: null,
+  tmUnit: null,
+  tmPercent: null,
+  isPR: false,
+  ...overrides,
+});
+
+function renderHistory(records: EnrichedRecord[], unit: 'lbs' | 'kg' = 'lbs') {
+  render(<HistoryTabs records={records} tmEntries={[]} macrocycles={MACROCYCLES} unit={unit} />);
+}
+
+describe('Lift History set edit (#1995)', () => {
+  it('offers Edit on sets in live and legacy macrocycles only', () => {
+    renderHistory([
+      record({ id: 'imported', macrocycleNum: 1, date: '2026-01-05' }),
+      record({ id: 'legacy', macrocycleNum: 2, date: '2026-03-02' }),
+      record({ id: 'live', macrocycleNum: 3, date: '2026-06-01' }),
+      record({ id: 'non-cycle', program: NON_CYCLE_PROGRAM, macrocycleNum: 2, date: '2026-04-01' }),
+      record({ id: 'unknown', macrocycleNum: 9, date: '2026-07-01' }),
+    ]);
+
+    expect(screen.queryByRole('button', { name: 'Edit Back Squat set of 2026-01-05' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-06-01' })).toBeInTheDocument();
+    // A non-cycle set is edited on its own page; a macrocycle the list doesn't have has no id to send.
+    expect(screen.queryByRole('button', { name: 'Edit Back Squat set of 2026-04-01' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Back Squat set of 2026-07-01' })).not.toBeInTheDocument();
+  });
+
+  it('saves weight, reps and notes with the macrocycle id, then refreshes', async () => {
+    const user = userEvent.setup();
+    mockUpdate.mockResolvedValue({} as LiftRecordResponse);
+    renderHistory([record({})]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    const form = screen.getByRole('form', { name: 'Edit Back Squat set of 2026-03-02' });
+    await user.clear(within(form).getByLabelText('Weight (lbs)'));
+    await user.type(within(form).getByLabelText('Weight (lbs)'), '235');
+    await user.clear(within(form).getByLabelText('Reps'));
+    await user.type(within(form).getByLabelText('Reps'), '4');
+    await user.type(within(form).getByLabelText('Notes'), 'belt');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(mockUpdate).toHaveBeenCalledWith('5-3-1', 'rec-1', { weight: 235, reps: 4, notes: 'belt' }, 'mc-2');
+    expect(screen.queryByRole('form', { name: 'Edit Back Squat set of 2026-03-02' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' })).toHaveFocus();
+  });
+
+  it('takes the weight in kg and stores it in lbs, and leaves an unchanged weight out', async () => {
+    const user = userEvent.setup();
+    mockUpdate.mockResolvedValue({} as LiftRecordResponse);
+    renderHistory([record({ weight: 225 })], 'kg');
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    const form = screen.getByRole('form', { name: 'Edit Back Squat set of 2026-03-02' });
+    expect(within(form).getByLabelText('Weight (kg)')).toHaveValue(102.06);
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    expect(mockUpdate.mock.calls[0][2]).toEqual({ reps: 5, notes: '' });
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    const again = screen.getByRole('form', { name: 'Edit Back Squat set of 2026-03-02' });
+    await user.clear(within(again).getByLabelText('Weight (kg)'));
+    await user.type(within(again).getByLabelText('Weight (kg)'), '100');
+    await user.click(within(again).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+    expect(mockUpdate.mock.calls[1][2].weight).toBeCloseTo(220.462, 2);
+  });
+
+  it('shows the API reason for a refused write and keeps the row as it was', async () => {
+    const user = userEvent.setup();
+    const message = "Macrocycle 2 of '5-3-1' is imported history and can't be changed. Undo its import to correct it.";
+    mockUpdate.mockRejectedValue(new ApiClientError(message, 409, 'macrocycle-read-only'));
+    renderHistory([record({})]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    const form = screen.getByRole('form', { name: 'Edit Back Squat set of 2026-03-02' });
+    await user.clear(within(form).getByLabelText('Reps'));
+    await user.type(within(form).getByLabelText('Reps'), '3');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent(message);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(mockLog).toHaveBeenCalledWith('updateLiftRecord', expect.any(ApiClientError), {
+      program: '5-3-1',
+      id: 'rec-1',
+      from: 'history',
+    });
+    expect(screen.getByText('225 lbs × 5')).toBeInTheDocument();
+  });
+
+  it('falls back to a generic message for an unexpected failure', async () => {
+    const user = userEvent.setup();
+    mockUpdate.mockRejectedValue(new Error('network down'));
+    renderHistory([record({})]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Saving the set failed. Try again in a moment.');
+  });
+
+  it('refuses reps that are not a whole number without sending anything', async () => {
+    const user = userEvent.setup();
+    renderHistory([record({})]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    const form = screen.getByRole('form', { name: 'Edit Back Squat set of 2026-03-02' });
+    await user.clear(within(form).getByLabelText('Reps'));
+    await user.type(within(form).getByLabelText('Reps'), '2.5');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter reps as a whole number of 1 or more.');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('Cancel closes the form, sends nothing and returns focus to Edit', async () => {
+    const user = userEvent.setup();
+    renderHistory([record({})]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
+    expect(screen.getByLabelText('Weight (lbs)')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' })).toHaveFocus();
+  });
+});
