@@ -110,6 +110,8 @@
    page-colored layers scroll with the table and cover the shadow at each end. */
 .tableWrapper {
   --scroll-shadow: color-mix(in srgb, var(--color-text) 22%, transparent);
+  /* Lets .editSetForm size itself to the visible box (100cqi) rather than the whole table. */
+  container-type: inline-size;
   overflow-x: auto;
   background:
     linear-gradient(to right, var(--color-bg) 40%, transparent) left / 3rem 100% no-repeat local,
@@ -217,6 +219,61 @@
 
 .undoButton {
   composes: inlineButton;
+}
+
+/* Lift History's form for correcting a logged set (#1995), in the row under the set. */
+/* The form's row spans the whole table, which can be wider than a phone screen. Holding the
+   form at the scroll box's left edge, no wider than the box, keeps Save and Cancel on screen. */
+.editSetForm {
+  position: sticky;
+  left: 0;
+  /* 1.5rem: the cell's 0.75rem padding on each side (.table td). */
+  max-width: calc(100cqi - 1.5rem);
+  /* Covers the table's left scroll shadow, which would otherwise show through the labels. */
+  background: var(--color-bg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.editSetField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.editSetField input {
+  width: 6rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 1rem;
+}
+
+/* The field the form's error message is about. */
+.editSetField input[aria-invalid='true'] {
+  outline: 2px solid var(--color-error);
+  outline-offset: 1px;
+}
+
+.editSetNotes {
+  flex: 1 1 12rem;
+}
+
+.editSetNotes input {
+  width: 100%;
+}
+
+.editSetHint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.editSetActions {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .undoError {

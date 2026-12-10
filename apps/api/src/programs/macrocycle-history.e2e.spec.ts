@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { LiftRecord } from '@lifting-logbook/core';
-import type { MacrocycleSummaryResponse } from '@lifting-logbook/types';
+import type { LiftRecordResponse, MacrocycleSummaryResponse } from '@lifting-logbook/types';
 import { emptyFocusDayState, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types/values';
 import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
@@ -375,6 +375,40 @@ describe('Macrocycle history HTTP (e2e, in-memory adapters)', () => {
       });
       expect(edit.statusCode).toBe(200);
       expect(edit.json()).toMatchObject({ weight: 205 });
+    });
+
+    it("edits a past set by its macrocycle's id, as History does, leaving the training maxes alone (#1995)", async () => {
+      const user = as('history-edit-past');
+      await user.initialize('2026-01-05');
+      const upload = await csvUpload('history-edit-past', [HEADER, `${PROGRAM},5,1,2025-03-03,Squat,1,200,5,`].join('\n'));
+      expect(upload.statusCode).toBe(201);
+      const past = (await user.list()).find((m) => m.macrocycleNum === 1);
+      expect(past).toMatchObject({ origin: 'legacy', current: false });
+      if (!past) throw new Error('no macrocycle 1');
+      const maxes = async () => {
+        const res = await user.inject('GET', `/programs/${PROGRAM}/training-maxes`);
+        expect(res.statusCode).toBe(200);
+        return res.json() as unknown;
+      };
+      const history = async () => (await user.inject('GET', `/programs/${PROGRAM}/training-maxes/history`)).json() as unknown;
+      const [maxesBefore, historyBefore] = [await maxes(), await history()];
+      const records = async () => (await user.inject('GET', `/programs/${PROGRAM}/lift-records`)).json() as LiftRecordResponse[];
+      // The id History reads for the set.
+      const pastSet = (await records()).find((r) => r.macrocycleNum === 1);
+      if (!pastSet) throw new Error('no set in macrocycle 1');
+
+      const edit = await user.inject(
+        'PATCH',
+        `/programs/${PROGRAM}/lift-records/${encodeURIComponent(pastSet.id)}`,
+        { weight: 215, reps: 4, notes: 'belt' },
+        { [MACROCYCLE_ID_HEADER]: past.id },
+      );
+
+      expect(edit.statusCode).toBe(200);
+      expect(edit.json()).toMatchObject({ macrocycleNum: 1, weight: 215, reps: 4, notes: 'belt' });
+      expect((await records()).find((r) => r.id === pastSet.id)).toMatchObject({ weight: 215, reps: 4, notes: 'belt' });
+      expect(await maxes()).toEqual(maxesBefore);
+      expect(await history()).toEqual(historyBefore);
     });
 
     it.each([-1, 1001])('rejects a file macrocycle number of %i with 400, writing nothing', async (num) => {
