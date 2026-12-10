@@ -36,6 +36,16 @@ describe('StartNextMacrocycle (#1550)', () => {
     );
   });
 
+  // History marks this program "(active)", so this page says so too, or "no macrocycle in
+  // progress" reads as "no active program" (#2002).
+  it('names the program as the active one with no macrocycle in progress (#2002)', () => {
+    renderStart();
+
+    expect(
+      screen.getByText(/Reverse Pyramid Training is your active program, and it has no macrocycle in progress\./),
+    ).toBeInTheDocument();
+  });
+
   it('offers a non-cycle workout while no macrocycle is current (#1577)', () => {
     renderStart();
 
