@@ -2714,6 +2714,9 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, , , opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
       expect(opts.excludeKeys).toEqual(['Press #2']);
+      // #1964: no page lists custom lifts, so Done says where they appear instead of linking.
+      expect(await screen.findByText(/Custom lifts have no page of their own/)).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /See them/ })).not.toBeInTheDocument();
     });
 
     it('excludes a saved group by its whole name (#1742)', async () => {
@@ -2800,6 +2803,9 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, , , opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
       expect(opts.excludeKeys).toEqual(['Day offset 0: Dip, Press #2']);
+      // #1964: day groups belong to the program, shown on the active program's macrocycle.
+      expect(await screen.findByRole('link', { name: /See them in a workout on that day/ })).toHaveAttribute('href', '/macrocycle');
+      expect(screen.getByText(/That page shows your active program/)).toBeInTheDocument();
     });
 
     it("shows a remapped row's lift name, not its id, and counts it as a create", async () => {

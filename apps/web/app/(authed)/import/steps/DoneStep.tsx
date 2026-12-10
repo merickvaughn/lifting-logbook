@@ -10,7 +10,7 @@ import styles from '../import.module.css';
  * Where each kind's records show once imported (#1964). History takes the program; the
  * Settings pages for maxes and goals show only the active program's, so they say so.
  */
-function recordsAt(kind: ImportKind, programId: string): { href: string; text: string; note?: string } {
+function recordsAt(kind: ImportKind, programId: string): { href?: string; text: string; note?: string } {
   const activeOnly = 'That page shows your active program, so make this program active on Programs if it isn’t.';
   switch (kind) {
     case 'lift-records':
@@ -25,9 +25,14 @@ function recordsAt(kind: ImportKind, programId: string): { href: string; text: s
     case 'groups':
       return { href: '/settings/groups', text: 'See them in Settings → Groups' };
     case 'custom-lifts':
-      return { href: '/settings/training-maxes', text: 'See them in Settings → Training Maxes' };
+      // No page lists custom lifts; Training Maxes shows one only once it has a max.
+      return { text: 'Custom lifts have no page of their own: they appear in the lift choices when you add a lift to a workout or a group' };
     case 'day-groups':
-      return { href: '/macrocycle', text: 'See them in a workout on that day, from your current macrocycle' };
+      return {
+        href: '/macrocycle',
+        text: 'See them in a workout on that day, from your current macrocycle',
+        note: activeOnly,
+      };
   }
 }
 
@@ -51,7 +56,7 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
       {/* Where the records now are, so the lifter can check them without re-importing (#1964). */}
       {undoResult === null && (
         <p className={styles.successBody}>
-          <Link href={where.href}>{where.text}</Link>.{where.note && ` ${where.note}`}
+          {where.href ? <Link href={where.href}>{where.text}</Link> : where.text}.{where.note && ` ${where.note}`}
         </p>
       )}
       {/* Why rows were skipped, in view rather than inside the collapsed list (#1964). For every
