@@ -61,6 +61,7 @@ describe('StepLifts — add a lift', () => {
         lifts={[
           { lift: 'Dumbbell Bench Press', weight: '', reps: '' },
           { lift: 'Squat', weight: '', reps: '' },
+          { lift: 'Walking Lunge (Dumbbells)', weight: '', reps: '' },
         ]}
         catalog={CATALOG}
         onChange={() => {}}
@@ -69,7 +70,8 @@ describe('StepLifts — add a lift', () => {
       />,
     );
     expect(screen.getByRole('spinbutton', { name: 'Dumbbell Bench Press weight, one dumbbell' })).toBeInTheDocument();
-    expect(screen.getByText('lb, one dumbbell')).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Walking Lunge (Dumbbells) weight, one dumbbell' })).toBeInTheDocument();
+    expect(screen.getAllByText('lb, one dumbbell')).toHaveLength(2);
     expect(screen.getByRole('spinbutton', { name: 'Squat weight' })).toBeInTheDocument();
   });
 
