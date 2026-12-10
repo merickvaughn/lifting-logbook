@@ -82,6 +82,9 @@ export default function ManageLiftsActions({
   return (
     <>
       {error && <p className={styles.error}>{error}</p>}
+      <p className={styles.hint}>
+        Remove takes a lift out of this workout only. To bring it back, add it again with Add Lift.
+      </p>
       <ul className={styles.liftList}>
         {lifts.map(({ lift, planned, occurrence }) => {
           const rowKey = liftOccurrenceKey(lift, occurrence);
@@ -94,17 +97,22 @@ export default function ManageLiftsActions({
               <span className={styles.actions}>
                 {/* A complex has no lift metadata to edit; its lifts are edited in Settings. */}
                 {complexIdOf(lift) === undefined && (
-                  <Link href={editUrl(lift)} className={styles.btnSecondary}>
+                  <Link href={editUrl(lift)} className={styles.btnSecondary} aria-label={`Edit ${nameOf(lift)}`}>
                     Edit
                   </Link>
                 )}
-                <Link href={replaceUrl(lift, occurrence)} className={styles.btnSecondary}>
+                <Link
+                  href={replaceUrl(lift, occurrence)}
+                  className={styles.btnSecondary}
+                  aria-label={`Replace ${nameOf(lift)}`}
+                >
                   Replace
                 </Link>
                 <button
                   type="button"
                   className={styles.btnDanger}
                   disabled={pending !== null}
+                  aria-label={`Remove ${nameOf(lift)} from this workout`}
                   onClick={() => void handleRemove(lift, occurrence, rowKey)}
                 >
                   {pending === rowKey ? '…' : 'Remove'}
