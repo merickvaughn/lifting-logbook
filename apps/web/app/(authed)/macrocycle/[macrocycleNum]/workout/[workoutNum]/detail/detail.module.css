@@ -112,9 +112,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  /* Keeps the last action clear of the docked mini-timer, which is fixed to the
-     bottom of the viewport while a timed session is running (#958). */
-  padding-bottom: var(--space-16);
+  /* No room is kept here for the docked mini-timer: while it shows, it pads the
+     body by its own height, which a fixed allowance here fell short of (#1923). */
 }
 
 .btnPrimary {

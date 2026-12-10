@@ -56,6 +56,35 @@ test('start a timed workout — dock appears, expands, pauses and ends', async (
   await expect(dock).toBeHidden();
 });
 
+// #1923: the dock is fixed over the bottom of the page, so the page's last action must scroll clear of it.
+test('the page scrolls its last action clear of the dock on a phone, and adds no space without it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/macrocycle/1/workout/1/detail');
+  const bodyPadding = () => page.evaluate(() => getComputedStyle(document.body).paddingBottom);
+  const last = page.getByRole('button', { name: /Mark as Skipped|Undo Skip/ });
+  await expect(last).toBeVisible();
+  expect(await bodyPadding()).toBe('0px');
+
+  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
+  const dockButton = page.getByRole('button', { name: 'Expand timer' });
+  await expect(dockButton).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+  // The dock is the expand button's grandparent: the fixed bar around its row.
+  const dockTop = (await dockButton.locator('xpath=../..').boundingBox())?.y;
+  const lastBox = await last.boundingBox();
+  expect(dockTop).toBeDefined();
+  expect(lastBox).not.toBeNull();
+  expect((lastBox?.y ?? Infinity) + (lastBox?.height ?? 0)).toBeLessThanOrEqual(dockTop ?? 0);
+
+  // By keyboard: at phone width the dev server's overlay badge sits over the dock's corner and
+  // takes the pointer.
+  await dockButton.press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'End timer' }).press('Enter');
+  await expect(dockButton).toBeHidden();
+  expect(await bodyPadding()).toBe('0px');
+});
+
 test('start the timer at a chosen set from the lift list', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
 
