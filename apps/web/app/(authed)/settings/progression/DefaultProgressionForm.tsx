@@ -55,8 +55,8 @@ export default function DefaultProgressionForm({
         Sets how a lift&apos;s training max moves when the lift has no progression of its own,
         built-in lifts included. Leave it on the catalog default to let each lift use the type
         the app gives it. A lift&apos;s own setting in Manage Lifts wins over this, and a program
-        row that sets its own progression wins inside that program; every built-in program
-        keeps today&apos;s rule.
+        row that sets its own progression wins inside that program. The built-in programs
+        keep their own progression rules, which this setting doesn&apos;t change.
       </p>
 
       <ProgressionFields
@@ -76,7 +76,8 @@ export default function DefaultProgressionForm({
           {saving ? 'Saving…' : 'Save'}
         </button>
         {error && <p role="alert">{error}</p>}
-        {savedAt && <p>Saved at {savedAt}.</p>}
+        {/* Always present, so a screen reader announces the message when it appears. */}
+        <div role="status">{savedAt && <p>Saved at {savedAt}.</p>}</div>
       </div>
     </section>
   );

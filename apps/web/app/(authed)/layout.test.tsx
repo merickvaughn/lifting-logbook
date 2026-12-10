@@ -1,6 +1,7 @@
 import React from 'react';
 import AuthedLayout from './layout';
 import AppNav from './AppNav';
+import WorkoutInProgressBar from './WorkoutInProgressBar';
 
 jest.mock('@clerk/nextjs/server', () => ({
   auth: jest.fn(),
@@ -61,6 +62,8 @@ describe('(authed) layout — defense-in-depth auth guard', () => {
     // which still passes through verbatim as the last child.
     const kids = (element.props as { children: React.ReactNode[] }).children;
     expect((kids[0] as React.ReactElement).type).toBe(AppNav);
+    // The workout-in-progress bar sits right under the nav on every page (#1785).
+    expect((kids[1] as React.ReactElement).type).toBe(WorkoutInProgressBar);
     expect(kids[kids.length - 1]).toBe(SENTINEL);
   });
 

@@ -28,6 +28,7 @@ export type ConflictErrorCode =
   | 'lift-modification-exists'
   | 'lift-override-exists'
   | 'lift-override-limit'
+  | 'lift-occurrence-not-listed'
   | 'barbell-complex-exists'
   | 'saved-group-exists'
   | 'program-day-group-overlap'

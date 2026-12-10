@@ -33,6 +33,18 @@ async function uploadAndSubmit() {
   });
 }
 
+// #1868: the form didn't say which columns the file needs.
+describe('LiftRecordsImportForm — the file format', () => {
+  it('names the columns and the export file that has them', () => {
+    render(<LiftRecordsImportForm program="5-3-1" />);
+
+    expect(screen.getByText(/The first row names the columns:/)).toHaveTextContent(
+      'The first row names the columns: Program, Macrocycle #, Workout #, Date, Lift, Set #, Weight, Reps and Notes. It\'s the layout of lift-records.csv from Settings → Data.',
+    );
+    expect(screen.getByRole('button', { name: 'Upload' })).toHaveClass('uploadButton');
+  });
+});
+
 describe('LiftRecordsImportForm — error rendering (#911)', () => {
   beforeEach(() => {
     jest.clearAllMocks();

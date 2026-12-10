@@ -11,7 +11,7 @@ import {
   type LiftRow,
 } from './lib';
 import { estimateOneRepMax, floorToIncrement, trainingMaxFromOneRepMax } from '@lifting-logbook/core';
-import type { Experience } from '@lifting-logbook/view-models';
+import { PROGRAMS, type Experience } from '@lifting-logbook/view-models';
 import { StepMethod } from './steps/StepMethod';
 import { StepLifts } from './steps/StepLifts';
 import { StepImport } from './steps/StepImport';
@@ -28,11 +28,17 @@ const STEP_LABELS = [
 
 const STEP = { METHOD: 0, PROGRAM: 1, LIFTS: 2, CONFIRM: 3 } as const;
 
+/** The program step opens on the first tier with a program to pick, not an empty one (#1859). */
+export const FIRST_TIER: Experience =
+  (['beginner', 'intermediate', 'advanced'] as const).find((tier) =>
+    PROGRAMS.some((p) => p.experience === tier && p.available),
+  ) ?? 'beginner';
+
 export function OnboardingFlow({ catalog }: { catalog: string[] }) {
   const [step, setStep] = useState(0);
   const [method, setMethod] = useState<DiscoveryMethod>('estimate');
   const [lifts, setLifts] = useState<LiftRow[]>([]);
-  const [experience, setExperience] = useState<Experience>('beginner');
+  const [experience, setExperience] = useState<Experience>(FIRST_TIER);
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [macrocycleError, setMacrocycleError] = useState<string | null>(null);

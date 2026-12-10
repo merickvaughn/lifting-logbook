@@ -476,7 +476,7 @@ function chosenWeight(choice: ContinueMaxChoice, max: AssignContinueMax): number
 }
 
 /** The continue decisions left: agreeing to end the live macrocycle, and each max with no value. */
-function openContinueDecisions(draft: AssignDraft, res: ImportAssignResponse, continued: DraftStretch | null): number {
+export function openContinueDecisions(draft: AssignDraft, res: ImportAssignResponse, continued: DraftStretch | null): number {
   const offer = res.continue;
   if (!offer || !draft.continued || !continued) return 0;
   const agreement = offer.live && !draft.continued.endLive ? 1 : 0;

@@ -425,6 +425,13 @@
   color: var(--color-text);
 }
 
+/* Done's link to the imported records must read as a link on the success tint (#1964). */
+.successBody a {
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+}
+
 .skippedDetailBox {
   margin-top: var(--space-1);
 }
@@ -433,6 +440,18 @@
   cursor: pointer;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+}
+
+/* Why an undo left rows for the lifter to check (#1795): sentences, one bullet each. */
+.flaggedList {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  list-style: disc;
+  font-size: var(--font-size-sm);
+}
+
+.flaggedList li + li {
+  margin-top: var(--space-2);
 }
 
 .skippedDetailList {

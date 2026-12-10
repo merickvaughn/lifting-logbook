@@ -82,9 +82,17 @@ export default function ManageLiftsActions({
   return (
     <>
       {error && <p className={styles.error}>{error}</p>}
+      <p className={styles.hint}>
+        Remove takes a lift out of this workout only. To bring it back, add it again with Add Lift.
+      </p>
       <ul className={styles.liftList}>
-        {lifts.map(({ lift, planned, occurrence }) => {
+        {lifts.map(({ lift, planned, occurrence }, index) => {
           const rowKey = liftOccurrenceKey(lift, occurrence);
+          // A lift planned twice gets its place in the buttons' names, so each row's Replace and
+          // Remove name a different thing (#1868).
+          const count = lifts.filter((l) => l.lift === lift).length;
+          const place = lifts.slice(0, index + 1).filter((l) => l.lift === lift).length;
+          const rowName = count > 1 ? `${nameOf(lift)} (${place} of ${count})` : nameOf(lift);
           return (
             <li key={rowKey} className={styles.liftItem}>
               <span className={styles.liftName}>
@@ -94,17 +102,23 @@ export default function ManageLiftsActions({
               <span className={styles.actions}>
                 {/* A complex has no lift metadata to edit; its lifts are edited in Settings. */}
                 {complexIdOf(lift) === undefined && (
-                  <Link href={editUrl(lift)} className={styles.btnSecondary}>
+                  <Link href={editUrl(lift)} className={styles.btnSecondary} aria-label={`Edit ${nameOf(lift)}`}>
                     Edit
                   </Link>
                 )}
-                <Link href={replaceUrl(lift, occurrence)} className={styles.btnSecondary}>
+                <Link
+                  href={replaceUrl(lift, occurrence)}
+                  className={styles.btnSecondary}
+                  aria-label={`Replace ${rowName}`}
+                >
                   Replace
                 </Link>
                 <button
                   type="button"
                   className={styles.btnDanger}
                   disabled={pending !== null}
+                  aria-label={`Remove ${rowName} from this workout`}
+                  aria-busy={pending === rowKey}
                   onClick={() => void handleRemove(lift, occurrence, rowKey)}
                 >
                   {pending === rowKey ? '…' : 'Remove'}

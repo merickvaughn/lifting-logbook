@@ -112,8 +112,9 @@
   flex: 0 0 80px;
 }
 
+/* Wide enough for the "Weight" placeholder beside a browser's number spinner (#1859). */
 .numberInput {
-  width: 80px;
+  width: 6rem;
   min-height: 44px;
   padding: 0 var(--space-2);
   border: 1px solid var(--color-border-strong);
@@ -280,7 +281,9 @@
   background: var(--color-surface-alt);
 }
 
-.filterChipActive {
+/* With :hover too, which otherwise outranks this and leaves its text on a pale fill (#1859). */
+.filterChipActive,
+.filterChipActive:hover {
   background: var(--color-accent);
   border-color: var(--color-accent);
   color: var(--color-on-accent);

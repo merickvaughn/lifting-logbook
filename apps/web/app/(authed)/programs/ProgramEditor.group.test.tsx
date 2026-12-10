@@ -139,7 +139,7 @@ describe('ProgramEditor — groups that differ by week (#1739)', () => {
     expect(within(select).getByRole('option', { name: 'Varies by week' })).toBeDisabled();
 
     const specs = await savedUpdate(user);
-    const byRow = (rows: typeof specs) => Object.fromEntries(rows.map((s) => [`${s.week} ${s.lift}`, s.group]));
+    const byRow = (rows: { week: number; lift: string; group?: string | null }[]) => Object.fromEntries(rows.map((s) => [`${s.week} ${s.lift}`, s.group]));
     expect(byRow(specs)).toEqual(byRow(program.specs));
   });
 

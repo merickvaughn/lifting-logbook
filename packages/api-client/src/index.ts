@@ -59,6 +59,8 @@ import type {
   NonCycleWorkoutResponse,
   PatchLiftMetadataRequest,
   PutModificationMaxRequest,
+  PutTimerSettingsRequest,
+  TimerSettingsResponse,
   RecordBodyMeasurementsRequest,
   RecordBodyWeightRequest,
   RecordBodyWeightsRequest,
@@ -1301,9 +1303,12 @@ export function createApiClient(config: ApiClientConfig) {
       workoutNum: number,
       lift: string,
       macrocycleId?: string,
+      /** Which occurrence of the lift; the first when absent (#1778). */
+      occurrence?: number,
     ): Promise<void> {
+      const query = occurrence ? `?occurrence=${occurrence}` : '';
       return request(
-        `/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/lift-overrides/${enc(lift)}`,
+        `/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/lift-overrides/${enc(lift)}${query}`,
         { method: 'DELETE', headers: macrocycleHeaders(macrocycleId, false), cache: 'no-store' },
       );
     },
@@ -1665,6 +1670,20 @@ export function createApiClient(config: ApiClientConfig) {
     updateUserSettings(body: UpdateUserSettingsRequest): Promise<UserSettingsResponse> {
       return request('/users/me/settings', {
         method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+
+    /** The rest timer's settings as last saved on any device (#962); `settings` is null if never. */
+    fetchTimerSettings(): Promise<TimerSettingsResponse> {
+      return request('/users/me/settings/timer', { cache: 'no-store' });
+    },
+    /** Replaces the rest timer's settings; the server returns them as it normalized them. */
+    putTimerSettings(body: PutTimerSettingsRequest): Promise<TimerSettingsResponse> {
+      return request('/users/me/settings/timer', {
+        method: 'PUT',
         headers: JSON_HEADERS,
         body: JSON.stringify(body),
         cache: 'no-store',

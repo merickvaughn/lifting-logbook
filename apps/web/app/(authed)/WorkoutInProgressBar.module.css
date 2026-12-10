@@ -1,0 +1,59 @@
+/* A slim bar under the nav while a workout's timer runs (#1785). One line at every width: the
+   workout's name truncates first, the time never does. */
+.bar {
+  background: var(--color-surface-alt);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-4);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.link:hover .name,
+.link:focus-visible .name {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.label {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--font-weight-semibold);
+}
+
+.time {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.back {
+  flex-shrink: 0;
+  color: var(--color-accent);
+}
+
+/* On a phone the label goes, so the name keeps what room there is. */
+@media (max-width: 480px) {
+  .label {
+    display: none;
+  }
+}

@@ -53,6 +53,28 @@ describe('StepLifts — rendered rows', () => {
 });
 
 describe('StepLifts — add a lift', () => {
+  // #1859: a dumbbell lift's max didn't say whether it was one dumbbell or both.
+  it('asks for one dumbbell’s weight on a dumbbell lift, and only there', () => {
+    render(
+      <StepLifts
+        method="manual"
+        lifts={[
+          { lift: 'Dumbbell Bench Press', weight: '', reps: '' },
+          { lift: 'Squat', weight: '', reps: '' },
+          { lift: 'Walking Lunge (Dumbbells)', weight: '', reps: '' },
+        ]}
+        catalog={CATALOG}
+        onChange={() => {}}
+        onAdd={() => {}}
+        onRemove={() => {}}
+      />,
+    );
+    expect(screen.getByRole('spinbutton', { name: 'Dumbbell Bench Press weight, one dumbbell' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Walking Lunge (Dumbbells) weight, one dumbbell' })).toBeInTheDocument();
+    expect(screen.getAllByText('lb, one dumbbell')).toHaveLength(2);
+    expect(screen.getByRole('spinbutton', { name: 'Squat weight' })).toBeInTheDocument();
+  });
+
   it('exposes combobox role and aria-expanded on the search input', async () => {
     const user = userEvent.setup();
     render(<Harness />);

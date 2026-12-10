@@ -4346,6 +4346,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "occurrence",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6300,6 +6308,72 @@
           }
         }
       }
+    },
+    "/v1/users/me/settings/timer": {
+      "get": {
+        "operationId": "UserSettingsController_getTimerSettings",
+        "tags": [
+          "UserSettings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimerSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UserSettingsController_putTimerSettings",
+        "tags": [
+          "UserSettings"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutTimerSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimerSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6401,6 +6475,7 @@
           "lift-alias-not-found",
           "lift-modification-exists",
           "lift-modification-not-found",
+          "lift-occurrence-not-listed",
           "lift-override-exists",
           "lift-override-limit",
           "macrocycle-busy",
@@ -8146,7 +8221,7 @@
           "specs": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CustomProgramSpecRow"
+              "$ref": "#/components/schemas/CustomProgramSpecResponseRow"
             }
           }
         },
@@ -8160,9 +8235,12 @@
           "specs"
         ]
       },
-      "CustomProgramSpecRow": {
+      "CustomProgramSpecResponseRow": {
         "type": "object",
         "properties": {
+          "weekType": {
+            "type": "string"
+          },
           "week": {
             "type": "number"
           },
@@ -8194,9 +8272,6 @@
             "type": "number"
           },
           "activation": {
-            "type": "string"
-          },
-          "weekType": {
             "type": "string"
           },
           "progression": {
@@ -11114,6 +11189,9 @@
           "lift": {
             "$ref": "#/components/schemas/LiftName"
           },
+          "reps": {
+            "type": "number"
+          },
           "program": {
             "type": "string"
           },
@@ -11133,9 +11211,6 @@
             "type": "number"
           },
           "weight": {
-            "type": "number"
-          },
-          "reps": {
             "type": "number"
           },
           "notes": {
@@ -11187,13 +11262,13 @@
         },
         "required": [
           "lift",
+          "reps",
           "program",
           "macrocycleNum",
           "workoutNum",
           "date",
           "setNum",
           "weight",
-          "reps",
           "notes",
           "id"
         ]
@@ -12205,6 +12280,18 @@
         },
         "required": [
           "weight"
+        ]
+      },
+      "PutTimerSettingsDto": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "settings"
         ]
       },
       "RecalculateMaxesResponse": {
@@ -13820,6 +13907,19 @@
         "required": [
           "activeProgram",
           "macrocycleNum"
+        ]
+      },
+      "TimerSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": {},
+            "nullable": true
+          }
+        },
+        "required": [
+          "settings"
         ]
       },
       "TrainingDataCounts": {

@@ -13,8 +13,10 @@ import { PrismaService } from './prisma.service';
 import { AfterCommitCallback, RLS_AFTER_COMMIT, settleAfterCommit } from './after-commit';
 import {
   DEFAULT_RLS_TX_TIMEOUT_MS,
+  RLS_READ_BEFORE_TX_KEY,
   RLS_SKIP_TX,
   RLS_TX_CLIENT,
+  RLS_TX_MAX_WAIT_KEY,
   RLS_TX_TIMEOUT_KEY,
   RLS_USER_ID_KEY,
   setRlsUserContext,
@@ -135,10 +137,25 @@ export class RlsInterceptor implements NestInterceptor {
         context.getHandler(),
         context.getClass(),
       ]) ?? DEFAULT_RLS_TX_TIMEOUT_MS;
+    const maxWaitMs = this.reflector.getAllAndOverride<number | undefined>(RLS_TX_MAX_WAIT_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    const options = maxWaitMs === undefined ? { timeout: timeoutMs } : { timeout: timeoutMs, maxWait: maxWaitMs };
+    // An upload is read before the transaction opens, so a slow client can't pin a connection (#925).
+    const readBeforeTx = this.reflector.get<((req: unknown) => Promise<unknown>) | undefined>(
+      RLS_READ_BEFORE_TX_KEY,
+      context.getHandler(),
+    );
 
     const route = request?.routerPath ?? request?.url ?? 'unknown';
     return from(
-      this.cls.run(() => this.withAfterCommit(() => this.runWithRlsContext(prisma, userId, timeoutMs, route, next))),
+      this.cls.run(() =>
+        this.withAfterCommit(async () => {
+          if (readBeforeTx) await readBeforeTx(request);
+          return this.runWithRlsContext(prisma, userId, options, route, next);
+        }),
+      ),
     );
   }
 
@@ -170,7 +187,7 @@ export class RlsInterceptor implements NestInterceptor {
   private runWithRlsContext(
     prisma: PrismaService,
     userId: string,
-    timeoutMs: number,
+    options: { timeout: number; maxWait?: number },
     route: string,
     next: CallHandler,
   ): Promise<unknown> {
@@ -184,7 +201,7 @@ export class RlsInterceptor implements NestInterceptor {
             this.cls.set(RLS_TX_CLIENT, tx);
             return this.handled(next);
           },
-          { timeout: timeoutMs },
+          options,
         );
       } catch (err) {
         if ((err as { code?: string })?.code === 'P2028') {

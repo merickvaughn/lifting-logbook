@@ -478,6 +478,9 @@ model UserSettings {
   // Supplements (#1374): a stimulant dose after this 24-hour HH:MM is flagged. Null falls back
   // to DEFAULT_CAFFEINE_CUTOFF.
   supplementCaffeineCutoff    String?
+  // The rest timer's settings (#962), as normalized by core's `normalizeTimerSettings`. Null
+  // until the lifter first saves them; the browser keeps its own copy as an offline cache.
+  timerSettings               Json?
 
   @@map("user_settings")
 }

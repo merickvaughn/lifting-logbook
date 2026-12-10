@@ -1,6 +1,6 @@
 # Runbook: Windows local development failures
 
-**Triggers:** a local `npm install`, `npm test`, `npm run typecheck` or turbo run on Windows fails with a missing module, `TS1110`/`TS7016`, `EFTYPE`, "not a valid Win32 application", a Jest worker OOM, a hook timeout, `0xC0000409`, or a `process.env.TZ` mutation that has no effect
+**Triggers:** a local `npm install`, `npm test`, `npm run typecheck` or turbo run on Windows fails with a missing module, `TS1110`/`TS7016`, `EFTYPE`, "not a valid Win32 application", a Jest worker OOM, a hook timeout, `0xC0000409`, or a `process.env.TZ` mutation that has no effect; also where the turbo cache shared by all worktrees lives and how it is pruned
 **Default severity:** N/A: local development only; Linux CI is unaffected
 **Dashboard:** N/A
 
@@ -68,3 +68,47 @@ on the five `page.test.tsx` files that `import { renderToStaticMarkup } from 're
 **Fix:** Set `TZ` in the `env` option of a `child_process.spawnSync`/`execFileSync` call instead, launching a genuinely fresh child process — `TZ` set at process-launch time IS reliably respected. See [`packages/core/tests/core/utils/parser/dateParsing.aheadOfUtc.test.ts`](../../packages/core/tests/core/utils/parser/dateParsing.aheadOfUtc.test.ts) + [`packages/core/tests/support/aheadOfUtcChild.js`](../../packages/core/tests/support/aheadOfUtcChild.js) for the reference implementation: a single `beforeAll` spawns the child script once with `TZ=Pacific/Auckland` set in its environment, and assertions run against the real parser results it reports back over stdout. A new child script should `require("./registerTsRequire")` from [`packages/core/tests/support/registerTsRequire.js`](../../packages/core/tests/support/registerTsRequire.js), which registers the transpile-on-require hook and `@src/core` alias these children need, rather than copying it; [`packages/core/tests/core/services/workout/distributeWorkouts.timezone.test.ts`](../../packages/core/tests/core/services/workout/distributeWorkouts.timezone.test.ts) is a second example, running one child per zone ([#1031](https://github.com/merickvaughn/lifting-logbook/issues/1031)).
 
 Motivating incident: discovered while building the regression tests for [#894](https://github.com/merickvaughn/lifting-logbook/issues/894) (merged in [PR #900](https://github.com/merickvaughn/lifting-logbook/pull/900)) and extended for [#899](https://github.com/merickvaughn/lifting-logbook/issues/899) (merged in [PR #903](https://github.com/merickvaughn/lifting-logbook/pull/903)); documented in [#901](https://github.com/merickvaughn/lifting-logbook/issues/901).
+
+## Shared turbo cache across worktrees (local only)
+
+Every worktree on this machine shares one Turborepo local cache, so a task whose inputs match a run in another worktree replays (`cache hit, replaying logs`) instead of rebuilding. turbo keys each cache entry by a hash of the task's inputs, which are repo-relative, so two worktrees on the same commit compute the same hash ([Turborepo docs: caching](https://turbo.build/repo/docs/crafting-your-repository/caching)). Without this, each new worktree started with an empty `.turbo/cache` and rebuilt every package the first time it ran `build`, `lint`, `typecheck`, `npm run dev` or Playwright ([#1968](https://github.com/merickvaughn/lifting-logbook/issues/1968)).
+
+**Mechanism: the `TURBO_CACHE_DIR` user environment variable**, set to `%USERPROFILE%\.cache\turbo` on the machine. turbo reads it as the default for `--cache-dir` ([`turbo run --cache-dir`](https://turbo.build/repo/docs/reference/run#--cache-dir-path), [system environment variables](https://turbo.build/repo/docs/reference/system-environment-variables)). Alternatives rejected:
+
+| # | Alternative | Why rejected |
+|---|---|---|
+| 1 | `cacheDir` in `turbo.json`, pointing outside the worktree | It applies to every clone, CI and the Docker build, not only this machine. CI's `actions/cache` step saves `.turbo` and `scripts/prune-turbo-cache.mjs` prunes `.turbo/cache`, so CI would lose its cache, and an absolute Windows path can't work on a Linux runner. |
+| 2 | Set `TURBO_CACHE_DIR` in an npm script or the pre-commit hook | Only covers the commands that go through that script; a bare `npx turbo run` in a session would still use the worktree's own `.turbo`. |
+| 3 | A directory under `%LOCALAPPDATA%` | The Claude desktop app is packaged, and a folder it creates there can be private to the app, so a terminal outside the app would see a different cache. `%USERPROFILE%\.cache` is not redirected. |
+| 4 | A remote cache (Vercel or self-hosted) | Needs a server and a token for a cache that only this machine uses. |
+
+CI never sets the variable, so its turbo steps keep using `.turbo` and their own `actions/cache` key.
+
+**Bound: 10 GB, pruned weekly.** turbo never evicts local cache entries. [`scripts/prune-local-turbo-cache.mjs`](../../scripts/prune-local-turbo-cache.mjs) deletes whole entries (turbo's `<hash>.tar.zst`, `-meta.json` and `-manifest.json`), oldest first, until the cache fits under the cap. Age is when turbo wrote the entry, not when it was last used, since a cache hit doesn't update the file times; an entry many worktrees replay can be removed before a newer one-off build. A deleted entry only means that task runs again next time. It runs every Sunday at 03:00 from the Windows scheduled task `lifting-logbook turbo cache prune`, which reads the script from the canonical checkout's `origin/main` (no fetch, so no credential prompt) into `%USERPROFILE%\.cache\prune-local-turbo-cache.mjs` and appends its output and any error to `%USERPROFILE%\.cache\prune-local-turbo-cache.log`. The task runs as the signed-in user without elevation, in a hidden console (`conhost --headless`). The command line lives in `%USERPROFILE%\.cache\prune-local-turbo-cache.cmd` because `conhost --headless` drops a nested quoted `cmd /c "…"` line without running it; a run missed while signed out starts at the next chance (`-StartWhenAvailable`). Registering a task that runs while signed out (`-LogonType S4U`) needs an elevated shell, which this setup avoids. Run it by hand with:
+
+```bash
+node scripts/prune-local-turbo-cache.mjs            # uses $TURBO_CACHE_DIR, 10 GB cap
+node scripts/prune-local-turbo-cache.mjs "$TURBO_CACHE_DIR" --max-gb 5
+```
+
+**Setting up a machine** (done on ANGSTROM-B on 2026-12-10), in PowerShell:
+
+```powershell
+$cache = "$env:USERPROFILE\.cache\turbo"
+New-Item -ItemType Directory -Force $cache | Out-Null
+[Environment]::SetEnvironmentVariable('TURBO_CACHE_DIR', $cache, 'User')
+
+$git = (Get-Command git).Source; $node = (Get-Command node).Source
+$script = "$env:USERPROFILE\.cache\prune-local-turbo-cache.mjs"; $log = "$env:USERPROFILE\.cache\prune-local-turbo-cache.log"
+$cmd = "$env:USERPROFILE\.cache\prune-local-turbo-cache.cmd"
+Set-Content -Encoding ascii $cmd "@`"$git`" -C C:\Users\brown\Git\lifting-logbook show origin/main:scripts/prune-local-turbo-cache.mjs > `"$script`" 2>> `"$log`" && `"$node`" `"$script`" `"$cache`" >> `"$log`" 2>&1"
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless $cmd"
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 3am
+$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
+Register-ScheduledTask -TaskName 'lifting-logbook turbo cache prune' -Action $action -Trigger $trigger -Principal $principal -Settings $settings
+```
+
+The variable reaches only programs started after it is set: restart the terminal, the editor and the Claude desktop app. Check with `echo $TURBO_CACHE_DIR` in Git Bash. To undo, remove the variable (`[Environment]::SetEnvironmentVariable('TURBO_CACHE_DIR', $null, 'User')`), unregister the task, and delete `%USERPROFILE%\.cache\turbo`; each worktree then falls back to its own `.turbo`. Once the variable is set, a checkout's old `.turbo/cache` is no longer read and can be deleted.
+
+**Concurrent runs** in several worktrees write to the same directory. Two runs that produce the same hash write the same content, so either copy is correct. The prune runs at 03:00 on Sunday to stay clear of turbo runs; if one fails while restoring an entry the prune removed at that moment, run it again.

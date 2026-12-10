@@ -91,6 +91,7 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [W3C Audio Session](https://w3c.github.io/audio-session/) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | The `ambient` / `transient` / `playback` session types behind the timer's "With music playing" setting (Amendment 6). |
 | [WAI-ARIA 1.2 — `timer` role](https://www.w3.org/TR/wai-aria-1.2/#timer) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | Defines `timer` as a live region with an implicit `aria-live="off"` — why the 200 ms countdown does not announce on every tick. |
 | [WAI-ARIA APG — Dialog (Modal) Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | Focus-management and Escape behaviour the expanded timer sheet implements. |
+| [HTML Living Standard — the `storage` event](https://html.spec.whatwg.org/multipage/webstorage.html#the-storageevent-interface) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | Fired only in other documents sharing the storage area, which is what Amendment 9's cross-tab sync relies on. |
 
 ---
 

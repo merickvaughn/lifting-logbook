@@ -323,6 +323,31 @@ export function restoration(
 }
 
 /**
+ * The stored rows behind `target` when it is a lift an `add` put in the workout (#1788): the slot's
+ * add and every replace that swapped the slot along the way to `target`. Deleting them removes the
+ * lift as if it had never been added, so the numbers they held are free again; storing a `remove`
+ * instead keeps them held, and enough add, swap and remove cycles reach `MAX_LIFT_OCCURRENCE`.
+ * `undefined` when `target` isn't an added lift. Only for a lift with no logged sets: a `remove`
+ * is what hides those.
+ */
+export function addedLiftRows(
+  specLifts: readonly string[],
+  overrides: readonly LiftOverride[],
+  target: LiftOccurrence,
+): LiftOverride[] | undefined {
+  const entry = replay(specLifts, unfolded(overrides)).entries.find(
+    (l) => l.lift === target.lift && l.occurrence === target.occurrence,
+  );
+  if (!entry?.added) return undefined;
+  const held = new Set(entry.held.map((h) => liftOccurrenceKey(h.lift, h.occurrence)));
+  return overrides.filter(
+    (o) =>
+      (o.action === 'add' && o.lift === entry.slot.lift && (o.occurrence ?? 0) === entry.slot.occurrence) ||
+      (o.action === 'replace' && held.has(liftOccurrenceKey(o.lift, o.occurrence))),
+  );
+}
+
+/**
  * The `occurrence` a new `add` of `lift` is saved with (#1109), so that, applied after the
  * workout's existing overrides, it appends the lift: past every occurrence of the lift the
  * workout has had, so it neither overwrites an earlier add nor takes the number an override of
