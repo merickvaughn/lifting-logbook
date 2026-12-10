@@ -41,13 +41,32 @@ describe('ManageLiftsActions — a lift planned twice in a day (#1027)', () => {
     mockUpsert.mockReturnValue(new Promise((resolve) => (finish = () => resolve(undefined as never))));
     render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={lifts} />);
 
-    const [firstSquatRemove] = screen.getAllByRole('button', { name: 'Remove' });
+    const [firstSquatRemove] = screen.getAllByRole('button', { name: /^Remove / });
     if (!firstSquatRemove) throw new Error('expected a Remove button per row');
     await user.click(firstSquatRemove);
 
-    expect(screen.getAllByRole('button', { name: '…' })).toHaveLength(1);
+    expect(screen.getAllByText('…')).toHaveLength(1);
+    // The pending button says it's busy, since its "…" isn't in its name (#1868).
+    expect(firstSquatRemove).toHaveAttribute('aria-busy', 'true');
     finish();
-    await waitFor(() => expect(screen.queryByRole('button', { name: '…' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('…')).not.toBeInTheDocument());
+  });
+
+  // #1868: the row buttons repeat on every row, so each names its lift, and Remove says its scope.
+  it('names the lift in each row button, and says Remove is for this workout only', () => {
+    render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={lifts} />);
+
+    const bench = screen.getAllByRole('listitem')[1] as HTMLElement;
+    expect(within(bench).getByRole('link', { name: 'Edit Bench Press' })).toBeInTheDocument();
+    expect(within(bench).getByRole('link', { name: 'Replace Bench Press' })).toBeInTheDocument();
+    expect(within(bench).getByRole('button', { name: 'Remove Bench Press from this workout' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Remove takes a lift out of this workout only. To bring it back, add it again with Add Lift.'),
+    ).toBeInTheDocument();
+
+    // The two Squat rows' buttons name which Squat they act on.
+    expect(screen.getByRole('link', { name: 'Replace Squat (1 of 2)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Squat (2 of 2) from this workout' })).toBeInTheDocument();
   });
 
   it('removes and replaces the second Squat by its occurrence, leaving the first alone (#1637)', async () => {
@@ -55,11 +74,11 @@ describe('ManageLiftsActions — a lift planned twice in a day (#1027)', () => {
     mockUpsert.mockResolvedValue(undefined as never);
     render(<ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={lifts} />);
 
-    const replaces = screen.getAllByRole('link', { name: 'Replace' });
+    const replaces = screen.getAllByRole('link', { name: /^Replace / });
     expect(replaces[0]).toHaveAttribute('href', expect.not.stringContaining('occurrence'));
     expect(replaces[2]).toHaveAttribute('href', expect.stringContaining('&replacing=Squat&occurrence=1'));
 
-    const removes = screen.getAllByRole('button', { name: 'Remove' });
+    const removes = screen.getAllByRole('button', { name: /^Remove / });
     await user.click(removes[2] as HTMLElement);
     expect(mockUpsert).toHaveBeenLastCalledWith('my-program', 1, 1, { action: 'remove', lift: 'Squat', occurrence: 1 }, undefined);
     await user.click(removes[0] as HTMLElement);
@@ -86,9 +105,9 @@ describe('ManageLiftsActions — a complex slot (#1495)', () => {
     const [squat, bear] = screen.getAllByRole('listitem');
     expect(bear).toHaveTextContent('Bear');
     expect(screen.queryByText(/complex:/)).not.toBeInTheDocument();
-    expect(within(squat as HTMLElement).getByRole('link', { name: 'Edit' })).toBeInTheDocument();
-    expect(within(bear as HTMLElement).queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
-    expect(within(bear as HTMLElement).getByRole('link', { name: 'Replace' })).toBeInTheDocument();
+    expect(within(squat as HTMLElement).getByRole('link', { name: /^Edit / })).toBeInTheDocument();
+    expect(within(bear as HTMLElement).queryByRole('link', { name: /^Edit / })).not.toBeInTheDocument();
+    expect(within(bear as HTMLElement).getByRole('link', { name: /^Replace / })).toBeInTheDocument();
   });
 
   it('calls a complex it wasn’t given unknown, not by its id', () => {
@@ -116,15 +135,15 @@ describe('ManageLiftsActions — a lift stored under an id (#1807)', () => {
     expect(row).toHaveTextContent('Barbell Row');
     expect(screen.queryByText(/custom-lift-zc|barbell-row/)).not.toBeInTheDocument();
 
-    expect(within(custom as HTMLElement).getByRole('link', { name: 'Edit' })).toHaveAttribute(
+    expect(within(custom as HTMLElement).getByRole('link', { name: /^Edit / })).toHaveAttribute(
       'href',
       '/macrocycle/1/workout/1/detail/manage-lifts/edit/custom-lift-zc',
     );
-    expect(within(row as HTMLElement).getByRole('link', { name: 'Edit' })).toHaveAttribute(
+    expect(within(row as HTMLElement).getByRole('link', { name: /^Edit / })).toHaveAttribute(
       'href',
       '/macrocycle/1/workout/1/detail/manage-lifts/edit/barbell-row',
     );
-    expect(within(custom as HTMLElement).getByRole('link', { name: 'Replace' })).toHaveAttribute(
+    expect(within(custom as HTMLElement).getByRole('link', { name: /^Replace / })).toHaveAttribute(
       'href',
       expect.stringContaining('&replacing=custom-lift-zc'),
     );
@@ -140,7 +159,7 @@ describe('ManageLiftsActions — a lift stored under an id (#1807)', () => {
       <ManageLiftsActions program="my-program" macrocycleNum={1} workoutNum={1} lifts={byId} customLifts={customLifts} />,
     );
 
-    await user.click(screen.getAllByRole('button', { name: 'Remove' })[row] as HTMLElement);
+    await user.click(screen.getAllByRole('button', { name: /^Remove / })[row] as HTMLElement);
 
     expect(mockUpsert).toHaveBeenLastCalledWith('my-program', 1, 1, { action: 'remove', lift }, undefined);
     expect(await screen.findByText(`Failed to remove ${name}. Please try again.`)).toBeInTheDocument();
@@ -169,7 +188,7 @@ describe('ManageLiftsActions — a lift the workout no longer lists (#1777)', ()
 describe('ManageLiftsActions — the macrocycle id (#1198)', () => {
   it('links Replace to the picker with the macrocycle id, so the picker needs no workout read', () => {
     render(<ManageLiftsActions program="my-program" macrocycleNum={1} macrocycleId="mc-a" workoutNum={1} lifts={lifts} />);
-    const [replace] = screen.getAllByRole('link', { name: 'Replace' });
+    const [replace] = screen.getAllByRole('link', { name: /^Replace / });
     expect(replace).toHaveAttribute(
       'href',
       '/macrocycle/1/workout/1/detail/manage-lifts/pick?action=replace&replacing=Squat&macrocycleId=mc-a',
