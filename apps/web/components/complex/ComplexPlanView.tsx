@@ -26,7 +26,9 @@ export function ComplexSummary({ complex, tm, unit }: { complex: ComplexPlan; tm
       </ol>
       {complex.limitingLift !== undefined && (
         <p className={styles.note}>
-          Limited by {complex.limitingLift} ({formatWeight(tm, 'lbs', unit)} training max)
+          Weights come from {complex.limitingLift}’s training max ({formatWeight(tm, 'lbs', unit)}), the lowest of
+          its lifts
+
         </p>
       )}
       {complex.ownMax && <p className={styles.note}>Training max: {formatWeight(tm, 'lbs', unit)}, the complex’s own</p>}

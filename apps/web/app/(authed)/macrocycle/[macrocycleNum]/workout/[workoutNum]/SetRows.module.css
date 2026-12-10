@@ -290,6 +290,19 @@
   color: var(--color-text-muted);
 }
 
+/* On a logged row's green the muted text fell under 4.5:1 in navy (#1949), so it takes the
+   body text colour there. */
+.setRowLogged .cancelBtn {
+  color: var(--color-text);
+}
+
+/* A removal's Confirm remove and Keep, kept together with room between them (#1949). */
+.confirmPair {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .setCheck {
   color: var(--color-success-text);
   font-weight: var(--font-weight-bold);

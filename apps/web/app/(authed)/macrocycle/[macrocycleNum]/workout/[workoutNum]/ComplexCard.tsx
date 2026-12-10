@@ -101,6 +101,20 @@ export default function ComplexCard({
   const [refocus, setRefocus] = useState(0);
   const addRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // A saved round's Remove asks first (#1949): the round it would delete, and where focus goes
+  // when the asking starts (its Keep, so a second key press can't delete) or ends with Keep (its
+  // Remove).
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [focusRound, setFocusRound] = useState<{ round: number; on: 'keep' | 'remove' } | null>(null);
+  const roundButtons = useRef(new Map<string, HTMLButtonElement>());
+  const keepButton = (key: string) => (el: HTMLButtonElement | null) => {
+    if (el) roundButtons.current.set(key, el);
+    else roundButtons.current.delete(key);
+  };
+  useEffect(() => {
+    if (focusRound === null) return;
+    roundButtons.current.get(`${focusRound.on}-${focusRound.round}`)?.focus();
+  }, [focusRound]);
 
   const rounds = byRound(logged);
   const nextRound = Math.max(0, ...rounds.map(([round]) => round), ...pending.map((p) => p.round)) + 1;
@@ -209,7 +223,19 @@ export default function ComplexCard({
     setRefocus((n) => n + 1);
   }
 
+  function keepRound(round: number) {
+    setConfirming(null);
+    setStatus(`Kept round ${round}.`);
+    setFocusRound({ round, on: 'remove' });
+  }
+
+  /** Escape on either of a removal's buttons keeps the round, as Keep does. */
+  function escapeKeeps(e: { key: string }, round: number) {
+    if (e.key === 'Escape') keepRound(round);
+  }
+
   async function removeRound(round: number, sets: readonly LoggedComplexSet[]) {
+    setConfirming(null);
     setBusy(true);
     setError(null);
     setStatus('');
@@ -317,15 +343,46 @@ export default function ComplexCard({
                     Round {round}: {sets.map((s) => `${nameOf(s.lift)} × ${s.reps}`).join(', ')} at{' '}
                     {formatWeight(sets[0]?.weight ?? 0, 'lbs', unit)}
                   </span>{' '}
-                  <button
-                    type="button"
-                    className={rowStyles.cancelBtn}
-                    disabled={busy}
-                    aria-label={`Remove ${name} round ${round}`}
-                    onClick={() => void removeRound(round, sets)}
-                  >
-                    Remove
-                  </button>
+                  {confirming === round ? (
+                    <span className={rowStyles.confirmPair}>
+                      <button
+                        type="button"
+                        className={rowStyles.cancelBtn}
+                        disabled={busy}
+                        aria-label={`Confirm remove ${name} round ${round}`}
+                        onClick={() => void removeRound(round, sets)}
+                        onKeyDown={(e) => escapeKeeps(e, round)}
+                      >
+                        Confirm remove
+                      </button>
+                      <button
+                        ref={keepButton(`keep-${round}`)}
+                        type="button"
+                        className={rowStyles.cancelBtn}
+                        disabled={busy}
+                        aria-label={`Keep ${name} round ${round}`}
+                        onClick={() => keepRound(round)}
+                        onKeyDown={(e) => escapeKeeps(e, round)}
+                      >
+                        Keep
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      ref={keepButton(`remove-${round}`)}
+                      type="button"
+                      className={rowStyles.cancelBtn}
+                      disabled={busy}
+                      aria-label={`Remove ${name} round ${round}`}
+                      onClick={() => {
+                        setConfirming(round);
+                        setStatus(`Remove round ${round}? Confirm remove, or Keep.`);
+                        setFocusRound({ round, on: 'keep' });
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>
