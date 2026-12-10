@@ -103,13 +103,13 @@ describe('syncTimerSettings and saveTimerSettings', () => {
     return settings;
   }
 
-  it("puts the server's settings in the local cache and returns them", async () => {
+  it("returns the server's settings, leaving the local cache for the caller to write", async () => {
     await saveLocal('Standard');
     const server = { ...(await timerStorage.loadSettings()), preset: 'Heavy day' };
     jest.mocked(fetchTimerSettings).mockResolvedValue({ settings: server });
 
     expect((await syncTimerSettings())?.preset).toBe('Heavy day');
-    expect((await timerStorage.loadSettings()).preset).toBe('Heavy day');
+    expect((await timerStorage.loadSettings()).preset).toBe('Standard');
     expect(putTimerSettings).not.toHaveBeenCalled();
   });
 

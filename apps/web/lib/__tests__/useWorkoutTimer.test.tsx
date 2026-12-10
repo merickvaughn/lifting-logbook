@@ -871,6 +871,20 @@ describe('persistence', () => {
     expect((await timerStorage.loadSettings()).preset).toBe('Heavy day');
   });
 
+  it("keeps a change made while the server's settings were loading, in memory and in the cache (#962)", async () => {
+    const server = { ...(await timerStorage.loadSettings()), preset: 'Heavy day' };
+    let resolve: (value: { settings: Record<string, unknown> }) => void = () => undefined;
+    jest.mocked(fetchTimerSettings).mockReturnValueOnce(new Promise((r) => (resolve = r)));
+
+    const { result } = await render();
+    act(() => result.current.updateSettings({ ...result.current.settings, preset: 'Standard' }));
+    await act(async () => resolve({ settings: server }));
+    await settleTimerStorage();
+
+    expect(result.current.settings.preset).toBe('Standard');
+    expect((await timerStorage.loadSettings()).preset).toBe('Standard');
+  });
+
   it('saves a settings change to the server as well as locally (#962)', async () => {
     const { result } = await render();
     act(() => result.current.updateSettings({ ...result.current.settings, preset: 'Heavy day' }));

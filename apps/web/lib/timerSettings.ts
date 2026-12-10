@@ -55,8 +55,9 @@ function hasLocalSettings(): boolean {
 }
 
 /**
- * Brings the server's settings into the local cache and returns them, or null when the local
- * ones stand. A lifter whose server copy is empty but who saved settings in this browser
+ * The server's settings, normalized, or null when the local ones stand. The caller writes them
+ * to the local cache when it applies them: not here, where a change the lifter made while this
+ * was in flight would be overwritten in the cache by the older server copy. A lifter whose server copy is empty but who saved settings in this browser
  * uploads them once, so moving to the server loses nothing. An unreachable server leaves the
  * local settings in place: that is an offline timer, not an error to report.
  */
@@ -67,11 +68,7 @@ export async function syncTimerSettings(): Promise<TimerSettings | null> {
   } catch {
     return null;
   }
-  if (stored !== null) {
-    const settings = normalizeTimerSettings(stored);
-    await timerStorage.saveSettings(settings);
-    return settings;
-  }
+  if (stored !== null) return normalizeTimerSettings(stored);
   if (hasLocalSettings()) {
     const local = await timerStorage.loadSettings();
     await putTimerSettings({ settings: { ...local } }).catch((err: unknown) =>
