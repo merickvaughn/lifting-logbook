@@ -24,6 +24,14 @@ export type ResponseSchema = z.ZodMiniType;
 
 const weightUnit = z.enum(['lbs', 'kg']);
 const modificationRef = z.object({ id: z.string(), name: z.string() });
+// A set's group and drop or rest-pause stages (#1738).
+const setStructure = {
+  setGroup: z.exactOptional(z.string()),
+  setStyle: z.exactOptional(z.enum(SET_STYLES)),
+  stages: z.exactOptional(
+    z.array(z.object({ weight: z.number(), reps: z.number(), restSeconds: z.exactOptional(z.number()) })),
+  ),
+};
 
 export const liftRecordResponseSchema = z.object({
   id: z.string(),
@@ -40,6 +48,7 @@ export const liftRecordResponseSchema = z.object({
   modifications: z.exactOptional(z.array(modificationRef)),
   complex: z.exactOptional(z.string()),
   complexRound: z.exactOptional(z.number()),
+  ...setStructure,
   holdsMax: z.exactOptional(z.literal(true)),
   plannedWeight: z.exactOptional(z.number()),
   loggedBodyWeight: z.exactOptional(z.number()),
@@ -78,6 +87,7 @@ const setResponseSchema = z.object({
   modifications: z.exactOptional(z.array(modificationRef)),
   complex: z.exactOptional(z.string()),
   complexRound: z.exactOptional(z.number()),
+  ...setStructure,
   lift: z.exactOptional(z.string()),
   storedLift: z.exactOptional(z.string()),
   holdsMax: z.exactOptional(z.literal(true)),
@@ -90,6 +100,7 @@ const workoutLiftResponseSchema = z.object({
   sets: z.array(setResponseSchema),
   planned: z.boolean(),
   replaces: z.exactOptional(z.string()),
+  replacesOccurrence: z.exactOptional(z.number()),
   added: z.exactOptional(z.literal(true)),
   occurrence: z.exactOptional(z.number()),
   group: z.exactOptional(z.string()),
@@ -172,9 +183,22 @@ function typeName(value: unknown): string {
   return typeof value;
 }
 
-// Compile-time drift check: each pair must be assignable both ways, so a field added to, removed
-// from or retyped in a response type without the same change here (or the reverse) is an error.
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+// Compile-time drift check: each pair must be assignable both ways and have the same keys at every
+// level, so a field added to, removed from or retyped in a response type without the same change
+// here (or the reverse) is an error. Assignability alone lets an optional field exist on one side
+// only (#1794). Exact type identity would be simpler but fails on how zod spells inferred types.
+type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type AllTrue<T> = false extends T[keyof T] ? false : true;
+type SameShape<A, B> = [A] extends [readonly (infer EA)[]]
+  ? [B] extends [readonly (infer EB)[]]
+    ? Same<NonNullable<EA>, NonNullable<EB>>
+    : false
+  : [A] extends [object]
+    ? Mutual<keyof A, keyof B> extends true
+      ? AllTrue<{ [K in keyof A]-?: K extends keyof B ? Same<NonNullable<A[K]>, NonNullable<B[K]>> : false }>
+      : false
+    : true;
+export type Same<A, B> = Mutual<A, B> extends true ? SameShape<A, B> : false;
 type Assert<T extends true> = T;
 type _ResponseSchemasMatchTypes = [
   Assert<Same<z.infer<typeof modificationRef>, LiftModificationRef>>,
