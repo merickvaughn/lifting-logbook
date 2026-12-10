@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import DownloadAll from './DownloadAll';
 import { downloadDataExport } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -54,6 +55,39 @@ describe('Settings → Data', () => {
     later.mockRestore();
     (revoke![0] as () => void)();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:export');
+  });
+
+  // #1869
+  it('says the download finished, and clears that when another starts', async () => {
+    download.mockResolvedValue(new Blob(['zip']));
+    render(<DownloadAll />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download my data' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /^Your download has started: lifting-logbook-export-\d{4}-\d{2}-\d{2}\.zip\.$/,
+      ),
+    );
+    download.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(screen.getByRole('button', { name: 'Download my data' }));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  // #1869: the other download may have finished by the time this is read.
+  it('says in the past tense that another download was being prepared', async () => {
+    download.mockRejectedValue(
+      new ApiClientError('Your download is still being prepared. Please wait for it to finish.', 429),
+    );
+    render(<DownloadAll />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download my data' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Another download, perhaps in another tab, was still being prepared, so this one didn’t start. Check your downloads, or try again in a minute.',
+    );
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('explains a download that timed out in its own words', async () => {
