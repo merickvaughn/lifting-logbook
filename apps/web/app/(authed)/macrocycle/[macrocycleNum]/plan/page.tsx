@@ -94,11 +94,11 @@ export default async function ProgramPlanPage({
               <span className={`${styles.typeBadge} ${styles[`typeBadge_${phase.type}`]}`}>
                 {WEEK_TYPE_LABELS[phase.type]}
               </span>
-              {/* aria-label on a role-less <span> is ignored by assistive tech, so the
-                  status is spoken from visually hidden text and the icon is hidden. */}
-              <span className={styles.statusIcon} title={PHASE_STATUS_LABELS[phase.status]}>
-                <span aria-hidden="true">{STATUS_ICON[phase.status]}</span>
-                <span className={styles.srOnly}>{PHASE_STATUS_LABELS[phase.status]}</span>
+              {/* The status is visible text, so it isn't only a mark and a shade (#1868);
+                  the icon is hidden so it is read once. */}
+              <span className={styles.statusIcon}>
+                <span aria-hidden="true">{STATUS_ICON[phase.status]}</span>{' '}
+                {PHASE_STATUS_LABELS[phase.status]}
               </span>
             </div>
           </li>

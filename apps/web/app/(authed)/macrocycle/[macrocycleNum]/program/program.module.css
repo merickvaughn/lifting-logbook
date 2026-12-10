@@ -45,6 +45,19 @@
   outline-offset: 2px;
 }
 
+/* The global reset strips a button's border, so the import's Upload read as text (#1868). */
+.uploadButton {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  color: var(--color-accent-text);
+  font-size: var(--font-size-sm);
+}
+
+.uploadButton:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+}
+
 .editHint {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);

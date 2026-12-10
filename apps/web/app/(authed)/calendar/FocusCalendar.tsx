@@ -191,9 +191,9 @@ export default function FocusCalendar({
         </div>
 
         <div className={styles.row}>
-          <span className={styles.label}>
-            <b>Program</b>
-          </span>
+          <div className={styles.label}>
+            <h2 className={styles.rowHeading}>Program</h2>
+          </div>
           <div className={styles.track}>
             {grid}
             {!programInView && (
@@ -248,10 +248,12 @@ export default function FocusCalendar({
 
         <BodyWeightRow entries={bodyWeights} failed={bodyWeightsFailed} view={view} unit={unit} grid={grid} />
 
-        <div className={styles.divider}>Focus</div>
+        <h2 className={styles.divider}>Focus</h2>
         {lanes.map((lane) => (
           <div className={styles.row} key={lane.series}>
-            <span className={styles.label}>{lane.label}</span>
+            <div className={styles.label}>
+              <h3 className={styles.laneHeading}>{lane.label}</h3>
+            </div>
             <div className={styles.track}>
               {grid}
               {lane.blocks.map((block) => {
@@ -367,9 +369,9 @@ function PhaseRow({
 
   return (
     <div className={styles.row}>
-      <span className={styles.label}>
-        <b>{PHASE_SETTING_LABELS[setting]}</b>
-      </span>
+      <div className={styles.label}>
+        <h2 className={styles.rowHeading}>{PHASE_SETTING_LABELS[setting]}</h2>
+      </div>
       <div className={styles.track}>
         {grid}
         {bands.length === 0 && (
@@ -456,9 +458,9 @@ function BodyWeightRow({
 
   return (
     <div className={styles.row}>
-      <span className={styles.label}>
-        <b>Body weight</b>
-      </span>
+      <div className={styles.label}>
+        <h2 className={styles.rowHeading}>Body weight</h2>
+      </div>
       <div className={styles.track}>
         {grid}
         {points.length === 0 ? (

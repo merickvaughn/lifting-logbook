@@ -2,6 +2,7 @@ import { auth } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
 import TimeZoneCookie from '@/components/TimeZoneCookie';
 import AppNav from './AppNav';
+import ScrollToTopOnNavigate from './ScrollToTopOnNavigate';
 
 /**
  * Defense-in-depth auth guard for all protected routes.
@@ -29,6 +30,7 @@ export default async function AuthedLayout({
     return (
       <>
         <AppNav />
+        <ScrollToTopOnNavigate />
         <TimeZoneCookie />
         {children}
       </>
@@ -39,6 +41,7 @@ export default async function AuthedLayout({
   return (
     <>
       <AppNav />
+      <ScrollToTopOnNavigate />
       <TimeZoneCookie />
       {children}
     </>

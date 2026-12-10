@@ -443,6 +443,17 @@ describe("buildProgramSpecPreview", () => {
     expect(preview.deltas.map((d) => d.rowIndex)).toEqual([1, 3, 2, 4]);
   });
 
+  // #1947: a stored row with no week type is a training week, which a blank cell parses to.
+  it("skips a stored row with no week type against a training row, and updates a changed one", () => {
+    expect(buildProgramSpecPreview([spec({ weekType: "training" })], [spec()])).toMatchObject({ updates: 0, skips: 1 });
+    expect(buildProgramSpecPreview([spec({ weekType: "training" })], [spec({ weekType: "deload" })])).toMatchObject({
+      updates: 1,
+      skips: 0,
+    });
+    const update = buildProgramSpecPreview([spec({ weekType: "deload", sets: 5 })], [spec()]).deltas[0];
+    expect(update).toMatchObject({ before: "3×5, warm-up 50%, Week Type training", after: "5×5, warm-up 50%, Week Type deload" });
+  });
+
   // #1526: a file with no `Load %` column keeps the stored value, so only a stated one can differ.
   it("updates on a changed or cleared load percentage, and skips a file without the column", () => {
     const stored = [spec({ loadPct: 0.85 })];

@@ -425,6 +425,13 @@
   color: var(--color-text);
 }
 
+/* Done's link to the imported records must read as a link on the success tint (#1964). */
+.successBody a {
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+}
+
 .skippedDetailBox {
   margin-top: var(--space-1);
 }
