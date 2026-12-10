@@ -9,8 +9,9 @@
  * against Node's): the scheme and host are lower-cased, a user name and password are dropped, and
  * a default port is removed. It refuses, rather than repairs, the input where WHATWG parsing gets
  * subtle: whitespace and control characters (which WHATWG strips), a backslash (which WHATWG reads
- * as `/`), the ASCII characters WHATWG percent-encodes in a path, a `%` in the host (which WHATWG
- * decodes), a bracketed IPv6 host, and a port out of range. It doesn't resolve `.` and `..` path
+ * as `/`), the ASCII characters WHATWG percent-encodes in a path (`"`, `<`, `>`, `` ` ``, `{`, `}`)
+ * or forbids in a host (`^`, `|`), wherever they appear, a `%` in the host (which WHATWG decodes),
+ * a bracketed IPv6 host, and a port out of range. It doesn't resolve `.` and `..` path
  * segments, convert a non-ASCII host to punycode, or read IPv4 shorthand such as `0x7f.1`.
  */
 export interface HttpUrl {
