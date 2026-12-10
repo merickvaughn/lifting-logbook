@@ -94,7 +94,7 @@ more. Lifting's large effect is on the composition of loss (row 2 against row 1)
 | # | Store | Key fields | Uniqueness |
 |---|---|---|---|
 | 1 | `daily_energy` | user, date, source, active kcal, resting kcal, steps | user + date + source |
-| 2 | `activity_session` | user, source, external id, start, type, duration, active kcal | source + external id |
+| 2 | `activity_session` | user, source, external id, start, type, duration, active kcal | user + source + external id |
 | 3 | `calorie_target` | user, start date, optional end date, kcal/day | no overlap; dated stretches like #1560 |
 
 Every source writes through one port, `IActivitySource`, so a later Garmin API, file upload or
@@ -122,7 +122,7 @@ new rows. Disconnecting a source deletes its synced rows on request.
 
 ### Pull requests
 
-One sub-issue per PR. Order: 1 any time; 2 → 3 → 4; 5 after 2; 6 after 4 and 5; 7 after 5, the
+One sub-issue per PR. Order: 1 any time; 2 → 3 → 4; 5 after 2 and 3; 6 after 4 and 5; 7 after 5, the
 Health Connect field spike, and mobile sign-in.
 
 | # | Sub-issue | PR | Depends on |
