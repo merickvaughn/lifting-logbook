@@ -114,7 +114,7 @@ describe('ImportWizard with a template program (#1115)', () => {
   it('asks an account with no program at all to choose one', () => {
     render(<ImportWizard programs={[]} customLifts={[]} />);
 
-    expect(screen.getByRole('link', { name: 'Choose one' })).toHaveAttribute('href', '/programs');
+    expect(screen.getByRole('link', { name: 'Programs → Browse' })).toHaveAttribute('href', '/programs');
     expect(screen.queryByLabelText('Program')).not.toBeInTheDocument();
   });
 

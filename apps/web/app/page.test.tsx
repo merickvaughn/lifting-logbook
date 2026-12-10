@@ -53,6 +53,8 @@ describe('root page — signed-in redirect', () => {
     expect(mockedRedirect).not.toHaveBeenCalled();
     expect(html).toContain('Lifting Logbook');
     expect(html).toContain('Get Started');
+    // #1964: a route to Import from the home page.
+    expect(html).toMatch(/<a [^>]*href="\/import"[^>]*>.*Import Your Data/);
   });
 
   it('bypasses Clerk in non-production when DEV_AUTH_TOKEN is set', async () => {

@@ -1,21 +1,43 @@
-import type { ImportCommitResponse } from '@lifting-logbook/types';
+import Link from 'next/link';
+import type { ImportCommitResponse, ImportKind } from '@lifting-logbook/types';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
 import { MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
 import ImportMissingMaxes from '../ImportMissingMaxes';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
 
+/** Where each kind's records show once imported (#1964). */
+const RECORDS_AT: Record<ImportKind, { href: string; text: string }> = {
+  'lift-records': { href: '/history', text: 'See them in History' },
+  'training-maxes': { href: '/settings/training-maxes', text: 'See them in Settings → Training Maxes' },
+  'strength-goals': { href: '/settings/strength-goals', text: 'See them in Settings → Strength Goals' },
+  'program-spec': { href: '/programs', text: 'See the program in Programs → Edit' },
+  complexes: { href: '/settings/groups', text: 'See them in Settings → Groups' },
+  groups: { href: '/settings/groups', text: 'See them in Settings → Groups' },
+  'custom-lifts': { href: '/settings/training-maxes', text: 'See them in Settings → Training Maxes' },
+  'day-groups': { href: '/macrocycle', text: 'See them in a workout on that day, from your current macrocycle' },
+};
+
 /** The commit's result, its undo, and the Google Sheets tabs imported earlier in this run. */
 export function DoneStep({ w, commitResult }: { w: ImportWizardController; commitResult: ImportCommitResponse }) {
-  const { state, props, source, commit } = w;
+  const { state, props, source, commit, model } = w;
   const { undoResult, busy } = state;
+  const excludedCount = (model.previewBody?.deltas ?? []).filter((d) => state.excludedKeys.has(d.key)).length;
   return (
     <div className={styles.successBanner}>
       <p className={styles.successTitle}>Import complete</p>
       <p className={styles.successBody}>
         {IMPORT_KIND_LABEL[commitResult.destination]}: {commitResult.created} created,{' '}
         {commitResult.updated} updated, {commitResult.skipped} skipped.
+        {excludedCount > 0 &&
+          ` ${excludedCount === 1 ? 'The row you excluded was' : `The ${excludedCount} rows you excluded were`} left out.`}
       </p>
+      {/* Where the records now are, so the lifter can check them without re-importing (#1964). */}
+      {undoResult === null && (
+        <p className={styles.successBody}>
+          <Link href={RECORDS_AT[commitResult.destination].href}>{RECORDS_AT[commitResult.destination].text}</Link>
+        </p>
+      )}
 
       {/* Per-row skip detail (lift-records only, see ImportCommitResponse.skippedDetail). Capped
           like the error lists: up to MAX_IMPORT_ROWS rows can be reported as skipped, and
@@ -24,6 +46,8 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
       {commitResult.skippedDetail && commitResult.skippedDetail.length > 0 && (
         <details className={styles.skippedDetailBox}>
           <summary>Skipped rows</summary>
+          {/* Why they were skipped (#1964): lift-records is the only kind with per-row detail. */}
+          <p className={styles.stepHint}>These sets are already in your history, so they were left as they are.</p>
           <ul className={styles.skippedDetailList}>
             {commitResult.skippedDetail.slice(0, MAX_RENDERED_IMPORT_SKIPS).map((s) => (
               <li key={`${s.row}-${s.naturalKey}`}>

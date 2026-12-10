@@ -2191,6 +2191,9 @@ describe('ImportWizard', () => {
     expect(skippedRow).toHaveTextContent(
       'Row 1: Zottman Curl · macrocycle 1 workout 1 set 1 (20260101)',
     );
+    // #1964: why they were skipped, and where the records are.
+    expect(screen.getByText('These sets are already in your history, so they were left as they are.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See them in History' })).toHaveAttribute('href', '/history');
     // #1158: the natural key holds a custom lift's id, which a person never sees.
     expect(skippedRow).not.toHaveTextContent('c29d9b22');
   });
@@ -2508,6 +2511,8 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, , , opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
       expect(opts.excludeKeys).toEqual(['__row_1', '__row_2']);
+      // #1964: Done says the excluded rows were left out.
+      await waitFor(() => expect(screen.getByText(/The 2 rows you excluded were left out\./)).toBeInTheDocument());
     });
 
     // The server's slot-map lookup is exact-case, so an untouched 'squat' only
@@ -6828,5 +6833,52 @@ describe('ImportWizard Assign step: stored placement (#1294)', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: /Program for RPT from Jan 1, 2026/ }), 'gzcl');
     expect(screen.queryByText(/join macrocycle 3/)).not.toBeInTheDocument();
     expect(screen.getByText(/known once you preview/)).toBeInTheDocument();
+  });
+});
+
+describe('ImportWizard reachability and wording (#1964)', () => {
+  it('says why Analyze is off with no program, and links to where one is chosen', () => {
+    render(<ImportWizard programs={[]} customLifts={[]} />);
+    expect(screen.getByText(/Analyze needs a program to import into/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Programs → Browse' })).toHaveAttribute('href', '/programs');
+    expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled();
+  });
+
+  it('gives each source radio a name and a value', () => {
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    expect(screen.getByRole('radio', { name: 'Upload a CSV' })).toHaveAttribute('value', 'file');
+    expect(screen.getByRole('radio', { name: 'Google Sheets' })).toHaveAttribute('value', 'sheet');
+  });
+
+  it('names the required-field marker in the Map columns intro', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(TM_PREVIEW);
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(
+      screen.getByLabelText('CSV file'),
+      new File(['Date Updated,Lift,Weight\n1/1/2026,Squat,300'], 'tm.csv', { type: 'text/csv' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await waitFor(() => expect(screen.getByText('Training Maxes')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
+    expect(screen.getByText(/Required fields are marked with a red star/)).toBeInTheDocument();
+  });
+
+  it('links Done to where the imported training maxes are', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(TM_PREVIEW);
+    mockCommit.mockResolvedValue({
+      ok: true,
+      data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-1964' },
+    });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await navigateToReview(user, new File(['Date Updated,Lift,Weight\n1/1/2026,Squat,300'], 'tm.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await user.click(screen.getByRole('button', { name: 'Commit import' }));
+    await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument());
+    expect(screen.getByRole('link', { name: 'See them in Settings → Training Maxes' })).toHaveAttribute(
+      'href',
+      '/settings/training-maxes',
+    );
   });
 });
