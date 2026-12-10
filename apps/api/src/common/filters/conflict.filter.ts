@@ -15,6 +15,7 @@ import {
   LiftModificationConflictError,
   LiftOverrideConflictError,
   LiftOverrideLimitError,
+  LiftOccurrenceNotListedError,
   MacrocycleNumberConflictError,
   ProgramDayGroupOverlapError,
   PhaseStretchOverlapError,
@@ -37,6 +38,7 @@ type DomainConflict =
   | LiftModificationConflictError
   | LiftOverrideConflictError
   | LiftOverrideLimitError
+  | LiftOccurrenceNotListedError
   | MacrocycleNumberConflictError
   | SupplementNotRemovedError
   | SupplementWriteConflictError;
@@ -59,6 +61,7 @@ type DomainConflict =
   LiftModificationConflictError,
   LiftOverrideConflictError,
   LiftOverrideLimitError,
+  LiftOccurrenceNotListedError,
   MacrocycleNumberConflictError,
   SupplementNotRemovedError,
   SupplementWriteConflictError,

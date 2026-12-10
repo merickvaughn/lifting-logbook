@@ -61,6 +61,8 @@ const LIFTER_MESSAGE_CODES = new Set([
   'one-own-modification',
   'macrocycle-not-current',
   'macrocycle-not-found',
+  // A swap or remove sent from a page loaded before another change to the workout (#1777).
+  'lift-occurrence-not-listed',
 ]);
 
 /**
