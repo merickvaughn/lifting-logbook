@@ -6805,6 +6805,39 @@ describe('ImportWizard Assign step: stored placement (#1294)', () => {
     await user.click(screen.getByRole('button', { name: /Start RPT from Feb 1, 2026 one workout later/ }));
     expect(screen.queryByText(/join macrocycle 3/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/known once you preview/).length).toBeGreaterThan(0);
+    // #1870: the changed stretch is announced as it now reads.
+    expect(screen.getByTestId('assign-moved')).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('assign-moved')).toHaveTextContent(
+      /^RPT from Feb 3, 2026 now runs to Feb 5, 2026, 2 workouts\.( \w[\w ]*\.)? Where it meets stored macrocycles is known once you preview\.$/,
+    );
+  });
+
+  // #1870
+  it('gives each stretch card a heading below the step heading', async () => {
+    const user = userEvent.setup();
+    mockAssign.mockResolvedValue(assignRes({ stretches: [stretch(['2026-01-01', '2026-01-03'])] }));
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await toAssign(user);
+    expect(screen.getByRole('heading', { level: 2, name: 'Assign your history to macrocycles' })).toBeInTheDocument();
+    // A settled stretch is a row until it is opened.
+    await user.click(screen.getAllByTestId('assign-settled')[0] as HTMLElement);
+    const cards = screen.getAllByRole('heading', { level: 3 });
+    expect(cards.map((h) => h.textContent)).toContain('RPT · Jan 1, 2026 to Jan 3, 2026');
+  });
+
+  // #1870
+  it('moves focus to the first open decision from the decisions count', async () => {
+    const user = userEvent.setup();
+    mockAssign.mockResolvedValue(
+      assignRes({ lone: [{ session: day('2026-01-20', ['Bench Press']), daysAfterPrevious: 17, daysBeforeNext: 12 }] }),
+    );
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await toAssign(user);
+    expect(screen.getByTestId('assign-decisions')).toHaveTextContent('1 decision left');
+
+    await user.click(screen.getByRole('button', { name: 'Go to the first decision' }));
+    const group = screen.getByRole('group', { name: 'One-lift workout on Jan 20, 2026, in a break' });
+    expect(within(group).getAllByRole('button')[0]).toHaveFocus();
   });
 
   it('drops the joins text once the lifter gives the stretch another program', async () => {
