@@ -2,10 +2,10 @@ import { Prisma } from '@prisma/client';
 import {
   MROUND,
   PRESET_BASE_SPECS,
-  PROG_SPEC_WORK_PCTS,
   currentMaxLookup,
   noScheduleWorkoutDateUTC,
   programWorkoutKeys,
+  rowWorkPcts,
   specRowsForWorkoutDay,
   updateMaxes,
 } from '@lifting-logbook/core';
@@ -70,13 +70,13 @@ describe('buildSeedPlan', () => {
       const row = key && specRowsForWorkoutDay(spec, key.week, key.offset).find((r) => r.lift === record.lift);
       const max = start && maxAt.get(`${start.toISOString()}|${record.lift}`);
       if (!row || !max) throw new Error(`No spec row or max for ${record.lift} in workout ${record.workoutNum}`);
-      const pct = (PROG_SPEC_WORK_PCTS(row.sets, row.wtDecrementPct) as number[])[record.setNum - 1];
+      const pct = rowWorkPcts(row)[record.setNum - 1];
       expect(pct).toBeDefined();
       expect(record.weight).toBe(MROUND(max * (pct ?? 0), row.increment));
     }
   });
 
-  // amrap_gated progression reads set 1 (#1210), so sets logged in another order would make
+  // amrap_gated progression reads the top set (#1210, #1819), so sets logged in another order would make
   // Recalculate propose lowering every max.
   it('lowers no training max when the current macrocycle is recalculated', () => {
     const current = plan.dashboard.macrocycleNum;

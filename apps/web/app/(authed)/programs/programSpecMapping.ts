@@ -57,6 +57,10 @@ export type WeekParams = {
    * core's `completeLastSetPlan` before a save.
    */
   lastSet?: LastSetPlanDraft;
+  /** True for a row whose sets climb (#1819). Not edited here, but carried through a save. */
+  ascending?: boolean;
+  /** Each set's rep target, in the order done (#1819). Not edited here, but carried through a save. */
+  setReps?: number[];
 };
 
 export type LiftInstance = {
@@ -145,6 +149,8 @@ function pickWeekParams(row: CustomProgramSpecResponseRow): WeekParams {
   if (row.holdsMax === true) params.holdsMax = true;
   if (row.group != null) params.group = row.group;
   if (row.lastSet != null) params.lastSet = row.lastSet;
+  if (row.ascending === true) params.ascending = true;
+  if (row.setReps != null && row.setReps.length > 0) params.setReps = [...row.setReps];
   return params;
 }
 
@@ -221,6 +227,11 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
             group: params.group ?? null,
             // And the week's last-set plan, null for none (#1740).
             lastSet: savedLastSet(params.lastSet),
+            // The set order and per-set targets the editor carries but doesn't show (#1819). A
+            // target list that no longer has one per set, after the lifter changed Sets, is
+            // cleared rather than sent for the API to refuse, as `repsLow` is above.
+            ascending: params.ascending === true ? true : null,
+            setReps: params.setReps?.length === params.sets ? params.setReps : null,
             // Sent even when empty, so clearing the last one clears it in the store (#1155).
             modifications: inst.modifications,
           });

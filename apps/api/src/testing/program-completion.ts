@@ -2,7 +2,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { LightMyRequestResponse } from 'fastify';
 import {
   MROUND,
-  PROG_SPEC_WORK_PCTS,
+  rowWorkPcts,
+  setRepsTarget,
   complexIdOf,
   complexSetKey,
   plannedStages,
@@ -180,13 +181,14 @@ export function slotsOf(
 
 /**
  * A row's working sets planned from `max`, as the workout page plans them (`computePlannedSets` in
- * view-models): `MROUND(max × loadPct × (1 − i × wtDecrementPct), increment)`, at the row's reps.
+ * view-models): `MROUND(max × loadPct × (1 − i × wtDecrementPct), increment)`, at the row's reps, in
+ * the order done (an ascending row's lightest first) and at each set's own target (#1819).
  */
 export function plannedWorkSets(row: LiftingProgramSpecResponse, max: number): { setNum: number; weight: number; reps: number }[] {
-  return PROG_SPEC_WORK_PCTS(row.sets, row.wtDecrementPct).map((pct: number, i: number) => ({
+  return rowWorkPcts(row).map((pct: number, i: number) => ({
     setNum: i + 1,
     weight: MROUND(max * (row.loadPct ?? 1) * pct, row.increment),
-    reps: row.reps,
+    reps: setRepsTarget(row, i + 1),
   }));
 }
 

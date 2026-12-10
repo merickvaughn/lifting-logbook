@@ -9,6 +9,7 @@ import {
   liftKey,
   matchProgramForLifts,
 } from '.';
+import { rowWorkPcts, setRepsTarget, topSetNum } from '../constants/config';
 import { matchProgramForKeys, programNameKey } from './programMatching';
 
 const LIFTS_531 = ['Squat', 'Bench Press', 'Deadlift', 'Overhead Press'];
@@ -273,15 +274,56 @@ describe('programNameKey', () => {
   });
 });
 
+// Wendler's sets climb to the top set, which is the AMRAP set, and the 5/3/1 week is 5, 3 and 1+
+// reps (#1819): each main row's sets in the order done, as percentages of the max, and their reps.
+describe('the built-in 5/3/1 and Boring But Big climb to their top set (#1819)', () => {
+  const mainRows = (id: string) =>
+    (PRESET_BASE_SPECS[id] ?? []).filter((r) => ['Squat', 'Bench Press', 'Deadlift', 'Overhead Press'].includes(r.lift) && r.order <= 2 && r.wtDecrementPct > 0);
+  type Row = (typeof PRESET_BASE_SPECS)[string][number];
+  const only = (rows: Row[], lift: string, week: number): Row => {
+    const found = rows.find((r) => r.lift === lift && r.week === week);
+    if (!found) throw new Error(`no ${lift} row in week ${week}`);
+    return found;
+  };
+  const plan = (r: Row) =>
+    rowWorkPcts(r).map((pct, i) => [Math.round(pct * (r.loadPct ?? 1) * 100), setRepsTarget(r, i + 1)]);
+
+  it.each(['5-3-1', '531-bbb'])('%s ascends on every main row, its AMRAP set last', (id) => {
+    const rows = mainRows(id);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      expect(r.ascending).toBe(true);
+      expect(topSetNum(r)).toBe(r.sets);
+    }
+  });
+
+  it("plans BBB's three weeks and deload at Wendler's percentages, climbing, with 5, 3 and 1+ in week 3", () => {
+    const squat = (week: number) => plan(only(mainRows('531-bbb'), 'Squat', week));
+    expect(squat(1)).toEqual([[65, 5], [75, 5], [85, 5]]);
+    expect(squat(2)).toEqual([[70, 3], [80, 3], [90, 3]]);
+    expect(squat(3)).toEqual([[75, 5], [85, 3], [95, 1]]);
+    expect(squat(4)).toEqual([[40, 5], [50, 5], [60, 5]]);
+  });
+
+  it('plans the built-in 5/3/1 week as 5, 3 and 1+ reps, climbing', () => {
+    const week3 = mainRows('5-3-1').filter((r) => r.week === 3);
+    expect(week3).toHaveLength(4);
+    for (const r of week3) expect(plan(r).map(([, reps]) => reps)).toEqual([5, 3, 1]);
+    const squat = plan(only(week3, 'Squat', 3));
+    expect(squat.map(([pct]) => pct)).toEqual([80, 90, 100]);
+  });
+});
+
 describe('knownProgramFromSpec', () => {
   const row = { week: 1 as const, offset: 0 };
 
-  it('reads each lift set order from its wtDecrementPct, unless the author order overrides it', () => {
+  it('reads each lift set order from its wtDecrementPct and whether its row climbs (#1819)', () => {
     const spec = [
       { ...row, lift: 'Squat', wtDecrementPct: 0.1 },
       { ...row, lift: 'Leg Curl', wtDecrementPct: 0 },
     ];
     expect([...knownProgramFromSpec('x', spec).setOrder.values()]).toEqual(['descending', 'straight']);
-    expect([...knownProgramFromSpec('x', spec, 'ascending').setOrder.values()]).toEqual(['ascending', 'straight']);
+    const climbing = spec.map((row) => ({ ...row, ascending: true }));
+    expect([...knownProgramFromSpec('x', climbing).setOrder.values()]).toEqual(['ascending', 'straight']);
   });
 });

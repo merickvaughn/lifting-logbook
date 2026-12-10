@@ -2,7 +2,9 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import {
   MROUND,
   PRESET_BASE_SPECS,
-  PROG_SPEC_WORK_PCTS,
+  rowWorkPcts,
+  setRepsTarget,
+  topSetNum,
   WEEKDAY_MAP,
   Weekday,
   addDaysUTC,
@@ -59,8 +61,8 @@ export interface SeedPlan {
  * apply (ADR-036).
  *
  * Each set is logged at the weight the app plans it at (`computePlannedSets`: the training
- * max times `PROG_SPEC_WORK_PCTS`, rounded to the row's increment), and an AMRAP row's extra
- * reps go on set 1, the set `amrap_gated` progression reads. So recalculating maxes from the
+ * max times `rowWorkPcts`, rounded to the row's increment), and an AMRAP row's extra
+ * reps go on the top set (`topSetNum`), the set `amrap_gated` progression reads. So recalculating maxes from the
  * seeded sets moves no max down.
  */
 export function buildSeedPlan(now: Date): SeedPlan {
@@ -152,10 +154,10 @@ export function buildSeedPlan(now: Date): SeedPlan {
         if (!lift) throw new Error(`No seed data for ${row.lift}`);
         const occurrence = occurrences.get(row.lift) ?? 0;
         occurrences.set(row.lift, occurrence + 1);
-        const workPcts: number[] = PROG_SPEC_WORK_PCTS(row.sets, row.wtDecrementPct);
+        const workPcts: number[] = rowWorkPcts(row);
         for (const [s, pct] of workPcts.entries()) {
           const setNum = s + 1;
-          const amrap = row.amrap === true && setNum === 1;
+          const amrap = row.amrap === true && setNum === topSetNum(row);
           plan.liftRecords.push({
             userId: SEED_USER_ID,
             program: PROGRAM,
@@ -167,7 +169,7 @@ export function buildSeedPlan(now: Date): SeedPlan {
             setNum,
             weight: MROUND(maxFor(lift, index) * pct, row.increment),
             // A few reps past the prescription on the AMRAP set, varying by workout.
-            reps: amrap ? row.reps + 1 + ((macrocycleNum + i) % 4) : row.reps,
+            reps: amrap ? setRepsTarget(row, setNum) + 1 + ((macrocycleNum + i) % 4) : setRepsTarget(row, setNum),
             notes: amrap ? 'AMRAP set' : '',
           });
         }

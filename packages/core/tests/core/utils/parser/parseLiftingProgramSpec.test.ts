@@ -161,6 +161,49 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Holds Max? colu
   });
 });
 
+// A row whose sets climb, and its per-set rep targets (#1819).
+describe("parseLiftingProgramSpec + validateProgramSpecImport: Ascending? and Set Reps columns", () => {
+  const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
+  const row: SpreadsheetCell[] = [1, 0, "Squat", 5, 1, 3, 1, "TRUE", "0.5", "0.1", ""];
+  const withCells = (...cells: [ascending: SpreadsheetCell, setReps: SpreadsheetCell][]): SpreadsheetCell[][] => [
+    [...header, "Ascending?", "Set Reps"],
+    ...cells.map((pair, i) => [...row.slice(0, 4), i + 1, ...row.slice(5), ...pair]),
+  ];
+
+  it("reads TRUE and FALSE in any case, a list of reps, and blanks as none", () => {
+    const rows = parseLiftingProgramSpec(withCells(["TRUE", "5,3,1"], ["false", " 5 , 5 , 5 "], ["", ""]));
+    expect(rows.map((r) => [r.ascending, r.setReps])).toEqual([
+      [true, [5, 3, 1]],
+      [false, [5, 5, 5]],
+      [null, null],
+    ]);
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+  });
+
+  it("leaves both out for a sheet with neither column, so an import keeps the stored values", () => {
+    const [parsed] = parseLiftingProgramSpec([header, row]);
+    expect(parsed).not.toHaveProperty("ascending");
+    expect(parsed).not.toHaveProperty("setReps");
+  });
+
+  it("rejects an Ascending? that isn't TRUE or FALSE, and Set Reps that aren't one whole number per set", () => {
+    const rows = parseLiftingProgramSpec(
+      withCells(["up", ""], ["", "5,3"], ["", "5,3,x"], ["", "5,0,1"], ["", "5,3.5,1"], ["", "20,21,1"], ["TRUE", "5,3,1"]),
+    );
+    const { errors, valid } = validateProgramSpecImport(rows);
+    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
+      [1, "ascending", "ascending-invalid"],
+      [2, "setReps", "set-reps-invalid"],
+      [3, "setReps", "set-reps-invalid"],
+      [4, "setReps", "set-reps-invalid"],
+      [5, "setReps", "set-reps-invalid"],
+      // Above the 20 the program editor's API accepts.
+      [6, "setReps", "set-reps-invalid"],
+    ]);
+    expect(valid.map((r) => r.setReps)).toEqual([[5, 3, 1]]);
+  });
+});
+
 // A superset or circuit planned in a program: rows of one day with one group letter (#1739).
 describe("parseLiftingProgramSpec + validateProgramSpecImport: a Group column", () => {
   const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];

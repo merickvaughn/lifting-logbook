@@ -37,10 +37,9 @@ export function liftKey(name: string): string {
 }
 
 /**
- * The {@link KnownProgram} a spec describes. Each lift's set order comes from its
- * `wtDecrementPct` (above 0 is a reverse pyramid, else straight sets) unless
- * `compoundSetOrder` overrides it for every lift that pyramids, which the built-in 5/3/1
- * needs: its rows prescribe descending weights, but Wendler's sets climb (#1086).
+ * The {@link KnownProgram} a spec describes. Each lift's set order comes from its first row:
+ * straight sets when its `wtDecrementPct` is 0, else ascending when the row climbs (`ascending`,
+ * #1819, as the built-in 5/3/1's rows do, #1086) and a reverse pyramid when it doesn't.
  *
  * It sets no `name`. For a custom program, add the lifter's name for it
  * (`{ ...knownProgramFromSpec(id, spec), name }`) so a `Program` cell can name it and ties
@@ -53,15 +52,15 @@ export function knownProgramFromSpec(
     offset: number;
     lift: string;
     wtDecrementPct?: number;
+    ascending?: boolean | null;
     /** A custom program's length (#1552), which {@link programLengthWeeks} reads. */
     lengthWeeks?: number;
   }>,
-  compoundSetOrder?: SetOrder,
 ): KnownProgram {
   const setOrder = new Map<string, SetOrder>();
   for (const row of spec) {
     const pyramids = (row.wtDecrementPct ?? 0) > 0;
-    const order: SetOrder = pyramids ? (compoundSetOrder ?? 'descending') : 'straight';
+    const order: SetOrder = !pyramids ? 'straight' : row.ascending === true ? 'ascending' : 'descending';
     if (!setOrder.has(liftKey(row.lift))) setOrder.set(liftKey(row.lift), order);
   }
   return {
