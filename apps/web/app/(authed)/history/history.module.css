@@ -148,6 +148,9 @@
   position: sticky;
   left: 0;
   background: var(--color-bg);
+  /* It covers the table's left scroll shadow, so it casts its own along its right edge, where
+     the columns that scroll under it go, Date among them (#1884). */
+  box-shadow: 0.5rem 0 0.5rem -0.5rem var(--scroll-shadow);
 }
 
 .setsTable tbody tr:hover td:nth-child(2) {
