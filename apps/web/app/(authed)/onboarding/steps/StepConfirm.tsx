@@ -23,9 +23,15 @@ export function StepConfirm({ maxes, method, onConfirm, isPending, macrocycleErr
     <>
       <h2 className={styles.stepTitle}>Confirm your training maxes</h2>
       <p className={styles.stepHint}>
+        {/* Says where the 1-rep max came from, and spells out the training max (TM) and its
+            rounding, which the rows below abbreviate (#1859). */}
         {tmDirect
-          ? "Training maxes as entered — we'll use these as-is."
-          : 'Estimated 1-rep maxes based on what you entered. Training maxes use 90% of the 1RM.'}
+          ? "Training maxes (TM) as entered — we'll use these as-is."
+          : `${
+              method === 'manual'
+                ? 'The 1-rep maxes you entered, rounded down to the nearest 2.5 lb.'
+                : 'Estimated 1-rep maxes from the sets you entered, rounded down to the nearest 2.5 lb.'
+            } Each training max (TM) is 90% of the 1RM, rounded down to the nearest 2.5 lb.`}
       </p>
       <div className={styles.maxesGrid}>
         {maxes.map(({ lift, oneRm, trainingMax }) => (
