@@ -228,6 +228,37 @@ describe('PrismaWorkoutLiftOverrideRepository.restoreOccurrence', () => {
   });
 });
 
+describe('PrismaWorkoutLiftOverrideRepository.dropOverrides', () => {
+  it('deletes the rows named, matched by lift, action and occurrence (#1788)', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 2 });
+    const prisma = { workoutLiftOverride: { deleteMany } } as unknown as PrismaClient;
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).dropOverrides('5-3-1', 2, 7, [
+      { lift: 'Dips', action: 'add' },
+      { lift: 'Dips', action: 'replace', replacedBy: 'Chin-up', occurrence: 1 },
+    ]);
+
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        userId: USER, program: '5-3-1', macrocycleNum: 2, workoutNum: 7,
+        OR: [
+          { lift: 'Dips', action: 'add', occurrence: 0 },
+          { lift: 'Dips', action: 'replace', occurrence: 1 },
+        ],
+      },
+    });
+  });
+
+  it('deletes nothing for no rows', async () => {
+    const deleteMany = jest.fn();
+    const prisma = { workoutLiftOverride: { deleteMany } } as unknown as PrismaClient;
+
+    await new PrismaWorkoutLiftOverrideRepository(prisma, USER).dropOverrides('5-3-1', 2, 7, []);
+
+    expect(deleteMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('PrismaWorkoutLiftOverrideRepository.lockOverrides', () => {
   it('takes the user’s transaction-scoped override lock (#1637)', async () => {
     const $queryRaw = jest.fn().mockResolvedValue([{}]);

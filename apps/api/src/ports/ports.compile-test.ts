@@ -229,6 +229,7 @@ const _workoutLiftOverrideRepo: IWorkoutLiftOverrideRepository = {
   upsertOverride: () => Promise.resolve(),
   lockOverrides: () => Promise.resolve(),
   restoreOccurrence: () => Promise.resolve(),
+  dropOverrides: () => Promise.resolve(),
   deleteOverride: () => Promise.resolve(),
 };
 

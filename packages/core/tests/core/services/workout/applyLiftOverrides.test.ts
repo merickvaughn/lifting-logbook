@@ -1,5 +1,6 @@
 import type { LiftOverride } from "@src/core/models/LiftOverride";
 import {
+  addedLiftRows,
   applyLiftOverrides,
   nextAddOccurrence,
   nextReplaceOccurrence,
@@ -620,5 +621,34 @@ describe("applyLiftOverrides — overrides saved one after another, as the API s
     const rows = saveAll(["Squat"], steps);
     expect(applyLiftOverrides(["Squat"], rows).planned).toEqual([{ lift: "Squat" }]);
     expect(Math.max(...rows.map((r) => r.replacedByOccurrence ?? 0))).toBe(0);
+  });
+});
+
+describe("addedLiftRows — the rows behind an added lift (#1788)", () => {
+  it("returns the add and each swap along the way to the lift", () => {
+    const overrides: LiftOverride[] = [
+      { lift: "Bench Press", action: "replace", replacedBy: "Incline Bench Press", replacedByOccurrence: 0 },
+      { lift: "Dips", action: "add" },
+      { lift: "Dips", action: "replace", replacedBy: "Chin-up", replacedByOccurrence: 0 },
+      { lift: "Chin-up", action: "replace", replacedBy: "Pull-up", replacedByOccurrence: 0 },
+    ];
+
+    expect(addedLiftRows(lifts, overrides, { lift: "Pull-up", occurrence: 0 })).toEqual(overrides.slice(1));
+  });
+
+  it("names only the added occurrence when the lift is added twice", () => {
+    const overrides: LiftOverride[] = [
+      { lift: "Dips", action: "add" },
+      { lift: "Dips", action: "add", occurrence: 1 },
+    ];
+
+    expect(addedLiftRows(lifts, overrides, { lift: "Dips", occurrence: 1 })).toEqual([overrides[1]]);
+  });
+
+  it("is undefined for a lift the plan lists, swapped or not", () => {
+    const overrides: LiftOverride[] = [{ lift: "Squat", action: "replace", replacedBy: "Front Squat", replacedByOccurrence: 0 }];
+
+    expect(addedLiftRows(lifts, overrides, { lift: "Front Squat", occurrence: 0 })).toBeUndefined();
+    expect(addedLiftRows(lifts, overrides, { lift: "Deadlift", occurrence: 0 })).toBeUndefined();
   });
 });

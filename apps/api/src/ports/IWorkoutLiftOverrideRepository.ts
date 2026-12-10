@@ -102,6 +102,17 @@ export interface IWorkoutLiftOverrideRepository {
   ): Promise<void>;
 
   /**
+   * Deletes each of `rows`, matched by lift, action and occurrence: removing an added lift with no
+   * logged sets deletes the rows that put it in the workout (`addedLiftRows`, #1788).
+   */
+  dropOverrides(
+    program: string,
+    macrocycleNum: number,
+    workoutNum: number,
+    rows: readonly LiftOverride[],
+  ): Promise<void>;
+
+  /**
    * Deletes the overrides of one occurrence of `lift`, of every kind; another occurrence's stay
    * (#1778). A lift-level row (`combine`, `keep`, `ungroup`) is stored at occurrence 0.
    */
