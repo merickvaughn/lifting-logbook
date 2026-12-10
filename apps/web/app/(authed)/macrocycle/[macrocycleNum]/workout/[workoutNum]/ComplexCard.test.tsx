@@ -89,7 +89,7 @@ describe('ComplexCard (#1496)', () => {
 
     expect(screen.getByText('Intervals: 60 s work, 30 s rest, up to 10 rounds')).toBeInTheDocument();
     expect(screen.getByText(/Rounds at 65 lbs/)).toBeInTheDocument();
-    expect(screen.queryByText(/Working sets at/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Planned:/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Time the rounds' })).toHaveAttribute(
       'href',
       '/macrocycle/2/workout/3/detail',
@@ -104,9 +104,15 @@ describe('ComplexCard (#1496)', () => {
     expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
   });
 
+  it('says rounds planned at one weight once, with their count (#1966)', () => {
+    renderCard(slot({ workWeights: [300, 300] }));
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
+  });
+
   it('lists an untimed complex’s working sets, with no timing or timer link', () => {
     renderCard(slot({ workWeights: [135, 115] }));
-    expect(screen.getByText('Working sets at 135 lbs, 115 lbs')).toBeInTheDocument();
+    // Labelled as the plan and by round, so it can't read as contradicting a typed weight (#1966).
+    expect(screen.getByText('Planned: round 1 at 135 lbs, round 2 at 115 lbs')).toBeInTheDocument();
     expect(screen.queryByText(/Intervals:/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
   });

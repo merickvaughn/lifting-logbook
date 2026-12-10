@@ -164,7 +164,7 @@ describe('WorkoutLogger — a complex slot (#1495, #1496)', () => {
     expect(section.getByRole('heading', { level: 3, name: 'Bear' })).toBeInTheDocument();
     expect(section.getByText('Front Squat × 2')).toBeInTheDocument();
     expect(section.getByText('Weights come from Front Squat’s training max (150 lbs), the lowest of its lifts')).toBeInTheDocument();
-    expect(section.getByText('Working sets at 150 lbs, 105 lbs')).toBeInTheDocument();
+    expect(section.getByText('Planned: round 1 at 150 lbs, round 2 at 105 lbs')).toBeInTheDocument();
     // Logged on its card (#1496), tested in ComplexCard.test.tsx.
     expect(section.getByRole('button', { name: 'Add a round of Bear' })).toBeInTheDocument();
   });
