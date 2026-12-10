@@ -123,6 +123,9 @@ jobs:
       - name: Unit test board-ID sync parsing
         run: node --test scripts/check-board-id-sync.test.mjs
 
+      - name: Verify no board query truncates (item-list, items(first) without after)
+        run: node scripts/check-board-enumeration.mjs && node --test scripts/check-board-enumeration.test.mjs
+
       - name: Unit test the project-board Epic label mapping
         run: node --test scripts/project-board-epic.test.mjs
 
