@@ -249,7 +249,13 @@ describe('Google Sheets import (#1111)', () => {
         ok: true,
         data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-tms' },
       });
-    mockUndo.mockResolvedValue({ batchId: 'batch-lifts', restored: 3, skipped: 0, flagged: [] });
+    // A flagged row's reason shows beside the tab's undo too (#1795).
+    mockUndo.mockResolvedValue({
+      batchId: 'batch-lifts',
+      restored: 3,
+      skipped: 0,
+      flagged: [{ key: '*', reason: '1 row(s) not found (already deleted?)' }],
+    });
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
     await fetchWorkbook(user);
 
@@ -278,7 +284,9 @@ describe('Google Sheets import (#1111)', () => {
     expect(screen.getByText(/LIFT_RECORDS — Lift History: 3 created/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo LIFT_RECORDS' }));
     expect(mockUndo).toHaveBeenCalledWith('prog-1', 'batch-lifts', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
-    expect(await screen.findByText('Undone (3 restored).')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Undone (3 restored, 1 flagged: 1 row(s) not found (already deleted?)).'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import another file' })).toBeInTheDocument();
   });
 
