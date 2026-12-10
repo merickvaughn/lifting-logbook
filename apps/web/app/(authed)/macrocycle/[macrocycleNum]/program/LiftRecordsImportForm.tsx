@@ -7,6 +7,7 @@ import { importLiftRecords } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
 import { isLiftNameError } from '@/lib/import-error-codes';
+import styles from './program.module.css';
 
 interface Props {
   program: string;
@@ -60,6 +61,12 @@ export default function LiftRecordsImportForm({ program }: Props) {
         Upload a CSV file exported from Google Sheets. All rows are validated before
         any data is written — if any row fails, the entire upload is rejected.
       </p>
+      <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem' }}>
+        The first row names the columns: <code>Program</code>, <code>Macrocycle #</code>,{' '}
+        <code>Workout #</code>, <code>Date</code>, <code>Lift</code>, <code>Set #</code>,{' '}
+        <code>Weight</code>, <code>Reps</code> and <code>Notes</code>. It&apos;s the layout
+        of <code>lift-records.csv</code> from Settings → Data.
+      </p>
       <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
         <input
           ref={fileRef}
@@ -69,7 +76,7 @@ export default function LiftRecordsImportForm({ program }: Props) {
           aria-label="CSV file"
           required
         />
-        <button type="submit" disabled={status === 'loading'}>
+        <button type="submit" className={styles.uploadButton} disabled={status === 'loading'}>
           {status === 'loading' ? 'Uploading…' : 'Upload'}
         </button>
       </form>

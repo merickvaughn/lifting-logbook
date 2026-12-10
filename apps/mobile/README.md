@@ -44,6 +44,11 @@ The app follows the device's light or dark setting through `app.json`'s
 only with `expo-system-ui` installed, which is why it is a dependency
 ([Expo color themes](https://docs.expo.dev/develop/user-interface/color-themes/)).
 
+The splash screen is set by the
+[`expo-splash-screen`](https://docs.expo.dev/versions/latest/sdk/splash-screen/) config plugin in
+`app.json`, with a light and a `dark` background. [`splash.test.ts`](splash.test.ts) holds both to
+the design tokens' `colorBg`.
+
 ## Import rules
 
 The app runs on Hermes, which has no Node built-ins, no `Buffer` and no DOM.

@@ -472,6 +472,12 @@ requires the worktree-local `turbo` via `TURBO_BINARY_PATH`, not the global one)
 clean **`npm ci`** once the lockfile is back in sync — *not* another `npm install`, which can
 leave the same partial-extract state. Motivating incident: the #570/#571 session (Windows, Node 20).
 
+**Worktrees share one turbo cache on this machine.** The `TURBO_CACHE_DIR` user environment
+variable points every worktree at `%USERPROFILE%\.cache\turbo`, so a `build`, `lint` or
+`typecheck` another worktree already ran replays as `cache hit`. A weekly scheduled task keeps it
+under 10 GB. CI doesn't set the variable and keeps its own `.turbo` cache. Setup, undo and the
+alternatives rejected: [`docs/runbooks/windows-local-dev.md`](docs/runbooks/windows-local-dev.md#shared-turbo-cache-across-worktrees-local-only) ([#1968](https://github.com/merickvaughn/lifting-logbook/issues/1968)).
+
 **Workspace libraries build automatically for `dev` — but not for every path.** `packages/core`,
 `packages/types`, `packages/api-client`, `packages/view-models` and `packages/design-tokens` are
 consumed through `"main": "dist/index.js"`, so

@@ -7,11 +7,21 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "imageWidth": 200,
+          "backgroundColor": "#fafaf8",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#14181d"
+          }
+        }
+      ]
+    ],
     "ios": {
       "supportsTablet": true
     },
