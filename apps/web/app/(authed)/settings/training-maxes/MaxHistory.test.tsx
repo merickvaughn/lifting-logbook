@@ -23,6 +23,24 @@ const liftFilter = () => screen.getByRole('combobox', { name: 'Filter by lift' }
 const options = () => within(liftFilter()).getAllByRole('option').map((option) => option.textContent);
 
 // #1135: an entry stored under a catalog id is the same lift as one under its name.
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+
+// #1889: a failed mark used to leave the button as it was, with no word of why.
+describe('MaxHistory when a mark fails', () => {
+  it('says so and logs the failure', async () => {
+    const user = userEvent.setup();
+    const { toggleHistoryPR } = jest.requireMock('./actions') as { toggleHistoryPR: jest.Mock };
+    const { logClientError } = jest.requireMock('@/lib/log-client-error') as { logClientError: jest.Mock };
+    toggleHistoryPR.mockRejectedValueOnce(new Error('Not found'));
+    render(<MaxHistory initialEntries={[entry('a', 'bench-press', 200)]} program="5-3-1" unit="lbs" />);
+    await user.click(screen.getByRole('button', { name: /Mark as PR for Bench Press/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't mark Bench Press on 2026-06-01 as a PR. Try again.",
+    );
+    expect(logClientError).toHaveBeenCalledWith('toggleHistoryPR', expect.any(Error), { entryId: 'a' });
+  });
+});
+
 describe('MaxHistory across stored spellings', () => {
   const renderHistory = (entries: TrainingMaxHistoryEntryResponse[]) =>
     render(<MaxHistory initialEntries={entries} program="5-3-1" unit="lbs" />);

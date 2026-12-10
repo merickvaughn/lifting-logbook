@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { formatWeight, storedIdListing } from '@lifting-logbook/core';
 import type { TrainingMaxHistoryEntryResponse, WeightUnit } from '@lifting-logbook/types';
 import buttons from '@/components/button.module.css';
+import { logClientError } from '@/lib/log-client-error';
 import { toggleHistoryPR, toggleHistoryGoalMet } from './actions';
 
 type View = 'timeline' | 'list';
@@ -23,6 +24,7 @@ export default function MaxHistory({
   const [filters, setFilters] = useState<Set<Filter>>(new Set());
   const [liftFilter, setLiftFilter] = useState<string>('');
   const [pending, setPending] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
 
   const listing = useMemo(() => storedIdListing(entries.map((e) => e.lift)), [entries]);
   const lifts = useMemo(
@@ -49,10 +51,16 @@ export default function MaxHistory({
   }
 
   async function handleTogglePR(entry: TrainingMaxHistoryEntryResponse) {
+    setError(null);
     setPending((p) => new Set(p).add(entry.id));
     try {
       const updated = await toggleHistoryPR(program, entry.id, !entry.isPR);
       setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+    } catch (err) {
+      // A failed mark used to leave the button unchanged with no word of why (#1889).
+      logClientError('toggleHistoryPR', err, { entryId: entry.id });
+      const which = `${listing(entry.lift)} on ${entry.date}`;
+      setError(entry.isPR ? `Couldn't remove the PR flag from ${which}. Try again.` : `Couldn't mark ${which} as a PR. Try again.`);
     } finally {
       setPending((p) => {
         const next = new Set(p);
@@ -63,10 +71,14 @@ export default function MaxHistory({
   }
 
   async function handleToggleGoalMet(entry: TrainingMaxHistoryEntryResponse) {
+    setError(null);
     setPending((p) => new Set(p).add(entry.id));
     try {
       const updated = await toggleHistoryGoalMet(program, entry.id, !entry.goalMet);
       setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+    } catch (err) {
+      logClientError('toggleHistoryGoalMet', err, { entryId: entry.id });
+      setError(`Couldn't ${entry.goalMet ? 'unmark goal met for' : 'mark goal met for'} ${listing(entry.lift)} on ${entry.date}. Try again.`);
     } finally {
       setPending((p) => {
         const next = new Set(p);
@@ -138,6 +150,8 @@ export default function MaxHistory({
           ))}
         </select>
       </div>
+
+      {error && <p role="alert">{error}</p>}
 
       {visible.length === 0 ? (
         <p style={{ color: 'var(--color-text-muted, #888)' }}>No entries match the selected filters.</p>
