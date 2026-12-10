@@ -57,7 +57,9 @@ export default function StartNextMacrocycle({ program, programName, maxCount }: 
         Start your next macrocycle
       </h1>
       <p className={styles.text}>
-        {programName} has no macrocycle in progress. You have {maxesLabel} for it, and the next
+        {/* "active", as History labels it, so no current macrocycle doesn't read as no program (#2002). */}
+        {programName} is your active program, and it has no macrocycle in progress. You have{' '}
+        {maxesLabel} for it, and the next
         macrocycle starts from them. Your training maxes, their history and your logged sets stay
         as they are.
       </p>
