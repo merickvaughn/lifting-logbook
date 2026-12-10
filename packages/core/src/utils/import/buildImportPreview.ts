@@ -472,5 +472,9 @@ export function buildProgramSpecPreview(
         : { key: displayKey, label, kind, after: specValue(r), rowIndex, week },
     );
   }
+  // Rows parse in day order, so a week's rows were split across the list; a stable sort by week
+  // keeps each week together under its heading, days in order within it (#1948). `rowIndex`
+  // still names each row's place in `incoming`.
+  deltas.sort((a, b) => (a.week ?? 0) - (b.week ?? 0));
   return tally(deltas);
 }

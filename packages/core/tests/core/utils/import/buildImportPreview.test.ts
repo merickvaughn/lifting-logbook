@@ -423,6 +423,26 @@ describe("buildProgramSpecPreview", () => {
     expect(first?.label).not.toBe(second?.label);
   });
 
+  // #1948: rows arrive in day order; the preview keeps each week's rows together.
+  it("orders rows by week, keeping each week's days in order", () => {
+    const preview = buildProgramSpecPreview(
+      [
+        spec({ week: 1, offset: 0 }),
+        spec({ week: 2, offset: 0 }),
+        spec({ week: 1, offset: 1 }),
+        spec({ week: 2, offset: 1 }),
+      ],
+      [],
+    );
+    expect(preview.deltas.map((d) => d.label)).toEqual([
+      "Week 1, Day 1 · back-squat (#1)",
+      "Week 1, Day 2 · back-squat (#1)",
+      "Week 2, Day 1 · back-squat (#1)",
+      "Week 2, Day 2 · back-squat (#1)",
+    ]);
+    expect(preview.deltas.map((d) => d.rowIndex)).toEqual([1, 3, 2, 4]);
+  });
+
   // #1526: a file with no `Load %` column keeps the stored value, so only a stated one can differ.
   it("updates on a changed or cleared load percentage, and skips a file without the column", () => {
     const stored = [spec({ loadPct: 0.85 })];

@@ -6871,20 +6871,23 @@ describe('ImportWizard program-spec Review readability (#1948)', () => {
     await screen.findByRole('heading', { name: 'Review' });
 
     // One heading per week, above that week's rows.
-    const weekHeadings = screen.getAllByRole('columnheader', { name: /^Week \d$/ });
+    const weekHeadings = screen.getAllByRole('heading', { level: 3, name: /^Week \d$/ });
     expect(weekHeadings.map((h) => h.textContent)).toEqual(['Week 1', 'Week 2']);
     const rows = screen.getAllByRole('row').map((r) => r.textContent ?? '');
     expect(rows.findIndex((t) => t === 'Week 2')).toBeGreaterThan(rows.findIndex((t) => t.includes('Week 1, Day 2')));
 
     // The day keeps two Week 1 rows' controls apart.
     expect(screen.getByRole('button', { name: 'Exclude Week 1, Day 1 · Squat (#1)' })).toBeInTheDocument();
+    expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('');
     await user.click(screen.getByRole('button', { name: 'Exclude Week 1, Day 2 · Squat (#1)' }));
     const excludedRow = screen.getByRole('button', { name: 'Re-include Week 1, Day 2 · Squat (#1)' }).closest('tr');
     expect(excludedRow).toHaveTextContent('excluded');
+    expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('1 row is left out of this import.');
 
     await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
     await screen.findByRole('heading', { name: 'Preview changes' });
     const counts = screen.getByTestId('import-counts');
     await waitFor(() => expect(counts).toHaveTextContent('1Excluded'));
+    expect(screen.getByTestId('import-excluded-note')).toHaveTextContent('The row you excluded is left out.');
   });
 });

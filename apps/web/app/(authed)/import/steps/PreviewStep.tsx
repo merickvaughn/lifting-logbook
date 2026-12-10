@@ -43,6 +43,13 @@ export function PreviewStep({ w }: { w: ImportWizardController }) {
         )}
       </div>
 
+      {plannedCommit && excludedCount > 0 && (
+        <p className={styles.stepHint} data-testid="import-excluded-note">
+          {excludedCount === 1 ? 'The row you excluded is' : `The ${excludedCount} rows you excluded are`} left
+          out. The counts above are the rows this import will write or skip.
+        </p>
+      )}
+
       {unresolvedCount > 0 && (
         <p className={styles.errorNote}>
           This file can&apos;t be imported until {unresolvedCount === 1 ? 'that row is' : 'those rows are'}{' '}
