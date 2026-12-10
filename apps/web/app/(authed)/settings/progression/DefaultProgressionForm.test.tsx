@@ -69,6 +69,8 @@ describe('DefaultProgressionForm (#1210)', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mockSave).toHaveBeenCalledWith(saved));
     expect(await screen.findByText(/^Saved at /)).toBeInTheDocument();
+    // Announced by a screen reader, as on Units (#1889).
+    expect(screen.getByRole('status')).toHaveTextContent(/^Saved at /);
   });
 
   it('clears the default when the catalog option is chosen', async () => {
