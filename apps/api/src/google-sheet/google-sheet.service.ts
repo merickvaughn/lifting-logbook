@@ -1,7 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { HttpException, HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import { AuthUser } from '../ports/auth';
+import { GoogleSheetError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import {
   EncryptedToken,
@@ -45,9 +46,6 @@ export interface UnlinkResult {
   permissionsUrl?: string;
 }
 
-const fail = (status: HttpStatus, error: string, message: string) =>
-  new HttpException({ statusCode: status, error, message }, status);
-
 const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest();
 
 /** Google's error as `{ status, reason }`; anything else as its class name only (decision 25). */
@@ -85,7 +83,7 @@ export class GoogleSheetService {
   private requireCredentials(): OAuthClientCredentials {
     const credentials = this.credentials();
     if (!credentials) {
-      throw fail(HttpStatus.SERVICE_UNAVAILABLE, 'google-sheet-unconfigured', 'Linking a Google Sheet is not set up here.');
+      throw new GoogleSheetError(503, 'google-sheet-unconfigured', 'Linking a Google Sheet is not set up here.');
     }
     return credentials;
   }
@@ -95,9 +93,9 @@ export class GoogleSheetService {
     return this.rls.withUserContext(async () => fn((await this.factory.forUser(user)).googleSheetLink));
   }
 
-  private googleFailed(operation: string, err: unknown): HttpException {
+  private googleFailed(operation: string, err: unknown): GoogleSheetError {
     this.logger.warn({ operation, ...loggable(err) }, 'Google Sheet link: Google call failed (#1432)');
-    return fail(HttpStatus.BAD_GATEWAY, 'google-sheet-google-error', 'Google could not complete the request.');
+    return new GoogleSheetError(502, 'google-sheet-google-error', 'Google could not complete the request.');
   }
 
   private view(link: GoogleSheetLinkRecord | null): GoogleSheetLinkView {
@@ -159,7 +157,7 @@ export class GoogleSheetService {
       request.stateHash.length === 32 &&
       timingSafeEqual(request.stateHash, sha256(state));
     if (!request || !valid) {
-      throw fail(HttpStatus.BAD_REQUEST, 'google-sheet-state-invalid', 'This link attempt expired or is not yours. Try again.');
+      throw new GoogleSheetError(400, 'google-sheet-state-invalid', 'This link attempt expired or is not yours. Try again.');
     }
 
     let grant;
@@ -169,7 +167,7 @@ export class GoogleSheetService {
       throw this.googleFailed('exchange', err);
     }
     if (!grant.scope.split(' ').includes(DRIVE_FILE_SCOPE)) {
-      throw fail(HttpStatus.FORBIDDEN, 'google-sheet-scope-not-granted', 'Google access to the sheet was not granted.');
+      throw new GoogleSheetError(403, 'google-sheet-scope-not-granted', 'Google access to the sheet was not granted.');
     }
     if (!grant.refreshToken) {
       throw this.googleFailed('exchange', new GoogleApiError(200, 'no_refresh_token'));
@@ -209,9 +207,9 @@ export class GoogleSheetService {
   async createSheet(user: AuthUser): Promise<GoogleSheetLinkView> {
     const credentials = this.requireCredentials();
     const link = await this.db(user, (repo) => repo.getLink());
-    if (!link) throw fail(HttpStatus.NOT_FOUND, 'google-sheet-not-linked', 'No Google Sheet is linked.');
+    if (!link) throw new GoogleSheetError(404, 'google-sheet-not-linked', 'No Google Sheet is linked.');
     if (link.status !== 'sheet_missing' || !link.token) {
-      throw fail(HttpStatus.CONFLICT, 'google-sheet-not-missing', 'The linked sheet is not missing.');
+      throw new GoogleSheetError(409, 'google-sheet-not-missing', 'The linked sheet is not missing.');
     }
     const token: EncryptedToken = link.token;
     const refreshToken = await this.cipher.decrypt(user.id, token);
@@ -225,7 +223,7 @@ export class GoogleSheetService {
       if (err instanceof GoogleApiError && err.reason === 'invalid_grant') {
         this.logger.error({ operation: 'create_spreadsheet', ...err.toLog() }, 'Google Sheet link: access removed (#1432)');
         await this.db(user, (repo) => repo.saveLink({ ...link, status: 'needs_relink', token: null, lastErrorCode: 'invalid_grant' }));
-        throw fail(HttpStatus.CONFLICT, 'google-sheet-needs-relink', 'Google access was removed. Link again.');
+        throw new GoogleSheetError(409, 'google-sheet-needs-relink', 'Google access was removed. Link again.');
       }
       throw this.googleFailed('create_spreadsheet', err);
     }

@@ -1,18 +1,16 @@
-import { HttpException, HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { ClsService } from 'nestjs-cls';
 import { runAfterCommit } from '../adapters/prisma/after-commit';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import { AuthUser } from '../ports/auth';
+import { GoogleSheetError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { GoogleSheetLinkRecord, IGoogleSheetLinkRepository } from '../ports/IGoogleSheetLinkRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { CloudTasksError, ISheetMirrorQueue, MirrorTaskKind, SHEET_MIRROR_QUEUE } from './sheet-mirror-queue';
 
 type Outcome = 'enqueued' | 'no_link' | 'failed';
-
-const fail = (status: HttpStatus, error: string, message: string) =>
-  new HttpException({ statusCode: status, error, message }, status);
 
 /**
  * Enqueues the supplement sheet mirror (#1444, ADR-047 decisions 16, 17, 22, 24). Nothing is sent
@@ -106,11 +104,11 @@ export class SupplementSheetMirrorTrigger {
       this.rls.withUserContext(async () => (await this.factory.forUser(user)).googleSheetLink.getLink()),
     );
     if (outcome === 'no_link') {
-      if (linkStatus === 'needs_relink') throw fail(HttpStatus.CONFLICT, 'google-sheet-needs-relink', 'Google access was removed. Link again.');
-      if (linkStatus === 'sheet_missing') throw fail(HttpStatus.CONFLICT, 'google-sheet-missing', 'The sheet was deleted or can’t be found.');
-      throw fail(HttpStatus.CONFLICT, 'google-sheet-not-linked', 'No Google Sheet is linked.');
+      if (linkStatus === 'needs_relink') throw new GoogleSheetError(409, 'google-sheet-needs-relink', 'Google access was removed. Link again.');
+      if (linkStatus === 'sheet_missing') throw new GoogleSheetError(409, 'google-sheet-missing', 'The sheet was deleted or can’t be found.');
+      throw new GoogleSheetError(409, 'google-sheet-not-linked', 'No Google Sheet is linked.');
     }
-    if (outcome === 'failed') throw fail(HttpStatus.BAD_GATEWAY, 'sheet-mirror-enqueue-failed', 'The sync could not be started.');
+    if (outcome === 'failed') throw new GoogleSheetError(502, 'sheet-mirror-enqueue-failed', 'The sync could not be started.');
     return { queued: true };
   }
 }
