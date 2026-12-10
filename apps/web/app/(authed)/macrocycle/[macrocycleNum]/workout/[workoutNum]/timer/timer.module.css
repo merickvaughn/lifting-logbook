@@ -394,30 +394,6 @@
   margin-bottom: var(--space-5);
 }
 
-.settingRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--color-border);
-}
-
-.settingRow:first-child {
-  border-top: none;
-}
-
-.settingMeta {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.settingName {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold, 600);
-}
-
 .settingHint {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
@@ -502,36 +478,6 @@
 .switchOn::after {
   background: var(--color-on-success);
   transform: translateX(18px);
-}
-
-.segRow {
-  display: flex;
-  gap: 2px;
-  background: var(--color-surface-alt);
-  padding: 3px;
-  border-radius: var(--radius-md);
-  flex-shrink: 0;
-}
-
-.seg {
-  padding: var(--space-1) var(--space-3);
-  border: none;
-  background: none;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold, 600);
-  color: var(--color-text-muted);
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.segActive {
-  background: var(--color-bg);
-  color: var(--color-text-heading);
-  box-shadow: var(--shadow-sm);
 }
 
 /* ------------------------------------------------------- per-lift overrides */
