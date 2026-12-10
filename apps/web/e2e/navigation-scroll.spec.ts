@@ -48,7 +48,7 @@ test('opens Settings at the top, and Back and Forward keep each position', async
   await expect(macrocycle).toBeVisible();
   await expect.poll(() => scrollY(page)).toBe(150);
 
-  // The browser restores this one itself; ScrollToTopOnEnter.test.tsx covers that the
+  // The browser restores this one itself; ScrollToTopOnNavigate.test.tsx covers that the
   // component stands aside, which a cached Forward like this can't show.
   await page.goForward();
   await expect(sections).toBeVisible();
