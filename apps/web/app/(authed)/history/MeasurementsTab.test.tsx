@@ -11,6 +11,8 @@ jest.mock('@/lib/client-api', () => ({
   undoImport: jest.fn(),
   recordBodyWeight: jest.fn(),
   deleteBodyWeight: jest.fn(),
+  // The tab reads the weigh-ins when it opens (#1681); these tests are about the other measurements.
+  fetchBodyWeights: jest.fn(async () => []),
   fetchBodyWeightNoteCandidates: jest.fn(),
   recordBodyWeights: jest.fn(),
   recordMeasurements: jest.fn(),

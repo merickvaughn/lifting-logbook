@@ -104,6 +104,14 @@ describe('presets by entry point', () => {
     expect(field('Status')).toHaveValue('pending');
   });
 
+  // #1884: the helper text named "How you take it", but the detail panel shows links under "Where to buy".
+  it('says product links show under the detail panel’s Where to buy heading', () => {
+    add('pending');
+    expect(screen.getByRole('group', { name: /^Product links/ })).toHaveTextContent(
+      '(where you buy it; shown under “Where to buy”)',
+    );
+  });
+
   it('Edit: titled for the item, filled from it, with Save and Remove', () => {
     editItem('pre-x');
     expect(screen.getByRole('heading', { name: 'Edit Nutricost Pre-X' })).toBeInTheDocument();
@@ -144,8 +152,8 @@ describe('catalog autofill', () => {
     expect(field(/^Typical range/)).toHaveValue('3-5 g');
     expect(field(/^Timing/)).toHaveValue('Anytime or pre-workout');
     expect(within(dialog).getAllByText('SUGGESTED')).toHaveLength(6);
-    expect(screen.getByLabelText('Link 1 label')).toHaveValue('Search Amazon');
-    expect(screen.getByLabelText('Link 1 URL')).toHaveValue('https://www.amazon.com/s?k=creatine');
+    expect(screen.getByLabelText('Store (link 1)')).toHaveValue('Search Amazon');
+    expect(screen.getByLabelText('Web address (link 1)')).toHaveValue('https://www.amazon.com/s?k=creatine');
   });
 
   it('keeps what the lifter typed when a catalog match arrives later', async () => {
@@ -169,10 +177,10 @@ describe('catalog autofill', () => {
     await user.type(field('Name'), 'creatine');
     await filled();
     await user.type(field('Name'), ' hcl');
-    expect(screen.getByLabelText('Link 1 URL')).toHaveValue('https://www.amazon.com/s?k=creatine%20hcl');
-    await user.type(screen.getByLabelText('Link 1 label'), '!');
+    expect(screen.getByLabelText('Web address (link 1)')).toHaveValue('https://www.amazon.com/s?k=creatine%20hcl');
+    await user.type(screen.getByLabelText('Store (link 1)'), '!');
     await user.type(field('Name'), ' x');
-    expect(screen.getByLabelText('Link 1 URL')).toHaveValue('https://www.amazon.com/s?k=creatine%20hcl');
+    expect(screen.getByLabelText('Web address (link 1)')).toHaveValue('https://www.amazon.com/s?k=creatine%20hcl');
   });
 
   it('says a name with no match is not in the shared catalog, and fills nothing', async () => {
@@ -352,7 +360,7 @@ describe('saving', () => {
     add('daily');
     await user.type(field('Name'), 'X');
     await user.click(screen.getByRole('button', { name: '+ Add link' }));
-    await user.type(screen.getByLabelText('Link 1 URL'), url);
+    await user.type(screen.getByLabelText('Web address (link 1)'), url);
     await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByRole('alert')).toHaveTextContent('A product link must be a web address');
     expect(createSupplementItem).not.toHaveBeenCalled();

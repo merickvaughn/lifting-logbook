@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useMemo } from 'react';
-import { doneThroughIndex, flattenSets, formatDuration, queueSummary } from '@lifting-logbook/core';
+import { currentSetOf, doneThroughIndex, flattenSets, formatDuration, queueSummary } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
@@ -19,7 +19,12 @@ import WorkoutTimerDock from './WorkoutTimerDock';
  */
 export interface TimerRowState {
   running: boolean;
-  /** Flat set index of the current phase, or `null` when no session is running. */
+  /** The session ran past its last set, until the next start (#1921). */
+  finished: boolean;
+  /**
+   * Flat set index of the set the lifter is on: the current phase's, or during a set's rest the
+   * set it leads to. `null` when no session is running, or after the last set.
+   */
   activeSetIndex: number | null;
   /**
    * Position of the lift occurrence the current phase belongs to — the list
@@ -111,7 +116,7 @@ export default function WorkoutTimerProvider({
 
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer: UseWorkoutTimerResult = useWorkoutTimer(lifts, workout);
-  const { effectiveLifts, phase, running, queue, settings, startAtSet, startAt } = timer;
+  const { effectiveLifts, phase, running, finished, queue, settings, startAtSet, startAt } = timer;
 
   const summary = useMemo(() => queueSummary(queue), [queue]);
 
@@ -126,8 +131,10 @@ export default function WorkoutTimerProvider({
   const rowState = useMemo<TimerRowState>(
     () => ({
       running,
-      activeSetIndex: phase?.setIndex ?? null,
-      activeLiftIndex: phase?.liftIndex ?? null,
+      finished,
+      // During a set's rest, the set the rest leads to (#1921).
+      activeSetIndex: currentSetOf(phase)?.setIndex ?? null,
+      activeLiftIndex: currentSetOf(phase)?.liftIndex ?? null,
       // A set's own rest means the set is finished, so it counts as done while the rest is
       // still counting; a rest-pause set's stage rest doesn't (#1741).
       doneThroughIndex: doneThroughIndex(phase),
@@ -145,7 +152,7 @@ export default function WorkoutTimerProvider({
         : null,
       setIndexOf: (liftIndex, setLabel) => setIndexes.get(setKey(liftIndex, setLabel)) ?? null,
     }),
-    [running, phase, startAtSet, startAt, settings, summary, setIndexes],
+    [running, finished, phase, startAtSet, startAt, settings, summary, setIndexes],
   );
 
   return (

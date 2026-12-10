@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import {
-  fetchBodyWeights,
   fetchCustomLifts,
   fetchImportBatches,
   fetchLiftRecords,
@@ -15,7 +14,6 @@ import { readUserPrograms } from '@/lib/read-user-programs';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
 import type {
   BodyMeasurementResponse,
-  BodyWeightResponse,
   CustomLiftResponse,
   ImportBatchSummary,
   LiftRecordResponse,
@@ -44,7 +42,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   // `loadFailed` distinguishes a real fetch failure from a genuinely empty history.
   let loadFailed = false;
   let importsFailed = false;
-  let bodyWeightsFailed = false;
   let measurementsFailed = false;
 
   // Any of the lifter's programs, not only the active one, since an import can go into any of
@@ -63,7 +60,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const fromProgram = <T,>(load: (program: string) => Promise<T>, none: T): Promise<T> =>
     program === undefined ? Promise.resolve(none) : load(program);
 
-  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, bodyWeights, unit, measurements, lengthUnit, phaseStretches] = await Promise.all([
+  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, unit, measurements, lengthUnit, phaseStretches] = await Promise.all([
     // fallback-covered-by: apps/web/e2e/staging.spec.ts
     fromProgram(fetchLiftRecords, []).catch((): LiftRecordResponse[] => {
       loadFailed = true;
@@ -98,16 +95,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       loadFailed = true;
       return [];
     }),
-    // The lifter's weigh-ins, which belong to no program (#1627, #1629). Without them the rest of
-    // the history is whole, so only the Measurements tab says so.
-    // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
-    fetchBodyWeights().catch((): BodyWeightResponse[] => {
-      bodyWeightsFailed = true;
-      return [];
-    }),
     getPreferredUnit(),
-    // The lifter's other body measurements (#1866). The API leaves out the weigh-ins, read above
-    // (#1928). Like the weigh-ins, only the Measurements tab says when they couldn't be read.
+    // The lifter's other body measurements (#1866). The API leaves out the weigh-ins (#1928), which
+    // the Measurements tab reads when it first opens (#1681). Only that tab says when these couldn't
+    // be read.
     // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
     fetchMeasurements({ excludeKind: 'weight' })
       .catch((): BodyMeasurementResponse[] => {
@@ -206,8 +197,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         macrocycles={macrocycles}
         imports={imports}
         customLifts={liftNames}
-        bodyWeights={bodyWeights}
-        bodyWeightsFailed={bodyWeightsFailed}
         measurements={measurements}
         measurementsFailed={measurementsFailed}
         lengthUnit={lengthUnit}

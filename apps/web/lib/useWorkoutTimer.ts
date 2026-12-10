@@ -94,7 +94,15 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
   hydrated: boolean;
   /** Phase-transition copy for the polite live region. Empty before the first phase. */
   announcement: string;
+  /**
+   * True once the session ran past its last phase, by skipping or by running out, until the next
+   * start (#1921). Ending the session leaves it false: the lifter stopped, not finished.
+   */
+  finished: boolean;
 }
+
+/** What both surfaces say once the last timed set is behind the lifter (#1921). */
+export const WORKOUT_FINISHED_LABEL = 'Every timed set is done';
 
 /**
  * Drives a timed workout session.
@@ -119,6 +127,7 @@ export function useWorkoutTimer(
   const [run, setRun] = useState<TimerRunState | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [finished, setFinished] = useState(false);
   // Drives re-render only; every displayed value is derived from Date.now() below.
   const [, setTick] = useState(0);
 
@@ -334,6 +343,11 @@ export function useWorkoutTimer(
       if (next === previous) return;
       // Last whole second an alert fired for belongs to the phase it fired in.
       if (startedNewPhase(previous, next)) alertedAtRef.current = -1;
+      // A skip or a tick past the last phase is the workout finishing, which the surfaces say
+      // rather than going quietly back to Ready (#1921).
+      const ranOut = previous !== null && next === null && (event.type === 'next' || event.type === 'tick');
+      setFinished(ranOut);
+      if (ranOut) setAnnouncement(WORKOUT_FINISHED_LABEL);
       commitRun(next);
     },
     [queue, lifts, workout, commitRun],
@@ -468,6 +482,7 @@ export function useWorkoutTimer(
     updateSettings,
     hydrated,
     announcement,
+    finished,
     startAt,
     startAtSet,
     next,

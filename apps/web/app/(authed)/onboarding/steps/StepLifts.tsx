@@ -13,6 +13,9 @@ type Props = {
   onRemove: (index: number) => void;
 };
 
+/** A dumbbell lift's weight is one dumbbell's, and its input says so (#1859). */
+export const isDumbbell = (lift: string) => /\b(dumbbells?|db)\b/i.test(lift);
+
 export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }: Props) {
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -62,9 +65,9 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }:
               className={styles.numberInput}
               value={row.weight}
               onChange={(e) => onChange(index, 'weight', e.target.value)}
-              aria-label={`${row.lift} weight`}
+              aria-label={`${row.lift} weight${isDumbbell(row.lift) ? ', one dumbbell' : ''}`}
             />
-            <span className={styles.unitLabel}>lb</span>
+            <span className={styles.unitLabel}>{isDumbbell(row.lift) ? 'lb, one dumbbell' : 'lb'}</span>
             {!weightOnly && (
               <>
                 <span className={styles.unitLabel}>×</span>

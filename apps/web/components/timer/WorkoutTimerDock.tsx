@@ -46,6 +46,25 @@ export default function WorkoutTimerDock({
   const [expanded, setExpanded] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const shown = running && phase !== null;
+
+  // The dock is fixed over the bottom of the page, so the page makes room for it: the body is
+  // padded by the dock's height, which grows when its sub-label wraps, so the last of the page
+  // scrolls clear of it (#1923). Without a session the page has no padding, as before the timer.
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!shown || !dock) return;
+    const body = document.body;
+    const pad = () => body.style.setProperty('padding-bottom', `${dock.offsetHeight}px`);
+    pad();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pad);
+    observer?.observe(dock);
+    return () => {
+      observer?.disconnect();
+      body.style.removeProperty('padding-bottom');
+    };
+  }, [shown]);
 
   const close = useCallback(() => setExpanded(false), []);
 
@@ -74,7 +93,7 @@ export default function WorkoutTimerDock({
   // announced; a live region added along with its text is often not read (#1838).
   const live = (
     <p aria-live="polite" className={styles.srOnly}>
-      {running ? timer.announcement : ''}
+      {running || timer.finished ? timer.announcement : ''}
     </p>
   );
 
@@ -90,7 +109,7 @@ export default function WorkoutTimerDock({
   return (
     <>
       {live}
-      <div className={styles.dock}>
+      <div ref={dockRef} className={styles.dock}>
         <div className={styles.dockInner}>
           <button
             type="button"

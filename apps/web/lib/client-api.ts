@@ -79,6 +79,8 @@ export const {
   unskipWorkout,
   recordBodyWeight,
   deleteBodyWeight,
+  // The weigh-ins, read when History's Measurements tab first opens rather than with the page (#1681).
+  fetchBodyWeights,
   // A read the lifter starts from the Body weight tab, of notes the page didn't load (#1630).
   fetchBodyWeightNoteCandidates,
   recordBodyWeights,

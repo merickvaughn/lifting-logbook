@@ -22,7 +22,7 @@ For severity levels, escalation paths, and the incident response checklist, see
 | [Staging CI flakiness](staging-ci-flakiness.md) | `staging.yml` red runs that pass on re-run | SEV3 |
 | [Macrocycle rename rollback](macrocycle-rename-rollback.md) | Reverting ADR-038 / PR #1041 after its rename migration ran | SEV2 |
 | [Turn the import Assign step off](import-assign-flag.md) | Stopping new assigned imports (`IMPORT_ASSIGN_ENABLED`) in an environment | SEV3 |
-| [Windows local development failures](windows-local-dev.md) | Local `npm install`, Jest, typecheck or turbo failures on Windows (torn installs, worker OOM, timeouts, `TS7016`, `TZ` in Jest) | N/A |
+| [Windows local development failures](windows-local-dev.md) | Local `npm install`, Jest, typecheck or turbo failures on Windows (torn installs, worker OOM, timeouts, `TS7016`, `TZ` in Jest); the turbo cache all worktrees share, and its weekly prune | N/A |
 | [Playwright e2e local runs](playwright-e2e.md) | `npm run test:e2e -w @lifting-logbook/web` failing locally (webServer, stuck clicks, `ECONNREFUSED`) | N/A |
 | [Repository guard scripts](repo-guards.md) | A `scripts/check-*.mjs` guard step failing in `ci.yml` | N/A |
 | [CI, staging and the merge queue](ci-and-merge-queue.md) | `Lint & Test` time limit, no checks reported, the staging lock and staging's two databases, merge-queue and auto-merge surprises | SEV3 |
