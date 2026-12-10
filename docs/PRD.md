@@ -69,12 +69,12 @@ Technical Evaluator's jobs are served by the ADR corpus and architecture, not th
 
 These are explicitly out of scope for v1.0. They may be revisited in future milestones.
 
-- **Nutrition tracking** — no food or macro logging: logging meals, calories eaten or macros is a separate product
-  category. The one exception is a single optional daily calorie target, used only for the
-  weight projection's "what if" ([#1871](https://github.com/merickvaughn/lifting-logbook/issues/1871))
+- **Nutrition tracking** — no food or macro logging: logging meals, calories eaten or macros is a
+  separate product category. The one exception is a single optional daily calorie target, used
+  only for the weight projection's "what if" ([#1871](https://github.com/merickvaughn/lifting-logbook/issues/1871))
 - **Social / community features** — sharing, leaderboards, following other lifters
 - **Wearable data beyond energy and activity** — heart rate, sleep, HRV and recovery data from
-  devices stay out of scope. Daily energy burned (active and resting) and activity sessions from an
+  devices stay out of scope. Daily energy burned (active and resting), steps and activity sessions from an
   activity tracker, read through Android Health Connect, are in scope for the weight projection
   ([#1871](https://github.com/merickvaughn/lifting-logbook/issues/1871))
 - **Automated programming generation** — the app tracks programs; it does not prescribe them
