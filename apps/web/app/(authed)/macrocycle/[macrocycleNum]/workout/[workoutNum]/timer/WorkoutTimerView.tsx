@@ -158,7 +158,7 @@ export default function WorkoutTimerView({
   }
 
   return (
-    <main className={styles.container}>
+    <div className={styles.container}>
       <div className={styles.topBar}>
         <Link href={detailHref} className={styles.backLink}>
           ‹ Week {week} · Workout {workoutNum}
@@ -349,6 +349,6 @@ export default function WorkoutTimerView({
         */}
         {tab === 'settings' && settingsPanel}
       </section>
-    </main>
+    </div>
   );
 }

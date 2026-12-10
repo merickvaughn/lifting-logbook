@@ -284,6 +284,18 @@ describe('OnboardingFlow — navigation', () => {
     mockCreateFirstMacrocycle.mockClear();
   });
 
+  it('announces each step change through a polite live region (#1860)', async () => {
+    const user = userEvent.setup();
+    render(<OnboardingFlow catalog={CATALOG} />);
+    const stepLine = screen.getByText(/^Step 1 of \d+/);
+    expect(stepLine).toHaveAttribute('aria-live', 'polite');
+
+    await user.click(screen.getByRole('button', { name: /next/i }));
+
+    // The same region now names the new step, so a screen reader hears it.
+    expect(stepLine).toHaveTextContent(/^Step 2 of \d+/);
+  });
+
   it('Back button is present at step 1 (Program) and navigates back to step 0 (Method)', async () => {
     const user = userEvent.setup();
     render(<OnboardingFlow catalog={CATALOG} />);

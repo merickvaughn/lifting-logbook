@@ -37,7 +37,8 @@ export function Wizard({
       <div className={wide ? `${styles.shell} ${styles.shellWide}` : styles.shell}>
         <header className={styles.header}>
           <h1 className={styles.headerTitle}>{title}</h1>
-          <p className={styles.headerSubtitle}>
+          {/* Polite, so a screen reader hears the new step when Back or Next changes it (#1860). */}
+          <p className={styles.headerSubtitle} aria-live="polite">
             Step {current + 1} of {steps.length} · {steps[current]}
           </p>
           {headerExtra}

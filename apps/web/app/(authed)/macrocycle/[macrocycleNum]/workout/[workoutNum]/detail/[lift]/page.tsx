@@ -71,7 +71,7 @@ export default async function LiftDetailPage({
   const partners = groupPartners(allRecords, liftListing(allRecords.map((r) => r.lift), customLifts));
 
   return (
-    <main className={styles.container}>
+    <div className={styles.container}>
       <Link
         href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}
         className={styles.backLink}
@@ -129,6 +129,6 @@ export default async function LiftDetailPage({
           <LiftHistoryFilters records={setHistory} unit={unit} partners={partners} />
         )}
       </section>
-    </main>
+    </div>
   );
 }

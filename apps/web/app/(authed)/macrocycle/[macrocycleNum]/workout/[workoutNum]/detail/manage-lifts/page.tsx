@@ -43,7 +43,7 @@ export default async function ManageLiftsPage({
   ]);
 
   return (
-    <main className={styles.container}>
+    <div className={styles.container}>
       <Link
         href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}
         className={styles.backLink}
@@ -79,6 +79,6 @@ export default async function ManageLiftsPage({
           + Add Lift
         </Link>
       </div>
-    </main>
+    </div>
   );
 }

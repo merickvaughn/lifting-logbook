@@ -76,6 +76,14 @@
   color: var(--color-text);
 }
 
+.optionCheck {
+  margin-left: var(--space-2);
+  font-size: var(--font-size-sm);
+  /* Body text, not the accent: the accent is a fill colour, too light for small text on a light
+     card (the iron theme's green is about 2:1 on it). */
+  color: var(--color-text);
+}
+
 .optionDescription {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);

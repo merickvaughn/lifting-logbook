@@ -230,7 +230,7 @@ export default async function WorkoutDetailPage({
   );
 
   return (
-    <main className={styles.container}>
+    <div className={styles.container}>
       {timerAvailable ?
         <WorkoutTimerProvider
           lifts={timerLifts}
@@ -244,6 +244,6 @@ export default async function WorkoutDetailPage({
           {body}
         </WorkoutTimerProvider>
       : body}
-    </main>
+    </div>
   );
 }
