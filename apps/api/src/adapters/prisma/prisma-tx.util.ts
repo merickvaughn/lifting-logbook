@@ -55,12 +55,15 @@ export async function runBatch(
  * - **Self-opened path** (system-DB factory / unit tests, where the repository holds
  *   the base client): `runInteractive` opens its own transaction with the options below.
  *
- * Known gaps in the request path, tracked rather than fixed here: it never receives
- * `IMPORT_BATCH_TX_OPTIONS`'s `maxWait` (#924), and `RlsInterceptor` opens the transaction
- * before the handler body runs, so a slow client upload is inside the transaction window
- * too, not just DB work (#925).
+ * Request-path carriers pass {@link IMPORT_TX_MAX_WAIT_MS} as `@RlsTxTimeout`'s second argument,
+ * so the request transaction gets the same connection wait as the self-opened one (#924), and
+ * the upload-reading routes carry `@ReadBeforeRlsTransaction` so the client's upload is read
+ * before the transaction opens, leaving only DB work inside it (#925).
  */
 export const IMPORT_TX_TIMEOUT_MS = 30_000;
+
+/** How long an import's transaction waits for a pooled connection (#532, #924). */
+export const IMPORT_TX_MAX_WAIT_MS = 5_000;
 
 /**
  * Transaction budget for the import and undo routes, which can replace stored history with an
@@ -76,7 +79,7 @@ export const IMPORT_REPLACE_TX_TIMEOUT_MS = 60_000;
  * {@link IMPORT_TX_TIMEOUT_MS}; `maxWait` is raised in step so a busy pool does not
  * P2028 while acquiring the connection.
  */
-export const IMPORT_BATCH_TX_OPTIONS = { timeout: IMPORT_TX_TIMEOUT_MS, maxWait: 5_000 } as const;
+export const IMPORT_BATCH_TX_OPTIONS = { timeout: IMPORT_TX_TIMEOUT_MS, maxWait: IMPORT_TX_MAX_WAIT_MS } as const;
 
 /**
  * Run an interactive transaction. With the base client this opens one; with a request-scoped

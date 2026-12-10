@@ -126,6 +126,11 @@ describe('writeFailureMessage', () => {
     expect(writeFailureMessage(new ApiClientError(msg, 409, 'macrocycle-not-current'), 'Failed.')).toBe(msg);
   });
 
+  it("shows the API's message for a lift added or swapped in past the occurrence cap (#1788)", () => {
+    const msg = 'This workout has been changed too often to add or swap in that lift again. Remove a lift you added and haven’t logged sets for, then try again.';
+    expect(writeFailureMessage(new ApiClientError(msg, 409, 'lift-override-limit'), 'Failed.')).toBe(msg);
+  });
+
   it("shows the API's reload message for a page whose macrocycle no longer exists", () => {
     const msg = "This page's macrocycle no longer exists. Reload the page to see the current one.";
     expect(writeFailureMessage(new ApiClientError(msg, 404, 'macrocycle-not-found'), 'Failed.')).toBe(msg);

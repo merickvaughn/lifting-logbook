@@ -36,6 +36,15 @@ jest.mock('../timerAlerts', () => ({
 
 import { buzz, playSound, requestWakeLock } from '../timerAlerts';
 
+// The server copy of the settings (#962). Null by default: the local settings stand.
+jest.mock('../client-api', () => ({
+  fetchTimerSettings: jest.fn(async () => ({ settings: null })),
+  putTimerSettings: jest.fn(async (body: { settings: unknown }) => body),
+}));
+jest.mock('../log-client-error', () => ({ logClientError: jest.fn() }));
+
+import { fetchTimerSettings, putTimerSettings } from '../client-api';
+
 /** Drives `document.visibilityState` and fires the matching event. */
 function setVisibility(state: 'visible' | 'hidden') {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
@@ -848,6 +857,84 @@ describe('persistence', () => {
 
     expect(result.current.hydrated).toBe(true);
     expect(result.current.settings.preset).toBe('Heavy day');
+  });
+
+  it('takes the settings saved on another device over the local ones (#962)', async () => {
+    const server = await timerStorage.loadSettings();
+    server.preset = 'Heavy day';
+    jest.mocked(fetchTimerSettings).mockResolvedValueOnce({ settings: { ...server } });
+
+    const { result } = await render();
+    await settleTimerStorage();
+
+    expect(result.current.settings.preset).toBe('Heavy day');
+    expect((await timerStorage.loadSettings()).preset).toBe('Heavy day');
+  });
+
+  it("keeps a change made while the server's settings were loading, in memory and in the cache (#962)", async () => {
+    const server = { ...(await timerStorage.loadSettings()), preset: 'Heavy day' };
+    let resolve: (value: { settings: Record<string, unknown> }) => void = () => undefined;
+    jest.mocked(fetchTimerSettings).mockReturnValueOnce(new Promise((r) => (resolve = r)));
+
+    const { result } = await render();
+    act(() => result.current.updateSettings({ ...result.current.settings, preset: 'Standard' }));
+    await act(async () => resolve({ settings: server }));
+    await settleTimerStorage();
+
+    expect(result.current.settings.preset).toBe('Standard');
+    expect((await timerStorage.loadSettings()).preset).toBe('Standard');
+  });
+
+  it('saves a settings change to the server as well as locally (#962)', async () => {
+    const { result } = await render();
+    act(() => result.current.updateSettings({ ...result.current.settings, preset: 'Heavy day' }));
+    await settleTimerStorage();
+
+    expect((await timerStorage.loadSettings()).preset).toBe('Heavy day');
+    expect(putTimerSettings).toHaveBeenCalledWith({
+      settings: expect.objectContaining({ preset: 'Heavy day' }),
+    });
+  });
+
+  it("adopts another tab's settings and run for this workout (#962)", async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(0));
+    await settleTimerStorage();
+
+    // The other tab advanced the run and changed the preset; its write fires `storage` here.
+    const settings = await timerStorage.loadSettings();
+    settings.preset = 'Heavy day';
+    const run = await timerStorage.loadRun(WORKOUT);
+    if (!run) throw new Error('no stored run');
+    window.localStorage.setItem(
+      TIMER_STORAGE_KEY,
+      JSON.stringify({ settings, run: { ...run, idx: 1, on: { ...run.on, kind: 'set' } }, runShape: TIMER_RUN_SHAPE }),
+    );
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: TIMER_STORAGE_KEY }));
+    });
+    await settleTimerStorage();
+
+    expect(result.current.settings.preset).toBe('Heavy day');
+    expect(result.current.run?.on.kind).toBe('set');
+  });
+
+  it('ends the run here when another tab ends it (#962)', async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(1));
+    await settleTimerStorage();
+
+    window.localStorage.setItem(
+      TIMER_STORAGE_KEY,
+      JSON.stringify({ settings: null, run: null, runShape: TIMER_RUN_SHAPE }),
+    );
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: TIMER_STORAGE_KEY }));
+    });
+    await settleTimerStorage();
+
+    expect(result.current.run).toBeNull();
+    expect(result.current.running).toBe(false);
   });
 
   it('keeps a run ended before the read resolves ended, even with one stored', async () => {

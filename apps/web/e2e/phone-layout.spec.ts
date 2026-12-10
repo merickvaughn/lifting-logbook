@@ -108,6 +108,15 @@ test('History keeps the lift on screen when the table is scrolled to its end', a
   await expect(table.getByRole('columnheader', { name: 'Lift' })).toBeInViewport({ ratio: 1 });
 });
 
+// Pages that scrolled sideways at this width (#1888).
+for (const path of ['/settings/progression', '/macrocycle/1/program']) {
+  test(`${path} fits the screen without scrolling sideways`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.getByRole('heading').first()).toBeVisible();
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+  });
+}
+
 for (const path of ['/settings/units', '/settings/data']) {
   test(`${path} leaves space between its heading and text`, async ({ page }) => {
     await page.goto(path);

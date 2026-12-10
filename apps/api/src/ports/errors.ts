@@ -109,7 +109,10 @@ export class LiftOverrideLimitError extends Error {
   readonly code = 'lift-override-limit';
 
   constructor(public readonly lift: string) {
-    super(`This workout has been changed too often to add or swap in '${lift}' again`);
+    // Said to the lifter (#1788), so it names no id and says what to do.
+    super(
+      'This workout has been changed too often to add or swap in that lift again. Remove a lift you added and haven’t logged sets for, then try again.',
+    );
     this.name = 'LiftOverrideLimitError';
   }
 }

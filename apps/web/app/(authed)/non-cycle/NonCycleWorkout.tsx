@@ -27,6 +27,7 @@ import {
 } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
+import LiveStatus from '@/components/LiveStatus';
 import type { PhaseTagText } from '@/lib/phases';
 import {
   createLiftRecord,
@@ -57,6 +58,7 @@ import {
   type AddedComplex,
 } from './nonCycleComplex';
 import { NON_CYCLE_DROP_STEP, nonCycleDay } from './nonCycleGroups';
+import LiftCombobox from './LiftCombobox';
 import NonCycleSetRow from './NonCycleSetRow';
 import NonCycleSuperset from './NonCycleSuperset';
 import { useNonCyclePairings } from './useNonCyclePairings';
@@ -567,6 +569,9 @@ export default function NonCycleWorkout({
 
       <form className={styles.form} aria-labelledby={`${ids}-set-form`} onSubmit={(e) => void saveSet(e)}>
         <h2 id={`${ids}-set-form`} className={styles.subtitle}>Log a set</h2>
+        {(day.groups.length > 0 || shownComplexes.length > 0) && (
+          <p className={styles.hint}>For a lift outside your groups. Log a group’s sets on its card below.</p>
+        )}
         <label className={styles.field}>
           <span>Date</span>
           <input
@@ -578,28 +583,16 @@ export default function NonCycleWorkout({
             required
           />
         </label>
-        <label className={styles.field}>
-          <span>Lift</span>
-          <input
-            type="text"
-            list={`${ids}-lifts`}
-            value={lift}
-            onChange={(e) => changeLift(e.target.value)}
-            onBlur={() => setReferenceLift(lift)}
-            maxLength={100}
-            autoComplete="off"
-            required
-          />
-          <datalist id={`${ids}-lifts`}>
-            {catalog.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-        </label>
-        <p className={styles.reference} aria-live="polite">
+        <LiftCombobox
+          value={lift}
+          options={catalog}
+          onChange={changeLift}
+          onBlur={() => setReferenceLift(lift)}
+        />
+        <LiveStatus className={styles.reference}>
           {/* Only while the field still names the lift it was looked up for. */}
           {lift.trim() === referenceLift.trim() ? reference : ''}
-        </p>
+        </LiveStatus>
         <div className={styles.row}>
           <label className={styles.field}>
             <span>Weight (lbs)</span>
@@ -679,6 +672,7 @@ export default function NonCycleWorkout({
         macrocycleId={timerKey.macrocycleId}
         workoutNum={timerKey.workoutNum}
         timerHref={null}
+        title={workout ? `Non-cycle workout ${workout.workoutNum}` : 'New non-cycle workout'}
       >
         {shownComplexes.length > 0 && (
           <section aria-labelledby={`${ids}-complexes`} className={styles.complexes}>
@@ -707,7 +701,7 @@ export default function NonCycleWorkout({
         )}
       </WorkoutTimerProvider>
 
-      <p className={rowStyles.srOnly} role="status">{status}</p>
+      <LiveStatus className={rowStyles.srOnly}>{status}</LiveStatus>
       {picking ? (
         <GroupPicker
           workout={workoutPlace}

@@ -230,6 +230,7 @@ const _workoutLiftOverrideRepo: IWorkoutLiftOverrideRepository = {
   upsertOverride: () => Promise.resolve(),
   lockOverrides: () => Promise.resolve(),
   restoreOccurrence: () => Promise.resolve(),
+  dropOverrides: () => Promise.resolve(),
   deleteOverride: () => Promise.resolve(),
 };
 
@@ -264,6 +265,8 @@ const _userSettingsRepo: IUserSettingsRepository = {
       lengthUnit: 'in',
       defaultProgression: null,
     }),
+  getTimerSettings: () => Promise.resolve(null),
+  setTimerSettings: () => Promise.resolve(),
 };
 
 const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };

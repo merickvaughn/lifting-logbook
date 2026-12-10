@@ -359,7 +359,7 @@ describe('HistoryTabs — Macrocycles', () => {
       await user.click(screen.getByRole('button', { name: 'Undo import of macrocycle 1' }));
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
 
-      const status = await screen.findByText('Undo complete: 4 restored, 1 skipped, 1 flagged (modified since import).');
+      const status = await screen.findByText('Undo complete: 4 restored, 1 skipped, 1 flagged.');
       expect(status.closest('[role="status"]')).not.toBeNull();
       expect(status).toHaveFocus();
     });

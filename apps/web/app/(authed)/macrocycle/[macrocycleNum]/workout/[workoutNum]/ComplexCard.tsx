@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { complexSetKey, formatWeight } from '@lifting-logbook/core';
 import type { CreateLiftRecordRequest, LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
 import { ComplexSummary } from '@/components/complex/ComplexPlanView';
+import LiveStatus from '@/components/LiveStatus';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { createLiftRecord, deleteLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -438,9 +439,7 @@ export default function ComplexCard({
               {error}
             </p>
           )}
-          <p className={styles.srOnly} role="status">
-            {status}
-          </p>
+          <LiveStatus className={styles.srOnly}>{status}</LiveStatus>
         </>
       )}
     </GroupCard>
