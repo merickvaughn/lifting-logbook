@@ -144,6 +144,7 @@ export default function MaxHistory({
       ) : view === 'list' ? (
         <ListView
           entries={visible}
+          listing={listing}
           pending={pending}
           onTogglePR={handleTogglePR}
           onToggleGoalMet={handleToggleGoalMet}
@@ -152,6 +153,7 @@ export default function MaxHistory({
       ) : (
         <TimelineView
           entries={visible}
+          listing={listing}
           pending={pending}
           onTogglePR={handleTogglePR}
           onToggleGoalMet={handleToggleGoalMet}
@@ -163,6 +165,8 @@ export default function MaxHistory({
 }
 
 type EntryHandlers = {
+  /** A lift's display name: a catalog lift stored by its id shows its catalog name (#1889). */
+  listing: (lift: string) => string;
   pending: Set<string>;
   onTogglePR: (e: TrainingMaxHistoryEntryResponse) => void;
   onToggleGoalMet: (e: TrainingMaxHistoryEntryResponse) => void;
@@ -229,17 +233,22 @@ function TimelineView({
 
 function EntryRow({
   entry,
+  listing,
   pending,
   onTogglePR,
   onToggleGoalMet,
   unit,
 }: { entry: TrainingMaxHistoryEntryResponse } & EntryHandlers) {
   const busy = pending.has(entry.id);
+  const lift = listing(entry.lift);
   return (
     <tr>
-      <td>{entry.date}</td>
-      <td>{entry.lift}</td>
-      <td style={{ textAlign: 'right' }}>{formatWeight(entry.weight, entry.unit, unit)}</td>
+      {/* A date never breaks; the space after each cell keeps the columns apart at phone width (#1889). */}
+      <td style={{ whiteSpace: 'nowrap', paddingRight: '0.5rem' }}>{entry.date}</td>
+      <td style={{ paddingRight: '0.5rem' }}>{lift}</td>
+      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', paddingRight: '0.5rem' }}>
+        {formatWeight(entry.weight, entry.unit, unit)}
+      </td>
       <td style={{ textAlign: 'center' }}>
         <span title={entry.source === 'test' ? 'Test week' : 'New macrocycle'}>
           {entry.source === 'test' ? 'Test' : 'Program'}
@@ -250,7 +259,7 @@ function EntryRow({
           className={buttons.button}
           disabled={busy}
           onClick={() => onTogglePR(entry)}
-          aria-label={`${entry.isPR ? 'Remove PR flag from' : 'Mark as PR for'} ${entry.lift} on ${entry.date}`}
+          aria-label={`${entry.isPR ? 'Remove PR flag from' : 'Mark as PR for'} ${lift} on ${entry.date}`}
           title={entry.isPR ? 'Remove PR flag' : 'Mark as PR'}
         >
           {entry.isPR ? '🏆 PR' : '—'}
@@ -261,7 +270,7 @@ function EntryRow({
           className={buttons.button}
           disabled={busy}
           onClick={() => onToggleGoalMet(entry)}
-          aria-label={`${entry.goalMet ? 'Unmark goal met for' : 'Mark goal met for'} ${entry.lift} on ${entry.date}`}
+          aria-label={`${entry.goalMet ? 'Unmark goal met for' : 'Mark goal met for'} ${lift} on ${entry.date}`}
           title={entry.goalMet ? 'Unmark goal met' : 'Mark goal met'}
         >
           {entry.goalMet ? '✓ Goal' : '—'}

@@ -33,8 +33,9 @@ describe('MaxHistory across stored spellings', () => {
     expect(options()).toEqual(['All Lifts', 'Bench Press', 'Deadlift']);
 
     await user.selectOptions(liftFilter(), 'Bench Press');
-    expect(screen.getByRole('button', { name: /Mark as PR for Bench Press/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Mark as PR for bench-press/ })).toBeInTheDocument();
+    // Both spellings' entries, each named Bench Press (#1889).
+    expect(screen.getAllByRole('button', { name: /Mark as PR for Bench Press/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Mark as PR for bench-press/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Mark as PR for Deadlift/ })).not.toBeInTheDocument();
   });
 
@@ -42,6 +43,9 @@ describe('MaxHistory across stored spellings', () => {
   it('lists a lift stored only by its id under its name', () => {
     renderHistory([entry('a', 'bench-press', 210), entry('b', 'Deadlift', 300)]);
     expect(options()).toEqual(['All Lifts', 'Bench Press', 'Deadlift']);
+    // The row names it too, not by its id (#1889).
+    expect(screen.getByRole('cell', { name: 'Bench Press' })).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: 'bench-press' })).not.toBeInTheDocument();
   });
 
   it('keeps two names for one lift as two options', () => {

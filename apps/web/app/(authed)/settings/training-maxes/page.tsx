@@ -15,6 +15,10 @@ import MissingTrainingMaxes from './MissingTrainingMaxes';
 import { resolveStepIncrements } from './increments';
 import MaxHistory from './MaxHistory';
 import TrainingMaxImports from './TrainingMaxImports';
+import type { Metadata } from 'next';
+import { sectionTitle } from '../sections';
+
+export const metadata: Metadata = { title: sectionTitle('/settings/training-maxes') };
 
 export default async function TrainingMaxesPage() {
   const program = await getActiveProgram();
