@@ -123,8 +123,11 @@ Works with the instance present or rebuilt, and can recover one database or one 
    ```bash
    gcloud sql databases create lifting_logbook_restore --instance="$INSTANCE" --project="$PROJECT"
    gcloud sql import sql "$INSTANCE" "gs://$BUCKET/restore/lifting_logbook.sql.gz" \
-     --database=lifting_logbook_restore --project="$PROJECT"
+     --database=lifting_logbook_restore --user=lifting-logbook-app --project="$PROJECT"
    ```
+   `--user` matters: the dump sets each table's owner to `lifting-logbook-app`, and the default
+   import user isn't a member of that role, so without it the import stops at
+   `must be member of role "lifting-logbook-app"` (found in the #946 drill).
 3. Check it, then either copy the needed rows into `lifting_logbook`, or, for a full rollback,
    swap the databases. Connect to the `postgres` database as the `lifting-logbook-app` user
    (Cloud SQL Studio in the console) and run the swap. The API's open connections are cut, so
