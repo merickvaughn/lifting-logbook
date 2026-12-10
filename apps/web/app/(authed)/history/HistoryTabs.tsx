@@ -46,7 +46,6 @@ export default function HistoryTabs({
   macrocycles,
   imports = [],
   customLifts = NO_CUSTOM_LIFTS,
-  bodyWeights: givenWeighIns,
   measurements = NO_MEASUREMENTS,
   measurementsFailed = false,
   lengthUnit = 'in',
@@ -60,12 +59,6 @@ export default function HistoryTabs({
   imports?: ImportBatchSummary[];
   /** The lifter's custom lifts, to name sets stored under a custom lift's id (#1503). */
   customLifts?: CustomLiftName[];
-  /**
-   * The lifter's weigh-ins, whichever program is shown (#1629), when already read. Left out, the
-   * Measurements tab reads them when it first opens, so the page doesn't wait on a list that grows
-   * by a weigh-in a day (#1681).
-   */
-  bodyWeights?: BodyWeightResponse[];
   /** The lifter's other body measurements, any order (#1866). */
   measurements?: BodyMeasurementResponse[];
   /** The page couldn't read the measurements, which the Measurements tab says. */
@@ -80,7 +73,9 @@ export default function HistoryTabs({
   // so one an import's Undo removed is gone the next time. The last list stays shown while a read
   // runs; a read cut short by leaving the tab is dropped.
   const [readWeighIns, setReadWeighIns] = useState<{ entries: BodyWeightResponse[]; failed: boolean } | null>(null);
-  const readingWeighIns = tab === 'measurements' && givenWeighIns === undefined;
+  // The lifter's weigh-ins, whichever program is shown (#1629), read by the tab, not the page, so
+  // the page doesn't wait on a list that grows by a weigh-in a day.
+  const readingWeighIns = tab === 'measurements';
   useEffect(() => {
     if (!readingWeighIns) return;
     let live = true;
@@ -97,8 +92,8 @@ export default function HistoryTabs({
       live = false;
     };
   }, [readingWeighIns]);
-  const bodyWeights = givenWeighIns ?? readWeighIns?.entries ?? NO_BODY_WEIGHTS;
-  const weighInsLoading = givenWeighIns === undefined && readWeighIns === null;
+  const bodyWeights = readWeighIns?.entries ?? NO_BODY_WEIGHTS;
+  const weighInsLoading = readWeighIns === null;
   const weighInsFailed = readWeighIns?.failed ?? false;
   // The lifter's saved changes by date (null for a delete), held here, not in the tab, which
   // unmounts on a tab switch, and laid over the page's list. A refresh of the page can have read its

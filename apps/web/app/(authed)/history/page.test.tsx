@@ -27,7 +27,6 @@ jest.mock('./HistoryTabs', () => ({
     records,
     macrocycles,
     imports,
-    bodyWeights,
     measurements,
     measurementsFailed,
     lengthUnit,
@@ -36,7 +35,6 @@ jest.mock('./HistoryTabs', () => ({
     records: unknown;
     macrocycles: unknown;
     imports: unknown;
-    bodyWeights: unknown;
     measurements: unknown;
     measurementsFailed: boolean;
     lengthUnit: string;
@@ -46,7 +44,6 @@ jest.mock('./HistoryTabs', () => ({
       data-records={JSON.stringify(records)}
       data-macrocycles={JSON.stringify(macrocycles)}
       data-imports={JSON.stringify(imports)}
-      data-body-weights={JSON.stringify(bodyWeights)}
       data-measurements={JSON.stringify(measurements)}
       data-measurements-failed={String(measurementsFailed)}
       data-length-unit={lengthUnit}
@@ -292,9 +289,8 @@ describe('HistoryPage weigh-ins', () => {
   // Measurements tab reads them when it first opens (#1681).
   it('leaves them for the Measurements tab to read', async () => {
     (fetchBodyWeights as jest.Mock).mockResolvedValue([WEIGH_IN]);
-    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+    renderToStaticMarkup((await historyPage()) as ReactElement);
     expect(fetchBodyWeights).not.toHaveBeenCalled();
-    expect(html).not.toContain('data-body-weights');
   });
 });
 

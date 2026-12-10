@@ -51,6 +51,15 @@ jest.mock('./WeighInNoteScan', () => {
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 const mockUndo = undoImport as jest.MockedFunction<typeof undoImport>;
 const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;
+// The Measurements tab reads the weigh-ins when it opens (#1681); a test that needs some sets them.
+const mockFetchWeighIns = fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>;
+beforeEach(() => mockFetchWeighIns.mockReset().mockResolvedValue([]));
+
+/** Opens the Measurements tab and waits for its weigh-ins to be read. */
+async function openMeasurements(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+  await waitFor(() => expect(screen.queryByText('Loading your weigh-ins…')).not.toBeInTheDocument());
+}
 
 const RECORD: EnrichedRecord = {
   id: 'rec-1',
@@ -471,8 +480,9 @@ describe('HistoryTabs — Body weight', () => {
 
   async function openTab(entries: BodyWeightResponse[] = WEIGH_INS, unit: 'lbs' | 'kg' = 'lbs') {
     const user = userEvent.setup();
-    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={entries} unit={unit} />);
-    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+    mockFetchWeighIns.mockResolvedValue(entries);
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit={unit} />);
+    await openMeasurements(user);
     return user;
   }
 
@@ -488,7 +498,6 @@ describe('HistoryTabs — Body weight', () => {
   describe('read when the tab opens (#1681)', () => {
     const mockFetch = fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>;
 
-    beforeEach(() => mockFetch.mockReset());
 
     it('reads no weigh-ins on Lift History, reads them when the Measurements tab opens, and again on each opening', async () => {
       const user = userEvent.setup();
@@ -736,12 +745,8 @@ describe('HistoryTabs — Body weight', () => {
 
   // #1732: a refresh that read the list before a save (the time zone cookie's first-visit refresh)
   // lands after it, without the change.
-  it('keeps the lifter’s changes when a refresh that read before them lands', async () => {
-    const user = userEvent.setup();
-    const { rerender } = render(
-      <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={WEIGH_INS} unit="lbs" />,
-    );
-    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+  it('keeps the lifter’s changes when a read that began before them lands', async () => {
+    const user = await openTab();
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
     await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
     await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
@@ -750,7 +755,11 @@ describe('HistoryTabs — Body weight', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-11-25' }));
     await waitFor(() => expect(rows()).toHaveLength(3));
 
-    rerender(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[...WEIGH_INS]} unit="lbs" />);
+    // The next opening reads a list without the changes (it was read before them).
+    mockFetchWeighIns.mockResolvedValueOnce([...WEIGH_INS]);
+    await user.click(screen.getByRole('tab', { name: 'Lift History' }));
+    await openMeasurements(user);
+    await waitFor(() => expect(mockFetchWeighIns).toHaveBeenCalledTimes(2));
 
     expect(rows()).toEqual([
       ['2026-12-01', '179.8 lbs'],
@@ -759,26 +768,25 @@ describe('HistoryTabs — Body weight', () => {
     ]);
   });
 
-  it('takes a refresh newer than the lifter’s changes as it is', async () => {
-    const user = userEvent.setup();
-    const { rerender } = render(
-      <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={WEIGH_INS} unit="lbs" />,
-    );
-    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+  it('takes a read newer than the lifter’s changes as it is', async () => {
+    const user = await openTab();
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } });
     await user.type(screen.getByLabelText('Weight (lbs)'), '179.8');
     await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
     await waitFor(() => expect(rows()).toHaveLength(4));
 
-    // A refresh that read after the save has the new weigh-in.
+    // A read after the save has the new weigh-in.
     const saved: BodyWeightResponse = { date: '2026-12-01', weight: 179.8, unit: 'lbs' };
-    rerender(
-      <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[...WEIGH_INS, saved]} unit="lbs" />,
-    );
+    mockFetchWeighIns.mockResolvedValueOnce([...WEIGH_INS, saved]);
+    await user.click(screen.getByRole('tab', { name: 'Lift History' }));
+    await openMeasurements(user);
+    await waitFor(() => expect(rows()).toHaveLength(4));
     // A later one without it (an import's Undo took it, say) is newer still, so the row goes.
-    rerender(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[WEIGH_INS[0]]} unit="lbs" />);
+    mockFetchWeighIns.mockResolvedValueOnce([WEIGH_INS[0]]);
+    await user.click(screen.getByRole('tab', { name: 'Lift History' }));
+    await openMeasurements(user);
 
-    expect(rows()).toEqual([['2026-11-20', '182 lbs']]);
+    await waitFor(() => expect(rows()).toEqual([['2026-11-20', '182 lbs']]));
   });
 
   it('says the weigh-ins couldn’t be loaded instead of that there are none, and logs why (#1681)', async () => {
@@ -864,16 +872,9 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
 
   async function scan() {
     const user = userEvent.setup();
-    render(
-      <HistoryTabs
-        records={[]}
-        tmEntries={[]}
-        macrocycles={[]}
-        bodyWeights={[{ date: '2026-11-30', weight: 81, unit: 'kg' }]}
-        unit="lbs"
-      />,
-    );
-    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+    mockFetchWeighIns.mockResolvedValue([{ date: '2026-11-30', weight: 81, unit: 'kg' }]);
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    await openMeasurements(user);
     await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
     await screen.findByRole('table', { name: 'Weigh-ins found in your notes' });
     return user;
@@ -922,8 +923,8 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
   it('says so when the notes hold none', async () => {
     mockScan.mockResolvedValueOnce([]);
     const user = userEvent.setup();
-    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[]} unit="lbs" />);
-    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    await openMeasurements(user);
     await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
 
     expect(await screen.findByText(/No weigh-ins found in your notes/)).toBeInTheDocument();
@@ -933,8 +934,8 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
   it('reports a failed read or save and keeps the list to try again', async () => {
     mockScan.mockRejectedValueOnce(new Error('network'));
     const user = userEvent.setup();
-    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[]} unit="lbs" />);
-    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    await openMeasurements(user);
     await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Reading your notes failed. Try again in a moment.');
     expect(mockLog).toHaveBeenCalledWith('fetchBodyWeightNoteCandidates', expect.any(Error));
