@@ -66,7 +66,7 @@ describe('Settings → Data', () => {
 
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
-        /^Your data is ready: lifting-logbook-export-\d{4}-\d{2}-\d{2}\.zip is in your downloads\.$/,
+        /^Your download has started: lifting-logbook-export-\d{4}-\d{2}-\d{2}\.zip\.$/,
       ),
     );
     download.mockReturnValue(new Promise(() => {}));

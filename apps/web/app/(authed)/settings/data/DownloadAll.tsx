@@ -23,7 +23,7 @@ export default function DownloadAll() {
       const archive = await downloadDataExport();
       const fileName = `lifting-logbook-export-${localToday()}.zip`;
       saveFile(archive, fileName);
-      setSaved(`Your data is ready: ${fileName} is in your downloads.`);
+      setSaved(`Your download has started: ${fileName}.`);
     } catch (err) {
       logClientError('downloadDataExport', err);
       // The API refuses a second download while one is being built (#1188). Said in the past
