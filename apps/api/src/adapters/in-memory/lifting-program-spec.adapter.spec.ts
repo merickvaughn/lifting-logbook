@@ -107,8 +107,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec load percentage (
 // unchanged, as the preview does (#1947).
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec week type (#1947)', () => {
   it('skips a training row against a stored row with no week type, and updates a deload one', async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [spec('Squat', 5), spec('Bench Press', 5)]);
+    const { repo, PROGRAM } = await seeded([spec('Squat', 5), spec('Bench Press', 5)]);
 
     const result = await repo.saveProgramSpec(PROGRAM, [
       spec('Squat', 5, { weekType: 'training' }),
