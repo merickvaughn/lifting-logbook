@@ -525,8 +525,14 @@ export default function AssignStep({
   targets?: readonly string[];
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  // An edit that withdraws the continue offer drops the lifter's choices for it (#1180).
-  const onChange = (next: AssignDraft) => reportChange(withoutWithdrawnContinue(next, res));
+  // The stretch whose start the lifter last moved, which is announced as it now reads (#1870).
+  const [moved, setMoved] = useState<string | null>(null);
+  // An edit that withdraws the continue offer drops the lifter's choices for it (#1180). Any edit
+  // ends the moved announcement; a boundary move sets it again after this.
+  const onChange = (next: AssignDraft) => {
+    setMoved(null);
+    reportChange(withoutWithdrawnContinue(next, res));
+  };
   const name = programNamer(res);
   const effective = effectiveStretches(draft, res);
   const offered = continueTarget(draft, res, effective);
@@ -563,8 +569,6 @@ export default function AssignStep({
   useEffect(() => {
     if (focusHeading) setFocusTarget(HEADING_ID);
   }, [focusHeading]);
-  // The stretch whose start the lifter last moved, which is announced as it now reads (#1870).
-  const [moved, setMoved] = useState<string | null>(null);
   const movedStretch = stretches.find((s) => s.id === moved);
   const movedNote = movedStretch && storedPlacement(movedStretch);
   const movedText = movedStretch
@@ -578,8 +582,12 @@ export default function AssignStep({
         .filter(Boolean)
         .join(' ')
     : '';
-  // Moves focus to the first control still waiting on the lifter, in page order (#1870).
-  const goToDecision = () => document.querySelector<HTMLElement>(`[${OPEN_DECISION}]`)?.focus();
+  // Moves focus to the first control still waiting on the lifter, in page order (#1870). A decision
+  // counted but not marked falls back to the count line, so the button never does nothing.
+  const goToDecision = () =>
+    (
+      document.querySelector<HTMLElement>(`[${OPEN_DECISION}]`) ?? document.getElementById(DECISIONS_ID)
+    )?.focus();
 
   return (
     <div className={styles.step}>

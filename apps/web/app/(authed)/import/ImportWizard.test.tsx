@@ -6810,6 +6810,9 @@ describe('ImportWizard Assign step: stored placement (#1294)', () => {
     expect(screen.getByTestId('assign-moved')).toHaveTextContent(
       /^RPT from Feb 3, 2026 now runs to Feb 5, 2026, 2 workouts\.( \w[\w ]*\.)? Where it meets stored macrocycles is known once you preview\.$/,
     );
+    // Another edit ends the announcement, so it doesn't read as the boundary moving again.
+    await user.selectOptions(screen.getByRole('combobox', { name: /Program for RPT from Feb 3, 2026/ }), 'rpt');
+    expect(screen.getByTestId('assign-moved')).toBeEmptyDOMElement();
   });
 
   // #1870
@@ -6838,6 +6841,11 @@ describe('ImportWizard Assign step: stored placement (#1294)', () => {
     await user.click(screen.getByRole('button', { name: 'Go to the first decision' }));
     const group = screen.getByRole('group', { name: 'One-lift workout on Jan 20, 2026, in a break' });
     expect(within(group).getAllByRole('button')[0]).toHaveFocus();
+
+    // A decision counted but not marked: the button falls back to the count line.
+    for (const el of document.querySelectorAll('[data-open-decision]')) el.removeAttribute('data-open-decision');
+    await user.click(screen.getByRole('button', { name: 'Go to the first decision' }));
+    expect(screen.getByTestId('assign-decisions')).toHaveFocus();
   });
 
   it('drops the joins text once the lifter gives the stretch another program', async () => {
