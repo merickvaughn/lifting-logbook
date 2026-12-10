@@ -1,26 +1,14 @@
 import { TIMER_RUN_SHAPE, TIMER_STORAGE_KEY } from '@lifting-logbook/core';
-import type { TimerRunState, TimerWorkoutKey } from '@lifting-logbook/core';
+import type { TimerWorkoutKey } from '@lifting-logbook/core';
 import { localStorageKeyValueStore, timerStorage } from '../timerSettings';
+import { makeRun } from './support/timerRunFixture';
 
 // What the blob holds and how it is validated is covered in core
 // (packages/core/tests/core/timer/storage.test.ts). This covers web's half: the
 // port over localStorage, and the timer storage bound to it.
 
-const WORKOUT: TimerWorkoutKey = { program: '531', macrocycleNum: 1, workoutNum: 3 };
-
-function makeRun(overrides: Partial<TimerRunState> = {}): TimerRunState {
-  return {
-    idx: 2,
-    on: { liftIndex: 0, setOrdinal: 1, kind: 'set', lift: 'Bench Press' },
-    startedAt: 1_700_000_000_000,
-    pausedMs: 0,
-    pausedAt: null,
-    bonus: 0,
-    workout: WORKOUT,
-    classifications: {},
-    ...overrides,
-  };
-}
+// The workout `makeRun` runs in.
+const WORKOUT: TimerWorkoutKey = makeRun().workout;
 
 beforeEach(() => {
   window.localStorage.clear();
