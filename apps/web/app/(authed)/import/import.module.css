@@ -716,6 +716,18 @@
   border-bottom: none;
 }
 
+/* A program's week heading in Review (#1948). */
+.deltaTable .deltaWeekRow th {
+  padding-top: var(--space-4);
+}
+
+.deltaWeekHeading {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
 .deltaExcluded td {
   opacity: 0.45;
   text-decoration: line-through;

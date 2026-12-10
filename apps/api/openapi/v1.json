@@ -9990,6 +9990,9 @@
           "label": {
             "type": "string"
           },
+          "week": {
+            "type": "number"
+          },
           "kind": {
             "type": "string",
             "enum": [
