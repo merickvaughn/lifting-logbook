@@ -193,11 +193,16 @@ describe('WorkoutLogger — what a screen reader is told (#1877)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Log' }));
 
-    expect(await screen.findByText('Logged Back Squat, set 1.')).toHaveAttribute('role', 'status');
+    expect((await screen.findByText('Logged Back Squat, set 1.')).closest('[aria-live]')).not.toBeNull();
     // The row's text a screen reader reads, the check mark hidden: "Set 1 Logged: 225 lbs × 5".
     const row = screen.getByText('Logged:').closest('li');
     expect(row).toHaveTextContent(/Logged: 225 lbs × 5/);
     expect(screen.getByText('✓')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('has no empty status for a screen reader to land on before anything happens (#1945)', () => {
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(), makeLift({ lift: 'Deadlift' })] })} />);
+    expect(screen.queryAllByRole('status')).toHaveLength(0);
   });
 
   it('names the next-lift button by where it goes, and marks the current dot', async () => {

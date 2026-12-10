@@ -14,6 +14,7 @@ import {
   workoutProgressLabel,
   signedTime,
 } from '@lifting-logbook/core';
+import LiveStatus from '@/components/LiveStatus';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
 import TimerDial from './TimerDial';
@@ -92,9 +93,9 @@ export default function WorkoutTimerDock({
   // Rendered before a session starts, so the region is in the page when the first phase is
   // announced; a live region added along with its text is often not read (#1838).
   const live = (
-    <p aria-live="polite" className={styles.srOnly}>
+    <LiveStatus className={styles.srOnly}>
       {running || timer.finished ? timer.announcement : ''}
-    </p>
+    </LiveStatus>
   );
 
   if (!running || !phase) return live;
