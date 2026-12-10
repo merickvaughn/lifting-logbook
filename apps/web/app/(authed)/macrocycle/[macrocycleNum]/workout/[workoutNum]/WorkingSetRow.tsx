@@ -406,6 +406,7 @@ export default function WorkingSetRow({
             // so after a remove it would point at another stage.
             setError(null);
             setInvalidStage(undefined);
+            setBadEntry(null);
           }}
         />
         {isEdit && choices.length > 0 && (

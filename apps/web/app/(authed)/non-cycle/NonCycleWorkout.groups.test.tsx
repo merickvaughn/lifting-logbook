@@ -215,6 +215,13 @@ describe('a superset on a non-cycle workout', () => {
     expect(weightInput).toHaveAccessibleDescription('Enter a valid weight.');
     expect(weightInput).toHaveFocus();
     expect(repsInput).not.toHaveAttribute('aria-invalid');
+    // Changing the stages clears the error, and its mark goes with it.
+    await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(weightInput).not.toHaveAttribute('aria-invalid');
+    expect(weightInput).not.toHaveAttribute('aria-describedby');
+    await user.click(within(repsInput.closest('form') as HTMLFormElement).getByRole('button', { name: 'Log Bench Press, set 1' }));
+    expect(weightInput).toHaveAttribute('aria-invalid', 'true');
     await user.type(weightInput, '135');
     expect(weightInput).not.toHaveAttribute('aria-invalid');
   });
