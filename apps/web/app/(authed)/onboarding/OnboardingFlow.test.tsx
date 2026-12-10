@@ -10,6 +10,10 @@ jest.mock('./actions', () => ({
   createFirstMacrocycle: jest.fn(async () => undefined),
 }));
 
+/** A lift's weight input; a dumbbell lift's label adds that it is one dumbbell (#1859). */
+const weightInput = (lift: string) =>
+  screen.getByLabelText(new RegExp(`^${lift.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} weight(, one dumbbell)?$`));
+
 const mockCreateFirstMacrocycle = createFirstMacrocycle as jest.MockedFunction<
   typeof createFirstMacrocycle
 >;
@@ -50,7 +54,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
     // Step 2: fill each seeded lift with 200 × 5 → Brzycki 1RM 225 → TM 202.5
     // (floored to the nearest 2.5, not rounded — 225 * 0.9 = 202.5 exactly)
     for (const lift of RPT_LIFTS) {
-      await user.type(screen.getByLabelText(`${lift} weight`), '200');
+      await user.type(weightInput(lift), '200');
       await user.type(screen.getByLabelText(`${lift} reps`), '5');
     }
 
@@ -88,7 +92,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
     if (!decimalLift) throw new Error('Test setup: RPT_LIFTS is empty');
     for (const lift of RPT_LIFTS) {
       expect(screen.queryByLabelText(`${lift} reps`)).not.toBeInTheDocument();
-      await user.type(screen.getByLabelText(`${lift} weight`), lift === decimalLift ? '316.25' : '315');
+      await user.type(weightInput(lift), lift === decimalLift ? '316.25' : '315');
     }
 
     await user.click(screen.getByRole('button', { name: /next/i }));
@@ -164,7 +168,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
     // floors to 180.
     for (const lift of RPT_LIFTS) {
       expect(screen.queryByLabelText(`${lift} reps`)).not.toBeInTheDocument();
-      await user.type(screen.getByLabelText(`${lift} weight`), '203');
+      await user.type(weightInput(lift), '203');
     }
 
     await user.click(screen.getByRole('button', { name: /next/i }));
@@ -202,7 +206,7 @@ describe('OnboardingFlow — lift seeding', () => {
 
     // Step 2 should show all Leangains lifts pre-seeded
     for (const lift of leangainsLifts) {
-      expect(screen.getByLabelText(`${lift} weight`)).toBeInTheDocument();
+      expect(weightInput(lift)).toBeInTheDocument();
     }
   });
 
@@ -226,7 +230,7 @@ describe('OnboardingFlow — lift seeding', () => {
     await user.click(screen.getByRole('button', { name: /choose this program/i }));
 
     // Verify seeded: a Leangains-only lift is visible
-    expect(screen.getByLabelText('Incline DB Press weight')).toBeInTheDocument();
+    expect(screen.getByLabelText('Incline DB Press weight, one dumbbell')).toBeInTheDocument();
 
     // Go back to Step 1
     await user.click(screen.getByRole('button', { name: /back/i }));
@@ -237,7 +241,7 @@ describe('OnboardingFlow — lift seeding', () => {
 
     // Step 2: still shows all 12 Leangains lifts — not replaced by RPT's 9
     for (const lift of leangainsLifts) {
-      expect(screen.getByLabelText(`${lift} weight`)).toBeInTheDocument();
+      expect(weightInput(lift)).toBeInTheDocument();
     }
 
     // RPT-only lift is absent (Barbell Row is in RPT but not Leangains)
@@ -284,6 +288,18 @@ describe('OnboardingFlow — navigation', () => {
     mockCreateFirstMacrocycle.mockClear();
   });
 
+  // #1859: Beginner had no available programs, so the step opened on an empty list.
+  it('opens the program step on a tier with an available program', async () => {
+    const user = userEvent.setup();
+    render(<OnboardingFlow catalog={CATALOG} />);
+    await user.click(screen.getByRole('button', { name: /next/i }));
+
+    const tier = screen.getByRole('tab', { selected: true });
+    const level = (tier.textContent ?? '').toLowerCase();
+    expect(PROGRAMS.some((p) => p.experience === level && p.available)).toBe(true);
+    expect(screen.queryByText(/No available programs match this filter/)).not.toBeInTheDocument();
+  });
+
   it('announces each step change through a polite live region (#1860)', async () => {
     const user = userEvent.setup();
     render(<OnboardingFlow catalog={CATALOG} />);
@@ -322,7 +338,7 @@ describe('OnboardingFlow — navigation', () => {
     await user.click(screen.getByRole('button', { name: /next/i }));
     await selectRpt(user);
     for (const lift of RPT_LIFTS) {
-      await user.type(screen.getByLabelText(`${lift} weight`), '200');
+      await user.type(weightInput(lift), '200');
       await user.type(screen.getByLabelText(`${lift} reps`), '5');
     }
     await user.click(screen.getByRole('button', { name: /next/i }));

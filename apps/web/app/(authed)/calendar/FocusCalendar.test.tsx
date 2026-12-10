@@ -467,7 +467,8 @@ describe('FocusCalendar — Diet phase and Training phase rows (#1564)', () => {
 
   /** The track of the row whose label reads `label`. */
   const track = (label: string) => {
-    const row = screen.getByText(label, { selector: 'b' }).closest('div') as HTMLElement;
+    // The label is a heading in the row's label cell (#1884); the row is that cell's parent.
+    const row = screen.getByRole('heading', { level: 2, name: label }).parentElement?.parentElement as HTMLElement;
     return within(row);
   };
 

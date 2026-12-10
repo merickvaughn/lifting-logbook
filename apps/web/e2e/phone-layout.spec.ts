@@ -127,6 +127,15 @@ test('Training Max History keeps each date on one line', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
+// Pages that scrolled sideways at this width (#1888).
+for (const path of ['/settings/progression', '/macrocycle/1/program']) {
+  test(`${path} fits the screen without scrolling sideways`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.getByRole('heading').first()).toBeVisible();
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+  });
+}
+
 for (const path of ['/settings/units', '/settings/data']) {
   test(`${path} leaves space between its heading and text`, async ({ page }) => {
     await page.goto(path);

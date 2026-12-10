@@ -145,12 +145,13 @@ export class InMemoryWorkoutLiftOverrideRepository
     macrocycleNum: number,
     workoutNum: number,
     lift: string,
+    occurrence: number,
   ): Promise<void> {
     const k = this.key(program, macrocycleNum, workoutNum);
     const existing = this.store.get(k) ?? [];
     this.store.set(
       k,
-      existing.filter((o) => o.lift !== lift),
+      existing.filter((o) => o.lift !== lift || (o.occurrence ?? 0) !== occurrence),
     );
   }
 }

@@ -85,6 +85,20 @@ export class LiftOverrideConflictError extends Error {
 }
 
 /**
+ * A replace or remove names a lift occurrence the workout doesn't list and has no logged sets for
+ * (#1777): the page that sent it is out of date, so storing it would change nothing the lifter
+ * sees and could later move or hide sets logged at that number.
+ */
+export class LiftOccurrenceNotListedError extends Error {
+  readonly code = 'lift-occurrence-not-listed';
+
+  constructor(public readonly lift: string) {
+    super('That lift is no longer on this workout. Reload the page to see its lifts.');
+    this.name = 'LiftOccurrenceNotListedError';
+  }
+}
+
+/**
  * A swap or add would give a lift an occurrence above `MAX_LIFT_OCCURRENCE` (#1637): the workout's
  * overrides have used up the numbers its own lifts can take, so the change is refused rather than
  * stored at a number in the complexes' band, where the lift's sets would collide with a complex's.

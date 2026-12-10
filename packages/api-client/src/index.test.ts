@@ -1490,6 +1490,15 @@ describe('createApiClient', () => {
       expect(headersOf()).not.toHaveProperty('Idempotency-Key');
     });
 
+    it('names the occurrence of a lift-override delete in the query, and none for the first (#1778)', async () => {
+      ok();
+      const client = makeClient();
+      await client.deleteLiftOverride('5-3-1', 1, 2, 'Bench Press', 'mc-a', 2);
+      expect(lastCall()[0]).toMatch(/\/lift-overrides\/Bench%20Press\?occurrence=2$/);
+      await client.deleteLiftOverride('5-3-1', 1, 2, 'Bench Press', 'mc-a');
+      expect(lastCall()[0]).toMatch(/\/lift-overrides\/Bench%20Press$/);
+    });
+
     it('sends no id header when the caller has none', async () => {
       ok();
       await makeClient().rescheduleWorkout('5-3-1', 1, 2, '2026-07-01');
