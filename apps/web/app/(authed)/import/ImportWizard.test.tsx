@@ -6426,7 +6426,11 @@ describe('ImportWizard Done: why an undo flagged rows (#1795)', () => {
     await user.click(await screen.findByRole('button', { name: 'Commit import' }));
     await user.click(await screen.findByRole('button', { name: 'Undo this import' }));
 
-    expect(await screen.findByText('Undo complete: 1 restored, 3 flagged.')).toBeInTheDocument();
+    const status = await screen.findByText('Undo complete: 1 restored, 3 flagged.');
+    expect(status).toHaveAttribute('role', 'status');
+    expect(status).toHaveFocus();
+    expect(screen.getByText('Import undone')).toBeInTheDocument();
+    expect(screen.queryByText('Import complete')).not.toBeInTheDocument();
     expect(screen.getByText('Left for you to check in My Program:')).toBeInTheDocument();
     expect(screen.getByText(`${UPDATED} (2 rows)`)).toBeInTheDocument();
     expect(screen.getByText(ALONE)).toBeInTheDocument();

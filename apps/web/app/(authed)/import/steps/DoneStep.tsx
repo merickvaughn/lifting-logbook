@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { ImportCommitResponse } from '@lifting-logbook/types';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
 import { MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
@@ -5,6 +6,20 @@ import { flaggedReasons, undoSummary } from '@/lib/importUndo';
 import ImportMissingMaxes from '../ImportMissingMaxes';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
+
+/**
+ * The undo's outcome. It replaces the Undo button, which takes focus with it, so the outcome takes
+ * focus and is announced (#1795), as History's undo result is.
+ */
+function UndoOutcome({ summary }: { summary: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  return (
+    <p ref={ref} role="status" tabIndex={-1}>
+      {summary}
+    </p>
+  );
+}
 
 /** The commit's result, its undo, and the Google Sheets tabs imported earlier in this run. */
 export function DoneStep({ w, commitResult }: { w: ImportWizardController; commitResult: ImportCommitResponse }) {
@@ -17,7 +32,7 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
       : undefined;
   return (
     <div className={styles.successBanner}>
-      <p className={styles.successTitle}>Import complete</p>
+      <p className={styles.successTitle}>{undoResult === null ? 'Import complete' : 'Import undone'}</p>
       <p className={styles.successBody}>
         {IMPORT_KIND_LABEL[commitResult.destination]}: {commitResult.created} created,{' '}
         {commitResult.updated} updated, {commitResult.skipped} skipped.
@@ -70,7 +85,7 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
 
       {undoResult !== null && (
         <div className={styles.undoBanner}>
-          <p>{undoSummary(undoResult)}</p>
+          <UndoOutcome summary={undoSummary(undoResult)} />
           {/* Why each flagged row wasn't undone (#1795). A program's rows are named by week and
               offset in the reason, so the heading names the program. */}
           {undoResult.flagged.length > 0 && (
