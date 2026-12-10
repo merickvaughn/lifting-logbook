@@ -679,6 +679,7 @@ export default function NonCycleWorkout({
         macrocycleId={timerKey.macrocycleId}
         workoutNum={timerKey.workoutNum}
         timerHref={null}
+        title={workout ? `Non-cycle workout ${workout.workoutNum}` : 'New non-cycle workout'}
       >
         {shownComplexes.length > 0 && (
           <section aria-labelledby={`${ids}-complexes`} className={styles.complexes}>

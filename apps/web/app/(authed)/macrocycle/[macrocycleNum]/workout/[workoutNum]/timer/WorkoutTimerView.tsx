@@ -21,6 +21,7 @@ import TimerDial from '@/components/timer/TimerDial';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 import { WORKOUT_FINISHED_LABEL, playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
+import { usePublishWorkoutInProgress } from '@/lib/workoutInProgress';
 import TimerSettingsPanel from './TimerSettingsPanel';
 import styles from './timer.module.css';
 
@@ -69,6 +70,7 @@ export default function WorkoutTimerView({
 
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer = useWorkoutTimer(lifts, workout);
+  usePublishWorkoutInProgress(timer, workout, `Week ${week} · Workout ${workoutNum}`);
   const {
     effectiveLifts,
     queue,
