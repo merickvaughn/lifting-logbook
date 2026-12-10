@@ -107,6 +107,7 @@ class LockTests(unittest.TestCase):
     def setUp(self):
         self.store = FakeStore()
         self.priority = FakeStore()
+        self.queue = FakeStore()
         self.clock = Clock()
         self.logs = []
         self.finished = set()
@@ -115,8 +116,12 @@ class LockTests(unittest.TestCase):
         return lock.acquire(
             self.store, me, done or (lambda holder: holder["run_id"] in self.finished),
             self.clock.now, self.clock.sleep, timeout_s=timeout_s, stale_s=stale_s, poll_s=15,
-            priority_store=self.priority, log=self.logs.append,
+            priority_store=self.priority, queue_store=self.queue, log=self.logs.append,
         )
+
+    def queued(self):
+        current = self.queue.read()
+        return {} if current is None else current[1]
 
     def release(self, me):
         return lock.release(self.store, me, log=self.logs.append)
@@ -273,6 +278,96 @@ class LockTests(unittest.TestCase):
         with self.assertRaises(lock.LockTimeout):
             self.acquire(run("404", event="push", workflow="Deploy"), timeout_s=60)
         self.assertIsNone(self.priority.read())
+
+    # Arrival order among pull_request waiters (#2052).
+
+    def test_earlier_pull_request_waiter_takes_the_freed_lock_first(self):
+        self.acquire(A)  # a merge-queue run holds staging
+        C = run("303")
+        lock.join_queue(self.queue, C, self.clock.now)  # C starts waiting first
+        self.clock.t += 5
+        free_while_c_waits = []
+
+        def two_waiters(clock):
+            if clock.sleeps < 6:
+                lock.join_queue(self.queue, C, clock.now)  # C keeps polling
+            if clock.sleeps == 3:
+                self.release(A)
+            if clock.sleeps == 5:
+                # B has polled at least once since the release and must have left the lock to C.
+                free_while_c_waits.append(self.store.read())
+            if clock.sleeps == 6:
+                self.clock.on_sleep = None
+                self.acquire(C)
+                self.clock.on_sleep = two_waiters
+            if clock.sleeps == 10:
+                self.release(C)
+
+        self.clock.on_sleep = two_waiters
+        self.acquire(B)
+
+        self.assertEqual(free_while_c_waits, [None])
+        self.assertEqual(self.store.holder["run_id"], "202")
+        self.assertTrue(any("pull-request run 303" in line for line in self.logs), self.logs)
+        self.assertEqual(self.queued(), {}, "each waiter leaves the queue once it holds the lock")
+
+    def test_later_pull_request_waiter_does_not_block_an_earlier_one(self):
+        lock.join_queue(self.queue, B, self.clock.now)  # B started waiting first
+        self.clock.t += 5
+        lock.join_queue(self.queue, run("303"), self.clock.now)
+        self.acquire(B)
+        self.assertEqual(self.store.holder["run_id"], "202")
+        self.assertEqual(self.clock.sleeps, 0)
+
+    def test_stale_queue_entry_does_not_block(self):
+        lock.join_queue(self.queue, run("303"), self.clock.now)
+        self.clock.t += lock.QUEUE_FRESH_S + 1  # 303 stopped polling (cancelled)
+        self.acquire(B)
+        self.assertEqual(self.store.holder["run_id"], "202")
+        self.assertEqual(self.clock.sleeps, 0)
+        self.assertNotIn("303", self.queued(), "a dead entry is dropped")
+
+    def test_timed_out_waiter_keeps_its_place_for_its_rerun(self):
+        self.acquire(A)
+        started = self.clock.now()
+        with self.assertRaises(lock.LockTimeout):
+            self.acquire(B, timeout_s=60)
+        self.assertEqual(self.queued()["202"]["since"], started)
+
+        # While B's re-run rebuilds images, its kept place blocks no one.
+        self.release(A)
+        self.clock.t += 300
+        C = run("303")
+        self.acquire(C)
+        self.release(C)
+
+        # Another run starts waiting before B's re-run does; B still goes first.
+        D = run("404")
+        lock.join_queue(self.queue, D, self.clock.now)
+        self.clock.t += 5
+        self.acquire(B)
+        self.assertEqual(self.store.holder["run_id"], "202")
+        self.assertEqual(self.clock.sleeps, 4, "only the four polls of the timed-out wait")
+
+    def test_kept_place_expires(self):
+        self.acquire(A)
+        with self.assertRaises(lock.LockTimeout):
+            self.acquire(B, timeout_s=60)
+        self.clock.t += lock.KEEP_PLACE_S + 1
+        lock.join_queue(self.queue, run("303"), self.clock.now)
+        self.assertNotIn("202", self.queued(), "an expired kept place is dropped")
+        lock.join_queue(self.queue, B, self.clock.now)
+        self.assertEqual(self.queued()["202"]["since"], self.clock.now(), "B rejoins at the back")
+
+    def test_no_wait_retake_does_not_join_the_queue(self):
+        self.acquire(A)
+        with self.assertRaises(lock.LockTimeout):
+            self.acquire(B, timeout_s=0)
+        self.assertEqual(self.queued(), {})
+
+    def test_priority_waiter_does_not_join_the_queue(self):
+        self.acquire(A)
+        self.assertEqual(self.queued(), {})
 
     def test_release_leaves_another_runs_lock(self):
         self.acquire(A)
@@ -498,6 +593,8 @@ class MainTests(unittest.TestCase):
         store = acquire.call_args.args[0]
         self.assertEqual(store.recreate_in_project, "p")
         self.assertEqual(acquire.call_args.kwargs["priority_store"].recreate_in_project, "p")
+        self.assertEqual(acquire.call_args.kwargs["queue_store"].recreate_in_project, "p")
+        self.assertEqual(acquire.call_args.kwargs["queue_store"].name, lock.DEFAULT_OBJECT + ".queue")
 
 
 if __name__ == "__main__":
