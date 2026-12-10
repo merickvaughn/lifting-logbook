@@ -20,7 +20,12 @@ import type { TimerLiftPlan } from '@lifting-logbook/core';
 import TimerDial from '@/components/timer/TimerDial';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
-import { WORKOUT_FINISHED_LABEL, playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
+import {
+  TIMER_LOGS_NOTHING_HINT,
+  WORKOUT_FINISHED_LABEL,
+  playStartChime,
+  useWorkoutTimer,
+} from '@/lib/useWorkoutTimer';
 import TimerSettingsPanel from './TimerSettingsPanel';
 import styles from './timer.module.css';
 
@@ -93,7 +98,7 @@ export default function WorkoutTimerView({
 
   const subLabel =
     phase == null ?
-      timer.finished ? `${WORKOUT_FINISHED_LABEL} · tap start to go again`
+      timer.finished ? `${WORKOUT_FINISHED_LABEL} · ${TIMER_LOGS_NOTHING_HINT}`
       : queue.length > 0 ? 'Tap start to begin'
       : 'Nothing scheduled'
     : phaseSubLabel(phase);

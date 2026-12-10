@@ -222,6 +222,12 @@ describe('CollapsibleLiftList with the timer', () => {
     expect(rowFor('Set 1')?.className).toContain('setRowDone');
     expect(rowFor('Set 1')?.className).not.toContain('setRowActive');
     expect(rowFor('Set 2')?.className).toContain('setRowActive');
+
+    // Said in words, not by colour alone, on that row only (#1977).
+    expect(rowFor('Set 2')).toHaveAttribute('aria-current', 'step');
+    expect(rowFor('Set 2')).toHaveTextContent('current set');
+    expect(document.querySelectorAll('[aria-current]')).toHaveLength(1);
+    expect(screen.getAllByText('current set')).toHaveLength(1);
   });
 
   // Skipping past the last set says the workout's timed sets are done, rather than only going quiet (#1921).
@@ -241,7 +247,10 @@ describe('CollapsibleLiftList with the timer', () => {
     await user.click(screen.getByRole('button', { name: 'Skip' }));
 
     expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
-    expect(screen.getByTestId('timer-finished')).toHaveTextContent('Every timed set is done.');
+    // It also says the timer recorded nothing, and where to log the sets (#1977).
+    expect(screen.getByTestId('timer-finished')).toHaveTextContent(
+      "Every timed set is done. The timer logs nothing: log each set on its lift's page.",
+    );
 
     await user.click(screen.getByRole('button', { name: /Start timed workout/ }));
     expect(screen.queryByTestId('timer-finished')).not.toBeInTheDocument();
