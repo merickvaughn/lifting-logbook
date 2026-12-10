@@ -28,7 +28,6 @@ jest.mock('./HistoryTabs', () => ({
     macrocycles,
     imports,
     bodyWeights,
-    bodyWeightsFailed,
     measurements,
     measurementsFailed,
     lengthUnit,
@@ -38,7 +37,6 @@ jest.mock('./HistoryTabs', () => ({
     macrocycles: unknown;
     imports: unknown;
     bodyWeights: unknown;
-    bodyWeightsFailed: boolean;
     measurements: unknown;
     measurementsFailed: boolean;
     lengthUnit: string;
@@ -49,7 +47,6 @@ jest.mock('./HistoryTabs', () => ({
       data-macrocycles={JSON.stringify(macrocycles)}
       data-imports={JSON.stringify(imports)}
       data-body-weights={JSON.stringify(bodyWeights)}
-      data-body-weights-failed={String(bodyWeightsFailed)}
       data-measurements={JSON.stringify(measurements)}
       data-measurements-failed={String(measurementsFailed)}
       data-length-unit={lengthUnit}
@@ -291,22 +288,13 @@ describe('HistoryPage weigh-ins', () => {
     (fetchImportBatches as jest.Mock).mockResolvedValue([]);
   });
 
-  it('passes them to the tabs, with no notice', async () => {
-    (fetchBodyWeights as jest.Mock).mockResolvedValueOnce([WEIGH_IN]);
+  // The page opens on Lift History, so it doesn't wait on every weigh-in the lifter has: the
+  // Measurements tab reads them when it first opens (#1681).
+  it('leaves them for the Measurements tab to read', async () => {
+    (fetchBodyWeights as jest.Mock).mockResolvedValue([WEIGH_IN]);
     const html = renderToStaticMarkup((await historyPage()) as ReactElement);
-    const encoded = html.match(/data-body-weights="([^"]*)"/)?.[1] ?? '';
-    expect(JSON.parse(encoded.replace(/&quot;/g, '"'))).toEqual([WEIGH_IN]);
-    expect(html).toContain('data-body-weights-failed="false"');
-    expect(html).not.toContain('role="status"');
-  });
-
-  it('tells the tab they couldn’t be loaded, and leaves the rest of the history without a notice', async () => {
-    (fetchBodyWeights as jest.Mock).mockRejectedValueOnce(new Error('API unavailable'));
-    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
-    expect(html).toContain('data-body-weights="[]"');
-    expect(html).toContain('data-body-weights-failed="true"');
-    // HistoryTabs is mocked, so a status here could only be one of the page's own notices.
-    expect(html).not.toContain('role="status"');
+    expect(fetchBodyWeights).not.toHaveBeenCalled();
+    expect(html).not.toContain('data-body-weights');
   });
 });
 

@@ -13,6 +13,7 @@ import type {
 import {
   deleteBodyWeight,
   fetchBodyWeightNoteCandidates,
+  fetchBodyWeights,
   recordBodyWeight,
   recordBodyWeights,
   undoImport,
@@ -27,11 +28,26 @@ jest.mock('@/lib/client-api', () => ({
   undoImport: jest.fn(),
   recordBodyWeight: jest.fn(),
   deleteBodyWeight: jest.fn(),
+  fetchBodyWeights: jest.fn(async () => []),
   fetchBodyWeightNoteCandidates: jest.fn(),
   recordBodyWeights: jest.fn(),
   recordMeasurements: jest.fn(),
 }));
 jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
+// The note scan as it is, counting its renders: the Body weight tab renders it beside every row, so
+// it renders again whenever the tab, and so every row, does (#1681).
+const mockNoteScanRenders = jest.fn();
+jest.mock('./WeighInNoteScan', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const actual = jest.requireActual<typeof import('./WeighInNoteScan')>('./WeighInNoteScan');
+  return {
+    __esModule: true,
+    default: (props: Parameters<typeof actual.default>[0]) => {
+      mockNoteScanRenders();
+      return createElement(actual.default, props);
+    },
+  };
+});
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 const mockUndo = undoImport as jest.MockedFunction<typeof undoImport>;
 const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;
@@ -469,6 +485,55 @@ describe('HistoryTabs — Body weight', () => {
       .map((row) => within(row).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent ?? ''));
   }
 
+  describe('read when the tab opens (#1681)', () => {
+    const mockFetch = fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>;
+
+    beforeEach(() => mockFetch.mockReset());
+
+    it('reads no weigh-ins on Lift History, reads them when the Measurements tab opens, and again on each opening', async () => {
+      const user = userEvent.setup();
+      let resolve: (entries: BodyWeightResponse[]) => void = () => {};
+      mockFetch.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+      render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+      expect(mockFetch).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('Loading your weigh-ins…')).toHaveAttribute('role', 'status');
+      expect(screen.queryByText('No weigh-ins yet.')).not.toBeInTheDocument();
+
+      resolve(WEIGH_INS);
+      expect(await screen.findByRole('table', { name: 'Weigh-ins, newest first' })).toBeInTheDocument();
+      expect(rows().map(([date]) => date)).toEqual(['2026-11-30', '2026-11-25', '2026-11-20']);
+
+      // An import's Undo can remove weigh-ins, so the tab reads again when it next opens, showing the
+      // last list meanwhile rather than a loading line.
+      let resolveAgain: (entries: BodyWeightResponse[]) => void = () => {};
+      mockFetch.mockReturnValueOnce(new Promise((r) => (resolveAgain = r)));
+      await user.click(screen.getByRole('tab', { name: 'Lift History' }));
+      await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(rows()).toHaveLength(3);
+      expect(screen.queryByText('Loading your weigh-ins…')).not.toBeInTheDocument();
+
+      resolveAgain(WEIGH_INS.slice(0, 1));
+      await waitFor(() => expect(rows()).toHaveLength(1));
+    });
+  });
+
+  it('re-renders only the edited row as its weight is typed (#1681)', async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
+    const field = screen.getByRole('spinbutton', { name: 'Weight on 2026-11-25 (lbs)' });
+    const before = mockNoteScanRenders.mock.calls.length;
+
+    await user.clear(field);
+    await user.type(field, '179');
+
+    expect(field).toHaveValue(179);
+    expect(mockNoteScanRenders.mock.calls.length).toBe(before);
+  });
+
   it('is the Measurements tab, with no Body weight tab, and holds the weight chart, list and note scan (#1866)', async () => {
     await openTab();
     expect(screen.queryByRole('tab', { name: 'Body weight' })).not.toBeInTheDocument();
@@ -653,15 +718,18 @@ describe('HistoryTabs — Body weight', () => {
     await waitFor(() => expect(rows()[1]).toEqual(['2026-11-25', '182 lbs']));
   });
 
-  it('takes the newer weigh-ins when the page refreshes them', async () => {
+  it('takes the newer weigh-ins when the tab is opened again after a failed read (#1681)', async () => {
     const user = userEvent.setup();
-    const { rerender } = render(
-      <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={[]} bodyWeightsFailed unit="lbs" />,
-    );
+    const mockFetch = fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>;
+    mockFetch.mockRejectedValueOnce(new Error('API unavailable')).mockResolvedValueOnce(WEIGH_INS);
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
-    // The first read failed; a refresh (an import's Undo) reads them.
-    rerender(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeights={WEIGH_INS} unit="lbs" />);
+    expect(await screen.findByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.');
 
+    await user.click(screen.getByRole('tab', { name: 'Lift History' }));
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+
+    expect(await screen.findByRole('table', { name: 'Weigh-ins, newest first' })).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(rows()).toHaveLength(3);
   });
@@ -713,12 +781,15 @@ describe('HistoryTabs — Body weight', () => {
     expect(rows()).toEqual([['2026-11-20', '182 lbs']]);
   });
 
-  it('says the weigh-ins couldn’t be loaded instead of that there are none', async () => {
+  it('says the weigh-ins couldn’t be loaded instead of that there are none, and logs why (#1681)', async () => {
     const user = userEvent.setup();
-    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} bodyWeightsFailed unit="lbs" />);
+    const err = new Error('API unavailable');
+    (fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>).mockRejectedValueOnce(err);
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
-    expect(screen.getByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.');
+    expect(await screen.findByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.');
     expect(screen.queryByText('No weigh-ins yet.')).not.toBeInTheDocument();
+    expect(mockLog).toHaveBeenCalledWith('fetchBodyWeights', err);
   });
 
   it('shows weights in kg when that is the preferred unit, and saves in kg', async () => {

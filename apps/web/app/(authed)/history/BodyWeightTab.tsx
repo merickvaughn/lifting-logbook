@@ -35,6 +35,7 @@ export default function BodyWeightTab({
   onSaved,
   onDeleted,
   unit,
+  loading = false,
   loadFailed = false,
 }: {
   entries: BodyWeightResponse[];
@@ -43,12 +44,13 @@ export default function BodyWeightTab({
   /** The date whose weigh-in was just deleted. */
   onDeleted: (date: string) => void;
   unit: WeightUnit;
+  /** The weigh-ins are still being read (#1681), so an empty list doesn't mean there are none. */
+  loading?: boolean;
   /** The page couldn't read the weigh-ins, so an empty list doesn't mean there are none. */
   loadFailed?: boolean;
 }) {
   // The weigh-in being edited, and the value its field was filled with.
   const [editing, setEditing] = useState<{ date: string; filled: string } | null>(null);
-  const [editWeight, setEditWeight] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +107,6 @@ export default function BodyWeightTab({
   function startEdit(e: BodyWeightResponse) {
     const filled = String(displayWeight(e.weight, e.unit, unit));
     setEditing({ date: e.date, filled });
-    setEditWeight(filled);
     setConfirmingDelete(null);
     setError(null);
     setFocusTarget({ kind: 'weight', date: e.date });
@@ -116,7 +117,7 @@ export default function BodyWeightTab({
     setFocusTarget({ kind: 'edit', date: day });
   }
 
-  async function handleSaveEdit(day: string) {
+  async function handleSaveEdit(day: string, editWeight: string) {
     if (busy) return;
     // Unchanged: saving the rounded value it was filled with would replace a weigh-in stored in the
     // other unit with a rounded one.
@@ -126,17 +127,6 @@ export default function BodyWeightTab({
     }
     if (await save(day, editWeight)) closeEdit(day);
     else setFocusTarget({ kind: 'weight', date: day });
-  }
-
-  function handleEditKey(event: KeyboardEvent<HTMLInputElement>, day: string) {
-    // The Save and Cancel buttons are disabled while a save runs; so are their keys.
-    if (busy) return;
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void handleSaveEdit(day);
-    } else if (event.key === 'Escape') {
-      closeEdit(day);
-    }
   }
 
   async function handleDelete(day: string) {
@@ -188,7 +178,11 @@ export default function BodyWeightTab({
         onSaved={onSaved}
       />
 
-      {newestFirst.length === 0 ? (
+      {loading && newestFirst.length === 0 ? (
+        <p role="status" className={styles.empty}>
+          Loading your weigh-ins…
+        </p>
+      ) : newestFirst.length === 0 ? (
         !loadFailed && <p className={styles.empty}>No weigh-ins yet.</p>
       ) : (
         <>
@@ -208,46 +202,22 @@ export default function BodyWeightTab({
                 {newestFirst.map((e) => (
                   <tr key={e.date}>
                     <td>{e.date}</td>
+                    {editing?.date === e.date ? (
+                      <EditWeighInCells
+                        day={e.date}
+                        filled={editing.filled}
+                        unit={unit}
+                        busy={busy}
+                        inputRef={keep('weight', e.date)}
+                        errorId={error ? errorId : undefined}
+                        onSave={(value) => void handleSaveEdit(e.date, value)}
+                        onCancel={() => closeEdit(e.date)}
+                      />
+                    ) : (
+                      <>
+                    <td>{formatWeight(e.weight, e.unit, unit)}</td>
                     <td>
-                      {editing?.date === e.date ? (
-                        <input
-                          ref={keep('weight', e.date)}
-                          type="number"
-                          inputMode="decimal"
-                          step="any"
-                          min="0"
-                          value={editWeight}
-                          onChange={(ev) => setEditWeight(ev.target.value)}
-                          onKeyDown={(ev) => handleEditKey(ev, e.date)}
-                          aria-label={`Weight on ${e.date} (${unit})`}
-                          aria-describedby={error ? errorId : undefined}
-                          className={styles.bodyWeightInput}
-                        />
-                      ) : (
-                        formatWeight(e.weight, e.unit, unit)
-                      )}
-                    </td>
-                    <td>
-                      {editing?.date === e.date ? (
-                        <>
-                          <button
-                            type="button"
-                            className={styles.bodyWeightButton}
-                            onClick={() => handleSaveEdit(e.date)}
-                            disabled={busy}
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.bodyWeightButton}
-                            onClick={() => closeEdit(e.date)}
-                            disabled={busy}
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      ) : confirmingDelete === e.date ? (
+                      {confirmingDelete === e.date ? (
                         <>
                           <button
                             ref={keep('confirm', e.date)}
@@ -302,6 +272,8 @@ export default function BodyWeightTab({
                         </>
                       )}
                     </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -317,6 +289,73 @@ export default function BodyWeightTab({
  * The add form. It holds what's typed in it, so typing re-renders the form rather than the whole
  * list of weigh-ins.
  */
+/**
+ * A weigh-in's weight and actions while it is edited. The field's text is held here, as
+ * `AddWeighIn` holds its form's, so a keystroke re-renders this row only, not the tab and every
+ * other row (#1681).
+ */
+function EditWeighInCells({
+  day,
+  filled,
+  unit,
+  busy,
+  inputRef,
+  errorId,
+  onSave,
+  onCancel,
+}: {
+  day: string;
+  /** The weight the field opens with, in `unit`. */
+  filled: string;
+  unit: WeightUnit;
+  busy: boolean;
+  inputRef: (el: HTMLElement | null) => void;
+  errorId: string | undefined;
+  onSave: (value: string) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState(filled);
+
+  function handleKey(event: KeyboardEvent<HTMLInputElement>) {
+    // The Save and Cancel buttons are disabled while a save runs; so are their keys.
+    if (busy) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      onSave(value);
+    } else if (event.key === 'Escape') {
+      onCancel();
+    }
+  }
+
+  return (
+    <>
+      <td>
+        <input
+          ref={inputRef}
+          type="number"
+          inputMode="decimal"
+          step="any"
+          min="0"
+          value={value}
+          onChange={(ev) => setValue(ev.target.value)}
+          onKeyDown={handleKey}
+          aria-label={`Weight on ${day} (${unit})`}
+          aria-describedby={errorId}
+          className={styles.bodyWeightInput}
+        />
+      </td>
+      <td>
+        <button type="button" className={styles.bodyWeightButton} onClick={() => onSave(value)} disabled={busy}>
+          Save
+        </button>
+        <button type="button" className={styles.bodyWeightButton} onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+      </td>
+    </>
+  );
+}
+
 function AddWeighIn({
   unit,
   busy,
