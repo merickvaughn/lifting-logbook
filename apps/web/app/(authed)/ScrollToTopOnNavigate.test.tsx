@@ -44,6 +44,18 @@ describe('ScrollToTopOnNavigate', () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
+  it('leaves a page rewriting its own address alone', () => {
+    const view = render(<ScrollToTopOnNavigate />);
+    onRouterTransitionStart('/non-cycle/new', 'push');
+    mockPathname = '/non-cycle/new';
+    view.rerender(<ScrollToTopOnNavigate />);
+    scrollTo.mockClear();
+    // history.replaceState: the path changes with no router navigation.
+    mockPathname = '/non-cycle/7';
+    view.rerender(<ScrollToTopOnNavigate />);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
   it('leaves a change that keeps the path alone', () => {
     const view = render(<ScrollToTopOnNavigate />);
     onRouterTransitionStart('/programs?block=2', 'push');

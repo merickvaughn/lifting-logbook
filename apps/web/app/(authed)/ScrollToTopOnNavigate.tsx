@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
-import { arrivedByLink } from '@/lib/last-navigation';
+import { arrivedByLink, navigationCount } from '@/lib/last-navigation';
 
 /**
  * Opens a page at the top when a link leads to it from another page (#1892). Next scrolls after
@@ -11,15 +11,20 @@ import { arrivedByLink } from '@/lib/last-navigation';
  * shallow scroll carried over and the new page's heading sat under the header.
  *
  * Left alone: Back and Forward (the browser restores the position), a link with a hash (it
- * scrolls to its target), and an address change that keeps the path, such as `?block=` on the
- * focus page.
+ * scrolls to its target), an address change that keeps the path, such as `?block=` on the
+ * focus page, and a page rewriting its own address with `history.replaceState` (the
+ * non-cycle workout), which starts no router navigation.
  */
 export default function ScrollToTopOnNavigate() {
   const pathname = usePathname();
   const previous = useRef(pathname);
+  const handled = useRef(navigationCount());
   useLayoutEffect(() => {
     if (previous.current === pathname) return;
     previous.current = pathname;
+    const count = navigationCount();
+    if (count === handled.current) return;
+    handled.current = count;
     if (arrivedByLink() && !window.location.hash) window.scrollTo(0, 0);
   }, [pathname]);
   return null;
