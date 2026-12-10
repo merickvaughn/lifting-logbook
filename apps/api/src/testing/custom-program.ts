@@ -9,9 +9,9 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
  * rather than `POST /custom-programs`, which requires at least one row the import would then
  * count as stored.
  */
-export async function createCustomProgram(app: INestApplication, userId: string, name = 'Imported program'): Promise<string> {
+export async function createCustomProgram(app: INestApplication, userId: string): Promise<string> {
   const repos = await app
     .get<IRepositoryFactory>(REPOSITORY_FACTORY)
     .forUser({ id: userId, email: `${userId}@example.com`, provider: 'dev' });
-  return (await repos.customProgram.create({ name, specs: [] })).id;
+  return (await repos.customProgram.create({ name: 'Imported program', specs: [] })).id;
 }
