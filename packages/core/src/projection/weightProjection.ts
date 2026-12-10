@@ -15,8 +15,10 @@ import {
   MIN_FAT_MASS_KG,
   MIN_TRACKER_DAYS,
   MIN_WEIGH_IN_DAYS,
+  MIN_WEIGH_IN_SCATTER_KG,
   PROJECTION_WINDOW_DAYS,
   RECENT_ACTIVITY_DAYS,
+  TREND_HISTORY_DAYS,
   TREND_SMOOTHING_FACTOR,
   UNMEASURED_BODY_FAT_SPAN_PERCENT,
 } from './constants';
@@ -59,6 +61,11 @@ export interface TrackerEnergyDay {
   steps: number;
 }
 
+/**
+ * Every date here is a calendar date, `YYYY-MM-DD`; anything else is the caller's error, and an
+ * unparseable `asOf` or weigh-in date throws a `RangeError`. Omit an absent optional field rather
+ * than passing `undefined`.
+ */
 export interface WeightProjectionInput {
   /** The day the projection starts from, usually today. Later weigh-ins are ignored. */
   asOf: string;
@@ -69,8 +76,13 @@ export interface WeightProjectionInput {
   liftingDays: readonly string[];
   /** The latest measured body-fat %, if any. */
   bodyFatPercent?: number;
+  /** Used only once `MIN_TRACKER_DAYS` of them fall in the window; `energy.trackerApplied` says so. */
   trackerDays?: readonly TrackerEnergyDay[];
-  /** A daily intake to project instead of the inferred one ("what if I eat N kcal a day"). */
+  /**
+   * A daily intake to project instead of the inferred one ("what if I eat N kcal a day"). Used only
+   * when tracker energy applies, since it needs an expenditure to set against;
+   * `energy.calorieTargetApplied` says whether it was.
+   */
   calorieTargetKcal?: number;
 }
 
@@ -96,7 +108,11 @@ export interface WeightProjection {
     bodyFatPercent: number;
     bodyFatMeasured: boolean;
   };
-  /** The smoothed trend at each weigh-in day up to the as-of date, for the chart. */
+  /**
+   * The smoothed trend at each weigh-in day in the last `TREND_HISTORY_DAYS`, for the chart. Earlier
+   * weigh-ins warm the average up but are not returned, so the list stays bounded however long the
+   * history.
+   */
   trend: { date: string; weightKg: number }[];
   /** The window's trend slope. */
   slopeKgPerWeek: number;
@@ -211,7 +227,8 @@ function fitLine(days: readonly ProjectionWeighIn[], asOf: string): LineFit {
   const level = yMean - slopePerDay * xMean;
   let sse = 0;
   for (const { x, y } of pts) sse += (y - (level + slopePerDay * x)) ** 2;
-  const sigma = Math.sqrt(sse / (n - 2));
+  // A scale that rounds, or weigh-ins that sit on a line, would otherwise claim no uncertainty.
+  const sigma = Math.max(Math.sqrt(sse / (n - 2)), MIN_WEIGH_IN_SCATTER_KG);
   return {
     level,
     slopePerDay,
@@ -262,10 +279,15 @@ function body(
     const balance = startBalance - expenditureChange;
     const share = leanShare(fat, balance < 0, liftingDaysPerWeek);
     const change = balance / energyDensity(share);
-    // Fat stops at MIN_FAT_MASS_KG; any loss past it comes from lean.
-    const fatChange = Math.max((1 - share) * change, Math.min(0, MIN_FAT_MASS_KG - fat));
+    let fatChange = (1 - share) * change;
+    let leanChange = share * change;
+    if (fat + fatChange < MIN_FAT_MASS_KG && fatChange < 0) {
+      // Fat stops at MIN_FAT_MASS_KG; the rest of the day's energy comes from lean, at lean's density.
+      fatChange = Math.min(0, MIN_FAT_MASS_KG - fat);
+      leanChange = (balance - fatChange * FAT_KCAL_PER_KG) / LEAN_KCAL_PER_KG;
+    }
     fat += fatChange;
-    lean += change - fatChange;
+    lean += leanChange;
     return { weightKg: fat + lean, fatChangeKg: fat - fat0, leanChangeKg: lean - lean0 };
   };
 }
@@ -289,27 +311,29 @@ export function projectWeight(input: WeightProjectionInput): WeightProjectionRes
 
   const windowStart = addDays(asOf, 1 - PROJECTION_WINDOW_DAYS);
   const days = dailyMeans(input.weighIns, asOf);
-  const windowDays = days.filter((d) => d.date >= windowStart);
-  if (windowDays.length < MIN_WEIGH_IN_DAYS) {
+  const windowWeighIns = days.filter((d) => d.date >= windowStart);
+  if (windowWeighIns.length < MIN_WEIGH_IN_DAYS) {
     return {
       kind: 'not-enough-history',
-      weighInDays: windowDays.length,
+      weighInDays: windowWeighIns.length,
       weighInDaysNeeded: MIN_WEIGH_IN_DAYS,
-      weighInDaysMissing: MIN_WEIGH_IN_DAYS - windowDays.length,
+      weighInDaysMissing: MIN_WEIGH_IN_DAYS - windowWeighIns.length,
       windowDays: PROJECTION_WINDOW_DAYS,
     };
   }
 
-  const fit = fitLine(windowDays, asOf);
+  const fit = fitLine(windowWeighIns, asOf);
   const liftingDates = new Set(input.liftingDays.filter((d) => d >= windowStart && d <= asOf));
   const liftingDaysPerWeek = (liftingDates.size * 7) / PROJECTION_WINDOW_DAYS;
 
   const tracker = trackerInWindow(input.trackerDays ?? [], windowStart, asOf);
   const trackerApplied = tracker.length >= MIN_TRACKER_DAYS;
   const windowExpenditure = trackerApplied ? mean(tracker.map((d) => d.totalKcal)) : 0;
-  const recentExpenditure = trackerApplied
-    ? mean(tracker.slice(-RECENT_ACTIVITY_DAYS).map((d) => d.totalKcal))
-    : 0;
+  // Current activity: tracker days in the last RECENT_ACTIVITY_DAYS calendar days. With none (the
+  // tracker stopped syncing), there is no evidence activity changed, so take the window's mean.
+  const recentStart = addDays(asOf, 1 - RECENT_ACTIVITY_DAYS);
+  const recent = trackerApplied ? tracker.filter((d) => d.date >= recentStart) : [];
+  const recentExpenditure = recent.length > 0 ? mean(recent.map((d) => d.totalKcal)) : windowExpenditure;
   const calorieTarget = trackerApplied ? input.calorieTargetKcal : undefined;
 
   /** Energy stored a day by a body at `fatFraction` whose weight moves `slopePerDay`. */
@@ -339,9 +363,12 @@ export function projectWeight(input: WeightProjectionInput): WeightProjectionRes
 
   const centralBalance = startingBalance(fatFraction, 0);
   const central = body(fit.level, fatFraction, centralBalance, liftingDaysPerWeek);
-  // The range: the slope's error each way, at each starting body fat the range covers.
-  const scenarios = fatFractions.flatMap((f) =>
-    [-slopeShift, 0, slopeShift].map((shift) => body(fit.level, f, startingBalance(f, shift), liftingDaysPerWeek)),
+  // The range: the slope's error each way, at each starting body fat the range covers. The
+  // central body fat with no shift is `central` itself.
+  const scenarios = fatFractions.flatMap((f, i) =>
+    [-slopeShift, 0, slopeShift]
+      .filter((shift) => i > 0 || shift !== 0)
+      .map((shift) => body(fit.level, f, startingBalance(f, shift), liftingDaysPerWeek)),
   );
   const levelShift = LIKELY_RANGE_Z * fit.levelError;
 
@@ -350,7 +377,7 @@ export function projectWeight(input: WeightProjectionInput): WeightProjectionRes
     const day = central();
     const all = [day.weightKg, ...scenarios.map((step) => step().weightKg)];
     points.push({
-      date: addDays(asOf, d),
+      date: projectionEndDate(asOf, d),
       ...day,
       lowKg: Math.min(...all) - levelShift,
       highKg: Math.max(...all) + levelShift,
@@ -358,6 +385,7 @@ export function projectWeight(input: WeightProjectionInput): WeightProjectionRes
   }
 
   const fatMassKg = fit.level * fatFraction;
+  const trendStart = addDays(asOf, 1 - TREND_HISTORY_DAYS);
   return {
     kind: 'projection',
     asOf,
@@ -370,7 +398,7 @@ export function projectWeight(input: WeightProjectionInput): WeightProjectionRes
       bodyFatPercent,
       bodyFatMeasured,
     },
-    trend: smoothedTrend(days),
+    trend: smoothedTrend(days).filter((t) => t.date >= trendStart),
     slopeKgPerWeek: fit.slopePerDay * 7,
     liftingDaysPerWeek,
     startingBalanceKcalPerDay: centralBalance,

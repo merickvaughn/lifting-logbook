@@ -1,8 +1,14 @@
 import {
+  BODY_WEIGHT_KCAL_PER_KG_DAY,
   FAT_KCAL_PER_KG,
+  FAT_REST_KCAL_PER_KG_DAY,
   LEAN_KCAL_PER_KG,
-  MAX_HORIZON_DAYS,
+  LEAN_REST_KCAL_PER_KG_DAY,
+  MIN_FAT_MASS_KG,
   MIN_WEIGH_IN_DAYS,
+} from '@src/core/projection/constants';
+import {
+  MAX_HORIZON_DAYS,
   ProjectionWeighIn,
   TrackerEnergyDay,
   ProjectionPoint,
@@ -100,6 +106,13 @@ describe('projectWeight: the trend', () => {
     expect(last(p.trend).weightKg).toBeGreaterThan(90);
   });
 
+  it('returns only the last six weeks of trend, however long the history', () => {
+    const p = project({ weighIns: weighIns(400, 90, -0.5) });
+    expect(p.trend).toHaveLength(42);
+    expect(p.trend[0]?.date).toBe(dayBefore(41));
+    expect(last(p.trend).date).toBe(AS_OF);
+  });
+
   it('counts several weigh-ins on one day as their mean', () => {
     const base = weighIns(28, 90, 0);
     const doubled = [...base, ...base.map((w) => ({ ...w, weightKg: w.weightKg + 2 }))];
@@ -173,6 +186,29 @@ describe('projectWeight: lifting and the composition of a loss', () => {
     }
   });
 
+  it('conserves energy every day, including after fat reaches its floor', () => {
+    // A steep deficit for three years with lifting drives fat to the floor.
+    const p = project({
+      trackerDays: tracker(28, () => 2600),
+      calorieTargetKcal: 1100,
+      liftingDays: liftingDays(3),
+      horizonDays: 1095,
+    });
+    let prev = { fat: 0, lean: 0 };
+    for (const pt of p.points) {
+      const balance =
+        p.startingBalanceKcalPerDay -
+        (FAT_REST_KCAL_PER_KG_DAY * prev.fat +
+          LEAN_REST_KCAL_PER_KG_DAY * prev.lean +
+          BODY_WEIGHT_KCAL_PER_KG_DAY * (prev.fat + prev.lean));
+      const stored = (pt.fatChangeKg - prev.fat) * FAT_KCAL_PER_KG + (pt.leanChangeKg - prev.lean) * LEAN_KCAL_PER_KG;
+      expect(stored).toBeCloseTo(balance, 6);
+      expect(p.start.fatMassKg + pt.fatChangeKg).toBeGreaterThanOrEqual(MIN_FAT_MASS_KG - 1e-9);
+      prev = { fat: pt.fatChangeKg, lean: pt.leanChangeKg };
+    }
+    expect(p.start.fatMassKg + last(p.points).fatChangeKg).toBeCloseTo(MIN_FAT_MASS_KG, 6);
+  });
+
   it('stores the energy of each kg lost at a density between lean and fat', () => {
     const p = project();
     const kcalPerKg = p.startingBalanceKcalPerDay / (-0.5 / 7);
@@ -204,6 +240,25 @@ describe('projectWeight: tracker energy', () => {
     expect(at(busier, 90).weightKg).toBeLessThan(at(steady, 90).weightKg);
   });
 
+  it('cancels a constant offset when activity changes too', () => {
+    const busier = project({ trackerDays: tracker(28, (before) => (before < 7 ? 2800 : 2500)) });
+    const offset = project({ trackerDays: tracker(28, (before) => (before < 7 ? 3200 : 2900)) });
+    for (const day of [1, 90, 365]) {
+      expect(at(offset, day).weightKg).toBeCloseTo(at(busier, day).weightKg, 9);
+      expect(at(offset, day).lowKg).toBeCloseTo(at(busier, day).lowKg, 9);
+      expect(at(offset, day).highKg).toBeCloseTo(at(busier, day).highKg, 9);
+    }
+  });
+
+  it('reads current activity from the last calendar week, not the last rows', () => {
+    // The tracker stopped syncing 10 days ago, after a busier week.
+    const rows = tracker(28, (before) => (before < 17 ? 2800 : 2500)).filter((d) => d.date < dayBefore(9));
+    const p = project({ trackerDays: rows });
+    expect(p.energy.trackerApplied).toBe(true);
+    // No rows in the last week: no evidence activity changed, so it projects as the weigh-ins do.
+    expect(at(p, 365).weightKg).toBeCloseTo(at(project(), 365).weightKg, 9);
+  });
+
   it('ignores tracker energy and a calorie target below 14 tracker days, and names the days missing', () => {
     const p = project({ trackerDays: tracker(10, () => 3500), calorieTargetKcal: 1500 });
     expect(p.energy).toEqual({
@@ -231,6 +286,15 @@ describe('projectWeight: the likely range', () => {
   it('is wider at 1 year than at 1 month, and at 1 month than at 1 week', () => {
     for (const bodyFatPercent of [25, null]) {
       const p = project({ ...scattered, bodyFatPercent });
+      expect(width(p, 7)).toBeGreaterThan(0);
+      expect(width(p, 30)).toBeGreaterThan(width(p, 7));
+      expect(width(p, 365)).toBeGreaterThan(width(p, 30));
+    }
+  });
+
+  it('still widens when every weigh-in sits on the line', () => {
+    for (const kgPerWeek of [0, -0.5]) {
+      const p = project({ weighIns: weighIns(28, 90, kgPerWeek), bodyFatPercent: 25 });
       expect(width(p, 7)).toBeGreaterThan(0);
       expect(width(p, 30)).toBeGreaterThan(width(p, 7));
       expect(width(p, 365)).toBeGreaterThan(width(p, 30));

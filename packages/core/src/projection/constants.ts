@@ -10,13 +10,19 @@
 /** Days of history, ending on the as-of date, that the trend slope and the energy inputs read. */
 export const PROJECTION_WINDOW_DAYS = 28;
 
-/** Days with a weigh-in, inside the window, before any projection. */
+/**
+ * Days with a weigh-in, inside the window, before any projection. The line fit needs at least 3
+ * (its error divides by n - 2), so never tune this below that.
+ */
 export const MIN_WEIGH_IN_DAYS = 14;
 
 /** Days with tracker energy, inside the window, before tracker energy or a calorie target apply. */
 export const MIN_TRACKER_DAYS = 14;
 
-/** The latest tracker days whose mean is taken as the lifter's current activity. */
+/** Days of smoothed trend returned for the card's chart: its last six weeks. */
+export const TREND_HISTORY_DAYS = 42;
+
+/** The last calendar days whose tracker mean is taken as the lifter's current activity. */
 export const RECENT_ACTIVITY_DAYS = 7;
 
 /**
@@ -38,10 +44,19 @@ export const MAX_HORIZON_DAYS = 3 * 365;
 export const HORIZON_UNIT_DAYS = { week: 7, month: 30, quarter: 91, year: 365 } as const;
 
 /**
- * The likely range is an 80% interval: z = 1.2816 standard errors each side of the central
- * projection.
+ * Standard errors each side of the projection that the likely range spans: 1.2816, the z of an
+ * 80% interval. The range is not itself an 80% interval: it adds the level error, the slope error
+ * each way and the unmeasured body-fat span at their extremes rather than combining them, so it is
+ * a conservative envelope, usually wider than 80%. Present it as "likely", not as a percentage.
  */
 export const LIKELY_RANGE_Z = 1.2816;
+
+/**
+ * The least scatter of weigh-ins around the trend line the range assumes, kg. Day-to-day water and
+ * gut contents move scale weight by more than this; the floor keeps weigh-ins that sit exactly on a
+ * line, or a scale that rounds, from claiming a range of zero width. A heuristic, not a measurement.
+ */
+export const MIN_WEIGH_IN_SCATTER_KG = 0.3;
 
 // ---- Energy figures ----
 
