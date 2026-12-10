@@ -2,6 +2,7 @@
 
 import styles from '../onboarding.module.css';
 import { valuesAreTrainingMax, type DiscoveryMethod } from '../lib';
+import { isDumbbell } from './StepLifts';
 
 type Max = { lift: string; oneRm: number | null; trainingMax: number };
 
@@ -36,7 +37,11 @@ export function StepConfirm({ maxes, method, onConfirm, isPending, macrocycleErr
       <div className={styles.maxesGrid}>
         {maxes.map(({ lift, oneRm, trainingMax }) => (
           <div key={lift} className={styles.maxRow}>
-            <span className={styles.maxRowLabel}>{lift}</span>
+            <span className={styles.maxRowLabel}>
+              {lift}
+              {/* As the entry row said, a dumbbell lift's weight is one dumbbell's (#1859). */}
+              {isDumbbell(lift) && <span className={styles.unitLabel}> (one dumbbell)</span>}
+            </span>
             <span className={styles.maxRowValue}>
               {tmDirect ? (
                 trainingMax > 0 ? `TM ${trainingMax} lb` : '—'

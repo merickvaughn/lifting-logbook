@@ -47,6 +47,22 @@ describe('StepConfirm — what the numbers mean', () => {
       'Each training max (TM) is 90% of the 1RM, rounded down to the nearest 2.5 lb.',
     );
   });
+
+  // The entry row said a dumbbell lift's weight is one dumbbell's; the review says it again.
+  it('marks a dumbbell lift’s row as one dumbbell, and only that row', () => {
+    render(
+      <StepConfirm
+        {...BASE_PROPS}
+        method="manual"
+        maxes={[
+          { lift: 'Dumbbell Bench Press', oneRm: 70, trainingMax: 62.5 },
+          { lift: 'Squat', oneRm: 225, trainingMax: 202.5 },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText('(one dumbbell)')).toHaveLength(1);
+    expect(screen.getByText('Dumbbell Bench Press')).toHaveTextContent('Dumbbell Bench Press (one dumbbell)');
+  });
 });
 
 describe('StepConfirm — training-max method', () => {

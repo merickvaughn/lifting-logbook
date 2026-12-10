@@ -14,7 +14,7 @@ type Props = {
 };
 
 /** A dumbbell lift's weight is one dumbbell's, and its input says so (#1859). */
-const isDumbbell = (lift: string) => /\b(dumbbells?|db)\b/i.test(lift);
+export const isDumbbell = (lift: string) => /\b(dumbbells?|db)\b/i.test(lift);
 
 export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }: Props) {
   const [query, setQuery] = useState('');
