@@ -263,6 +263,8 @@ const _userSettingsRepo: IUserSettingsRepository = {
       lengthUnit: 'in',
       defaultProgression: null,
     }),
+  getTimerSettings: () => Promise.resolve(null),
+  setTimerSettings: () => Promise.resolve(),
 };
 
 const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };

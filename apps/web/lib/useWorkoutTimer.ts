@@ -15,6 +15,7 @@ import {
   reduceTimerRun,
   setProgress,
   startedNewPhase,
+  TIMER_STORAGE_KEY,
   timerTickCue,
 } from '@lifting-logbook/core';
 import type {
@@ -26,7 +27,7 @@ import type {
   TimerWakeLock,
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
-import { timerStorage } from './timerSettings';
+import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerSettings';
 import { webTimerAlerts } from './webTimerAlerts';
 
 /**
@@ -194,6 +195,39 @@ export function useWorkoutTimer(
     };
   }, [workout, commitRun]);
 
+  // The settings saved on another device (#962), fetched once per mount after the local read.
+  // The local copy stands when the server has none or can't be reached, and a change the lifter
+  // made meanwhile wins over both.
+  useEffect(() => {
+    let cancelled = false;
+    void syncTimerSettings().then((synced) => {
+      if (!cancelled && synced && !settingsTouchedRef.current) setSettings(synced);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Another tab's write to the stored blob (#962): adopt its settings, and its run for this
+  // workout, so this tab's stale copy can't overwrite them on its next save. The blob holds one
+  // run, so a run the other tab ended or replaced ends here too. The `storage` event fires only
+  // in other tabs, never for this tab's own writes.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== TIMER_STORAGE_KEY && event.key !== null) return;
+      void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(
+        ([loaded, stored]) => {
+          setSettings(loaded);
+          runCommitsRef.current += 1;
+          runRef.current = stored;
+          setRun(stored);
+        },
+      );
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [workout]);
+
   // A live run pins its lifts' classification (see `TimerRunState.classifications`
   // in @lifting-logbook/core) so that once a run exists, every queue rebuild — on
   // this route or the other — reapplies that pinned answer rather than whatever
@@ -254,7 +288,7 @@ export function useWorkoutTimer(
   const updateSettings = useCallback((next: TimerSettings) => {
     settingsTouchedRef.current = true;
     setSettings(next);
-    void timerStorage.saveSettings(next);
+    void saveTimerSettings(next);
   }, []);
 
   // ---------------------------------------------------------------------------
