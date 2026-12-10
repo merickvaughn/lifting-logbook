@@ -947,6 +947,23 @@ export interface UpdateUserSettingsRequest {
   defaultProgression?: DefaultProgressionRequest | null;
 }
 
+/**
+ * The rest timer's settings as the server stores them (#962): the blob core's
+ * `normalizeTimerSettings` returns, typed loosely here because its type lives in core. Null when
+ * the lifter has never saved any. GET and PUT /users/me/settings/timer both return it.
+ */
+export interface TimerSettingsResponse {
+  settings: Record<string, unknown> | null;
+}
+
+/** PUT /users/me/settings/timer: the server normalizes `settings` before storing it. */
+export interface PutTimerSettingsRequest {
+  settings: Record<string, unknown>;
+}
+
+/** The largest normalized timer-settings blob the server stores, in bytes of JSON. */
+export const MAX_TIMER_SETTINGS_BYTES = 32_768;
+
 /** The only values `defaultWeightIncrement` may take, matching plate sizes users actually have. */
 export const WEIGHT_INCREMENT_OPTIONS = [0.625, 1.25, 2.5, 5] as const;
 

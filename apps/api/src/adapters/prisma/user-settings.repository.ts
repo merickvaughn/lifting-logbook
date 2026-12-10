@@ -126,4 +126,21 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     });
     return toResponse(row);
   }
+
+  async getTimerSettings(): Promise<unknown> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId: this.userId },
+      select: { timerSettings: true },
+    });
+    return row?.timerSettings ?? null;
+  }
+
+  async setTimerSettings(settings: object): Promise<void> {
+    const timerSettings = settings as Prisma.InputJsonValue;
+    await this.prisma.userSettings.upsert({
+      where: { userId: this.userId },
+      create: { userId: this.userId, timerSettings },
+      update: { timerSettings },
+    });
+  }
 }
