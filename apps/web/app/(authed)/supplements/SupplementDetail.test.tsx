@@ -42,7 +42,7 @@ beforeEach(() => jest.clearAllMocks());
 describe('SupplementDetail for a pending item', () => {
   it('says it is pending and how to start it, and an active item says nothing of the kind', () => {
     const { dialog } = open('pre-x', withItem('pre-x', { status: 'pending' }));
-    expect(within(dialog).getByText('Pending: not in your stack. Start it from the list to take it.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Pending: not in your stack. To take it, choose Edit stack, then Start.')).toBeInTheDocument();
     cleanup();
 
     const { dialog: active } = open('pre-x');
