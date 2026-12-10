@@ -105,7 +105,7 @@ staging.
    gcloud sql backups restore BACKUP_ID --restore-instance="$INSTANCE" --project="$PROJECT"
    ```
    To restore into a scratch instance instead, create one with the same version and tier first
-   (`gcloud sql instances create "$INSTANCE-restore" --database-version=POSTGRES_15 --tier=db-f1-micro --region=us-central1 --project="$PROJECT"`)
+   (`gcloud sql instances create "$INSTANCE-restore" --database-version=POSTGRES_15 --tier="$(gcloud sql instances describe "$INSTANCE" --project="$PROJECT" --format='value(settings.tier)')" --region=us-central1 --project="$PROJECT"`)
    and pass it as `--restore-instance`, with `--backup-instance="$INSTANCE"`.
 2. Check the API's `/health` and a page that reads data. The app's passwords and roles come back
    with the backup, so no secret changes are needed for an in-place restore.
@@ -126,11 +126,25 @@ Works with the instance present or rebuilt, and can recover one database or one 
      --database=lifting_logbook_restore --project="$PROJECT"
    ```
 3. Check it, then either copy the needed rows into `lifting_logbook`, or, for a full rollback,
-   stop the API (`gcloud run services update lifting-logbook-api-<env> --max-instances=0` or
-   scale to zero), rename the databases (`ALTER DATABASE lifting_logbook RENAME TO lifting_logbook_bad;`
-   then `ALTER DATABASE lifting_logbook_restore RENAME TO lifting_logbook;`), and start it again.
-4. If the instance is gone, run `terraform apply` for the environment first to create a new one
-   (the export bucket survives it), then import into its empty `lifting_logbook` database.
+   swap the databases. Connect to the `postgres` database as the `lifting-logbook-app` user
+   (Cloud SQL Studio in the console) and run the swap. The API's open connections are cut, so
+   requests fail for the few seconds it takes; no Cloud Run change is needed.
+   ```sql
+   ALTER DATABASE lifting_logbook WITH ALLOW_CONNECTIONS false;
+   SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'lifting_logbook';
+   ALTER DATABASE lifting_logbook RENAME TO lifting_logbook_bad;
+   ALTER DATABASE lifting_logbook_restore RENAME TO lifting_logbook;
+   ```
+4. If the instance is gone, create a new one before importing. Its name ends in
+   `random_id.db_suffix`, which is still in Terraform state, and Cloud SQL won't reuse a deleted
+   instance's name for up to a week, so replace the suffix too. This runs outside CI, as a project
+   owner with the environment's backend (see [`docs/deploy.md`](../deploy.md)):
+   ```bash
+   terraform apply -var-file=terraform.tfvars.<env> -replace=random_id.db_suffix
+   ```
+   The export bucket survives this. Re-run the `INSTANCE=` line from Diagnosis to pick up the new
+   name, then import into the new instance's empty `lifting_logbook` database. The secrets holding
+   the database URLs are rebuilt by the same apply; redeploy the API so it reads them.
 5. Delete `gs://$BUCKET/restore/` and any `_bad` or `_restore` database when done.
 
 ## Escalation
