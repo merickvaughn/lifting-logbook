@@ -61,7 +61,7 @@ test('adds a supplement from the shared catalog: autofill, suggested fields, and
   await expect(dialog.getByRole('status')).toContainText('Filled 6 fields from the shared catalog');
   await expect(dialog.getByLabel(/^Key compound/)).toHaveValue('Creatine monohydrate');
   await expect(dialog.getByLabel(/^Amount/)).toHaveValue('5 g');
-  await expect(dialog.getByLabel('Link 1 label')).toHaveValue('Search Amazon');
+  await expect(dialog.getByLabel('Store (link 1)')).toHaveValue('Search Amazon');
   await expect(dialog.getByText('SUGGESTED')).toHaveCount(6);
 
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();

@@ -101,6 +101,22 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec load percentage (
   });
 });
 
+// A stored row with no week type is a training week, so the commit counts a file's training row as
+// unchanged, as the preview does (#1947).
+describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec week type (#1947)', () => {
+  it('skips a training row against a stored row with no week type, and updates a deload one', async () => {
+    const repo = new SeededRepository();
+    repo.seed(PROGRAM, [spec('Squat', 5), spec('Bench Press', 5)]);
+
+    const result = await repo.saveProgramSpec(PROGRAM, [
+      spec('Squat', 5, { weekType: 'training' }),
+      spec('Bench Press', 5, { weekType: 'deload' }),
+    ]);
+
+    expect(result).toMatchObject({ created: 0, updated: 1, skipped: 1 });
+  });
+});
+
 // The same for a holds-max setting and the `Holds Max?` column (#1527).
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec holds max (#1527)', () => {
   it('keeps a stored setting for a file without the column, and sets or clears it for one with it', async () => {
