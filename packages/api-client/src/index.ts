@@ -1301,9 +1301,12 @@ export function createApiClient(config: ApiClientConfig) {
       workoutNum: number,
       lift: string,
       macrocycleId?: string,
+      /** Which occurrence of the lift; the first when absent (#1778). */
+      occurrence?: number,
     ): Promise<void> {
+      const query = occurrence ? `?occurrence=${occurrence}` : '';
       return request(
-        `/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/lift-overrides/${enc(lift)}`,
+        `/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/lift-overrides/${enc(lift)}${query}`,
         { method: 'DELETE', headers: macrocycleHeaders(macrocycleId, false), cache: 'no-store' },
       );
     },
