@@ -34,6 +34,15 @@ test('entriesToRemove keeps the newest entries that fit and removes the older on
   assert.deepEqual(entriesToRemove(entries, 4).map((e) => e.hash), ['new', 'mid', 'old']);
 });
 
+test('entriesToRemove removes everything older than the first entry over the cap', () => {
+  const entries = [
+    { hash: 'small-old', size: 1, mtimeMs: 1 },
+    { hash: 'big-mid', size: 10, mtimeMs: 2 },
+    { hash: 'new', size: 5, mtimeMs: 3 },
+  ];
+  assert.deepEqual(entriesToRemove(entries, 8).map((e) => e.hash), ['big-mid', 'small-old']);
+});
+
 test('pruneLocalTurboCache deletes whole old entries and keeps new ones', () => {
   const dir = mkdtempSync(join(tmpdir(), 'prune-local-turbo-cache-'));
   try {

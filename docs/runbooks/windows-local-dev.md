@@ -84,7 +84,7 @@ Every worktree on this machine shares one Turborepo local cache, so a task whose
 
 CI never sets the variable, so its turbo steps keep using `.turbo` and their own `actions/cache` key.
 
-**Bound: 10 GB, pruned weekly.** turbo never evicts local cache entries. [`scripts/prune-local-turbo-cache.mjs`](../../scripts/prune-local-turbo-cache.mjs) deletes whole entries (turbo's `<hash>.tar.zst`, `-meta.json` and `-manifest.json`), oldest first, until the cache fits under the cap. A deleted entry only means that task runs again next time. It runs every Sunday at 03:00 from the Windows scheduled task `lifting-logbook turbo cache prune`, which reads the script from the canonical checkout's `origin/main` (no fetch, so no credential prompt) into `%USERPROFILE%\.cache\prune-local-turbo-cache.mjs` and appends its output and any error to `%USERPROFILE%\.cache\prune-local-turbo-cache.log`. The task runs as the signed-in user without elevation, in a hidden console (`conhost --headless`); a run missed while signed out starts at the next chance (`-StartWhenAvailable`). Registering a task that runs while signed out (`-LogonType S4U`) needs an elevated shell, which this setup avoids. Run it by hand with:
+**Bound: 10 GB, pruned weekly.** turbo never evicts local cache entries. [`scripts/prune-local-turbo-cache.mjs`](../../scripts/prune-local-turbo-cache.mjs) deletes whole entries (turbo's `<hash>.tar.zst`, `-meta.json` and `-manifest.json`), oldest first, until the cache fits under the cap. A deleted entry only means that task runs again next time. It runs every Sunday at 03:00 from the Windows scheduled task `lifting-logbook turbo cache prune`, which reads the script from the canonical checkout's `origin/main` (no fetch, so no credential prompt) into `%USERPROFILE%\.cache\prune-local-turbo-cache.mjs` and appends its output and any error to `%USERPROFILE%\.cache\prune-local-turbo-cache.log`. The task runs as the signed-in user without elevation, in a hidden console (`conhost --headless`). The command line lives in `%USERPROFILE%\.cache\prune-local-turbo-cache.cmd` because `conhost --headless` drops a nested quoted `cmd /c "…"` line without running it; a run missed while signed out starts at the next chance (`-StartWhenAvailable`). Registering a task that runs while signed out (`-LogonType S4U`) needs an elevated shell, which this setup avoids. Run it by hand with:
 
 ```bash
 node scripts/prune-local-turbo-cache.mjs            # uses $TURBO_CACHE_DIR, 10 GB cap
@@ -100,8 +100,9 @@ New-Item -ItemType Directory -Force $cache | Out-Null
 
 $git = (Get-Command git).Source; $node = (Get-Command node).Source
 $script = "$env:USERPROFILE\.cache\prune-local-turbo-cache.mjs"; $log = "$env:USERPROFILE\.cache\prune-local-turbo-cache.log"
-$run = "`"$git`" -C C:\Users\brown\Git\lifting-logbook show origin/main:scripts/prune-local-turbo-cache.mjs > `"$script`" 2>> `"$log`" && `"$node`" `"$script`" `"$cache`" >> `"$log`" 2>&1"
-$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless cmd.exe /c `"$run`""
+$cmd = "$env:USERPROFILE\.cache\prune-local-turbo-cache.cmd"
+Set-Content -Encoding ascii $cmd "@`"$git`" -C C:\Users\brown\Git\lifting-logbook show origin/main:scripts/prune-local-turbo-cache.mjs > `"$script`" 2>> `"$log`" && `"$node`" `"$script`" `"$cache`" >> `"$log`" 2>&1"
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless $cmd"
 $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 3am
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable

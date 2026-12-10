@@ -48,16 +48,15 @@ export function groupEntries(files) {
   return [...byHash.values()];
 }
 
-/** Keeps the newest entries whose total fits in maxBytes and returns the rest to remove. */
+/**
+ * Keeps the newest entries while their total fits in maxBytes. The first entry that
+ * doesn't fit, and every entry older than it, is returned for removal.
+ */
 export function entriesToRemove(entries, maxBytes) {
   const newestFirst = [...entries].sort((a, b) => b.mtimeMs - a.mtimeMs);
-  const remove = [];
   let total = 0;
-  for (const e of newestFirst) {
-    if (total + e.size <= maxBytes) total += e.size;
-    else remove.push(e);
-  }
-  return remove;
+  const firstOver = newestFirst.findIndex((e) => (total += e.size) > maxBytes);
+  return firstOver === -1 ? [] : newestFirst.slice(firstOver);
 }
 
 // --- Side-effecting entry point ---
