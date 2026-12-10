@@ -63,7 +63,8 @@ export class SetRepsMatchSets implements ValidatorConstraintInterface {
   validate(value: unknown, args: ValidationArguments): boolean {
     const { sets } = args.object as { sets?: unknown };
     if (!Array.isArray(value) || typeof sets !== 'number') return true;
-    return value.length === sets;
+    // [] is none, as the store keeps it and a response leaves it out.
+    return value.length === 0 || value.length === sets;
   }
   defaultMessage(args: ValidationArguments): string {
     const { sets } = args.object as { sets?: number };

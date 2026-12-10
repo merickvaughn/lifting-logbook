@@ -2,6 +2,7 @@ import {
   LiftingProgramSpec,
   PRESET_BASE_SPECS,
   classifyAndCount,
+  keptSetReps,
   programSpecNaturalKey,
   programSpecRowKind,
 } from '@lifting-logbook/core';
@@ -118,7 +119,7 @@ export class InMemoryLiftingProgramSpecRepository
         const keptModifications = modifications === undefined ? stored?.modifications : modifications;
         // And the stored `ascending` and `setReps` with no `Ascending?` or `Set Reps` column (#1819).
         const keptAscending = ascending === undefined ? stored?.ascending : ascending;
-        const keptSetReps = setReps === undefined ? stored?.setReps : setReps;
+        const keptReps = setReps === undefined ? keptSetReps(stored?.setReps, r.sets) : setReps;
         byKey.set(key, {
           ...imported,
           ...(keptLoadPct != null && { loadPct: keptLoadPct }),
@@ -126,7 +127,7 @@ export class InMemoryLiftingProgramSpecRepository
           ...(keptGroup != null && { group: keptGroup }),
           ...(keptLastSet != null && { lastSet: keptLastSet }),
           ...(keptAscending === true && { ascending: true }),
-          ...(keptSetReps != null && keptSetReps.length > 0 && { setReps: [...keptSetReps] }),
+          ...(keptReps != null && keptReps.length > 0 && { setReps: [...keptReps] }),
           ...(stored?.progression !== undefined && { progression: stored.progression }),
           // Absent for none, as a stored row reads (`toLiftingSpec`).
           ...(keptModifications !== undefined &&

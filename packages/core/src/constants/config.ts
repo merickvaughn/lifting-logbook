@@ -56,6 +56,13 @@ export const topSetNum = (spec: SetPlanRow): number => (spec.ascending === true 
 /** A working set's rep target (#1819): the row's per-set target for it when it has them, else the row's `reps`. */
 export const setRepsTarget = (spec: SetPlanRow, setNum: number): number => spec.setReps?.[setNum - 1] ?? spec.reps;
 
+/**
+ * A row's stored per-set targets kept by a save or import that didn't send them (#1819), or none
+ * once the row's set count no longer matches them, as the program editor clears them.
+ */
+export const keptSetReps = <T extends readonly number[] | null | undefined>(stored: T, sets: number): T | null =>
+  stored != null && stored.length > 0 && stored.length !== sets ? null : stored;
+
 export const PROG_SPEC_WORK_PCTS = (
   numSets: number,
   wtDecrementPct: number,

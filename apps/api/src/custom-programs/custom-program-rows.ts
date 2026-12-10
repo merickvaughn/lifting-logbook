@@ -11,6 +11,7 @@ import {
   GroupedRow,
   LiftingProgramSpec,
   baseSpecMesocycleWeeks,
+  keptSetReps,
   programSpecNaturalKey,
   readLastSetPlan,
   singletonGroups,
@@ -128,7 +129,7 @@ export function ascendingColumn(s: CustomProgramSpecRow, stored?: StoredColumns)
 
 /** The row's per-set rep targets (#1819), kept and cleared the way {@link loadPctColumn} is; stored as [] for none. */
 export function setRepsColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number[] {
-  return s.setReps === undefined ? [...(stored?.setReps ?? [])] : [...(s.setReps ?? [])];
+  return s.setReps === undefined ? [...(keptSetReps(stored?.setReps, s.sets) ?? [])] : [...(s.setReps ?? [])];
 }
 
 /**

@@ -8,7 +8,9 @@ import {
   lookupByLift,
   lookupLift,
   resolveProgression,
+  setRepsTarget,
   storedLiftProgression,
+  topSetNum,
 } from '@lifting-logbook/core';
 import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import type { NonCycleMaxReset, NonCycleResetBasis } from '@lifting-logbook/view-models';
@@ -64,7 +66,8 @@ export async function readNonCycleMaxReset(): Promise<NonCycleMaxReset | null> {
       {
         lift: row.lift,
         type,
-        target: row.reps,
+        // The top set's own target, where the row gives each set one (#1819).
+        target: setRepsTarget(row, topSetNum(row)),
         increment,
         loadShare: 1,
         trainingMax: convertWeight(max.weight, max.unit, 'lbs'),

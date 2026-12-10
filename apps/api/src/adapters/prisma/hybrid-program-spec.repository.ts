@@ -1,6 +1,7 @@
 import {
   LiftingProgramSpec,
   classifyAndCount,
+  keptSetReps,
   programSpecNaturalKey,
   parseProgramSpecNaturalKey,
   programSpecRowKind,
@@ -158,7 +159,13 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
             // ...except a stored `repsLow` the imported `reps` falls below, which is cleared:
             // the bottom of a range can't be above its top.
             const storedRepsLow = existingByKey.get(key)?.repsLow;
-            const update = storedRepsLow !== undefined && storedRepsLow > r.reps ? { ...data, repsLow: null } : data;
+            const lowCleared = storedRepsLow !== undefined && storedRepsLow > r.reps ? { ...data, repsLow: null } : data;
+            // ...and kept per-set targets (#1819) once the imported `sets` no longer matches them.
+            const storedSetReps = existingByKey.get(key)?.setReps;
+            const update =
+              r.setReps === undefined && storedSetReps && keptSetReps(storedSetReps, r.sets) === null
+                ? { ...lowCleared, setReps: [] }
+                : lowCleared;
             return tx.customProgramSpec.upsert({
               where: {
                 programId_week_offset_lift_order: {

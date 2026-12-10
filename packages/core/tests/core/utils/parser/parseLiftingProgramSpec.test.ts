@@ -188,7 +188,7 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: Ascending? and Se
 
   it("rejects an Ascending? that isn't TRUE or FALSE, and Set Reps that aren't one whole number per set", () => {
     const rows = parseLiftingProgramSpec(
-      withCells(["up", ""], ["", "5,3"], ["", "5,3,x"], ["", "5,0,1"], ["", "5,3.5,1"], ["TRUE", "5,3,1"]),
+      withCells(["up", ""], ["", "5,3"], ["", "5,3,x"], ["", "5,0,1"], ["", "5,3.5,1"], ["", "20,21,1"], ["TRUE", "5,3,1"]),
     );
     const { errors, valid } = validateProgramSpecImport(rows);
     expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
@@ -197,6 +197,8 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: Ascending? and Se
       [3, "setReps", "set-reps-invalid"],
       [4, "setReps", "set-reps-invalid"],
       [5, "setReps", "set-reps-invalid"],
+      // Above the 20 the program editor's API accepts.
+      [6, "setReps", "set-reps-invalid"],
     ]);
     expect(valid.map((r) => r.setReps)).toEqual([[5, 3, 1]]);
   });

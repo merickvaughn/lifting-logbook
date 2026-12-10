@@ -62,7 +62,7 @@ export interface SeedPlan {
  *
  * Each set is logged at the weight the app plans it at (`computePlannedSets`: the training
  * max times `rowWorkPcts`, rounded to the row's increment), and an AMRAP row's extra
- * reps go on set 1, the set `amrap_gated` progression reads. So recalculating maxes from the
+ * reps go on the top set (`topSetNum`), the set `amrap_gated` progression reads. So recalculating maxes from the
  * seeded sets moves no max down.
  */
 export function buildSeedPlan(now: Date): SeedPlan {

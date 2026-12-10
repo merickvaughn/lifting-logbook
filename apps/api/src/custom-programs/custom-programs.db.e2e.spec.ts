@@ -173,6 +173,17 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
     expect(kept.statusCode).toBe(200);
     expect((kept.json() as { specs: Row[] }).specs[0]).toMatchObject({ ascending: true, setReps: [5, 3, 1] });
 
+    // A changed set count drops kept targets that no longer give one per set.
+    const resized = await put({ sets: 4 });
+    expect(resized.statusCode).toBe(200);
+    expect((resized.json() as { specs: Row[] }).specs[0]).not.toHaveProperty('setReps');
+    // [] is none, as a response and the store give it.
+    const restored = await put({ setReps: [5, 3, 1] });
+    expect((restored.json() as { specs: Row[] }).specs[0]).toMatchObject({ setReps: [5, 3, 1] });
+    const emptied = await put({ setReps: [] });
+    expect(emptied.statusCode).toBe(200);
+    expect((emptied.json() as { specs: Row[] }).specs[0]).not.toHaveProperty('setReps');
+
     const cleared = await put({ ascending: null, setReps: null });
     expect(cleared.statusCode).toBe(200);
     const clearedRow = (cleared.json() as { specs: Array<Record<string, unknown>> }).specs[0];

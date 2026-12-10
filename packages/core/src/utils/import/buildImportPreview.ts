@@ -1,5 +1,6 @@
 import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
+import { keptSetReps } from '../../constants/config';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -380,7 +381,7 @@ function withStoredColumns(
     ...(r.lastSet === undefined && { lastSet: prior.lastSet ?? null }),
     ...(r.modifications === undefined && { modifications: prior.modifications ?? [] }),
     ...(r.ascending === undefined && { ascending: prior.ascending ?? null }),
-    ...(r.setReps === undefined && { setReps: prior.setReps ?? null }),
+    ...(r.setReps === undefined && { setReps: keptSetReps(prior.setReps, r.sets) ?? null }),
   };
 }
 

@@ -96,6 +96,19 @@ describe('readNonCycleMaxReset (#1719)', () => {
     expect(result?.customLifts).toEqual([]);
   });
 
+  it("holds a lift to its row's top-set target when the row gives each set its own (#1819)", async () => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([
+      row('Squat', 1, { reps: 5, sets: 3, ascending: true, setReps: [5, 3, 1] }),
+      row('Bench Press', 1, { reps: 5, sets: 3, setReps: [3, 5, 5] }),
+    ]);
+    jest.mocked(fetchTrainingMaxes).mockResolvedValue([max('Squat', 300), max('Bench Press', 200)]);
+
+    const result = await readNonCycleMaxReset();
+
+    // Squat climbs to its last set, a single; Bench Press's top set is its first, a triple.
+    expect(result?.lifts.map((l) => [l.lift, l.target])).toEqual([['Squat', 1], ['Bench Press', 3]]);
+  });
+
   it('leaves out a custom lift flagged as a bodyweight lift', async () => {
     jest.mocked(fetchProgramSpec).mockResolvedValue([row('Ring Dip', 1, { progression: 'linear' })]);
     jest.mocked(fetchTrainingMaxes).mockResolvedValue([max('Ring Dip', 45)]);

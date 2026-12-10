@@ -164,8 +164,8 @@ interface Rule {
    * ascends, else 1. 1 for a lift with no row.
    */
   topSet: number;
-  /** A set's own rep target (#1819): its entry in the row's per-set targets, else {@link target}. */
-  targetFor: (setNum: number) => number | null;
+  /** A set's own rep target (#1819): its entry in the row's per-set targets, else the row's reps. */
+  targetFor: (setNum: number) => number;
   increment: number;
   /** The row's load percentage (#1526): the share of the max its sets were planned at. 1 for none. */
   loadShare: number;
@@ -330,7 +330,7 @@ export function updateMaxes(
       sets: spec?.sets,
       target,
       topSet: spec ? topSetNum(spec) : 1,
-      targetFor: (setNum) => (spec ? setRepsTarget(spec, setNum) : target),
+      targetFor: (setNum) => (spec ? setRepsTarget(spec, setNum) : target ?? 0),
       increment: resolved.increment,
       loadShare: spec?.loadPct ?? 1,
       holdsMax: spec?.holdsMax === true,
@@ -537,6 +537,20 @@ export function progressedMax(weight: number, loadShare: number, increment: numb
 }
 
 /**
+ * The set number that decides a training week, or undefined until the planned top set is logged:
+ * the heaviest of the session's sets, the planned top set among equals. A heavier set than the
+ * planned top one is a workout logged in an earlier set order (#1819).
+ */
+function decidingSetNum(sets: LiftRecord[], plannedTop: number): number | undefined {
+  const top = sets.find((s) => s.setNum === plannedTop);
+  if (!top) return undefined;
+  const heavier = sets.filter((s) => totalLoadOf(s) > totalLoadOf(top));
+  if (heavier.length === 0) return plannedTop;
+  const heaviest = Math.max(...heavier.map(totalLoadOf));
+  return Math.min(...heavier.filter((s) => totalLoadOf(s) === heaviest).map((s) => s.setNum));
+}
+
+/**
  * A set's weight in the terms its max is in (#1613): the logger stores a bodyweight lift's set as
  * the added load and records the body weight it subtracted, so that is added back.
  */
@@ -571,13 +585,15 @@ function proposedMax(
     return candidate && newer(candidate.date) ? { weight: asMax(totalLoadOf(candidate)), date: candidate.date } : undefined;
   }
 
-  // training week: the top set decides (set 1, or the last of an ascending row, #1819), for the
-  // types a set moves (not manual, percent_wave or rpe)
+  // training week: the top set decides, for the types a set moves (not manual, percent_wave or rpe).
+  // That is the planned top set (set 1, or the last of an ascending row, #1819), unless a heavier set
+  // was logged: then the workout was logged in an earlier set order, and its heaviest set decides.
   if (!NEEDS_TARGET.has(rule.type)) return undefined;
-  if (record.setNum !== rule.topSet || rule.target === null || !newer(record.date)) return undefined;
-  // A set reaches its own target (#1819) by its first stage's reps; its later stages never count on their own.
-  const target = rule.target;
-  const reached = (s: LiftRecord) => s.reps >= (rule.targetFor(s.setNum) ?? target);
+  if (rule.target === null || !newer(record.date)) return undefined;
+  if (record.setNum !== decidingSetNum(sessionSets(), rule.topSet)) return undefined;
+  // A set reaches its own target (#1819) by its first stage's reps; its later stages never count on
+  // their own. The deciding set is held to the planned top set's target.
+  const reached = (s: LiftRecord) => s.reps >= rule.targetFor(s.setNum === record.setNum ? rule.topSet : s.setNum);
   if (rule.type === 'amrap_gated') {
     if (!reached(record)) return undefined;
   } else {

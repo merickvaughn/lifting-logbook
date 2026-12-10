@@ -681,4 +681,21 @@ describe("updateMaxes: ascending rows and per-set targets (#1819)", () => {
     const short = updateMaxes(spec, [max("Bench Press", 200)], session("Bench Press", 1, "2026-01-05", 200, [5, 2, 1]), BASE);
     expect(short.maxes).toEqual([max("Bench Press", 200)]);
   });
+
+  it("reads a workout logged in the earlier, descending order by its heaviest set, not its planned top set", () => {
+    // The row now ascends, but this workout was logged heaviest first; set 3 is its lightest.
+    const spec = [row("Squat", { progression: "amrap_gated", reps: 5, wtDecrementPct: 0.1, ascending: true })];
+    const hit = updateMaxes(spec, [max("Squat", 190)], climb("Squat", [[190, 6], [170, 5], [150, 5]]), BASE);
+    expect(hit.maxes).toEqual([max("Squat", 192.5, "2026-01-05")]);
+    expect(hit.flagged).toEqual([]);
+    const missed = updateMaxes(spec, [max("Squat", 190)], climb("Squat", [[190, 3], [170, 5], [150, 5]]), BASE);
+    expect(missed.maxes).toEqual([max("Squat", 190)]);
+  });
+
+  it("decides nothing until an ascending row's top set is logged, however heavy the sets before it", () => {
+    const spec = [row("Squat", { progression: "amrap_gated", reps: 5, wtDecrementPct: 0.1, ascending: true })];
+    const result = updateMaxes(spec, [max("Squat", 190)], climb("Squat", [[150, 5], [170, 5]]), BASE);
+    expect(result.maxes).toEqual([max("Squat", 190)]);
+    expect(result.flagged).toEqual([]);
+  });
 });
