@@ -13,6 +13,7 @@ import type {
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
+import { createCustomProgram } from '../testing/custom-program';
 
 const PROGRAM = '5-3-1';
 const USER = 'complex-import-e2e';
@@ -288,7 +289,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
     const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
     expect(zercher).toBeDefined();
-    const customProgram = '44444444-4444-4444-4444-444444444444';
+    const customProgram = await createCustomProgram(app, USER);
     const boundary = '----ComplexSpecBoundary';
     const spec = await inject({
       method: 'POST',
