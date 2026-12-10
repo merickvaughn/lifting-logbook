@@ -1,5 +1,6 @@
 'use client';
 
+import { ApiClientError } from '@lifting-logbook/api-client';
 import Link from 'next/link';
 import { useState } from 'react';
 import { downloadDataExport } from '@/lib/client-api';
@@ -12,15 +13,27 @@ import { failureMessage, saveFile } from './saveFile';
 export default function DownloadAll() {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
 
   async function handleDownload() {
     setError(null);
+    setSaved(null);
     setDownloading(true);
     try {
       const archive = await downloadDataExport();
-      saveFile(archive, `lifting-logbook-export-${localToday()}.zip`);
+      const fileName = `lifting-logbook-export-${localToday()}.zip`;
+      saveFile(archive, fileName);
+      setSaved(`Your data is ready: ${fileName} is in your downloads.`);
     } catch (err) {
       logClientError('downloadDataExport', err);
+      // The API refuses a second download while one is being built (#1188). Said in the past
+      // tense, so it still reads true after that other download has finished (#1869).
+      if (err instanceof ApiClientError && err.status === 429) {
+        setError(
+          'Another download, perhaps in another tab, was still being prepared, so this one didn’t start. Check your downloads, or try again in a minute.',
+        );
+        return;
+      }
       setError(
         failureMessage(
           err,
@@ -80,6 +93,7 @@ export default function DownloadAll() {
         <BusyButton onClick={handleDownload} busy={downloading}>
           {downloading ? 'Preparing…' : 'Download my data'}
         </BusyButton>
+        <p role="status">{saved}</p>
         {error && <p role="alert">{error}</p>}
       </div>
     </section>
