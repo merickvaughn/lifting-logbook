@@ -5,7 +5,8 @@
  * Local worktrees share one turbo cache through the TURBO_CACHE_DIR user environment
  * variable, so a build one worktree ran replays in the next. turbo never evicts local
  * cache entries, so without this the directory grows without bound. This deletes whole
- * cache entries, oldest first, until what is left fits under the cap. See #1968 and
+ * cache entries, oldest first, until what is left fits under the cap. Age is when turbo
+ * wrote the entry (file mtime); a cache hit doesn't update it. See #1968 and
  * docs/runbooks/windows-local-dev.md.
  *
  * Not for CI: CI keeps its cache in .turbo and prunes it with prune-turbo-cache.mjs.
@@ -25,6 +26,9 @@ export const DEFAULT_MAX_GB = 10;
 /**
  * The hash a cache file belongs to. turbo 2.9 writes `<hash>.tar.zst`,
  * `<hash>-meta.json` and `<hash>-manifest.json` per cached task.
+ *
+ * Same as prune-turbo-cache.mjs's copy, kept here on purpose: the scheduled task runs this
+ * file alone, read out of git, so it can't import a sibling. Change both together.
  */
 export function hashOfCacheFile(name) {
   return name.split(/[.-]/)[0];
