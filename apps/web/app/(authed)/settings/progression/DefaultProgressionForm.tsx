@@ -76,7 +76,8 @@ export default function DefaultProgressionForm({
           {saving ? 'Saving…' : 'Save'}
         </button>
         {error && <p role="alert">{error}</p>}
-        {savedAt && <p>Saved at {savedAt}.</p>}
+        {/* Always present, so a screen reader announces the message when it appears. */}
+        <div role="status">{savedAt && <p>Saved at {savedAt}.</p>}</div>
       </div>
     </section>
   );
