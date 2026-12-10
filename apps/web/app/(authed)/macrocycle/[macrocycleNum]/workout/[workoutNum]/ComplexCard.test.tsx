@@ -314,17 +314,17 @@ describe('ComplexCard (#1496)', () => {
     await user.click(add);
     await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
     await waitFor(() => expect(add).toHaveFocus());
-    expect(screen.getByRole('status')).toHaveTextContent('Saved round 1.');
+    expect(screen.getByText('Saved round 1.').closest('[aria-live]')).not.toBeNull();
 
     await user.click(add);
     await user.click(screen.getByRole('button', { name: 'Discard Bear round 2' }));
     expect(add).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('Discarded round 2.');
+    expect(screen.getByText('Discarded round 2.').closest('[aria-live]')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));
     await user.click(screen.getByRole('button', { name: 'Confirm remove Bear round 1' }));
     await waitFor(() => expect(add).toHaveFocus());
-    expect(screen.getByRole('status')).toHaveTextContent('Removed round 1.');
+    expect(screen.getByText('Removed round 1.').closest('[aria-live]')).not.toBeNull();
   });
 
   it('asks before removing a saved round, and Keep deletes nothing (#1949)', async () => {
@@ -333,7 +333,7 @@ describe('ComplexCard (#1496)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));
     expect(mockedDelete).not.toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('Remove round 1? Confirm remove, or Keep.');
+    expect(screen.getByText('Remove round 1? Confirm remove, or Keep.').closest('[aria-live]')).not.toBeNull();
     // Focus lands on Keep, so a second key press keeps the round.
     expect(screen.getByRole('button', { name: 'Keep Bear round 1' })).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Confirm remove Bear round 1' })).toBeInTheDocument();
@@ -342,7 +342,7 @@ describe('ComplexCard (#1496)', () => {
     expect(mockedDelete).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Confirm remove Bear round 1' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Bear round 1' })).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('Kept round 1.');
+    expect(screen.getByText('Kept round 1.').closest('[aria-live]')).not.toBeNull();
 
     // Escape keeps it too.
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));

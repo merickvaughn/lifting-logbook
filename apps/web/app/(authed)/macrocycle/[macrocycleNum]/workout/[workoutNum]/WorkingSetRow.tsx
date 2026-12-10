@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type {
   CreateLiftRecordRequest,
   LiftModificationResponse,
@@ -128,6 +128,8 @@ export default function WorkingSetRow({
   const [error, setError] = useState<string | null>(null);
   // The stage input `error` is about, if any, marked invalid (#1741).
   const [invalidStage, setInvalidStage] = useState<InvalidStageInput | undefined>(undefined);
+  // Which of the set's own inputs "Enter valid weight and reps." is about, marked invalid (#1945).
+  const [badEntry, setBadEntry] = useState<{ weight: boolean; reps: boolean } | null>(null);
   // The modifications chosen while editing a logged set, reset from the set on each Edit.
   const [editModifications, setEditModifications] = useState<string[]>(() => modificationIds(loggedRecord));
 
@@ -151,6 +153,7 @@ export default function WorkingSetRow({
   const setTitle = liftLabel === undefined ? `Set ${set.setNum}` : `${liftLabel}, set ${set.setNum}`;
   const setName = liftLabel === undefined ? `set ${set.setNum}` : `${liftLabel} set ${set.setNum}`;
   const choices = editChoices(modifications, loggedRecord);
+  const errorId = useId();
 
   function handleEditStart() {
     setEditModifications(modificationIds(loggedRecord));
@@ -161,9 +164,14 @@ export default function WorkingSetRow({
   /** The set's weight and reps and its stages, or `null` once the error saying why not is shown. */
   function parseForm() {
     setInvalidStage(undefined);
+    setBadEntry(null);
     const parsed = unplanned && entry.weight.trim() === '' ? null : parseSetEntry(entry.weight, entry.reps);
     if (!parsed) {
       setError('Enter valid weight and reps.');
+      setBadEntry({
+        weight: (unplanned && entry.weight.trim() === '') || parseSetEntry(entry.weight, '1') === null,
+        reps: parseSetEntry('0', entry.reps) === null,
+      });
       return null;
     }
     const staged = parseStageEntries(stageEntries, parsed.weight);
@@ -326,8 +334,13 @@ export default function WorkingSetRow({
           min="0"
           step="any"
           value={entry.weight}
-          onChange={(e) => entry.changeWeight(e.target.value)}
+          onChange={(e) => {
+            entry.changeWeight(e.target.value);
+            if (badEntry?.weight) setBadEntry({ ...badEntry, weight: false });
+          }}
           disabled={submitting}
+          aria-invalid={badEntry?.weight || undefined}
+          aria-describedby={badEntry?.weight ? errorId : undefined}
           aria-label={
             liftLabel === undefined ?
               editsTotal ? 'Total weight in lbs, body weight included' : 'Weight in lbs'
@@ -345,8 +358,13 @@ export default function WorkingSetRow({
           min="0"
           step="1"
           value={entry.reps}
-          onChange={(e) => entry.changeReps(e.target.value)}
+          onChange={(e) => {
+            entry.changeReps(e.target.value);
+            if (badEntry?.reps) setBadEntry({ ...badEntry, reps: false });
+          }}
           disabled={submitting}
+          aria-invalid={badEntry?.reps || undefined}
+          aria-describedby={badEntry?.reps ? errorId : undefined}
           aria-label={liftLabel === undefined ? 'Reps' : `${setName} reps`}
         />
         <label className={styles.srOnly} htmlFor={`notes-${lift}-${set.setNum}`}>
@@ -389,7 +407,7 @@ export default function WorkingSetRow({
           />
         )}
         {error && (
-          <p className={styles.setError} role="alert">
+          <p id={errorId} className={styles.setError} role="alert">
             {error}
           </p>
         )}

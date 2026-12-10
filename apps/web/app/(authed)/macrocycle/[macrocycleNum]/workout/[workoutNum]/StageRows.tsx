@@ -146,6 +146,8 @@ export default function StageRows({
               type="button"
               onClick={() => add(o.style)}
               disabled={disabled}
+              // A group's card has these for each lift's sets, so its own name says which (#1945).
+              aria-label={setName === `Set ${setNum}` ? undefined : `${o.label} to ${setName}`}
               ref={(el) => {
                 if (el) addButtons.current.set(o.style, el);
                 else addButtons.current.delete(o.style);

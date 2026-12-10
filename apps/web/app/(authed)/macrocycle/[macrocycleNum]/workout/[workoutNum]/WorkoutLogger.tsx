@@ -29,6 +29,7 @@ import {
   type LoggerGroup,
 } from '@lifting-logbook/view-models';
 import { recordBodyWeight } from '@/lib/client-api';
+import LiveStatus from '@/components/LiveStatus';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import BodyWeightGate from './BodyWeightGate';
 import ComplexCard from './ComplexCard';
@@ -492,9 +493,7 @@ export default function WorkoutLogger({
 
       {position?.kind === 'lift' && lifts[position.index] && liftView(lifts[position.index] as LiftData, false)}
       {position?.kind === 'group' && groupCard(position.group)}
-      <p className={styles.srOnly} role="status">
-        {focus.status}
-      </p>
+      <LiveStatus className={styles.srOnly}>{focus.status}</LiveStatus>
 
       <DayChanges workout={workout} changes={changes} isReadOnly={isReadOnly} liftName={liftName} groupPicker={groupPicker} />
 

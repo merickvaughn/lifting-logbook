@@ -51,7 +51,7 @@ async function renderHarness() {
 }
 
 // The live region repeats the phase for screen readers (#1838); text queries read the dock itself.
-const VISIBLE_ONLY = 'script, style, [aria-live="polite"]';
+const VISIBLE_ONLY = 'script, style, [aria-live="polite"], [aria-live="polite"] *';
 
 beforeEach(() => {
   window.localStorage.clear();

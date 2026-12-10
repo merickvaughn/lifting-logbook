@@ -126,10 +126,10 @@ describe('a superset on a non-cycle workout', () => {
       setGroup: 'A',
     });
     // A save on the card is announced, as one from the single-set form is (#1915).
-    expect(await screen.findByRole('status')).toHaveTextContent('Logged Bench Press, set 1.');
+    expect((await screen.findByText('Logged Bench Press, set 1.')).closest('[aria-live]')).not.toBeNull();
     await logRow(user, 'Barbell Row set 1', '95', '10');
     await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Logged Barbell Row, set 1.'));
+    await waitFor(() => expect(screen.getByText('Logged Barbell Row, set 1.').closest('[aria-live]')).not.toBeNull());
     expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({
       workoutNum: 7,
       lift: 'Barbell Row',
@@ -209,6 +209,26 @@ describe('a superset on a non-cycle workout', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Enter valid weight and reps.');
     expect(createNonCycleWorkout).not.toHaveBeenCalled();
+    // The empty weight is marked, and the reps that are fine aren't (#1945).
+    const weightInput = screen.getByLabelText('Bench Press set 1 weight in lbs');
+    expect(weightInput).toHaveAttribute('aria-invalid', 'true');
+    expect(weightInput).toHaveAccessibleDescription('Enter valid weight and reps.');
+    expect(repsInput).not.toHaveAttribute('aria-invalid');
+    await user.type(weightInput, '135');
+    expect(weightInput).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('names each set’s stage buttons for its lift and set, and says what the single-set form is for (#1945)', async () => {
+    const user = userEvent.setup();
+    renderWorkout();
+    expect(screen.queryByText(/For a lift outside your groups/)).not.toBeInTheDocument();
+    await makeSuperset(user);
+
+    expect(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a rest-pause to Barbell Row, set 1' })).toBeInTheDocument();
+    expect(
+      screen.getByText('For a lift outside your groups. Log a group’s sets on its card below.'),
+    ).toBeInTheDocument();
   });
 
   it('is rebuilt from the sets’ labels on reload, on a device that kept no pairing', () => {

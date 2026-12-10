@@ -119,7 +119,7 @@ describe('NonCycleWorkout (#1184)', () => {
     );
     expect(await screen.findByText(/Squat set 2:/)).toHaveTextContent('Squat set 2: 235 lbs × 3');
     // The save is announced, and the single-set form has a heading (#1915).
-    expect(screen.getByRole('status')).toHaveTextContent('Logged Squat, set 2.');
+    expect(screen.getByText('Logged Squat, set 2.').closest('[aria-live]')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'Log a set' })).toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
     replaceState.mockRestore();
@@ -191,6 +191,37 @@ describe('NonCycleWorkout (#1184)', () => {
     await user.type(lift, 'Zercher squat');
     await user.tab();
     await waitFor(() => expect(fetchNonCycleReference).toHaveBeenCalledWith('5-3-1', 'Zercher squat'));
+  });
+
+  it('offers the catalog’s lifts as listbox options a screen reader can find (#1945)', async () => {
+    const user = userEvent.setup();
+    renderWorkout(null);
+    const lift = screen.getByRole('combobox', { name: 'Lift' });
+    expect(lift).toHaveAttribute('aria-expanded', 'false');
+
+    await user.type(lift, 's');
+    const options = within(screen.getByRole('listbox', { name: 'Catalog matches' })).getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['Squat', 'Bench Press']);
+    expect(lift).toHaveAttribute('aria-expanded', 'true');
+
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(screen.getByRole('option', { name: 'Bench Press' })).toHaveAttribute('aria-selected', 'true');
+    expect(lift).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: 'Bench Press' }).id);
+    await user.keyboard('{Enter}');
+    expect(lift).toHaveValue('Bench Press');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    // A name outside the catalog can still be typed.
+    await user.clear(lift);
+    await user.type(lift, 'Zercher squat');
+    expect(lift).toHaveValue('Zercher squat');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('has no empty status or paragraph for a screen reader to land on before anything happens (#1945)', () => {
+    const { container } = renderWorkout(null);
+    expect(screen.queryAllByRole('status')).toHaveLength(0);
+    for (const p of container.querySelectorAll('p')) expect(p.outerHTML).not.toMatch(/^<p[^>]*><\/p>$/);
   });
 
   it('hides the reference line once the lift field names another lift', async () => {
