@@ -114,7 +114,10 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
                 {t.name} — {IMPORT_KIND_LABEL[t.result.destination]}: {t.result.created} created,{' '}
                 {t.result.updated} updated, {t.result.skipped} skipped.{' '}
                 {t.undo ? (
-                  <span>Undone ({t.undo.restored} restored).</span>
+                  <span>
+                    Undone ({t.undo.restored} restored
+                    {t.undo.flagged.length > 0 && `, ${t.undo.flagged.length} flagged: ${flaggedReasons(t.undo).map((f) => f.reason).join('; ')}`}).
+                  </span>
                 ) : (
                   t.batchId && (
                     <button
