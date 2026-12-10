@@ -195,6 +195,16 @@ function workoutDate(n: number): string {
   return new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 }
 
+/**
+ * The timeout for a test that completes a built-in program through the API. On CI's Linux runner
+ * Jest's 5 s default applies (the win32-only 15 s testTimeout doesn't), and Boring But Big's
+ * 12-week test passed it, failing the merge queue (#1861, #1933). Measured 2026-12-09: that test
+ * takes 966 ms locally, its file's other whole-program tests 204–529 ms and the 10×10's 6-week
+ * test 714 ms. CI prints no per-test time: there the BBB file took 16.0–16.6 s and the grouped file
+ * 7.9–13.1 s, each including app boot, so 30 s is 1.8 times the slowest whole file seen.
+ */
+export const WHOLE_PROGRAM_TIMEOUT_MS = 30_000;
+
 /** The reps a stage the plan leaves open (as many as possible) is logged at. */
 export const OPEN_STAGE_REPS = 6;
 

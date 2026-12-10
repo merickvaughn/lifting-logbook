@@ -18,6 +18,7 @@ import {
   startBuiltInProgram,
   type LogWorkoutOptions,
   type ProgramClient,
+  WHOLE_PROGRAM_TIMEOUT_MS,
 } from '../testing/program-completion';
 
 /**
@@ -28,10 +29,6 @@ import {
  * adapters only, not the programs contract: each program logs hundreds of sets, which a Postgres
  * run would make slow, and grouped-sets.db.e2e.spec.ts covers the grouped sets' storage there.
  */
-// Logging all 24 workouts of the 10×10 can pass Jest's 5 s default on a CI runner, where the
-// win32-only 15 s testTimeout doesn't apply (#1861).
-const FULL_PROGRAM_TIMEOUT_MS = 30_000;
-
 describe('Completing grouped workouts and programs (e2e, in-memory adapters, #1825)', () => {
   let app: NestFastifyApplication;
 
@@ -169,7 +166,7 @@ describe('Completing grouped workouts and programs (e2e, in-memory adapters, #18
         'Lat Pulldown': 125,
         'Dumbbell Bench Press': 75,
       });
-    }, FULL_PROGRAM_TIMEOUT_MS);
+    }, WHOLE_PROGRAM_TIMEOUT_MS);
   });
 
   describe('circuit: three lifts in one group', () => {
