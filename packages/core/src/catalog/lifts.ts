@@ -148,6 +148,16 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Glutes', 'Hamstrings', 'Quads'], secondary: ['Traps', 'Upper Back', 'Lower Back', 'Calves'] },
     progression: LINEAR_5,
   },
+  // A high-pull snatch takes a snatch-grip bar from the floor or the hang to chest height with a
+  // full hip extension and a shrug, without the catch: a hinge with the traps and delts finishing
+  // the pull. Javorek's Barbell Complex 1 programs it for sets of 6 (#2058), so it is an accessory
+  // on the double-progression default.
+  {
+    id: 'high-pull-snatch', name: 'High-pull Snatch', classification: 'accessory',
+    movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Glutes', 'Hamstrings', 'Traps'], secondary: ['Quads', 'Upper Back', 'Side Delts', 'Lower Back', 'Calves'] },
+    progression: DOUBLE_8_12,
+  },
   {
     id: 'hip-thrust', name: 'Hip Thrust', classification: 'accessory',
     movementProfile: { patterns: ['hinge'], jointActions: ['extension'], complexity: 'simple' },
