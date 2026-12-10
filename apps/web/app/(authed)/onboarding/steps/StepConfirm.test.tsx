@@ -25,6 +25,46 @@ describe('StepConfirm — 1RM-derived methods', () => {
   });
 });
 
+// #1859: typed maxes aren't estimates, and "TM" and its rounding are spelled out.
+describe('StepConfirm — what the numbers mean', () => {
+  it('calls typed 1-rep maxes entered, not estimated, and says how both are rounded', () => {
+    render(
+      <StepConfirm {...BASE_PROPS} method="manual" maxes={[{ lift: 'Squat', oneRm: 225, trainingMax: 202.5 }]} />,
+    );
+    expect(screen.queryByText(/Estimated/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The 1-rep maxes you entered, rounded down to the nearest 2.5 lb. Each training max (TM) is 90% of the 1RM, rounded down to the nearest 2.5 lb.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('calls maxes from a set estimated', () => {
+    render(
+      <StepConfirm {...BASE_PROPS} method="estimate" maxes={[{ lift: 'Squat', oneRm: 225, trainingMax: 202.5 }]} />,
+    );
+    expect(screen.getByText(/^Estimated 1-rep maxes from the sets you entered/)).toHaveTextContent(
+      'Each training max (TM) is 90% of the 1RM, rounded down to the nearest 2.5 lb.',
+    );
+  });
+
+  // The entry row said a dumbbell lift's weight is one dumbbell's; the review says it again.
+  it('marks a dumbbell lift’s row as one dumbbell, and only that row', () => {
+    render(
+      <StepConfirm
+        {...BASE_PROPS}
+        method="manual"
+        maxes={[
+          { lift: 'Dumbbell Bench Press', oneRm: 70, trainingMax: 62.5 },
+          { lift: 'Squat', oneRm: 225, trainingMax: 202.5 },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText('(one dumbbell)')).toHaveLength(1);
+    expect(screen.getByText('Dumbbell Bench Press')).toHaveTextContent('Dumbbell Bench Press (one dumbbell)');
+  });
+});
+
 describe('StepConfirm — training-max method', () => {
   it('shows the entered training max as-is with no 1RM or 90% note', () => {
     render(
