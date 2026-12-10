@@ -7,6 +7,7 @@ import {
   slotsOf,
   startBuiltInProgram,
   type LogWorkoutOptions,
+  WHOLE_PROGRAM_TIMEOUT_MS,
 } from '../testing/program-completion';
 
 /**
@@ -115,13 +116,13 @@ describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
       Deadlift: MAXES.Deadlift + 30,
       Squat: MAXES.Squat + 30,
     });
-  });
+  }, WHOLE_PROGRAM_TIMEOUT_MS);
 
   // The deload's rows hold the max, so each cycle's wave ends with its 5/3/1 week.
   it('moves no max from the deload weeks alone', async () => {
     const result = await complete('bbb-deload-only', { logs: (_lift, row) => row.weekType === 'deload' });
     expect(result.maxes).toEqual(MAXES);
-  });
+  }, WHOLE_PROGRAM_TIMEOUT_MS);
 
   it('still raises each main lift once per cycle when every deload week is skipped', async () => {
     const result = await complete('bbb-no-deloads', { logs: (_lift, row) => row.weekType !== 'deload' });
@@ -132,11 +133,11 @@ describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
       Deadlift: MAXES.Deadlift + 30,
       Squat: MAXES.Squat + 30,
     });
-  });
+  }, WHOLE_PROGRAM_TIMEOUT_MS);
 
   it('moves no max from the 5×10 slots and the assistance rows alone', async () => {
     const result = await complete('bbb-supplemental-only', { logs: (_lift, row) => row.order !== 1 });
     expect(result.macrocycleNum).toBe(2);
     expect(result.maxes).toEqual(MAXES);
-  });
+  }, WHOLE_PROGRAM_TIMEOUT_MS);
 });
