@@ -2192,7 +2192,7 @@ describe('ImportWizard', () => {
       'Row 1: Zottman Curl · macrocycle 1 workout 1 set 1 (20260101)',
     );
     // #1964: why they were skipped, and where the records are.
-    expect(screen.getByText('The skipped sets are already in your history, so they were left as they are.')).toBeInTheDocument();
+    expect(screen.getByText('The skipped rows are already in your logbook, so they were left as they are.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See them in History' })).toHaveAttribute('href', '/history?program=prog-1');
     // #1158: the natural key holds a custom lift's id, which a person never sees.
     expect(skippedRow).not.toHaveTextContent('c29d9b22');

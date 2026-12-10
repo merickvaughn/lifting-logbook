@@ -51,15 +51,15 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
       {/* Where the records now are, so the lifter can check them without re-importing (#1964). */}
       {undoResult === null && (
         <p className={styles.successBody}>
-          <Link href={where.href}>{where.text}</Link>
-          {where.note && ` ${where.note}`}
+          <Link href={where.href}>{where.text}</Link>.{where.note && ` ${where.note}`}
         </p>
       )}
-      {/* Why rows were skipped, in view rather than inside the collapsed list (#1964): lift-records
-          is the only kind with per-row skip detail. */}
-      {commitResult.skippedDetail && commitResult.skippedDetail.length > 0 && (
+      {/* Why rows were skipped, in view rather than inside the collapsed list (#1964). For every
+          kind a skip is a row already stored (by key, or by name for the create-only kinds);
+          lift-records also lists them below. */}
+      {commitResult.skipped > 0 && (
         <p className={styles.successBody}>
-          The skipped sets are already in your history, so they were left as they are.
+          The skipped rows are already in your logbook, so they were left as they are.
         </p>
       )}
 
