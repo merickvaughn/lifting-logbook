@@ -119,6 +119,10 @@ describe('ComplexCard (#1496)', () => {
     await user.clear(weight);
     await user.type(weight, '300');
     expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
+    // A weight that can't be saved isn't one they're using.
+    await user.clear(weight);
+    await user.type(weight, '-5');
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
   });
 
   it('lists an untimed complex’s working sets, with no timing or timer link', () => {
