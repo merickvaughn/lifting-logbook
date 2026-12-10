@@ -19,7 +19,7 @@ import type {
 } from '@lifting-logbook/types';
 import PhaseTag from '@/components/PhaseTag';
 import { phaseTag, type PhaseTagText } from '@/lib/phases';
-import { undoImport } from '@/lib/client-api';
+import { fetchBodyWeights, undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { undoSummary } from '@/lib/importUndo';
@@ -46,8 +46,6 @@ export default function HistoryTabs({
   macrocycles,
   imports = [],
   customLifts = NO_CUSTOM_LIFTS,
-  bodyWeights = NO_BODY_WEIGHTS,
-  bodyWeightsFailed = false,
   measurements = NO_MEASUREMENTS,
   measurementsFailed = false,
   lengthUnit = 'in',
@@ -61,10 +59,6 @@ export default function HistoryTabs({
   imports?: ImportBatchSummary[];
   /** The lifter's custom lifts, to name sets stored under a custom lift's id (#1503). */
   customLifts?: CustomLiftName[];
-  /** The lifter's weigh-ins, whichever program is shown (#1629). */
-  bodyWeights?: BodyWeightResponse[];
-  /** The page couldn't read the weigh-ins, which the Measurements tab says. */
-  bodyWeightsFailed?: boolean;
   /** The lifter's other body measurements, any order (#1866). */
   measurements?: BodyMeasurementResponse[];
   /** The page couldn't read the measurements, which the Measurements tab says. */
@@ -75,6 +69,32 @@ export default function HistoryTabs({
   unit: WeightUnit;
 }) {
   const [tab, setTab] = useState<Tab>('history');
+  // The weigh-ins read here, each time the Measurements tab opens rather than with the page (#1681),
+  // so one an import's Undo removed is gone the next time. The last list stays shown while a read
+  // runs; a read cut short by leaving the tab is dropped.
+  const [readWeighIns, setReadWeighIns] = useState<{ entries: BodyWeightResponse[]; failed: boolean } | null>(null);
+  // The lifter's weigh-ins, whichever program is shown (#1629), read by the tab, not the page, so
+  // the page doesn't wait on a list that grows by a weigh-in a day.
+  const readingWeighIns = tab === 'measurements';
+  useEffect(() => {
+    if (!readingWeighIns) return;
+    let live = true;
+    fetchBodyWeights().then(
+      (entries) => {
+        if (live) setReadWeighIns({ entries, failed: false });
+      },
+      (err: unknown) => {
+        logClientError('fetchBodyWeights', err);
+        if (live) setReadWeighIns((last) => ({ entries: last?.entries ?? [], failed: true }));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [readingWeighIns]);
+  const bodyWeights = readWeighIns?.entries ?? NO_BODY_WEIGHTS;
+  const weighInsLoading = readWeighIns === null;
+  const weighInsFailed = readWeighIns?.failed ?? false;
   // The lifter's saved changes by date (null for a delete), held here, not in the tab, which
   // unmounts on a tab switch, and laid over the page's list. A refresh of the page can have read its
   // list before a save (the time zone cookie's first-visit refresh, #1732), so a change stays until a
@@ -183,7 +203,8 @@ export default function HistoryTabs({
                 onSaved={onSaved}
                 onDeleted={onDeleted}
                 unit={unit}
-                loadFailed={bodyWeightsFailed}
+                loading={weighInsLoading}
+                loadFailed={weighInsFailed}
               />
             }
             measurements={shownMeasurements}
