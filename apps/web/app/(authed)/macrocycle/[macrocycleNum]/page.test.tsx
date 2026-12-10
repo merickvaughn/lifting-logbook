@@ -196,6 +196,26 @@ describe('MacrocycleDashboardPage (#1118)', () => {
       expect(unlisted).toEqual([{ workoutNum: 9, sets: 1 }]);
     });
 
+    it('numbers each workout by its day of the program, offsets 0 and 2 being Days 1 and 2 (#1848)', async () => {
+      (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+        program: 'p',
+        macrocycleNum: 1,
+        macrocycleStartDate: '2026-01-05',
+        weeks: [],
+        skippedWorkoutNums: [],
+        completedWorkoutNums: [],
+        liftOverrides: {},
+        loggedSetCounts: [],
+      });
+
+      const { weeks } = await render();
+
+      expect(weeks[0]?.workouts.map((w) => [w.workoutNum, w.dayNumber])).toEqual([
+        [1, 1],
+        [2, 2],
+      ]);
+    });
+
     it('applies an override to a complex row as stored, on the card and in the counts', async () => {
       // The workout page stores a complex row's override under `complex:<id>`.
       (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([row(0, 'complex:c-bear', 2), row(0, 'Bench Press', 3)]);

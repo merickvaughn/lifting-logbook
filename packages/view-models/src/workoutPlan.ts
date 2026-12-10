@@ -77,12 +77,16 @@ function withLastSetStages(
 export interface WorkoutDay {
   workoutNum: number;
   week: number;
+  /** The day within its week, the `offset` of the rows that plan it (#1848). */
+  offset: number;
   date: string; // YYYY-MM-DD
   lifts: LiftingProgramSpecResponse[];
 }
 
 export interface WorkoutCell {
   workoutNum: number;
+  /** The day of the program, numbered as the program editor numbers them (`programDayNumber`, #1848). */
+  dayNumber?: number;
   date: string; // YYYY-MM-DD
   status: 'completed' | 'upcoming' | 'missed' | 'skipped';
   lifts: { name: string; sets: PlannedSet[] }[];
@@ -135,6 +139,7 @@ export function buildWorkoutDays(
   return programWorkoutKeys(program ?? '', specs).map((k, i) => ({
     workoutNum: i + 1,
     week: k.week,
+    offset: k.offset,
     // macrocycleStart + (week-1)*7 + offset, via the shared core helper the API's
     // no-schedule detail fallback (toWorkoutResponse) also calls — so a card's
     // date can never drift from the workout it opens (issues #740, #745).
