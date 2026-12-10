@@ -77,7 +77,7 @@ export function templateSeedSpecs(templateId: string): CustomProgramSpecRow[] {
     warmUpPct: s.warmUpPct,
     wtDecrementPct: s.wtDecrementPct,
     activation: s.activation,
-    ...(s.weekType !== undefined ? { weekType: s.weekType as string } : {}),
+    ...(s.weekType !== undefined ? { weekType: s.weekType } : {}),
     // A clone keeps the share of the max a row plans from, or its high-rep rows would plan at the
     // whole max (#1843).
     ...(s.loadPct != null ? { loadPct: s.loadPct } : {}),

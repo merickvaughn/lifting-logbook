@@ -50,8 +50,11 @@ npm run lint -w @lifting-logbook/types
 npm test -w @lifting-logbook/types
 ```
 
-The package has no tests of its own (`jest --passWithNoTests`). Its contracts are exercised by the
-consumers' type checks and tests, so run `npm run typecheck` at the repo root after changing one.
+The package has no Jest tests (`jest --passWithNoTests`). Its one test is compile-time:
+[`src/response-schemas.typetest.ts`](src/response-schemas.typetest.ts), which `typecheck` runs,
+fails if the schema drift check stops catching a field on one side only (#1794). Its contracts are
+otherwise exercised by the consumers' type checks and tests, so run `npm run typecheck` at the
+repo root after changing one.
 
 ## Import rules
 

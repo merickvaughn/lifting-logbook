@@ -1154,7 +1154,9 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           expect(squats(combined)).toBe(1);
           expect(combined.duplicateLifts).toBeUndefined();
 
+          // The Combine answer is stored at occurrence 0, the add at 1 (#1778).
           await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+          await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=1`);
           await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'remove', lift: 'Squat' });
           await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'add', lift: 'Squat' });
           const restored = await workout();
@@ -1162,7 +1164,37 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           expect(restored.duplicateLifts).toBeUndefined();
         } finally {
           await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+          await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=1`);
         }
+      });
+
+      it('DELETE clears one occurrence of a lift the workout lists twice, leaving the other (#1778)', async () => {
+        const { macrocycleNum } = (await get(`${API}/programs/${PROGRAM}/macrocycles/current`)).json() as { macrocycleNum: number };
+        const squats = async () =>
+          ((await get(`${API}/programs/${PROGRAM}/workouts/1`)).json() as { lifts: { lift: string; occurrence?: number; replaces?: string }[] }).lifts
+            .filter((l) => l.lift === 'Front Squat' || l.lift === 'Box Squat')
+            .map((l) => [l.lift, l.occurrence ?? 0, l.replaces]);
+        try {
+          // Workout 1 lists Squat twice once one is added; each occurrence is then swapped.
+          await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'add', lift: 'Squat' });
+          await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'replace', lift: 'Squat', replacedBy: 'Front Squat' });
+          await postJson(OVERRIDE_URL(macrocycleNum, 1), { action: 'replace', lift: 'Squat', occurrence: 1, replacedBy: 'Box Squat' });
+          expect(await squats()).toEqual([['Front Squat', 0, 'Squat'], ['Box Squat', 0, 'Squat']]);
+
+          expect((await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=1`)).statusCode).toBe(204);
+
+          // The second occurrence's add and swap are gone; the first occurrence's swap stays.
+          expect(await squats()).toEqual([['Front Squat', 0, 'Squat']]);
+        } finally {
+          await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat`);
+          await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=1`);
+        }
+      });
+
+      it('DELETE refuses an occurrence that is not a whole number (#1778)', async () => {
+        const { macrocycleNum } = (await get(`${API}/programs/${PROGRAM}/macrocycles/current`)).json() as { macrocycleNum: number };
+        expect((await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=-1`)).statusCode).toBe(400);
+        expect((await deleteReq(`${OVERRIDE_URL(macrocycleNum, 1)}/Squat?occurrence=x`)).statusCode).toBe(400);
       });
 
       describe('replacing an added lift (issue #1026)', () => {
@@ -1263,8 +1295,60 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           await send('POST', OVERRIDE_URL(macrocycleNum, 3), { action: 'replace', lift: 'Chin-up', replacedBy: 'Pull-up' });
           expect(await chinUps()).toEqual(['add', 'replace']);
 
-          await send('POST', OVERRIDE_URL(macrocycleNum, 3), { action: 'remove', lift: 'Chin-up' });
-          expect(await chinUps()).toEqual(['remove', 'replace']);
+          // Once swapped, Chin-up isn't listed, so a remove of it is refused (#1777) and the rows stay.
+          expect((await send('POST', OVERRIDE_URL(macrocycleNum, 3), { action: 'remove', lift: 'Chin-up' })).statusCode).toBe(409);
+          expect(await chinUps()).toEqual(['add', 'replace']);
+
+          // Unswapped, the remove supersedes the add.
+          await send('POST', OVERRIDE_URL(macrocycleNum, 4), { action: 'add', lift: 'Chin-up' });
+          await send('POST', OVERRIDE_URL(macrocycleNum, 4), { action: 'remove', lift: 'Chin-up' });
+          const atFour = (await (await repositoriesOf(userId)).workoutLiftOverride.getOverrides(PROGRAM, macrocycleNum, 4))
+            .filter((o) => o.lift === 'Chin-up')
+            .map((o) => o.action);
+          expect(atFour).toEqual(['remove']);
+        });
+      });
+
+      describe('a replace or remove of an occurrence the workout no longer lists (#1777)', () => {
+        // A user of its own: the set logged below stays out of the other tests' workouts.
+        const userId = backend.user('user-unlisted-occurrence');
+        const send = sendAs(userId);
+        const lifts = async () =>
+          ((await send('GET', `${API}/programs/${PROGRAM}/workouts/1`)).json() as { lifts: { lift: string; occurrence?: number }[] }).lifts
+            .map((l) => [l.lift, l.occurrence ?? 0]);
+        let macrocycleNum: number;
+
+        beforeAll(async () => {
+          expect((await send('POST', `${API}/programs/${PROGRAM}/macrocycles/initialize`, { macrocycleDate: '2026-05-19' })).statusCode).toBe(201);
+          ({ macrocycleNum } = (await send('GET', `${API}/programs/${PROGRAM}/macrocycles/current`)).json() as { macrocycleNum: number });
+        });
+
+        it('refuses one with no logged sets with 409 and a kebab-case code, storing nothing', async () => {
+          const before = await lifts();
+          const res = await send('POST', OVERRIDE_URL(macrocycleNum, 1), { action: 'replace', lift: 'Squat', occurrence: 5, replacedBy: 'Front Squat' });
+
+          expect(res.statusCode).toBe(409);
+          expect(res.json()).toMatchObject({ statusCode: 409, code: 'lift-occurrence-not-listed' });
+          expect(await lifts()).toEqual(before);
+          expect(await (await repositoriesOf(userId)).workoutLiftOverride.getOverrides(PROGRAM, macrocycleNum, 1)).toEqual([]);
+        });
+
+        it('still accepts a replace of an unplanned lift that has logged sets (an ad hoc lift)', async () => {
+          const logged = await send('POST', `${API}/programs/${PROGRAM}/lift-records`, {
+            macrocycleNum,
+            workoutNum: 1,
+            date: '2026-05-19',
+            lift: 'Dips',
+            setNum: 1,
+            weight: 0,
+            reps: 10,
+            notes: '',
+          });
+          expect(logged.statusCode).toBe(201);
+
+          const res = await send('POST', OVERRIDE_URL(macrocycleNum, 1), { action: 'replace', lift: 'Dips', replacedBy: 'Pull-up' });
+
+          expect(res.statusCode).toBe(201);
         });
       });
 
