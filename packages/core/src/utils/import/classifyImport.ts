@@ -151,6 +151,20 @@ const PROFILES: readonly KindProfile[] = [
     transposed: false,
     scanAllCells: false,
   },
+  {
+    // `day-groups.csv` (#1845): a program's day groups, `Day Offset` then `Lift N` / `Occurrence N`
+    // pairs. A program spec has an `Offset` and a `Lift` too, so its own columns argue against this
+    // type. Five columns is a file of supersets; one with a circuit is wider. No lift hit rate.
+    // `sets`, not `set`, which `Offset` contains.
+    kind: 'day-groups',
+    signatureTokens: ['day offset', 'lift', 'occurrence'],
+    distinctiveTokens: ['day offset', 'occurrence'],
+    antiTokens: ['date', 'weight', 'sets', 'set #', 'reps', 'workout', 'cycle', 'program', 'week', 'order', 'increment'],
+    expectedCols: 5,
+    usesLiftColumn: false,
+    transposed: false,
+    scanAllCells: false,
+  },
 ];
 
 const norm = (cell: SpreadsheetCell | undefined): string =>

@@ -23,6 +23,7 @@ const KIND_LABEL: Record<string, string> = {
   'program-spec': 'a program definition',
   complexes: 'barbell complexes',
   groups: 'supersets and circuits',
+  'day-groups': 'a program’s day supersets and circuits',
   'custom-lifts': 'custom lifts',
 };
 

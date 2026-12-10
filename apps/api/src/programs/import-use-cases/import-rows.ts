@@ -13,6 +13,8 @@ import {
   complexImportKey,
   type ComplexImportRow,
   savedGroupImportKey,
+  dayGroupImportKey,
+  type DayGroupImportRow,
   type SavedGroupImportRow,
   type CustomLiftImportRow,
   parseLiftRecords,
@@ -273,6 +275,9 @@ export async function resolveImportRows(
       valid = (valid as ComplexImportRow[]).filter((r) => !excludeKeys.has(complexImportKey(r.complex)));
     } else if (destination === 'groups') {
       valid = (valid as SavedGroupImportRow[]).filter((r) => !excludeKeys.has(savedGroupImportKey(r.group)));
+    } else if (destination === 'day-groups') {
+      // Keyed by its day and members as written, one delta per row (#1845).
+      valid = (valid as DayGroupImportRow[]).filter((r) => !excludeKeys.has(dayGroupImportKey(r)));
     } else if (destination === 'custom-lifts') {
       // Keyed by name, as a complex is (#1531). Excluding the first of two names differing only in
       // case imports the second in its place, as for complexes.
