@@ -123,6 +123,8 @@ test('Training Max History keeps each date on one line', async ({ page }) => {
   );
   expect(heights.length).toBeGreaterThan(0);
   for (const ratio of heights) expect(ratio).toBeLessThan(2);
+  // The wider table scrolls inside its own box; the page itself stays within the phone (#1888).
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
 for (const path of ['/settings/units', '/settings/data']) {

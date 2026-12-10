@@ -155,24 +155,31 @@ export default function MaxHistory({
 
       {visible.length === 0 ? (
         <p style={{ color: 'var(--color-text-muted, #888)' }}>No entries match the selected filters.</p>
-      ) : view === 'list' ? (
-        <ListView
-          entries={visible}
-          listing={listing}
-          pending={pending}
-          onTogglePR={handleTogglePR}
-          onToggleGoalMet={handleToggleGoalMet}
-          unit={unit}
-        />
       ) : (
-        <TimelineView
-          entries={visible}
-          listing={listing}
-          pending={pending}
-          onTogglePR={handleTogglePR}
-          onToggleGoalMet={handleToggleGoalMet}
-          unit={unit}
-        />
+        // On a phone the table, with each date on one line, is wider than the screen: it
+        // scrolls inside this box rather than sliding the whole page sideways (#1888, #1889).
+        // Focusable and named, so a keyboard can scroll it too.
+        <div role="region" aria-label="Training max history entries" tabIndex={0} style={{ overflowX: 'auto' }}>
+          {view === 'list' ? (
+            <ListView
+              entries={visible}
+              listing={listing}
+              pending={pending}
+              onTogglePR={handleTogglePR}
+              onToggleGoalMet={handleToggleGoalMet}
+              unit={unit}
+            />
+          ) : (
+            <TimelineView
+              entries={visible}
+              listing={listing}
+              pending={pending}
+              onTogglePR={handleTogglePR}
+              onToggleGoalMet={handleToggleGoalMet}
+              unit={unit}
+            />
+          )}
+        </div>
       )}
     </section>
   );
