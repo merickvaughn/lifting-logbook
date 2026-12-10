@@ -53,7 +53,8 @@ describe('WorkoutInProgressBar (#1785)', () => {
 
     render(<WorkoutInProgressBar />);
 
-    const link = await screen.findByRole('link', { name: /Week 2 · Workout 7/ });
+    // Named outright, so the workout number and the time don't run together when read (#1785).
+    const link = await screen.findByRole('link', { name: 'Back to Week 2 · Workout 7, 1:20 left' });
     expect(link).toHaveAttribute('href', '/macrocycle/3/workout/7/detail');
     expect(link).toHaveTextContent('1:20 left');
     expect(screen.getByRole('navigation', { name: 'Workout in progress' })).toBeInTheDocument();

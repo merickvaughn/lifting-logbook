@@ -72,12 +72,14 @@ export default function WorkoutInProgressBar() {
 
   if (record === null || isWorkoutShown(record.workout)) return null;
 
+  const time = timeLeftLabel(record, now);
   return (
     <nav aria-label="Workout in progress" className={styles.bar}>
-      <Link href={record.href} className={styles.link}>
+      {/* Named outright: the spans' text runs together when read ("Workout 10:13 left"). */}
+      <Link href={record.href} className={styles.link} aria-label={`Back to ${record.title}, ${time}`}>
         <span className={styles.label}>In progress</span>
         <span className={styles.name}>{record.title}</span>
-        <span className={styles.time}>{timeLeftLabel(record, now)}</span>
+        <span className={styles.time}>{time}</span>
         <span className={styles.back} aria-hidden="true">
           →
         </span>
