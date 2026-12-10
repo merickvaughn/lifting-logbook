@@ -110,6 +110,10 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
             {item.name}
           </h2>
           {(item.category || slots) && <p className={styles.muted}>{item.category || slots}</p>}
+          {/* A pending item is set aside, which the panel didn't say (#1884). */}
+          {item.status === 'pending' && (
+            <p className={styles.muted}>Pending: not in your stack. Start it from the list to take it.</p>
+          )}
         </div>
         <div>
           <button type="button" onClick={onReplace}>

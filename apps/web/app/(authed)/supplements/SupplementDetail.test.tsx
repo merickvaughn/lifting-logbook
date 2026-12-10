@@ -38,6 +38,18 @@ const withItem = (id: string, over: Partial<SupplementItem>): Stack => ({
 
 beforeEach(() => jest.clearAllMocks());
 
+// #1884: the panel never said a pending item was pending.
+describe('SupplementDetail for a pending item', () => {
+  it('says it is pending and how to start it, and an active item says nothing of the kind', () => {
+    const { dialog } = open('pre-x', withItem('pre-x', { status: 'pending' }));
+    expect(within(dialog).getByText('Pending: not in your stack. Start it from the list to take it.')).toBeInTheDocument();
+    cleanup();
+
+    const { dialog: active } = open('pre-x');
+    expect(within(active).queryByText(/^Pending:/)).not.toBeInTheDocument();
+  });
+});
+
 describe('SupplementDetail for Pre-X on a lift day', () => {
   it('shows every section, in order', () => {
     const { dialog } = open('pre-x');
