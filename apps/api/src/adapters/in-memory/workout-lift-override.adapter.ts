@@ -140,6 +140,21 @@ export class InMemoryWorkoutLiftOverrideRepository
     );
   }
 
+  async dropOverrides(
+    program: string,
+    macrocycleNum: number,
+    workoutNum: number,
+    rows: readonly LiftOverride[],
+  ): Promise<void> {
+    const k = this.key(program, macrocycleNum, workoutNum);
+    const same = (a: LiftOverride, b: LiftOverride) =>
+      a.lift === b.lift && a.action === b.action && (a.occurrence ?? 0) === (b.occurrence ?? 0);
+    this.store.set(
+      k,
+      (this.store.get(k) ?? []).filter((o) => !rows.some((r) => same(o, r))),
+    );
+  }
+
   async deleteOverride(
     program: string,
     macrocycleNum: number,

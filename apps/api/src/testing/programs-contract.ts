@@ -1267,13 +1267,14 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           expect((await send('POST', OVERRIDE_URL(macrocycleNum, 3), { action: 'remove', lift: 'Chin-up' })).statusCode).toBe(409);
           expect(await chinUps()).toEqual(['add', 'replace']);
 
-          // Unswapped, the remove supersedes the add.
+          // Unswapped and with nothing logged, the remove deletes the add and stores nothing, so its
+          // number is free again (#1788). With logged sets it supersedes the add (controller spec).
           await send('POST', OVERRIDE_URL(macrocycleNum, 4), { action: 'add', lift: 'Chin-up' });
-          await send('POST', OVERRIDE_URL(macrocycleNum, 4), { action: 'remove', lift: 'Chin-up' });
+          expect((await send('POST', OVERRIDE_URL(macrocycleNum, 4), { action: 'remove', lift: 'Chin-up' })).statusCode).toBe(201);
           const atFour = (await (await repositoriesOf(userId)).workoutLiftOverride.getOverrides(PROGRAM, macrocycleNum, 4))
             .filter((o) => o.lift === 'Chin-up')
             .map((o) => o.action);
-          expect(atFour).toEqual(['remove']);
+          expect(atFour).toEqual([]);
         });
       });
 
