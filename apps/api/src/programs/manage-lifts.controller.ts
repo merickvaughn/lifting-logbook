@@ -24,7 +24,6 @@ import {
   MAX_LIFT_OCCURRENCE,
   applyLiftOverrides,
   liftIdFor,
-  liftOccurrenceKey,
   nextAddOccurrence,
   nextReplaceOccurrence,
   restoration,
@@ -201,12 +200,15 @@ async function hasLoggedSets(
   target: LiftOccurrence,
 ): Promise<boolean> {
   const records = await repos.liftRecord.getLiftRecords(program, macrocycleNum, workoutNum);
-  const names = new Set([target.lift, liftIdFor(target.lift)]);
-  return records.some((r) => {
-    if (r.complex && r.complexRound != null) return false;
-    const occurrence = r.occurrence ?? 0;
-    if (names.has(r.lift) && occurrence === target.occurrence) return true;
-    const to = applied.renamed.get(liftOccurrenceKey(r.lift, occurrence))?.to;
-    return to?.lift === target.lift && to.occurrence === target.occurrence;
-  });
+  const storedAs = (r: { lift: string; occurrence?: number }, { lift, occurrence }: LiftOccurrence) =>
+    (r.occurrence ?? 0) === occurrence && (r.lift === lift || r.lift === liftIdFor(lift));
+  // Each lift occurrence whose sets the workout groups under the target: the target, and every
+  // stored one a replace regrouped into it.
+  const sources = [
+    target,
+    ...[...applied.renamed.values()]
+      .filter(({ to }) => to.lift === target.lift && to.occurrence === target.occurrence)
+      .map(({ from }) => from),
+  ];
+  return records.some((r) => !(r.complex && r.complexRound != null) && sources.some((s) => storedAs(r, s)));
 }
