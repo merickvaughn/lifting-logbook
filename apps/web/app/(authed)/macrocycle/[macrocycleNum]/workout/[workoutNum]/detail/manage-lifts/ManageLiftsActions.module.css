@@ -50,8 +50,16 @@
   cursor: pointer;
 }
 
+/* The underline marks the hover, since the soft tint alone was barely visible (#1868). */
 .btnSecondary:hover {
   background: var(--color-accent-soft);
+  text-decoration: underline;
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  margin: 0 0 0.75rem;
 }
 
 .btnDanger {
@@ -64,8 +72,9 @@
   cursor: pointer;
 }
 
-.btnDanger:hover {
+.btnDanger:hover:not(:disabled) {
   background: var(--color-error-bg);
+  text-decoration: underline;
 }
 
 .empty {
