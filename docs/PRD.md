@@ -69,9 +69,14 @@ Technical Evaluator's jobs are served by the ADR corpus and architecture, not th
 
 These are explicitly out of scope for v1.0. They may be revisited in future milestones.
 
-- **Nutrition tracking** — caloric or macro logging is a separate product category
+- **Nutrition tracking** — no food or macro logging: logging meals, calories eaten or macros is a separate product
+  category. The one exception is a single optional daily calorie target, used only for the
+  weight projection's "what if" ([#1871](https://github.com/merickvaughn/lifting-logbook/issues/1871))
 - **Social / community features** — sharing, leaderboards, following other lifters
-- **Wearable / sensor integration** — heart rate, sleep, or recovery data from devices
+- **Wearable data beyond energy and activity** — heart rate, sleep, HRV and recovery data from
+  devices stay out of scope. Daily energy burned (active and resting) and activity sessions from an
+  activity tracker, read through Android Health Connect, are in scope for the weight projection
+  ([#1871](https://github.com/merickvaughn/lifting-logbook/issues/1871))
 - **Automated programming generation** — the app tracks programs; it does not prescribe them
   from scratch (users configure their program parameters; the app applies the math)
 - **Video or form coaching** — no video upload, playback, or AI form analysis
@@ -125,3 +130,4 @@ This is a living document. All changes are made via pull request. Two tiers appl
 | Date | Classification | Summary |
 |------|---------------|---------|
 | 2026-04-06 | Initial | Document created |
+| 2026-12-10 | Material | Non-Goals: "Nutrition tracking" narrowed to food or macro logging, allowing one optional daily calorie target; "Wearable / sensor integration" narrowed so tracker energy and activity data via Android Health Connect are in scope, while heart rate, sleep and recovery data stay out. Why: the weight projection ([#1871](https://github.com/merickvaughn/lifting-logbook/issues/1871), [proposal](proposals/2026-12-10-weight-projection.md)). Milestone affected: v0.4 — Alpha Release |
