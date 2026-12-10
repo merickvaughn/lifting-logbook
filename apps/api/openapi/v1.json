@@ -8155,7 +8155,7 @@
           "specs": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CustomProgramSpecRow"
+              "$ref": "#/components/schemas/CustomProgramSpecResponseRow"
             }
           }
         },
@@ -8169,9 +8169,12 @@
           "specs"
         ]
       },
-      "CustomProgramSpecRow": {
+      "CustomProgramSpecResponseRow": {
         "type": "object",
         "properties": {
+          "weekType": {
+            "type": "string"
+          },
           "week": {
             "type": "number"
           },
@@ -8203,9 +8206,6 @@
             "type": "number"
           },
           "activation": {
-            "type": "string"
-          },
-          "weekType": {
             "type": "string"
           },
           "progression": {
@@ -11123,6 +11123,9 @@
           "lift": {
             "$ref": "#/components/schemas/LiftName"
           },
+          "reps": {
+            "type": "number"
+          },
           "program": {
             "type": "string"
           },
@@ -11142,9 +11145,6 @@
             "type": "number"
           },
           "weight": {
-            "type": "number"
-          },
-          "reps": {
             "type": "number"
           },
           "notes": {
@@ -11196,13 +11196,13 @@
         },
         "required": [
           "lift",
+          "reps",
           "program",
           "macrocycleNum",
           "workoutNum",
           "date",
           "setNum",
           "weight",
-          "reps",
           "notes",
           "id"
         ]

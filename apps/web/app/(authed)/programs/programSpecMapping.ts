@@ -11,7 +11,7 @@
 // These helpers convert between the two shapes. They are kept free of React /
 // Next imports so they can be unit-tested directly. See issue #751.
 import { completeLastSetPlan, lastSetRowProblem, type LastSetPlanDraft } from '@lifting-logbook/core';
-import type { CustomProgramSpecRow } from '@lifting-logbook/types';
+import { WEEK_TYPES, type CustomProgramSpecResponseRow, type CustomProgramSpecRow, type WeekType } from '@lifting-logbook/types';
 
 /** The editor edits exactly these three weeks (matches the API DTO's `@IsIn([1,2,3])`). */
 export const WEEKS = [1, 2, 3] as const;
@@ -34,7 +34,7 @@ export type WeekParams = {
   warmUpPct: string;
   wtDecrementPct: number;
   activation: string;
-  weekType?: string;
+  weekType?: WeekType;
   /**
    * The row's progression override (#1210). Not edited here, but carried through so an edit
    * keeps a cloned preset's or backfilled row's `amrap_gated`.
@@ -117,7 +117,17 @@ export function defaultWeeks(increment: number): Record<EditableWeek, WeekParams
   };
 }
 
-function pickWeekParams(row: CustomProgramSpecRow): WeekParams {
+/**
+ * A stored row's week type as a save sends it (#1685). A row stored before #1187 may hold any
+ * value, which the API now refuses: one that matches a week type once case and spaces are ignored
+ * (`Test `) becomes it, and any other is left out, so the row saves as a training week.
+ */
+export function savedWeekType(stored: string | undefined): WeekType | undefined {
+  const key = stored?.replace(/\s+/g, '').toLowerCase();
+  return WEEK_TYPES.find((t) => t === key);
+}
+
+function pickWeekParams(row: CustomProgramSpecResponseRow): WeekParams {
   const params: WeekParams = {
     sets: row.sets,
     reps: row.reps,
@@ -127,7 +137,8 @@ function pickWeekParams(row: CustomProgramSpecRow): WeekParams {
     wtDecrementPct: row.wtDecrementPct,
     activation: row.activation,
   };
-  if (row.weekType !== undefined) params.weekType = row.weekType;
+  const weekType = savedWeekType(row.weekType);
+  if (weekType !== undefined) params.weekType = weekType;
   if (row.progression !== undefined) params.progression = row.progression;
   if (row.repsLow !== undefined) params.repsLow = row.repsLow;
   if (row.loadPct != null) params.loadPct = row.loadPct;
@@ -234,8 +245,8 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
  * row falls back to week 1, then to the first row present. Legacy programs whose
  * rows are all `offset: 0` collapse to a single populated day.
  */
-export function daysFromSpecs(specs: CustomProgramSpecRow[]): WorkoutDayModel[] {
-  const byOffset = new Map<number, CustomProgramSpecRow[]>();
+export function daysFromSpecs(specs: CustomProgramSpecResponseRow[]): WorkoutDayModel[] {
+  const byOffset = new Map<number, CustomProgramSpecResponseRow[]>();
   for (const s of specs) {
     const arr = byOffset.get(s.offset);
     if (arr) arr.push(s);
@@ -250,7 +261,7 @@ export function daysFromSpecs(specs: CustomProgramSpecRow[]): WorkoutDayModel[] 
       // two different lifts sharing (offset, order) both survive edit-load. `order`
       // is a non-negative integer, so "<order> <lift>" maps (order, lift) to a key
       // injectively (the text before the first space is always exactly the order).
-      const byInstance = new Map<string, CustomProgramSpecRow[]>();
+      const byInstance = new Map<string, CustomProgramSpecResponseRow[]>();
       for (const r of rows) {
         const key = `${r.order} ${r.lift}`;
         const arr = byInstance.get(key);
