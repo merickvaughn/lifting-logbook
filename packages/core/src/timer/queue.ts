@@ -335,11 +335,28 @@ export function buildTimerQueue(
         ...(phase.name !== undefined && { name: phase.name }),
         setLabel: phase.set.setLabel,
         spec: phase.set.spec,
+        setIndex: phase.setIndex,
+        liftIndex: phase.liftIndex,
       };
     }
   }
 
   return queue;
+}
+
+/**
+ * The set a lift list marks as current (#1921): the phase's own set, except during a set's rest,
+ * when that set is done and the current one is the set the rest leads to. A rest-pause set's stage
+ * rest keeps its set, which goes on after it (#1741). `null` with no phase, and after the last set.
+ */
+export function currentSetOf(
+  phase: TimerPhase | null | undefined,
+): { setIndex: number; liftIndex: number } | null {
+  if (!phase) return null;
+  if (phase.kind === 'rest' && phase.stageRest !== true) {
+    return phase.next ? { setIndex: phase.next.setIndex, liftIndex: phase.next.liftIndex } : null;
+  }
+  return { setIndex: phase.setIndex, liftIndex: phase.liftIndex };
 }
 
 /**

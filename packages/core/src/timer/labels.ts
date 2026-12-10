@@ -88,14 +88,6 @@ export function phaseSubLabel(phase: TimerPhase): string {
   return PHASE_SUB_LABEL[phase.kind](phase);
 }
 
-/** The kind badge on a session-queue row. */
-export const QUEUE_KIND_LABEL = {
-  prep: 'Setup',
-  set: 'Set',
-  rest: 'Rest',
-  activation: 'Activation',
-} satisfies Record<TimerPhaseKind, string>;
-
 const QUEUE_ROW_DETAIL = {
   prep: () => '',
   set: (phase) => ` · ${phase.set.spec}`,

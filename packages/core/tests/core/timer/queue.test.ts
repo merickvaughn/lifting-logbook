@@ -3,6 +3,7 @@ import {
   applyClassifications,
   buildTimerQueue,
   comparePhaseKeys,
+  currentSetOf,
   defaultTimerSettings,
   doneThroughIndex,
   flattenSets,
@@ -333,7 +334,13 @@ describe('buildTimerQueue — staged sets (#1741)', () => {
     ]);
     expect(at(queue, 6).set.spec).toBe('3 × 185 lbs');
     // "Up next" from a stage rest names the mini-set it leads to.
-    expect(at(queue, 5).next).toEqual({ lift: 'Bench Press', setLabel: 'Set 2, stage 2', spec: '3 × 185 lbs' });
+    expect(at(queue, 5).next).toEqual({
+      lift: 'Bench Press',
+      setLabel: 'Set 2, stage 2',
+      spec: '3 × 185 lbs',
+      setIndex: 1,
+      liftIndex: 0,
+    });
   });
 
   it("keeps a drop set's drops inside its one set phase", () => {
@@ -373,6 +380,33 @@ describe('buildTimerQueue — staged sets (#1741)', () => {
       ['rest', false, 1],
     ]);
     expect(doneThroughIndex(null)).toBe(-1);
+  });
+
+  // During a set's rest the current set is the one the rest leads to; a stage rest keeps its set (#1921).
+  it('marks the set a rest leads to as current, and keeps a stage rest on its own set', () => {
+    const queue = buildTimerQueue(
+      stagedPlan('rest_pause', [{ spec: '3 × 185 lbs', restSeconds: 20 }]),
+      settings(),
+    );
+    const ofSet2 = queue.filter((p) => p.setIndex === 1);
+    expect(ofSet2.map((p) => [p.kind, p.stageRest === true, currentSetOf(p)?.setIndex])).toEqual([
+      ['prep', false, 1],
+      ['set', false, 1],
+      ['rest', true, 1],
+      ['set', false, 1],
+      ['rest', false, 2],
+    ]);
+    expect(currentSetOf(null)).toBeNull();
+  });
+});
+
+describe('currentSetOf', () => {
+  it("names the next lift's set after a lift's last rest, and nothing after the last set", () => {
+    const queue = buildTimerQueue(plan(), settings());
+    const restBeforeRows = queue.findIndex((p) => p.kind === 'rest' && p.next?.lift === 'Barbell Rows');
+    expect(currentSetOf(at(queue, restBeforeRows))).toEqual({ setIndex: 3, liftIndex: 1 });
+    // The queue ends on the last set, with no rest after it.
+    expect(currentSetOf(at(queue, queue.length - 1))).toEqual({ setIndex: 3, liftIndex: 1 });
   });
 });
 
@@ -441,6 +475,8 @@ describe('buildTimerQueue', () => {
       lift: 'Bench Press',
       setLabel: 'Set 1',
       spec: '5 × 200 lbs',
+      setIndex: 1,
+      liftIndex: 0,
     });
 
     expect(at(queue, queue.length - 1).next).toBeNull();

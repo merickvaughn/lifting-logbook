@@ -4,7 +4,6 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
-  QUEUE_KIND_LABEL,
   formatDuration,
   groupPlaceLabel,
   isRoundRest,
@@ -21,7 +20,7 @@ import type { TimerLiftPlan } from '@lifting-logbook/core';
 import TimerDial from '@/components/timer/TimerDial';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
-import { playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
+import { WORKOUT_FINISHED_LABEL, playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
 import TimerSettingsPanel from './TimerSettingsPanel';
 import styles from './timer.module.css';
 
@@ -93,7 +92,10 @@ export default function WorkoutTimerView({
     running ? signedTime(remaining, overrun) : formatDuration(firstPhase?.dur ?? 0);
 
   const subLabel =
-    phase == null ? (queue.length > 0 ? 'Tap start to begin' : 'Nothing scheduled')
+    phase == null ?
+      timer.finished ? `${WORKOUT_FINISHED_LABEL} · tap start to go again`
+      : queue.length > 0 ? 'Tap start to begin'
+      : 'Nothing scheduled'
     : phaseSubLabel(phase);
 
   // The phase's countdown (#1584): the number grows and takes the accent color,
@@ -118,8 +120,8 @@ export default function WorkoutTimerView({
             <li key={`${item.kind}-${i}`} className={`${styles.queueRow} ${state}`}>
               <span className={styles.queueLabel}>
                 <span className={styles.queueKind}>
-                  {/* The time between a round's lifts is for moving, not resting (#1886). */}
-                  {item.groupGap ? 'Move' : QUEUE_KIND_LABEL[item.kind]}
+                  {/* The phase's own name, as the dial and the docked bar show it (#1921). */}
+                  {item.label}
                 </span>
                 <span>
                   {phaseSubject(item)}
@@ -232,7 +234,7 @@ export default function WorkoutTimerView({
           overrun={overrun}
         >
           <span className={styles.phaseLabel}>
-            {!running ? 'Ready' : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
+            {!running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
           </span>
           <span
             role="timer"
