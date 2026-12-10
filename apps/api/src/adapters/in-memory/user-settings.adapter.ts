@@ -1,11 +1,13 @@
-import {
+import type {
   DefaultProgressionSetting,
   LengthUnit,
-  resolveLengthUnit,
   UserSettingsResponse,
   UserWorkoutSchedule,
   WeightUnit,
 } from '@lifting-logbook/types';
+import {
+  resolveLengthUnit,
+} from '@lifting-logbook/types/values';
 import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
 
 export class InMemoryUserSettingsRepository implements IUserSettingsRepository {

@@ -8,16 +8,18 @@ import {
   plannedStages,
   specRowsForWorkoutDay,
 } from '@lifting-logbook/core';
+import type {
+  BarbellComplexResponse,
+  LiftRecordResponse,
+  LiftingProgramSpecResponse,
+  MacrocycleDashboardResponse,
+  TrainingMaxResponse,
+  WorkoutLiftResponse,
+  WorkoutResponse,
+} from '@lifting-logbook/types';
 import {
   MACROCYCLE_ID_HEADER,
-  type BarbellComplexResponse,
-  type LiftRecordResponse,
-  type LiftingProgramSpecResponse,
-  type MacrocycleDashboardResponse,
-  type TrainingMaxResponse,
-  type WorkoutLiftResponse,
-  type WorkoutResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 
 /**
  * Helpers for the suites that complete a whole program through the API (#1825): one user acting

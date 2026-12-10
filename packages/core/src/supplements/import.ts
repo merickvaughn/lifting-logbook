@@ -1,5 +1,5 @@
 import type { SupplementDose, SupplementImportRowBody, SupplementLink, SupplementSheetTab, SupplementSlot } from '@lifting-logbook/types';
-import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types';
+import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import { findSupplement } from '../catalog/supplements';
 
 /**

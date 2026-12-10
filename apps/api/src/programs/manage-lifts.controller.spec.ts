@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { LIFT_NAMES, MacrocycleOrigin } from '@lifting-logbook/types';
+import type { MacrocycleOrigin } from '@lifting-logbook/types';
+import { LIFT_NAMES } from '@lifting-logbook/types/values';
 import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/in-memory/macrocycle.adapter';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { IMacrocycleDashboardRepository } from '../ports/IMacrocycleDashboardRepository';

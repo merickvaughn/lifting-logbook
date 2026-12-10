@@ -1,10 +1,12 @@
-import {
+import type {
   ImportBreakdown,
   ImportBreakdownStretch,
-  MACROCYCLE_STATUSES,
-  NON_CYCLE_PROGRAM,
   MacrocycleStatus,
 } from '@lifting-logbook/types';
+import {
+  MACROCYCLE_STATUSES,
+  NON_CYCLE_PROGRAM,
+} from '@lifting-logbook/types/values';
 import {
   ClassifiedLiftRecordRow,
   ImportPreImage,

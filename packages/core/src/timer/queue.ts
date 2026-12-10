@@ -1,4 +1,5 @@
-import { SET_STRUCTURE_LIMITS, type LiftClassification } from '@lifting-logbook/types';
+import type { LiftClassification } from '@lifting-logbook/types';
+import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf } from '../services/sets/programGroups';
 import { stageNumber } from '../services/sets/setStages';
 import { liftLabel } from './labels';

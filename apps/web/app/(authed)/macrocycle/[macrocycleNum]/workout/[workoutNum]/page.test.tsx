@@ -81,12 +81,14 @@ jest.mock('./WorkoutLogger', () => ({
   ),
 }));
 
-import { emptyFocusDayState } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
+import type {
+  BarbellComplexResponse,
+  LiftingProgramSpecResponse,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_WEIGHT_INCREMENT,
-  type BarbellComplexResponse,
-  type LiftingProgramSpecResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { validateTrainingMaxImport, type TrainingMax } from '@lifting-logbook/core';
 import {
   fetchWorkout,

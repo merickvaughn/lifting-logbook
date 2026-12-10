@@ -11,7 +11,7 @@ import {
 } from '@/lib/api';
 import { getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
 import { readUserPrograms } from '@/lib/read-user-programs';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyMeasurementResponse,
   CustomLiftResponse,

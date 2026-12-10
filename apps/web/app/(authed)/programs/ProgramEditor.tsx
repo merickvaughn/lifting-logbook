@@ -21,7 +21,7 @@ import {
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
   SET_STRUCTURE_LIMITS,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   CustomProgramResponse,

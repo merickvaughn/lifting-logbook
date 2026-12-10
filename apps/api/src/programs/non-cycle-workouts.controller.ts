@@ -26,13 +26,15 @@ import {
   withSetStructure,
   toIsoDate,
 } from '@lifting-logbook/core';
-import {
+import type {
   LiftRecordResponse,
-  MACROCYCLE_ID_HEADER,
-  NON_CYCLE_PROGRAM,
   NonCycleReferenceResponse,
   NonCycleWorkoutResponse,
 } from '@lifting-logbook/types';
+import {
+  MACROCYCLE_ID_HEADER,
+  NON_CYCLE_PROGRAM,
+} from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { assertSetModifications, modificationNamesFor } from '../lifts/lift-modification.util';
 import { AuthUser } from '../ports/auth';

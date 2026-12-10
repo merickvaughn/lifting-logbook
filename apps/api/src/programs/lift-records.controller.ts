@@ -16,12 +16,14 @@ import {
   Req,
   UseInterceptors,
 } from '@nestjs/common';
-import {
+import type {
   ImportLiftRecordsResponse,
   LiftRecordResponse,
+} from '@lifting-logbook/types';
+import {
   MACROCYCLE_ID_HEADER,
   NON_CYCLE_PROGRAM,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import {
   LiftRecord,
   buildLiftRecordId,

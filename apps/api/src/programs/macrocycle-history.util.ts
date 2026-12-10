@@ -10,7 +10,8 @@ import {
   WEEKDAY_MAP,
   Weekday,
 } from '@lifting-logbook/core';
-import { MacrocycleStatus, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { MacrocycleStatus } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
 import { KeyNumbers, preImageKeyNumber } from '../ports/IImportBatchRepository';
 import { DateRange, dateRangesByMacrocycle } from '../ports/ILiftRecordRepository';

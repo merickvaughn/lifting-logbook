@@ -7,8 +7,9 @@ the mobile app all depend on it, so a contract change here is checked against ev
 
 ## Entry points
 
-Two entries, built to `dist/`. The main one, `@lifting-logbook/types`, is
-[`src/index.ts`](src/index.ts). It re-exports:
+Three entries, built to `dist/`. The main one, `@lifting-logbook/types`, is
+[`src/index.ts`](src/index.ts). It re-exports the types of these files with `export type *`, so its
+compiled JavaScript exports nothing and an import from it is always erased (#1664):
 
 | # | File | What it holds |
 |---|---|---|
@@ -32,15 +33,20 @@ because core depends on this package; core re-exports each one where it used to 
 changes a response *type*. It pins each one to a snapshot interface, so a deliberate wire change
 means updating that snapshot too.
 
-The second entry, `@lifting-logbook/types/response-schemas`
+The second entry, `@lifting-logbook/types/values` ([`src/values.ts`](src/values.ts)), is where the
+same files' runtime values are imported from: constants, lookup tables and guards such as
+`WEEK_TYPES`, `SCHEDULE_LIMITS` and `isValidSchedule`. Each is still defined once, beside the types
+derived from it. Importing a value from the main entry is a type error ("cannot be used as a value
+because it was exported using 'export type'"), so the compiler points at the import to change. A
+new entry needs a `moduleNameMapper` line in each workspace's `jest.config.js` and a `paths` line in
+the `tsconfig` files that map the main entry, as `values` and `response-schemas` have.
+
+The third entry, `@lifting-logbook/types/response-schemas`
 ([`src/response-schemas.ts`](src/response-schemas.ts)), holds the zod schemas that
 `@lifting-logbook/api-client` checks responses against, and `findResponseMismatch`
 ([ADR-056](../../docs/adr/ADR-056-api-response-validation.md)). Each schema is checked against its
 response type at compile time, so change both together. It's a separate entry so that importing
-a type or constant from the main entry doesn't load zod.
-
-Most of the package is types only, but a few files export runtime constants, so consumers load
-`dist/index.js` as well as the declarations.
+a value from `values` doesn't load zod.
 
 ## Testing
 

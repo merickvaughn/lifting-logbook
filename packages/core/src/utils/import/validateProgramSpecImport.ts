@@ -1,4 +1,5 @@
-import { ImportError, MAX_SET_MODIFICATIONS, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
+import type { ImportError } from '@lifting-logbook/types';
+import { MAX_SET_MODIFICATIONS, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types/values';
 import { LiftingProgramSpec } from '../../models';
 import { LAST_SET_COLUMN_KEYS } from '../../constants/schema';
 import { lastSetRowProblem } from '../../services/sets/lastSetPlan';

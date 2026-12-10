@@ -1,4 +1,5 @@
-import { emptyFocusDayState, type CreateFocusBlockRequest } from '@lifting-logbook/types';
+import type { CreateFocusBlockRequest } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { createApiClient } from './index';
 
 const AUTH = { Authorization: 'Bearer identity', 'X-Clerk-Authorization': 'Bearer clerk' };

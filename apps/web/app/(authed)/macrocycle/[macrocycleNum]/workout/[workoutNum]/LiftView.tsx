@@ -1,6 +1,7 @@
 'use client';
 
-import { DEFAULT_WEIGHT_INCREMENT, type LiftModificationResponse, type WeightUnit } from '@lifting-logbook/types';
+import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import {
   formatWarmUpWeight,
   occurrenceKey,

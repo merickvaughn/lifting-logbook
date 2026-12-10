@@ -1,11 +1,13 @@
-import {
+import type {
   CustomProgramSpecRow,
   ImportError,
   LastSetPlan,
   WeekNumber,
   WeekType,
-  isLiftProgressionType,
 } from '@lifting-logbook/types';
+import {
+  isLiftProgressionType,
+} from '@lifting-logbook/types/values';
 import {
   GroupedRow,
   LiftingProgramSpec,

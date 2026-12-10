@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { LiftRecord } from '@lifting-logbook/core';
-import { emptyFocusDayState, MACROCYCLE_ID_HEADER, MacrocycleSummaryResponse, rowGroupOptOut } from '@lifting-logbook/types';
+import type { MacrocycleSummaryResponse } from '@lifting-logbook/types';
+import { emptyFocusDayState, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types/values';
 import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';

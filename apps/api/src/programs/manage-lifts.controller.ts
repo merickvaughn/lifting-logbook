@@ -13,7 +13,8 @@ import {
   Post,
   UseInterceptors,
 } from '@nestjs/common';
-import { LIFT_NAMES, LiftOverrideResponse, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types';
+import type { LiftOverrideResponse } from '@lifting-logbook/types';
+import { LIFT_NAMES, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';

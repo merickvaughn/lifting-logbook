@@ -20,16 +20,18 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import type {
+  LastSetPlan,
+  LiftProgressionType,
+  WeekType,
+} from '@lifting-logbook/types';
 import {
   CUSTOM_PROGRAM_LENGTH_MAX,
   CUSTOM_PROGRAM_LENGTH_MIN,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
-  LastSetPlan,
-  LiftProgressionType,
   WEEK_TYPES,
-  WeekType,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
 import { PROGRAM_GROUP_PATTERN, lastSetRowProblem } from '@lifting-logbook/core';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
