@@ -123,7 +123,7 @@ Web and mobile clients functional end-to-end. Key user-facing features implement
 
 ## v0.4 — Alpha Release `[Current]`
 
-First deployable version. Styled web app running against a real database, deployed and accessible to known users. Mobile deferred to v1.0.
+First deployable version. Styled web app running against a real database, deployed and accessible to known users. The mobile app's foundation (navigation, sign-in, a development build on the owner's phone) has started under [#2046](https://github.com/merickvaughn/lifting-logbook/issues/2046); its feature screens remain v1.0 work.
 
 ### Active Work
 
