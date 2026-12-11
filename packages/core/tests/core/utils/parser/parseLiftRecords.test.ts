@@ -20,6 +20,15 @@ describe("parseLiftRecords", () => {
     expect(badRound!.complexRound).toBeNaN();
   });
 
+  // #2008: a file with no Notes column reads every set's notes as empty, as a blank cell does.
+  it("reads empty notes from a file without a Notes column", () => {
+    const [row] = parseLiftRecords([
+      ["Program", "Macrocycle #", "Workout #", "Date", "Lift", "Set #", "Weight", "Reps"],
+      ["rpt", "1", "1", "10/7/2020", "Squat", "1", "185", "5"],
+    ]);
+    expect(row!.notes).toBe("");
+  });
+
   // #1578: a set that never moves a training max, from any lift-record file.
   it("reads an optional Holds Max? column: TRUE holds, FALSE or blank moves, anything else is kept for validation", () => {
     const header = ["Program", "Macrocycle #", "Workout #", "Date", "Lift", "Set #", "Weight", "Reps", "Notes", " holds max? "];
