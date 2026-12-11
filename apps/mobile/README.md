@@ -57,7 +57,7 @@ The app loads `@lifting-logbook/api-client`, `types` and `design-tokens` from th
 Turbo builds them first. `npm run dev -w @lifting-logbook/mobile` (and the `web` script in
 [`package.json`](package.json)) start `expo start` directly, and the `android` and `ios` scripts
 run `expo run:android` and `expo run:ios`, which build the native app first; before any of them, run
-`npx turbo run build --filter=@lifting-logbook/mobile^...` before them, or a fresh worktree can't
+`npx turbo run build --filter=@lifting-logbook/mobile^...`, or a fresh worktree can't
 find those packages and an old one runs a stale build.
 
 ## Running on a phone

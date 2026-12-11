@@ -96,9 +96,15 @@ AVD name (`npx expo run:android --device pixel_8_api_36`), not its `adb devices`
 
 The first Gradle build takes several minutes (about 4 on ANGSTROM-B); later ones are incremental.
 When it finishes, the app is installed and opens with the development menu over it; tap **Continue**,
-then close the menu. Metro keeps running in that terminal. Over USB,
-`expo run:android` forwards the phone's port 8081 to Metro, so the phone loads the JavaScript without
-being on the same network.
+then close the menu. Metro keeps running in that terminal.
+
+The app opens Metro at the build machine's network address, so it loads the JavaScript when the
+phone is on the same Wi-Fi. If it isn't, or the app shows "Unable to load script", forward the port
+over USB and reopen the app:
+
+```bash
+adb reverse tcp:8081 tcp:8081
+```
 
 The build talks to staging unless `EXPO_PUBLIC_APP_ENV` names another environment
 ([`apps/mobile/config.ts`](../../apps/mobile/config.ts)). To sign in, use the test account in
