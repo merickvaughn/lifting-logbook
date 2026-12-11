@@ -1,4 +1,5 @@
-import { NamedLift, canonicalAliasFor, lookupLift } from '@lifting-logbook/core';
+import { COMPLEX_CATALOG, NamedLift, canonicalAliasFor, lookupLift } from '@lifting-logbook/core';
+import { BarbellComplex } from '@lifting-logbook/types';
 import { modificationLiftId } from './lift-modification.util';
 
 /**
@@ -48,4 +49,31 @@ export function isLiftName(name: string, customLifts: readonly NamedLift[]): boo
     canonicalAliasFor(name) !== undefined ||
     customLifts.some((lift) => lift.name.toLowerCase() === lower)
   );
+}
+
+/** When the built-in complexes were added (#1818): the `createdAt` they report. */
+const BUILT_IN_COMPLEXES_ADDED = new Date('2026-12-10T00:00:00.000Z');
+
+/**
+ * The account's complexes followed by the built-in ones (#1818), which every account has without
+ * defining them. A built-in whose name one of the account's own complexes holds, ignoring case, is
+ * left out: the account's complex outranks it, as a custom lift outranks a catalog lift of its
+ * name, and logged sets name a complex by its name. A built-in has no owner, timing or max of its
+ * own. Use it wherever complexes are looked up or names compared; edits and deletes go through the
+ * account's own list, so a built-in's id is a 404 there.
+ */
+export function withBuiltInComplexes(own: readonly BarbellComplex[]): BarbellComplex[] {
+  const taken = new Set(own.map((c) => c.name.toLowerCase()));
+  return [
+    ...own,
+    ...COMPLEX_CATALOG.filter((c) => !taken.has(c.name.toLowerCase())).map((c) => ({
+      id: c.id,
+      userId: '',
+      name: c.name,
+      components: c.components,
+      interval: null,
+      trainingMax: null,
+      createdAt: BUILT_IN_COMPLEXES_ADDED,
+    })),
+  ];
 }

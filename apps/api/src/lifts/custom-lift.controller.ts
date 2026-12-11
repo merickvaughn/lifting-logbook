@@ -19,12 +19,13 @@ import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { UpdateCustomLiftPatch } from '../ports/ICustomLiftRepository';
 import { ReservedLiftNameConflictError } from '../ports/errors';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { withBuiltInComplexes } from './barbell-complex.util';
 import { CreateCustomLiftDto } from './create-custom-lift.dto';
 import { UpdateCustomLiftDto } from './update-custom-lift.dto';
 
 /** Refuses a custom lift name a complex already has, ignoring case (#1506). */
 async function assertNotComplexName(name: string, repos: Pick<RepositoryBundle, 'barbellComplex'>): Promise<void> {
-  if (isComplexName(name.trim(), await repos.barbellComplex.list())) {
+  if (isComplexName(name.trim(), withBuiltInComplexes(await repos.barbellComplex.list()))) {
     throw new BadRequestException(`'${name.trim()}' is a complex's name; give the lift another`);
   }
 }

@@ -65,7 +65,9 @@ describe('complexes import (e2e, in-memory adapters)', () => {
       ].join('\r\n'),
     });
   };
-  const complexes = async () => (await json('GET', '/lifts/complexes')).json<BarbellComplexResponse[]>();
+  // The lifter's own: the list also holds the built-in complexes (#1818).
+  const complexes = async () =>
+    (await json('GET', '/lifts/complexes')).json<BarbellComplexResponse[]>().filter((c) => !c.builtIn);
 
   beforeAll(async () => {
     app = await createTestApp();

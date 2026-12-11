@@ -10,7 +10,7 @@ import {
   validateComplexImport,
 } from '@lifting-logbook/core';
 import { BarbellComplex, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
-import { isLiftName, storedLiftName } from '../lifts/barbell-complex.util';
+import { isLiftName, storedLiftName, withBuiltInComplexes } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
 import { CreateBarbellComplexInput } from '../ports/IBarbellComplexRepository';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
@@ -125,7 +125,7 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
   const [customLifts, aliases, stored, groups] = await Promise.all([
     repos.customLift.list(),
     repos.liftAlias.list(),
-    repos.barbellComplex.list(),
+    repos.barbellComplex.list().then(withBuiltInComplexes),
     repos.savedGroup.list(),
   ]);
   const slotMap = buildImportSlotMap(customLifts, aliases);

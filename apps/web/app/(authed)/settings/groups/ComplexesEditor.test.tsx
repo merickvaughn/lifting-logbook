@@ -30,6 +30,26 @@ const HANG_CLEAN = { id: 'custom-1', name: 'Hang Clean' };
 beforeEach(() => jest.clearAllMocks());
 
 describe('ComplexesEditor (#1495)', () => {
+  it('lists built-in complexes apart, with no Edit or Delete, and keeps "No complexes yet." for the lifter’s own (#1818)', () => {
+    const javorek: BarbellComplexResponse = {
+      ...BEAR,
+      id: 'javorek-1',
+      name: 'Javorek Complex 1',
+      components: [
+        { lift: 'Upright Row', reps: 6, name: 'Upright Row' },
+        { lift: 'Barbell Row', reps: 6, name: 'Barbell Row' },
+      ],
+      builtIn: true,
+    };
+    render(<ComplexesEditor initialComplexes={[javorek]} customLifts={[]} />);
+
+    expect(screen.getByText('No complexes yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Your complexes' })).toBeNull();
+    const builtIns = within(screen.getByRole('list', { name: 'Built-in complexes' }));
+    expect(builtIns.getByText('Javorek Complex 1')).toBeInTheDocument();
+    expect(builtIns.queryAllByRole('button')).toEqual([]);
+  });
+
   it('creates a complex from the lifter’s lifts, sending a custom lift by its id, and lists it', async () => {
     const user = userEvent.setup();
     const created: BarbellComplexResponse = {

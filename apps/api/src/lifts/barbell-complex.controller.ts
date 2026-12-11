@@ -11,7 +11,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { NamedLift, maxComplexRounds } from '@lifting-logbook/core';
+import { NamedLift, builtInComplexFor, maxComplexRounds } from '@lifting-logbook/core';
 import {
   BarbellComplex,
   BarbellComplexResponse,
@@ -24,7 +24,7 @@ import { AuthUser } from '../ports/auth';
 import { BarbellComplexConflictError, BarbellComplexNotFoundError, SavedGroupConflictError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { complexComponentLift, isLiftName, isNameTaken, storedLiftName } from './barbell-complex.util';
+import { complexComponentLift, isLiftName, isNameTaken, storedLiftName, withBuiltInComplexes } from './barbell-complex.util';
 import { CreateBarbellComplexDto } from './create-barbell-complex.dto';
 import { UpdateBarbellComplexDto } from './update-barbell-complex.dto';
 
@@ -36,6 +36,7 @@ function toBarbellComplexResponse(complex: BarbellComplex, customLifts: readonly
     interval: complex.interval,
     trainingMax: complex.trainingMax,
     createdAt: complex.createdAt.toISOString(),
+    ...(builtInComplexFor(complex.id) !== undefined && { builtIn: true }),
   };
 }
 
@@ -96,12 +97,16 @@ function checkedName(
   if (isLiftName(trimmed, customLifts)) {
     throw new BadRequestException(`'${trimmed}' is a lift's name; give the complex another`);
   }
-  if (isNameTaken(trimmed, complexes, exceptId)) throw new BarbellComplexConflictError(trimmed);
+  // A built-in complex's name is taken too (#1818), unless the account's own complex holds it.
+  if (isNameTaken(trimmed, withBuiltInComplexes(complexes), exceptId)) throw new BarbellComplexConflictError(trimmed);
   if (isNameTaken(trimmed, groups)) throw new SavedGroupConflictError(trimmed);
   return trimmed;
 }
 
-/** A lifter's barbell complex definitions (#1495). A program row plans one as `complex:<id>`. */
+/**
+ * A lifter's barbell complex definitions (#1495), listed with the built-in ones (#1818), which are
+ * read-only. A program row plans one as `complex:<id>`.
+ */
 @Controller('lifts/complexes')
 export class BarbellComplexController {
   constructor(@Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory) {}
@@ -110,7 +115,7 @@ export class BarbellComplexController {
   async list(@CurrentUser() user: AuthUser): Promise<BarbellComplexResponse[]> {
     const { barbellComplex, customLift } = await this.factory.forUser(user);
     const [complexes, customLifts] = await Promise.all([barbellComplex.list(), customLift.list()]);
-    return complexes.map((c) => toBarbellComplexResponse(c, customLifts));
+    return withBuiltInComplexes(complexes).map((c) => toBarbellComplexResponse(c, customLifts));
   }
 
   @Post()

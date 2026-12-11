@@ -2284,6 +2284,11 @@ export interface BarbellComplexResponse {
    */
   trainingMax: number | null;
   createdAt: string; // ISO 8601 date string
+  /**
+   * `true` for a built-in complex (#1818), defined in code for every lifter: it can't be edited or
+   * deleted, and plans from its weakest component's max. Absent for the lifter's own.
+   */
+  builtIn?: true;
 }
 
 /**

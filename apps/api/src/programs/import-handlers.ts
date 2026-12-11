@@ -53,6 +53,7 @@ import {
   nextNonCycleWorkoutNum,
 } from './non-cycle.util';
 import { renumberProgram } from './macrocycle-renumbering';
+import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
 
 export interface ImportHandler<T> {
   parse(table: SpreadsheetCell[][]): T[];
@@ -286,7 +287,7 @@ async function withAccountComplexes(
   const names = new Map<string, string>();
   const unknown = new Set<string>();
   if (!rows.some((r) => complexIdOf(r.lift) !== undefined)) return { rows, names, unknown };
-  const complexes = await repos.barbellComplex.list();
+  const complexes = withBuiltInComplexes(await repos.barbellComplex.list());
   // The same spelling first, since an account can hold `Bear` and `bear`.
   const byName = new Map(complexes.map((c) => [c.name, c]));
   const byLowerName = new Map(complexes.map((c) => [c.name.toLowerCase(), c]));

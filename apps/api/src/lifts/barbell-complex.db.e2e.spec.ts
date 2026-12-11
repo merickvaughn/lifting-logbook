@@ -102,7 +102,8 @@ describeOrSkip('Barbell complexes HTTP (e2e, PrismaRepositoryFactory, #1495)', (
     const stored = await prisma.barbellComplex.findUniqueOrThrow({ where: { id: created.id } });
     expect(stored).toMatchObject({ userId: USER_OWNER, name: 'Bear', components: BEAR });
 
-    expect((await owner('GET', '/lifts/complexes')).json()).toEqual([created]);
+    // Then the built-in complexes (#1818).
+    expect(((await owner('GET', '/lifts/complexes')).json() as BarbellComplexResponse[]).filter((c) => !c.builtIn)).toEqual([created]);
 
     const components = [BEAR[1], BEAR[0]];
     const updated = await owner('PATCH', `/lifts/complexes/${created.id}`, { name: 'Small bear', components });
@@ -176,7 +177,7 @@ describeOrSkip('Barbell complexes HTTP (e2e, PrismaRepositoryFactory, #1495)', (
 
   it("neither lists nor changes another user's complex, and lets both users use one name", async () => {
     const mine = await create('Bear');
-    expect((await other('GET', '/lifts/complexes')).json()).toEqual([]);
+    expect(((await other('GET', '/lifts/complexes')).json() as BarbellComplexResponse[]).filter((c) => !c.builtIn)).toEqual([]);
     expect((await other('PATCH', `/lifts/complexes/${mine.id}`, { name: 'Taken' })).statusCode).toBe(404);
     expect((await other('DELETE', `/lifts/complexes/${mine.id}`)).statusCode).toBe(404);
     await create('Bear', other);
