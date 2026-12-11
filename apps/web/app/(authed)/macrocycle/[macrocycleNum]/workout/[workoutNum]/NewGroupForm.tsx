@@ -257,7 +257,7 @@ export default function NewGroupForm({
             </label>
           ))}
           <p className={styles.complexNote}>
-            Saved to your complexes in Settings → Groups, and added {unplanned ? 'to this workout' : 'for today'}. Doesn’t
+            Saved to your complexes in Settings → Complexes & Groups, and added {unplanned ? 'to this workout' : 'for today'}. Doesn’t
             change your training maxes.
           </p>
         </fieldset>

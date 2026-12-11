@@ -935,14 +935,15 @@ export default function ProgramEditor({
           );
         })}
 
-        {/* A new tab, so the program being edited isn't lost (#1506). */}
-        {complexes !== null && complexes.length === 0 && (
+        {/* A new tab, so the program being edited isn't lost (#1506). Shown whatever the lifter
+            has, since the built-in complexes mean the list is never empty (#2089). */}
+        {complexes !== null && (
           <p className={styles.complexesNote}>
-            No complexes yet. Make one in{' '}
+            {complexes.length === 0 ? 'No complexes yet. Make one in' : 'See or build complexes in'}{' '}
             <Link href="/settings/groups" target="_blank" rel="noopener">
-              Settings → Groups
+              Settings → Complexes &amp; Groups
             </Link>{' '}
-            (opens a new tab) to plan it here.
+            (opens a new tab) to plan {complexes.length === 0 ? 'it' : 'them'} here.
           </p>
         )}
 
