@@ -1,4 +1,5 @@
-import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { ComplexInterval } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
 import { formatStages, styleLabel } from '../../services/sets/setStages';

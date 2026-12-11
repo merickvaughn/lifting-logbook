@@ -1,4 +1,5 @@
-import { ImportError, IMPORT_ERROR_FIELD_LIFT, SAVED_GROUP_LIMITS } from '@lifting-logbook/types';
+import type { ImportError } from '@lifting-logbook/types';
+import { IMPORT_ERROR_FIELD_LIFT, SAVED_GROUP_LIMITS } from '@lifting-logbook/types/values';
 import { savedGroupSizeProblem } from '../../services/sets/savedGroups';
 import { SavedGroupImportRow } from '../parser/parseSavedGroups';
 

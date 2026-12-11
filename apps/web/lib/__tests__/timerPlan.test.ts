@@ -1,6 +1,6 @@
 import { buildTimerQueue, defaultTimerSettings } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { emptyFocusDayState } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import type { WorkoutLiftResponse } from '@lifting-logbook/types';
 import { NO_DAY_EDITS, type WorkoutDayEdits } from '@lifting-logbook/view-models';
 import { focusRowIds, plannedRowIds } from '@/lib/focusWorkout';

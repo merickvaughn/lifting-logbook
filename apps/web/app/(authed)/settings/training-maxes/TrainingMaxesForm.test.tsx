@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DEFAULT_WEIGHT_INCREMENT, type CustomLiftResponse } from '@lifting-logbook/types';
+import type { CustomLiftResponse } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import TrainingMaxesForm from './TrainingMaxesForm';
 import { saveTrainingMaxes } from './actions';
 

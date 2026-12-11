@@ -9,6 +9,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./values": {
+      "types": "./dist/values.d.ts",
+      "default": "./dist/values.js"
+    },
     "./response-schemas": {
       "types": "./dist/response-schemas.d.ts",
       "default": "./dist/response-schemas.js"
@@ -17,6 +21,9 @@
   },
   "typesVersions": {
     "*": {
+      "values": [
+        "dist/values.d.ts"
+      ],
       "response-schemas": [
         "dist/response-schemas.d.ts"
       ]

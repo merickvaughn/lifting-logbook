@@ -1,10 +1,12 @@
 import { Body, Controller, Headers, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common';
-import {
-  MACROCYCLE_ID_HEADER,
+import type {
   MacrocycleDashboardResponse,
   RecalculateMaxesResponse,
   RedateMacrocycleResponse,
 } from '@lifting-logbook/types';
+import {
+  MACROCYCLE_ID_HEADER,
+} from '@lifting-logbook/types/values';
 import { weekTypeForDate } from '@lifting-logbook/core';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';

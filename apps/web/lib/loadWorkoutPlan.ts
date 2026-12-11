@@ -2,7 +2,7 @@ import 'server-only';
 
 import { builtInLiftFor, complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types';
+import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types/values';
 import type { BarbellComplexResponse, FocusDayPlanResponse, WeightUnit, WorkoutResponse } from '@lifting-logbook/types';
 import {
   fetchBarbellComplexes,

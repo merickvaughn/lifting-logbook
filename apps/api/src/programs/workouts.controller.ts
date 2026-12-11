@@ -7,7 +7,8 @@ import {
   Param,
 } from '@nestjs/common';
 import { LiftRecord, applyDayGroups, complexIdOf, liftIdFor, liftOccurrenceKey, toIsoDate } from '@lifting-logbook/core';
-import { WorkoutResponse, rowGroupOptOut } from '@lifting-logbook/types';
+import type { WorkoutResponse } from '@lifting-logbook/types';
+import { rowGroupOptOut } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { modificationNamesFor } from '../lifts/lift-modification.util';
 import { AuthUser } from '../ports/auth';

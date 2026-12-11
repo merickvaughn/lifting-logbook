@@ -1,4 +1,4 @@
-import { SUPPLEMENT_SUGGESTION_NAME_MAX } from '@lifting-logbook/types';
+import { SUPPLEMENT_SUGGESTION_NAME_MAX } from '@lifting-logbook/types/values';
 import { clip } from './suggestion-shape';
 
 /**

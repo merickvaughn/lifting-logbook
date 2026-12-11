@@ -123,6 +123,9 @@ jobs:
       - name: Unit test board-ID sync parsing
         run: node --test scripts/check-board-id-sync.test.mjs
 
+      - name: Verify no board query truncates (item-list, items(first) without after)
+        run: node scripts/check-board-enumeration.mjs && node --test scripts/check-board-enumeration.test.mjs
+
       - name: Unit test the project-board Epic label mapping
         run: node --test scripts/project-board-epic.test.mjs
 
@@ -278,16 +281,6 @@ jobs:
           node-version: '20.11.1'
           cache: 'npm'
 
-      # Restore-only: lint-and-test owns saving the turbo cache, so this job reuses the latest
-      # saved cache (the api build) without racing it for the same key. See #845.
-      - name: Restore Turborepo cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-
-
       - name: Install dependencies
         run: npm ci
 
@@ -296,8 +289,15 @@ jobs:
         env:
           DATABASE_URL: postgresql://lifting:lifting@localhost:5432/lifting_test
 
+      # Runs Jest directly, not through turbo: turbo's strict env mode hands a task only the
+      # variables turbo.json declares, so `turbo run test` dropped DATABASE_URL and Jest fell back
+      # to Testcontainers, leaving the service above unused. Run directly, globalSetup takes its
+      # passthrough path against this service. turbo.json deliberately still doesn't declare
+      # DATABASE_URL, so a developer's shell value never reaches a local `npm test` (#1688).
+      # apps/api's Jest maps the workspace libraries to source and npm ci's postinstall generates
+      # the Prisma client, so no build step is needed.
       - name: DB Integration Tests
-        run: npx turbo run test --filter=@lifting-logbook/api -- --testPathPatterns=db\\.e2e
+        run: npm run test:db -w @lifting-logbook/api
         env:
           DATABASE_URL: postgresql://lifting:lifting@localhost:5432/lifting_test
 

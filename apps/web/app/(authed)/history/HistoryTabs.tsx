@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyMeasurementResponse,
   BodyMeasurementValue,
@@ -148,6 +148,9 @@ export default function HistoryTabs({
         ]),
     );
   };
+  /** A deleted value leaves the list now; the next read no longer has it either (#1999). */
+  const onMeasurementDeleted = (deleted: BodyMeasurementResponse) =>
+    setRecorded((held) => new Map([...held, [measurementKey(deleted), null]]));
 
   return (
     <div>
@@ -216,6 +219,7 @@ export default function HistoryTabs({
             }
             measurements={shownMeasurements}
             onRecorded={onRecorded}
+            onDeleted={onMeasurementDeleted}
             lengthUnit={shownLengthUnit}
             onLengthUnitChange={(next) => setLengthPick({ from: lengthUnit, unit: next })}
             loadFailed={measurementsFailed}

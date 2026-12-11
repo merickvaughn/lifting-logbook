@@ -1,10 +1,12 @@
 import { IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { Transform } from 'class-transformer';
-import {
+import type {
   CreateLiftModificationRequest,
-  LIFT_MODIFICATION_MAX_MODES,
   LiftModificationMaxMode,
 } from '@lifting-logbook/types';
+import {
+  LIFT_MODIFICATION_MAX_MODES,
+} from '@lifting-logbook/types/values';
 
 /** Bounds shared with UpdateLiftModificationDto, which reaches the same columns. */
 export const MAX_MODIFICATION_NAME_LENGTH = 100;

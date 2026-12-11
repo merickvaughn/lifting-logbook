@@ -1,10 +1,12 @@
 import { IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { Transform } from 'class-transformer';
-import {
-  LIFT_MODIFICATION_MAX_MODES,
+import type {
   LiftModificationMaxMode,
   UpdateLiftModificationRequest,
 } from '@lifting-logbook/types';
+import {
+  LIFT_MODIFICATION_MAX_MODES,
+} from '@lifting-logbook/types/values';
 import {
   MAX_MODIFICATION_DESCRIPTION_LENGTH,
   MAX_MODIFICATION_NAME_LENGTH,

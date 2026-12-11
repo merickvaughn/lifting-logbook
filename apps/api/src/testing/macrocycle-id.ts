@@ -1,7 +1,8 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { InjectOptions, LightMyRequestResponse } from 'fastify';
 import { parseLiftRecordId } from '@lifting-logbook/core';
-import { MACROCYCLE_ID_HEADER, MacrocycleSummaryResponse } from '@lifting-logbook/types';
+import type { MacrocycleSummaryResponse } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 
 /**
  * The number a page write names, read the way its route reads it: from the URL, from the body of

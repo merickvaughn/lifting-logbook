@@ -1,12 +1,14 @@
 import { toIsoDate } from '../dates';
-import {
+import type {
   ImportError,
+} from '@lifting-logbook/types';
+import {
   IMPORT_ERROR_FIELD_LIFT,
   MACROCYCLE_STATUSES,
   MAX_SET_MODIFICATIONS,
   SET_STRUCTURE_LIMITS,
   SET_STYLES,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { LiftRecord } from '../../models';
 import { setStructureProblem } from '../../services/sets/setStages';
 import type { AssignBlankField, ParsedLiftRecord } from '../parser/parseLiftRecords';

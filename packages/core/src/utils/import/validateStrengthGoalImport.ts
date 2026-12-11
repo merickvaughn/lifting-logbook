@@ -1,4 +1,5 @@
-import { ImportError, ImportGoalSpellingCollision, IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types';
+import type { ImportError, ImportGoalSpellingCollision } from '@lifting-logbook/types';
+import { IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types/values';
 import { liftIdFor } from '../../catalog/liftIdentity';
 import { DEFAULT_SLOT_MAP } from '../../catalog/slotMaps';
 import { StrengthGoalEntry } from '../../models';

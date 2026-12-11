@@ -147,7 +147,10 @@ describe('WorkoutTimerView', () => {
       for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
 
       expect(screen.getByText('Done')).toBeInTheDocument();
-      expect(screen.getByText('Every timed set is done · tap start to go again')).toBeInTheDocument();
+      // It says the timer recorded nothing, and where to log the sets (#1977).
+      expect(
+        screen.getByText("Every timed set is done · The timer logs nothing: record your sets with Start Logging"),
+      ).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Start' }));
       expect(screen.queryByText('Done')).not.toBeInTheDocument();

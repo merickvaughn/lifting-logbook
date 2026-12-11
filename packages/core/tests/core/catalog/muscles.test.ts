@@ -1,4 +1,4 @@
-import { MUSCLE_GROUPS } from '@lifting-logbook/types';
+import { MUSCLE_GROUPS } from '@lifting-logbook/types/values';
 import {
   LIFT_CATALOG,
   buildMuscleTargetResolver,

@@ -2,17 +2,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { ThemeProvider, useTheme, type Theme } from './theme';
+import { useTheme, type Theme } from '../../theme';
 
-export default function App() {
-  return (
-    <ThemeProvider>
-      <HomeScreen />
-    </ThemeProvider>
-  );
-}
-
-function HomeScreen() {
+export default function HomeScreen() {
   const { theme, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   return (

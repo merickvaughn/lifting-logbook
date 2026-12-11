@@ -1,7 +1,7 @@
 {
   "name": "@lifting-logbook/mobile",
   "version": "1.0.0",
-  "main": "index.ts",
+  "main": "expo-router/entry",
   "private": true,
   "scripts": {
     "dev": "expo start",
@@ -10,18 +10,23 @@
     "web": "expo start --web",
     "export": "expo export",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
+    "typecheck": "node scripts/generate-route-types.mjs && tsc --noEmit -p tsconfig.typecheck.json",
     "test": "jest"
   },
   "dependencies": {
     "@lifting-logbook/design-tokens": "*",
     "@lifting-logbook/types": "*",
     "expo": "~55.0.27",
+    "expo-constants": "~55.0.17",
+    "expo-linking": "~55.0.17",
+    "expo-router": "~55.0.18",
     "expo-splash-screen": "~55.0.22",
     "expo-status-bar": "~55.0.6",
     "expo-system-ui": "~55.0.22",
     "react": "19.2.0",
-    "react-native": "0.83.10"
+    "react-native": "0.83.10",
+    "react-native-safe-area-context": "~5.6.2",
+    "react-native-screens": "~4.23.0"
   },
   "devDependencies": {
     "@testing-library/react-native": "^13.3.3",

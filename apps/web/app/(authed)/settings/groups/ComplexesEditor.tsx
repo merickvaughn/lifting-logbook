@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { maxComplexRounds } from '@lifting-logbook/core';
-import { COMPLEX_LIMITS } from '@lifting-logbook/types';
+import { COMPLEX_LIMITS } from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   ComplexComponent,

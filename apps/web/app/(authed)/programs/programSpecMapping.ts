@@ -11,7 +11,8 @@
 // These helpers convert between the two shapes. They are kept free of React /
 // Next imports so they can be unit-tested directly. See issue #751.
 import { completeLastSetPlan, lastSetRowProblem, type LastSetPlanDraft } from '@lifting-logbook/core';
-import { WEEK_TYPES, type CustomProgramSpecResponseRow, type CustomProgramSpecRow, type WeekType } from '@lifting-logbook/types';
+import type { CustomProgramSpecResponseRow, CustomProgramSpecRow, WeekType } from '@lifting-logbook/types';
+import { WEEK_TYPES } from '@lifting-logbook/types/values';
 
 /** The editor edits exactly these three weeks (matches the API DTO's `@IsIn([1,2,3])`). */
 export const WEEKS = [1, 2, 3] as const;

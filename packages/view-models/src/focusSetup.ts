@@ -9,18 +9,20 @@ import {
   nextStart,
   parseIsoDate,
 } from '@lifting-logbook/core';
+import type {
+  CreateFocusBlockRequest,
+  FocusArea,
+  FocusBlock,
+  FocusInclude,
+  FocusOverlap,
+  FocusProgression,
+  FocusSelection,
+  UpdateFocusBlockRequest,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_TIMER,
   FOCUS_AREAS,
-  type CreateFocusBlockRequest,
-  type FocusArea,
-  type FocusBlock,
-  type FocusInclude,
-  type FocusOverlap,
-  type FocusProgression,
-  type FocusSelection,
-  type UpdateFocusBlockRequest,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 
 /** A block ending within this many days asks what comes next, as in the prototype. */
 export const RENEW_WINDOW_DAYS = 10;

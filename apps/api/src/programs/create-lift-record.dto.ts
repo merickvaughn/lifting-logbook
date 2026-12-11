@@ -20,15 +20,17 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
-import {
-  COMPLEX_LIMITS,
+import type {
   CreateLiftRecordRequest,
   CreateNonCycleWorkoutRequest,
-  SET_STRUCTURE_LIMITS,
-  SET_STYLES,
   SetStage,
   SetStyle,
 } from '@lifting-logbook/types';
+import {
+  COMPLEX_LIMITS,
+  SET_STRUCTURE_LIMITS,
+  SET_STYLES,
+} from '@lifting-logbook/types/values';
 import {
   BARE_DATE_MESSAGE,
   BARE_DATE_PATTERN,

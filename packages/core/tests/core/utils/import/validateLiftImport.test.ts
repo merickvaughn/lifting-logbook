@@ -413,6 +413,9 @@ describe("validateLiftImport", () => {
     it.each([
       ["Dumbbell Bench Press", "dumbbell-bench-press"],
       ["Dumbbell Lunge", "dumbbell-lunge"],
+      // #2078
+      ["Thruster", "thruster"],
+      ["Battle Ropes", "battle-ropes"],
     ])("recognizes %s as the catalog lift %s", (name, id) => {
       for (const form of [name, id]) {
         const records = [makeRecord({ lift: form as LiftRecord["lift"] })];

@@ -6,15 +6,17 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { InjectOptions } from 'fastify';
 import { strFromU8, unzipSync } from 'fflate';
+import type {
+  CustomLiftResponse,
+  ImportCommitResponse,
+  ImportPreviewResponse,
+  ImportUndoResponse,
+  ProgramDayGroupResponse,
+  WorkoutResponse,
+} from '@lifting-logbook/types';
 import {
   MACROCYCLE_ID_HEADER,
-  type CustomLiftResponse,
-  type ImportCommitResponse,
-  type ImportPreviewResponse,
-  type ImportUndoResponse,
-  type ProgramDayGroupResponse,
-  type WorkoutResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { createTestApp } from '../testing/create-test-app';
 
 // Leangains plans days at offsets 0, 2 and 4: Days 1, 2 and 3. Day 1 has Bench Press and Cable Row.

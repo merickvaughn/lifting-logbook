@@ -104,14 +104,6 @@ gh api graphql -f query='
             }
           }
         }
-        items(first: 50) {
-          nodes {
-            id
-            content {
-              ... on Issue { number title }
-            }
-          }
-        }
       }
     }
   }
@@ -127,7 +119,6 @@ console.log('EPIC_FIELD_ID=' + epic.id);
 console.log('PRIORITY_FIELD_ID=' + prio.id);
 epic.options.forEach(o => console.log('EPIC_OPT_' + o.name.replace(/[^A-Za-z0-9]/g,'_').toUpperCase() + '=' + o.id));
 prio.options.forEach(o => console.log('PRIO_OPT_' + o.name.replace(/[^A-Za-z0-9]/g,'_').toUpperCase() + '=' + o.id));
-d.items.nodes.filter(i=>i.content&&i.content.number).forEach(i => console.log('ITEM_' + i.content.number + '=' + i.id));
 ")"
 rm -f "$TMPFILE"
 
@@ -138,9 +129,16 @@ OPT_TYPES="$EPIC_OPT_SHARED_TYPES"
 OPT_CICD="$EPIC_OPT_CI_CD_FOUNDATION"
 OPT_P1="$PRIO_OPT_P1___HIGH"
 
+# Looks the issue's item up directly rather than paging the board, which truncates (#950).
 item_id_for_issue() {
-  local varname="ITEM_$1"
-  echo "${!varname}"
+  gh api graphql -f query='
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        issue(number: $number) { projectItems(first: 10) { nodes { id project { id } } } }
+      }
+    }
+  ' -f owner="$OWNER" -f name="${REPO#*/}" -F number="$1" \
+    --jq ".data.repository.issue.projectItems.nodes[] | select(.project.id == \"$PROJECT_ID\") | .id"
 }
 
 # ── GraphQL mutation helper ────────────────────────────────────────────────────
@@ -181,7 +179,9 @@ echo ""
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 
-ITEM_COUNT=$(gh project item-list "$PROJECT_NUMBER" --owner "$OWNER" --format json --jq '.items | length')
+ITEM_COUNT=$(gh api graphql -f query='
+  query($id: ID!) { node(id: $id) { ... on ProjectV2 { items { totalCount } } } }
+' -f id="$PROJECT_ID" --jq '.data.node.items.totalCount')
 echo "==> Done."
 echo ""
 echo "    Project:  $PROJECT_URL"

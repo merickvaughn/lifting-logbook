@@ -1,4 +1,5 @@
-import { ImportUndoResponse, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { ImportUndoResponse } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import {
   BUILT_IN_KNOWN_PROGRAMS,
   KnownProgram,

@@ -1,13 +1,15 @@
+import type {
+  Ingredient,
+  SupplementDayType,
+  SupplementDose,
+  SupplementItem,
+  SupplementSlot,
+  WorkoutSlot,
+} from '@lifting-logbook/types';
 import {
   INGREDIENT_UNITS,
   WORKOUT_SLOTS,
-  type Ingredient,
-  type SupplementDayType,
-  type SupplementDose,
-  type SupplementItem,
-  type SupplementSlot,
-  type WorkoutSlot,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { isClockTime } from './clock';
 
 export interface Placement {

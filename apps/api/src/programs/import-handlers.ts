@@ -1,10 +1,12 @@
-import {
+import type {
   ImportError,
   ImportKind,
   ImportPreview,
   ImportCommitResponse,
-  NON_CYCLE_PROGRAM,
 } from '@lifting-logbook/types';
+import {
+  NON_CYCLE_PROGRAM,
+} from '@lifting-logbook/types/values';
 import {
   SpreadsheetCell,
   LiftRecord,

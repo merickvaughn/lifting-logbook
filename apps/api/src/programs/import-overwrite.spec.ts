@@ -1,5 +1,5 @@
 import { liftRecordNaturalKey } from '@lifting-logbook/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { TRAINING_TABLES, TrainingData, TrainingRow } from '../ports/ITrainingDataRepository';
 import { parseOverwrite, parseOverwriteRange, planOverwrite } from './import-overwrite';
 import { NON_CYCLE_ROW_KEY } from './macrocycle-history.util';
