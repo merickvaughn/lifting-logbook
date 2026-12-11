@@ -1,9 +1,10 @@
 # @lifting-logbook/mobile
 
 The Lifting Logbook mobile app: React Native on Expo (SDK 55, React Native 0.83, React 19.2). It
-is a placeholder today. Its one screen, [`app/(authed)/index.tsx`](app/(authed)/index.tsx), says
-"Coming soon", and the app
-depends only on `@lifting-logbook/types` and `@lifting-logbook/design-tokens`. The strategy is in
+signs in with Clerk and reads from the API: the sign-in screen, [`app/sign-in.tsx`](app/sign-in.tsx),
+signs in with a code sent by email, and the home screen,
+[`app/(authed)/index.tsx`](app/(authed)/index.tsx), shows who is signed in and their latest
+weigh-in, with sign-out. The strategy is in
 [ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
 storage, sync, theming, shared logic) is in
 [ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md), and the mobile phase's preparatory work is
@@ -14,12 +15,31 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | # | Path | What it is |
 |---|---|---|
 | 1 | [`app/`](app/) | The screens, routed by [Expo Router](https://docs.expo.dev/router/introduction/) from their file paths ([ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) decision 1). The package `main` is `expo-router/entry` |
-| 2 | [`app/_layout.tsx`](app/_layout.tsx) | The root layout: wraps every screen in the theme |
-| 3 | [`app/(authed)/`](app/(authed)/) | Signed-in screens, the same route group as `apps/web/app/(authed)/`; the group adds nothing to the path, so `(authed)/index.tsx` is `/` |
+| 2 | [`app/_layout.tsx`](app/_layout.tsx) | The root layout: wraps every screen in Clerk (session kept in `expo-secure-store`) and the theme |
+| 3 | [`app/(authed)/`](app/(authed)/) | Signed-in screens, the same route group as `apps/web/app/(authed)/`; the group adds nothing to the path, so `(authed)/index.tsx` is `/`. Its layout sends a signed-out visit to `/sign-in` |
 | 4 | [`app.json`](app.json) | Expo app configuration |
 | 5 | [`theme.tsx`](theme.tsx) | The theme context: `ThemeProvider` and `useTheme()`, with colors from `@lifting-logbook/design-tokens` that follow the device's light or dark setting |
 | 6 | [`jest.config.js`](jest.config.js) | Jest on the `jest-expo` preset |
 | 7 | [`scripts/generate-route-types.mjs`](scripts/generate-route-types.mjs) | Writes Expo Router's typed-route declarations for `typecheck` |
+| 8 | [`app/sign-in.tsx`](app/sign-in.tsx) | Sign-in with a one-time code sent by email; no password is typed or stored |
+| 9 | [`config.ts`](config.ts) | Which environment a build talks to: its API URL and Clerk publishable key, both public values, picked by `EXPO_PUBLIC_APP_ENV` (default `staging`) |
+| 10 | [`auth.ts`](auth.ts), [`api.ts`](api.ts) | The auth-header strategy (the Clerk session token as a bearer header) and `useApiClient()`, the one API client |
+| 11 | [`components/Button.tsx`](components/Button.tsx) | The shared button, at least 48 dp tall |
+
+## Environments
+
+A build talks to the environment `EXPO_PUBLIC_APP_ENV` names when the bundle is built, and to
+staging when it is unset. Only staging exists today; production is added once its Clerk instance is
+checked for native sign-in. [`config.ts`](config.ts) holds only public values: the API checks the
+Clerk token itself, and a publishable key is on every sign-in page. Never put a secret key there.
+
+To sign in on an emulator against staging, use `mobile-signin+clerk_test@example.com` with the code
+`424242`. Staging's Clerk instance is a development instance, where a `+clerk_test` address takes
+that fixed code and no email is sent
+([Clerk test emails](https://clerk.com/docs/guides/development/testing/test-emails-and-phones)). That
+user has no password. The address and code are public on purpose: it is a test account in a Clerk
+development instance and holds nothing private. Anyone can sign in as it and change its data, so
+nothing may depend on that data staying as it is; add a weigh-in yourself if you need one to show.
 
 Typed routes are on (`experiments.typedRoutes` in `app.json`), so a `<Link>` or `router.push` to a
 path with no screen fails `npm run typecheck -w @lifting-logbook/mobile`. The declarations live in
@@ -27,11 +47,17 @@ the gitignored `.expo/types/` and `expo-env.d.ts`; `expo start` writes them, and
 script writes them first with `scripts/generate-route-types.mjs`, so CI needs no dev server.
 
 React Native, Expo and Expo Router are hoisted to the repo-root `node_modules`, so the root
-`package.json` pins `react` to this app's exact version; otherwise the hoisted packages resolve a
-different React from the app's and the bundle loads two. Bump the two pins together.
+`package.json` pins `react` and `react-dom` to this app's exact versions; otherwise the hoisted
+packages resolve a different React from the app's and the bundle loads two. `react-dom` matters
+because Clerk's `@clerk/react` imports it when it loads, and React refuses to run beside a
+`react-dom` of another version. Bump the pins together.
 
-Start the Expo dev server with `npm run dev -w @lifting-logbook/mobile` (or the `android`, `ios`
-and `web` scripts in [`package.json`](package.json)).
+Start the Expo dev server from the repo root with `npx turbo run dev --filter=@lifting-logbook/mobile`.
+The app loads `@lifting-logbook/api-client`, `types` and `design-tokens` from their built `dist`, and
+Turbo builds them first. `npm run dev -w @lifting-logbook/mobile` (and the `android`, `ios` and `web`
+scripts in [`package.json`](package.json)) start `expo start` directly, so run
+`npx turbo run build --filter=@lifting-logbook/mobile^...` before them, or a fresh worktree can't
+find those packages and an old one runs a stale build.
 
 ## Testing
 
@@ -47,8 +73,14 @@ Jest 30. `react-test-renderer` is pinned to exactly the `react` version; bump th
 or React Native Testing Library fails with "Incompatible React versions".
 
 `npm run typecheck -w @lifting-logbook/mobile` type-checks the app and its tests through
-`tsconfig.typecheck.json`, which resolves `@lifting-logbook/design-tokens` and
-`@lifting-logbook/types` to their source so no build is needed first. The root
+`tsconfig.typecheck.json`, which resolves `@lifting-logbook/design-tokens`,
+`@lifting-logbook/types` and `@lifting-logbook/api-client` to their source so no build is needed
+first.
+
+Tests never reach a deployed API: [`jest.setup.ts`](jest.setup.ts) replaces `fetch` with a request
+that never settles, so a test that reads from the API stubs `fetch` itself. Clerk is replaced by
+the manual mock in [`__mocks__/@clerk/expo.tsx`](__mocks__/@clerk/expo.tsx), which a test steers
+through its `clerk` object. The root
 `npm run typecheck` runs it too.
 
 The app follows the device's light or dark setting through `app.json`'s
@@ -68,12 +100,14 @@ The app runs on Hermes, which has no Node built-ins, no `Buffer` and no DOM.
 - **Workspace packages built to run on Hermes:** `@lifting-logbook/types`,
   `@lifting-logbook/design-tokens`, `@lifting-logbook/core` (the root barrel),
   `@lifting-logbook/api-client` and `@lifting-logbook/view-models` (screen data built from API
-  responses). Add each to `package.json` before importing it; today `types` and `design-tokens`
-  are there.
+  responses). Add each to `package.json` before importing it; today `types`, `design-tokens` and
+  `api-client` are there.
 - **Colors come from `useTheme()` in [`theme.tsx`](theme.tsx)**, never a literal in a screen, so
   they can't drift from web's and they follow the device's dark setting ([ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) §5).
 - **Never import `@lifting-logbook/core/csv`.** It loads `csv-parse`, which needs `Buffer`
   ([#1618](https://github.com/merickvaughn/lifting-logbook/issues/1618)).
 - **Never import from `apps/api` or `apps/web`.** Shared code goes in a `packages/*` workspace.
-- **Call the API through `@lifting-logbook/api-client`**, passing a `baseUrl` and a
-  `getAuthHeaders()` for the mobile app's auth, rather than writing `fetch` calls by hand.
+- **Call the API through `useApiClient()` in [`api.ts`](api.ts)**, the one
+  `@lifting-logbook/api-client` instance, rather than writing `fetch` calls by hand.
+- **Never log a token.** Nothing in `auth.ts` or `api.ts` writes to the console, and
+  [`auth.test.tsx`](auth.test.tsx) fails if a log call carries the session token.

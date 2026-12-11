@@ -1,16 +1,90 @@
+import { useAuth, useUser } from '@clerk/expo';
+import type { BodyWeightResponse } from '@lifting-logbook/types';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { useApiClient } from '../../api';
+import { Button } from '../../components/Button';
 import { useTheme, type Theme } from '../../theme';
 
+type Latest =
+  | { status: 'loading' }
+  | { status: 'loaded'; weighIn: BodyWeightResponse | null }
+  | { status: 'error' };
+
+/**
+ * The signed-in home screen. Its one read, the latest weigh-in, proves the app reaches the API as
+ * the signed-in user (#2049); the real home screen comes with the screens that follow.
+ */
 export default function HomeScreen() {
   const { theme, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const { signOut } = useAuth();
+  const { user } = useUser();
+  const client = useApiClient();
+  const [latest, setLatest] = useState<Latest>({ status: 'loading' });
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  // Only the newest request may set state: each load takes the next number, and unmounting or a
+  // new client moves the counter on, so a slower earlier request (from Retry too) is ignored.
+  const request = useRef(0);
+
+  const load = useCallback(() => {
+    const id = ++request.current;
+    setLatest({ status: 'loading' });
+    client.fetchLatestBodyWeight().then(
+      (weighIn) => id === request.current && setLatest({ status: 'loaded', weighIn }),
+      () => id === request.current && setLatest({ status: 'error' }),
+    );
+  }, [client]);
+
+  useEffect(() => {
+    load();
+    return () => {
+      request.current++;
+    };
+  }, [load]);
+
+  async function handleSignOut() {
+    setSignOutFailed(false);
+    try {
+      await signOut();
+    } catch {
+      setSignOutFailed(true);
+    }
+  }
+
   return (
     <View testID="home-screen" style={styles.container}>
-      <Text style={styles.title}>Lifting Logbook</Text>
-      <Text style={styles.body}>Coming soon.</Text>
+      <Text accessibilityRole="header" style={styles.title}>
+        Lifting Logbook
+      </Text>
+      <Text style={styles.body}>Signed in as {user?.primaryEmailAddress?.emailAddress ?? 'you'}</Text>
+      <View style={styles.card}>
+        <Text style={styles.label}>Latest weigh-in</Text>
+        {latest.status === 'loading' ? (
+          <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading your latest weigh-in" />
+        ) : latest.status === 'error' ? (
+          <>
+            <Text accessibilityRole="alert" style={styles.error}>
+              Couldn’t load your latest weigh-in. Check your connection and try again.
+            </Text>
+            <Button label="Retry" onPress={load} />
+          </>
+        ) : latest.weighIn ? (
+          <Text style={styles.value}>
+            {latest.weighIn.weight} {latest.weighIn.unit} on {latest.weighIn.date}
+          </Text>
+        ) : (
+          <Text style={styles.body}>No weigh-ins yet.</Text>
+        )}
+      </View>
+      {signOutFailed ? (
+        <Text accessibilityRole="alert" style={[styles.error, styles.signOutError]}>
+          Couldn’t sign out. Check your connection and try again.
+        </Text>
+      ) : null}
+      <Button label="Sign out" variant="secondary" onPress={handleSignOut} />
       {/* Light status-bar content on the dark theme, dark content on the light one. */}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </View>
@@ -22,8 +96,8 @@ function makeStyles(theme: Theme) {
     container: {
       flex: 1,
       backgroundColor: theme.colorBg,
-      alignItems: 'center',
       justifyContent: 'center',
+      padding: 24,
     },
     title: {
       fontSize: 24,
@@ -32,7 +106,21 @@ function makeStyles(theme: Theme) {
       color: theme.colorTextHeading,
     },
     body: {
+      fontSize: 16,
       color: theme.colorText,
     },
+    card: {
+      backgroundColor: theme.colorSurface,
+      borderColor: theme.colorBorder,
+      borderWidth: 1,
+      borderRadius: 8,
+      padding: 16,
+      marginVertical: 24,
+      gap: 12,
+    },
+    label: { fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
+    value: { fontSize: 20, fontWeight: '600', color: theme.colorText },
+    error: { fontSize: 14, color: theme.colorErrorText },
+    signOutError: { marginBottom: 12 },
   });
 }
