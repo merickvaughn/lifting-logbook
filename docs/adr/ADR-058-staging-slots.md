@@ -17,7 +17,7 @@ Nothing here was run against live infrastructure. Where a number comes from a Go
 
 ## Decision
 
-**Build, but in two steps, and put the decision to the owner (see Recommendation).** Add **two pull-request slots** (`pr1`, `pr2`). The current slot stays what the merge queue and `deploy.yml` use. Raise Cloud SQL to `db-g1-small` before the second slot, not after.
+**Build, but in two steps, and put the decision to the owner (see Recommendation).** Target **two pull-request slots** (`pr1` first, then `pr2`). The current slot stays what the merge queue and `deploy.yml` use. Raise Cloud SQL to `db-g1-small` before the second slot, not after.
 
 ## Answers to the six questions
 
@@ -107,7 +107,7 @@ Why not build both at once: the second slot is where the cost and the tight conn
 
 ## Consequences
 
-**Improves:** PR run waiting time; merge-queue runs never wait behind a PR run; a PR's leftover staging state harms a quarter to a half as many runs.
+**Improves:** PR run waiting time; merge-queue runs never wait behind a PR run; a PR's leftover staging state harms about half as many runs (with two PR slots).
 **Degrades:** more staging surface to keep in step (two more services and databases, a second Terraform root module); the connection budget needs a number in code, not only a comment; a Cloud SQL tier change.
 **Reversible:** a slot is removed by deleting its root module's state and the lock objects; the tier goes back down in place. Neither touches data anyone keeps.
 **Compatibility:** `staging-env-lock.py` gains `--slot`/slot objects; the default (no slot) stays the main object, so `deploy.yml` and old branches keep working. A branch cut before the change keeps taking the main lock and works as it does today.
