@@ -152,10 +152,10 @@ export function groupColumn(s: CustomProgramSpecRow, stored?: StoredColumns): st
 
 /**
  * The row's group timing (#2064), kept and cleared the way {@link groupColumn} is, but kept only
- * while the row is still in a group (core `keptGroupTiming`).
+ * while the row is still in the group it was stored in (core `keptGroupTiming`).
  */
 export function groupTimingColumn(s: CustomProgramSpecRow, stored?: StoredColumns): GroupTiming | null {
-  return keptGroupTiming(s.groupTiming, stored?.groupTiming, groupColumn(s, stored));
+  return keptGroupTiming(s.groupTiming, stored?.groupTiming, groupColumn(s, stored), stored?.group);
 }
 
 /** Whether the row's sets climb (#1819), kept and cleared, and stored, the way {@link holdsMaxColumn} is. */
@@ -217,8 +217,13 @@ function rowsAfterImportByKey(
     const stored = existingByKey.get(key);
     const group = r.group === undefined ? stored?.group : r.group;
     // And its timing (#2064), kept from the stored row, with no `Group Timing` column, while it
-    // is still in a group.
-    after.set(key, { week: r.week, offset: r.offset, group, groupTiming: keptGroupTiming(r.groupTiming, stored?.groupTiming, group) });
+    // is still in its stored group.
+    after.set(key, {
+      week: r.week,
+      offset: r.offset,
+      group,
+      groupTiming: keptGroupTiming(r.groupTiming, stored?.groupTiming, group, stored?.group),
+    });
   }
   return after;
 }

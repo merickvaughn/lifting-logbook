@@ -123,7 +123,9 @@ export function validateProgramSpecImport(
 
   // A timing on a row with no group, or one a group's rows disagree on (#2064), among the rows
   // still valid, so a timing already reported as unreadable isn't reported again as a mismatch.
-  const checked = rows.flatMap((r, index) => (failed.has(index) ? [] : [{ ...r, index }]));
+  // A file with no `Group` column keeps each row's stored group, which only the check against the
+  // stored rows can see, so its rows are left to that check.
+  const checked = rows.flatMap((r, index) => (failed.has(index) || r.group === undefined ? [] : [{ ...r, index }]));
   for (const { index, code, message } of groupTimingConflicts(checked)) {
     const at = checked[index]?.index ?? index;
     errors.push({ row: at + 1, field: 'groupTiming', code, message });

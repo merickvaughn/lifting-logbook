@@ -62,7 +62,11 @@ export class WtDecrementWithinSetBound implements ValidatorConstraintInterface {
 // A row's group timing (#2064): `{ kind: 'cap', seconds }` or `{ kind: 'interval', seconds, rounds }`
 // and nothing else, within core's bounds. A timing on a row with no group, and one its group's rows
 // disagree on, are refused by the repository, which sees the rows an update keeps.
-const GROUP_TIMING_KEYS = { cap: ['kind', 'seconds'], interval: ['kind', 'seconds', 'rounds'] } as const;
+// Typed from GroupTiming, so a new kind or field fails typecheck here rather than refusing a valid
+// timing at run time.
+const GROUP_TIMING_KEYS: {
+  readonly [K in GroupTiming['kind']]: readonly (keyof Extract<GroupTiming, { kind: K }>)[];
+} = { cap: ['kind', 'seconds'], interval: ['kind', 'seconds', 'rounds'] };
 @ValidatorConstraint({ name: 'isGroupTiming', async: false })
 export class IsGroupTiming implements ValidatorConstraintInterface {
   validate(value: unknown): boolean {

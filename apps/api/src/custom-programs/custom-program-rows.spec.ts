@@ -114,6 +114,11 @@ describe('custom-program-rows', () => {
       expect(groupTimingColumn({ ...ROW, group: null }, STORED)).toBeNull();
     });
 
+    it("drops a kept timing when the row moves to another group, so it doesn't bring its old group's", () => {
+      // STORED is in group A.
+      expect(groupTimingColumn({ ...ROW, group: 'B' }, STORED)).toBeNull();
+    });
+
     describe('a stored value that is not a timing in bounds', () => {
       let warn: jest.SpyInstance;
       beforeEach(() => {
@@ -232,6 +237,18 @@ describe('custom-program-rows', () => {
         return row;
       };
       expect(storedGroupErrors(stored, [clear(1), clear(2)])).toEqual([]);
+    });
+
+    it('lets a file with no Group Timing column move a timed group to an untimed letter', () => {
+      const stored = [
+        spec(1, { group: 'A', groupTiming: CAP }), spec(2, { group: 'A', groupTiming: CAP }),
+        spec(3, { group: 'B', groupTiming: null }), spec(4, { group: 'B', groupTiming: null }),
+      ];
+      const toB = (order: number) => {
+        const { groupTiming: _t, ...row } = spec(order, { group: 'B' });
+        return row;
+      };
+      expect(storedGroupErrors(stored, [toB(1), toB(2)])).toEqual([]);
     });
   });
 

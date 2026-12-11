@@ -46,11 +46,17 @@ describe('readGroupTiming (#2064)', () => {
 });
 
 describe('keptGroupTiming (#2064)', () => {
-  it('stores a timing sent, keeps a stored one only while the row is in a group', () => {
-    expect(keptGroupTiming(every, cap, 'A')).toEqual(every);
-    expect(keptGroupTiming(null, cap, 'A')).toBeNull();
-    expect(keptGroupTiming(undefined, cap, 'A')).toEqual(cap);
-    expect(keptGroupTiming(undefined, cap, null)).toBeNull();
+  it('stores a timing sent, keeps a stored one only while the row is in its stored group', () => {
+    expect(keptGroupTiming(every, cap, 'A', 'A')).toEqual(every);
+    expect(keptGroupTiming(null, cap, 'A', 'A')).toBeNull();
+    expect(keptGroupTiming(undefined, cap, 'A', 'A')).toEqual(cap);
+    expect(keptGroupTiming(undefined, cap, null, 'A')).toBeNull();
+  });
+
+  // A row moved from timed group A to group B doesn't bring A's timing into B.
+  it('drops a stored timing when the row moves to another group', () => {
+    expect(keptGroupTiming(undefined, cap, 'B', 'A')).toBeNull();
+    expect(keptGroupTiming(undefined, cap, 'A', null)).toBeNull();
   });
 });
 

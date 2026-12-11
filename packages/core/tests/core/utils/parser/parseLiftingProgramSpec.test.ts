@@ -324,6 +324,19 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Group Timing co
     // cap 15m and cap 900s are one timing.
     expect(codes(withTiming(["A", "cap 15m"], ["A", "cap 900s"]))).toEqual([]);
   });
+
+  // With no Group column each row keeps its stored group, which only the check against the stored
+  // rows sees, so the file alone doesn't refuse a timing as having no group.
+  it("leaves a sheet with Group Timing but no Group column to the stored-rows check", () => {
+    const table: SpreadsheetCell[][] = [
+      [...header, "Group Timing"],
+      [...row, "cap 15m"],
+      [...row.slice(0, 4), 2, ...row.slice(5), "cap 15m"],
+    ];
+    const parsed = parseLiftingProgramSpec(table);
+    expect(parsed[0]).not.toHaveProperty("group");
+    expect(validateProgramSpecImport(parsed).errors).toEqual([]);
+  });
 });
 
 // A drop or rest-pause set planned on a row's last working set, in six columns (#1740).

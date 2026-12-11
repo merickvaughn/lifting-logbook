@@ -2,6 +2,7 @@ import {
   LiftingProgramSpec,
   classifyAndCount,
   formatGroupTiming,
+  keptGroupTiming,
   keptSetReps,
   programSpecNaturalKey,
   parseProgramSpecNaturalKey,
@@ -21,6 +22,16 @@ import { IMPORT_BATCH_TX_OPTIONS, runInteractive } from './prisma-tx.util';
 import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * An imported row's group timing as the column stores it (#2064): core keptGroupTiming, the rule
+ * `rowsAfterImport` checks, written as core formatGroupTiming's text, or null for none.
+ */
+function storedTimingText(r: LiftingProgramSpec, stored: LiftingProgramSpec | undefined): string | null {
+  const group = r.group === undefined ? stored?.group : r.group;
+  const timing = keptGroupTiming(r.groupTiming, stored?.groupTiming, group, stored?.group);
+  return timing && formatGroupTiming(timing);
+}
 
 /** The 400 for a built-in program: its spec is immutable seed data. */
 function assertCustomProgram(program: string): void {
@@ -143,12 +154,10 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               ...(r.holdsMax !== undefined && { holdsMax: r.holdsMax === true ? true : null }),
               // And `group` for a file with no `Group` column (#1739).
               ...(r.group !== undefined && { group: r.group }),
-              // And its timing for a file with no `Group Timing` column (#2064), stored as core
-              // formatGroupTiming's text; kept only while the row is in a group, so a blank `Group`
-              // cell clears it.
-              ...(r.groupTiming !== undefined
-                ? { groupTiming: r.groupTiming && formatGroupTiming(r.groupTiming) }
-                : r.group === null && { groupTiming: null }),
+              // And its timing (#2064), stored as core formatGroupTiming's text, by the rule the
+              // check above used (core keptGroupTiming): with no `Group Timing` column the stored
+              // timing is kept only while the row stays in its stored group.
+              groupTiming: storedTimingText(r, existingByKey.get(programSpecNaturalKey(r))),
               // And the last-set plan for a file with no `Last Set` column (#1740), which the
               // validator has checked; null clears it.
               ...(r.lastSet !== undefined && { lastSet: lastSetJson(r.lastSet) }),

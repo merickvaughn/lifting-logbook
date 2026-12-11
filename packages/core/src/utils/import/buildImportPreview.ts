@@ -395,7 +395,7 @@ function withStoredColumns(
     ...(r.loadPct === undefined && { loadPct: prior.loadPct ?? null }),
     ...(r.holdsMax === undefined && { holdsMax: prior.holdsMax ?? null }),
     group,
-    groupTiming: keptGroupTiming(r.groupTiming, prior.groupTiming, group),
+    groupTiming: keptGroupTiming(r.groupTiming, prior.groupTiming, group, prior.group),
     ...(r.lastSet === undefined && { lastSet: prior.lastSet ?? null }),
     ...(r.modifications === undefined && { modifications: prior.modifications ?? [] }),
     ...(r.ascending === undefined && { ascending: prior.ascending ?? null }),

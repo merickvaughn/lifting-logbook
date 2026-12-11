@@ -116,8 +116,8 @@ export class InMemoryLiftingProgramSpecRepository
         const keptLoadPct = loadPct === undefined ? stored?.loadPct : loadPct;
         const keptHoldsMax = holdsMax === undefined ? stored?.holdsMax : holdsMax;
         const keptGroup = group === undefined ? stored?.group : group;
-        // And the stored `groupTiming` with no `Group Timing` column (#2064), while still in a group.
-        const keptTiming = keptGroupTiming(groupTiming, stored?.groupTiming, keptGroup);
+        // And the stored `groupTiming` with no `Group Timing` column (#2064), while still in its group.
+        const keptTiming = keptGroupTiming(groupTiming, stored?.groupTiming, keptGroup, stored?.group);
         const keptLastSet = lastSet === undefined ? stored?.lastSet : lastSet;
         const keptModifications = modifications === undefined ? stored?.modifications : modifications;
         // And the stored `ascending` and `setReps` with no `Ascending?` or `Set Reps` column (#1819).

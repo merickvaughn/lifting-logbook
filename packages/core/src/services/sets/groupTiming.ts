@@ -98,16 +98,18 @@ export function sameGroupTiming(a: GroupTiming | null | undefined, b: GroupTimin
 /**
  * A row's timing as a write stores it (#2064): the timing sent, null for none; or, when the write
  * leaves it out (a spec file with no `Group Timing` column, an older client), the stored timing,
- * kept only while the row is still in a group. A row a write takes out of its group drops its
- * timing with it, so clearing a `Group` cell never leaves a timing on a row in no group.
+ * kept only while the row is still in the group it was stored in. A row a write takes out of its
+ * group drops its timing with it, so clearing a `Group` cell never leaves a timing on a row in no
+ * group, and moving a row to another group never carries its old group's timing into the new one.
  */
 export function keptGroupTiming(
   sent: GroupTiming | null | undefined,
   stored: GroupTiming | null | undefined,
   group: string | null | undefined,
+  storedGroup: string | null | undefined,
 ): GroupTiming | null {
   if (sent !== undefined) return sent;
-  return group ? stored ?? null : null;
+  return group && group === storedGroup ? stored ?? null : null;
 }
 
 /** The fields of a program row its group and timing are read from (#2064). */
