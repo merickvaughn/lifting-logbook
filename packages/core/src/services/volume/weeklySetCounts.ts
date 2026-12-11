@@ -1,4 +1,4 @@
-import { MUSCLE_GROUPS } from '@lifting-logbook/types';
+import { MUSCLE_GROUPS } from '@lifting-logbook/types/values';
 import type { ResolvedMuscleTargets } from '../../catalog/muscles';
 import { MOVEMENT_PATTERN_ROWS, type MovementPatternRow } from '../../catalog/patterns';
 

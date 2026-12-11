@@ -4,7 +4,7 @@ import {
   IMPORT_SUGGESTION_DEADLINE_MS,
   SUPPLEMENT_LABEL_LOOKUP_HOURLY_LIMIT,
   SUPPLEMENT_SUGGESTION_HOURLY_LIMIT,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { InMemoryImportSuggestionUsage } from '../import-suggestions/import-suggestion-usage';
 import { FakeLlmClient } from '../testing/fake-llm-client';
 import { SUPPLEMENT_SYSTEM_PROMPT } from './supplement-suggestion-prompt';

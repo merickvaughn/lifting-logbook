@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyWeightNoteCandidate,
   BodyWeightResponse,

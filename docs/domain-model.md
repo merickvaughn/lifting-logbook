@@ -49,7 +49,7 @@ still holds the original column headers verbatim:
 |---|---|
 | `LiftRecord` | `Program`, `Macrocycle #` (legacy `Cycle #` accepted), `Workout #`, `Date`, `Lift`, `Set #`, `Weight`, `Reps`, `Notes` |
 | `TrainingMax` | `Date Updated`, `Lift`, `Weight` |
-| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?`, `Group` |
+| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?`, `Group`, `Ascending?`, `Set Reps` |
 
 A sheet states its per-set drop as **either** `WT Decrement %` (one number) or `Weight %`
 (a per-set list like `1,.95,.9`, which the parser reads as the decrement it implies); `Week`
@@ -61,6 +61,10 @@ without the column keeps the load percentage each stored row already has.
 lift's max, such as a volume slot beside the lift's main slot (#1527). A blank cell or `FALSE`
 moves it, and a sheet without the column keeps each stored row's value. Where a day plans a lift
 twice, only its first slot's sets move the max anyway (#1027), so the setting matters there.
+`Ascending?` and `Set Reps` are optional the same way (#1819). `Ascending?` is `TRUE` for a row
+whose sets climb: the same weights, lightest first, so the top set is the last. `Set Reps` gives
+each working set its own rep target in the order done (`5,3,1`), one per set. A blank cell is a
+descending row, or `Reps` on every set.
 `Group` is optional the same way: one letter, `A` to `Z`, for a row done together with the
 other rows of its day that have the same letter (#1739, see [groups](#a-day-can-group-its-lifts)).
 It is read in either case and stored uppercase. A blank cell is no group, a sheet without the
@@ -108,11 +112,12 @@ directly: a **Goblet Squat is movement-`compound`** (knees and hips) **yet
 role-`accessory`**. The two axes are independent and must stay that way.
 
 [`packages/core/src/catalog/lifts.ts`](../packages/core/src/catalog/lifts.ts) carries all
-four axes for **23 of the 26 built-in lifts**, grouped by pattern with a trailing accessories
-group. Three leave one axis deliberately empty:
+four axes for most built-in lifts, grouped by pattern with conditioning and accessories groups
+after them. The rest leave one axis deliberately empty:
 - `farmers-carry` has no `jointActions`. A loaded carry has no prime mover driven through a range
   of motion, and the source comment says so explicitly.
-- `calf-raise` and `lateral-raise` have no `patterns`. A raise neither pushes nor pulls.
+- The raises, `cable-fly`, the core lifts and `battle-ropes` have no `patterns`. A raise or fly
+  neither pushes nor pulls, and a battle rope is moved up and down, not pressed or pulled.
 
 The curls (`cable-curl`, `leg-curl`) keep a lone `pull` tag, since they flex a joint toward the
 body, but no direction. So neither a raise nor a curl earns a push/pull direction row.
@@ -868,10 +873,13 @@ layers map into their own shapes rather than `packages/core` reaching outward:
 its heaviest working set, and the last of them when the weights are equal. With
 `wtDecrementPct` > 0 the work percentages fall from `1` (`PROG_SPEC_WORK_PCTS`), so that is
 set 1, the set `amrap_gated` progression reads (see [Progression](#progression)). With
-`wtDecrementPct` 0 every set has one weight, so it is the last set. The built-in 5/3/1 is
-written in the spec as a descending lift, so its AMRAP set is set 1 too, though Wendler's
-sets climb to it (`AUTHOR_SET_ORDER` only affects program matching). The logging page marks
-this set.
+`wtDecrementPct` 0 every set has one weight, so it is the last set. A row with `ascending`
+([#1819](https://github.com/merickvaughn/lifting-logbook/issues/1819)) does the same weights
+lightest first (`rowWorkPcts`), so its top set is its last, and progression reads that set
+(`topSetNum`). The built-in 5/3/1 and Boring But Big climb this way, as Wendler's sets do. A row's
+`setReps` gives each working set its own rep target (5/3/1's 5, 3 and 1+), which the plan, the
+logger and progression read in place of `reps` (`setRepsTarget`). The logging page marks the top
+set.
 
 On the read side, `WorkoutLiftResponse.planned: boolean` is **the only discriminator**:
 `true` means projected from the spec with nothing logged yet, `false` means backed by

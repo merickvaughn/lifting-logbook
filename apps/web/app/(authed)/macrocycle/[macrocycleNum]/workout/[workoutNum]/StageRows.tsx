@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { stageNumber, stageRestText } from '@lifting-logbook/core';
-import { SET_STRUCTURE_LIMITS, type SetStyle } from '@lifting-logbook/types';
+import type { SetStyle } from '@lifting-logbook/types';
+import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import {
   addStage,
   type InvalidStageInput,

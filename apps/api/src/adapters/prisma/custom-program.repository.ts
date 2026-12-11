@@ -106,7 +106,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
         name: true,
         lengthWeeks: true,
         specs: {
-          select: { week: true, offset: true, lift: true, wtDecrementPct: true },
+          select: { week: true, offset: true, lift: true, wtDecrementPct: true, ascending: true },
           orderBy: [{ week: 'asc' }, { offset: 'asc' }, { order: 'asc' }, { id: 'asc' }],
         },
       },
@@ -211,6 +211,8 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
               group: true,
               lastSet: true,
               modifications: true,
+              ascending: true,
+              setReps: true,
             },
           });
       const stored = new Map(
@@ -224,6 +226,8 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
             group: s.group,
             lastSet: readStoredLastSet(s),
             modifications: s.modifications,
+            ascending: s.ascending,
+            setReps: s.setReps,
           },
         ]),
       );

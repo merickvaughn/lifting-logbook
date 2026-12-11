@@ -1,12 +1,14 @@
 'use client';
 
+import type {
+  CreateLiftRecordRequest,
+  LiftRecordResponse,
+  UpdateLiftRecordRequest,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   NON_CYCLE_PROGRAM,
-  type CreateLiftRecordRequest,
-  type LiftRecordResponse,
-  type UpdateLiftRecordRequest,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { groupTitle, setKey, type LoggerGroup } from '@lifting-logbook/view-models';
 import SupersetCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/SupersetCard';
 import type { UngroupScope } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';

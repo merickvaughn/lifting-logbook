@@ -6,7 +6,7 @@ import {
   type ProgressionRow,
   type UserProgressionDefault,
 } from "@src/core";
-import { DEFAULT_WEIGHT_INCREMENT } from "@lifting-logbook/types";
+import { DEFAULT_WEIGHT_INCREMENT } from "@lifting-logbook/types/values";
 
 // Issue #1209. Each source names a different type, so the winner is unambiguous.
 const row: ProgressionRow = { progression: "amrap_gated", repsLow: 6, reps: 8, increment: 2.5 };

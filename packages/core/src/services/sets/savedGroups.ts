@@ -1,4 +1,4 @@
-import { SAVED_GROUP_LIMITS } from "@lifting-logbook/types";
+import { SAVED_GROUP_LIMITS } from "@lifting-logbook/types/values";
 import { liftIdFor } from "../../catalog/liftIdentity";
 
 /** Why a saved group of the wrong size is refused (#1742). */

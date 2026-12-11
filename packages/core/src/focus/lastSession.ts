@@ -1,4 +1,5 @@
-import { FOCUS_LIMITS, type FocusBlock, type FocusPoolEntry } from '@lifting-logbook/types';
+import type { FocusBlock, FocusPoolEntry } from '@lifting-logbook/types';
+import { FOCUS_LIMITS } from '@lifting-logbook/types/values';
 import { lookupByStoredId } from '../catalog/liftIdentity';
 import type { LiftRecord } from '../models/LiftRecord';
 import { toIsoDate } from '../utils/dates';

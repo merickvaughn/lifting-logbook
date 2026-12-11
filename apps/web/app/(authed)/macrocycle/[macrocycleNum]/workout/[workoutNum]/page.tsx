@@ -5,14 +5,17 @@ import {
   currentMaxLookup,
   isBodyweightLift,
   lookupLift,
+  setRepsTarget,
   withOccurrence,
 } from '@lifting-logbook/core';
+import type {
+  BodyWeightResponse,
+  CustomLiftResponse,
+  SetResponse,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_WEIGHT_INCREMENT,
-  type BodyWeightResponse,
-  type CustomLiftResponse,
-  type SetResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import {
   fetchBodyWeights,
   fetchCustomLifts,
@@ -241,7 +244,8 @@ export default async function WorkoutLoggingPage({
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
     // last of them when the weights are equal (#1086). That is set 1 of a descending
-    // (`wtDecrementPct` > 0) lift and the last set of straight sets.
+    // (`wtDecrementPct` > 0) lift, the last set of an ascending one (#1819), and the last
+    // set of straight sets.
     const topLoad = Math.max(...workSets.map((p) => p.totalLoad));
     const amrapIndex = workSets.map((p) => p.totalLoad).lastIndexOf(topLoad);
     const workingSets: WorkingSetData[] = workSets.map((p, i) => {
@@ -281,7 +285,12 @@ export default async function WorkoutLoggingPage({
             loadShare: spec?.loadPct ?? 1,
             // A stored max of 0 is no max: #1246's dialog asks for one instead.
             trainingMax: tm > 0 ? tm : null,
-            planned: workSets.map((p) => ({ setNum: p.setNum, weight: p.totalLoad })),
+            // Each set's own target when the row gives them (#1819), which the reset reads in place of `target`.
+            planned: workSets.map((p) => ({
+              setNum: p.setNum,
+              weight: p.totalLoad,
+              ...(spec?.setReps && { reps: setRepsTarget(spec, p.setNum) }),
+            })),
             // The slot's last-set plan, which a swapped-in lift keeps (#1740).
             ...(wl.lastSet && { lastSet: wl.lastSet }),
             // The row's increment, which the plan's drops round to, so the reset reads the drops

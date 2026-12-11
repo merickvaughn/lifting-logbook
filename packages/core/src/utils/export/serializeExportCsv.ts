@@ -1,4 +1,5 @@
-import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { ComplexInterval } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
 import { formatStages, styleLabel } from '../../services/sets/setStages';
@@ -87,6 +88,8 @@ export interface ProgramSpecExportRow {
   loadPct?: number | null;
   holdsMax?: boolean | null;
   group?: string | null;
+  ascending?: boolean | null;
+  setReps?: readonly number[] | null;
   /**
    * The row's last-set plan (#1740) as stored: a plan, or null for none. The database hands it
    * back as JSON, so it is read through `readLastSetPlan`, and anything else exports as no plan.
@@ -326,6 +329,10 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Group', (r) => r.group ?? ''],
   // The modification ids the row starts with on (#1155, #1539), joined as a set's are; blank for none.
   ['Modifications', (r) => (r.modifications ?? []).join(LIFT_RECORD_MODIFICATION_SEPARATOR)],
+  // TRUE for a row whose sets climb (#1819), blank for one that descends.
+  ['Ascending?', (r) => (r.ascending === true ? true : '')],
+  // Each set's rep target, in the order done (#1819); blank for `Reps` on every set.
+  ['Set Reps', (r) => (r.setReps && r.setReps.length > 0 ? r.setReps.join(',') : '')],
 ];
 
 /**

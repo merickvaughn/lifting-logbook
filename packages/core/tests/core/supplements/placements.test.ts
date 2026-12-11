@@ -1,5 +1,6 @@
 import { hasAmount, isWorkoutSlot, placements, validateStack } from '@src/core';
-import { DAILY_SLOTS, WORKOUT_SLOTS, type Ingredient } from '@lifting-logbook/types';
+import type { Ingredient } from '@lifting-logbook/types';
+import { DAILY_SLOTS, WORKOUT_SLOTS } from '@lifting-logbook/types/values';
 import { LIFT, REST, dose, ing, item } from './supplementFixtures';
 
 describe('validateStack', () => {

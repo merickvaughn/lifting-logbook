@@ -1,4 +1,4 @@
-import { DEFAULT_FOCUS_TIMER, emptyFocusDayState } from '@lifting-logbook/types';
+import { DEFAULT_FOCUS_TIMER, emptyFocusDayState } from '@lifting-logbook/types/values';
 import { parseFocusDayState, parseFocusPool, parseFocusTimer } from './focus-json';
 
 const poolEntry = () => ({

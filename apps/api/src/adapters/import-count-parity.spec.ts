@@ -7,6 +7,7 @@ import {
 import { InMemoryTrainingMaxRepository } from './in-memory/training-max.adapter';
 import { InMemoryStrengthGoalRepository } from './in-memory/strength-goal.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './in-memory/lifting-program-spec.adapter';
+import { InMemoryCustomProgramRepository } from './in-memory/custom-program.adapter';
 import { PrismaTrainingMaxRepository } from './prisma/training-max.repository';
 import { PrismaStrengthGoalRepository } from './prisma/strength-goal.repository';
 import { HybridLiftingProgramSpecRepository } from './prisma/hybrid-program-spec.repository';
@@ -159,7 +160,7 @@ describe('import-commit count parity (in-memory vs Prisma)', () => {
       wtDecrementPct: 0,
       activation: 'main',
     });
-    const toRow = (s: LiftingProgramSpec) => ({ ...s, weekType: null, modifications: [] });
+    const toRow = (s: LiftingProgramSpec) => ({ ...s, weekType: null, modifications: [], ascending: null, setReps: [] });
 
     const existing = [spec('Squat', 5), spec('Bench', 5)];
     const incoming = [
@@ -169,9 +170,12 @@ describe('import-commit count parity (in-memory vs Prisma)', () => {
       spec('Squat', 9), // duplicate natural key in batch → counted as skip (#884)
     ];
 
-    const mem = new InMemoryLiftingProgramSpecRepository();
-    await mem.saveProgramSpec(SPEC_PROGRAM, existing);
-    const memResult = await mem.saveProgramSpec(SPEC_PROGRAM, incoming);
+    // The in-memory adapter imports only into a program its store holds (#1761).
+    const store = new InMemoryCustomProgramRepository();
+    const mem = new InMemoryLiftingProgramSpecRepository(false, store);
+    const { id: memProgram } = await store.create({ name: 'Parity', specs: [] });
+    await mem.saveProgramSpec(memProgram, existing);
+    const memResult = await mem.saveProgramSpec(memProgram, incoming);
 
     const tx = {
       customProgram: { findFirst: jest.fn().mockResolvedValue({ id: SPEC_PROGRAM }) },

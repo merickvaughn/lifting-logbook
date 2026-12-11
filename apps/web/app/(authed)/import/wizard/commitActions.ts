@@ -44,7 +44,8 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
           ? { ...request.opts, today: localToday() }
           : request.opts;
     const startGeneration = refs.previewGeneration.current;
-    dispatch({ type: 'set', patch: { commitErrors: null, error: null, busy: true } });
+    dispatch({ type: 'set', patch: { commitErrors: null } });
+    dispatch({ type: 'requestStarted', clearError: true });
     try {
       const result = await dryRunImport(programId, request.file, destination, opts);
       if (refs.previewGeneration.current !== startGeneration) return; // preview discarded mid-request
@@ -58,9 +59,9 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
         patch: {
           plannedCommit: result.ok ? { file: request.file, opts: commitOpts, counts: result.data } : null,
           ...(result.ok ? {} : { commitErrors: result.errors }),
-          step: ImportStep.PREVIEW,
         },
       });
+      dispatch({ type: 'stepSet', step: ImportStep.PREVIEW });
       if (!result.ok && result.errors.some((e) => e.code === 'unrecognized-lift')) {
         await refreshCustomLiftsAfterRejection();
       }
@@ -76,15 +77,16 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
         return;
       }
       logClientError('dryRunImport', e, { programId, destination });
-      dispatch({ type: 'set', patch: { error: e instanceof Error ? e.message : 'Preview failed' } });
+      dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Preview failed' });
     } finally {
-      dispatch({ type: 'set', patch: { busy: false } });
+      dispatch({ type: 'requestEnded' });
     }
   }
 
   async function handleCommit() {
     if (!programId || !destination || !plannedCommit) return;
-    dispatch({ type: 'set', patch: { commitErrors: null, busy: true } });
+    dispatch({ type: 'set', patch: { commitErrors: null } });
+    dispatch({ type: 'requestStarted', clearError: false });
     try {
       const result = await commitImport(programId, plannedCommit.file, destination, plannedCommit.opts);
       if (result.ok) {
@@ -114,22 +116,22 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
         },
       });
     } finally {
-      dispatch({ type: 'set', patch: { busy: false } });
+      dispatch({ type: 'requestEnded' });
     }
   }
 
   async function handleUndo() {
     const { batchId } = state;
     if (!programId || !batchId || state.undoResult !== null) return;
-    dispatch({ type: 'set', patch: { busy: true } });
+    dispatch({ type: 'requestStarted', clearError: false });
     try {
       const result = await undoImport(programId, batchId, localToday());
       dispatch({ type: 'set', patch: { undoResult: result } });
     } catch (e) {
       logClientError('undoImport', e, { programId, batchId });
-      dispatch({ type: 'set', patch: { error: e instanceof Error ? e.message : 'Undo failed' } });
+      dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Undo failed' });
     } finally {
-      dispatch({ type: 'set', patch: { busy: false } });
+      dispatch({ type: 'requestEnded' });
     }
   }
 

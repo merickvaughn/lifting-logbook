@@ -1,14 +1,16 @@
 import { Prisma, UserSettings } from '@prisma/client';
-import {
+import type {
   DefaultProgressionSetting,
   UserSettingsResponse,
+  LengthUnit,
+  WeightUnit,
+} from '@lifting-logbook/types';
+import {
   isLiftProgressionType,
   LENGTH_UNIT_OPTIONS,
-  LengthUnit,
   resolveLengthUnit,
-  WeightUnit,
   isValidSchedule,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { PrismaExecutor } from './prisma-tx.util';
 import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
 

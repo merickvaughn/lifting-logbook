@@ -57,6 +57,8 @@ function fromLiftingSpec(r: LiftingProgramSpec): StoredSpecRow {
     group: r.group ?? null,
     lastSet: r.lastSet ?? null,
     modifications: [...(r.modifications ?? [])],
+    ascending: r.ascending === true ? true : null,
+    setReps: [...(r.setReps ?? [])],
   };
 }
 

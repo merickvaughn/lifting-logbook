@@ -20,16 +20,18 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import type {
+  LastSetPlan,
+  LiftProgressionType,
+  WeekType,
+} from '@lifting-logbook/types';
 import {
   CUSTOM_PROGRAM_LENGTH_MAX,
   CUSTOM_PROGRAM_LENGTH_MIN,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
-  LastSetPlan,
-  LiftProgressionType,
   WEEK_TYPES,
-  WeekType,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
 import { PROGRAM_GROUP_PATTERN, lastSetRowProblem } from '@lifting-logbook/core';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
@@ -53,6 +55,22 @@ export class WtDecrementWithinSetBound implements ValidatorConstraintInterface {
     const { sets } = args.object as { sets?: number };
     const bound = typeof sets === 'number' && sets > 1 ? 1 / (sets - 1) : 1;
     return `wtDecrementPct must be at most ${bound} for ${sets ?? '?'} sets (a larger value drives the final set's weight negative)`;
+  }
+}
+
+// A row's per-set rep targets (#1819): one per working set, so the list's length is the row's
+// `sets`. Each entry's type and range are checked by the decorators on the field.
+@ValidatorConstraint({ name: 'setRepsMatchSets', async: false })
+export class SetRepsMatchSets implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    const { sets } = args.object as { sets?: unknown };
+    if (!Array.isArray(value) || typeof sets !== 'number') return true;
+    // [] is none, as the store keeps it and a response leaves it out.
+    return value.length === 0 || value.length === sets;
+  }
+  defaultMessage(args: ValidationArguments): string {
+    const { sets } = args.object as { sets?: number };
+    return `setReps must give one target per set (${sets ?? '?'})`;
   }
 }
 
@@ -115,6 +133,14 @@ export class CustomProgramSpecRowDto {
   // archived one starts nothing.
   @IsOptional() @IsArray() @ArrayMaxSize(MAX_SET_MODIFICATIONS) @ArrayUnique() @IsString({ each: true })
   modifications?: string[];
+  // True for a row whose sets climb, lightest first (#1819). Null or false descends; on an update,
+  // leaving it out keeps the stored value.
+  @IsOptional() @IsBoolean() ascending?: boolean | null;
+  // Each working set's rep target, in the order done (#1819), within the bounds `reps` has. Null
+  // is `reps` on every set; on an update, leaving it out keeps the stored value.
+  @IsOptional() @IsArray() @IsInt({ each: true }) @Min(1, { each: true }) @Max(20, { each: true })
+  @Validate(SetRepsMatchSets)
+  setReps?: number[] | null;
 }
 
 export class CreateCustomProgramDto implements CreateCustomProgramRequest {

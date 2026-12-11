@@ -1,6 +1,7 @@
 import {
   LiftingProgramSpec,
   classifyAndCount,
+  keptSetReps,
   programSpecNaturalKey,
   parseProgramSpecNaturalKey,
   programSpecRowKind,
@@ -147,6 +148,10 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               // And the start-on `modifications` (#1155) for a file with no `Modifications` column
               // (#1539); a blank cell is [] and clears them.
               ...(r.modifications !== undefined && { modifications: r.modifications }),
+              // And `ascending` and `setReps` for a file with no `Ascending?` or `Set Reps`
+              // column (#1819). Stored as true or null, and as [] for no per-set targets.
+              ...(r.ascending !== undefined && { ascending: r.ascending === true ? true : null }),
+              ...(r.setReps !== undefined && { setReps: r.setReps ?? [] }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
               // override, such as a backfilled `amrap_gated`. A created row gets null.
@@ -154,7 +159,13 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
             // ...except a stored `repsLow` the imported `reps` falls below, which is cleared:
             // the bottom of a range can't be above its top.
             const storedRepsLow = existingByKey.get(key)?.repsLow;
-            const update = storedRepsLow !== undefined && storedRepsLow > r.reps ? { ...data, repsLow: null } : data;
+            const lowCleared = storedRepsLow !== undefined && storedRepsLow > r.reps ? { ...data, repsLow: null } : data;
+            // ...and kept per-set targets (#1819) once the imported `sets` no longer matches them.
+            const storedSetReps = existingByKey.get(key)?.setReps;
+            const update =
+              r.setReps === undefined && storedSetReps && keptSetReps(storedSetReps, r.sets) === null
+                ? { ...lowCleared, setReps: [] }
+                : lowCleared;
             return tx.customProgramSpec.upsert({
               where: {
                 programId_week_offset_lift_order: {

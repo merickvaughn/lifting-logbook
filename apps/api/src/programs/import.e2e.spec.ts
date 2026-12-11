@@ -16,6 +16,7 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 // package resolves to a dist/ this suite should not need built.
 import { createApiClient } from '../../../../packages/api-client/src/index';
 import { createTestApp } from '../testing/create-test-app';
+import { createCustomProgram } from '../testing/custom-program';
 
 /**
  * In-memory E2E for the unified Smart Import endpoint (#477):
@@ -38,11 +39,13 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
   let userId = 'dev-token';
   let AUTH = { authorization: `Bearer ${userId}` };
   let nextUser = 0;
-  beforeEach(() => {
+  // A program-spec import needs a custom program: each test's lifter gets one (#1761).
+  let UUID_PROGRAM = '';
+  beforeEach(async () => {
     userId = `import-e2e-${++nextUser}`;
     AUTH = { authorization: `Bearer ${userId}` };
+    UUID_PROGRAM = await createCustomProgram(app, userId);
   });
-  const UUID_PROGRAM = '11111111-1111-1111-1111-111111111111';
 
   const importCsv = (
     program: string,
@@ -111,7 +114,10 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
   ].join('\n');
 
   describe('rows imported under a spelling the program does not use (#1118)', () => {
-    const BENCH_PROGRAM = '22222222-2222-2222-2222-222222222222';
+    let BENCH_PROGRAM = '';
+    beforeEach(() => {
+      BENCH_PROGRAM = UUID_PROGRAM;
+    });
     const inject = (method: 'GET' | 'POST', path: string) =>
       app.getHttpAdapter().getInstance().inject({ method, url: `/programs/${BENCH_PROGRAM}${path}`, headers: AUTH });
 
@@ -160,7 +166,10 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
   });
 
   describe('history imported for a lift the program does not plan (#1150)', () => {
-    const PROGRAM = '33333333-3333-3333-3333-333333333333';
+    let PROGRAM = '';
+    beforeEach(() => {
+      PROGRAM = UUID_PROGRAM;
+    });
     const inject = (method: 'GET' | 'POST', path: string) =>
       app.getHttpAdapter().getInstance().inject({ method, url: `/programs/${PROGRAM}${path}`, headers: AUTH });
 
@@ -813,8 +822,10 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       it.each([
         ['lift-records', 'reps', 'import-frac-reps', [LIFT_HEADER, '5-3-1,1,1,2026-01-01,Bench P.,1,180,5,', '5-3-1,1,1,2026-01-01,Bench P.,2,180,5.5,']],
         ['lift-records', 'setNum', 'import-frac-set', [LIFT_HEADER, '5-3-1,1,1,2026-01-01,Bench P.,1,180,5,', '5-3-1,1,1,2026-01-01,Bench P.,1.5,180,5,']],
-        ['program-spec', 'sets', UUID_PROGRAM, [SPEC_HEADER, '1,0,Bench P.,2.5,1,3,8,TRUE,.6,0.05,Band Flye', '1,0,Squat,5,2,2.5,8,TRUE,.6,0.05,']],
-      ] as const)('%s %s fails row 2 in the dry run and the commit', async (destination, field, program, lines) => {
+        // null: this test's custom program, which exists only once the test runs.
+        ['program-spec', 'sets', null, [SPEC_HEADER, '1,0,Bench P.,2.5,1,3,8,TRUE,.6,0.05,Band Flye', '1,0,Squat,5,2,2.5,8,TRUE,.6,0.05,']],
+      ] as const)('%s %s fails row 2 in the dry run and the commit', async (destination, field, named, lines) => {
+        const program = named ?? UUID_PROGRAM;
         const csv = lines.join('\n');
         const dryRun = await importCsv(program, csv, `?mode=dry-run&destination=${destination}`);
         const commit = await importCsv(program, csv, `?mode=commit&destination=${destination}`);
@@ -1565,7 +1576,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         ].join('\n');
 
       it('omits only the excluded program-spec row from the stored spec', async () => {
-        const program = '22222222-2222-2222-2222-222222221122';
+        const program = UUID_PROGRAM;
         const deltas = await previewDeltas(program, specCsv(3), 'program-spec');
         expect(deltas).toHaveLength(3);
         const excluded = deltas.find((d) => d.label.startsWith('Week 2'))!;
@@ -1586,7 +1597,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       });
 
       it('leaves a stored program-spec row unchanged when its update is excluded', async () => {
-        const program = '33333333-3333-3333-3333-333333331122';
+        const program = UUID_PROGRAM;
         await importCsv(program, specCsv(3), '?mode=commit&destination=program-spec');
 
         const deltas = await previewDeltas(program, specCsv(5), 'program-spec');
@@ -1695,7 +1706,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     // #1739: undo deletes the rows it created, which can leave a row it can't restore alone in its
     // group. The row is flagged, as the update it can't undo is.
     it('flags a program-spec row an undo leaves alone in its group', async () => {
-      const program = '44444444-4444-4444-4444-444444441739';
+      const program = UUID_PROGRAM;
       const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
       const commit = async (...rows: string[]) =>
         (await importCsv(program, [header, ...rows].join('\n'), '?mode=commit&destination=program-spec')).json();
@@ -1721,7 +1732,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     // but the stored partner is left alone, which the commit refuses; the preview and the dry run
     // say so first, against the program's stored rows.
     it('reports at preview and dry run a stored group a partial program-spec file leaves with one row', async () => {
-      const program = '55555555-5555-4555-8555-555555551739';
+      const program = UUID_PROGRAM;
       const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation,Group';
       const csv = (...rows: string[]) => [header, ...rows].join('\n');
       const stored = await importCsv(

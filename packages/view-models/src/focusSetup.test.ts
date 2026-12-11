@@ -1,5 +1,6 @@
 import { defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
-import { DEFAULT_FOCUS_TIMER, type FocusBlock } from '@lifting-logbook/types';
+import type { FocusBlock } from '@lifting-logbook/types';
+import { DEFAULT_FOCUS_TIMER } from '@lifting-logbook/types/values';
 import {
   RENEW_WINDOW_DAYS,
   activeBlocks,

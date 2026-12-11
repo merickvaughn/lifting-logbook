@@ -35,6 +35,8 @@ const storedRow = (week: number) => ({
   holdsMax: null,
   group: null,
   lastSet: null,
+  ascending: null,
+  setReps: [],
   modifications: [],
 });
 
@@ -63,7 +65,8 @@ function makeSavePrisma(
   upsert: jest.Mock = jest.fn().mockResolvedValue({}),
 ) {
   const findFirst = jest.fn().mockResolvedValue(ownerExists ? { id: CUSTOM_PROGRAM_ID } : null);
-  const findMany = jest.fn().mockResolvedValue(existing);
+  // Prisma always returns the #1819 columns, so a stored row that leaves them out gets their defaults.
+  const findMany = jest.fn().mockResolvedValue(existing.map((row) => ({ ascending: null, setReps: [], ...row })));
   const tx = {
     customProgram: { findFirst },
     customProgramSpec: { findMany, upsert },

@@ -1,12 +1,14 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import {
+import type {
   CustomLiftResponse,
-  MACROCYCLE_ID_HEADER,
   ProgramDayGroupResponse,
   WorkoutResponse,
-  rowGroupOptOut,
 } from '@lifting-logbook/types';
+import {
+  MACROCYCLE_ID_HEADER,
+  rowGroupOptOut,
+} from '@lifting-logbook/types/values';
 import { createTestApp } from '../testing/create-test-app';
 
 /**

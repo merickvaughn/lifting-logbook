@@ -6937,6 +6937,67 @@ describe('ImportWizard Assign step: stored placement (#1294)', () => {
   });
 });
 
+// A program's Review rows sit under week headings, an excluded row says so, and Preview counts
+// the excluded rows (#1948).
+describe('ImportWizard program-spec Review readability (#1948)', () => {
+  const twoWeeks: ImportPreviewResponse = {
+    ...specPreview(SPEC_2024_HEADERS),
+    preview: {
+      creates: 3,
+      updates: 0,
+      skips: 0,
+      unresolved: 0,
+      deltas: [
+        { key: '1:0:squat:1', label: 'Week 1, Day 1 · Squat (#1)', kind: 'create', after: '3×5', rowIndex: 1, week: 1 },
+        { key: '1:1:squat:1', label: 'Week 1, Day 2 · Squat (#1)', kind: 'create', after: '3×5', rowIndex: 2, week: 1 },
+        { key: '2:0:squat:1', label: 'Week 2, Day 1 · Squat (#1)', kind: 'create', after: '3×5', rowIndex: 3, week: 2 },
+      ],
+    },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFetchMissing.mockResolvedValue([]);
+    mockDryRun.mockResolvedValue({
+      ok: true,
+      data: { destination: 'program-spec', created: 2, updated: 0, skipped: 0 },
+    });
+  });
+
+  it('groups rows by week, names an excluded row, and counts it at Preview', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(twoWeeks);
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(screen.getByLabelText('CSV file'), specCsv(SPEC_2024_HEADERS));
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await waitFor(() => expect(screen.getByText('Program')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map columns
+    await screen.findByRole('heading', { name: 'Map columns' });
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Map columns → Review
+    await screen.findByRole('heading', { name: 'Review' });
+
+    // One heading per week, above that week's rows.
+    const weekHeadings = screen.getAllByRole('heading', { level: 3, name: /^Week \d$/ });
+    expect(weekHeadings.map((h) => h.textContent)).toEqual(['Week 1', 'Week 2']);
+    const rows = screen.getAllByRole('row').map((r) => r.textContent ?? '');
+    expect(rows.findIndex((t) => t === 'Week 2')).toBeGreaterThan(rows.findIndex((t) => t.includes('Week 1, Day 2')));
+
+    // The day keeps two Week 1 rows' controls apart.
+    expect(screen.getByRole('button', { name: 'Exclude Week 1, Day 1 · Squat (#1)' })).toBeInTheDocument();
+    expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('');
+    await user.click(screen.getByRole('button', { name: 'Exclude Week 1, Day 2 · Squat (#1)' }));
+    const excludedRow = screen.getByRole('button', { name: 'Re-include Week 1, Day 2 · Squat (#1)' }).closest('tr');
+    expect(excludedRow).toHaveTextContent('excluded');
+    expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('1 row is left out of this import.');
+
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await screen.findByRole('heading', { name: 'Preview changes' });
+    const counts = screen.getByTestId('import-counts');
+    await waitFor(() => expect(counts).toHaveTextContent('1Excluded'));
+    expect(screen.getByTestId('import-excluded-note')).toHaveTextContent('The row you excluded is left out.');
+  });
+});
+
 describe('ImportWizard reachability and wording (#1964)', () => {
   it('says why Analyze is off with no program, and links to where one is chosen', () => {
     render(<ImportWizard programs={[]} customLifts={[]} />);

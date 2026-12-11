@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { ImportPreview } from '@lifting-logbook/types';
 import { writtenGoalRows, type ReviewFilter } from '@lifting-logbook/view-models/import';
 import SpellingCollisionNotice from '../../SpellingCollisionNotice';
@@ -15,6 +16,7 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
   const { pendingUnknownLifts, needsLiftCount, reviewCounts } = model;
   const { reviewFilter } = state;
   const setFilter = (filter: ReviewFilter) => dispatch({ type: 'set', patch: { reviewFilter: filter } });
+  const excludedCount = previewBody.deltas.filter((d) => state.excludedKeys.has(d.key)).length;
   return (
     <>
       {/* A program-spec, complexes or goal file's names the app doesn't know, one box per name,
@@ -135,6 +137,13 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
         )}
       </div>
 
+      {/* How many rows are left out, as the lifter excludes them (#1948). Always mounted, so the
+          change is announced. */}
+      <p className={styles.stepHint} aria-live="polite" data-testid="review-excluded-note">
+        {excludedCount > 0 &&
+          `${excludedCount === 1 ? '1 row is' : `${excludedCount} rows are`} left out of this import. ↩ on a row puts it back.`}
+      </p>
+
       {/* Bulk actions */}
       {state.selectedKeys.size > 0 && (
         <div className={styles.bulkBar}>
@@ -157,8 +166,19 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
           </tr>
         </thead>
         <tbody>
-          {model.visibleDeltas.map((d) => (
-            <DeltaRow key={d.key} w={w} d={d} />
+          {/* A program's rows sit under a heading per week (#1948). */}
+          {model.visibleDeltas.map((d, i) => (
+            <Fragment key={d.key}>
+              {d.week !== undefined && d.week !== model.visibleDeltas[i - 1]?.week && (
+                <tr className={styles.deltaWeekRow}>
+                  {/* A heading, so a screen reader can move between weeks. */}
+                  <th colSpan={5} scope="colgroup">
+                    <h3 className={styles.deltaWeekHeading}>Week {d.week}</h3>
+                  </th>
+                </tr>
+              )}
+              <DeltaRow w={w} d={d} />
+            </Fragment>
           ))}
         </tbody>
       </table>

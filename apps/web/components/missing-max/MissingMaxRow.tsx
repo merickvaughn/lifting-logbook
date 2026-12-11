@@ -2,12 +2,14 @@
 
 import { useId, useState } from 'react';
 import { formatWeight, liftIdFor } from '@lifting-logbook/core';
+import type {
+  MissingTrainingMaxResponse,
+  SkippedLiftResponse,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_WEIGHT_INCREMENT,
-  type MissingTrainingMaxResponse,
-  type SkippedLiftResponse,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import {
   dismissMissingTrainingMax,
   undismissMissingTrainingMax,

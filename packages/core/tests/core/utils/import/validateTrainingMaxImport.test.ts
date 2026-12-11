@@ -131,9 +131,14 @@ describe("validateTrainingMaxImport", () => {
   it.each([
     ["Power Clean", "power-clean"],
     ["Good Morning", "good-morning"],
+    // #2058: Javorek's Barbell Complex 1.
+    ["High-pull Snatch", "high-pull-snatch"],
     // #1824: the built-in 10×10's dumbbell lifts.
     ["Dumbbell Bench Press", "dumbbell-bench-press"],
     ["Dumbbell Lunge", "dumbbell-lunge"],
+    // #2078
+    ["Thruster", "thruster"],
+    ["Battle Ropes", "battle-ropes"],
   ])("imports a %s max as the catalog lift %s's", (name, id) => {
     const { valid, errors } = validateTrainingMaxImport(
       [makeMax({ lift: name as TrainingMax["lift"], weight: 95 })],

@@ -2,14 +2,16 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
+import type {
+  FocusBlock,
+  FocusBlockResponse,
+  FocusDayPlanResponse,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_TIMER,
   FOCUS_BLOCK_STALE_CODE,
   emptyFocusDayState,
-  type FocusBlock,
-  type FocusBlockResponse,
-  type FocusDayPlanResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import {
   createFocusBlock,
   deleteFocusBlock,

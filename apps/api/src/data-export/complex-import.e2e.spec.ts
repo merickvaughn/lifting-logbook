@@ -13,6 +13,7 @@ import type {
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
+import { createCustomProgram } from '../testing/custom-program';
 
 const PROGRAM = '5-3-1';
 const USER = 'complex-import-e2e';
@@ -277,7 +278,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     const [found, missing] = preview.preview?.deltas ?? [];
     const pullFlow = (await complexes()).find((c) => c.name === 'Pull flow');
     // Keyed by the account's complex id, as the commit stores it, and labelled by its name.
-    expect(found).toMatchObject({ key: `1:0:complex:${pullFlow?.id}:1`, label: 'Week 1 · Pull flow (#1)' });
+    expect(found).toMatchObject({ key: `1:0:complex:${pullFlow?.id}:1`, label: 'Week 1, Day 1 · Pull flow (#1)' });
     expect(found?.message).toBeUndefined();
     expect(missing).toMatchObject({ message: expect.stringContaining('no complex named "Nothing Here"') });
   });
@@ -288,7 +289,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
     const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
     expect(zercher).toBeDefined();
-    const customProgram = '44444444-4444-4444-4444-444444444444';
+    const customProgram = await createCustomProgram(app, USER);
     const boundary = '----ComplexSpecBoundary';
     const spec = await inject({
       method: 'POST',
@@ -333,7 +334,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
       '',
     ].join('\n');
     const specDeltas = (await upload('preview', spec, 'program-spec')).json<ImportPreviewResponse>().preview?.deltas;
-    expect(specDeltas?.map((d) => d.label)).toEqual(['Week 1 · duo (#1)', 'Week 1 · Duo (#2)']);
+    expect(specDeltas?.map((d) => d.label)).toEqual(['Week 1, Day 1 · duo (#1)', 'Week 1, Day 1 · Duo (#2)']);
 
     // A file naming both: each is the account's own, so both skip silently, and two new complexes
     // differing only in case import the first and say why the second is skipped.

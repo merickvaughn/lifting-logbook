@@ -648,6 +648,7 @@ Each guard runs in CI (`ci.yml` → `lint-and-test`); run it locally before push
 | 10 | A token in `globals.css` or `packages/design-tokens/src/tokens.ts`, or a new theme. Change both files ([details](docs/runbooks/repo-guards.md#design-tokens-globalscss--packagesdesign-tokens)) | `node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs` |
 | 11 | A route, a DTO, or a `packages/types` type a route takes or returns. Regenerate with `npm run openapi -w @lifting-logbook/api` and commit the file ([details](docs/runbooks/repo-guards.md#openapi-spec-appsapiopenapiv1json)) | `npm run openapi:check -w @lifting-logbook/api` |
 | 12 | A theme, a text, surface or accent color token, or a program purpose badge color ([details](docs/runbooks/repo-guards.md#theme-text-contrast-globalscss)) | `node scripts/check-theme-contrast.mjs && node --test scripts/check-theme-contrast.test.mjs` |
+| 13 | A `gh` or GraphQL query that reads project board items, in a script, workflow or `CLAUDE.md` snippet ([details](docs/runbooks/repo-guards.md#board-queries-that-truncate-scripts-claudemd-claude-github-docs)) | `node scripts/check-board-enumeration.mjs && node --test scripts/check-board-enumeration.test.mjs` |
 
 ### Coverage Requirements
 

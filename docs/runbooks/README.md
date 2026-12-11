@@ -17,6 +17,7 @@ For severity levels, escalation paths, and the incident response checklist, see
 | [Checking the deployed version](checking-deployed-version.md) | Confirming what commit is live in staging/production | N/A |
 | [API 5xx surge](api-5xx-surge.md) | `APIHighErrorRate` alert | SEV2 |
 | [Database unreachable](database-unreachable.md) | DB connection errors in structured logs | SEV1 |
+| [Database restore](database-restore.md) | Data lost or corrupted, the instance lost, or a scheduled export failing; RPO and RTO | SEV1 |
 | [Auth provider outage](auth-provider-outage.md) | 401/403 surge + Clerk status incident | SEV2 |
 | [Deploy regression rollback](deploy-regression-rollback.md) | Error rate spike correlated with recent deploy | SEV2 |
 | [Staging CI flakiness](staging-ci-flakiness.md) | `staging.yml` red runs that pass on re-run | SEV3 |

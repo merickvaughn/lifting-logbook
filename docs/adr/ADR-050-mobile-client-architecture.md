@@ -46,6 +46,12 @@ reachable in the app and not from a link. A file-based router also matches how `
 out, so a contributor finds a screen in the same place on both. This ADR amends ADR-008's "Uses
 React Navigation for routing" bullet.
 
+**As built (#2047):** the home screen is `app/(authed)/index.tsx`, at `/`, inside the root layout's
+`ThemeProvider`. Typed routes are generated before `tsc` by `apps/mobile/scripts/generate-route-types.mjs`,
+which calls the generator `expo start` uses, so CI type-checks links without a dev server. Expo Router
+and React Native hoist to the repo root, so the root `package.json` pins `react` to the app's version;
+without that pin npm gives the hoisted packages a newer React and the bundle carries two.
+
 ### 2. Auth: `@clerk/expo` feeding `getAuthHeaders`
 
 The app signs in with Clerk's Expo SDK, [`@clerk/expo`](https://clerk.com/docs/quickstarts/expo)

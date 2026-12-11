@@ -129,8 +129,10 @@ function SetRow({
     .join(' ');
 
   return (
-    <div className={className}>
+    // The current set is said in words, not by its colour alone (#1977).
+    <div className={className} aria-current={isActive ? 'step' : undefined}>
       <span className={styles.setLabel}>{setLabel}</span>
+      {isActive && <span className={styles.srOnly}>current set</span>}
       <span className={styles.setSpec}>{spec}</span>
       {timer != null && setIndex != null && (
         <button

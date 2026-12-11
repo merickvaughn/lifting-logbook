@@ -27,7 +27,7 @@ import {
   summarizeBlock,
   type FocusGroup,
 } from '@lifting-logbook/core';
-import {
+import type {
   FocusBlock,
   FocusBlockResponse,
   FocusBlockSummaryResponse,
@@ -36,8 +36,10 @@ import {
   FocusPlanGroupResponse,
   FocusSettingsResponse,
   StoredFocusBlock,
-  emptyFocusDayState,
 } from '@lifting-logbook/types';
+import {
+  emptyFocusDayState,
+} from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { FocusBlockNotFoundError } from '../ports/errors';
@@ -53,7 +55,7 @@ import {
 } from './focus-block.dto';
 import { FocusDayStateDto } from './focus-day-state.dto';
 import { currentMacrocycleOrFirst } from '../programs/workout-day.util';
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import { checkMacrocycleId, lockForMacrocycleWrite } from '../programs/macrocycle-history.util';
 import {
   loadFocusBlocks,

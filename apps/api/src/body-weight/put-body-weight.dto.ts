@@ -1,5 +1,6 @@
 import { IsIn, IsNumber, IsPositive, Max } from 'class-validator';
-import { PutBodyWeightRequest, WeightUnit, WEIGHT_UNIT_OPTIONS } from '@lifting-logbook/types';
+import type { PutBodyWeightRequest, WeightUnit } from '@lifting-logbook/types';
+import { WEIGHT_UNIT_OPTIONS } from '@lifting-logbook/types/values';
 import { MAX_WEIGHT } from '../programs/lift-record.limits';
 
 // Implements the shared request contract in @lifting-logbook/types. A plain interface is erased
