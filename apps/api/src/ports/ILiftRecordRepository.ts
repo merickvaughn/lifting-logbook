@@ -212,9 +212,10 @@ export interface ILiftRecordRepository {
 
   /**
    * Moves every set logged in one workout to `date` (#1997), as its date changes. Returns the
-   * number of sets moved. Throws {@link workoutSetsCollideError}, moving none, when a set would land on one the workout already has on `date`: the same lift,
-   * occurrence and set number. In a request it runs in the request's transaction, so a failure
-   * after it undoes it too.
+   * number of sets moved. Throws {@link workoutSetsCollideError}, moving none, when two of the
+   * workout's sets, logged on different dates, have the same lift, occurrence and set number, so
+   * they would become one set on `date`. In a request it runs in the request's transaction, so a
+   * failure after it undoes it too.
    */
   moveWorkoutSets(program: string, macrocycleNum: number, workoutNum: number, date: Date): Promise<number>;
 
