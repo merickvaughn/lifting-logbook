@@ -200,7 +200,7 @@ def acquire(store, me, holder_done, now, sleep, timeout_s, stale_s, poll_s,
                     )
                 keep = (
                     f" Re-run all jobs (gh run rerun {me['run_id']}) within {KEEP_PLACE_S // 60} minutes "
-                    "to keep this run's place in line; later, it rejoins at the back."
+                    "of this timeout to keep this run's place in line; later, it rejoins at the back."
                 ) if queued else ""
                 raise LockTimeout(
                     f"Waited {int(timeout_s // 60)} minutes for the staging lock, still waiting for "
