@@ -307,6 +307,9 @@ function createInitialState() {
     customPrograms: [],
     // Each custom program's macrocycle length (#1552), which the summary list leaves out.
     customProgramLengths: new Map(),
+    // Each saved custom program's rows, which GET /programs/custom/:id returns, so a spec can
+    // reload a program the editor saved (#2067).
+    customProgramSpecs: new Map(),
     // When true, the import preview response includes columnMappings with one
     // required field unmapped, to exercise the MAP_COLUMNS override flow.
     nonStandardColumns: false,
@@ -1976,7 +1979,26 @@ const server = createServer(async (req, res) => {
     const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = created;
     state.customPrograms.push(summary);
     state.customProgramLengths.set(created.id, created.lengthWeeks);
+    state.customProgramSpecs.set(created.id, created.specs);
     json(res, created, 201);
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET /programs/custom/:id — a saved custom program with its rows (#2067)
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && parts[0] === 'programs' && parts[1] === 'custom' && parts.length === 3) {
+    const id = decodeURIComponent(parts[2]);
+    const summary = state.customPrograms.find((p) => p.id === id);
+    if (!summary) {
+      json(res, { statusCode: 404, message: 'Custom program not found' }, 404);
+      return;
+    }
+    json(res, {
+      ...summary,
+      lengthWeeks: state.customProgramLengths.get(id) ?? null,
+      specs: state.customProgramSpecs.get(id) ?? [],
+    });
     return;
   }
 
@@ -2004,6 +2026,7 @@ const server = createServer(async (req, res) => {
     // edit — an edit-mode e2e asserting a rename would otherwise pass on stale data.
     const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = updated;
     state.customProgramLengths.set(id, updated.lengthWeeks);
+    state.customProgramSpecs.set(id, updated.specs);
     if (existing) Object.assign(existing, summary);
     else state.customPrograms.push(summary);
     json(res, updated);
