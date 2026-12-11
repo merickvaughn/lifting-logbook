@@ -10,6 +10,7 @@ import { RLS_SKIP_TX } from '../adapters/prisma/rls-context';
 import { ImportController } from './import.controller';
 import { suggestedKindFor } from './import-use-cases/google-sheet-workbook';
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS } from './import-file.util';
+import { findResponseMismatch, liftRecordsResponseSchema } from '@lifting-logbook/types/response-schemas';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 // By path, not package name: apps/api does not depend on the client, and the
@@ -434,6 +435,25 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         [1, 95, 5],
         [2, 100, 4],
       ]);
+    });
+
+    // #2008: a file with no Notes column stored its sets with no `notes`, which the client's
+    // response check refuses, so History showed none of them.
+    it('reads back sets from a file without a Notes column with empty notes', async () => {
+      const program = 'p2008-no-notes';
+      const csv = ['Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps', '5-3-1,1,1,2026-11-26,Barbell Row,1,95,5'].join('\n');
+
+      const res = await importCsv(program, csv, '?mode=commit&destination=lift-records');
+      expect(res.json()).toMatchObject({ created: 1 });
+      const read = await app.getHttpAdapter().getInstance().inject({
+        method: 'GET',
+        url: `/programs/${program}/lift-records`,
+        headers: AUTH,
+      });
+      expect(read.statusCode).toBe(200);
+      const body = read.json() as Array<{ notes: unknown }>;
+      expect(body.map((r) => r.notes)).toEqual(['']);
+      expect(findResponseMismatch(liftRecordsResponseSchema, body)).toBeUndefined();
     });
 
     it('commits a padded training-maxes file with its weight', async () => {
