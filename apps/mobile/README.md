@@ -54,10 +54,18 @@ because Clerk's `@clerk/react` imports it when it loads, and React refuses to ru
 
 Start the Expo dev server from the repo root with `npx turbo run dev --filter=@lifting-logbook/mobile`.
 The app loads `@lifting-logbook/api-client`, `types` and `design-tokens` from their built `dist`, and
-Turbo builds them first. `npm run dev -w @lifting-logbook/mobile` (and the `android`, `ios` and `web`
-scripts in [`package.json`](package.json)) start `expo start` directly, so run
-`npx turbo run build --filter=@lifting-logbook/mobile^...` before them, or a fresh worktree can't
+Turbo builds them first. `npm run dev -w @lifting-logbook/mobile` (and the `web` script in
+[`package.json`](package.json)) start `expo start` directly, and the `android` and `ios` scripts
+run `expo run:android` and `expo run:ios`, which build the native app first; before any of them, run
+`npx turbo run build --filter=@lifting-logbook/mobile^...`, or a fresh worktree can't
 find those packages and an old one runs a stale build.
+
+## Running on a phone
+
+The Android package name is `com.merickvaughn.liftinglogbook`. The app runs as a development build
+with `expo-dev-client`, built locally by `npx expo run:android`; the generated `android/` folder and
+every keystore stay out of git. The steps from a clean checkout to the app on a phone are in
+[`docs/runbooks/mobile-android-dev-build.md`](../../docs/runbooks/mobile-android-dev-build.md).
 
 ## Testing
 
