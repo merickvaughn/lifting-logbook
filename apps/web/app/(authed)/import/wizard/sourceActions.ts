@@ -39,7 +39,7 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
     cached?: ImportPreviewResponse,
   ): Promise<ImportPreviewResponse | null> {
     if (!programId || !source) return null;
-    dispatch({ type: 'set', patch: { error: null, busy: true } });
+    dispatch({ type: 'requestStarted', clearError: true });
     try {
       const res = cached ?? (await previewImport(programId, source, override, { today: localToday() }));
       resets.discardPreviewRequests();
@@ -47,36 +47,36 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
       return res;
     } catch (e) {
       logClientError('previewImport', e, { programId });
-      dispatch({ type: 'set', patch: { error: e instanceof Error ? e.message : 'Preview failed' } });
+      dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Preview failed' });
       return null;
     } finally {
-      dispatch({ type: 'set', patch: { busy: false } });
+      dispatch({ type: 'requestEnded' });
     }
   }
 
   async function handleAnalyze() {
-    dispatch({ type: 'set', patch: { step: ImportStep.ANALYZING } });
+    dispatch({ type: 'stepSet', step: ImportStep.ANALYZING });
     const res = await analyze();
-    dispatch({ type: 'set', patch: { step: res ? ImportStep.CLASSIFY : ImportStep.SOURCE } });
+    dispatch({ type: 'stepSet', step: res ? ImportStep.CLASSIFY : ImportStep.SOURCE });
   }
 
   async function handlePickDestination(kind: ImportKind) {
-    dispatch({ type: 'set', patch: { step: ImportStep.ANALYZING } });
+    dispatch({ type: 'stepSet', step: ImportStep.ANALYZING });
     const res = await analyze(kind);
-    dispatch({ type: 'set', patch: { step: res ? ImportStep.MAP_COLUMNS : ImportStep.CLASSIFY } });
+    dispatch({ type: 'stepSet', step: res ? ImportStep.MAP_COLUMNS : ImportStep.CLASSIFY });
   }
 
   async function handleFetchSheet() {
     if (!programId || !state.sheetUrl.trim()) return;
-    dispatch({ type: 'set', patch: { error: null, busy: true } });
+    dispatch({ type: 'requestStarted', clearError: true });
     try {
       const { tabs } = await fetchGoogleSheetWorkbook(programId, state.sheetUrl.trim());
       dispatch({ type: 'workbookFetched', tabs, choices: defaultTabChoices(tabs) });
     } catch (e) {
       logClientError('fetchGoogleSheetWorkbook', e, { programId });
-      dispatch({ type: 'set', patch: { error: e instanceof Error ? e.message : 'Could not fetch the Google Sheet' } });
+      dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Could not fetch the Google Sheet' });
     } finally {
-      dispatch({ type: 'set', patch: { busy: false } });
+      dispatch({ type: 'requestEnded' });
     }
   }
 
@@ -89,9 +89,10 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
     const tabAsFile = tabFile(tab);
     // tabPreviews is emptied by every commit, so a preview found here predates no commit.
     const overview = state.tabPreviews[previewKey(state.workbookId, programId, tab.name, tab.kind)];
-    dispatch({ type: 'set', patch: { tabIndex: index, file: tabAsFile, step: ImportStep.ANALYZING } });
+    dispatch({ type: 'set', patch: { tabIndex: index, file: tabAsFile } });
+    dispatch({ type: 'stepSet', step: ImportStep.ANALYZING });
     const res = await analyze(tab.kind, tabAsFile, overview?.status === 'ready' ? overview.res : undefined);
-    dispatch({ type: 'set', patch: { step: res ? ImportStep.MAP_COLUMNS : ImportStep.SOURCE } });
+    dispatch({ type: 'stepSet', step: res ? ImportStep.MAP_COLUMNS : ImportStep.SOURCE });
   }
 
   async function handleStartSheetImport() {
@@ -120,16 +121,16 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
 
   async function handleUndoCompletedTab(entry: CompletedTab) {
     if (!entry.batchId || entry.undo) return;
-    dispatch({ type: 'set', patch: { busy: true } });
+    dispatch({ type: 'requestStarted', clearError: false });
     try {
       // The program the tab was committed to, which the selector may no longer show.
       const undo = await undoImport(entry.programId, entry.batchId, localToday());
       dispatch({ type: 'completedTabUndone', entry, undo });
     } catch (e) {
       logClientError('undoImport', e, { programId: entry.programId, batchId: entry.batchId });
-      dispatch({ type: 'set', patch: { error: e instanceof Error ? e.message : 'Undo failed' } });
+      dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Undo failed' });
     } finally {
-      dispatch({ type: 'set', patch: { busy: false } });
+      dispatch({ type: 'requestEnded' });
     }
   }
 
@@ -144,7 +145,7 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
     const overrides = model.columns.overridesRecord;
     const overridesKey = columnOverridesKey(overrides);
     if (programId && file && destination && overridesKey !== state.previewedColumnOverrides) {
-      dispatch({ type: 'set', patch: { error: null, busy: true } });
+      dispatch({ type: 'requestStarted', clearError: true });
       try {
         const res = await previewImport(programId, file, destination, { overrides, today: localToday() });
         dispatch({ type: 'previewReplaced', res });
@@ -157,10 +158,10 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
         rowsReplaced = true;
       } catch (e) {
         logClientError('previewImport', e, { programId });
-        dispatch({ type: 'set', patch: { error: e instanceof Error ? e.message : 'Preview failed' } });
+        dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Preview failed' });
         return;
       } finally {
-        dispatch({ type: 'set', patch: { busy: false } });
+        dispatch({ type: 'requestEnded' });
       }
     }
     dispatch({
@@ -172,7 +173,12 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
       suggested: rows
         ? suggestedLiftNames(rows.deltas, destination, model.lifts.exact, rows.unknownLifts)
         : new Map<string, string>(),
-      resolve: model.resolveLiftValue,
+      resolvedSpellings: new Map(
+        (rows?.unknownLifts ?? []).flatMap(({ spelling }) => {
+          const lift = model.resolveLiftValue(spelling);
+          return lift === undefined ? [] : [[spelling, lift] as const];
+        }),
+      ),
     });
   }
 
