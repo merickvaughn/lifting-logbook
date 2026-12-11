@@ -180,6 +180,9 @@ jobs:
       - name: Unit test local shared turbo cache pruning
         run: node --test scripts/prune-local-turbo-cache.test.mjs
 
+      - name: Unit test orphan worktree sweep
+        run: node --test scripts/sweep-orphan-worktrees.test.mjs
+
       # tempo-query-env.sh is sourced bash, so its test sources it for real against
       # fixture credentials in a throwaway directory (see #949) rather than importing it.
       - name: Unit test Tempo query credential resolution
