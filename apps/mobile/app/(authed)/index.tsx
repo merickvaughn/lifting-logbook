@@ -1,7 +1,7 @@
 import { useAuth, useUser } from '@clerk/expo';
 import type { BodyWeightResponse } from '@lifting-logbook/types';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
@@ -24,20 +24,35 @@ export default function HomeScreen() {
   const { user } = useUser();
   const client = useApiClient();
   const [latest, setLatest] = useState<Latest>({ status: 'loading' });
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  // Only the newest request may set state: each load takes the next number, and unmounting or a
+  // new client moves the counter on, so a slower earlier request (from Retry too) is ignored.
+  const request = useRef(0);
 
   const load = useCallback(() => {
-    let current = true;
+    const id = ++request.current;
     setLatest({ status: 'loading' });
     client.fetchLatestBodyWeight().then(
-      (weighIn) => current && setLatest({ status: 'loaded', weighIn }),
-      () => current && setLatest({ status: 'error' }),
+      (weighIn) => id === request.current && setLatest({ status: 'loaded', weighIn }),
+      () => id === request.current && setLatest({ status: 'error' }),
     );
-    return () => {
-      current = false;
-    };
   }, [client]);
 
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    return () => {
+      request.current++;
+    };
+  }, [load]);
+
+  async function handleSignOut() {
+    setSignOutFailed(false);
+    try {
+      await signOut();
+    } catch {
+      setSignOutFailed(true);
+    }
+  }
 
   return (
     <View testID="home-screen" style={styles.container}>
@@ -64,7 +79,12 @@ export default function HomeScreen() {
           <Text style={styles.body}>No weigh-ins yet.</Text>
         )}
       </View>
-      <Button label="Sign out" variant="secondary" onPress={() => signOut()} />
+      {signOutFailed ? (
+        <Text accessibilityRole="alert" style={[styles.error, styles.signOutError]}>
+          Couldn’t sign out. Check your connection and try again.
+        </Text>
+      ) : null}
+      <Button label="Sign out" variant="secondary" onPress={handleSignOut} />
       {/* Light status-bar content on the dark theme, dark content on the light one. */}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </View>
@@ -73,9 +93,22 @@ export default function HomeScreen() {
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: theme.colorBg, justifyContent: 'center', padding: 24 },
-    title: { fontSize: 24, fontWeight: 'bold', marginBottom: 8, color: theme.colorTextHeading },
-    body: { fontSize: 16, color: theme.colorText },
+    container: {
+      flex: 1,
+      backgroundColor: theme.colorBg,
+      justifyContent: 'center',
+      padding: 24,
+    },
+    title: {
+      fontSize: 24,
+      fontWeight: 'bold',
+      marginBottom: 8,
+      color: theme.colorTextHeading,
+    },
+    body: {
+      fontSize: 16,
+      color: theme.colorText,
+    },
     card: {
       backgroundColor: theme.colorSurface,
       borderColor: theme.colorBorder,
@@ -88,5 +121,6 @@ function makeStyles(theme: Theme) {
     label: { fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
     value: { fontSize: 20, fontWeight: '600', color: theme.colorText },
     error: { fontSize: 14, color: theme.colorErrorText },
+    signOutError: { marginBottom: 12 },
   });
 }

@@ -8,8 +8,7 @@ import SignInScreen from './app/sign-in';
 import { makeGetAuthHeaders } from './auth';
 import { ThemeProvider } from './theme';
 
-// @clerk/expo resolves to __mocks__/@clerk/expo.tsx; `clerk` steers it.
-jest.mock('@clerk/expo');
+// Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
@@ -97,6 +96,18 @@ describe('the home screen', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
     expect(clerk.signOut).toHaveBeenCalled();
   });
+
+  it('says so when signing out fails', async () => {
+    global.fetch = jest.fn(() => respond(200, null));
+    clerk.signOut.mockRejectedValueOnce(new Error('offline'));
+    render(
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>,
+    );
+    fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByText(/Couldn’t sign out/)).toBeTruthy();
+  });
 });
 
 describe('the sign-in screen', () => {
@@ -148,6 +159,45 @@ describe('the sign-in screen', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
     expect(await screen.findByText("Couldn't find your account.")).toBeTruthy();
     expect(screen.getByLabelText('Email')).toBeTruthy();
+  });
+
+  it('ignores the keyboard submit key on an empty field', async () => {
+    renderSignIn();
+    fireEvent(screen.getByLabelText('Email'), 'submitEditing');
+    expect(clerk.signIn.emailCode.sendCode).not.toHaveBeenCalled();
+  });
+
+  it('sends one code when submit is pressed twice', async () => {
+    renderSignIn();
+    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
+    fireEvent(screen.getByLabelText('Email'), 'submitEditing');
+    fireEvent(screen.getByLabelText('Email'), 'submitEditing');
+    await screen.findByLabelText('Code');
+    expect(clerk.signIn.emailCode.sendCode).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error Clerk throws instead of returning', async () => {
+    clerk.signIn.emailCode.sendCode.mockRejectedValueOnce(new Error('Network request failed'));
+    renderSignIn();
+    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
+    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
+    expect(await screen.findByText('Network request failed')).toBeTruthy();
+  });
+
+  it('starts over, saying why, when the account needs a step the app lacks', async () => {
+    clerk.signIn.emailCode.verifyCode.mockImplementation(async () => {
+      clerk.signIn.status = 'needs_second_factor';
+      return { error: null };
+    });
+    renderSignIn();
+    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
+    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
+    fireEvent.changeText(await screen.findByLabelText('Code'), '424242');
+    fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText(/needs a sign-in step the app doesn’t support yet/)).toBeTruthy();
+    expect(screen.getByLabelText('Email')).toBeTruthy();
+    expect(clerk.signIn.reset).toHaveBeenCalled();
+    expect(clerk.signIn.finalize).not.toHaveBeenCalled();
   });
 
   it('goes back to the email step', async () => {

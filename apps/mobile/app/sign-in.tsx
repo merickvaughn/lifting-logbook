@@ -20,7 +20,8 @@ export default function SignInScreen() {
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState<string | null>(null);
-  const busy = fetchStatus === 'fetching';
+  const [submitting, setSubmitting] = useState(false);
+  const busy = submitting || fetchStatus === 'fetching';
 
   if (isSignedIn) return <Redirect href="/" />;
 
@@ -32,21 +33,43 @@ export default function SignInScreen() {
     </Text>
   ) : null;
 
-  async function sendCode() {
+  // The keyboard's submit key calls these too, so they make the same checks as the buttons. Clerk
+  // can throw (an empty address) as well as return an error, so both end up on screen.
+  async function submit(value: string, action: () => Promise<void>) {
+    if (busy || value.trim() === '') return;
     setError(null);
-    const { error: sendError } = await signIn.emailCode.sendCode({ emailAddress: email.trim() });
-    if (sendError) return setError(messageOf(sendError));
-    setStep('code');
+    setSubmitting(true);
+    try {
+      await action();
+    } catch (thrown) {
+      setError(messageOf(thrown));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  async function verifyCode() {
-    setError(null);
-    const { error: verifyError } = await signIn.emailCode.verifyCode({ code: code.trim() });
-    if (verifyError) return setError(messageOf(verifyError));
-    if (signIn.status !== 'complete') return setError('That code didn’t finish signing you in. Try again.');
-    const { error: finalizeError } = await signIn.finalize();
-    if (finalizeError) setError(messageOf(finalizeError));
-  }
+  const sendCode = () =>
+    submit(email, async () => {
+      const { error: sendError } = await signIn.emailCode.sendCode({ emailAddress: email.trim() });
+      if (sendError) return setError(messageOf(sendError));
+      setStep('code');
+    });
+
+  const verifyCode = () =>
+    submit(code, async () => {
+      const { error: verifyError } = await signIn.emailCode.verifyCode({ code: code.trim() });
+      if (verifyError) return setError(messageOf(verifyError));
+      if (signIn.status !== 'complete') {
+        // A second factor (or any other step) isn't supported here yet; retrying the code can't
+        // get past it, so start over with a message that says why.
+        await signIn.reset();
+        setCode('');
+        setStep('email');
+        return setError('This account needs a sign-in step the app doesn’t support yet. Sign in on the web app.');
+      }
+      const { error: finalizeError } = await signIn.finalize();
+      if (finalizeError) setError(messageOf(finalizeError));
+    });
 
   async function changeEmail() {
     await signIn.reset();
@@ -118,8 +141,9 @@ export default function SignInScreen() {
 }
 
 /** Clerk's own wording, which names the problem ("Couldn't find your account."). */
-function messageOf(error: { message: string; longMessage?: string }): string {
-  return error.longMessage || error.message;
+function messageOf(error: unknown): string {
+  const { longMessage, message } = (error ?? {}) as { longMessage?: string; message?: string };
+  return longMessage || message || 'Something went wrong. Try again.';
 }
 
 function makeStyles(theme: Theme) {

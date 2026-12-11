@@ -37,7 +37,9 @@ To sign in on an emulator against staging, use `mobile-signin+clerk_test@example
 `424242`. Staging's Clerk instance is a development instance, where a `+clerk_test` address takes
 that fixed code and no email is sent
 ([Clerk test emails](https://clerk.com/docs/guides/development/testing/test-emails-and-phones)). That
-user has no password, and its one weigh-in proves the home screen reads its own data.
+user has no password. The address and code are public on purpose: it is a test account in a Clerk
+development instance and holds nothing private. Anyone can sign in as it and change its data, so
+nothing may depend on that data staying as it is; add a weigh-in yourself if you need one to show.
 
 Typed routes are on (`experiments.typedRoutes` in `app.json`), so a `<Link>` or `router.push` to a
 path with no screen fails `npm run typecheck -w @lifting-logbook/mobile`. The declarations live in
@@ -50,8 +52,12 @@ packages resolve a different React from the app's and the bundle loads two. `rea
 because Clerk's `@clerk/react` imports it when it loads, and React refuses to run beside a
 `react-dom` of another version. Bump the pins together.
 
-Start the Expo dev server with `npm run dev -w @lifting-logbook/mobile` (or the `android`, `ios`
-and `web` scripts in [`package.json`](package.json)).
+Start the Expo dev server from the repo root with `npx turbo run dev --filter=@lifting-logbook/mobile`.
+The app loads `@lifting-logbook/api-client`, `types` and `design-tokens` from their built `dist`, and
+Turbo builds them first. `npm run dev -w @lifting-logbook/mobile` (and the `android`, `ios` and `web`
+scripts in [`package.json`](package.json)) start `expo start` directly, so run
+`npx turbo run build --filter=@lifting-logbook/mobile^...` before them, or a fresh worktree can't
+find those packages and an old one runs a stale build.
 
 ## Testing
 

@@ -15,8 +15,11 @@ module.exports = {
     // expo-router/testing-library is hoisted to the root, so from there it would miss this
     // workspace's testing library and find the root's Jest 30 `expect`, which has no
     // `build/matchers`. Point both at this workspace's copies.
-    '^expect/build/matchers$': '<rootDir>/node_modules/expect/build/matchers.js',
-    '^@testing-library/react-native$': '<rootDir>/node_modules/@testing-library/react-native',
+    // Resolved from here, so the paths follow the packages wherever npm puts them.
+    '^expect/build/matchers$': require.resolve('expect/build/matchers', { paths: [__dirname] }),
+    '^@testing-library/react-native$': require.resolve('@testing-library/react-native', {
+      paths: [__dirname],
+    }),
   },
   setupFiles: ['<rootDir>/jest.setup.ts'],
   // The win32 timeout from jest.config.base.js: under a full `turbo run test` a cold React Native

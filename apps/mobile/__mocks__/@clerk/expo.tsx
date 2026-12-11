@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 
 /**
- * A stand-in for @clerk/expo, used by every test that calls `jest.mock('@clerk/expo')`: Clerk's
- * real provider talks to Clerk's servers and native modules. Tests steer it through `clerk`, and
+ * A stand-in for @clerk/expo. Jest applies a node-module mock in the root `__mocks__` folder to
+ * every mobile test, with no `jest.mock` call: Clerk's real provider talks to Clerk's servers and
+ * native modules. Tests steer it through `clerk`, and
  * `resetClerk()` returns it to a signed-in user with a token.
  */
 export const clerk = {
