@@ -1,0 +1,127 @@
+# Runbook: build the Android app and install it on a phone
+
+How to go from a clean checkout to the Lifting Logbook app installed on an Android phone or
+emulator, as a [development build](https://docs.expo.dev/develop/development-builds/introduction/).
+A development build is the app's own native binary with
+[`expo-dev-client`](https://docs.expo.dev/versions/latest/sdk/dev-client/) in it. Unlike Expo Go, it
+can run native modules the app adds, such as Health Connect
+([#2042](https://github.com/merickvaughn/lifting-logbook/issues/2042)). It loads its JavaScript from
+the Metro dev server on the build machine, so the phone needs that machine running while you use it.
+
+The app's Android package name is `com.merickvaughn.liftinglogbook` (`android.package` in
+[`apps/mobile/app.json`](../../apps/mobile/app.json)). It identifies the app on the phone and in any
+store, and can't change once the app is published.
+
+## How it is built, and why
+
+| # | Choice | What it means |
+|---|---|---|
+| 1 | Built locally with [`npx expo run:android`](https://docs.expo.dev/more/expo-cli/#compiling) | Gradle runs on your machine. No account, no build minutes, no cost |
+| 2 | Not [EAS Build](https://docs.expo.dev/build/introduction/) | EAS builds in Expo's cloud and can hold the signing keys there. It would need an Expo account and, past the free tier, a paid plan; nothing needs it yet. Revisit for a release build ([#2100](https://github.com/merickvaughn/lifting-logbook/issues/2100)) |
+| 3 | `android/` is generated, not committed | `expo run:android` runs [prebuild](https://docs.expo.dev/workflow/prebuild/), which writes `apps/mobile/android/` from `app.json`. The folder is gitignored, so `app.json` stays the one source of native settings |
+| 4 | Signed with the debug key | Prebuild puts Android's standard debug keystore at `apps/mobile/android/app/debug.keystore`. It is public, can only sign debug builds, and stays on the build machine: `*.keystore` and `*.jks` are gitignored in `apps/mobile/.gitignore`. No release key exists yet; one is part of #2100 |
+
+## Prerequisites (once per machine)
+
+1. **Node** 20.11.1 (`nvm use $(cat .nvmrc)` from the repo root).
+2. **JDK 17**, with `JAVA_HOME` set. Check: `java -version` prints `17`.
+3. **Android SDK** (install [Android Studio](https://developer.android.com/studio), or only its
+   command-line tools), with `ANDROID_HOME` set and `platform-tools` on `PATH`. Check: `adb version`.
+   On Windows, `ANDROID_HOME` is usually `C:\Users\<you>\AppData\Local\Android\Sdk`.
+4. **On Windows only: CMake 3.31.6 from the SDK, and long paths on.** The native build compiles C++
+   through CMake and ninja, and the object files it writes have paths of about 330 characters from
+   `C:\Users\<you>\Git\lifting-logbook`, and still over 260 from a root as short as `C:\ll`. The
+   CMake the build uses by default, 3.22.1, ships ninja 1.10.2, which fails on any path over 260
+   characters (`Filename longer than 260 characters`); CMake 3.31.6 ships ninja 1.12.1, which
+   handles long paths when Windows allows them. Install it (the `.bat` wrapper splits a package
+   name on `;`, so pass it in a file):
+
+   ```bash
+   echo 'cmake;3.31.6' > cmake-package.txt
+   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" --package_file=cmake-package.txt
+   rm cmake-package.txt
+   ```
+
+   Long paths must be on in Windows: `reg query HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled`
+   prints `0x1`. If not, turn them on as Microsoft describes in
+   [Maximum path length limitation](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation#enable-long-paths-in-windows-10-version-1607-and-later).
+   Mapping a short drive letter with `subst` doesn't help: Gradle then sees the same files under
+   two roots and stops with `this and base files have different roots`.
+
+## Prepare the phone (once per phone)
+
+1. On the phone, open **Settings → About phone** and tap **Build number** seven times to turn on
+   Developer options ([Android's guide](https://developer.android.com/studio/debug/dev-options)).
+2. In **Settings → System → Developer options**, turn on **USB debugging**.
+3. Connect the phone to the build machine with a USB cable. On the phone, accept **Allow USB
+   debugging?** for this computer.
+4. Check that the machine sees it:
+
+   ```bash
+   adb devices -l
+   ```
+
+   The phone is listed as `device`. If it says `unauthorized`, accept the prompt on the phone.
+
+## Build and install
+
+From the repo root of a clean checkout:
+
+```bash
+npm ci
+npx turbo run build --filter=@lifting-logbook/mobile^...
+cd apps/mobile
+npx expo prebuild --platform android
+```
+
+On Windows, point the build at CMake 3.31.6 before the first Gradle run. Create
+`apps/mobile/android/local.properties`, which is per machine and stays out of git with the rest of
+`android/`, holding this one line (with your user name):
+
+```properties
+cmake.dir=C\:/Users/<you>/AppData/Local/Android/Sdk/cmake/3.31.6
+```
+
+Then build and install:
+
+```bash
+npx expo run:android --device
+```
+
+The library build matters: the app loads `@lifting-logbook/api-client`, `types` and `design-tokens`
+from their built `dist`. `--device` lists the connected phones and emulators to pick from. To skip the
+menu, pass the device's name as that menu shows it, such as the phone's model or an emulator's
+AVD name (`npx expo run:android --device pixel_8_api_36`), not its `adb devices` serial.
+`npm run android -w @lifting-logbook/mobile` runs the same `expo run:android`.
+
+The first Gradle build takes several minutes (about 4 on ANGSTROM-B); later ones are incremental.
+When it finishes, the app is installed and opens with the development menu over it; tap **Continue**,
+then close the menu. Metro keeps running in that terminal. Over USB,
+`expo run:android` forwards the phone's port 8081 to Metro, so the phone loads the JavaScript without
+being on the same network.
+
+The build talks to staging unless `EXPO_PUBLIC_APP_ENV` names another environment
+([`apps/mobile/config.ts`](../../apps/mobile/config.ts)). To sign in, use the test account in
+[`apps/mobile/README.md`](../../apps/mobile/README.md#environments).
+
+## Day to day
+
+- **JavaScript changes** reload on the phone while Metro runs. No rebuild is needed.
+- **Open the app later** without rebuilding: start Metro with `npx expo start` in `apps/mobile`,
+  connect the phone, run `adb reverse tcp:8081 tcp:8081`, and open the app on the phone.
+- **Rebuild** after a change to `app.json`, a new native dependency, or an Expo upgrade: run
+  `npx expo run:android --device` again. If native settings seem stale, regenerate the folder with
+  `npx expo prebuild --clean --platform android`. That deletes `android/local.properties`, so on
+  Windows write its `cmake.dir` line again before building.
+
+## Troubleshooting
+
+| # | Symptom | Fix |
+|---|---|---|
+| 1 | `adb devices` lists nothing | Use a data cable, not a charge-only one; on the phone, set the USB mode to **File transfer**; re-accept USB debugging |
+| 2 | The app opens to a red "Unable to load script" screen | Metro isn't reachable: start it (`npx expo start` in `apps/mobile`) and run `adb reverse tcp:8081 tcp:8081` |
+| 3 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | A build signed with another machine's debug key is installed. Uninstall it: `adb uninstall com.merickvaughn.liftinglogbook` |
+| 4 | Gradle fails with `SDK location not found` | Set `ANDROID_HOME` in the environment Gradle runs in, or add `sdk.dir=` with the SDK path to `apps/mobile/android/local.properties` |
+| 5 | A missing-module error for `@lifting-logbook/*` | Build the workspace libraries first (the turbo command above) |
+| 6 | `ninja: error: Stat(...): Filename longer than 260 characters` in `buildCMakeDebug` (Windows) | The build used CMake 3.22.1's ninja. Install CMake 3.31.6 and add the `cmake.dir` line to `android/local.properties` (Prerequisites, step 4) |
+| 7 | The build succeeds but the install fails with `cmd: Can't find service: package` | The emulator's system services have stopped, typically after it has run a long time. Restart the emulator, wait for `adb shell getprop sys.boot_completed` to print `1`, and run `npx expo run:android --device` again |
