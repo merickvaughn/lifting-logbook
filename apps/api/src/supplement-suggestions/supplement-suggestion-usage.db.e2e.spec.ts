@@ -76,10 +76,14 @@ describeOrSkip('Supplement suggestion hourly count (#1381, e2e, lifting_app role
     const instances = [new PrismaImportSuggestionUsage(first, SUPPLEMENT_COUNT), new PrismaImportSuggestionUsage(second, SUPPLEMENT_COUNT)];
     const now = new Date();
 
-    const results = await Promise.all(
+    // allSettled, not all: a rejection must not end the test while the other transactions still
+    // run, or they write rows after the next test's beforeEach has cleaned (#1767).
+    const settled = await Promise.allSettled(
       Array.from({ length: 40 }, (_, i) => instances[i % 2]?.tryConsume(USER, now, SUPPLEMENT_SUGGESTION_HOURLY_LIMIT)),
     );
 
+    expect(settled.filter((s) => s.status === 'rejected')).toEqual([]);
+    const results = settled.map((s) => (s.status === 'fulfilled' ? s.value : undefined));
     expect(results.filter((r) => r?.allowed)).toHaveLength(SUPPLEMENT_SUGGESTION_HOURLY_LIMIT);
     expect(await owner.supplementSuggestionUsage.count({ where: { userId: USER } })).toBe(SUPPLEMENT_SUGGESTION_HOURLY_LIMIT);
   }, DB_E2E_HOOK_TIMEOUT_MS);
