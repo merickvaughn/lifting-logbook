@@ -105,6 +105,9 @@ import type {
   SupplementSheetBody,
   SupplementSheetResponse,
   SupplementStackResponse,
+  Medication,
+  MedicationInput,
+  MedicationsResponse,
   SupplementStatus,
   SupplementStatusBody,
   MoveSupplementDosesBody,
@@ -1036,6 +1039,22 @@ export function createApiClient(config: ApiClientConfig) {
     /** Deletes the link, revoking Google's grant if it can. */
     unlinkGoogleSheet(): Promise<GoogleSheetUnlinkResult> {
       return request('/integrations/google-sheet', { method: 'DELETE', cache: 'no-store' });
+    },
+
+    // -- Medications (#1382) ------------------------------------------------
+    /** The lifter's private medications list. */
+    fetchMedications(): Promise<MedicationsResponse> {
+      return request('/medications', { cache: 'no-store' });
+    },
+    createMedication(body: MedicationInput): Promise<Medication> {
+      return request('/medications', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body), cache: 'no-store' });
+    },
+    updateMedication(id: string, body: MedicationInput): Promise<Medication> {
+      return request(`/medications/${enc(id)}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body), cache: 'no-store' });
+    },
+    // Idempotent: a medication already gone is the end state asked for.
+    deleteMedication(id: string): Promise<void> {
+      return requestVoidIdempotent(`/medications/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
     },
 
     // -- Supplements (#1376) ------------------------------------------------

@@ -9,6 +9,7 @@ import { InMemoryCustomLiftRepository } from '../in-memory/custom-lift.adapter';
 import { InMemoryCustomProgramRepository } from '../in-memory/custom-program.adapter';
 import { InMemoryFocusRepository } from '../in-memory/focus.adapter';
 import { InMemorySupplementRepository } from '../in-memory/supplement.adapter';
+import { InMemoryMedicationRepository } from '../in-memory/medication.adapter';
 import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-link.adapter';
 import { InMemoryIdempotencyKeyRepository } from '../in-memory/idempotency-key.adapter';
 import { InMemoryMacrocycleDashboardRepository } from '../in-memory/macrocycle-dashboard.adapter';
@@ -64,6 +65,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       const trainingData = new InMemoryTrainingDataRepository();
       const supplement = new InMemorySupplementRepository();
       const googleSheetLink = new InMemoryGoogleSheetLinkRepository();
+      const medication = new InMemoryMedicationRepository();
       // One store for custom programs and their spec rows, as Prisma has one table (#1667).
       const customProgram = new InMemoryCustomProgramRepository();
       const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(preSeed, customProgram);
@@ -82,6 +84,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         googleSheetLink,
         idempotencyKey: new InMemoryIdempotencyKeyRepository(),
         macrocycle,
+        medication,
         macrocycleDashboard: new InMemoryMacrocycleDashboardRepository(preSeed),
         macrocycleScheduledWorkout: new InMemoryMacrocycleScheduledWorkoutRepository(),
         importBatch: new InMemoryImportBatchRepository(),
@@ -108,6 +111,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
           userSettings,
           supplement,
           googleSheetLink,
+          medication,
           liftingProgramSpec,
           programDayGroup,
         ),

@@ -37,6 +37,7 @@ import { IWorkoutLiftOverrideRepository } from './IWorkoutLiftOverrideRepository
 import { IWorkoutRepository } from './IWorkoutRepository';
 import { IWorkoutSkipOverrideRepository } from './IWorkoutSkipOverrideRepository';
 import { IImportBatchRepository } from './IImportBatchRepository';
+import { IMedicationRepository } from './IMedicationRepository';
 
 // ---------------------------------------------------------------------------
 // IAuthProvider
@@ -443,6 +444,12 @@ const _repositoryBundle: RepositoryBundle = {
   programPhilosophy: _programPhilosophyRepo,
   savedGroup: _savedGroupRepo,
   strengthGoal: _strengthGoalRepo,
+  medication: {
+    list: () => Promise.reject(new Error('not implemented')),
+    create: () => Promise.reject(new Error('not implemented')),
+    update: () => Promise.reject(new Error('not implemented')),
+    delete: () => Promise.reject(new Error('not implemented')),
+  } satisfies IMedicationRepository,
   supplement: {
     load: () => Promise.reject(new Error('not implemented')),
     changes: () => Promise.resolve([]),

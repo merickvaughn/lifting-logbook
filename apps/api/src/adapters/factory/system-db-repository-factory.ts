@@ -16,6 +16,8 @@ import { InMemoryGoogleSheetLinkRepository } from '../in-memory/google-sheet-lin
 import { InMemoryIdempotencyKeyRepository } from '../in-memory/idempotency-key.adapter';
 import { PrismaSupplementRepository } from '../prisma/supplement.repository';
 import { InMemorySupplementRepository } from '../in-memory/supplement.adapter';
+import { InMemoryMedicationRepository } from '../in-memory/medication.adapter';
+import { PrismaMedicationRepository } from '../prisma/medication.repository';
 import { PrismaImportBatchRepository } from '../prisma/import-batch.repository';
 import { PrismaLiftModificationRepository } from '../prisma/lift-modification.repository';
 import { PrismaLiftRecordRepository } from '../prisma/lift-record.repository';
@@ -134,6 +136,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         // No request transaction runs here, which the Postgres key store needs (#1662).
         idempotencyKey: new InMemoryIdempotencyKeyRepository(),
         supplement: new PrismaSupplementRepository(prisma, userId),
+        medication: new PrismaMedicationRepository(prisma, userId),
         macrocycle: new PrismaMacrocycleRepository(prisma, userId),
         macrocycleDashboard: new PrismaMacrocycleDashboardRepository(prisma, userId),
         macrocycleScheduledWorkout: new PrismaMacrocycleScheduledWorkoutRepository(prisma, userId),
@@ -176,6 +179,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     const trainingData = new InMemoryTrainingDataRepository();
     const supplement = new InMemorySupplementRepository();
     const googleSheetLink = new InMemoryGoogleSheetLinkRepository();
+    const medication = new InMemoryMedicationRepository();
     // One store for custom programs and their spec rows, as Prisma has one table (#1667). Per user,
     // unlike the shared seed, since custom programs belong to their owner.
     const customProgram = new InMemoryCustomProgramRepository();
@@ -194,6 +198,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       googleSheetLink,
       idempotencyKey: new InMemoryIdempotencyKeyRepository(),
       supplement,
+      medication,
       macrocycle,
       macrocycleDashboard: new InMemoryMacrocycleDashboardRepository(),
       macrocycleScheduledWorkout: new InMemoryMacrocycleScheduledWorkoutRepository(),
@@ -220,6 +225,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         userSettings,
         supplement,
         googleSheetLink,
+        medication,
         liftingProgramSpec,
       ),
       userSettings,

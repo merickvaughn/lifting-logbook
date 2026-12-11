@@ -81,6 +81,7 @@ const KEPT = [
   'CustomProgramSpec',
   'ImportSuggestionUsage',
   'SupplementSuggestionUsage',
+  'Medication',
   'IdempotencyKey',
   'GoogleSheetLink',
   'GoogleOauthRequest',
@@ -393,6 +394,7 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
   }
   await prisma.importSuggestionUsage.create({ data: { userId } });
   await prisma.supplementSuggestionUsage.create({ data: { userId } });
+  await prisma.medication.create({ data: { userId, name: 'Example', drugClass: 'other' } });
   await prisma.idempotencyKey.create({ data: { userId, key: `key-${userId}`, fingerprint: 'f', status: 201 } });
   await prisma.googleSheetLink.create({
     data: {

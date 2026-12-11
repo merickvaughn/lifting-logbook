@@ -765,6 +765,19 @@ model SupplementChange {
   @@map("supplement_change")
 }
 
+// A medication the lifter keeps privately so the Supplements page can flag interactions (#1382).
+// Not mirrored to the sheet, never sent to an AI request, and drugClass is one of MEDICATION_CLASSES.
+model Medication {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  drugClass String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("medication")
+}
+
 // The supplement sheet mirror's Google link (#1432, ADR-047). Migration 20261122000000 adds a
 // check that the three ciphertext columns are all set for linked and sheet_missing and all null
 // for needs_relink. Download My Data exports only status, spreadsheetUrl, lastMirroredAt and

@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation';
 import { localToday } from '@/lib/calendarDay';
 import { removeSupplementItems, setSupplementStatus } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import type { Medication } from '@lifting-logbook/types';
 import { SLOT_LABEL, buildView, type RowModel, type Stack } from '@/lib/supplementsView';
 import { CombineDialog, MoveDialog } from './BulkDialogs';
 import { DayTypesDialog, type DaySettings } from './DayTypesDialog';
 import HistoryDialog from './HistoryDialog';
 import ImportDialog from './ImportDialog';
+import MedicationsDialog from './MedicationsDialog';
 import SupplementDetail from './SupplementDetail';
 import SupplementForm, { type FormMode } from './SupplementForm';
 import styles from './supplements.module.css';
@@ -23,7 +25,7 @@ interface EditControls {
 }
 
 function Row({ row, onOpen, edit }: { row: RowModel; onOpen: (row: RowModel, opener: HTMLElement) => void; edit?: EditControls }) {
-  const flagged = row.advisories.length > 0;
+  const flagged = row.advisories.length > 0 || row.interactions.length > 0;
   return (
     <li className={flagged ? `${styles.row} ${styles.flagged}` : styles.row}>
       <button type="button" className={styles.rowButton} onClick={(e) => onOpen(row, e.currentTarget)}>
@@ -49,6 +51,11 @@ function Row({ row, onOpen, edit }: { row: RowModel; onOpen: (row: RowModel, ope
           {row.detail && <span className={styles.line2}>{row.detail}</span>}
           {/* The lifter's own words, kept visibly apart from the reference text above. */}
           {row.note && <span className={styles.line3}>{row.note}</span>}
+          {row.interactions.map((x) => (
+            <span key={`${x.rule}:${x.medicationName}`} className={styles.advisory}>
+              • May interact with {x.medicationName}: open for details
+            </span>
+          ))}
           {row.advisories.map((a) => (
             <span key={a.rule} className={styles.advisory}>
               • {a.line}
@@ -102,7 +109,20 @@ const selectionKey = (r: RowModel) => `${r.key}|${r.slot ?? ''}|${r.item.status}
  * The Supplements page: day-type switcher, protein total, the Workout and Every day cards, Pending,
  * and the detail panel. `historyDate` opens History at that date, from a Lift History link.
  */
-export default function SupplementsView({ stack, historyDate }: { stack: Stack; historyDate?: string }) {
+export default function SupplementsView({
+  stack,
+  medications = [],
+  medicationsUnavailable = false,
+  historyDate,
+}: {
+  stack: Stack;
+  /** The lifter's private medications, for interaction flags (#1382). */
+  medications?: Medication[];
+  /** The medications couldn’t be loaded, so no interaction flags can be shown. */
+  medicationsUnavailable?: boolean;
+  historyDate?: string;
+}) {
+  const [medsOpen, setMedsOpen] = useState(false);
   const [dayTypeId, setDayTypeId] = useState(stack.dayTypes[0]?.id ?? '');
   const [openId, setOpenId] = useState<string | null>(null);
   const [pendingOpen, setPendingOpen] = useState(false);
@@ -141,7 +161,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
     formOpener.current = el;
     setForm(mode);
   };
-  const view = useMemo(() => buildView(stack, dayTypeId), [stack, dayTypeId]);
+  const view = useMemo(() => buildView(stack, dayTypeId, medications), [stack, dayTypeId, medications]);
   // Every row on screen: in Edit stack mode Pending is always open.
   const shown = useMemo(
     () => [...view.workout.slots, ...view.daily.slots].flatMap((s) => s.rows).concat(view.unscheduled, view.pending),
@@ -321,6 +341,9 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
         <button ref={daysOpener} type="button" onClick={() => setDaysOpen(true)}>
           Edit days
         </button>
+        <button type="button" onClick={() => setMedsOpen(true)}>
+          Medications
+        </button>
         <button ref={importOpener} type="button" onClick={() => setImportOpen(true)}>
           Import from Google Sheets
         </button>
@@ -330,6 +353,12 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
         <p className={styles.infoBanner} role="status">
           Editing: tap any item to change it, or tick several to move, combine into a mix, or remove them. <strong>Start</strong> moves a
           pending item into your stack.
+        </p>
+      )}
+
+      {medicationsUnavailable && (
+        <p role="status" className={styles.muted}>
+          Your medications couldn’t be loaded, so medication interaction flags aren’t shown. Reload to try again.
         </p>
       )}
 
@@ -571,12 +600,15 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
         />
       )}
 
+      {medsOpen && <MedicationsDialog medications={medications} onCancel={() => setMedsOpen(false)} />}
+
       {openItem && (
         <SupplementDetail
           stack={stack}
           item={openItem}
           dayTypeId={view.dayType.id}
           notes={view.notesByItem.get(openItem.id) ?? []}
+          interactions={view.interactionsByItem.get(openItem.id) ?? []}
           onClose={() => {
             setOpenId(null);
             opener.current?.focus();

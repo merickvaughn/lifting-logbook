@@ -17,6 +17,7 @@ import { FocusModule } from './focus/focus.module';
 import { GoogleSheetModule } from './google-sheet/google-sheet.module';
 import { SupplementSheetMirrorModule } from './supplement-sheet-mirror/supplement-sheet-mirror.module';
 import { SupplementsModule } from './supplements/supplements.module';
+import { MedicationsModule } from './medications/medications.module';
 import { HealthModule } from './health/health.module';
 import { LiftsModule } from './lifts/lifts.module';
 import { PhasesModule } from './phases/phases.module';
@@ -159,6 +160,7 @@ export const pinoHttpOptions: PinoHttpOptions = {
     RepositoryFactoryModule,
     SnapshotsModule,
     SupplementsModule,
+    MedicationsModule,
     UserSettingsModule,
   ],
   // AppModule's enhancers are registered before its imports', so this one wraps RlsInterceptor.

@@ -79,6 +79,8 @@ export interface UserDataRows {
   supplementChanges: StoredRow[];
   /** The Google Sheet link (#1432): status, spreadsheetUrl, lastMirroredAt and createdAt, never a token. */
   googleSheetLinks: StoredRow[];
+  /** The lifter's private medications (#1382). */
+  medications: StoredRow[];
 }
 
 /**

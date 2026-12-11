@@ -1524,6 +1524,28 @@ describe('createApiClient', () => {
   });
 });
 
+describe('medications (#1382)', () => {
+  it('reads, creates, updates and deletes through /medications, uncached, escaping the id', async () => {
+    const med = { id: 'a b', name: 'Example', drugClass: 'other' };
+    mockFetch.mockImplementation(async () => new Response(JSON.stringify({ medications: [med] }), { status: 200 }));
+    await expect(makeClient().fetchMedications()).resolves.toEqual({ medications: [med] });
+    expect(lastCall()[0]).toBe('http://api.test/v1/medications');
+    expect(lastCall()[1].cache).toBe('no-store');
+
+    mockFetch.mockImplementation(async () => new Response(JSON.stringify(med), { status: 201 }));
+    await makeClient().createMedication({ name: 'Example', drugClass: 'other' });
+    expect(lastCall()[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ name: 'Example', drugClass: 'other' }) });
+
+    await makeClient().updateMedication('a b', { name: 'Example', drugClass: 'anticoagulant' });
+    expect(lastCall()[0]).toBe('http://api.test/v1/medications/a%20b');
+    expect(lastCall()[1].method).toBe('PUT');
+
+    mockFetch.mockImplementation(async () => new Response(null, { status: 404 }));
+    await expect(makeClient().deleteMedication('a b')).resolves.toBeUndefined();
+    expect(lastCall()[1].method).toBe('DELETE');
+  });
+});
+
 describe('supplements', () => {
   it('fetchSupplements reads GET /supplements uncached', async () => {
     const stack = { items: [], dayTypes: [], caffeineCutoff: '15:00' };

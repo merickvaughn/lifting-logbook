@@ -99,6 +99,7 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       ),
       supplementChanges: withoutUserId(await this.prisma.supplementChange.findMany({ where, orderBy: { seq: 'asc' } })),
       // Never the ciphertext columns, the spreadsheet ID on its own or the OAuth request (ADR-047).
+      medications: withoutUserId(await this.prisma.medication.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })),
       googleSheetLinks: await this.prisma.googleSheetLink.findMany({
         where,
         select: { status: true, spreadsheetUrl: true, lastMirroredAt: true, createdAt: true },

@@ -6,3 +6,4 @@ export * from './apply';
 export * from './history';
 export * from './overlap';
 export * from './import';
+export * from './interactions';
