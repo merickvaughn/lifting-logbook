@@ -7,6 +7,7 @@ import {
   ingredientTotals,
   isWorkoutSlot,
   itemIngredients,
+  medicationInteractions,
   placements,
   toNanograms,
   totalOf,
@@ -14,6 +15,8 @@ import {
 } from '@lifting-logbook/core';
 import type {
   IngredientUnit,
+  Medication,
+  MedicationInteractionSource,
   SupplementAdvisoryRule,
   SupplementDayType,
   SupplementItem,
@@ -66,6 +69,23 @@ export interface AdvisoryNote {
   explanation: string;
 }
 
+/** A medication interaction on an item (#1382), in the page's words. */
+export interface InteractionNote {
+  rule: string;
+  medicationName: string;
+  /** What to do, from the rule: the panel shows it with a pharmacist note. */
+  advice: string;
+  source: MedicationInteractionSource;
+}
+
+/** Where each interaction rule's advice comes from. */
+export const INTERACTION_SOURCE: Record<MedicationInteractionSource, { label: string; url: string }> = {
+  'ods-magnesium': { label: 'NIH ODS: Magnesium fact sheet', url: 'https://ods.od.nih.gov/factsheets/Magnesium-HealthProfessional/' },
+  'ods-calcium': { label: 'NIH ODS: Calcium fact sheet', url: 'https://ods.od.nih.gov/factsheets/Calcium-HealthProfessional/' },
+  'ods-omega3': { label: 'NIH ODS: Omega-3 fatty acids fact sheet', url: 'https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/' },
+  'nccih-turmeric': { label: 'NCCIH: Turmeric', url: 'https://www.nccih.nih.gov/health/turmeric' },
+};
+
 export interface RowModel {
   key: string;
   item: SupplementItem;
@@ -85,6 +105,8 @@ export interface RowModel {
   /** False for unverified items: shown, but left out of totals, so the row says so. */
   counted: boolean;
   advisories: AdvisoryNote[];
+  /** Interactions of this item with the lifter's medications; every row of the item carries them. */
+  interactions: InteractionNote[];
 }
 
 export interface SupplementsView {
@@ -100,6 +122,8 @@ export interface SupplementsView {
   unscheduled: RowModel[];
   /** Per item, for the detail panel. */
   notesByItem: Map<string, AdvisoryNote[]>;
+  /** Per item, the interactions with the lifter's medications. */
+  interactionsByItem: Map<string, InteractionNote[]>;
   /** Set when core couldn't work out the advisories (a malformed time); the page shows the rest. */
   advisoryError?: unknown;
 }
@@ -172,12 +196,24 @@ function notesFor(stack: Stack, dayType: SupplementDayType): Map<string, Advisor
   return out;
 }
 
-export function buildView(stack: Stack, dayTypeId: string): SupplementsView {
+function interactionsFor(stack: Stack, dayType: SupplementDayType, medications: readonly Medication[]): Map<string, InteractionNote[]> {
+  const out = new Map<string, InteractionNote[]>();
+  for (const x of medicationInteractions(stack.items, dayType, medications, { caffeineCutoff: stack.caffeineCutoff })) {
+    for (const id of x.itemIds) {
+      out.set(id, [...(out.get(id) ?? []), { rule: x.rule, medicationName: x.medicationName, advice: x.advice, source: x.source }]);
+    }
+  }
+  return out;
+}
+
+export function buildView(stack: Stack, dayTypeId: string, medications: readonly Medication[] = []): SupplementsView {
   const dayType = stack.dayTypes.find((d) => d.id === dayTypeId) ?? stack.dayTypes[0] ?? NO_DAY_TYPE;
   let notesByItem = new Map<string, AdvisoryNote[]>();
+  let interactionsByItem = new Map<string, InteractionNote[]>();
   let advisoryError: unknown;
   try {
     notesByItem = notesFor(stack, dayType);
+    interactionsByItem = interactionsFor(stack, dayType, medications);
   } catch (err) {
     // Core throws RangeError for a malformed stored time; anything else is a bug and should surface.
     if (!(err instanceof RangeError)) throw err;
@@ -205,6 +241,7 @@ export function buildView(stack: Stack, dayTypeId: string): SupplementsView {
       also: [...new Set(otherSlots.map((q) => SLOT_LABEL[q.dose.slot]))],
       counted: p.counted,
       advisories: (notesByItem.get(p.item.id) ?? []).filter((n) => advisoryCoversDose(n.rule, p)),
+      interactions: interactionsByItem.get(p.item.id) ?? [],
     };
   };
 
@@ -233,6 +270,7 @@ export function buildView(stack: Stack, dayTypeId: string): SupplementsView {
         also: [],
         counted: false,
         advisories: [],
+        interactions: [],
       };
     });
 
@@ -251,6 +289,7 @@ export function buildView(stack: Stack, dayTypeId: string): SupplementsView {
         also: [],
         counted: !item.unverified,
         advisories: [],
+        interactions: [],
       }),
     );
 
@@ -263,7 +302,7 @@ export function buildView(stack: Stack, dayTypeId: string): SupplementsView {
   return {
     dayType,
     activeCount: stack.items.filter((i) => i.status === 'active').length,
-    flaggedCount: notesByItem.size,
+    flaggedCount: new Set([...notesByItem.keys(), ...interactionsByItem.keys()]).size,
     protein: {
       total: `${num(totalOf(totals, 'protein', 'g'))} g`,
       contributors: contributors ? `From ${contributors}` : 'None on this day',
@@ -280,6 +319,7 @@ export function buildView(stack: Stack, dayTypeId: string): SupplementsView {
     pending,
     unscheduled,
     notesByItem,
+    interactionsByItem,
     advisoryError,
   };
 }

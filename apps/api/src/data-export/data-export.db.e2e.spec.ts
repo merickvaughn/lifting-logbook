@@ -65,6 +65,7 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   SupplementMixPart: 'supplementMixParts',
   SupplementChange: 'supplementChanges',
   GoogleSheetLink: 'googleSheetLinks',
+  Medication: 'medications',
   MacrocycleScheduledWorkout: 'macrocycleScheduledWorkouts',
   CustomProgram: 'customPrograms',
   CustomProgramSpec: 'customProgramSpecs',
@@ -119,6 +120,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.supplementDayType.deleteMany({ where });
   await prisma.supplementChange.deleteMany({ where });
   await prisma.googleSheetLink.deleteMany({ where });
+  await prisma.medication.deleteMany({ where });
   await prisma.macrocycleScheduledWorkout.deleteMany({ where });
   await prisma.customProgram.deleteMany({ where });
   await prisma.importBatch.deleteMany({ where });
@@ -287,6 +289,7 @@ async function seedUser(
     data: { userId, mixId: `${mark}-mix`, position: 0, partItemId: `${mark}-part`, name: mark, ingredients: [] },
   });
   await prisma.supplementChange.create({ data: { userId, seq: 1, date: DAY, type: 'mix_split', payload: { mixId: mark } } });
+  await prisma.medication.create({ data: { userId, name: `${mark}-medication`, drugClass: 'anticoagulant' } });
   await prisma.googleSheetLink.create({
     data: {
       userId,
