@@ -188,7 +188,8 @@ describeOrSkip('import breakdown (#1254, e2e, lifting_app role)', () => {
     expect(sets).toHaveLength(12);
     expect(sets.every((s) => s._count === 1)).toBe(true);
     expect(await written(USER_RACE)).toEqual({ sets: 12, macrocycles: 1, batches: 1 });
-  });
+    // Two commits plus a deliberate 2 s delay: Jest's 5 s default timed out under load (#1361).
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 
   it('writes nothing when a later program’s macrocycle insert fails', async () => {
     const { csv, dates } = historyCsv('2024-01-01', 6, 1);
@@ -646,5 +647,6 @@ describeOrSkip('import breakdown (#1254, e2e, lifting_app role)', () => {
     // A batch saved before #1255 records no macrocycles: its created keys' numbers, read in SQL, name them.
     await owner.importBatch.update({ where: { id: mine }, data: { macrocycles: Prisma.DbNull } });
     expect(await list(USER_LIST_A)).toEqual([{ id: mine, program: 'rpt', createdAt: expect.any(String), macrocycleIds: await macrocycleOf(USER_LIST_A) }]);
-  });
+    // Several imports and lists: Jest's 5 s default timed out under load (#1361).
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 });

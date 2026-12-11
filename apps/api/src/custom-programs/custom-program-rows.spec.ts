@@ -40,6 +40,8 @@ const STORED: StoredSpecRow = {
   holdsMax: true,
   group: 'A',
   lastSet: PLAN,
+  ascending: null,
+  setReps: [],
   modifications: ['paused'],
 };
 
@@ -150,8 +152,9 @@ describe('custom-program-rows', () => {
 
   describe('storedRow and the read mappings', () => {
     it('round-trips a row through its stored columns', () => {
-      const stored = storedRow({ ...ROW, weekType: 'test', loadPct: 0.9, lastSet: PLAN, modifications: ['tempo'] });
-      const expected = { ...ROW, weekType: 'test', loadPct: 0.9, lastSet: PLAN, modifications: ['tempo'] };
+      const sent = { weekType: 'test', loadPct: 0.9, lastSet: PLAN, modifications: ['tempo'], ascending: true, setReps: [5, 3, 1] };
+      const stored = storedRow({ ...ROW, ...sent });
+      const expected = { ...ROW, ...sent };
       expect(toSpecRow(stored)).toEqual(expected);
       expect(toLiftingSpec(stored)).toEqual(expected);
     });

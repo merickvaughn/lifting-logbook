@@ -2,6 +2,7 @@ import {
   LiftingProgramSpec,
   PRESET_BASE_SPECS,
   classifyAndCount,
+  keptSetReps,
   programSpecNaturalKey,
   programSpecRowKind,
 } from '@lifting-logbook/core';
@@ -9,7 +10,7 @@ import {
   ILiftingProgramSpecRepository,
   SaveProgramSpecResult,
 } from '../../ports/ILiftingProgramSpecRepository';
-import { InvalidRequestError } from '../../ports/errors';
+import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 import { assertGroupsHaveMembers, rowsAfterImport } from '../../custom-programs/custom-program-rows';
 import { InMemoryCustomProgramRepository } from './custom-program.adapter';
 
@@ -18,15 +19,15 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export class InMemoryLiftingProgramSpecRepository
   implements ILiftingProgramSpecRepository
 {
-  // Protected so a test can seed a stored override, which no import can write (#1210).
-  protected specByProgram: Map<string, LiftingProgramSpec[]>;
+  /** The built-in programs' specs. A custom program's rows live in `customProgramStore`. */
+  private readonly specByProgram: Map<string, LiftingProgramSpec[]>;
 
   /**
    * With `customProgramStore`, a program created through the custom-programs port has its rows in
    * that store, so it can be read, imported into, switched to and exported, as the Prisma adapters
-   * share the `CustomProgramSpec` table (#1667). Any other custom-program id is still accepted and
-   * held here, as before the port existed: the in-memory e2e specs import into ids they never create.
-   * That fallback is for those specs only, and has no owner check; #1761 removes it.
+   * share the `CustomProgramSpec` table (#1667). An import into a custom-program id the store
+   * doesn't hold is refused with a 404, as the Prisma adapter refuses one the user doesn't own
+   * (#1761). Without a store (the Prisma factories' built-in-only instance) every import is refused.
    */
   constructor(
     _preSeed = false,
@@ -54,28 +55,26 @@ export class InMemoryLiftingProgramSpecRepository
   }
 
   async assertWritable(program: string): Promise<void> {
+    this.writableStore(program);
+  }
+
+  /** The store holding a custom program's rows: a 400 for a built-in program, a 404 for an unknown id. */
+  private writableStore(program: string): InMemoryCustomProgramRepository {
     if (!UUID_PATTERN.test(program)) {
       throw new InvalidRequestError('Program spec import requires a custom program');
     }
-  }
-
-  private storedRows(program: string): LiftingProgramSpec[] {
-    return this.storeFor(program)?.storedSpec(program) ?? [...(this.specByProgram.get(program) ?? [])];
-  }
-
-  private storeRows(program: string, rows: LiftingProgramSpec[]): void {
     const store = this.storeFor(program);
-    if (store) store.replaceSpec(program, rows);
-    else this.specByProgram.set(program, rows);
+    if (!store) throw new RecordNotFoundError(`Custom program ${program} not found`);
+    return store;
   }
 
   async saveProgramSpec(
     program: string,
     rows: LiftingProgramSpec[],
   ): Promise<SaveProgramSpecResult> {
-    await this.assertWritable(program);
+    const store = this.writableStore(program);
 
-    const current = this.storedRows(program);
+    const current = store.storedSpec(program);
     const existingByKey = new Map(current.map((r) => [programSpecNaturalKey(r), r]));
     const byKey = new Map(existingByKey);
     // Before any write, so a refused import changes nothing (#1739).
@@ -106,6 +105,8 @@ export class InMemoryLiftingProgramSpecRepository
           group,
           lastSet,
           modifications,
+          ascending,
+          setReps,
           ...imported
         } = r;
         const stored = existingByKey.get(key);
@@ -114,12 +115,17 @@ export class InMemoryLiftingProgramSpecRepository
         const keptGroup = group === undefined ? stored?.group : group;
         const keptLastSet = lastSet === undefined ? stored?.lastSet : lastSet;
         const keptModifications = modifications === undefined ? stored?.modifications : modifications;
+        // And the stored `ascending` and `setReps` with no `Ascending?` or `Set Reps` column (#1819).
+        const keptAscending = ascending === undefined ? stored?.ascending : ascending;
+        const keptReps = setReps === undefined ? keptSetReps(stored?.setReps, r.sets) : setReps;
         byKey.set(key, {
           ...imported,
           ...(keptLoadPct != null && { loadPct: keptLoadPct }),
           ...(keptHoldsMax === true && { holdsMax: true }),
           ...(keptGroup != null && { group: keptGroup }),
           ...(keptLastSet != null && { lastSet: keptLastSet }),
+          ...(keptAscending === true && { ascending: true }),
+          ...(keptReps != null && keptReps.length > 0 && { setReps: [...keptReps] }),
           ...(stored?.progression !== undefined && { progression: stored.progression }),
           // Absent for none, as a stored row reads (`toLiftingSpec`).
           ...(keptModifications !== undefined &&
@@ -129,24 +135,20 @@ export class InMemoryLiftingProgramSpecRepository
       },
     );
 
-    this.storeRows(program, [...byKey.values()]);
+    store.replaceSpec(program, [...byKey.values()]);
     return result;
   }
 
-  /**
-   * Custom programs' rows, for the data export (#1547): the store's by name, then any held here,
-   * which have no names, so each is named by its id.
-   */
+  /** Custom programs' rows, for the data export (#1547), by name. */
   customPrograms(): { id: string; name: string; specs: LiftingProgramSpec[] }[] {
-    const held = [...this.specByProgram]
-      .filter(([program]) => UUID_PATTERN.test(program))
-      .map(([id, specs]) => ({ id, name: id, specs }));
-    return [...(this.customProgramStore?.exportRows() ?? []), ...held];
+    return this.customProgramStore?.exportRows() ?? [];
   }
 
+  /** Removes rows from a custom program; a program that is gone has none to remove. */
   async deleteSpecRows(program: string, naturalKeys: string[]): Promise<void> {
-    if (naturalKeys.length === 0) return;
+    const store = this.storeFor(program);
+    if (naturalKeys.length === 0 || !store) return;
     const keySet = new Set(naturalKeys);
-    this.storeRows(program, this.storedRows(program).filter((r) => !keySet.has(programSpecNaturalKey(r))));
+    store.replaceSpec(program, store.storedSpec(program).filter((r) => !keySet.has(programSpecNaturalKey(r))));
   }
 }

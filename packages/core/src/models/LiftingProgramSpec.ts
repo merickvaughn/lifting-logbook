@@ -63,6 +63,20 @@ export interface LiftingProgramSpec {
    */
   lastSetProblem?: { field: LastSetField; message: string };
   /**
+   * True for a row whose working sets climb (#1819): the same weights as a descending row, done
+   * lightest first, so its top set (the row's load) is its last. Absent, null or false descends
+   * from set 1. From a spec file, null is a blank `Ascending?` cell and absent is a file without
+   * the column, which an import reads as "keep the stored value".
+   */
+  ascending?: boolean | null;
+  /**
+   * The rep target of each working set, in the order they're done (#1819), for a row whose sets
+   * don't share one target (5/3/1's 5, 3 and 1+). One per set; it replaces `reps` set by set.
+   * Absent or null is `reps` on every set. From a spec file, null is a blank `Set Reps` cell and
+   * absent is a file without the column, which an import reads as "keep the stored value".
+   */
+  setReps?: number[] | null;
+  /**
    * Ids of the lift modifications this slot starts with on (#1155). Absent means none. They
    * belong to the slot's lift, so a Manage Lifts `replace` doesn't carry them over. From a spec
    * file (#1539), [] is a blank `Modifications` cell and absent is a file without the column,

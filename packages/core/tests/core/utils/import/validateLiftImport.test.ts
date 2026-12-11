@@ -379,6 +379,8 @@ describe("validateLiftImport", () => {
     it.each([
       ["Power Clean", "power-clean"],
       ["Good Morning", "good-morning"],
+      // #2058: Javorek's Barbell Complex 1.
+      ["High-pull Snatch", "high-pull-snatch"],
     ])("recognizes %s as the catalog lift %s", (name, id) => {
       expect(IMPORT_LIFT_ALIASES).toContain(name);
       const { valid, errors } = validateLiftImport([makeRecord({ lift: name as LiftRecord["lift"] })], importMap);

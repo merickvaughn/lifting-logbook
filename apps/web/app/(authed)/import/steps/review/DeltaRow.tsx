@@ -167,7 +167,8 @@ export function DeltaRow({ w, d }: { w: ImportWizardController; d: ImportDelta }
                 : styles.deltaKindSkip
           }`}
         >
-          {d.status ?? d.kind}
+          {/* Strikethrough alone didn't say the row is left out (#1948). */}
+          {excluded ? 'excluded' : (d.status ?? d.kind)}
         </span>
       </td>
       <td className={styles.deltaChange}>

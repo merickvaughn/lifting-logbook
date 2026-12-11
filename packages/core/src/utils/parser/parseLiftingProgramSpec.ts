@@ -45,6 +45,8 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
   const hasHoldsMaxColumn = headers.includes("Holds Max?");
   const hasGroupColumn = headers.includes("Group");
   const hasModificationsColumn = headers.includes("Modifications");
+  const hasAscendingColumn = headers.includes("Ascending?");
+  const hasSetRepsColumn = headers.includes("Set Reps");
   const hasLastSetColumn = headers.includes(LAST_SET_HEADERS.style);
   const useWeightPct = !headers.includes("WT Decrement %") && headers.includes("Weight %");
   const parsed = rawObjects.map((obj) => {
@@ -56,7 +58,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       // sheet carrying both columns keeps `WT Decrement %` as its decrement, and an
       // always-set `weightPct` would re-point that column's validation error at
       // `weightPct` (validateProgramSpecImport).
-      if (key === "weightPct" || key === "loadPct" || key === "holdsMax" || key === "group" || key === "modifications" || LAST_SET_KEYS.has(key)) {
+      if (key === "weightPct" || key === "loadPct" || key === "holdsMax" || key === "group" || key === "modifications" || key === "ascending" || key === "setReps" || LAST_SET_KEYS.has(key)) {
         continue;
       }
       let value: unknown = key === "week" && !hasWeekColumn ? 1 : obj[header];
@@ -108,6 +110,26 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
         .map((id) => id.trim())
         .filter((id) => id !== "");
       result.modifications = [...new Set(ids)];
+    }
+    // `Ascending?` (#1819), read as `Holds Max?` is: no column keeps the stored value, a blank cell
+    // is null (a descending row), TRUE or FALSE in any case, and anything else stays text for the
+    // validator to name.
+    if (hasAscendingColumn) {
+      const cell = obj["Ascending?"];
+      const raw = String(cell ?? "").trim();
+      result.ascending =
+        typeof cell === "boolean" ? cell
+        : raw === "" ? null
+        : raw.toUpperCase() === "TRUE" ? true
+        : raw.toUpperCase() === "FALSE" ? false
+        : raw;
+    }
+    // `Set Reps` (#1819): no column keeps the stored list, and a blank cell is null, `Reps` on every
+    // set. Comma-separated, each entry trimmed; an entry that isn't a number is NaN for the
+    // validator to name.
+    if (hasSetRepsColumn) {
+      const raw = String(obj["Set Reps"] ?? "").trim();
+      result.setReps = raw === "" ? null : raw.split(",").map((entry) => Number(entry.trim() === "" ? NaN : entry.trim()));
     }
     // The last-set plan (#1740), from its six columns, the same way: no `Last Set` column keeps the
     // stored plan, and a row whose six cells are blank is null, no plan. A missing column of the

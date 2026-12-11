@@ -34,6 +34,8 @@ describe("liftIdFor (#1118)", () => {
     // #1555: the 2020–2021 complexes' lifts, which were custom lifts until they joined the catalog.
     ["Power Clean", "power-clean"],
     ["Good Morning", "good-morning"],
+    // #2058: Javorek's Barbell Complex 1.
+    ["High-pull Snatch", "high-pull-snatch"],
     // #1559: the LG_Modified sheet's names, from the production non-catalog lift review.
     ["Spider Curls", "spider-curl"],
     ["Spider Curl", "spider-curl"],

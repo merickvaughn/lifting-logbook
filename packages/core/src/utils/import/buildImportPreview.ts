@@ -1,5 +1,6 @@
 import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
+import { keptSetReps } from '../../constants/config';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -307,9 +308,21 @@ export function buildStrengthGoalPreview(
   return tally(deltas);
 }
 
+/**
+ * A row's warm-up fractions as percentages, `40/50/60%`, or '' when it has none (#1948: a blank
+ * cell read `5×10 @ ,`). A part that isn't a number shows as written.
+ */
+function warmUpText(warmUpPct: string): string {
+  const parts = (warmUpPct ?? '').split(',').map((p) => p.trim()).filter((p) => p !== '');
+  if (parts.length === 0) return '';
+  const numbers = parts.map(Number);
+  if (numbers.some((n) => !Number.isFinite(n))) return `, warm-up ${parts.join('/')}`;
+  return `, warm-up ${numbers.map((n) => Number((n <= 1 ? n * 100 : n).toFixed(1))).join('/')}%`;
+}
+
 function specValue(r: LiftingProgramSpec): string {
   const amrap = normalizeAmrap(r.amrap) ? ' AMRAP' : '';
-  return `${r.sets}×${r.reps}${amrap} @ ${r.warmUpPct}`;
+  return `${r.sets}×${r.reps}${amrap}${warmUpText(r.warmUpPct)}`;
 }
 
 /**
@@ -336,6 +349,9 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     lastSet: lastSetComparable(r.lastSet),
     // Absent and empty are both none (#1539).
     modifications: r.modifications ?? [],
+    // Null and false both descend (#1819), and absent and empty are both no per-set targets.
+    ascending: r.ascending === true,
+    setReps: r.setReps && r.setReps.length > 0 ? r.setReps : null,
   });
 }
 
@@ -363,7 +379,7 @@ export function programSpecRowKind(
 /**
  * A file's row as the commit would store it: a column the file leaves out keeps the stored value,
  * so the row can't differ on it. That is so for `Load %` (#1526), `Holds Max?` (#1527), `Group`
- * (#1739), `Last Set` (#1740) and `Modifications` (#1539).
+ * (#1739), `Last Set` (#1740), `Modifications` (#1539), `Ascending?` and `Set Reps` (#1819).
  */
 function withStoredColumns(
   r: LiftingProgramSpec,
@@ -376,6 +392,8 @@ function withStoredColumns(
     ...(r.group === undefined && { group: prior.group ?? null }),
     ...(r.lastSet === undefined && { lastSet: prior.lastSet ?? null }),
     ...(r.modifications === undefined && { modifications: prior.modifications ?? [] }),
+    ...(r.ascending === undefined && { ascending: prior.ascending ?? null }),
+    ...(r.setReps === undefined && { setReps: keptSetReps(prior.setReps, r.sets) ?? null }),
   };
 }
 
@@ -391,6 +409,8 @@ const UNSUMMARIZED_COLUMNS: ReadonlyArray<
   ['Holds Max?', (r) => (r.holdsMax === true ? 'TRUE' : 'FALSE')],
   ['Group', (r) => r.group],
   ['Modifications', (r) => r.modifications?.join(';')],
+  ['Ascending?', (r) => (r.ascending === true ? 'TRUE' : 'FALSE')],
+  ['Set Reps', (r) => r.setReps?.join(',')],
   ...LAST_SET_FIELDS.map(
     (field) => [LAST_SET_HEADERS[field], (r: LiftingProgramSpec) => r.lastSet?.[field]] as const,
   ),
@@ -405,16 +425,23 @@ function updateValues(
   prior: LiftingProgramSpec,
 ): { before: string; after: string } {
   const incoming = withStoredColumns(r, prior);
-  let before = specValue(prior);
-  let after = specValue(incoming);
+  const was: string[] = [];
+  const now: string[] = [];
   for (const [header, value] of UNSUMMARIZED_COLUMNS) {
-    const was = String(value(prior) ?? '') || 'none';
-    const now = String(value(incoming) ?? '') || 'none';
-    if (was === now) continue;
-    before += `, ${header} ${was}`;
-    after += `, ${header} ${now}`;
+    const a = String(value(prior) ?? '') || 'none';
+    const b = String(value(incoming) ?? '') || 'none';
+    if (a === b) continue;
+    was.push(`${header} ${a}`);
+    now.push(`${header} ${b}`);
   }
-  return { before, after };
+  // An unchanged summary is left off both sides, so only what changes shows (#1948).
+  const beforeSummary = specValue(prior);
+  const afterSummary = specValue(incoming);
+  if (beforeSummary !== afterSummary || was.length === 0) {
+    was.unshift(beforeSummary);
+    now.unshift(afterSummary);
+  }
+  return { before: was.join(', '), after: now.join(', ') };
 }
 
 /**
@@ -444,12 +471,19 @@ export function buildProgramSpecPreview(
     // about-to-be-created) spec row as its first occurrence.
     const prior = existingByKey.get(key);
     const displayKey = dedupeDisplayKey(key, seenCounts);
-    const label = `Week ${r.week} · ${liftLabel(r.lift)} (#${r.order})`;
+    // The day, as the program editor numbers it, so rows on different days don't share a label
+    // (#1948). `week` lets Review group rows under a heading.
+    const label = `Week ${r.week}, Day ${r.offset + 1} · ${liftLabel(r.lift)} (#${r.order})`;
+    const week = r.week;
     deltas.push(
       prior
-        ? { key: displayKey, label, kind, ...updateValues(r, prior), rowIndex }
-        : { key: displayKey, label, kind, after: specValue(r), rowIndex },
+        ? { key: displayKey, label, kind, ...updateValues(r, prior), rowIndex, week }
+        : { key: displayKey, label, kind, after: specValue(r), rowIndex, week },
     );
   }
+  // Rows parse in day order, so a week's rows were split across the list; a stable sort by week
+  // keeps each week together under its heading, days in order within it (#1948). `rowIndex`
+  // still names each row's place in `incoming`.
+  deltas.sort((a, b) => (a.week ?? 0) - (b.week ?? 0));
   return tally(deltas);
 }

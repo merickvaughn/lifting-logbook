@@ -1,7 +1,8 @@
 import {
   MROUND,
   PROG_SPEC_WARMUP_PCTS,
-  PROG_SPEC_WORK_PCTS,
+  rowWorkPcts,
+  setRepsTarget,
   WARMUP_BASE_REPS,
   activationExercise,
   baseSpecMesocycleWeeks,
@@ -199,7 +200,8 @@ export function computePlannedSets(
   const warmupPcts = PROG_SPEC_WARMUP_PCTS(spec.warmUpPct).filter(
     (p) => !isNaN(p) && p > 0,
   );
-  const workPcts = PROG_SPEC_WORK_PCTS(spec.sets, spec.wtDecrementPct) as number[];
+  // In the order the sets are done: an ascending row's lightest first (#1819).
+  const workPcts = rowWorkPcts(spec);
 
   const warmupSets: PlannedSet[] = warmupPcts.map((pct, i) => ({
     type: 'warmup',
@@ -212,7 +214,8 @@ export function computePlannedSets(
     type: 'work',
     setLabel: `Set ${i + 1}`,
     weight: MROUND(trainingMax * pct, spec.increment),
-    reps: spec.reps,
+    // Each set's own target when the row gives them (#1819).
+    reps: setRepsTarget(spec, i + 1),
   }));
 
   return withLastSetStages([...warmupSets, ...workSets], spec, bodyWeight);

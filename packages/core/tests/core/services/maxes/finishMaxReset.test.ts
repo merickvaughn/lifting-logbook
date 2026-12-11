@@ -116,6 +116,15 @@ describe('proposeMaxReset — the Finish workout reset offer (#1580)', () => {
     const lift = squat({ logged: logged([210, 5], [210, 5], [180, 3]) });
     expect(proposeMaxReset(lift)).toMatchObject({ topWeight: 210, targetHit: true, proposedMax: 215 });
   });
+
+  it("holds each set to its planned set's own target when the row gives them (#1819)", () => {
+    const planned = [5, 3, 1].map((reps, i) => ({ setNum: i + 1, weight: 200, reps }));
+    const lift = (...reps: number[]) =>
+      squat({ target: 1, planned, logged: reps.map((r, i) => ({ setNum: i + 1, weight: 210, reps: r })) });
+    expect(proposeMaxReset(lift(5, 3, 1))).toMatchObject({ targetHit: true, proposedMax: 215 });
+    // Set 2 fell short of its own 3, though it beat the row's 1.
+    expect(proposeMaxReset(lift(5, 2, 1))).toMatchObject({ targetHit: false, proposedMax: 210 });
+  });
 });
 
 /** A complex with a max of its own of 100, planned at 2 working sets of 100 and logged as planned unless overridden. */
