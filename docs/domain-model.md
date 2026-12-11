@@ -246,8 +246,8 @@ neither is part of the natural key or id.
   [#1818](https://github.com/merickvaughn/lifting-logbook/issues/1818)): Javorek's Complex 1 and 2,
   with fixed ids (`javorek-1`, `javorek-2`) that a built-in program row names. `GET
   /lifts/complexes` lists them after the lifter's own, marked `builtIn`. They are read-only, have no
-  timing or max of their own, and their names are taken, unless a lifter's own complex already held
-  the name, which then outranks the built-in.
+  timing or max of their own, and their names are taken. A lifter's own complex that already held a
+  built-in's name keeps it and is what that name finds; the built-in stays listed and found by its id.
 - A complex is defined once per lifter, as a `barbell_complex` row: a name, unique per lifter
   ignoring case, and 2 to 8 components in order (`COMPLEX_LIMITS`), each a lift and its reps per round. A catalog lift
   is stored by name and a custom lift by its id, where its training max lives

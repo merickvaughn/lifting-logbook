@@ -187,9 +187,11 @@ every lifter has it without defining it.
   404 there. A lifter who wants one changed adds a complex of their own under another name.
 - **Names.** A built-in's name is refused, in any case, for a new or renamed complex, saved group
   or custom lift, as a catalog lift's name is refused for a custom lift. A lifter's own complex
-  that already held the name before this outranks the built-in: the built-in is left out of that
-  lifter's list, because logged sets name a complex by its name. A row naming the built-in's id
-  then plans nothing until it is changed.
+  that already held the name before this keeps it, and a name finds it first (a program row naming
+  a complex, an import). The built-in stays listed and found by its id, so a built-in program's row
+  still plans. Amended 2026-12-10 after review of PR #2093: hiding the built-in left that lifter's
+  Javorek program planning nothing. Logged sets name a complex by its name, so that lifter's sets of
+  either complex share the name; no account is known to hold one.
 - **Planning.** A built-in has no timing and no training max of its own. It plans from its weakest
   component's max (owner's decision, 2026-12-10), as Javorek loads a complex from its hardest lift.
   Its sets move no max, like any complex's.
