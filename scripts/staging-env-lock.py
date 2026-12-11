@@ -186,8 +186,10 @@ def acquire(store, me, holder_done, now, sleep, timeout_s, stale_s, poll_s,
                     waiting_for = f"merge-queue or post-merge run {yield_to}, which has priority"
                 else:
                     waiting_for = f"pull-request run {ahead}, which started waiting earlier"
+                status = f"Staging is free, but {waiting_for}, goes first; waiting for its turn."
             else:
                 waiting_for = describe(holder)
+                status = f"Staging is held by {waiting_for}; waiting for it to finish."
 
             if now() >= deadline:
                 outcome = "timeout"
@@ -196,13 +198,17 @@ def acquire(store, me, holder_done, now, sleep, timeout_s, stale_s, poll_s,
                         f"Staging is held by {waiting_for}, not this run, and this job doesn't wait. "
                         "Re-run all jobs once that run finishes, so this run deploys again."
                     )
+                keep = (
+                    f" Re-run all jobs (gh run rerun {me['run_id']}) within {KEEP_PLACE_S // 60} minutes "
+                    "to keep this run's place in line; later, it rejoins at the back."
+                ) if queued else ""
                 raise LockTimeout(
                     f"Waited {int(timeout_s // 60)} minutes for the staging lock, still waiting for "
-                    f"{waiting_for}."
+                    f"{waiting_for}.{keep}"
                 )
-            if waiting_for != last_logged:
-                log(f"Staging is held by {waiting_for}; waiting for it to finish.")
-                last_logged = waiting_for
+            if status != last_logged:
+                log(status)
+                last_logged = status
             if holder is not None:
                 last_holder = holder
             sleep(poll_s + random.uniform(0, poll_s / 2))

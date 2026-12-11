@@ -308,7 +308,8 @@ class LockTests(unittest.TestCase):
 
         self.assertEqual(free_while_c_waits, [None])
         self.assertEqual(self.store.holder["run_id"], "202")
-        self.assertTrue(any("pull-request run 303" in line for line in self.logs), self.logs)
+        self.assertIn("Staging is free, but pull-request run 303, which started waiting earlier, goes first; "
+                      "waiting for its turn.", self.logs)
         self.assertEqual(self.queued(), {}, "each waiter leaves the queue once it holds the lock")
 
     def test_later_pull_request_waiter_does_not_block_an_earlier_one(self):
@@ -330,9 +331,10 @@ class LockTests(unittest.TestCase):
     def test_timed_out_waiter_keeps_its_place_for_its_rerun(self):
         self.acquire(A)
         started = self.clock.now()
-        with self.assertRaises(lock.LockTimeout):
+        with self.assertRaises(lock.LockTimeout) as ctx:
             self.acquire(B, timeout_s=60)
         self.assertEqual(self.queued()["202"]["since"], started)
+        self.assertIn("Re-run all jobs (gh run rerun 202) within 30 minutes", str(ctx.exception))
 
         # While B's re-run rebuilds images, its kept place blocks no one.
         self.release(A)
