@@ -123,6 +123,7 @@ export default function NonCycleWorkout({
   const [referenceLift, setReferenceLift] = useState(lift);
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
+  const repsRef = useRef<HTMLInputElement>(null);
   // The later stages of the set in the form, and why they can't be saved (#1745).
   const [stages, setStages] = useState<StageEntries>(NO_STAGES);
   const [stageError, setStageError] = useState<{ message: string; invalid?: InvalidStageInput | undefined } | null>(null);
@@ -293,6 +294,9 @@ export default function NonCycleWorkout({
       });
       setReps('');
       setStages(NO_STAGES);
+      // Save set was focused and is disabled now, with no reps, so focus would fall to the page
+      // (#1988). Reps is the field the next set starts from.
+      repsRef.current?.focus();
       refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
@@ -612,6 +616,7 @@ export default function NonCycleWorkout({
           <label className={styles.field}>
             <span>Reps</span>
             <input
+              ref={repsRef}
               type="number"
               inputMode="numeric"
               min={1}
