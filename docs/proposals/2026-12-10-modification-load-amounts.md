@@ -65,7 +65,10 @@ Design choices this proposal makes:
 ## Open Questions
 
 1. Should an amount-taking modification with its own max plan from that max regardless of amount, as it would today, or should a change of amount prompt the lifter to reset it?
-2. Chains are sold and talked about per side or as a pair. Should the field be labelled for the total hanging from the bar, or leave that to the lifter, with the modification's description saying which?
+2. On a bodyweight-component lift (pull-up, chin-up, dip), where a worn vest is already the added
+   load (choice 4), should the logger hide the amount field of an amount-taking modification, or
+   show it with a note that the vest belongs in the weight, so the vest isn't counted twice?
+3. Chains are sold and talked about per side or as a pair. Should the field be labelled for the total hanging from the bar, or leave that to the lifter, with the modification's description saying which?
 
 ## References
 
