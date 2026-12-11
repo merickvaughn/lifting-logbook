@@ -1,6 +1,7 @@
 import { MUSCLE_GROUPS } from '@lifting-logbook/types';
 import type { ResolvedMuscleTargets } from '../../catalog/muscles';
 import { MOVEMENT_PATTERN_ROWS, type MovementPatternRow } from '../../catalog/patterns';
+import { complexIdOf } from '../maxes/complexMax';
 
 /**
  * One lift's working sets in one week — prescribed (a spec row's `sets`) or logged (a
@@ -11,6 +12,22 @@ export interface VolumeSlot {
   week: number;
   lift: string;
   sets: number;
+}
+
+/**
+ * Replaces each complex slot (`complex:<id>`) whose lifts `componentsOf` knows with one slot per
+ * lift, each with the complex's set count: a round is one set of every lift in it (#1818). A
+ * complex `componentsOf` doesn't know is kept as it is, and is reported as not counted.
+ */
+export function expandComplexSlots(
+  slots: readonly VolumeSlot[],
+  componentsOf: (complexId: string) => readonly string[] | undefined,
+): VolumeSlot[] {
+  return slots.flatMap((slot) => {
+    const id = complexIdOf(slot.lift);
+    const lifts = id === undefined ? undefined : componentsOf(id);
+    return lifts === undefined ? [slot] : lifts.map((lift) => ({ ...slot, lift }));
+  });
 }
 
 /** How much one set of a lift counts toward one row. */
