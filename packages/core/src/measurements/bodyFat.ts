@@ -34,10 +34,12 @@ export interface UsNavyMeasurements {
  * in this form in Hodgdon J. A., Friedl K. E., "Development of the DoD body composition estimation
  * equations", NHRC technical document 99-2B, 1999, https://apps.dtic.mil/sti/pdfs/ADA370158.pdf.
  *
- * Returns null when the measurements can't be put through the equation: a female formula without
- * hips, or a neck at least as large as the waist (the logarithm needs a positive argument).
+ * Returns null when the measurements can't be put through the equation: one that isn't a finite
+ * number, a female formula without hips, or a neck at least as large as the waist (the logarithm
+ * needs a positive argument).
  */
 export function usNavyBodyFatPercent(formula: BodyFatFormula, m: UsNavyMeasurements): number | null {
+  if (![m.heightCm, m.neckCm, m.waistCm, m.hipsCm ?? 0].every(Number.isFinite)) return null;
   const height = m.heightCm / CM_PER_INCH;
   const neck = m.neckCm / CM_PER_INCH;
   const waist = m.waistCm / CM_PER_INCH;
@@ -66,7 +68,8 @@ export const BODY_FAT_READING_ERROR_PERCENT: Readonly<Partial<Record<BodyFatMeth
   /** Tinsley 2021, row "DoD" (the US Navy circumference equations), total error 5.4. */
   us_navy: 5.4,
   /**
-   * Woolcott and Bergman 2018 (above), Table 2: against DXA, the middle half of women's errors spans
+   * Woolcott O. O., Bergman R. N., Sci Rep 2018, https://www.nature.com/articles/s41598-018-29362-1,
+   * Table 2: against DXA, the middle half of women's errors spans
    * 4.9 points (men's 4.2). For normally spread errors that span is 1.349 standard deviations, so
    * 4.9 / 1.349 = 3.6. Measured against DXA, which has its own error, so it is if anything low.
    */
@@ -123,9 +126,9 @@ export interface RelativeFatMassMeasurements {
  * Bergman R. N., "Relative fat mass (RFM) as a new estimator of whole-body fat percentage — a
  * cross-sectional study in American adult individuals", Sci Rep 2018,
  * https://www.nature.com/articles/s41598-018-29362-1. Height and waist in the same unit, so the
- * ratio has none. Returns null for a waist that isn't positive.
+ * ratio has none. Returns null for a waist or height that isn't a positive, finite number.
  */
 export function relativeFatMassPercent(formula: BodyFatFormula, m: RelativeFatMassMeasurements): number | null {
-  if (m.waistCm <= 0 || m.heightCm <= 0) return null;
+  if (!(m.waistCm > 0 && m.heightCm > 0 && Number.isFinite(m.waistCm) && Number.isFinite(m.heightCm))) return null;
   return 64 - (20 * m.heightCm) / m.waistCm + (formula === 'female' ? 12 : 0);
 }

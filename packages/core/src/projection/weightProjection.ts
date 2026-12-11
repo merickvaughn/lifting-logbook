@@ -1,5 +1,6 @@
 import type { BodyFatMethod } from '@lifting-logbook/types';
 import { bodyFatReadingErrorPercent } from '../measurements/bodyFat';
+import { getMeasurementKind } from '../measurements/catalog';
 import { addDaysUTC, parseIsoDate, toIsoDate } from '../utils/dates';
 import {
   BODY_WEIGHT_KCAL_PER_KG_DAY,
@@ -89,7 +90,8 @@ export interface WeightProjectionInput {
   liftingDays: readonly string[];
   /**
    * The newest body-fat reading of the method in use, if any. One dated before the as-of date is
-   * carried forward to it; one dated after is taken as of the as-of date.
+   * carried forward to it; one dated after is ignored, as later weigh-ins are. A percent that isn't
+   * a finite number between 0 and 100 throws a `RangeError`.
    */
   bodyFatReading?: ProjectionBodyFatReading;
   /** Used only once `MIN_TRACKER_DAYS` of them fall in the window; `energy.trackerApplied` says so. */
@@ -132,6 +134,7 @@ export interface WeightProjection {
     leanMassKg: number;
     /** At the as-of date: the reading carried forward, or the assumed figure. */
     bodyFatPercent: number;
+    /** True exactly when `bodyFatReading` is set. */
     bodyFatMeasured: boolean;
     /** The reading the start came from, as given, or null when body fat is assumed. */
     bodyFatReading: ProjectionBodyFatReading | null;
@@ -164,6 +167,9 @@ export interface WeightProjection {
   /** One point a day, from the day after the as-of date to the horizon. */
   points: ProjectionPoint[];
 }
+
+/** The body_fat catalog kind's upper bound, as a fraction: no projected body starts above it. */
+const MAX_BODY_FAT_FRACTION = (getMeasurementKind('body_fat')?.bounds.max ?? 70) / 100;
 
 export interface NotEnoughHistory {
   kind: 'not-enough-history';
@@ -331,34 +337,33 @@ function trackerInWindow(days: readonly TrackerEnergyDay[], windowStart: string,
 }
 
 /**
- * The body-fat fraction at the as-of date of a reading taken on `readingDate`: the weight change
- * since the reading, from the trend, is split day by day between fat and lean by `leanShare`, at
- * the window's lifting days a week. The weight at the reading is the line's value when the reading
- * is inside the window, where the line was fitted, and the smoothed trend's before it, since the
- * line only describes the window.
+ * The body-fat fraction at the as-of date of a reading taken `gapDays` before it: the weight change
+ * since the reading is split day by day between fat and lean by `leanShare`, at the window's lifting
+ * days a week. Inside the window the change is the line's; before it, the smoothed trend's change
+ * from the reading to the as-of date. Both ends come from the same estimator, so the trend's lag
+ * cancels and the two agree at the window's edge. A reading older than every weigh-in is carried
+ * from the first one. The fat never falls below the floor.
  */
 function carryForward(
   readingFraction: number,
   readingDate: string,
-  asOf: string,
+  gapDays: number,
   fit: LineFit,
   windowStart: string,
-  days: readonly ProjectionWeighIn[],
+  trend: readonly { date: string; weightKg: number }[],
   liftingDaysPerWeek: number,
 ): number {
-  const gapDays = daysBetween(readingDate, asOf);
   if (gapDays <= 0) return readingFraction;
-  let weightThen: number;
-  if (readingDate >= windowStart) {
-    weightThen = fit.level - fit.slopePerDay * gapDays;
-  } else {
-    const trend = smoothedTrend(days);
-    // A reading older than every weigh-in is carried from the first one.
+  let weightChange = fit.slopePerDay * gapDays;
+  if (readingDate < windowStart) {
     const then = trend.filter((t) => t.date <= readingDate).pop() ?? trend[0];
-    if (then === undefined) return readingFraction; // no weigh-ins: unreachable past the history check
-    weightThen = then.weightKg;
+    const now = trend[trend.length - 1];
+    // Unreachable past the history check, which needs weigh-ins in the window.
+    if (then === undefined || now === undefined) return readingFraction;
+    weightChange = now.weightKg - then.weightKg;
   }
-  const dailyChange = (fit.level - weightThen) / gapDays;
+  const weightThen = fit.level - weightChange;
+  const dailyChange = weightChange / gapDays;
   let fat = weightThen * readingFraction;
   for (let d = 0; d < gapDays; d++) {
     fat += (1 - leanShare(fat, dailyChange < 0, liftingDaysPerWeek)) * dailyChange;
@@ -391,6 +396,7 @@ export function projectWeight(input: WeightProjectionInput): WeightProjectionRes
   }
 
   const fit = fitLine(windowWeighIns, asOf);
+  const smoothed = smoothedTrend(days);
   const liftingDates = new Set(input.liftingDays.filter((d) => d >= windowStart && d <= asOf));
   const liftingDaysPerWeek = (liftingDates.size * 7) / PROJECTION_WINDOW_DAYS;
 
@@ -421,17 +427,29 @@ export function projectWeight(input: WeightProjectionInput): WeightProjectionRes
     return shifted - (recentExpenditure - windowExpenditure);
   };
 
-  const reading = input.bodyFatReading;
+  // A reading after the as-of date is ignored, as later weigh-ins are: it wasn't known then.
+  const given = input.bodyFatReading;
+  if (given !== undefined && !(Number.isFinite(given.percent) && given.percent > 0 && given.percent < 100)) {
+    throw new RangeError(`body-fat reading of ${given.percent}% is not a percentage`);
+  }
+  const reading = given !== undefined && given.date <= asOf ? given : undefined;
   const bodyFatMeasured = reading !== undefined;
+  const gapDays = reading ? daysBetween(reading.date, asOf) : 0;
+  // A body's fat fraction stays between the fat floor and the catalog's top body-fat bound.
+  const clampFraction = (f: number) => Math.min(Math.max(f, MIN_FAT_MASS_KG / fit.level), MAX_BODY_FAT_FRACTION);
   const fatFraction = reading
-    ? carryForward(reading.percent / 100, reading.date, asOf, fit, windowStart, days, liftingDaysPerWeek)
+    ? clampFraction(
+        carryForward(reading.percent / 100, reading.date, gapDays, fit, windowStart, smoothed, liftingDaysPerWeek),
+      )
     : DEFAULT_BODY_FAT_PERCENT / 100;
   const readingErrorPercent = reading ? bodyFatReadingErrorPercent(reading.method) : 0;
-  // A measured body fat's range covers its reading error each way; the low side stops at the fat
-  // floor, since a body can't start below it.
-  const readingShift = (LIKELY_RANGE_Z * readingErrorPercent) / 100;
+  // A measured body fat's range covers its reading error each way, plus the error of carrying it
+  // forward: the slope's error over the gap, all counted as fat, which bounds it from above. Before
+  // the window the window's slope error stands in for the trend's, which has none of its own.
+  const readingShift =
+    (LIKELY_RANGE_Z * readingErrorPercent) / 100 + (LIKELY_RANGE_Z * fit.slopeError * gapDays) / fit.level;
   const fatFractions = bodyFatMeasured
-    ? [fatFraction, Math.max(fatFraction - readingShift, MIN_FAT_MASS_KG / fit.level), fatFraction + readingShift]
+    ? [fatFraction, clampFraction(fatFraction - readingShift), clampFraction(fatFraction + readingShift)]
     : [fatFraction, UNMEASURED_BODY_FAT_SPAN_PERCENT.low / 100, UNMEASURED_BODY_FAT_SPAN_PERCENT.high / 100];
   const slopeShift = LIKELY_RANGE_Z * fit.slopeError;
 
@@ -488,7 +506,7 @@ export function projectWeight(input: WeightProjectionInput): WeightProjectionRes
       bodyFatReading: reading ?? null,
       bodyFatReadingErrorPercent: readingErrorPercent,
     },
-    trend: smoothedTrend(days).filter((t) => t.date >= trendStart),
+    trend: smoothed.filter((t) => t.date >= trendStart),
     slopeKgPerWeek: fit.slopePerDay * 7,
     liftingDaysPerWeek,
     startingBalanceKcalPerDay: centralBalance,

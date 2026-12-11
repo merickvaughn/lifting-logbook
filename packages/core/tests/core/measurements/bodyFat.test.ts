@@ -56,6 +56,11 @@ describe('usNavyBodyFatPercent (#2070)', () => {
     expect(usNavyBodyFatPercent('female', { heightCm: 165, neckCm: 33, waistCm: 71 })).toBeNull();
     expect(usNavyBodyFatPercent('male', { heightCm: 180, neckCm: 40, waistCm: 40 })).toBeNull();
   });
+
+  it('returns null for a measurement that is not a finite number', () => {
+    expect(usNavyBodyFatPercent('male', { heightCm: 180, neckCm: Number.NaN, waistCm: 90 })).toBeNull();
+    expect(usNavyBodyFatPercent('female', { heightCm: 165, neckCm: 33, waistCm: 71, hipsCm: Infinity })).toBeNull();
+  });
 });
 
 describe('relativeFatMassPercent (#2070)', () => {
@@ -70,8 +75,11 @@ describe('relativeFatMassPercent (#2070)', () => {
     expect(relativeFatMassPercent('male', { heightCm: 70.866, waistCm: 35.433 })).toBeCloseTo(24, 3);
   });
 
-  it('returns null for a waist that is not positive', () => {
+  it('returns null for a waist or height that is not a positive, finite number', () => {
     expect(relativeFatMassPercent('male', { heightCm: 180, waistCm: 0 })).toBeNull();
+    expect(relativeFatMassPercent('male', { heightCm: -1, waistCm: 90 })).toBeNull();
+    expect(relativeFatMassPercent('male', { heightCm: Number.NaN, waistCm: 90 })).toBeNull();
+    expect(relativeFatMassPercent('male', { heightCm: 180, waistCm: Infinity })).toBeNull();
   });
 });
 
@@ -84,6 +92,13 @@ describe('body-fat methods (#2070)', () => {
 
   it('gives every method a positive reading error', () => {
     for (const method of BODY_FAT_METHODS) expect(bodyFatReadingErrorPercent(method)).toBeGreaterThan(0);
+  });
+
+  it('either cites a figure for each method or lists it as uncited, never both or neither', () => {
+    for (const method of BODY_FAT_METHODS) {
+      const cited = BODY_FAT_READING_ERROR_PERCENT[method] !== undefined;
+      expect([method, cited]).toEqual([method, !UNCITED_BODY_FAT_METHODS.includes(method)]);
+    }
   });
 
   it('gives a method with no cited figure the largest cited figure', () => {

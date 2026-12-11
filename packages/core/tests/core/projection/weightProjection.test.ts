@@ -469,7 +469,35 @@ describe('projectWeight: body-fat percentage (#2070)', () => {
     expect(p.start.bodyFatPercent).toBeCloseTo(22, 9);
     expect(p.start.bodyFatMeasured).toBe(true);
     expect(p.start.bodyFatReading).toEqual({ date: AS_OF, percent: 22, method: 'calipers' });
-    expect(project(reading('calipers', 22, '2026-12-20')).start.bodyFatPercent).toBeCloseTo(22, 9);
+  });
+
+  it('ignores a reading dated after the as-of date, as it ignores later weigh-ins', () => {
+    const p = project({ ...reading('calipers', 22, '2026-12-20'), bodyFatPercent: null });
+    expect(p.start.bodyFatMeasured).toBe(false);
+    expect(p.start.bodyFatReading).toBeNull();
+    expect(p.points.every((pt) => pt.bodyFat === undefined)).toBe(true);
+  });
+
+  it('refuses a reading that is not a percentage', () => {
+    for (const percent of [Number.NaN, Infinity, 0, -5, 100, 140]) {
+      expect(() => project(reading('dexa', percent))).toThrow(RangeError);
+    }
+  });
+
+  it('keeps every scenario between the fat floor and the top body-fat bound', () => {
+    for (const percent of [2, 69]) {
+      const p = project(reading('not_recorded', percent));
+      const bf = at(p, 1).bodyFat;
+      expect(bf?.lowPercent).toBeGreaterThanOrEqual((MIN_FAT_MASS_KG / p.start.weightKg) * 100 - 0.1);
+      expect(bf?.highPercent).toBeLessThanOrEqual(70.1);
+      expect(p.points.every((pt) => Number.isFinite(pt.bodyFat?.percent))).toBe(true);
+    }
+  });
+
+  it('widens the range for an older reading, by the slope error over the gap', () => {
+    const today = project({ ...scattered, ...reading('dexa', 25) });
+    const old = project({ ...scattered, ...reading('dexa', 25, dayBefore(21)) });
+    expect(bfWidth(old, 1)).toBeGreaterThan(bfWidth(today, 1));
   });
 
   it('carries an older reading forward along the trend, splitting the change between fat and lean', () => {
@@ -489,11 +517,31 @@ describe('projectWeight: body-fat percentage (#2070)', () => {
   });
 
   it('carries a reading from before the window along the smoothed trend', () => {
-    const losing = project({ weighIns: weighIns(90, 90, -0.5), ...reading('dexa', 25, dayBefore(70)) });
-    expect(losing.start.bodyFatPercent).toBeLessThan(24.5);
+    // A steady 0.5 kg/week loss for 150 days: the trend's lag is the same at both ends, so its
+    // change over 70 days is the line's, 5 kg. At 95 kg and 25%, 23.75 kg of fat; Forbes's lean
+    // share runs from 0.30 to 0.34 as fat falls, so about two thirds of the 5 kg is fat: roughly
+    // 23.75 - 3.4 = 20.35 kg, 22.6% of 90 kg.
+    const losing = project({ weighIns: weighIns(150, 90, -0.5), ...reading('dexa', 25, dayBefore(70)) });
+    expect(losing.start.bodyFatPercent).toBeCloseTo(22.6, 1);
     for (const before of [70, 200]) {
       const steady = project({ weighIns: weighIns(90, 90, 0), ...reading('dexa', 25, dayBefore(before)) });
       expect(steady.start.bodyFatPercent).toBeCloseTo(25, 6);
     }
+  });
+
+  it('gives nearly the same start for readings either side of the window edge', () => {
+    const history = { weighIns: weighIns(150, 90, -0.5) };
+    const inside = project({ ...history, ...reading('dexa', 25, dayBefore(27)) });
+    const outside = project({ ...history, ...reading('dexa', 25, dayBefore(28)) });
+    expect(outside.start.bodyFatPercent).toBeLessThan(inside.start.bodyFatPercent);
+    expect(inside.start.bodyFatPercent - outside.start.bodyFatPercent).toBeLessThan(0.05);
+  });
+
+  it('carries a reading older than every weigh-in from the first one', () => {
+    const history = { weighIns: weighIns(90, 90, -0.5) };
+    const older = project({ ...history, ...reading('dexa', 25, dayBefore(200)) });
+    const atFirst = project({ ...history, ...reading('dexa', 25, dayBefore(89)) });
+    expect(older.start.bodyFatPercent).toBeLessThan(24);
+    expect(older.start.bodyFatPercent).toBeCloseTo(atFirst.start.bodyFatPercent, 2);
   });
 });
