@@ -1,7 +1,8 @@
 # @lifting-logbook/mobile
 
 The Lifting Logbook mobile app: React Native on Expo (SDK 55, React Native 0.83, React 19.2). It
-is a placeholder today. [`App.tsx`](App.tsx) renders a "Coming soon" screen, and the app
+is a placeholder today. Its one screen, [`app/(authed)/index.tsx`](app/(authed)/index.tsx), says
+"Coming soon", and the app
 depends only on `@lifting-logbook/types` and `@lifting-logbook/design-tokens`. The strategy is in
 [ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
 storage, sync, theming, shared logic) is in
@@ -12,11 +13,22 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 
 | # | Path | What it is |
 |---|---|---|
-| 1 | [`index.ts`](index.ts) | The package `main`: registers `App` with `registerRootComponent` |
-| 2 | [`App.tsx`](App.tsx) | The root component |
-| 3 | [`app.json`](app.json) | Expo app configuration |
-| 4 | [`theme.tsx`](theme.tsx) | The theme context: `ThemeProvider` and `useTheme()`, with colors from `@lifting-logbook/design-tokens` that follow the device's light or dark setting |
-| 5 | [`jest.config.js`](jest.config.js) | Jest on the `jest-expo` preset |
+| 1 | [`app/`](app/) | The screens, routed by [Expo Router](https://docs.expo.dev/router/introduction/) from their file paths ([ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) decision 1). The package `main` is `expo-router/entry` |
+| 2 | [`app/_layout.tsx`](app/_layout.tsx) | The root layout: wraps every screen in the theme |
+| 3 | [`app/(authed)/`](app/(authed)/) | Signed-in screens, the same route group as `apps/web/app/(authed)/`; the group adds nothing to the path, so `(authed)/index.tsx` is `/` |
+| 4 | [`app.json`](app.json) | Expo app configuration |
+| 5 | [`theme.tsx`](theme.tsx) | The theme context: `ThemeProvider` and `useTheme()`, with colors from `@lifting-logbook/design-tokens` that follow the device's light or dark setting |
+| 6 | [`jest.config.js`](jest.config.js) | Jest on the `jest-expo` preset |
+| 7 | [`scripts/generate-route-types.mjs`](scripts/generate-route-types.mjs) | Writes Expo Router's typed-route declarations for `typecheck` |
+
+Typed routes are on (`experiments.typedRoutes` in `app.json`), so a `<Link>` or `router.push` to a
+path with no screen fails `npm run typecheck -w @lifting-logbook/mobile`. The declarations live in
+the gitignored `.expo/types/` and `expo-env.d.ts`; `expo start` writes them, and the `typecheck`
+script writes them first with `scripts/generate-route-types.mjs`, so CI needs no dev server.
+
+React Native, Expo and Expo Router are hoisted to the repo-root `node_modules`, so the root
+`package.json` pins `react` to this app's exact version; otherwise the hoisted packages resolve a
+different React from the app's and the bundle loads two. Bump the two pins together.
 
 Start the Expo dev server with `npm run dev -w @lifting-logbook/mobile` (or the `android`, `ios`
 and `web` scripts in [`package.json`](package.json)).
