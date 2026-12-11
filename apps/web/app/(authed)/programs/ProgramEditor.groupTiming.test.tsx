@@ -107,6 +107,11 @@ describe('ProgramEditor — group timing', () => {
     await replace(user, 'Day 1 group A cap minutes', '61');
     await user.click(screen.getByRole('button', { name: /^Save$/ }));
     expect(await screen.findByText("Day 1, group A: A group's time cap runs from 1 to 60 minutes.")).toBeInTheDocument();
+
+    // Just under a minute is refused, not rounded up into range.
+    await replace(user, 'Day 1 group A cap minutes', '0.995');
+    await user.click(screen.getByRole('button', { name: /^Save$/ }));
+    expect(await screen.findByText("Day 1, group A: A group's time cap runs from 1 to 60 minutes.")).toBeInTheDocument();
     expect(createCustomProgram).not.toHaveBeenCalled();
   });
 
@@ -150,6 +155,30 @@ describe('ProgramEditor — a stored group timing (#2067)', () => {
     await waitFor(() => expect(updateCustomProgram).toHaveBeenCalledTimes(1));
     const specs = jest.mocked(updateCustomProgram).mock.calls[0]?.[1].specs ?? [];
     expect(specs.map((s) => s.groupTiming)).toEqual(Array(6).fill({ kind: 'cap', seconds: 90 }));
+  });
+
+  it('shows a stored cap of a fraction of a minute to two places', () => {
+    renderEdit(program(() => ({ kind: 'cap', seconds: 100 })));
+    expect(screen.getByLabelText('Day 1 group A cap minutes')).toHaveValue(1.67);
+  });
+
+  // A spec file can group a slot on some weeks only. The group still gets its select, and picking
+  // a timing writes it to the weeks the group exists on.
+  it('shows a select for a group that exists on some weeks only', async () => {
+    const user = userEvent.setup();
+    const existing = program(() => null);
+    existing.specs = existing.specs.map((s) => (s.week === 3 ? { ...s, group: null } : s));
+    renderEdit(existing);
+
+    await user.selectOptions(screen.getByLabelText(TIMING), 'cap');
+    await user.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(updateCustomProgram).toHaveBeenCalledTimes(1));
+    const specs = jest.mocked(updateCustomProgram).mock.calls[0]?.[1].specs ?? [];
+    expect(specs.map((s) => `${s.week} ${JSON.stringify(s.groupTiming)}`).sort()).toEqual([
+      ...Array(2).fill('1 {"kind":"cap","seconds":900}'),
+      ...Array(2).fill('2 {"kind":"cap","seconds":900}'),
+      ...Array(2).fill('3 null'),
+    ]);
   });
 
   // A spec file can time a group differently by week. The select shows it as varying, and a save

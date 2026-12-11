@@ -1990,14 +1990,16 @@ const server = createServer(async (req, res) => {
   if (method === 'GET' && parts[0] === 'programs' && parts[1] === 'custom' && parts.length === 3) {
     const id = decodeURIComponent(parts[2]);
     const summary = state.customPrograms.find((p) => p.id === id);
-    if (!summary) {
+    // Only a program saved through this mock has rows; a seeded summary with none is a missing
+    // fixture, so it 404s loudly rather than opening an empty editor.
+    if (!summary || !state.customProgramSpecs.has(id)) {
       json(res, { statusCode: 404, message: 'Custom program not found' }, 404);
       return;
     }
     json(res, {
       ...summary,
       lengthWeeks: state.customProgramLengths.get(id) ?? null,
-      specs: state.customProgramSpecs.get(id) ?? [],
+      specs: state.customProgramSpecs.get(id),
     });
     return;
   }

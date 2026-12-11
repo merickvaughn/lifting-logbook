@@ -646,7 +646,9 @@ core `formatGroupTiming`), and a write that leaves it out keeps the stored timin
 row stays in a group (`keptGroupTiming`). `resolveDayPrescriptions` hands each member its row's
 timing with its group, so the workout response names it as `WorkoutLiftResponse.groupTiming`, and a
 group the overrides drop or a workout splits loses its timing too. A program-day group is never
-timed. The design is
+timed. The program editor sets it with one Timing select per group
+([#2067](https://github.com/merickvaughn/lifting-logbook/issues/2067)), written to every slot of the
+group on every week. The design is
 [`docs/proposals/2026-12-10-timed-groups.md`](proposals/2026-12-10-timed-groups.md).
 
 A lifter can also **save a group by name** in Settings → Groups, beside their complexes

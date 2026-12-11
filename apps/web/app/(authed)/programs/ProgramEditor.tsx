@@ -252,16 +252,21 @@ function memberTiming(day: WorkoutDayModel, instId: string, week: EditableWeek, 
 const TIMING_VARIES = 'varies';
 
 /**
- * The letters of `day` with two or more slots, in order (#2067): the groups a Timing select is
- * shown for. A slot whose weeks differ is left out, as it is in no one group.
+ * The letters of `day` that two or more slots share on some week, in order (#2067): the groups a
+ * Timing select is shown for. Counted per week, so a slot whose group differs by week (from a
+ * spec file) still counts toward each letter it holds.
  */
 function dayGroups(day: WorkoutDayModel): string[] {
-  const counts = new Map<string, number>();
-  for (const inst of day.instances) {
-    const group = slotGroup(inst);
-    if (group !== '' && group !== GROUP_VARIES) counts.set(group, (counts.get(group) ?? 0) + 1);
+  const groups = new Set<string>();
+  for (const w of WEEKS) {
+    const counts = new Map<string, number>();
+    for (const inst of day.instances) {
+      const group = inst.weeks[w].group;
+      if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+    for (const [group, n] of counts) if (n > 1) groups.add(group);
   }
-  return [...counts].filter(([, n]) => n > 1).map(([group]) => group).sort();
+  return [...groups].sort();
 }
 
 /** Every week's timing draft of the slots of `day` in `group`, '' standing for none (#2067). */
@@ -273,10 +278,23 @@ function groupDrafts(day: WorkoutDayModel, group: string): (GroupTimingDraft | '
 
 /** The group's one timing draft, undefined for none, or {@link TIMING_VARIES} when its rows differ. */
 function groupTimingOf(day: WorkoutDayModel, group: string): GroupTimingDraft | undefined | typeof TIMING_VARIES {
+  // A key in a fixed field order, so two equal drafts built in different orders still match.
+  const keyOf = (d: GroupTimingDraft | '') =>
+    d === '' ? '' : `${d.kind}|${d.seconds ?? ''}|${d.kind === 'interval' ? d.rounds ?? '' : ''}`;
   const [first = '', ...rest] = groupDrafts(day, group);
-  const key = JSON.stringify(first);
-  if (!rest.every((d) => JSON.stringify(d) === key)) return TIMING_VARIES;
+  const key = keyOf(first);
+  if (!rest.every((d) => keyOf(d) === key)) return TIMING_VARIES;
   return first === '' ? undefined : first;
+}
+
+/**
+ * A cap typed in minutes, as whole seconds (#2067). A value outside 1 to 60 minutes is kept
+ * unrounded, so Save refuses it instead of rounding 0.995 up into range.
+ */
+function capSeconds(minutes: number): number {
+  const seconds = minutes * 60;
+  const { MIN_CAP_SECONDS, MAX_CAP_SECONDS } = GROUP_TIMING_LIMITS;
+  return seconds < MIN_CAP_SECONDS || seconds > MAX_CAP_SECONDS ? seconds : Math.round(seconds);
 }
 
 /** An interval draft with one number set, or unset for a cleared box (#2067). */
@@ -1049,23 +1067,23 @@ export default function ProgramEditor({
                       </select>
                     </label>
                     {timing !== TIMING_VARIES && timing?.kind === 'cap' && (
-                      <label key="cap">
+                      <label>
                         Minutes ({GROUP_TIMING_LIMITS.MIN_CAP_SECONDS / 60}–{GROUP_TIMING_LIMITS.MAX_CAP_SECONDS / 60}){' '}
                         <OptionalNumberField
                           className={styles.specInput}
                           min={GROUP_TIMING_LIMITS.MIN_CAP_SECONDS / 60}
                           max={GROUP_TIMING_LIMITS.MAX_CAP_SECONDS / 60}
-                          value={timing.seconds === undefined ? undefined : timing.seconds / 60}
+                          value={timing.seconds === undefined ? undefined : Math.round((timing.seconds / 60) * 100) / 100}
                           aria-label={`${prefix} cap minutes`}
                           onCommit={(v) =>
-                            setGroupTiming(day.id, group, { kind: 'cap', ...(v !== null && { seconds: Math.round(v * 60) }) })
+                            setGroupTiming(day.id, group, { kind: 'cap', ...(v !== null && { seconds: capSeconds(v) }) })
                           }
                         />
                       </label>
                     )}
                     {timing !== TIMING_VARIES && timing?.kind === 'interval' && (
                       <>
-                        <label key="every">
+                        <label>
                           Every (seconds, 1–{GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS}){' '}
                           <OptionalNumberField
                             className={styles.specInput}
@@ -1076,7 +1094,7 @@ export default function ProgramEditor({
                             onCommit={(v) => setGroupTiming(day.id, group, withTimingNumber(timing, 'seconds', v))}
                           />
                         </label>
-                        <label key="rounds">
+                        <label>
                           Rounds (1–{GROUP_TIMING_LIMITS.MAX_ROUNDS}){' '}
                           <OptionalNumberField
                             className={styles.specInput}
