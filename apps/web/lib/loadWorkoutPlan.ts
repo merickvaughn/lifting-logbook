@@ -279,7 +279,7 @@ export async function loadWorkoutPlan(
     loadProgressionPlans(workout, liftSpecsForWorkout(workout, specs), maxes, caller, boundedCustomLifts),
     loadComplexes(workout.lifts, caller),
   ]);
-  const planned = buildLiftDetails(workout, specs, maxes, progressions, complexes);
+  const planned = buildLiftDetails(workout, specs, maxes, progressions, complexes, unit);
 
   // A bodyweight lift's max is total load, so both pages show its sets as added weight, as the
   // logger does (#1326). Only a reserved name always means the built-in; any other name can be

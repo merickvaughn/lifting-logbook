@@ -146,6 +146,7 @@ export function replanLift(lift: LiftData, ownMax: number | undefined, bodyWeigh
       ...(ownMax !== undefined && { ownMax }),
       progression: lift.plan.progression,
       ...(dayBodyWeight !== undefined && { bodyWeight: dayBodyWeight }),
+      ...(lift.plan.unit !== undefined && { unit: lift.plan.unit }),
     }),
   );
   return {
