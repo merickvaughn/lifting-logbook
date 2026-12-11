@@ -62,6 +62,9 @@ jest.mock('@/components/SignedInUserButton', () => ({
 jest.mock('@/components/PublicConfigProvider', () => ({
   PublicConfigProvider: ({ children }: { children?: React.ReactNode }) => children,
 }));
+jest.mock('@/components/ThemeScript', () => ({
+  ThemeScript: () => null,
+}));
 
 import RootLayout from './layout';
 
@@ -112,7 +115,7 @@ describe('root layout without clerkMiddleware() (#1388)', () => {
     ).resolves.toBeUndefined();
   });
 
-  it.each(['ClerkApiInitializer', 'SignedInUserButton', 'PublicConfigProvider'])(
+  it.each(['ClerkApiInitializer', 'SignedInUserButton', 'PublicConfigProvider', 'ThemeScript'])(
     'components/%s.tsx is a Client Component, as the server render above assumes',
     (name) => {
       const source = fs.readFileSync(

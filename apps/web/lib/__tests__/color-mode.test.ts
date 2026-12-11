@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { chooseColorMode, resolveTheme, themeInitScript } from '../color-mode';
+import { chooseColorMode, ensureThemeScript, resolveTheme, themeInitScript } from '../color-mode';
 
 const accents = ['navy', 'iron'] as const;
 const modes = ['auto', 'light', 'dark'] as const;
@@ -108,6 +108,37 @@ describe('themeInitScript', () => {
 
     jest.restoreAllMocks();
     expect(chooseColorMode('auto')).toBe(true);
+  });
+
+  it('puts the stored theme back when React strips the attributes from <html>', async () => {
+    window.localStorage.setItem('color-mode', 'dark');
+    window.localStorage.setItem('theme', 'iron');
+    const page = runScript(false);
+    expect(page.theme()).toBe('iron-dark');
+
+    // What React does when it renders the document root on the client (#2120).
+    const { attributes } = document.documentElement;
+    while (attributes.length) document.documentElement.removeAttributeNode(attributes[0]);
+    await Promise.resolve();
+    expect(page.theme()).toBe('iron-dark');
+
+    // A change by another writer is left alone, so the two can't fight.
+    document.documentElement.setAttribute('data-theme', 'navy');
+    await Promise.resolve();
+    expect(page.theme()).toBe('navy');
+  });
+
+  it('ensureThemeScript adds the script only when it has not run', () => {
+    const added = () =>
+      [...document.head.querySelectorAll('script')].filter((s) => s.textContent === themeInitScript);
+    Reflect.deleteProperty(window, '__themeObserver');
+    ensureThemeScript();
+    expect(added()).toHaveLength(1);
+    added()[0].remove();
+
+    runScript(false);
+    ensureThemeScript();
+    expect(added()).toHaveLength(0);
   });
 
   it('still follows the device when storage throws', () => {
