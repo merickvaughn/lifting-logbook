@@ -26,6 +26,7 @@ describe('SupplementsPage', () => {
   it('renders the stack when the fetch succeeds', async () => {
     (fetchSupplements as jest.Mock).mockResolvedValue(STACK);
     render(await page());
+    expect(screen.queryByText(/medication interaction flags aren’t shown/)).toBeNull();
     expect(screen.getByRole('heading', { name: 'What I’m on' })).toBeInTheDocument();
     // Data-level: a fallback could not produce the lifter's own items.
     expect(screen.getByRole('button', { name: /Nutricost Pre-X/ })).toBeInTheDocument();
@@ -67,6 +68,8 @@ describe('SupplementsPage', () => {
     render(await page());
     expect(screen.getByRole('button', { name: /Nutricost Pre-X/ })).toBeInTheDocument();
     expect(screen.queryByText(/May interact/)).toBeNull();
+    // Flags are safety information, so their absence is said, not silent.
+    expect(screen.getByRole('status')).toHaveTextContent('medication interaction flags aren’t shown');
     expect(serverLog).toHaveBeenCalledWith('[SupplementsPage] medications fetch failed', err);
     serverLog.mockRestore();
   });

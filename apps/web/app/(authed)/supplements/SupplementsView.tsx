@@ -112,11 +112,14 @@ const selectionKey = (r: RowModel) => `${r.key}|${r.slot ?? ''}|${r.item.status}
 export default function SupplementsView({
   stack,
   medications = [],
+  medicationsUnavailable = false,
   historyDate,
 }: {
   stack: Stack;
   /** The lifter's private medications, for interaction flags (#1382). */
   medications?: Medication[];
+  /** The medications couldn’t be loaded, so no interaction flags can be shown. */
+  medicationsUnavailable?: boolean;
   historyDate?: string;
 }) {
   const [medsOpen, setMedsOpen] = useState(false);
@@ -350,6 +353,12 @@ export default function SupplementsView({
         <p className={styles.infoBanner} role="status">
           Editing: tap any item to change it, or tick several to move, combine into a mix, or remove them. <strong>Start</strong> moves a
           pending item into your stack.
+        </p>
+      )}
+
+      {medicationsUnavailable && (
+        <p role="status" className={styles.muted}>
+          Your medications couldn’t be loaded, so medication interaction flags aren’t shown. Reload to try again.
         </p>
       )}
 

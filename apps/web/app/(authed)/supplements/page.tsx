@@ -20,7 +20,7 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
     (r) => r.medications,
     (err: unknown) => {
       console.error('[SupplementsPage] medications fetch failed', err);
-      return [];
+      return undefined;
     },
   );
   const result = await fetchSupplements().then(
@@ -35,7 +35,7 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
   return (
     <main className={styles.page}>
       <h1 className={styles.title}>What I’m on</h1>
-      {'stack' in result ? <SupplementsView stack={result.stack} medications={medications} historyDate={historyDate} /> : <LoadError message={result.error} />}
+      {'stack' in result ? <SupplementsView stack={result.stack} medications={medications ?? []} medicationsUnavailable={medications === undefined} historyDate={historyDate} /> : <LoadError message={result.error} />}
     </main>
   );
 }
