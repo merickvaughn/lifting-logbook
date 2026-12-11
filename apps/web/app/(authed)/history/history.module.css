@@ -343,6 +343,17 @@
   margin-right: 0.25rem;
 }
 
+/* A latest measurement's Delete, or Confirm delete and Keep stacked, narrow enough for a phone (#1999). */
+.measureActions {
+  width: 1%;
+}
+
+.measureActions .bodyWeightButton {
+  display: block;
+  margin: 0 0 0.25rem;
+  white-space: normal;
+}
+
 .bodyWeightHint {
   margin: 0 0 1rem;
   color: var(--color-text-muted, #6b7280);
@@ -507,6 +518,15 @@
 .table tbody th.measureRowHeader {
   border-bottom-width: 1px;
   font-weight: 400;
+  /* A long name wraps, so the row's Delete fits on a phone without scrolling the table (#1999). */
+  white-space: normal;
+}
+
+/* Tighter cells, so the four columns of Latest measurements fit a 375px phone (#1999). */
+.measureTable th,
+.measureTable td {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
 }
 
 .measureSubmit {
