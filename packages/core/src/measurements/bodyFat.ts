@@ -3,6 +3,8 @@
 // method, which the projection's body-fat range includes.
 
 import type { BodyFatFormula, BodyFatMethod } from '@lifting-logbook/types';
+import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
+import { getMeasurementKind } from './catalog';
 
 /** The methods the app calculates on read from tape measurements; their values are never stored. */
 export const CALCULATED_BODY_FAT_METHODS: readonly BodyFatMethod[] = ['us_navy', 'relative_fat_mass'];
@@ -131,4 +133,123 @@ export interface RelativeFatMassMeasurements {
 export function relativeFatMassPercent(formula: BodyFatFormula, m: RelativeFatMassMeasurements): number | null {
   if (!(m.waistCm > 0 && m.heightCm > 0 && Number.isFinite(m.waistCm) && Number.isFinite(m.heightCm))) return null;
   return 64 - (20 * m.heightCm) / m.waistCm + (formula === 'female' ? 12 : 0);
+}
+
+/** A stored measurement as the readings below take it, dated `YYYY-MM-DD`. */
+export interface BodyFatSourceValue {
+  date: string;
+  kind: string;
+  side: string;
+  value: number;
+  unit: string;
+  /** Body fat only; absent reads as `not_recorded`. */
+  method?: BodyFatMethod;
+}
+
+/** One body-fat reading: recorded, or calculated from that date's tape measurements. */
+export interface BodyFatReading {
+  date: string;
+  method: BodyFatMethod;
+  percent: number;
+  calculated: boolean;
+}
+
+function lengthCm(v: BodyFatSourceValue): number | null {
+  if (v.unit === 'cm') return v.value;
+  if (v.unit === 'in') return v.value * CM_PER_INCH;
+  return null;
+}
+
+/** The kind whose values carry a method (#2071). */
+export const BODY_FAT_KIND = 'body_fat';
+
+/** The kinds {@link bodyFatReadings} reads: recorded body fat and the tape measurements it calculates from. */
+export const BODY_FAT_SOURCE_KINDS: readonly string[] = [BODY_FAT_KIND, 'height', 'neck', 'natural_waist', 'hips'];
+
+const BODY_FAT_BOUNDS = (() => {
+  const kind = getMeasurementKind(BODY_FAT_KIND);
+  if (!kind) throw new Error('the measurement catalog has no body_fat kind');
+  return kind.bounds;
+})();
+const methodOrder = (m: BodyFatMethod) => BODY_FAT_METHODS.indexOf(m);
+
+/**
+ * Every body-fat reading, in date order: each recorded `body_fat` value, and, when a formula is set,
+ * the two calculated methods on each date with a complete set of their tape measurements. Those are
+ * the natural waist (and for US Navy the neck, and hips for its female formula) on that date, with
+ * the newest height on or before it, or the earliest height when none is that old, since height
+ * rarely changes. A calculated value outside body fat's bounds is left out as a mismeasurement.
+ * On one date, recorded readings come before calculated ones, then methods in list order.
+ */
+export function bodyFatReadings(values: readonly BodyFatSourceValue[], formula: BodyFatFormula | null): BodyFatReading[] {
+  const readings: BodyFatReading[] = values
+    .filter((v) => v.kind === BODY_FAT_KIND)
+    .map((v) => ({ date: v.date, method: v.method ?? 'not_recorded', percent: v.value, calculated: false }));
+
+  if (formula !== null) {
+    const heights = values
+      .filter((v) => v.kind === 'height' && v.side === 'none')
+      .flatMap((v) => {
+        const cm = lengthCm(v);
+        return cm === null ? [] : [{ date: v.date, cm }];
+      })
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const byDate = new Map<string, Map<string, number>>();
+    for (const v of values) {
+      if (v.side !== 'none' || !['neck', 'natural_waist', 'hips'].includes(v.kind)) continue;
+      const cm = lengthCm(v);
+      if (cm === null) continue;
+      const day = byDate.get(v.date) ?? new Map<string, number>();
+      day.set(v.kind, cm);
+      byDate.set(v.date, day);
+    }
+    // Dates in order, so the newest height on or before each one is found by walking the heights once.
+    let newest = -1;
+    for (const [date, day] of [...byDate].sort(([a], [b]) => a.localeCompare(b))) {
+      while (newest + 1 < heights.length && (heights[newest + 1]?.date ?? '') <= date) newest++;
+      const waistCm = day.get('natural_waist');
+      const heightCm = (heights[newest] ?? heights[0])?.cm;
+      if (waistCm === undefined || heightCm === undefined) continue;
+      const neckCm = day.get('neck');
+      const hipsCm = day.get('hips');
+      const calculated: [BodyFatMethod, number | null][] = [
+        [
+          'us_navy',
+          neckCm === undefined
+            ? null
+            : usNavyBodyFatPercent(formula, { heightCm, neckCm, waistCm, ...(hipsCm === undefined ? {} : { hipsCm }) }),
+        ],
+        ['relative_fat_mass', relativeFatMassPercent(formula, { heightCm, waistCm })],
+      ];
+      for (const [method, percent] of calculated) {
+        if (percent === null || percent < BODY_FAT_BOUNDS.min || percent > BODY_FAT_BOUNDS.max) continue;
+        readings.push({ date, method, percent, calculated: true });
+      }
+    }
+  }
+
+  return readings.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) || Number(a.calculated) - Number(b.calculated) || methodOrder(a.method) - methodOrder(b.method),
+  );
+}
+
+/** One method's readings, as History and the projection show them; methods are never mixed. */
+export interface BodyFatHistory {
+  /** Every method with a reading, the one with the newest reading first. */
+  methods: BodyFatMethod[];
+  /** `requested` when given, else the newest reading's method; null with no readings at all. */
+  method: BodyFatMethod | null;
+  /** That method's readings, in date order. */
+  readings: BodyFatReading[];
+}
+
+/** Picks one method's readings from {@link bodyFatReadings}' date-ordered list. */
+export function bodyFatHistory(readings: readonly BodyFatReading[], requested?: BodyFatMethod): BodyFatHistory {
+  const methods: BodyFatMethod[] = [];
+  // Newest date first; the sort is stable, so within a date the listed order (recorded first) holds.
+  const newestFirst = [...readings].sort((a, b) => b.date.localeCompare(a.date));
+  for (const r of newestFirst) if (!methods.includes(r.method)) methods.push(r.method);
+  const method = requested ?? methods[0] ?? null;
+  return { methods, method, readings: readings.filter((r) => r.method === method) };
 }

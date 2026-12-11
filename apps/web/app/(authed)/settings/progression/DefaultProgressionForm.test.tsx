@@ -22,6 +22,7 @@ const settings = (defaultProgression: UserSettingsResponse['defaultProgression']
   unit: null,
   lengthUnit: 'in',
   defaultProgression,
+  bodyFatFormula: null,
 });
 
 describe('DefaultProgressionForm (#1210)', () => {

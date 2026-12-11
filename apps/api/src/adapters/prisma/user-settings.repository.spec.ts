@@ -15,6 +15,7 @@ type Row = {
   defaultProgressionIncrement?: number | null;
   defaultProgressionRepsLow?: number | null;
   defaultProgressionRepsHigh?: number | null;
+  bodyFatFormula?: string | null;
 };
 
 function makePrismaMock(): { client: PrismaExecutor; store: Map<string, Row> } {
@@ -48,6 +49,7 @@ function makePrismaMock(): { client: PrismaExecutor; store: Map<string, Row> } {
                 defaultProgressionIncrement: create.defaultProgressionIncrement ?? null,
                 defaultProgressionRepsLow: create.defaultProgressionRepsLow ?? null,
                 defaultProgressionRepsHigh: create.defaultProgressionRepsHigh ?? null,
+                bodyFatFormula: create.bodyFatFormula ?? null,
               };
           store.set(where.userId, next);
           return next;
@@ -76,7 +78,15 @@ describe('PrismaUserSettingsRepository', () => {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
     });
+  });
+
+  it('stores the body-fat formula, keeps it through other patches, and clears it (#2071)', async () => {
+    expect((await repo.upsertSettings({ bodyFatFormula: 'female' })).bodyFatFormula).toBe('female');
+    expect((await repo.upsertSettings({ unit: 'kg' })).bodyFatFormula).toBe('female');
+    expect((await repo.getSettings()).bodyFatFormula).toBe('female');
+    expect((await repo.upsertSettings({ bodyFatFormula: null })).bodyFatFormula).toBeNull();
   });
 
   // #1210: the lifter's default progression is written as four columns, together.
@@ -215,6 +225,7 @@ describe('PrismaUserSettingsRepository', () => {
       unit: 'kg',
       lengthUnit: 'cm',
       defaultProgression: null,
+      bodyFatFormula: null,
     });
   });
 

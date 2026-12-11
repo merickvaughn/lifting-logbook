@@ -1304,6 +1304,45 @@
         }
       }
     },
+    "/v1/measurements/body-fat": {
+      "get": {
+        "operationId": "MeasurementsController_bodyFatHistory",
+        "tags": [
+          "Measurements"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyFatHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/measurements/{date}": {
       "put": {
         "operationId": "MeasurementsController_recordMeasurements",
@@ -1372,6 +1411,14 @@
           {
             "in": "query",
             "name": "side",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "method",
             "required": false,
             "schema": {
               "type": "string"
@@ -7378,6 +7425,102 @@
           "createdAt"
         ]
       },
+      "BodyFatHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "formula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "air_displacement",
+                "bioimpedance",
+                "body_scan_3d",
+                "calipers",
+                "dexa",
+                "not_recorded",
+                "relative_fat_mass",
+                "underwater_weighing",
+                "us_navy",
+                "visual_estimate"
+              ]
+            }
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate",
+              null
+            ],
+            "nullable": true
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BodyFatReadingResponse"
+            }
+          }
+        },
+        "required": [
+          "formula",
+          "methods",
+          "method",
+          "readings"
+        ]
+      },
+      "BodyFatReadingResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate"
+            ]
+          },
+          "percent": {
+            "type": "number"
+          },
+          "calculated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "method",
+          "percent",
+          "calculated"
+        ]
+      },
       "BodyMeasurementResponse": {
         "type": "object",
         "properties": {
@@ -7395,6 +7538,21 @@
           },
           "unit": {
             "$ref": "#/components/schemas/BodyMeasurementUnit"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate"
+            ]
           }
         },
         "required": [
@@ -7437,6 +7595,21 @@
           },
           "unit": {
             "$ref": "#/components/schemas/BodyMeasurementUnit"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate"
+            ]
           }
         },
         "required": [
@@ -14650,6 +14823,15 @@
             ],
             "nullable": true
           },
+          "bodyFatFormula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
+          },
           "defaultProgression": {
             "allOf": [
               {
@@ -14805,6 +14987,15 @@
               }
             ],
             "nullable": true
+          },
+          "bodyFatFormula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -14813,7 +15004,8 @@
           "defaultWeightIncrement",
           "unit",
           "lengthUnit",
-          "defaultProgression"
+          "defaultProgression",
+          "bodyFatFormula"
         ]
       },
       "UserWorkoutSchedule": {
