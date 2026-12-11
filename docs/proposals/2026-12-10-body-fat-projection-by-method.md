@@ -31,7 +31,7 @@ Each `body_fat` reading carries a method. Existing readings become "not recorded
 | 9 | Visual estimate | Entered |
 | 10 | Not recorded | Existing readings only |
 
-The two calculated methods are separate, filterable methods. Their values are computed on read and never stored.
+The two calculated methods are separate, filterable methods. Their values are computed on read and never stored. A calculated method is available once a complete set of its tape measurements exists, and its reading date is the date of the newest complete set.
 
 Estimates based on BMI (body mass index) are excluded. They need age, which the app does not store. In the Relative Fat Mass study, BMI also predicted DXA (the same scan as DEXA) body fat much worse: root mean squared error 7.04%, against 3.51% for Relative Fat Mass ([Woolcott and Bergman 2018](https://link.springer.com/10.1038/s41598-018-29362-1)).
 
@@ -60,7 +60,7 @@ The calculated methods need to know which sex-specific formula to use. An option
 
 ### Illustrative output
 
-From running the model on a sample of 90 kg, losing 0.35 kg per week, lifting 3 days per week:
+From running the #2037 model, before reading error is added, on a sample of 90 kg, losing 0.35 kg per week, lifting 3 days per week:
 
 | # | Horizon | Body fat, measured 25% start |
 |---|---|---|
@@ -69,7 +69,7 @@ From running the model on a sample of 90 kg, losing 0.35 kg per week, lifting 3 
 | 3 | 1 quarter | 21.3% |
 | 4 | 1 year | 12.6% |
 
-With an assumed start (25%, range 15–35%, as in #2037), the 1-year value is also 12.6%, with a range of about 3–24%.
+With an assumed start (25%, range 15–35%, as in #2037), the 1-year value is also 12.6%, with a range of about 3–24%. The built card's ranges will be wider, since they add each method's reading error.
 
 ### Scope of work
 
@@ -78,7 +78,7 @@ With an assumed start (25%, range 15–35%, as in #2037), the 1-year value is al
 | 1 | Core | #2070 | #2037 | The two formulas; body-fat percentage points and range; carry-forward; per-method error constants with citations |
 | 2 | API and data | #2071 | #2070 (calculated series) | Method field on `body_fat`; uniqueness changed so two methods can share a date; existing rows set to "not recorded"; formula setting; calculated series on read; Download My Data; reversible migration |
 | 3 | Web entry and filter | #2072 | #2071 | Method on the entry form; method filter on History → Measurements |
-| 4 | Endpoint | Amend #2038 | #2070, #2071 | Takes a method; returns the available methods and body-fat points |
+| 4 | Endpoint and view-model | Amend #2038 | #2070, #2071 | Takes a method; returns the available methods and body-fat points; no values in logs or spans; view-model formats without recalculating |
 | 5 | Card | Amend #2039 | #2038 | Body-fat percentage and range; method filter; no-reading prompt; formula prompt |
 | 6 | Health Connect import | Amend #2059 | #2071 | Imported readings tagged bioelectrical impedance, with a note that the source is assumed |
 
