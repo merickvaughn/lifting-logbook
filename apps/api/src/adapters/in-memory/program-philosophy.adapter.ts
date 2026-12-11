@@ -67,6 +67,20 @@ const PHILOSOPHIES: ProgramPhilosophy[] = [
       `This app runs Boring But Big as one 12-week macrocycle of three 4-week mesocycles: the 5s, 3s and 5/3/1 weeks at 85%, 90% and 95% of the training max for the top set, then a deload week at 60%, with the heaviest set first. The 5×10 is the same lift at 50% of its training max, 3×10 in the deload week, and never moves the max. Lat Pulldown follows press and bench, and Cable Crunch follows deadlift and squat, 5×10 each, at 75% of a training max the lifter sets. Each main lift's training max rises by its increment once per mesocycle, applied when the next macrocycle starts. ${APP_MAX_UPDATES}`,
   },
   {
+    programType: 'javorek-complexes',
+    displayName: 'Javorek Barbell Complexes',
+    summary:
+      'As Istvan Javorek wrote it: Barbell Complex 1 (6 reps each) and Complex 2 (3 reps each) of upright row, high-pull snatch, push press, good morning and barbell row, done back to back with one bar and no rest between lifts. Conditioning and work capacity with a light bar.',
+    progressionRules:
+      'As Javorek wrote it: a newcomer starts at one round and builds to two to four rounds; the bar stays light enough that the weakest lift sets the load.',
+    trainingMaxGuidance:
+      'The complex has no training max of its own: it is loaded from the lowest training max among its five lifts.',
+    deloadGuidance: 'Javorek names no deload; the program is four light weeks.',
+    notes: ['Choose a weight the weakest lift can handle for every rep of every round.'],
+    appModel:
+      `This app runs Javorek Barbell Complexes as one 4-week macrocycle of 4-week mesocycles: Complex 1 on Monday and Friday, Complex 2 on Wednesday, each a built-in complex the lifter doesn't define. Rounds build 2, 3, 4 and 4 across the weeks, and climb to the heaviest last, each round 10 points of the training max below the next. The top round is 60% of the weakest lift's training max for Complex 1 and 70% for Complex 2. Complex sets never move a training max. ${APP_MAX_UPDATES}`,
+  },
+  {
     programType: 'gvt-10x10',
     displayName: '10×10 (German Volume Training, Experience Life version)',
     summary:

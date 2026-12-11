@@ -71,7 +71,10 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
         url: '/lifts/complexes',
         headers: { authorization: `Bearer ${userId}` },
       })
-    ).json<BarbellComplexResponse[]>();
+    )
+      .json<BarbellComplexResponse[]>()
+      // The lifter's own: the list also holds the built-in complexes (#1818).
+      .filter((c) => !c.builtIn);
 
   // Not `Incline Bench P.`: that is a catalog alias now (#1570), so it isn't unknown.
   const UNKNOWN = 'Incl. Bench P.';

@@ -3,6 +3,21 @@
 // No npm dependencies — plain Node.js http module only.
 import { createServer } from 'node:http';
 
+/** Javorek's Barbell Complex 1 and 2 (#1818): `COMPLEX_CATALOG` in packages/core, as the API lists them. */
+const JAVOREK_LIFTS = ['Upright Row', 'High-pull Snatch', 'Push Press', 'Good Morning', 'Barbell Row'];
+const BUILT_IN_COMPLEXES = [
+  ['javorek-1', 'Javorek Complex 1', 6],
+  ['javorek-2', 'Javorek Complex 2', 3],
+].map(([id, name, reps]) => ({
+  id,
+  name,
+  components: JAVOREK_LIFTS.map((lift) => ({ lift, reps })),
+  interval: null,
+  trainingMax: null,
+  createdAt: '2026-12-10T00:00:00.000Z',
+  builtIn: true,
+}));
+
 // The API version prefix; must match API_PATH_PREFIX in packages/api-client (#1658).
 const API_PATH_PREFIX = '/v1';
 
@@ -1241,7 +1256,9 @@ const server = createServer(async (req, res) => {
     })),
   });
   if (method === 'GET' && url.pathname === '/lifts/complexes') {
-    json(res, state.barbellComplexes.map(complexResponse));
+    // Then the built-in complexes (#1818), as the API lists them after the lifter's own. A copy of
+    // core's COMPLEX_CATALOG, since the mock imports no workspace package; mock-api.test.ts checks it.
+    json(res, [...state.barbellComplexes, ...BUILT_IN_COMPLEXES].map(complexResponse));
     return;
   }
   if (method === 'POST' && url.pathname === '/lifts/complexes') {

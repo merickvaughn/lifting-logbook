@@ -7360,6 +7360,12 @@
           },
           "createdAt": {
             "type": "string"
+          },
+          "builtIn": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [

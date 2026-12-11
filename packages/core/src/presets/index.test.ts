@@ -42,6 +42,7 @@ describe('PRESET_BASE_SPECS', () => {
       '5-3-1': ['amrap_gated'],
       'gvt-10x10': ['linear'],
       '531-bbb': ['percent_wave', 'manual'],
+      'javorek-complexes': ['amrap_gated'],
     };
     expect(Object.keys(PRESET_BASE_SPECS).sort()).toEqual(Object.keys(expected).sort());
     for (const [id, spec] of Object.entries(PRESET_BASE_SPECS)) {

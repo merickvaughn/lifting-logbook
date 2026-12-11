@@ -67,10 +67,11 @@ describe("built-in program models (#1825)", () => {
 
   it("plans each of these models in the programs named", () => {
     expect(Object.fromEntries([...used].sort(([a], [b]) => a.localeCompare(b)))).toEqual({
+      complex: ["javorek-complexes"],
       "deload week": ["531-bbb"],
       holdsMax: ["531-bbb"],
       "lift twice in a day": ["531-bbb"],
-      loadPct: ["leangains", "rpt", "gvt-10x10", "531-bbb"],
+      loadPct: ["leangains", "rpt", "gvt-10x10", "531-bbb", "javorek-complexes"],
       percent_wave: ["531-bbb"],
       superset: ["gvt-10x10"],
     });
@@ -83,7 +84,6 @@ describe("built-in program models (#1825)", () => {
     ["drop set", "#1823: no faithful credited drop-set program found"],
     ["rest-pause set", "#1823: no faithful credited rest-pause program found"],
     ["test week", "#1823: the 7th Week Protocol has no primary source"],
-    ["complex", "#1818: a built-in program can't plan a complex"],
   ])("plans no %s yet (%s)", (model) => {
     expect(used.get(model)).toBeUndefined();
   });

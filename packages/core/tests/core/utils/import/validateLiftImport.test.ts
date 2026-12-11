@@ -1,4 +1,4 @@
-import { IMPORT_LIFT_ALIASES, LIFT_CATALOG, PRESET_BASE_SPECS, buildImportSlotMap, builtInLiftFor, parseLiftRecords, validateLiftImport, validateLiftImportSoft } from "@src/core";
+import { IMPORT_LIFT_ALIASES, LIFT_CATALOG, PRESET_BASE_SPECS, buildImportSlotMap, complexIdOf, builtInLiftFor, parseLiftRecords, validateLiftImport, validateLiftImportSoft } from "@src/core";
 import { LiftRecord } from "@src/core/models";
 
 /** Minimal slot map covering the fixture abbreviations we test against. */
@@ -353,7 +353,8 @@ describe("validateLiftImport", () => {
     });
 
     it("accepts every lift a preset names, and stores a preset's own name as written (#947)", () => {
-      const lifts = new Set(Object.values(PRESET_BASE_SPECS).flat().map((spec) => spec.lift));
+      // A complex row (#1818) names a built-in complex, not a lift.
+      const lifts = new Set(Object.values(PRESET_BASE_SPECS).flat().map((spec) => spec.lift).filter((lift) => complexIdOf(lift) === undefined));
       expect(lifts.size).toBeGreaterThan(0);
       for (const lift of lifts) {
         const { errors } = validateLiftImport([makeRecord({ lift: lift as LiftRecord["lift"] })], importMap);

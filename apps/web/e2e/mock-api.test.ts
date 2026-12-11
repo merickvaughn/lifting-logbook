@@ -402,6 +402,21 @@ describe('mock-api barbell complexes (#1495)', () => {
     expect(third.id).not.toBe(first.id);
   });
 
+  it("lists the built-in complexes as core's COMPLEX_CATALOG defines them (#1818)", async () => {
+    const { COMPLEX_CATALOG } = await import('@lifting-logbook/core');
+    const listed = (await (await fetch(`${API}/lifts/complexes`)).json()) as {
+      id: string;
+      name: string;
+      builtIn?: true;
+      components: { lift: string; reps: number }[];
+    }[];
+    expect(
+      listed
+        .filter((c) => c.builtIn)
+        .map((c) => ({ id: c.id, name: c.name, components: c.components.map(({ lift, reps }) => ({ lift, reps })) })),
+    ).toEqual(COMPLEX_CATALOG.map(({ id, name, components }) => ({ id, name, components })));
+  });
+
   it('answers each component with a name to show, as the API does', async () => {
     const created = await create('Bear');
     expect(created.components).toEqual([
