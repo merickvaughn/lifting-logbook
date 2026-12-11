@@ -8,21 +8,18 @@ import {
   phaseRemaining,
 } from '@src/core';
 import type { TimerPhase, TimerRunState } from '@src/core';
+import { makeRun } from '../../support/timerFixtures';
 
 const T0 = 1_700_000_000_000;
 
 function run(overrides: Partial<TimerRunState> = {}): TimerRunState {
-  return {
+  return makeRun({
     idx: 0,
     on: { liftIndex: 0, setOrdinal: 0, kind: 'rest', lift: 'Bench Press' },
     startedAt: T0,
-    pausedMs: 0,
-    pausedAt: null,
-    bonus: 0,
     workout: { program: 'p', macrocycleNum: 1, workoutNum: 1 },
-    classifications: {},
     ...overrides,
-  };
+  });
 }
 
 function phase(overrides: Partial<TimerPhase> = {}): TimerPhase {

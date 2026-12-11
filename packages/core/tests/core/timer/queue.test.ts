@@ -14,6 +14,7 @@ import {
   snapshotClassifications,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerSettings } from '@src/core';
+import { pick as at } from '../../support/timerFixtures';
 
 /**
  * A stored classification (what `snapshotClassifications`/`applyClassifications`
@@ -44,22 +45,6 @@ function plan(): TimerLiftPlan[] {
 
 function settings(overrides: Partial<TimerSettings> = {}): TimerSettings {
   return { ...defaultTimerSettings(), ...overrides };
-}
-
-/**
- * Indexes an array, failing the test with a useful message when the element is
- * missing.
- *
- * `noUncheckedIndexedAccess` widens every `arr[i]` to `| undefined`; this narrows
- * it once, here, rather than sprinkling non-null assertions through the
- * assertions (which the suppression policy would require justifying).
- */
-function at<T>(items: readonly T[], index: number): T {
-  const item = items[index];
-  if (item === undefined) {
-    throw new Error(`expected an element at index ${index}, but length is ${items.length}`);
-  }
-  return item;
 }
 
 describe('buildTimerQueue — accessory durations', () => {

@@ -16,6 +16,7 @@ import type {
   TimerRunState,
   TimerWorkoutKey,
 } from '@src/core';
+import { pick } from '../../support/timerFixtures';
 
 /** The timer's state machine (#1634): a run and an event in, the next run out. */
 
@@ -46,12 +47,6 @@ function context(patch: Partial<TimerMachineContext> = {}): TimerMachineContext 
     now: T0,
     ...patch,
   };
-}
-
-function pick<T>(list: readonly T[], index: number): T {
-  const value = list[index];
-  if (value === undefined) throw new Error(`nothing at index ${index}`);
-  return value;
 }
 
 function reduce(
