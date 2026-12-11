@@ -10,6 +10,7 @@ import { LIFT_RECORD_EXPORT_HEADERS, parseCsvText } from '@lifting-logbook/core/
 import type { ClearTrainingDataResponse, LiftRecordExportPartsResponse, TrainingDataCounts } from '@lifting-logbook/types';
 import { MACROCYCLE_LOCK_NAMESPACE } from '../adapters/prisma/macrocycle.repository';
 import { PrismaService } from '../adapters/prisma/prisma.service';
+import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import { NUMBERED_TRAINING_TABLES, TRAINING_TABLES, TrainingTable } from '../ports/ITrainingDataRepository';
 import { ExpiryLogEntry, runExpiryJob } from './expire-snapshots.job';
 import { decodeSnapshotRows } from './snapshot-payload';
@@ -410,6 +411,20 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
   });
 }
 
+/** What a test can print of a thrown error: its class, Prisma code and meta, message and cause. */
+function describeThrown(err: unknown): unknown {
+  if (!(err instanceof Error)) return { thrown: String(err) };
+  const { code, meta, cause } = err as { code?: unknown; meta?: unknown; cause?: unknown };
+  return {
+    name: err.name,
+    ...(code === undefined ? {} : { code }),
+    ...(meta === undefined ? {} : { meta }),
+    message: err.message,
+    ...(cause === undefined ? {} : { cause: describeThrown(cause) }),
+    stack: err.stack?.split('\n').slice(1, 6).map((line) => line.trim()),
+  };
+}
+
 /** An exported CSV's rows as objects keyed by header. */
 function rowsOf(csv: string): Record<string, string>[] {
   const [header = [], ...rows] = parseCsvText(csv).map((r) => r.map((c) => String(c ?? '')));
@@ -450,6 +465,35 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
       await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
       return body(tx);
     });
+  /**
+   * Restores a snapshot, expecting a 200. Any other status fails with the response body and every
+   * error a transaction threw meanwhile, which the test app's disabled logger would drop: a 500
+   * seen once in a loaded full Windows run left no cause behind (#2054).
+   */
+  const restore = async (user: string, id: string) => {
+    const rls = app.get(RlsContextService, { strict: false });
+    const original = rls.withUserContext.bind(rls);
+    const thrown: unknown[] = [];
+    const spy = jest
+      .spyOn(rls, 'withUserContext')
+      .mockImplementation(<T>(fn: () => Promise<T>, timeoutMs?: number) =>
+        original(fn, timeoutMs).catch((err: unknown) => {
+          thrown.push(err);
+          throw err;
+        }),
+      );
+    try {
+      const res = await inject(user, 'POST', `/users/me/snapshots/${id}/restore`);
+      if (res.statusCode !== 200) {
+        const errors = thrown.length
+          ? JSON.stringify(thrown.map(describeThrown), null, 2)
+          : 'none, so the error came from outside the restore transaction (auth, a guard or the interceptor)';
+        throw new Error(`Restore answered ${res.statusCode}, not 200.\nBody: ${res.body}\nThrown: ${errors}`);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  };
 
   beforeAll(async () => {
     // Allowed by jest.env.setup.js Proxy because value === LIFTING_TC_DATABASE_URL.
@@ -555,7 +599,7 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
       }
       started = Date.now();
       // A transaction past TRAINING_DATA_TX_TIMEOUT_MS fails the request with a 503.
-      expect((await inject(userId, 'POST', `/users/me/snapshots/${snapshot.id}/restore`)).statusCode).toBe(200);
+      await restore(userId, snapshot.id);
       const restoreMs = Date.now() - started;
 
       expect(await apiCounts(userId)).toEqual(counts);
@@ -596,7 +640,7 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
     expect(rowsOf(download.body)).toEqual(rowsOf(offered.body));
     expect(rowsOf(download.body).map((r) => r['Notes'])).toContain("'=SUM(A1)");
 
-    expect((await inject(USER_CLEARED, 'POST', `/users/me/snapshots/${snapshot.id}/restore`)).statusCode).toBe(200);
+    await restore(USER_CLEARED, snapshot.id);
 
     for (const model of CLEARED) {
       const rows = await delegate(prisma, model).findMany({ where: { userId: USER_CLEARED }, orderBy: { id: 'asc' } });
@@ -628,7 +672,7 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
       data: { userId, program: PROGRAM, macrocycleNum: 1, workoutNum: 1, date: day('2026-01-05'), lift: 'Squat', setNum: 1, weight: 275, reps: 5 },
     });
 
-    expect((await inject(userId, 'POST', `/users/me/snapshots/${snapshot.id}/restore`)).statusCode).toBe(200);
+    await restore(userId, snapshot.id);
 
     const macrocycles = await prisma.macrocycle.findMany({ where: { userId }, orderBy: { macrocycleNum: 'asc' } });
     expect(macrocycles.map((m) => [m.macrocycleNum, m.startDate, m.origin, m.status])).toEqual([
@@ -743,7 +787,7 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
       // Without the row locks, clear reads 300, saves it, and then deletes the 310 row.
       expect(res.statusCode).toBe(201);
       const snapshot = res.json<ClearTrainingDataResponse>().snapshot;
-      expect((await inject(USER_ROW_WRITE, 'POST', `/users/me/snapshots/${snapshot.id}/restore`)).statusCode).toBe(200);
+      await restore(USER_ROW_WRITE, snapshot.id);
       expect((await prisma.trainingMax.findMany({ where: { userId: USER_ROW_WRITE } })).map((m) => m.weight)).toEqual([310]);
     });
   });
@@ -804,7 +848,7 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
     expect((await inject(USER_UNKNOWN_KIND, 'GET', `${unknownUrl}/lift-records?part=1`)).statusCode).toBe(404);
 
     // The known snapshot still restores, and the unknown row is left as it was.
-    expect((await inject(USER_UNKNOWN_KIND, 'POST', `/users/me/snapshots/${known.id}/restore`)).statusCode).toBe(200);
+    await restore(USER_UNKNOWN_KIND, known.id);
     expect(await prisma.dataSnapshot.count({ where: { id: unknown.id } })).toBe(1);
   });
 
