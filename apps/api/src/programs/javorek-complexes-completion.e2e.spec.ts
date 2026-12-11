@@ -71,7 +71,8 @@ describe('Completing Javorek Barbell Complexes (e2e, in-memory adapters, #1818)'
     // Two rounds in week 1, the heavier last: 90% and 100% of 60% of the weakest max, 80,
     // rounded to the bar's 5 lb.
     const [{ row }] = slotsOf(spec, monday);
-    expect(plannedWorkSets(row!, 80).map((s) => s.weight)).toEqual([45, 50]);
+    if (!row) throw new Error('workout 1 has no spec row for its complex slot');
+    expect(plannedWorkSets(row, 80).map((s) => s.weight)).toEqual([45, 50]);
 
     const wednesday = await client.workout(2);
     expect(wednesday.lifts.map((l) => l.lift)).toEqual(['complex:javorek-2']);
