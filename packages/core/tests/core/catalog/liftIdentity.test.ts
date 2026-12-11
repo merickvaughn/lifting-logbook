@@ -42,6 +42,10 @@ describe("liftIdFor (#1118)", () => {
     // #1824: the built-in 10×10's dumbbell lifts, each its own lift.
     ["Dumbbell Bench Press", "dumbbell-bench-press"],
     ["Dumbbell Lunge", "dumbbell-lunge"],
+    // #2078: a thruster by its name or with its implement, and battle ropes.
+    ["Thruster", "thruster"],
+    ["Barbell Thruster", "thruster"],
+    ["Battle Ropes", "battle-ropes"],
   ])("resolves %s to %s", (name, id) => {
     expect(liftIdFor(name)).toBe(id);
   });
