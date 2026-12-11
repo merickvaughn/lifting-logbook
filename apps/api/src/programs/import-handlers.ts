@@ -287,11 +287,13 @@ async function withAccountComplexes(
   const names = new Map<string, string>();
   const unknown = new Set<string>();
   if (!rows.some((r) => complexIdOf(r.lift) !== undefined)) return { rows, names, unknown };
-  const complexes = withBuiltInComplexes(await repos.barbellComplex.list());
+  const own = await repos.barbellComplex.list();
+  // A built-in complex is matched by its id only (#1818): a row naming a complex by name means
+  // one of the account's, so a file's complex named like a built-in never becomes the built-in.
   // The same spelling first, since an account can hold `Bear` and `bear`.
-  const byName = new Map(complexes.map((c) => [c.name, c]));
-  const byLowerName = new Map(complexes.map((c) => [c.name.toLowerCase(), c]));
-  for (const c of complexes) names.set(c.id, c.name);
+  const byName = new Map(own.map((c) => [c.name, c]));
+  const byLowerName = new Map(own.map((c) => [c.name.toLowerCase(), c]));
+  for (const c of withBuiltInComplexes(own)) names.set(c.id, c.name);
   const resolved = rows.map((r) => {
     const named = complexIdOf(r.lift);
     if (named === undefined || names.has(named)) return r;

@@ -11,7 +11,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { NamedLift, builtInComplexFor, maxComplexRounds } from '@lifting-logbook/core';
+import { COMPLEX_CATALOG, NamedLift, builtInComplexFor, maxComplexRounds } from '@lifting-logbook/core';
 import {
   BarbellComplex,
   BarbellComplexResponse,
@@ -97,8 +97,10 @@ function checkedName(
   if (isLiftName(trimmed, customLifts)) {
     throw new BadRequestException(`'${trimmed}' is a lift's name; give the complex another`);
   }
-  // A built-in complex's name is taken too (#1818), unless the account's own complex holds it.
-  if (isNameTaken(trimmed, withBuiltInComplexes(complexes), exceptId)) throw new BarbellComplexConflictError(trimmed);
+  if (isNameTaken(trimmed, complexes, exceptId)) throw new BarbellComplexConflictError(trimmed);
+  // A built-in complex's name is taken too (#1818), except by the complex that already held it.
+  const keepsOwnName = complexes.some((c) => c.id === exceptId && c.name.toLowerCase() === trimmed.toLowerCase());
+  if (!keepsOwnName && isNameTaken(trimmed, COMPLEX_CATALOG)) throw new BarbellComplexConflictError(trimmed);
   if (isNameTaken(trimmed, groups)) throw new SavedGroupConflictError(trimmed);
   return trimmed;
 }

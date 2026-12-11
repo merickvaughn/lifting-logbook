@@ -31,9 +31,3 @@ export const COMPLEX_CATALOG: readonly BuiltInComplex[] = [
 export function builtInComplexFor(id: string): BuiltInComplex | undefined {
   return COMPLEX_CATALOG.find((c) => c.id === id);
 }
-
-/** The built-in complex this name names, ignoring case and surrounding space, as complex names are compared. */
-export function builtInComplexNamed(name: string): BuiltInComplex | undefined {
-  const key = name.trim().toLowerCase();
-  return COMPLEX_CATALOG.find((c) => c.name.toLowerCase() === key);
-}

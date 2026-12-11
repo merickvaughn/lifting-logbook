@@ -105,6 +105,15 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect(body.preview).toMatchObject({ creates: 1, skips: 4, unresolved: 0 });
   });
 
+  it("skips a complex named like a built-in one, saying the name comes with the app (#1818)", async () => {
+    const res = await upload('preview', 'Complex,Component,Lift,Reps\njavorek complex 1,1,Deadlift,3\njavorek complex 1,2,Front Squat,3\n', 'complexes');
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json<ImportPreviewResponse>().preview?.deltas).toEqual([
+      expect.objectContaining({ kind: 'skip', message: expect.stringContaining('comes with the app') }),
+    ]);
+  });
+
   it('fails a complex the file defines badly as a row error, not a skip', async () => {
     const res = await upload('preview', 'Complex,Component,Lift,Reps\nSolo,1,Deadlift,3\n', 'complexes');
 

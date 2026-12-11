@@ -231,15 +231,17 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
       ]);
     });
 
-    it("gives way to the lifter's own complex of its name, made before the name was taken", async () => {
+    it("stays listed by id beside the lifter's own complex of its name, made before the name was taken", async () => {
       const id = 'complex-built-in-shadowed';
       const user = as(id);
       const repos = await app.get<IRepositoryFactory>(REPOSITORY_FACTORY).forUser({ id, email: `${id}@example.com`, provider: 'dev' });
       const own = await repos.barbellComplex.create({ name: 'javorek complex 1', components: BEAR_COMPONENTS, interval: null, trainingMax: null });
       const listed = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
-      expect(listed.map((c) => c.id)).toEqual([own.id, 'javorek-2']);
-      // Its own name stays editable.
+      // The built-in stays, so a built-in program's complex:javorek-1 row still plans.
+      expect(listed.map((c) => c.id)).toEqual([own.id, 'javorek-1', 'javorek-2']);
+      // Its own name stays editable; another of the lifter's complexes can't take a built-in's name.
       expect((await user('PATCH', `/lifts/complexes/${own.id}`, { name: 'javorek complex 1' })).statusCode).toBe(200);
+      expect((await user('POST', '/lifts/complexes', { name: 'Javorek Complex 2', components: BEAR_COMPONENTS })).statusCode).toBe(409);
     });
   });
 

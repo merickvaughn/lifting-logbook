@@ -90,6 +90,7 @@ export async function undoImport(
   const allGoals = batch.destination === 'strength-goals'
     ? await repos.strengthGoal.getGoals(program)
     : [];
+  // The account's own only: an import never creates a built-in complex (#1818).
   const allComplexes = batch.destination === 'complexes' ? await repos.barbellComplex.list() : [];
   const allCustomLifts = batch.destination === 'custom-lifts' ? await repos.customLift.list() : [];
   const allSavedGroups = batch.destination === 'groups' ? await repos.savedGroup.list() : [];

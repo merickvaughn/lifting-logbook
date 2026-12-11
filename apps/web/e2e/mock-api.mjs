@@ -1256,12 +1256,9 @@ const server = createServer(async (req, res) => {
     })),
   });
   if (method === 'GET' && url.pathname === '/lifts/complexes') {
-    // Then the built-in complexes (#1818), as the API lists them after the lifter's own, unless
-    // one of the lifter's holds the name. A copy of core's COMPLEX_CATALOG: the mock imports no
-    // workspace package.
-    const taken = new Set(state.barbellComplexes.map((c) => c.name.toLowerCase()));
-    const builtIns = BUILT_IN_COMPLEXES.filter((c) => !taken.has(c.name.toLowerCase()));
-    json(res, [...state.barbellComplexes, ...builtIns].map(complexResponse));
+    // Then the built-in complexes (#1818), as the API lists them after the lifter's own. A copy of
+    // core's COMPLEX_CATALOG, since the mock imports no workspace package; mock-api.test.ts checks it.
+    json(res, [...state.barbellComplexes, ...BUILT_IN_COMPLEXES].map(complexResponse));
     return;
   }
   if (method === 'POST' && url.pathname === '/lifts/complexes') {

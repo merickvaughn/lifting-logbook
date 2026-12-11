@@ -1,4 +1,4 @@
-import { COMPLEX_CATALOG, builtInComplexFor, builtInComplexNamed } from "../../../src/catalog/complexes";
+import { COMPLEX_CATALOG, builtInComplexFor } from "../../../src/catalog/complexes";
 import { builtInLiftFor } from "../../../src/catalog";
 import { COMPLEX_LIMITS } from "@lifting-logbook/types";
 
@@ -30,10 +30,8 @@ describe("COMPLEX_CATALOG (#1818)", () => {
     expect(builtInComplexFor("javorek-2")?.components).toEqual(lifts.map((lift) => ({ lift, reps: 3 })));
   });
 
-  it("finds a built-in by id, and by name ignoring case and surrounding space", () => {
+  it("finds a built-in by id, not by name", () => {
     expect(builtInComplexFor("javorek-1")?.name).toBe("Javorek Complex 1");
     expect(builtInComplexFor("Javorek Complex 1")).toBeUndefined();
-    expect(builtInComplexNamed("  javorek complex 2 ")?.id).toBe("javorek-2");
-    expect(builtInComplexNamed("Bear")).toBeUndefined();
   });
 });
