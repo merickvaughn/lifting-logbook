@@ -1,10 +1,14 @@
 import { fetchPhaseStretches } from '@/lib/api';
 import PhaseStretchesEditor from './PhaseStretchesEditor';
+import type { Metadata } from 'next';
+import { sectionTitle } from '../sections';
 
 /**
  * Settings → Phases (#1563): the lifter's diet phase and training phase over stretches of dates
  * (#1560). Each setting is its own timeline, so each gets its own list and form.
  */
+export const metadata: Metadata = { title: sectionTitle('/settings/phases') };
+
 export default async function PhasesPage() {
   // fallback-covered-by: apps/web/app/(authed)/settings/phases/page.test.tsx
   const stretches = await fetchPhaseStretches().catch((err: unknown) => {

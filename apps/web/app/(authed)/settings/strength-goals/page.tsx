@@ -2,6 +2,10 @@ import { fetchCustomLifts, fetchLatestBodyWeight, fetchStrengthGoals, fetchTrain
 import { getActiveProgram } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';
 import StrengthGoalsForm from './StrengthGoalsForm';
+import type { Metadata } from 'next';
+import { sectionTitle } from '../sections';
+
+export const metadata: Metadata = { title: sectionTitle('/settings/strength-goals') };
 
 export default async function StrengthGoalsPage() {
   const program = await getActiveProgram();

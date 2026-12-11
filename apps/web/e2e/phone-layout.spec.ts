@@ -108,6 +108,25 @@ test('History keeps the lift on screen when the table is scrolled to its end', a
   await expect(table.getByRole('columnheader', { name: 'Lift' })).toBeInViewport({ ratio: 1 });
 });
 
+test('Training Max History keeps each date on one line', async ({ page }) => {
+  await page.goto('/settings/training-maxes');
+  const history = page.locator('section', { has: page.getByRole('heading', { name: 'Training Max History' }) });
+  const dates = history.getByRole('cell', { name: /^\d{4}-\d{2}-\d{2}$/ });
+  await expect(dates.first()).toBeVisible();
+  // One line of text is under twice the font size tall; two lines are well over it (#1889).
+  const heights = await dates.evaluateAll((cells) =>
+    cells.map((cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return range.getBoundingClientRect().height / parseFloat(getComputedStyle(cell).fontSize);
+    }),
+  );
+  expect(heights.length).toBeGreaterThan(0);
+  for (const ratio of heights) expect(ratio).toBeLessThan(2);
+  // The wider table scrolls inside its own box; the page itself stays within the phone (#1888).
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
 // Pages that scrolled sideways at this width (#1888).
 for (const path of ['/settings/progression', '/macrocycle/1/program']) {
   test(`${path} fits the screen without scrolling sideways`, async ({ page }) => {

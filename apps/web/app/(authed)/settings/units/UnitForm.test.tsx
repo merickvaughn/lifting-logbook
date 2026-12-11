@@ -108,6 +108,8 @@ describe('UnitForm', () => {
 
     await waitFor(() => expect(mockSave).toHaveBeenCalledWith('kg', 'cm'));
     expect(await screen.findByText(/^Saved at /)).toBeInTheDocument();
+    // Announced by a screen reader (#1889).
+    expect(screen.getByRole('status')).toHaveTextContent(/^Saved at /);
   });
 
   it('shows an error message when the save fails', async () => {
