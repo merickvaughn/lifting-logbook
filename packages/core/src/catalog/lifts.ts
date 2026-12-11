@@ -15,8 +15,8 @@ export interface CatalogProgression {
 
 // The catalog defaults are a heuristic, not a citation, chosen by role classification:
 // `compound` lifts on straight sets of 5 (Rippetoe's Starting Strength), `accessory` lifts
-// on a common 8–12 double-progression range, and the loaded carry, which is measured in
-// distance or time rather than reps, on `manual`.
+// on a common 8–12 double-progression range, and the lifts measured in distance or time rather
+// than reps (the loaded carry, battle ropes) on `manual`.
 const LINEAR_5: CatalogProgression = { type: 'linear', repsHigh: 5 };
 const DOUBLE_8_12: CatalogProgression = { type: 'double', repsLow: 8, repsHigh: 12 };
 const MANUAL: CatalogProgression = { type: 'manual' };

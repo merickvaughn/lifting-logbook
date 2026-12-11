@@ -108,11 +108,12 @@ directly: a **Goblet Squat is movement-`compound`** (knees and hips) **yet
 role-`accessory`**. The two axes are independent and must stay that way.
 
 [`packages/core/src/catalog/lifts.ts`](../packages/core/src/catalog/lifts.ts) carries all
-four axes for **23 of the 26 built-in lifts**, grouped by pattern with a trailing accessories
-group. Three leave one axis deliberately empty:
+four axes for most built-in lifts, grouped by pattern with conditioning and accessories groups
+after them. The rest leave one axis deliberately empty:
 - `farmers-carry` has no `jointActions`. A loaded carry has no prime mover driven through a range
   of motion, and the source comment says so explicitly.
-- `calf-raise` and `lateral-raise` have no `patterns`. A raise neither pushes nor pulls.
+- The raises, `cable-fly`, the core lifts and `battle-ropes` have no `patterns`. A raise or fly
+  neither pushes nor pulls, and a battle rope is moved up and down, not pressed or pulled.
 
 The curls (`cable-curl`, `leg-curl`) keep a lone `pull` tag, since they flex a joint toward the
 body, but no direction. So neither a raise nor a curl earns a push/pull direction row.
