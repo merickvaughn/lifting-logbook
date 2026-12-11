@@ -486,7 +486,7 @@ export default function ComplexesEditor({
 
       {builtIns.length > 0 && (
         <>
-          <h3>Built-in complexes</h3>
+          <h3 className={styles.builtInHeading}>Built-in complexes</h3>
           <p>
             These come with the app, for the programs that plan them, and are planned from the lowest
             training max among their lifts. They can&apos;t be changed: to change one, add a complex of
