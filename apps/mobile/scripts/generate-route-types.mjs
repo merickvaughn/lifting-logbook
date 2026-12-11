@@ -3,7 +3,10 @@
  * without starting the dev server, so `npm run typecheck` fails on a link to a route that doesn't
  * exist (#2047). `expo start` writes the same files; both are gitignored.
  *
- * It calls the generator `expo start` itself uses, resolved the way @expo/cli resolves it.
+ * It calls the generator `expo start` itself uses, resolved the way @expo/cli resolves it. That
+ * module path is Expo's internal, not a public API: if an Expo SDK upgrade moves it, this script
+ * stops with MODULE_NOT_FOUND and `typecheck` fails, rather than passing without route types. Find
+ * the new path in @expo/cli's `build/src/start/server/type-generation/routes.js`.
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
