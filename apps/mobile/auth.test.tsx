@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout from './app/(authed)/_layout';
@@ -170,8 +170,12 @@ describe('the sign-in screen', () => {
   it('sends one code when submit is pressed twice', async () => {
     renderSignIn();
     fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    fireEvent(screen.getByLabelText('Email'), 'submitEditing');
-    fireEvent(screen.getByLabelText('Email'), 'submitEditing');
+    // Both presses in one frame, so neither sees a re-render in between.
+    const field = screen.getByLabelText('Email');
+    act(() => {
+      field.props.onSubmitEditing();
+      field.props.onSubmitEditing();
+    });
     await screen.findByLabelText('Code');
     expect(clerk.signIn.emailCode.sendCode).toHaveBeenCalledTimes(1);
   });

@@ -1,7 +1,7 @@
 import { useAuth, useSignIn } from '@clerk/expo';
 import { Redirect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '../components/Button';
@@ -21,6 +21,7 @@ export default function SignInScreen() {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const inFlight = useRef(false);
   const busy = submitting || fetchStatus === 'fetching';
 
   if (isSignedIn) return <Redirect href="/" />;
@@ -35,8 +36,10 @@ export default function SignInScreen() {
 
   // The keyboard's submit key calls these too, so they make the same checks as the buttons. Clerk
   // can throw (an empty address) as well as return an error, so both end up on screen.
+  // `inFlight` is a ref because two presses in one frame both see the same render's `busy`.
   async function submit(value: string, action: () => Promise<void>) {
-    if (busy || value.trim() === '') return;
+    if (inFlight.current || busy || value.trim() === '') return;
+    inFlight.current = true;
     setError(null);
     setSubmitting(true);
     try {
@@ -44,6 +47,7 @@ export default function SignInScreen() {
     } catch (thrown) {
       setError(messageOf(thrown));
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   }
