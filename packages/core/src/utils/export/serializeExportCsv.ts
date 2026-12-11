@@ -1,6 +1,7 @@
-import type { ComplexInterval } from '@lifting-logbook/types';
+import type { ComplexInterval, GroupTiming } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
+import { formatGroupTiming, parseGroupTiming } from '../../services/sets/groupTiming';
 import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
 import { formatStages, styleLabel } from '../../services/sets/setStages';
 import { withSetStructure } from '../import/liftRecordNaturalKey';
@@ -88,6 +89,11 @@ export interface ProgramSpecExportRow {
   loadPct?: number | null;
   holdsMax?: boolean | null;
   group?: string | null;
+  /**
+   * The row's group timing (#2064): the database's text (`cap 15m`) or a timing, null for none.
+   * Text that doesn't read as a timing exports as none.
+   */
+  groupTiming?: GroupTiming | string | null;
   ascending?: boolean | null;
   setReps?: readonly number[] | null;
   /**
@@ -295,6 +301,18 @@ export function serializeStrengthGoals(goals: readonly StrengthGoalExportRow[], 
 }
 
 /**
+ * A row's group timing as its `Group Timing` cell (#2064): a timing, or the database's text read
+ * back, in the form the parser reads. Anything that isn't a timing is a blank cell, an untimed
+ * group, as a stored last-set plan that fails its check exports as none.
+ */
+function groupTimingCell(value: ProgramSpecExportRow['groupTiming']): string {
+  if (value == null) return '';
+  if (typeof value !== 'string') return formatGroupTiming(value);
+  const read = parseGroupTiming(value);
+  return 'timing' in read ? formatGroupTiming(read.timing) : '';
+}
+
+/**
  * The export's columns: each header paired with the value it carries, so the two cannot drift
  * apart. They were a derived header list over a hand-written positional value row, and adding
  * `Weight %` to `LIFTING_PROGRAM_SPEC_HEADER_MAP` for the column mapper (#1401) promptly gave
@@ -327,6 +345,8 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
   // The row's group letter on its day (#1739), blank for a row in no group.
   ['Group', (r) => r.group ?? ''],
+  // The row's group timing (#2064), `cap 15m` or `every 60s x10`; blank for an untimed group.
+  ['Group Timing', (r) => groupTimingCell(r.groupTiming)],
   // The modification ids the row starts with on (#1155, #1539), joined as a set's are; blank for none.
   ['Modifications', (r) => (r.modifications ?? []).join(LIFT_RECORD_MODIFICATION_SEPARATOR)],
   // TRUE for a row whose sets climb (#1819), blank for one that descends.

@@ -8308,6 +8308,51 @@
             "type": "string",
             "nullable": true
           },
+          "groupTiming": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "cap"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "interval"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds",
+                  "rounds"
+                ]
+              }
+            ],
+            "nullable": true
+          },
           "lastSet": {
             "allOf": [
               {
@@ -8418,6 +8463,51 @@
           },
           "group": {
             "type": "string",
+            "nullable": true
+          },
+          "groupTiming": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "cap"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "interval"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds",
+                  "rounds"
+                ]
+              }
+            ],
             "nullable": true
           },
           "lastSet": {
@@ -9694,6 +9784,50 @@
           "tabs"
         ]
       },
+      "GroupTiming": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cap"
+                ]
+              },
+              "seconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "seconds"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "interval"
+                ]
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "rounds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "seconds",
+              "rounds"
+            ]
+          }
+        ]
+      },
       "ImportAlternative": {
         "type": "object",
         "properties": {
@@ -10147,6 +10281,9 @@
           "goal-lift-duplicate",
           "goal-type-invalid",
           "group-invalid",
+          "group-timing-invalid",
+          "group-timing-mismatch",
+          "group-timing-no-group",
           "group-too-small",
           "holds-max-invalid",
           "increment-invalid",
@@ -11363,6 +11500,9 @@
           },
           "group": {
             "type": "string"
+          },
+          "groupTiming": {
+            "$ref": "#/components/schemas/GroupTiming"
           },
           "lastSet": {
             "$ref": "#/components/schemas/LastSetPlan"
@@ -14741,6 +14881,9 @@
           },
           "group": {
             "type": "string"
+          },
+          "groupTiming": {
+            "$ref": "#/components/schemas/GroupTiming"
           },
           "dayGroupId": {
             "type": "string"

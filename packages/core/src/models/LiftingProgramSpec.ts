@@ -1,4 +1,4 @@
-import { LastSetPlan, LiftName, LiftProgressionType, WeekNumber, WeekType } from '@lifting-logbook/types';
+import { GroupTiming, LastSetPlan, LiftName, LiftProgressionType, WeekNumber, WeekType } from '@lifting-logbook/types';
 import type { LastSetField } from '../constants/schema';
 
 // RptProgramSpec interface for RPT program specification objects
@@ -50,6 +50,19 @@ export interface LiftingProgramSpec {
    * the stored value".
    */
   group?: string | null;
+  /**
+   * How the row's group is timed (#2064): a cap or a round every interval. Every row of a group
+   * carries the same value, and a row in no group has none. Absent or null is an untimed group.
+   * From a spec file, null is a blank `Group Timing` cell and absent is a file without the column,
+   * which an import reads as "keep the stored value" (for a row still in a group).
+   */
+  groupTiming?: GroupTiming | null;
+  /**
+   * Why a spec file's `Group Timing` cell isn't a timing (#2064), set by the parser in place of
+   * `groupTiming` so the validator can report it against the row, as `lastSetProblem` is. Never
+   * stored.
+   */
+  groupTimingProblem?: string;
   /**
    * The row's plan for its last working set (#1740): a drop or rest-pause set, and how its
    * stages move the max. Absent or null is none. From a spec file, null is a row whose six

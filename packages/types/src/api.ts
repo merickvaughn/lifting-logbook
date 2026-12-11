@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan } from './domain';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan, GroupTiming } from './domain';
 import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -226,6 +226,12 @@ export interface WorkoutLiftResponse {
    * this workout uses, and names itself in {@link dayGroupId}.
    */
   group?: string;
+  /**
+   * How the program day times this lift's row group (#2064): a cap or a round every interval. Every
+   * member of the group carries the same timing. Absent for an untimed group, a lift in no group, a
+   * program-day group's members, and a row group this workout split.
+   */
+  groupTiming?: GroupTiming;
   /**
    * The program-day group this lift's `group` comes from (#1743): a pairing the lifter made for
    * every workout on this day of the program. Absent for a row's group and for a lift in none. An
@@ -851,6 +857,8 @@ export interface LiftingProgramSpecResponse {
    * letter are done together, in row order. Absent for a row in no group.
    */
   group?: string;
+  /** How the row's group is timed (#2064), the same on every row of the group. Absent for none. */
+  groupTiming?: GroupTiming;
   /** The row's plan for its last working set (#1740). Absent for a row with none. */
   lastSet?: LastSetPlan;
   /**
@@ -1069,6 +1077,13 @@ export interface CustomProgramSpecRow {
    */
   group?: string | null;
   /**
+   * How the row's group is timed (#2064): a cap of 1 to 60 minutes, or a round every 1 to 600
+   * seconds for 1 to 25 rounds. Every row of a group gives the same timing, and a row in no group
+   * gives none. A response leaves it out when unset. In a request, null sets it unset; an update
+   * that leaves it out keeps the stored value while the row stays in a group.
+   */
+  groupTiming?: GroupTiming | null;
+  /**
    * The row's plan for its last working set (#1740): a drop or rest-pause set. A response leaves
    * it out when unset. In a request, null sets it unset; an update that leaves it out keeps the
    * stored value, as `group` does.
@@ -1190,6 +1205,12 @@ export type ImportErrorCode =
   | 'group-invalid'
   /** A program row alone in its group on its day: a group needs two or more rows (#1739). */
   | 'group-too-small'
+  /** A program row's `Group Timing` that isn't a cap or interval in bounds (#2064). */
+  | 'group-timing-invalid'
+  /** A program row with a `Group Timing` and no `Group` (#2064). */
+  | 'group-timing-no-group'
+  /** A program row whose `Group Timing` differs from its group's other rows' (#2064). */
+  | 'group-timing-mismatch'
   /** A program row's last-set plan (`Last Set` to `Stage Rule`) that is missing a field or contradicts itself (#1740). */
   | 'last-set-invalid'
   /** A program row's `Ascending?` that isn't TRUE, FALSE or blank (#1819). */

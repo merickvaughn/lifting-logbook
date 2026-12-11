@@ -21,6 +21,8 @@ import { LAST_SET_HEADERS } from '../../constants/schema';
 const SET_STRUCTURE_HEADERS = [LIFT_RECORD_GROUP_HEADER, LIFT_RECORD_SET_STYLE_HEADER, LIFT_RECORD_STAGES_HEADER];
 /** A program row's group column (#1739), a key of {@link LIFTING_PROGRAM_SPEC_HEADER_MAP}. */
 const PROGRAM_SPEC_GROUP_HEADER = 'Group';
+/** A program row's group timing column (#2064), a key of {@link LIFTING_PROGRAM_SPEC_HEADER_MAP}. */
+const PROGRAM_SPEC_GROUP_TIMING_HEADER = 'Group Timing';
 /**
  * A program row's start-on modification ids (#1539), a key of {@link LIFTING_PROGRAM_SPEC_HEADER_MAP}.
  * Only this app's export writes ids, so a lifter's `Modification Notes` column is never read as them.
@@ -209,11 +211,16 @@ function getWholeWordHeadersForKind(kind: ImportKind): ReadonlySet<string> {
  * stages, storing "Chest" as a superset or failing every row. A program row's `Group` (#1739) is
  * the same: `Muscle Group` or `Groups` read as one would fail every row, or group the day's lifts.
  * So are its last-set columns (#1740): `Stage` or `Rest`, or `Reps` beside `Stage Reps`, read as one
- * would plan a staged set on every row or refuse every row.
+ * would plan a staged set on every row or refuse every row. So is `Group Timing` (#2064): a
+ * `Timing` or `Rest Timing` column read as one would refuse every row.
  */
 function getExactHeadersForKind(kind: ImportKind): ReadonlySet<string> {
   if (kind === 'lift-records') return new Set(SET_STRUCTURE_HEADERS);
-  return new Set(kind === 'program-spec' ? [PROGRAM_SPEC_GROUP_HEADER, PROGRAM_SPEC_MODIFICATIONS_HEADER, ...Object.values(LAST_SET_HEADERS)] : []);
+  return new Set(
+    kind === 'program-spec'
+      ? [PROGRAM_SPEC_GROUP_HEADER, PROGRAM_SPEC_GROUP_TIMING_HEADER, PROGRAM_SPEC_MODIFICATIONS_HEADER, ...Object.values(LAST_SET_HEADERS)]
+      : [],
+  );
 }
 
 /**

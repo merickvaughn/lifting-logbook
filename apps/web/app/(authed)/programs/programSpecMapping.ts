@@ -11,7 +11,7 @@
 // These helpers convert between the two shapes. They are kept free of React /
 // Next imports so they can be unit-tested directly. See issue #751.
 import { completeLastSetPlan, lastSetRowProblem, type LastSetPlanDraft } from '@lifting-logbook/core';
-import type { CustomProgramSpecResponseRow, CustomProgramSpecRow, WeekType } from '@lifting-logbook/types';
+import type { CustomProgramSpecResponseRow, CustomProgramSpecRow, GroupTiming, WeekType } from '@lifting-logbook/types';
 import { WEEK_TYPES } from '@lifting-logbook/types/values';
 
 /** The editor edits exactly these three weeks (matches the API DTO's `@IsIn([1,2,3])`). */
@@ -52,6 +52,11 @@ export type WeekParams = {
    * some weeks only; the editor sets one letter on all three.
    */
   group?: string;
+  /**
+   * How the week's group is timed (#2064). Not edited here yet, but carried through a save while
+   * the row is still in a group.
+   */
+  groupTiming?: GroupTiming;
   /**
    * The week's plan for its last working set (#1740): drop or rest-pause stages, as the editor
    * holds it while it's edited, so a field can be blank. Unset is none. The editor checks it with
@@ -149,6 +154,7 @@ function pickWeekParams(row: CustomProgramSpecResponseRow): WeekParams {
   if (row.loadPct != null) params.loadPct = row.loadPct;
   if (row.holdsMax === true) params.holdsMax = true;
   if (row.group != null) params.group = row.group;
+  if (row.groupTiming != null) params.groupTiming = row.groupTiming;
   if (row.lastSet != null) params.lastSet = row.lastSet;
   if (row.ascending === true) params.ascending = true;
   if (row.setReps != null && row.setReps.length > 0) params.setReps = [...row.setReps];
@@ -226,6 +232,8 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
             // The week's group, null for none, so a save clears a group the editor no longer
             // shows (#1739).
             group: params.group ?? null,
+            // And its timing (#2064), null for none or for a row the lifter took out of its group.
+            groupTiming: params.group != null ? params.groupTiming ?? null : null,
             // And the week's last-set plan, null for none (#1740).
             lastSet: savedLastSet(params.lastSet),
             // The set order and per-set targets the editor carries but doesn't show (#1819). A
