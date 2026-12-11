@@ -576,22 +576,52 @@ export interface BodyMeasurementResponse {
   side: BodyMeasurementSide;
   value: number;
   unit: BodyMeasurementUnit;
+  /** Body fat only (#2071): how it was measured. Absent for every other kind. */
+  method?: BodyFatMethod;
 }
 
-/** One value in `PUT /measurements/:date`. `side` defaults to `none`. */
+/**
+ * One value in `PUT /measurements/:date`. `side` defaults to `none`. `method` is for body fat only
+ * and defaults to `not_recorded`; a calculated method can't be recorded (#2071).
+ */
 export interface BodyMeasurementValue {
   kind: string;
   side?: BodyMeasurementSide;
   value: number;
   unit: BodyMeasurementUnit;
+  method?: BodyFatMethod;
 }
 
 /**
  * `PUT /measurements/:date`: records or replaces each value sent; the date's other values are left
  * as they are. Recording a limb's side replaces its `none` value, and `none` replaces its sides.
+ * A body-fat value replaces only the one of its own method.
  */
 export interface RecordBodyMeasurementsRequest {
   values: BodyMeasurementValue[];
+}
+
+/** One body-fat reading: recorded, or calculated on read from tape measurements (#2071). */
+export interface BodyFatReadingResponse {
+  date: string; // "YYYY-MM-DD"
+  method: BodyFatMethod;
+  percent: number;
+  calculated: boolean;
+}
+
+/**
+ * `GET /measurements/body-fat`: one method's body-fat history (#2071). Methods are never mixed.
+ * Calculated methods appear only once the body-fat formula is set and a complete set of their tape
+ * measurements exists.
+ */
+export interface BodyFatHistoryResponse {
+  formula: BodyFatFormula | null;
+  /** Every method with a reading, the newest reading's first. */
+  methods: BodyFatMethod[];
+  /** The method `readings` are of: the one asked for, else the newest reading's; null with none. */
+  method: BodyFatMethod | null;
+  /** That method's readings, in date order. */
+  readings: BodyFatReadingResponse[];
 }
 
 // ---------------------------------------------------------------------------
@@ -969,6 +999,8 @@ export interface UserSettingsResponse {
   lengthUnit: LengthUnit;
   /** Null when unset: each lift's catalog default applies (#1210). */
   defaultProgression: DefaultProgressionSetting | null;
+  /** Which formula the calculated body-fat methods use (#2071); null leaves them unavailable. */
+  bodyFatFormula: BodyFatFormula | null;
 }
 
 export interface UpdateUserSettingsRequest {
@@ -979,6 +1011,8 @@ export interface UpdateUserSettingsRequest {
   lengthUnit?: LengthUnit | null;
   /** Replaces the whole default; `null` clears it so the catalog applies again. */
   defaultProgression?: DefaultProgressionRequest | null;
+  /** `null` clears it, which leaves the calculated body-fat methods unavailable (#2071). */
+  bodyFatFormula?: BodyFatFormula | null;
 }
 
 /**

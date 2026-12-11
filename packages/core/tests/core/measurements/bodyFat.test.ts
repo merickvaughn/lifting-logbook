@@ -1,9 +1,13 @@
+import type { BodyFatMethod } from '@lifting-logbook/types';
 import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
 import {
   BODY_FAT_READING_ERROR_PERCENT,
   CALCULATED_BODY_FAT_METHODS,
   UNCITED_BODY_FAT_METHODS,
+  type BodyFatSourceValue,
+  bodyFatHistory,
   bodyFatReadingErrorPercent,
+  bodyFatReadings,
   isCalculatedBodyFatMethod,
   relativeFatMassPercent,
   usNavyBodyFatPercent,
@@ -109,5 +113,130 @@ describe('body-fat methods (#2070)', () => {
       expect(BODY_FAT_READING_ERROR_PERCENT[method]).toBeUndefined();
       expect(bodyFatReadingErrorPercent(method)).toBe(largest);
     }
+  });
+});
+
+describe('bodyFatReadings (#2071)', () => {
+  const v = (date: string, kind: string, value: number, unit = 'in', extra: Partial<BodyFatSourceValue> = {}) => ({
+    date,
+    kind,
+    side: 'none',
+    value,
+    unit,
+    ...extra,
+  });
+  // The male worked example above: 70 in tall, neck 15 in, waist 34 in gives 17.513%.
+  const height = v('2026-01-01', 'height', 70);
+  const tape = [height, v('2026-01-05', 'neck', 15), v('2026-01-05', 'natural_waist', 34)];
+
+  it('lists recorded readings with their method, and not_recorded when none was given', () => {
+    const readings = bodyFatReadings(
+      [v('2026-01-02', 'body_fat', 18, '%', { method: 'dexa' }), v('2026-01-01', 'body_fat', 20, '%')],
+      null,
+    );
+    expect(readings).toEqual([
+      { date: '2026-01-01', method: 'not_recorded', percent: 20, calculated: false },
+      { date: '2026-01-02', method: 'dexa', percent: 18, calculated: false },
+    ]);
+  });
+
+  it('calculates nothing while the formula is blank', () => {
+    expect(bodyFatReadings(tape, null)).toEqual([]);
+  });
+
+  it("calculates US Navy and Relative Fat Mass from one date's tape measurements and the height", () => {
+    const readings = bodyFatReadings(tape, 'male');
+    expect(readings.map((r) => [r.date, r.method, r.calculated])).toEqual([
+      ['2026-01-05', 'us_navy', true],
+      ['2026-01-05', 'relative_fat_mass', true],
+    ]);
+    expect(readings[0]?.percent).toBeCloseTo(17.513, 3);
+    expect(readings[1]?.percent).toBeCloseTo(64 - (20 * 70) / 34, 10);
+  });
+
+  it('converts centimetres, and gives a different value for each formula', () => {
+    const inCm = [
+      v('2026-01-01', 'height', cm(70), 'cm'),
+      v('2026-01-05', 'neck', cm(15), 'cm'),
+      v('2026-01-05', 'natural_waist', cm(34), 'cm'),
+    ];
+    expect(bodyFatReadings(inCm, 'male')[0]?.percent).toBeCloseTo(17.513, 3);
+    expect(bodyFatReadings(tape, 'female')[0]?.percent).toBeCloseTo(64 - (20 * 70) / 34 + 12, 10);
+  });
+
+  it('needs hips for the female US Navy formula, and the neck for either, but not for Relative Fat Mass', () => {
+    expect(bodyFatReadings(tape, 'female').map((r) => r.method)).toEqual(['relative_fat_mass']);
+    const noNeck = [height, v('2026-01-05', 'natural_waist', 34)];
+    expect(bodyFatReadings(noNeck, 'male').map((r) => r.method)).toEqual(['relative_fat_mass']);
+    const withHips = [...tape, v('2026-01-05', 'hips', 38)];
+    expect(bodyFatReadings(withHips, 'female').map((r) => r.method)).toEqual(['us_navy', 'relative_fat_mass']);
+  });
+
+  it('calculates nothing without a natural waist or any height, and ignores a measurement on a side', () => {
+    expect(bodyFatReadings([height, v('2026-01-05', 'neck', 15)], 'male')).toEqual([]);
+    expect(bodyFatReadings(tape.slice(1), 'male')).toEqual([]);
+    expect(bodyFatReadings([height, v('2026-01-05', 'natural_waist', 34, 'in', { side: 'left' })], 'male')).toEqual([]);
+  });
+
+  it('uses the newest height on or before the date, else the earliest', () => {
+    const heights = [v('2026-01-03', 'height', 70), v('2026-01-10', 'height', 60)];
+    const waists = [
+      v('2026-01-01', 'natural_waist', 35),
+      v('2026-01-05', 'natural_waist', 35),
+      v('2026-01-12', 'natural_waist', 35),
+    ];
+    const rfm = bodyFatReadings([...heights, ...waists], 'male').map((r) => r.percent);
+    expect(rfm[0]).toBeCloseTo(64 - (20 * 70) / 35, 10); // before every height: the earliest
+    expect(rfm[1]).toBeCloseTo(64 - (20 * 70) / 35, 10);
+    expect(rfm[2]).toBeCloseTo(64 - (20 * 60) / 35, 10);
+  });
+
+  it('leaves out a calculated value outside the body-fat bounds', () => {
+    // Relative Fat Mass with height 70 in and waist 20 in: 64 - 70 = -6.
+    expect(bodyFatReadings([height, v('2026-01-05', 'natural_waist', 20)], 'male')).toEqual([]);
+  });
+
+  it('orders by date, recorded before calculated on one date, then methods in list order', () => {
+    const readings = bodyFatReadings(
+      [
+        ...tape,
+        v('2026-01-05', 'body_fat', 19, '%', { method: 'calipers' }),
+        v('2026-01-05', 'body_fat', 18, '%', { method: 'dexa' }),
+      ],
+      'male',
+    );
+    expect(readings.map((r) => r.method)).toEqual(['calipers', 'dexa', 'us_navy', 'relative_fat_mass']);
+  });
+});
+
+describe('bodyFatHistory (#2071)', () => {
+  const r = (date: string, method: BodyFatMethod, calculated = false) => ({ date, method, percent: 20, calculated });
+  const readings = [
+    r('2026-01-01', 'dexa'),
+    r('2026-01-03', 'calipers'),
+    r('2026-01-03', 'us_navy', true),
+    r('2026-01-08', 'dexa'),
+  ];
+
+  it("lists methods newest first and defaults to the newest reading's method", () => {
+    const history = bodyFatHistory(readings);
+    expect(history.methods).toEqual(['dexa', 'calipers', 'us_navy']);
+    expect(history.method).toBe('dexa');
+    expect(history.readings.map((x) => x.date)).toEqual(['2026-01-01', '2026-01-08']);
+  });
+
+  it('returns only the requested method, never mixing methods', () => {
+    const history = bodyFatHistory(readings, 'calipers');
+    expect(history.method).toBe('calipers');
+    expect(history.readings).toEqual([r('2026-01-03', 'calipers')]);
+  });
+
+  it('within one date puts a recorded method ahead of a calculated one', () => {
+    expect(bodyFatHistory(readings.slice(1, 3)).methods).toEqual(['calipers', 'us_navy']);
+  });
+
+  it('has no method and no readings when there are none', () => {
+    expect(bodyFatHistory([])).toEqual({ methods: [], method: null, readings: [] });
+    expect(bodyFatHistory([], 'dexa')).toEqual({ methods: [], method: 'dexa', readings: [] });
   });
 });

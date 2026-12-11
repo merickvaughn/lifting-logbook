@@ -172,6 +172,53 @@ describeOrSkip('body measurements (full app, lifting_app role, #1865)', () => {
     }
   });
 
+  it('keeps a body-fat reading per method, replaces only its own method, and keeps them to their lifter (#2071)', async () => {
+    const a = newLifter();
+    await a.put(D1, [
+      { kind: 'body_fat', value: 14, unit: '%', method: 'dexa' },
+      { kind: 'body_fat', value: 16, unit: '%', method: 'calipers' },
+      { kind: 'body_fat', value: 17, unit: '%' },
+    ]);
+    await a.put(D1, [{ kind: 'body_fat', value: 15, unit: '%', method: 'dexa' }]);
+    const rows = await owner.bodyMeasurement.findMany({ where: { userId: a.user }, orderBy: { method: 'asc' } });
+    expect(rows.map(({ method, value }) => [method, value])).toEqual([
+      ['calipers', 16],
+      ['dexa', 15],
+      ['not_recorded', 17],
+    ]);
+    expect((await a.send('DELETE', `/measurements/${D1}/body_fat?method=calipers`)).statusCode).toBe(204);
+
+    const b = newLifter();
+    const history = await b.send('GET', '/measurements/body-fat');
+    expect(history.json()).toEqual({ formula: null, methods: [], method: null, readings: [] });
+    expect((await b.send('DELETE', `/measurements/${D1}/body_fat?method=dexa`)).statusCode).toBe(404);
+    expect((await a.send('GET', '/measurements/body-fat?method=dexa')).json().readings).toEqual([
+      { date: D1, method: 'dexa', percent: 15, calculated: false },
+    ]);
+  });
+
+  it('calculates from the stored tape measurements once the stored formula is set (#2071)', async () => {
+    const a = newLifter();
+    await a.put(D1, [
+      { kind: 'height', value: 70, unit: 'in' },
+      { kind: 'natural_waist', value: 35, unit: 'in' },
+    ]);
+    expect((await a.send('PATCH', '/users/me/settings', { bodyFatFormula: 'male' })).statusCode).toBe(200);
+    const res = (await a.send('GET', '/measurements/body-fat')).json();
+    expect(res).toMatchObject({ formula: 'male', methods: ['relative_fat_mass'], method: 'relative_fat_mass' });
+    expect(res.readings[0].percent).toBeCloseTo(24, 10);
+    // Another lifter neither sees the formula nor changes it by setting their own.
+    const b = newLifter();
+    expect((await b.send('GET', '/measurements/body-fat')).json()).toEqual({ formula: null, methods: [], method: null, readings: [] });
+    await b.send('PATCH', '/users/me/settings', { bodyFatFormula: 'female' });
+    expect((await a.send('GET', '/measurements/body-fat')).json().formula).toBe('male');
+    const settings = await owner.userSettings.findMany({ where: { userId: { in: [a.user, b.user] } }, orderBy: { bodyFatFormula: 'asc' } });
+    expect(settings.map((s) => [s.userId, s.bodyFatFormula])).toEqual([
+      [b.user, 'female'],
+      [a.user, 'male'],
+    ]);
+  });
+
   it('stores each value as one body_measurement row for the lifter', async () => {
     const a = newLifter();
     await a.put(D1, [{ kind: 'hips', value: 40, unit: 'in' }]);

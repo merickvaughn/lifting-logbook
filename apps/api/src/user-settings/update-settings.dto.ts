@@ -20,6 +20,7 @@ import {
   ValidationArguments,
 } from 'class-validator';
 import {
+  BODY_FAT_FORMULAS,
   LENGTH_UNIT_OPTIONS,
   SCHEDULE_LIMITS,
   WEIGHT_INCREMENT_OPTIONS,
@@ -27,6 +28,7 @@ import {
   isValidSchedule,
 } from '@lifting-logbook/types/values';
 import type {
+  BodyFatFormula,
   LengthUnit,
   LiftProgressionType,
   UpdateUserSettingsRequest,
@@ -151,6 +153,13 @@ export class UpdateSettingsDto implements UpdateUserSettingsRequest {
   @ValidateIf((o: UpdateSettingsDto) => o.lengthUnit !== null)
   @IsIn(LENGTH_UNIT_OPTIONS)
   lengthUnit?: LengthUnit | null;
+
+  // Which formula the calculated body-fat methods use (#2071); null clears it, which leaves them
+  // unavailable; undefined leaves it unchanged. A formula choice, not a sex or gender field.
+  @IsOptional()
+  @ValidateIf((o: UpdateSettingsDto) => o.bodyFatFormula !== null)
+  @IsIn(BODY_FAT_FORMULAS)
+  bodyFatFormula?: BodyFatFormula | null;
 
   // null clears the default so each lift's catalog default applies; undefined leaves it
   // unchanged. The object check rejects a primitive the nested validation would skip.

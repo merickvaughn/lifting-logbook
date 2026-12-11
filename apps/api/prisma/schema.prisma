@@ -202,9 +202,11 @@ model BodyMeasurement {
   side      String   @default("none")
   value     Float
   unit      String
+  // How a body_fat reading was measured (#2071); 'none' for every other kind.
+  method    String   @default("none")
   createdAt DateTime @default(now())
 
-  @@unique([userId, date, kind, side])
+  @@unique([userId, date, kind, side, method])
   @@index([userId, kind, date])
   @@map("body_measurement")
 }
@@ -481,6 +483,9 @@ model UserSettings {
   // The rest timer's settings (#962), as normalized by core's `normalizeTimerSettings`. Null
   // until the lifter first saves them; the browser keeps its own copy as an offline cache.
   timerSettings               Json?
+  // Which formula the calculated body-fat methods use (#2071): 'male' or 'female'. Null leaves
+  // them unavailable. A formula choice, not a sex or gender field.
+  bodyFatFormula              String?
 
   @@map("user_settings")
 }

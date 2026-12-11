@@ -255,6 +255,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
     }),
   upsertSettings: () =>
     Promise.resolve({
@@ -264,6 +265,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
     }),
   getTimerSettings: () => Promise.resolve(null),
   setTimerSettings: () => Promise.resolve(),

@@ -1,4 +1,5 @@
 import {
+  BodyFatFormula,
   LengthUnit,
   LiftProgressionType,
   UserSettingsResponse,
@@ -33,6 +34,9 @@ export interface UpsertSettingsPatch {
   // Replaces the whole default progression (#1210); explicit `null` clears it so each lift's
   // catalog default applies; `undefined` leaves it unchanged.
   defaultProgression?: DefaultProgressionPatch | null;
+  // Which formula the calculated body-fat methods use (#2071); explicit `null` clears it, which
+  // leaves them unavailable; `undefined` leaves it unchanged.
+  bodyFatFormula?: BodyFatFormula | null;
 }
 
 export interface IUserSettingsRepository {
