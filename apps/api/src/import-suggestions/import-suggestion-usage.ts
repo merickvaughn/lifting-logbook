@@ -14,8 +14,17 @@ const SUPPLEMENT_USAGE_LOCK_CLASS = 1381;
 
 /** The minimal client this needs, so a test can run two against one database as two instances. */
 type TransactionalClient = {
-  $transaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>, options?: { timeout?: number }): Promise<T>;
+  $transaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>, options?: { timeout?: number; maxWait?: number }): Promise<T>;
 };
+
+/**
+ * How long a count may run, and how long it may wait for a pooled connection to start (#1767).
+ * Requests from one lifter queue on the per-user lock while each holds a connection, so a burst
+ * of them leaves the rest waiting for one. Prisma's default wait (2 s) failed such a burst under
+ * load with "Unable to start a transaction in the given time"; the wait now matches the
+ * transaction's own budget.
+ */
+const COUNT_TX_OPTIONS = { timeout: 5_000, maxWait: 5_000 } as const;
 
 /** The three calls the count makes on its table; both usage tables have this shape. */
 interface UsageTable {
@@ -85,7 +94,7 @@ export class PrismaImportSuggestionUsage implements IImportSuggestionUsage {
         await table.create({ data: { userId, usedAt: now } });
         return { allowed: true as const };
       },
-      { timeout: 5_000 },
+      COUNT_TX_OPTIONS,
     );
   }
 }
