@@ -149,7 +149,9 @@ describe('Saved groups HTTP (e2e, in-memory adapters, #1742)', () => {
 
     // Neither was renamed.
     expect(((await user('GET', '/lifts/groups')).json() as SavedGroupResponse[]).map((g) => g.name)).toEqual(['Push Pull']);
-    expect(((await user('GET', '/lifts/complexes')).json() as { name: string }[]).map((c) => c.name)).toEqual(['Bear']);
+    // The lifter's own: the list also holds the built-in complexes (#1818).
+    const own = ((await user('GET', '/lifts/complexes')).json() as { name: string; builtIn?: true }[]).filter((c) => !c.builtIn);
+    expect(own.map((c) => c.name)).toEqual(['Bear']);
   });
 
   it("answers 404 for an unknown id and for another user's group, and lists none of theirs", async () => {

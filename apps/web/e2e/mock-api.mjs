@@ -3,6 +3,21 @@
 // No npm dependencies — plain Node.js http module only.
 import { createServer } from 'node:http';
 
+/** Javorek's Barbell Complex 1 and 2 (#1818): `COMPLEX_CATALOG` in packages/core, as the API lists them. */
+const JAVOREK_LIFTS = ['Upright Row', 'High-pull Snatch', 'Push Press', 'Good Morning', 'Barbell Row'];
+const BUILT_IN_COMPLEXES = [
+  ['javorek-1', 'Javorek Complex 1', 6],
+  ['javorek-2', 'Javorek Complex 2', 3],
+].map(([id, name, reps]) => ({
+  id,
+  name,
+  components: JAVOREK_LIFTS.map((lift) => ({ lift, reps })),
+  interval: null,
+  trainingMax: null,
+  createdAt: '2026-12-10T00:00:00.000Z',
+  builtIn: true,
+}));
+
 // The API version prefix; must match API_PATH_PREFIX in packages/api-client (#1658).
 const API_PATH_PREFIX = '/v1';
 
@@ -259,6 +274,11 @@ const GOOGLE_SHEET_LINKED = {
 
 function createInitialState() {
   return {
+    // GET /programs/:p/lift-records, and a PATCH's change to one (#1995), so a reload shows it.
+    liftRecords: LIFT_RECORDS.map((r) => ({ ...r })),
+    // /__reset?withLegacyHistory=true (#1995): macrocycle 1 is `legacy`, not `imported`, so History
+    // offers its sets for editing.
+    legacyHistory: false,
     noCurrentMacrocycle: false,
     // Starting the next macrocycle (#1862) moves the current one's number on.
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
@@ -1002,6 +1022,9 @@ const server = createServer(async (req, res) => {
     if (url.searchParams.get('withRowGroup') === 'true') {
       state.rowGroup = true;
     }
+    if (url.searchParams.get('withLegacyHistory') === 'true') {
+      state.legacyHistory = true;
+    }
     if (url.searchParams.get('withNonCycleWorkout') === 'true') {
       state.nonCycleRecords = [1, 2, 3].map((setNum) =>
         nonCycleRecord({ workoutNum: 1, date: '2026-11-10', lift: 'squat', setNum, weight: 225, reps: 5 }),
@@ -1233,7 +1256,9 @@ const server = createServer(async (req, res) => {
     })),
   });
   if (method === 'GET' && url.pathname === '/lifts/complexes') {
-    json(res, state.barbellComplexes.map(complexResponse));
+    // Then the built-in complexes (#1818), as the API lists them after the lifter's own. A copy of
+    // core's COMPLEX_CATALOG, since the mock imports no workspace package; mock-api.test.ts checks it.
+    json(res, [...state.barbellComplexes, ...BUILT_IN_COMPLEXES].map(complexResponse));
     return;
   }
   if (method === 'POST' && url.pathname === '/lifts/complexes') {
@@ -2067,6 +2092,13 @@ const server = createServer(async (req, res) => {
       noContent(res);
       return;
     }
+    // DELETE /measurements/:date/:kind?side= removes one value; one already gone counts (#1999).
+    if (method === 'DELETE' && parts.length === 3) {
+      const side = url.searchParams.get('side') ?? 'none';
+      state.measurements.delete(`${parts[1]}|${parts[2]}|${side}`);
+      noContent(res);
+      return;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -2141,7 +2173,12 @@ const server = createServer(async (req, res) => {
       // Each program lists its own: the fixtures are the active program's (#1300).
       const program = decodeURIComponent(parts[1]);
       const assigned = program === state.assignedProgram ? state.assignedMacrocycles : [];
-      const fixtures = program === '5-3-1' ? MACROCYCLES : [];
+      const fixtures =
+        program !== '5-3-1'
+          ? []
+          : state.legacyHistory
+            ? MACROCYCLES.map((m) => (m.origin === 'imported' ? { ...m, origin: 'legacy' } : m))
+            : MACROCYCLES;
       json(res, [...assigned, ...fixtures].map((m, i) => ({ ...m, macrocycleNum: i + 1 })));
       return;
     }
@@ -2388,7 +2425,7 @@ const server = createServer(async (req, res) => {
 
     // GET /programs/:p/lift-records
     if (method === 'GET' && rest[0] === 'lift-records' && rest.length === 1) {
-      json(res, LIFT_RECORDS);
+      json(res, state.liftRecords);
       return;
     }
 
@@ -2438,6 +2475,13 @@ const server = createServer(async (req, res) => {
         Object.assign(kept, body);
         if (kept.setGroup === null) delete kept.setGroup;
         json(res, kept);
+        return;
+      }
+      // A listed set, as History's edit changes it (#1995).
+      const listed = state.liftRecords.find((r) => r.id === id);
+      if (listed) {
+        Object.assign(listed, body);
+        json(res, listed);
         return;
       }
       json(res, { id, ...body });

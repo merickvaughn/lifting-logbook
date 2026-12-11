@@ -6,7 +6,8 @@
  * the TypeScript compiler will error here — no runtime needed.
  */
 import { MacrocycleDashboard, LiftRecord, LiftingProgramSpec, TrainingMax, TrainingMaxHistoryEntry } from '@lifting-logbook/core';
-import { BodyWeightEntry, DEFAULT_FOCUS_BUDGET } from '@lifting-logbook/types';
+import type { BodyWeightEntry } from '@lifting-logbook/types';
+import { DEFAULT_FOCUS_BUDGET } from '@lifting-logbook/types/values';
 import { AuthUser, IAuthProvider } from './auth';
 import { IBarbellComplexRepository } from './IBarbellComplexRepository';
 import { BodyMeasurementEntry, IBodyMeasurementRepository } from './IBodyMeasurementRepository';
@@ -229,6 +230,7 @@ const _workoutLiftOverrideRepo: IWorkoutLiftOverrideRepository = {
   upsertOverride: () => Promise.resolve(),
   lockOverrides: () => Promise.resolve(),
   restoreOccurrence: () => Promise.resolve(),
+  dropOverrides: () => Promise.resolve(),
   deleteOverride: () => Promise.resolve(),
 };
 
@@ -263,6 +265,8 @@ const _userSettingsRepo: IUserSettingsRepository = {
       lengthUnit: 'in',
       defaultProgression: null,
     }),
+  getTimerSettings: () => Promise.resolve(null),
+  setTimerSettings: () => Promise.resolve(),
 };
 
 const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };

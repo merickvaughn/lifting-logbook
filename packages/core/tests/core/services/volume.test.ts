@@ -1,4 +1,6 @@
 import {
+  builtInComplexFor,
+  expandComplexSlots,
   PRESET_BASE_SPECS,
   buildMuscleTargetResolver,
   collapseIdenticalWeeks,
@@ -14,7 +16,11 @@ import {
 
 // A missing preset yields no slots, which every assertion below then fails on loudly.
 const slotsOf = (program: string): VolumeSlot[] =>
-  (PRESET_BASE_SPECS[program] ?? []).map((row) => ({ week: row.week, lift: row.lift, sets: row.sets }));
+  // A complex row (#1818) counts as a set of each of its lifts per round.
+  expandComplexSlots(
+    (PRESET_BASE_SPECS[program] ?? []).map((row) => ({ week: row.week, lift: row.lift, sets: row.sets })),
+    (id) => builtInComplexFor(id)?.components.map((c) => c.lift),
+  );
 
 const asRecord = (week: WeeklyVolume | undefined) =>
   week && Object.fromEntries(week.counts.map((count) => [count.key, count.sets]));
@@ -122,6 +128,26 @@ describe('weeklySetsByMuscleGroup', () => {
         expect({ program, uncounted: week.uncounted }).toEqual({ program, uncounted: [] });
       }
     }
+  });
+
+  it('counts a complex round as a set of each of its lifts, and keeps an unknown complex (#1818)', () => {
+    const slots = expandComplexSlots(
+      [
+        { week: 1, lift: 'complex:javorek-2', sets: 3 },
+        { week: 1, lift: 'complex:mine', sets: 2 },
+        { week: 1, lift: 'Squat', sets: 5 },
+      ],
+      (id) => builtInComplexFor(id)?.components.map((c) => c.lift),
+    );
+    expect(slots).toEqual([
+      { week: 1, lift: 'Upright Row', sets: 3 },
+      { week: 1, lift: 'High-pull Snatch', sets: 3 },
+      { week: 1, lift: 'Push Press', sets: 3 },
+      { week: 1, lift: 'Good Morning', sets: 3 },
+      { week: 1, lift: 'Barbell Row', sets: 3 },
+      { week: 1, lift: 'complex:mine', sets: 2 },
+      { week: 1, lift: 'Squat', sets: 5 },
+    ]);
   });
 
   it('applies a user override in place of the defaults', () => {

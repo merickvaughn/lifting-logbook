@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
 import { trainingMaxLiftName } from '@/lib/trainingMaxLiftName';
+import type {
+  CustomLiftResponse,
+  TrainingMaxResponse,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_WEIGHT_INCREMENT,
-  type CustomLiftResponse,
-  type TrainingMaxResponse,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import GlossaryLink from '@/components/GlossaryLink';
 import { saveTrainingMaxes } from './actions';
 import styles from './TrainingMaxesForm.module.css';

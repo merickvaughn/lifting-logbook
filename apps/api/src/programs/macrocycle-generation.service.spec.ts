@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { PRESET_BASE_SPECS, Weekday, distributeWorkouts, programWorkoutKeys } from '@lifting-logbook/core';
-import { DAY_INDEX, UserWorkoutSchedule } from '@lifting-logbook/types';
+import type { UserWorkoutSchedule } from '@lifting-logbook/types';
+import { DAY_INDEX } from '@lifting-logbook/types/values';
 
 // distributeWorkouts is wrapped, not replaced: every test calls through to the real
 // implementation except the one that makes it break its contract (issue #1023).

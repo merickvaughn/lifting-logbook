@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { isWorkoutSlot } from '@lifting-logbook/core';
-import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types';
+import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type { SupplementSlot } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
 import { createSupplementMix, moveSupplementDoses } from '@/lib/client-api';

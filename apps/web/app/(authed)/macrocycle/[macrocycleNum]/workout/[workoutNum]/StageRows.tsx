@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { stageNumber, stageRestText } from '@lifting-logbook/core';
-import { SET_STRUCTURE_LIMITS, type SetStyle } from '@lifting-logbook/types';
+import type { SetStyle } from '@lifting-logbook/types';
+import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import {
   addStage,
   type InvalidStageInput,
@@ -81,6 +82,9 @@ export default function StageRows({
     onChange(rest.length > 0 ? { setStyle, stages: rest } : { setStyle: null, stages: [] });
   }
 
+  // A group's card has stages for each lift's sets, so its controls say whose they are (#1945).
+  const named = setName !== `Set ${setNum}`;
+  const stageName = (n: number) => (named ? `${setName} stage ${n}` : `Stage ${n}`);
   const offers: { style: SetStyle; label: string }[] = [
     { style: 'drop', label: 'Add a drop' },
     { style: 'rest_pause', label: 'Add a rest-pause' },
@@ -105,7 +109,7 @@ export default function StageRows({
                   value={stage.weight}
                   onChange={(e) => change(i, { weight: e.target.value })}
                   disabled={disabled}
-                  aria-label={`Stage ${n} weight in lbs`}
+                  aria-label={`${stageName(n)} weight in lbs`}
                   aria-invalid={isInvalid('weight') || undefined}
                 />
                 <span className={styles.inputSep}>lbs ×</span>
@@ -120,7 +124,7 @@ export default function StageRows({
               value={stage.reps}
               onChange={(e) => change(i, { reps: e.target.value })}
               disabled={disabled}
-              aria-label={`Stage ${n} reps`}
+              aria-label={`${stageName(n)} reps`}
               aria-invalid={isInvalid('reps') || undefined}
               ref={(el) => {
                 if (el) repsInputs.current.set(stage.id, el);
@@ -130,7 +134,13 @@ export default function StageRows({
             {setStyle === 'rest_pause' && stage.restSeconds !== undefined && (
               <span className={styles.inputSep}>{stageRestText(stage.restSeconds)}</span>
             )}
-            <button className={styles.cancelBtn} type="button" onClick={() => remove(i)} disabled={disabled}>
+            <button
+              className={styles.cancelBtn}
+              type="button"
+              onClick={() => remove(i)}
+              disabled={disabled}
+              aria-label={named ? `Remove ${stageName(n)}` : undefined}
+            >
               Remove stage {n}
             </button>
           </div>
@@ -146,6 +156,7 @@ export default function StageRows({
               type="button"
               onClick={() => add(o.style)}
               disabled={disabled}
+              aria-label={named ? `${o.label} to ${setName}` : undefined}
               ref={(el) => {
                 if (el) addButtons.current.set(o.style, el);
                 else addButtons.current.delete(o.style);

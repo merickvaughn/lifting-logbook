@@ -104,6 +104,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
         isBodyweightComponent: lift.isBodyweightComponent ?? false,
         createdAt: lift.createdAt,
       })),
+      // The account's own only: the built-in complexes (#1818) come with the app, not the export.
       barbellComplexes: (await this.barbellComplex.list()).map((complex) => {
         // As the table stores it: the timing in its three columns (#1556).
         const { userId: _userId, interval, ...rest } = complex;

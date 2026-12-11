@@ -1,4 +1,5 @@
-import { NamedLift, canonicalAliasFor, lookupLift } from '@lifting-logbook/core';
+import { COMPLEX_CATALOG, NamedLift, canonicalAliasFor, lookupLift } from '@lifting-logbook/core';
+import { BarbellComplex } from '@lifting-logbook/types';
 import { modificationLiftId } from './lift-modification.util';
 
 /**
@@ -48,4 +49,48 @@ export function isLiftName(name: string, customLifts: readonly NamedLift[]): boo
     canonicalAliasFor(name) !== undefined ||
     customLifts.some((lift) => lift.name.toLowerCase() === lower)
   );
+}
+
+/** When the built-in complexes were added (#1818): the `createdAt` they report. */
+const BUILT_IN_COMPLEXES_ADDED = new Date('2026-12-10T00:00:00.000Z');
+
+/**
+ * The account's complexes followed by the built-in ones (#1818), which every account has without
+ * defining them. Every built-in is listed and found by its id, so a built-in program's
+ * `complex:javorek-1` row always plans. By name, the account's own complex comes first: one made
+ * before a built-in took its name keeps it and is what a name finds ({@link firstByName}). A
+ * built-in has no owner, timing or max of its own. Use it wherever complexes are looked up or names
+ * compared; edits and deletes go through the account's own list, so a built-in's id is a 404 there.
+ */
+export function withBuiltInComplexes(own: readonly BarbellComplex[]): BarbellComplex[] {
+  return [
+    ...own,
+    ...COMPLEX_CATALOG.map((c) => ({
+      id: c.id,
+      userId: '',
+      name: c.name,
+      components: c.components,
+      interval: null,
+      trainingMax: null,
+      createdAt: BUILT_IN_COMPLEXES_ADDED,
+    })),
+  ];
+}
+
+/**
+ * Complexes by name, exact spelling and ignoring case, where an earlier complex outranks a later one
+ * of the same name: the account's own before a built-in (#1818), as {@link withBuiltInComplexes}
+ * lists them.
+ */
+export function firstByName(complexes: readonly BarbellComplex[]): {
+  exact: Map<string, BarbellComplex>;
+  lower: Map<string, BarbellComplex>;
+} {
+  const exact = new Map<string, BarbellComplex>();
+  const lower = new Map<string, BarbellComplex>();
+  for (const c of complexes) {
+    if (!exact.has(c.name)) exact.set(c.name, c);
+    if (!lower.has(c.name.toLowerCase())) lower.set(c.name.toLowerCase(), c);
+  }
+  return { exact, lower };
 }

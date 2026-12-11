@@ -837,6 +837,16 @@ export interface LiftingProgramSpecResponse {
   /** Ids of the modifications this slot starts with on (#1155). Absent means none. */
   modifications?: string[];
   /**
+   * True for a row whose working sets climb (#1819): the same weights, done lightest first, so the
+   * top set is the last. Absent descends from set 1.
+   */
+  ascending?: boolean;
+  /**
+   * Each working set's rep target, in the order done (#1819), one per set; it replaces `reps` set
+   * by set. Absent is `reps` on every set.
+   */
+  setReps?: number[];
+  /**
    * The custom program's macrocycle length in weeks (#1552), the same on every row of its spec.
    * Absent for a built-in program and a custom program with none set.
    */
@@ -947,6 +957,23 @@ export interface UpdateUserSettingsRequest {
   defaultProgression?: DefaultProgressionRequest | null;
 }
 
+/**
+ * The rest timer's settings as the server stores them (#962): the blob core's
+ * `normalizeTimerSettings` returns, typed loosely here because its type lives in core. Null when
+ * the lifter has never saved any. GET and PUT /users/me/settings/timer both return it.
+ */
+export interface TimerSettingsResponse {
+  settings: Record<string, unknown> | null;
+}
+
+/** PUT /users/me/settings/timer: the server normalizes `settings` before storing it. */
+export interface PutTimerSettingsRequest {
+  settings: Record<string, unknown>;
+}
+
+/** The largest normalized timer-settings blob the server stores, in bytes of JSON. */
+export const MAX_TIMER_SETTINGS_BYTES = 32_768;
+
 /** The only values `defaultWeightIncrement` may take, matching plate sizes users actually have. */
 export const WEIGHT_INCREMENT_OPTIONS = [0.625, 1.25, 2.5, 5] as const;
 
@@ -1028,6 +1055,18 @@ export interface CustomProgramSpecRow {
    * list, so a client that predates the field can't clear it; `[]` clears it.
    */
   modifications?: string[];
+  /**
+   * True for a row whose working sets climb (#1819), done lightest first so the top set is the
+   * last. A response leaves it out unless true. In a request, null or false descends; an update
+   * that leaves it out keeps the stored value, as `holdsMax` does.
+   */
+  ascending?: boolean | null;
+  /**
+   * Each working set's rep target, in the order done (#1819): one whole number of at least 1 per
+   * set, replacing `reps` set by set. A response leaves it out when unset. In a request, null sets
+   * it unset; an update that leaves it out keeps the stored value, as `group` does.
+   */
+  setReps?: number[] | null;
 }
 
 /**
@@ -1129,6 +1168,10 @@ export type ImportErrorCode =
   | 'group-too-small'
   /** A program row's last-set plan (`Last Set` to `Stage Rule`) that is missing a field or contradicts itself (#1740). */
   | 'last-set-invalid'
+  /** A program row's `Ascending?` that isn't TRUE, FALSE or blank (#1819). */
+  | 'ascending-invalid'
+  /** A program row's `Set Reps` that isn't one whole number of at least 1 per set (#1819). */
+  | 'set-reps-invalid'
   | 'logged-body-weight-invalid'
   | 'file-parse-failed'
   | 'row-limit-exceeded'
@@ -1292,8 +1335,10 @@ export type ImportRowStatus = 'ok' | 'incomplete' | 'ambiguous' | 'undated';
 export interface ImportDelta {
   /** Stable identity of the affected entity (lift id, spec-row natural key, …). */
   key: string;
-  /** Display label (e.g. "Back Squat", "Week 1 · Bench Press"). */
+  /** Display label (e.g. "Back Squat", "Week 1, Day 1 · Bench Press (#1)"). */
   label: string;
+  /** The program week, on program-spec deltas only, so Review can group rows by week (#1948). */
+  week?: number;
   kind: 'create' | 'update' | 'skip';
   /** Prior stored value, present for updates and skips; absent for creates. */
   before?: string;
@@ -2239,6 +2284,11 @@ export interface BarbellComplexResponse {
    */
   trainingMax: number | null;
   createdAt: string; // ISO 8601 date string
+  /**
+   * `true` for a built-in complex (#1818), defined in code for every lifter: it can't be edited or
+   * deleted, and plans from its weakest component's max. Absent for the lifter's own.
+   */
+  builtIn?: true;
 }
 
 /**

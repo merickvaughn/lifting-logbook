@@ -442,6 +442,18 @@
   color: var(--color-text-muted);
 }
 
+/* Why an undo left rows for the lifter to check (#1795): sentences, one bullet each. */
+.flaggedList {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  list-style: disc;
+  font-size: var(--font-size-sm);
+}
+
+.flaggedList li + li {
+  margin-top: var(--space-2);
+}
+
 .skippedDetailList {
   list-style: none;
   margin: var(--space-2) 0 0;
@@ -702,6 +714,18 @@
 
 .deltaTable tr:last-child td {
   border-bottom: none;
+}
+
+/* A program's week heading in Review (#1948). */
+.deltaTable .deltaWeekRow th {
+  padding-top: var(--space-4);
+}
+
+.deltaWeekHeading {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
 }
 
 .deltaExcluded td {

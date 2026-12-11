@@ -25,7 +25,7 @@ import {
   WEIGHT_INCREMENT_OPTIONS,
   WEIGHT_UNIT_OPTIONS,
   isValidSchedule,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type {
   LengthUnit,
   LiftProgressionType,

@@ -3,7 +3,9 @@
 import { useMemo } from 'react';
 import {
   buildMuscleTargetResolver,
+  builtInComplexFor,
   collapseIdenticalWeeks,
+  expandComplexSlots,
   movementPatternsFor,
   weeklySetsByMuscleGroup,
   weeklySetsByPattern,
@@ -37,7 +39,12 @@ export default function ProgramVolume({ specs, inputs }: Props) {
   const overrides = inputs?.overrides;
   const customLifts = inputs?.customLifts;
   const { muscles, patterns } = useMemo(() => {
-    const slots: VolumeSlot[] = specs.map(({ week, lift, sets }) => ({ week, lift, sets }));
+    // A built-in complex counts as a set of each of its lifts per round (#1818); #2082 does the
+    // same for the lifter's own complexes, which this component doesn't load.
+    const slots: VolumeSlot[] = expandComplexSlots(
+      specs.map(({ week, lift, sets }) => ({ week, lift, sets })),
+      (id) => builtInComplexFor(id)?.components.map((c) => c.lift),
+    );
     const targetsFor = buildMuscleTargetResolver(overrides ?? [], customLifts ?? []);
     return {
       muscles: weekColumns(collapseIdenticalWeeks(weeklySetsByMuscleGroup(slots, targetsFor))),

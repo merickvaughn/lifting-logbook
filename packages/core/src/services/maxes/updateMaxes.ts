@@ -1,5 +1,5 @@
 import type { LastSetPlan, LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
-import { floorToIncrement, MROUND } from "@src/core/constants";
+import { floorToIncrement, MROUND, setRepsTarget, topSetNum } from "@src/core/constants";
 import { LiftingProgramSpec, LiftOverride, LiftRecord, ModificationMax, TrainingMax } from "@src/core/models";
 import { lookupLift, NamedLift } from "../../catalog/builtInLift";
 import { currentMaxLookup, liftIdFor, lookupByLift } from "../../catalog/liftIdentity";
@@ -159,6 +159,13 @@ interface Rule {
   sets: number | undefined;
   /** The rep target: the row's `reps`, else the resolved `repsHigh`. */
   target: number | null;
+  /**
+   * The set number that decides a training week (#1819): the row's top set, its last when the row
+   * ascends, else 1. 1 for a lift with no row.
+   */
+  topSet: number;
+  /** A set's own rep target (#1819): its entry in the row's per-set targets, else the row's reps. */
+  targetFor: (setNum: number) => number;
   increment: number;
   /** The row's load percentage (#1526): the share of the max its sets were planned at. 1 for none. */
   loadShare: number;
@@ -184,7 +191,9 @@ export const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'do
  *
  * Behavior varies by weekType:
  *  - 'training' (default): the max moves by the record's resolved progression type (#1211):
- *      - `amrap_gated`: set 1 reps >= the target; new TM = weight + increment. Today's rule, and
+ *      - `amrap_gated`: the top set's reps >= its target; new TM = weight + increment. The top set is
+ *        set 1, or the last set of an ascending row (#1819), and a row's per-set targets give each
+ *        set its own. Today's rule, and
  *        what a row with no type follows when no progression settings are given.
  *      - `linear` and `double`: every set of the session reaches the target (inside a program, at
  *        least the row's `sets` of them); new TM = set 1's weight + increment. For `double` the
@@ -320,6 +329,8 @@ export function updateMaxes(
       weekType: spec?.weekType ?? 'training',
       sets: spec?.sets,
       target,
+      topSet: spec ? topSetNum(spec) : 1,
+      targetFor: (setNum) => (spec ? setRepsTarget(spec, setNum) : target ?? 0),
       increment: resolved.increment,
       loadShare: spec?.loadPct ?? 1,
       holdsMax: spec?.holdsMax === true,
@@ -526,6 +537,20 @@ export function progressedMax(weight: number, loadShare: number, increment: numb
 }
 
 /**
+ * The set number that decides a training week, or undefined until the planned top set is logged:
+ * the heaviest of the session's sets, the planned top set among equals. A heavier set than the
+ * planned top one is a workout logged in an earlier set order (#1819).
+ */
+function decidingSetNum(sets: LiftRecord[], plannedTop: number): number | undefined {
+  const top = sets.find((s) => s.setNum === plannedTop);
+  if (!top) return undefined;
+  const heavier = sets.filter((s) => totalLoadOf(s) > totalLoadOf(top));
+  if (heavier.length === 0) return plannedTop;
+  const heaviest = Math.max(...heavier.map(totalLoadOf));
+  return Math.min(...heavier.filter((s) => totalLoadOf(s) === heaviest).map((s) => s.setNum));
+}
+
+/**
  * A set's weight in the terms its max is in (#1613): the logger stores a bodyweight lift's set as
  * the added load and records the body weight it subtracted, so that is added back.
  */
@@ -560,17 +585,21 @@ function proposedMax(
     return candidate && newer(candidate.date) ? { weight: asMax(totalLoadOf(candidate)), date: candidate.date } : undefined;
   }
 
-  // training week: set 1 decides, for the types a set moves (not manual, percent_wave or rpe)
+  // training week: the top set decides, for the types a set moves (not manual, percent_wave or rpe).
+  // That is the planned top set (set 1, or the last of an ascending row, #1819), unless a heavier set
+  // was logged: then the workout was logged in an earlier set order, and its heaviest set decides.
   if (!NEEDS_TARGET.has(rule.type)) return undefined;
-  if (record.setNum !== 1 || rule.target === null || !newer(record.date)) return undefined;
-  const target = rule.target;
-  // A set reaches the target by its first stage's reps; its later stages never count on their own.
+  if (rule.target === null || !newer(record.date)) return undefined;
+  if (record.setNum !== decidingSetNum(sessionSets(), rule.topSet)) return undefined;
+  // A set reaches its own target (#1819) by its first stage's reps; its later stages never count on
+  // their own. The deciding set is held to the planned top set's target.
+  const reached = (s: LiftRecord) => s.reps >= rule.targetFor(s.setNum === record.setNum ? rule.topSet : s.setNum);
   if (rule.type === 'amrap_gated') {
-    if (record.reps < target) return undefined;
+    if (!reached(record)) return undefined;
   } else {
-    // linear and double: every set of the session reaches the target, and none is missing.
+    // linear and double: every set of the session reaches its target, and none is missing.
     const sets = sessionSets();
-    if (sets.length < (rule.sets ?? 1) || sets.some((s) => s.reps < target)) return undefined;
+    if (sets.length < (rule.sets ?? 1) || !sets.every(reached)) return undefined;
   }
   // Under a stage rule of `all`, for every type above, the row's last working set must also have
   // been logged with its planned stages done (#1740).

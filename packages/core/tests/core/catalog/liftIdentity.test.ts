@@ -34,6 +34,8 @@ describe("liftIdFor (#1118)", () => {
     // #1555: the 2020–2021 complexes' lifts, which were custom lifts until they joined the catalog.
     ["Power Clean", "power-clean"],
     ["Good Morning", "good-morning"],
+    // #2058: Javorek's Barbell Complex 1.
+    ["High-pull Snatch", "high-pull-snatch"],
     // #1559: the LG_Modified sheet's names, from the production non-catalog lift review.
     ["Spider Curls", "spider-curl"],
     ["Spider Curl", "spider-curl"],
@@ -42,6 +44,10 @@ describe("liftIdFor (#1118)", () => {
     // #1824: the built-in 10×10's dumbbell lifts, each its own lift.
     ["Dumbbell Bench Press", "dumbbell-bench-press"],
     ["Dumbbell Lunge", "dumbbell-lunge"],
+    // #2078: a thruster by its name or with its implement, and battle ropes.
+    ["Thruster", "thruster"],
+    ["Barbell Thruster", "thruster"],
+    ["Battle Ropes", "battle-ropes"],
   ])("resolves %s to %s", (name, id) => {
     expect(liftIdFor(name)).toBe(id);
   });

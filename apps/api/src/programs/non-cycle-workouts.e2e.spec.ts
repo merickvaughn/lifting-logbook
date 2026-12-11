@@ -2,17 +2,19 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { parseLiftRecords, segmentLiftHistory } from '@lifting-logbook/core';
 import { parseCsvText } from '@lifting-logbook/core/csv';
-import {
+import type {
   ImportCommitResponse,
   LiftRecordResponse,
-  MACROCYCLE_ID_HEADER,
   MacrocycleSummaryResponse,
-  NON_CYCLE_PROGRAM,
   NonCycleReferenceResponse,
   NonCycleWorkoutResponse,
   TrainingMaxHistoryResponse,
   TrainingMaxResponse,
 } from '@lifting-logbook/types';
+import {
+  MACROCYCLE_ID_HEADER,
+  NON_CYCLE_PROGRAM,
+} from '@lifting-logbook/types/values';
 import { seedTrainingMaxes } from '../adapters/in-memory/fixtures';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';

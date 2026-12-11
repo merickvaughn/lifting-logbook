@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { complexSetKey, formatWeight } from '@lifting-logbook/core';
 import type { CreateLiftRecordRequest, LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
 import { ComplexSummary } from '@/components/complex/ComplexPlanView';
+import LiveStatus from '@/components/LiveStatus';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { createLiftRecord, deleteLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -23,6 +24,17 @@ interface PendingRound {
   round: number;
   reps: string[];
   saved: (string | undefined)[];
+}
+
+/**
+ * The planned rounds' weights, labelled as the plan and by round, so the line doesn't read as
+ * contradicting a different weight typed in the card's field (#1966).
+ */
+function plannedRounds(weights: readonly string[]): string {
+  if (weights.every((w) => w === weights[0])) {
+    return `Planned: ${weights.length} ${weights.length === 1 ? 'round' : 'rounds'} at ${weights[0]}`;
+  }
+  return `Planned: ${weights.map((w, i) => `round ${i + 1} at ${w}`).join(', ')}`;
 }
 
 /** The logged sets by round, in order. */
@@ -287,7 +299,11 @@ export default function ComplexCard({
       {complex.interval === undefined ?
         workWeights.length > 0 && (
           <p className={styles.complexNote}>
-            Working sets at {workWeights.map((w) => formatWeight(w, 'lbs', unit)).join(', ')}
+            {plannedRounds(workWeights.map((w) => formatWeight(w, 'lbs', unit)))}
+            {/* Acknowledges a typed weight off the plan, so the plan doesn't read as overruling it (#1966). */}
+            {weight.trim() !== '' && Number(weight) >= 0 && !workWeights.includes(Number(weight)) && (
+              <>. You’re using {formatWeight(Number(weight), 'lbs', unit)}</>
+            )}
           </p>
         )
       : (workWeights[0] !== undefined || slot.timerAvailable) && (
@@ -438,9 +454,7 @@ export default function ComplexCard({
               {error}
             </p>
           )}
-          <p className={styles.srOnly} role="status">
-            {status}
-          </p>
+          <LiveStatus className={styles.srOnly}>{status}</LiveStatus>
         </>
       )}
     </GroupCard>

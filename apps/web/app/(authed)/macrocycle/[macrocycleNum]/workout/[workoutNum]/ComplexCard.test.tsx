@@ -89,7 +89,7 @@ describe('ComplexCard (#1496)', () => {
 
     expect(screen.getByText('Intervals: 60 s work, 30 s rest, up to 10 rounds')).toBeInTheDocument();
     expect(screen.getByText(/Rounds at 65 lbs/)).toBeInTheDocument();
-    expect(screen.queryByText(/Working sets at/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Planned:/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Time the rounds' })).toHaveAttribute(
       'href',
       '/macrocycle/2/workout/3/detail',
@@ -104,9 +104,31 @@ describe('ComplexCard (#1496)', () => {
     expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
   });
 
+  it('says rounds planned at one weight once, with their count (#1966)', () => {
+    renderCard(slot({ workWeights: [300, 300] }));
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
+  });
+
+  it('acknowledges a typed weight off the plan, and drops it when back on the plan (#1966)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot({ workWeights: [300, 300] }));
+    const weight = screen.getByLabelText('Weight (lbs) for Bear');
+    await user.clear(weight);
+    await user.type(weight, '135');
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs. You’re using 135 lbs')).toBeInTheDocument();
+    await user.clear(weight);
+    await user.type(weight, '300');
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
+    // A weight that can't be saved isn't one they're using.
+    await user.clear(weight);
+    await user.type(weight, '-5');
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
+  });
+
   it('lists an untimed complex’s working sets, with no timing or timer link', () => {
     renderCard(slot({ workWeights: [135, 115] }));
-    expect(screen.getByText('Working sets at 135 lbs, 115 lbs')).toBeInTheDocument();
+    // Labelled as the plan and by round, so it can't read as contradicting a typed weight (#1966).
+    expect(screen.getByText('Planned: round 1 at 135 lbs, round 2 at 115 lbs')).toBeInTheDocument();
     expect(screen.queryByText(/Intervals:/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
   });
@@ -314,17 +336,17 @@ describe('ComplexCard (#1496)', () => {
     await user.click(add);
     await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
     await waitFor(() => expect(add).toHaveFocus());
-    expect(screen.getByRole('status')).toHaveTextContent('Saved round 1.');
+    expect(screen.getByText('Saved round 1.').closest('[aria-live]')).not.toBeNull();
 
     await user.click(add);
     await user.click(screen.getByRole('button', { name: 'Discard Bear round 2' }));
     expect(add).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('Discarded round 2.');
+    expect(screen.getByText('Discarded round 2.').closest('[aria-live]')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));
     await user.click(screen.getByRole('button', { name: 'Confirm remove Bear round 1' }));
     await waitFor(() => expect(add).toHaveFocus());
-    expect(screen.getByRole('status')).toHaveTextContent('Removed round 1.');
+    expect(screen.getByText('Removed round 1.').closest('[aria-live]')).not.toBeNull();
   });
 
   it('asks before removing a saved round, and Keep deletes nothing (#1949)', async () => {
@@ -333,7 +355,7 @@ describe('ComplexCard (#1496)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));
     expect(mockedDelete).not.toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('Remove round 1? Confirm remove, or Keep.');
+    expect(screen.getByText('Remove round 1? Confirm remove, or Keep.').closest('[aria-live]')).not.toBeNull();
     // Focus lands on Keep, so a second key press keeps the round.
     expect(screen.getByRole('button', { name: 'Keep Bear round 1' })).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Confirm remove Bear round 1' })).toBeInTheDocument();
@@ -342,7 +364,7 @@ describe('ComplexCard (#1496)', () => {
     expect(mockedDelete).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Confirm remove Bear round 1' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Bear round 1' })).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('Kept round 1.');
+    expect(screen.getByText('Kept round 1.').closest('[aria-live]')).not.toBeNull();
 
     // Escape keeps it too.
     await user.click(screen.getByRole('button', { name: 'Remove Bear round 1' }));

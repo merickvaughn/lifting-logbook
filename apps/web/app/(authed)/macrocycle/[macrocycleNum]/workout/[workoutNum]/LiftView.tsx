@@ -1,6 +1,7 @@
 'use client';
 
-import { DEFAULT_WEIGHT_INCREMENT, type LiftModificationResponse, type WeightUnit } from '@lifting-logbook/types';
+import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import {
   formatWarmUpWeight,
   occurrenceKey,
@@ -9,6 +10,7 @@ import {
   type LoggedSet,
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
+import LiveStatus from '@/components/LiveStatus';
 import { AddModification, ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
 import WorkingSetRow from './WorkingSetRow';
@@ -253,11 +255,7 @@ export default function LiftView({
         </p>
       )}
       {/* Always rendered, so a screen reader announces the text when a toggle changes it. */}
-      {!isReadOnly && (
-        <p className={ownMaxNote ? styles.modDescription : styles.srOnly} role="status">
-          {ownMaxNote}
-        </p>
-      )}
+      {!isReadOnly && <LiveStatus className={styles.modDescription}>{ownMaxNote}</LiveStatus>}
 
       {lift.warmUpSets.length > 0 && (
         <section className={styles.warmUpSection} aria-label={inGroup ? `${name} warm-up sets` : 'Warm-up sets'}>

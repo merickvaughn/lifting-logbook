@@ -1,10 +1,11 @@
 import { programSpecNaturalKey, type LiftingProgramSpec } from '@lifting-logbook/core';
 import type { LastSetPlan } from '@lifting-logbook/types';
-import { InvalidRequestError } from '../../ports/errors';
+import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 import { InMemoryCustomProgramRepository } from './custom-program.adapter';
 import { InMemoryLiftingProgramSpecRepository } from './lifting-program-spec.adapter';
 
-const PROGRAM = '11111111-1111-4111-8111-111111111111';
+/** A custom-program id no store holds. */
+const UNKNOWN_PROGRAM = '11111111-1111-4111-8111-111111111111';
 
 const spec = (lift: string, sets: number, extra: Partial<LiftingProgramSpec> = {}): LiftingProgramSpec => ({
   week: 1,
@@ -21,11 +22,16 @@ const spec = (lift: string, sets: number, extra: Partial<LiftingProgramSpec> = {
   ...extra,
 });
 
-/** Seeds stored rows directly: a custom program's overrides reach the store some other way than an import. */
-class SeededRepository extends InMemoryLiftingProgramSpecRepository {
-  seed(program: string, rows: LiftingProgramSpec[]): void {
-    this.specByProgram.set(program, rows);
-  }
+/**
+ * A repository with one custom program, created in its store, holding `rows`. The rows are stored
+ * directly: a custom program's overrides reach the store some other way than an import.
+ */
+async function seeded(rows: LiftingProgramSpec[] = []) {
+  const store = new InMemoryCustomProgramRepository();
+  const repo = new InMemoryLiftingProgramSpecRepository(false, store);
+  const { id } = await store.create({ name: 'Seeded', specs: [] });
+  store.replaceSpec(id, rows);
+  return { store, repo, PROGRAM: id };
 }
 
 // The Prisma adapter's upsert never writes the progression columns, since an import never
@@ -33,8 +39,7 @@ class SeededRepository extends InMemoryLiftingProgramSpecRepository {
 // differently from production.
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec progression (#1210)', () => {
   it("keeps a stored row's override when an import updates the row", async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [
+    const { repo, PROGRAM } = await seeded([
       spec('Squat', 5, { progression: 'amrap_gated' }),
       spec('Cable Curl', 3, { progression: 'double', repsLow: 6 }),
     ]);
@@ -49,8 +54,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec progression (#121
   });
 
   it('clears a stored repsLow that the imported reps falls below', async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [spec('Cable Curl', 3, { progression: 'double', repsLow: 6 })]);
+    const { repo, PROGRAM } = await seeded([spec('Cable Curl', 3, { progression: 'double', repsLow: 6 })]);
 
     await repo.saveProgramSpec(PROGRAM, [spec('Cable Curl', 3, { reps: 5 })]);
 
@@ -59,8 +63,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec progression (#121
   });
 
   it("never stores an imported row's own progression fields", async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [spec('Squat', 5, { progression: 'amrap_gated' })]);
+    const { repo, PROGRAM } = await seeded([spec('Squat', 5, { progression: 'amrap_gated' })]);
 
     await repo.saveProgramSpec(PROGRAM, [
       spec('Squat', 4, { progression: 'linear', repsLow: 3 }),
@@ -79,8 +82,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec progression (#121
 // value, and writes what a file with the column says (#1526). This adapter must store the same.
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec load percentage (#1526)', () => {
   it('keeps a stored load percentage for a file without the column, and sets or clears it for one with it', async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [
+    const { repo, PROGRAM } = await seeded([
       spec('Squat', 5, { loadPct: 0.85 }),
       spec('Bench Press', 5, { loadPct: 0.85 }),
       spec('Deadlift', 5, { loadPct: 0.85 }),
@@ -105,8 +107,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec load percentage (
 // unchanged, as the preview does (#1947).
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec week type (#1947)', () => {
   it('skips a training row against a stored row with no week type, and updates a deload one', async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [spec('Squat', 5), spec('Bench Press', 5)]);
+    const { repo, PROGRAM } = await seeded([spec('Squat', 5), spec('Bench Press', 5)]);
 
     const result = await repo.saveProgramSpec(PROGRAM, [
       spec('Squat', 5, { weekType: 'training' }),
@@ -120,8 +121,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec week type (#1947)
 // The same for a holds-max setting and the `Holds Max?` column (#1527).
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec holds max (#1527)', () => {
   it('keeps a stored setting for a file without the column, and sets or clears it for one with it', async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [spec('Squat', 5, { holdsMax: true }), spec('Bench Press', 5), spec('Deadlift', 5, { holdsMax: true })]);
+    const { repo, PROGRAM } = await seeded([spec('Squat', 5, { holdsMax: true }), spec('Bench Press', 5), spec('Deadlift', 5, { holdsMax: true })]);
 
     await repo.saveProgramSpec(PROGRAM, [
       spec('Squat', 4),
@@ -142,8 +142,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec holds max (#1527)
 // only its list, so it is written only if the list alone makes the row an update.
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec start-on modifications (#1539)', () => {
   it('keeps a stored list for a file without the column, and sets or clears it for one with it', async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [
+    const { repo, PROGRAM } = await seeded([
       spec('Squat', 5, { modifications: ['m1'] }),
       spec('Bench Press', 5, { modifications: ['m1'] }),
       spec('Deadlift', 5, { modifications: ['m1'] }),
@@ -167,8 +166,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec start-on modifica
 // The same for a row's group and the `Group` column (#1739).
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec group (#1739)', () => {
   it('keeps a stored group for a file without the column, and sets or clears it for one with it', async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5), spec('Deadlift', 5, { group: 'A' })]);
+    const { repo, PROGRAM } = await seeded([spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5), spec('Deadlift', 5, { group: 'A' })]);
 
     await repo.saveProgramSpec(PROGRAM, [
       spec('Squat', 4),
@@ -190,9 +188,8 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec group (#1739)', (
     ['clears', { group: null }],
     ['moves', { group: 'B' }],
   ])('refuses a file that %s a stored group member, leaving its partner alone', async (_how, extra) => {
-    const repo = new SeededRepository();
     const stored = [spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5, { group: 'A' }), spec('Deadlift', 5, { group: 'B' })];
-    repo.seed(PROGRAM, stored);
+    const { repo, PROGRAM } = await seeded(stored);
 
     await expect(repo.saveProgramSpec(PROGRAM, [spec('Squat', 4, extra)])).rejects.toThrow(
       new InvalidRequestError(
@@ -203,8 +200,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec group (#1739)', (
   });
 
   it('accepts a file that leaves every group of the program with two or more rows', async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5, { group: 'A' }), spec('Deadlift', 5)]);
+    const { repo, PROGRAM } = await seeded([spec('Squat', 5, { group: 'A' }), spec('Bench Press', 5, { group: 'A' }), spec('Deadlift', 5)]);
 
     await repo.saveProgramSpec(PROGRAM, [spec('Deadlift', 4, { group: 'A' })]);
 
@@ -218,8 +214,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec last-set plan (#1
   const REST_PAUSE: LastSetPlan = { style: 'rest_pause', stages: 3, reps: 3, restSeconds: 15, rule: 'first' };
 
   it('keeps a stored plan for a file without the column, and sets or clears it for one with it', async () => {
-    const repo = new SeededRepository();
-    repo.seed(PROGRAM, [spec('Squat', 5, { lastSet: DROP }), spec('Bench Press', 5), spec('Deadlift', 5, { lastSet: DROP })]);
+    const { repo, PROGRAM } = await seeded([spec('Squat', 5, { lastSet: DROP }), spec('Bench Press', 5), spec('Deadlift', 5, { lastSet: DROP })]);
 
     await repo.saveProgramSpec(PROGRAM, [
       spec('Squat', 4),
@@ -236,7 +231,7 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec last-set plan (#1
   });
 
   it("never stores a row's parse-only problem", async () => {
-    const repo = new SeededRepository();
+    const { repo, PROGRAM } = await seeded();
     await repo.saveProgramSpec(PROGRAM, [spec('Squat', 4, { lastSetProblem: { field: 'stages', message: 'x' } })]);
     const [row] = await repo.getProgramSpec(PROGRAM);
     expect(row).not.toHaveProperty('lastSetProblem');
@@ -272,11 +267,20 @@ describe('InMemoryLiftingProgramSpecRepository with a custom-program store (#166
     expect(await repo.getProgramSpec(id)).toEqual([{ ...ROW, progression: 'amrap_gated', lengthWeeks: 4 }]);
   });
 
-  it('still holds an import into an id the store does not have, as before the port', async () => {
+  // As the Prisma adapter refuses an id the user doesn't own (#1761).
+  it('refuses an import into an id the store does not have with a 404, storing nothing', async () => {
     const { store, repo } = await setup();
-    await repo.saveProgramSpec(PROGRAM, [spec('Squat', 4)]);
-    expect(await repo.getProgramSpec(PROGRAM)).toEqual([spec('Squat', 4)]);
-    expect(store.has(PROGRAM)).toBe(false);
+    await expect(repo.saveProgramSpec(UNKNOWN_PROGRAM, [spec('Squat', 4)])).rejects.toThrow(
+      new RecordNotFoundError(`Custom program ${UNKNOWN_PROGRAM} not found`),
+    );
+    await expect(repo.saveProgramSpec(UNKNOWN_PROGRAM, [spec('Squat', 4)])).rejects.toBeInstanceOf(RecordNotFoundError);
+    expect(await repo.getProgramSpec(UNKNOWN_PROGRAM)).toEqual([]);
+    expect(store.has(UNKNOWN_PROGRAM)).toBe(false);
+  });
+
+  it('refuses an import into a built-in program with a 400', async () => {
+    const { repo } = await setup();
+    await expect(repo.saveProgramSpec('leangains', [spec('Squat', 4)])).rejects.toBeInstanceOf(InvalidRequestError);
   });
 
   it("writes an import into the store, keeping the stored row's progression", async () => {
@@ -298,11 +302,7 @@ describe('InMemoryLiftingProgramSpecRepository with a custom-program store (#166
 
   it('exports custom programs by name', async () => {
     const { repo, id } = await setup();
-    await repo.saveProgramSpec(PROGRAM, [spec('Bench Press', 3)]);
-    expect(repo.customPrograms()).toEqual([
-      { id, name: 'Mine', specs: [expect.objectContaining({ lift: 'Squat' })] },
-      { id: PROGRAM, name: PROGRAM, specs: [spec('Bench Press', 3)] },
-    ]);
+    expect(repo.customPrograms()).toEqual([{ id, name: 'Mine', specs: [expect.objectContaining({ lift: 'Squat' })] }]);
   });
 
   it('still serves the built-in programs from the seed', async () => {

@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyMeasurementResponse,
   BodyMeasurementValue,
@@ -31,6 +31,7 @@ import { groupPartners, setStructureTags } from '@/lib/setStructureTags';
 import type { EnrichedRecord } from './page';
 import BodyWeightTab from './BodyWeightTab';
 import MeasurementsTab from './MeasurementsTab';
+import EditSetForm from './EditSetForm';
 import styles from './history.module.css';
 
 type Tab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
@@ -147,6 +148,9 @@ export default function HistoryTabs({
         ]),
     );
   };
+  /** A deleted value leaves the list now; the next read no longer has it either (#1999). */
+  const onMeasurementDeleted = (deleted: BodyMeasurementResponse) =>
+    setRecorded((held) => new Map([...held, [measurementKey(deleted), null]]));
 
   return (
     <div>
@@ -191,7 +195,13 @@ export default function HistoryTabs({
 
       <div role="tabpanel">
         {tab === 'history' && (
-          <LiftHistoryTab records={records} customLifts={customLifts} phaseStretches={phaseStretches} unit={unit} />
+          <LiftHistoryTab
+            records={records}
+            macrocycles={macrocycles}
+            customLifts={customLifts}
+            phaseStretches={phaseStretches}
+            unit={unit}
+          />
         )}
         {tab === 'timeline' && <TmTimelineTab entries={tmEntries} customLifts={customLifts} unit={unit} />}
         {tab === 'macrocycles' && <MacrocyclesTab macrocycles={macrocycles} imports={imports} />}
@@ -209,6 +219,7 @@ export default function HistoryTabs({
             }
             measurements={shownMeasurements}
             onRecorded={onRecorded}
+            onDeleted={onMeasurementDeleted}
             lengthUnit={shownLengthUnit}
             onLengthUnitChange={(next) => setLengthPick({ from: lengthUnit, unit: next })}
             loadFailed={measurementsFailed}
@@ -476,19 +487,60 @@ function UndoResult({
   );
 }
 
+/** The Lift History table's column count: the edit form's row spans them all. Keep in step with its `<th>`s. */
+const LIFT_HISTORY_COLUMNS = 8;
+
 function LiftHistoryTab({
   records,
+  macrocycles,
   customLifts,
   phaseStretches,
   unit,
 }: {
   records: EnrichedRecord[];
+  /** The shown program's macrocycles: a set in a `live` or `legacy` one can be edited here (#1995). */
+  macrocycles: readonly MacrocycleSummaryResponse[];
   customLifts: readonly CustomLiftName[];
   phaseStretches: readonly PhaseStretchResponse[];
   unit: WeightUnit;
 }) {
   const [search, setSearch] = useState('');
   const [liftFilter, setLiftFilter] = useState('');
+  /** The set whose edit form is open (#1995). */
+  const [editing, setEditing] = useState<string | null>(null);
+  const editButtons = useRef(new Map<string, HTMLButtonElement>());
+
+  // The macrocycle id each editable set's write names. Non-cycle sets are edited on their own
+  // page, and an imported macrocycle can't be changed (ADR-042), so neither is here.
+  const editableIn = useMemo(
+    () => new Map(macrocycles.filter((m) => m.origin !== 'imported').map((m) => [m.macrocycleNum, m.id])),
+    [macrocycles],
+  );
+  const macrocycleIdOf = (r: EnrichedRecord) =>
+    r.program === NON_CYCLE_PROGRAM ? undefined : editableIn.get(r.macrocycleNum);
+
+  /** True while a save is in flight: no other row's form opens until it settles. */
+  const [saving, setSaving] = useState(false);
+  /** Says a save went through, for screen readers and for a row the search now hides. */
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+
+  /** The set whose Edit button takes focus back once its form has closed. */
+  const [refocus, setRefocus] = useState<string | null>(null);
+  useEffect(() => {
+    if (refocus === null) return;
+    editButtons.current.get(refocus)?.focus();
+    setRefocus(null);
+  }, [refocus]);
+  /** The set last saved: a changed note can drop it out of the search once the page refreshes. */
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const closeEdit = (id: string, saved: boolean) => {
+    setSaving(false);
+    setEditing((open) => (open === id ? null : open));
+    setRefocus(id);
+    setSavedNote(saved ? 'Set saved.' : null);
+    setLastSaved(saved ? id : null);
+  };
 
   const listing = useMemo(() => liftListing(records.map((r) => r.lift), customLifts), [records, customLifts]);
   const lifts = useMemo(
@@ -515,6 +567,14 @@ function LiftHistoryTab({
     });
   }, [records, search, liftFilter, listing]);
 
+  // When the refreshed rows no longer hold the saved set, its Edit button took focus with it:
+  // hand focus to the search box, which is what hid the set.
+  useEffect(() => {
+    if (lastSaved === null || editButtons.current.has(lastSaved)) return;
+    if (document.activeElement === document.body) searchInput.current?.focus();
+    setLastSaved(null);
+  }, [visible, lastSaved]);
+
   // The phase tag of each date that has one (#1564), worked out once per date rather than per row
   // on every keystroke.
   const tagsByDate = useMemo(() => {
@@ -530,6 +590,7 @@ function LiftHistoryTab({
     <div>
       <div className={styles.filters}>
         <input
+          ref={searchInput}
           type="text"
           placeholder="Search lift, date, complex, or notes…"
           value={search}
@@ -549,6 +610,9 @@ function LiftHistoryTab({
           ))}
         </select>
       </div>
+      <p role="status" className={styles.editSetHint}>
+        {savedNote}
+      </p>
 
       {visible.length === 0 ? (
         <p className={styles.empty}>No records match the current filters.</p>
@@ -568,10 +632,36 @@ function LiftHistoryTab({
               </tr>
             </thead>
             <tbody>
-              {visible.map((r) => (
-                <tr key={r.id}>
+              {visible.map((r) => {
+                const macrocycleId = macrocycleIdOf(r);
+                return (
+                <Fragment key={r.id}>
+                <tr>
                   <td>{r.date}</td>
-                  <td>{listing(r.lift)}</td>
+                  <td>
+                    {listing(r.lift)}
+                    {/* In the Lift column, which stays on screen while a phone scrolls the table. */}
+                    {macrocycleId !== undefined && editing !== r.id && (
+                      <div>
+                        <button
+                          ref={(el) => {
+                            if (el) editButtons.current.set(r.id, el);
+                            else editButtons.current.delete(r.id);
+                          }}
+                          type="button"
+                          className={styles.inlineButton}
+                          aria-label={`Edit ${listing(r.lift)} set of ${r.date}`}
+                          disabled={saving}
+                          onClick={() => {
+                            setSavedNote(null);
+                            setEditing(r.id);
+                          }}
+                        >
+                          Edit
+                        </button>
+                      </div>
+                    )}
+                  </td>
                   <td>
                     {formatWeight(r.weight, 'lbs', unit)} × {r.reps}
                   </td>
@@ -606,7 +696,23 @@ function LiftHistoryTab({
                     )}
                   </td>
                 </tr>
-              ))}
+                {macrocycleId !== undefined && editing === r.id && (
+                  <tr>
+                    <td colSpan={LIFT_HISTORY_COLUMNS}>
+                      <EditSetForm
+                        record={r}
+                        liftName={listing(r.lift)}
+                        macrocycleId={macrocycleId}
+                        unit={unit}
+                        onDone={(saved) => closeEdit(r.id, saved)}
+                        onSaving={setSaving}
+                      />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

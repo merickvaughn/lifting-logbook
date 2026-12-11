@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { maxComplexRounds } from '@lifting-logbook/core';
-import { COMPLEX_LIMITS } from '@lifting-logbook/types';
+import { COMPLEX_LIMITS } from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   ComplexComponent,
@@ -157,7 +157,10 @@ export default function ComplexesEditor({
   initialComplexes: BarbellComplexResponse[];
   customLifts: CustomLiftOption[];
 }) {
-  const [complexes, setComplexes] = useState(initialComplexes);
+  // Built-in complexes (#1818) come with the app and can't be changed, so they are listed apart
+  // from the lifter's own and never edited here.
+  const builtIns = initialComplexes.filter((c) => c.builtIn);
+  const [complexes, setComplexes] = useState(() => initialComplexes.filter((c) => !c.builtIn));
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -480,6 +483,26 @@ export default function ComplexesEditor({
           </div>
         </form>
       }
+
+      {builtIns.length > 0 && (
+        <>
+          <h3 className={styles.builtInHeading}>Built-in complexes</h3>
+          <p>
+            These come with the app, for the programs that plan them, and are planned from the lowest
+            training max among their lifts. They can&apos;t be changed: to change one, add a complex of
+            your own under another name.
+          </p>
+          <ul aria-label="Built-in complexes" className={styles.list}>
+            {builtIns.map((c) => (
+              <li key={c.id} className={styles.item}>
+                <span className={styles.summary}>
+                  <strong>{c.name}</strong> <span>{describe(c.components)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <p role="status">{status}</p>
       {error && (

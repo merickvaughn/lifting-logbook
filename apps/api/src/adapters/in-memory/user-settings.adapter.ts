@@ -1,11 +1,13 @@
-import {
+import type {
   DefaultProgressionSetting,
   LengthUnit,
-  resolveLengthUnit,
   UserSettingsResponse,
   UserWorkoutSchedule,
   WeightUnit,
 } from '@lifting-logbook/types';
+import {
+  resolveLengthUnit,
+} from '@lifting-logbook/types/values';
 import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
 
 export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
@@ -63,5 +65,16 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
 
   setUnit(unit: WeightUnit | null): void {
     this.unit = unit;
+  }
+
+  private timerSettings: unknown = null;
+
+  async getTimerSettings(): Promise<unknown> {
+    return this.timerSettings;
+  }
+
+  // Stored as a JSON round trip, as the Prisma column would.
+  async setTimerSettings(settings: object): Promise<void> {
+    this.timerSettings = JSON.parse(JSON.stringify(settings));
   }
 }

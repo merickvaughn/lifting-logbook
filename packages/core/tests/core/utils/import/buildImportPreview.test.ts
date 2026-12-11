@@ -385,19 +385,62 @@ describe("buildProgramSpecPreview", () => {
     const delta = (incoming: Partial<LiftingProgramSpec>, stored: Partial<LiftingProgramSpec>) =>
       buildProgramSpecPreview([spec(incoming)], [spec(stored)]).deltas[0];
 
+    // #1948: an unchanged summary is left off both sides.
     expect(delta({ loadPct: 0.7 }, { loadPct: 0.85 })).toMatchObject({
-      before: "3×5 @ .5, Load % 0.85",
-      after: "3×5 @ .5, Load % 0.7",
+      before: "Load % 0.85",
+      after: "Load % 0.7",
     });
     expect(delta({ modifications: ["belt", "paused"] }, {})).toMatchObject({
-      before: "3×5 @ .5, Modifications none",
-      after: "3×5 @ .5, Modifications belt;paused",
+      before: "Modifications none",
+      after: "Modifications belt;paused",
     });
     // A sets change alone reads as before; a column the file leaves out isn't named.
     expect(delta({ sets: 5 }, { loadPct: 0.85 })).toMatchObject({
-      before: "3×5 @ .5",
-      after: "5×5 @ .5",
+      before: "3×5, warm-up 50%",
+      after: "5×5, warm-up 50%",
     });
+    // A changed summary stays on both sides beside a changed column.
+    expect(delta({ sets: 5, loadPct: 0.7 }, { loadPct: 0.85 })).toMatchObject({
+      before: "3×5, warm-up 50%, Load % 0.85",
+      after: "5×5, warm-up 50%, Load % 0.7",
+    });
+  });
+
+  // #1948: the review rows' labels and values.
+  it("labels rows by week and day, and shows warm-ups as percentages", () => {
+    const preview = buildProgramSpecPreview(
+      [
+        spec({ offset: 0, warmUpPct: "0.4,0.5,0.6" }),
+        spec({ offset: 2, warmUpPct: "" }),
+        spec({ offset: 3, warmUpPct: " , " }),
+      ],
+      [],
+    );
+    const [first, second, third] = preview.deltas;
+    expect(first).toMatchObject({ label: "Week 1, Day 1 · back-squat (#1)", after: "3×5, warm-up 40/50/60%", week: 1 });
+    expect(second).toMatchObject({ label: "Week 1, Day 3 · back-squat (#1)", after: "3×5" });
+    expect(third?.after).toBe("3×5");
+    expect(first?.label).not.toBe(second?.label);
+  });
+
+  // #1948: rows arrive in day order; the preview keeps each week's rows together.
+  it("orders rows by week, keeping each week's days in order", () => {
+    const preview = buildProgramSpecPreview(
+      [
+        spec({ week: 1, offset: 0 }),
+        spec({ week: 2, offset: 0 }),
+        spec({ week: 1, offset: 1 }),
+        spec({ week: 2, offset: 1 }),
+      ],
+      [],
+    );
+    expect(preview.deltas.map((d) => d.label)).toEqual([
+      "Week 1, Day 1 · back-squat (#1)",
+      "Week 1, Day 2 · back-squat (#1)",
+      "Week 2, Day 1 · back-squat (#1)",
+      "Week 2, Day 2 · back-squat (#1)",
+    ]);
+    expect(preview.deltas.map((d) => d.rowIndex)).toEqual([1, 3, 2, 4]);
   });
 
   // #1947: a stored row with no week type is a training week, which a blank cell parses to.
@@ -408,7 +451,7 @@ describe("buildProgramSpecPreview", () => {
       skips: 0,
     });
     const update = buildProgramSpecPreview([spec({ weekType: "deload", sets: 5 })], [spec()]).deltas[0];
-    expect(update).toMatchObject({ before: "3×5 @ .5, Week Type training", after: "5×5 @ .5, Week Type deload" });
+    expect(update).toMatchObject({ before: "3×5, warm-up 50%, Week Type training", after: "5×5, warm-up 50%, Week Type deload" });
   });
 
   // #1526: a file with no `Load %` column keeps the stored value, so only a stated one can differ.

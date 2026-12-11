@@ -170,6 +170,44 @@ Alternatives not taken:
 - **Holding every set of the complex.** It marks the complex answered no better than one set does,
   and costs a request per set, each of which can fail and leave the answer to undo.
 
+## Addendum: built-in complexes (2026-12-10, [#1818](https://github.com/merickvaughn/lifting-logbook/issues/1818))
+
+A built-in program is code shared by every lifter, so it had no complex id to name: complexes were
+only rows in each lifter's own table. **Built-in complexes are a catalog** (owner's decision,
+2026-12-10), as lifts are. `packages/core/src/catalog/complexes.ts` defines them with fixed ids
+that are never UUIDs, so they can't collide with a lifter's own: Javorek's Barbell Complex 1
+(`javorek-1`) and 2 (`javorek-2`). A built-in program row plans one as `complex:javorek-1`, and
+every lifter has it without defining it.
+
+- **Listed with the lifter's own.** `GET /lifts/complexes` returns the lifter's complexes, then the
+  built-in ones marked `builtIn: true`. The workout page, the program editor and the logger plan
+  and pick them like any complex. Settings → Groups lists them under their own heading, without
+  Edit or Delete.
+- **Read-only.** `PATCH` and `DELETE` read only the lifter's own complexes, so a built-in's id is a
+  404 there. A lifter who wants one changed adds a complex of their own under another name.
+- **Names.** A built-in's name is refused, in any case, for a new or renamed complex, saved group
+  or custom lift, as a catalog lift's name is refused for a custom lift. A lifter's own complex
+  that already held the name before this keeps it, and a name finds it first (a program row naming
+  a complex, an import). The built-in stays listed and found by its id, so a built-in program's row
+  still plans. Amended 2026-12-10 after review of PR #2093: hiding the built-in left that lifter's
+  Javorek program planning nothing. Logged sets name a complex by its name, so that lifter's sets of
+  either complex share the name; no account is known to hold one.
+- **Planning.** A built-in has no timing and no training max of its own. It plans from its weakest
+  component's max (owner's decision, 2026-12-10), as Javorek loads a complex from its hardest lift.
+  Its sets move no max, like any complex's.
+- **Import and export.** A program-spec import resolves a built-in by id or by name. Export writes
+  a custom program's built-in row by its id, which every account has, and `complexes.csv` holds
+  only the lifter's own.
+
+Alternatives not taken:
+
+- **Copy on first use**: copy a built-in into the lifter's table the first time a workout plans it.
+  The copy could be edited, but it needs a table mapping built-in ids to copies, and a later fix to
+  the built-in would never reach the copies.
+- **A per-lifter max for a built-in**: a table keyed by built-in id holding an own training max.
+  It adds a table, an API and an editor path for one field, and Javorek loads from the hardest
+  lift anyway.
+
 ## Sequence
 
 1. Tag complex sets, keep them out of max logic, carry the tag through import, export and the

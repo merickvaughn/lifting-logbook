@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { DEFAULT_WEIGHT_UNIT, resolveLengthUnit } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_UNIT, resolveLengthUnit } from '@lifting-logbook/types/values';
 import type { LengthUnit, WeightUnit } from '@lifting-logbook/types';
 import { getUserSettings } from './active-program';
 

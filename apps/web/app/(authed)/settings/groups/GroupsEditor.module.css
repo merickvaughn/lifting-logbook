@@ -88,3 +88,8 @@
   margin: 0;
   color: var(--color-text-muted);
 }
+
+/* Space between the lifter's own complexes (and New complex) and the built-in list (#1818). */
+.builtInHeading {
+  margin-top: 1.5rem;
+}

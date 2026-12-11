@@ -1,14 +1,16 @@
 import { Prisma, UserSettings } from '@prisma/client';
-import {
+import type {
   DefaultProgressionSetting,
   UserSettingsResponse,
+  LengthUnit,
+  WeightUnit,
+} from '@lifting-logbook/types';
+import {
   isLiftProgressionType,
   LENGTH_UNIT_OPTIONS,
-  LengthUnit,
   resolveLengthUnit,
-  WeightUnit,
   isValidSchedule,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { PrismaExecutor } from './prisma-tx.util';
 import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
 
@@ -125,5 +127,22 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
       update,
     });
     return toResponse(row);
+  }
+
+  async getTimerSettings(): Promise<unknown> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId: this.userId },
+      select: { timerSettings: true },
+    });
+    return row?.timerSettings ?? null;
+  }
+
+  async setTimerSettings(settings: object): Promise<void> {
+    const timerSettings = settings as Prisma.InputJsonValue;
+    await this.prisma.userSettings.upsert({
+      where: { userId: this.userId },
+      create: { userId: this.userId, timerSettings },
+      update: { timerSettings },
+    });
   }
 }

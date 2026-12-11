@@ -64,7 +64,7 @@ describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
       options,
     );
 
-  it('plans a week-1 main lift at 85/75/65% of its max, then its 5×10 at 50%, then lat work', async () => {
+  it('plans a week-1 main lift at 65/75/85% of its max, climbing (#1819), then its 5×10 at 50%, then lat work', async () => {
     const client = await start('bbb-week-1');
     const spec = await client.spec();
     const first = await client.workout(1);
@@ -76,9 +76,9 @@ describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
     ]);
     const [main, fiveByTen] = slots;
     expect(main && plannedWorkSets(main.row, MAXES['Overhead Press'])).toEqual([
-      { setNum: 1, weight: 85, reps: 5 },
+      { setNum: 1, weight: 65, reps: 5 },
       { setNum: 2, weight: 75, reps: 5 },
-      { setNum: 3, weight: 65, reps: 5 },
+      { setNum: 3, weight: 85, reps: 5 },
     ]);
     expect(fiveByTen && plannedWorkSets(fiveByTen.row, MAXES['Overhead Press'])).toEqual(
       Array.from({ length: 5 }, (_, i) => ({ setNum: i + 1, weight: 50, reps: 10 })),
@@ -88,7 +88,7 @@ describe('Completing Boring But Big (e2e, in-memory adapters, #1825)', () => {
     const deadliftDay = slotsOf(spec, await client.workout(2));
     expect(deadliftDay.map(({ lift }) => lift.lift)).toEqual(['Deadlift', 'Deadlift', 'Cable Crunch']);
     expect(deadliftDay.slice(0, 2).map(({ row }) => plannedWorkSets(row, MAXES.Deadlift).map((s) => s.weight))).toEqual([
-      [340, 300, 260],
+      [260, 300, 340],
       [200, 200, 200, 200, 200],
     ]);
   });

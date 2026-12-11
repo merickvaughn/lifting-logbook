@@ -8,7 +8,7 @@
     "noEmit": true,
     "paths": {
       "@lifting-logbook/design-tokens": ["../../packages/design-tokens/src/index.ts"],
-      "@lifting-logbook/types": ["../../packages/types/src/index.ts"]
+      "@lifting-logbook/types/values": ["../../packages/types/src/values.ts"], "@lifting-logbook/types": ["../../packages/types/src/index.ts"]
     }
   }
 }

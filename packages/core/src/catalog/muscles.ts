@@ -1,4 +1,5 @@
-import { MUSCLE_GROUPS, type MuscleTargets } from '@lifting-logbook/types';
+import type { MuscleTargets } from '@lifting-logbook/types';
+import { MUSCLE_GROUPS } from '@lifting-logbook/types/values';
 import { builtInLiftFor, type NamedLift } from './builtInLift';
 import { lookupByStoredId } from './liftIdentity';
 

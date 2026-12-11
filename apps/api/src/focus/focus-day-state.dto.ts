@@ -10,7 +10,7 @@ import {
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
-import { FOCUS_PLACEMENTS, FOCUS_SELECTIONS } from '@lifting-logbook/types';
+import { FOCUS_PLACEMENTS, FOCUS_SELECTIONS } from '@lifting-logbook/types/values';
 import type { FocusDayState, FocusPlacement, FocusSelection } from '@lifting-logbook/types';
 
 /** Bounds on a stored day state: a workout has a handful of focus blocks and lifts. */

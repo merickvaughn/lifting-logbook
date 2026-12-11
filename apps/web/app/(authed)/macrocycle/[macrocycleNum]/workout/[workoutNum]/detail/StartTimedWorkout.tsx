@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
-import { WORKOUT_FINISHED_LABEL } from '@/lib/useWorkoutTimer';
+import { TIMER_LOGS_NOTHING_HINT, WORKOUT_FINISHED_LABEL } from '@/lib/useWorkoutTimer';
 import styles from './detail.module.css';
 
 interface Props {
@@ -38,7 +38,7 @@ export default function StartTimedWorkout({ macrocycleNum, workoutNum }: Props) 
       {/* The dock is gone once the last set is skipped or runs out, so the page says why (#1921). */}
       {timer.finished && (
         <p className={styles.timerHint} data-testid="timer-finished">
-          {WORKOUT_FINISHED_LABEL}.
+          {WORKOUT_FINISHED_LABEL}. {TIMER_LOGS_NOTHING_HINT}.
         </p>
       )}
       <p className={styles.timerHint}>

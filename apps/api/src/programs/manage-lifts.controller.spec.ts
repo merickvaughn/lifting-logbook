@@ -1,7 +1,9 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { LIFT_NAMES, MacrocycleOrigin } from '@lifting-logbook/types';
+import type { MacrocycleOrigin } from '@lifting-logbook/types';
+import { LIFT_NAMES } from '@lifting-logbook/types/values';
 import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/in-memory/macrocycle.adapter';
+import { InMemoryWorkoutLiftOverrideRepository } from '../adapters/in-memory/workout-lift-override.adapter';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { IMacrocycleDashboardRepository } from '../ports/IMacrocycleDashboardRepository';
 import { ILiftingProgramSpecRepository } from '../ports/ILiftingProgramSpecRepository';
@@ -41,6 +43,7 @@ describe('ManageLiftsController', () => {
       upsertOverride: jest.fn().mockResolvedValue(undefined),
       lockOverrides: jest.fn().mockResolvedValue(undefined),
       restoreOccurrence: jest.fn().mockResolvedValue(undefined),
+      dropOverrides: jest.fn().mockResolvedValue(undefined),
       deleteOverride: jest.fn().mockResolvedValue(undefined),
     };
     liftOverrideRepoB = {
@@ -49,6 +52,7 @@ describe('ManageLiftsController', () => {
       upsertOverride: jest.fn().mockResolvedValue(undefined),
       lockOverrides: jest.fn().mockResolvedValue(undefined),
       restoreOccurrence: jest.fn().mockResolvedValue(undefined),
+      dropOverrides: jest.fn().mockResolvedValue(undefined),
       deleteOverride: jest.fn().mockResolvedValue(undefined),
     };
     specRepoA = { getProgramSpec: jest.fn().mockResolvedValue(STUB_SPEC), saveProgramSpec: jest.fn(), deleteSpecRows: jest.fn() } as jest.Mocked<ILiftingProgramSpecRepository>;
@@ -238,6 +242,59 @@ describe('ManageLiftsController', () => {
         controller.upsertOverride('5-3-1', '3', '1', { action: 'replace', lift: 'Squat', replacedBy: 'Pull-up' }, MOCK_USER_A, 'm-3'),
       ).rejects.toBeInstanceOf(LiftOverrideLimitError);
       expect(liftOverrideRepoA.upsertOverride).not.toHaveBeenCalled();
+    });
+
+    it('tells the lifter what to do when a swap reaches the cap, naming no lift (#1788)', async () => {
+      liftOverrideRepoA.getOverrides.mockResolvedValue(
+        Array.from({ length: MAX_LIFT_OCCURRENCE + 1 }, (_, occurrence) => ({ lift: 'Pull-up', action: 'remove' as const, occurrence })),
+      );
+
+      await expect(
+        controller.upsertOverride('5-3-1', '3', '1', { action: 'replace', lift: 'Squat', replacedBy: 'Pull-up' }, MOCK_USER_A, 'm-3'),
+      ).rejects.toThrow(/Remove a lift you added and haven’t logged sets for, then try again\.$/);
+    });
+
+    it('deletes the rows that added a lift when it is removed with nothing logged, storing no remove (#1788)', async () => {
+      liftOverrideRepoA.getOverrides.mockResolvedValue([
+        { lift: 'Dips', action: 'add' },
+        { lift: 'Dips', action: 'replace', replacedBy: 'Chin-up', replacedByOccurrence: 0 },
+      ]);
+      liftRecordRepoA.getLiftRecords.mockResolvedValue([]);
+
+      const result = await controller.upsertOverride('5-3-1', '3', '1', { action: 'remove', lift: 'Chin-up' }, MOCK_USER_A, 'm-3');
+
+      expect(liftOverrideRepoA.dropOverrides).toHaveBeenCalledWith('5-3-1', 3, 1, [
+        { lift: 'Dips', action: 'add' },
+        { lift: 'Dips', action: 'replace', replacedBy: 'Chin-up', replacedByOccurrence: 0 },
+      ]);
+      expect(liftOverrideRepoA.upsertOverride).not.toHaveBeenCalled();
+      expect(result).toEqual({ action: 'remove', lift: 'Chin-up' });
+    });
+
+    it('stores a remove of an added lift that has logged sets, keeping them hidden (#1788)', async () => {
+      liftOverrideRepoA.getOverrides.mockResolvedValue([{ lift: 'Dips', action: 'add' }]);
+      liftRecordRepoA.getLiftRecords.mockResolvedValue([{ lift: 'Dips', setNum: 1 }]);
+
+      await controller.upsertOverride('5-3-1', '3', '1', { action: 'remove', lift: 'Dips' }, MOCK_USER_A, 'm-3');
+
+      expect(liftOverrideRepoA.dropOverrides).not.toHaveBeenCalled();
+      expect(liftOverrideRepoA.upsertOverride).toHaveBeenCalledWith('5-3-1', 3, 1, { lift: 'Dips', action: 'remove' });
+    });
+
+    it('lets a lifter add, swap and remove a lift again and again without reaching the cap (#1788)', async () => {
+      const repo = new InMemoryWorkoutLiftOverrideRepository();
+      liftOverrideRepoA.getOverrides.mockImplementation((...a) => repo.getOverrides(...a));
+      liftOverrideRepoA.upsertOverride.mockImplementation((...a) => repo.upsertOverride(...a));
+      liftOverrideRepoA.dropOverrides.mockImplementation((...a) => repo.dropOverrides(...a));
+      liftRecordRepoA.getLiftRecords.mockResolvedValue([]);
+
+      for (let i = 0; i < 2 * MAX_LIFT_OCCURRENCE; i++) {
+        await controller.upsertOverride('5-3-1', '3', '1', { action: 'add', lift: 'Dips' }, MOCK_USER_A, 'm-3');
+        await controller.upsertOverride('5-3-1', '3', '1', { action: 'replace', lift: 'Dips', replacedBy: 'Chin-up' }, MOCK_USER_A, 'm-3');
+        await controller.upsertOverride('5-3-1', '3', '1', { action: 'remove', lift: 'Chin-up' }, MOCK_USER_A, 'm-3');
+      }
+
+      expect(await repo.getOverrides('5-3-1', 3, 1)).toEqual([]);
     });
 
     it('throws 400 when action is replace but replacedBy is missing', async () => {

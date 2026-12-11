@@ -171,6 +171,26 @@ on a custom program, and #1816's completion tests cover one.
 A last-set plan's fixed stage count matches myo-reps' "up to five mini-sets" if the lifter logs
 fewer when reps drop; under stage rule `first`, a short set still counts.
 
+### 2.5a Second search for primary sources (#1823, 2026-12-10)
+
+[#1823](https://github.com/merickvaughn/lifting-logbook/issues/1823) asked for each of the four
+uncovered models to be checked once more against its author's own words before a built-in program
+is written. Searching again found no readable primary source with the numbers a faithful program
+needs, so no program is added. Each model stays on the coverage test's "not yet covered" list
+(`packages/core/tests/core/presets/builtInProgramModels.test.ts`).
+
+| # | Model | Best source found | What it gives | Why no program |
+|---|---|---|---|---|
+| 1 | Circuit (giant set) | Stoppani's Giant Program (§2.3, his own site) | lifts and rep ranges by week | still no giant-set count, and about ten lifts the catalog lacks |
+| 2 | Drop set | "Mountain Dog PPL" with John Meadows, [Muscle & Strength](https://www.muscleandstrength.com/workouts/mountain-dog-ppl-workout) (published with him, read as a snippet) | a double drop on the last set of decline dumbbell press, then partials and a 10 s hold | no drop size; an older Meadows program says "drop a plate", and the 25-30% figures are third-party summaries |
+| 3 | Rest-pause (myo-reps) | Fagerli quoted by [StrengthLog](https://www.strengthlog.com/myo-reps/) and [Coach](https://www.coachweb.com/fitness/workouts/myo-reps) | an activation set of 8-15 or 12-20 reps, mini-sets of 3-5 reps, 3-5 breaths | all secondary, and the sources disagree on the activation set; his own site has no numbers (§2.5) |
+| 4 | Test week | Wendler's 7th Week Protocol, from *5/3/1 Forever* | a training-max test after an anchor; [Lift Vault](https://liftvault.com/resources/7th-week-protocol/) says it isn't official | not on jimwendler.com; secondary pages and forum threads give different percentages, so the book is the only faithful source and it isn't readable here |
+
+What would unblock each one: a giant-set count from Stoppani plus the missing catalog lifts (added
+by PR first, as #1501 did); a drop size in Meadows' own text; Fagerli's own numbers; and the 7th
+Week pages of *5/3/1 Forever*. The app already plans all four on custom programs, and the
+completion tests in `apps/api` cover them there.
+
 ### 2.6 Other groupings
 
 | # | Grouping | Source | Supported? |
@@ -228,6 +248,9 @@ uses it.
 - Fagerli, B. "Muscle Growth Plateau Troubleshooting Guide."
   https://www.borgefagerli.com/blog/muscle-growth-plateau-troubleshooting-guide
 - Bain, J. "Cluster Training." *elitefts*, 2012. https://elitefts.com/blogs/training/cluster-training
+- Meadows, J. "Mountain Dog PPL: Push, Pull, Legs Workout Routine w/ John Meadows." *Muscle & Strength*.
+  https://www.muscleandstrength.com/workouts/mountain-dog-ppl-workout
+- Wendler, J. *5/3/1 Forever*, 2017 (the 7th Week Protocol; not read).
 
 ### Research log
 
@@ -238,3 +261,8 @@ Last, 7th Week Protocol), The Art of Manliness and StrengthLog (myo-reps), Legio
 Training), Muscle & Strength and Well+Good (the Bear complex). Pages that couldn't be read:
 web.archive.org (unreachable), charlespoliquin.com (timed out), borgefagerli.com's myo-reps pages
 (404), danjohn.net's complex PDF (connection refused).
+
+Second search, 2026-12-10 (#1823). These were web searches, and each result was read as a snippet, not a loaded page:
+- "Jim Wendler 7th week protocol training max test deload jimwendler.com" and "\"7th week protocol\" Wendler article site:jimwendler.com". No jimwendler.com page came back. The results were Lift Vault, Boostcamp, elitefts and a Tiger Droppings thread.
+- "Borge Fagerli myo-reps activation set 3-5 breaths borgefagerli.com" and "Borge Fagerli myo-reps article t-nation activation set mini-sets author". No page by Fagerli himself came back. The results were StrengthLog, Coach, Fitness Volt, Barbell Medicine and The Art of Manliness.
+- "John Meadows drop set \"drop the weight\" percent mountain dog program". This found the Muscle & Strength PPL published with him, elitefts posts, and a scanned older program ("drop a plate").

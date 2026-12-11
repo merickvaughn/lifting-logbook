@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
-import { MACROCYCLE_ID_HEADER, type UserWorkoutSchedule } from '@lifting-logbook/types';
+import type { UserWorkoutSchedule } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import {
   findResponseMismatch,
   liftRecordResponseSchema,
@@ -435,12 +436,13 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
             dateUpdated: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
           });
         }
-        // Macrocycle-1 Squat set 1 was logged at 205 lbs → proposed max 210 < seeded TM 315.
+        // Macrocycle-1 Squat's top set, set 3 as the 5/3/1 climbs (#1819), was logged at 265 lbs →
+        // proposed max 270 < seeded TM 315.
         // Reduction must be flagged, not auto-applied; TM is unchanged.
         const squatFlag = body.flagged.find((f: { lift: string }) => f.lift === 'Squat');
         expect(squatFlag).toBeDefined();
         expect(squatFlag.currentWeight).toBe(squatBefore);
-        expect(squatFlag.proposedWeight).toBe(210); // 205 + increment 5
+        expect(squatFlag.proposedWeight).toBe(270); // 265 + increment 5
         const squatAfter = body.maxes.find((m: { lift: string }) => m.lift === 'Squat').weight;
         expect(squatAfter).toBe(squatBefore); // max unchanged
       });
@@ -531,26 +533,26 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       });
 
       it('logs workout 1 — Squat hits target, Bench Press misses', async () => {
-        // Squat set 1: reps=5 >= spec.reps=5 → progression gate passes
+        // Squat set 3, the top set (#1819): reps=5 >= spec.reps=5 → progression gate passes
         const squatRes = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 2,
           workoutNum: 1,
           date: '2026-07-01',
           lift: 'Squat',
-          setNum: 1,
+          setNum: 3,
           weight: 200,
           reps: 5,
           notes: '',
         });
         expect(squatRes.statusCode).toBe(201);
 
-        // Bench Press set 1: reps=3 < spec.reps=5 → progression gate fails
+        // Bench Press set 3, the top set (#1819): reps=3 < spec.reps=5 → progression gate fails
         const benchRes = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 2,
           workoutNum: 1,
           date: '2026-07-01',
           lift: 'Bench Press',
-          setNum: 1,
+          setNum: 3,
           weight: 160,
           reps: 3,
           notes: '',
@@ -559,26 +561,26 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
       });
 
       it('logs workout 2 — Deadlift hits target, Overhead Press misses', async () => {
-        // Deadlift set 1: reps=5 >= spec.reps=5 → progression gate passes
+        // Deadlift set 3, the top set (#1819): reps=5 >= spec.reps=5 → progression gate passes
         const dlRes = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 2,
           workoutNum: 2,
           date: '2026-07-08',
           lift: 'Deadlift',
-          setNum: 1,
+          setNum: 3,
           weight: 300,
           reps: 5,
           notes: '',
         });
         expect(dlRes.statusCode).toBe(201);
 
-        // Overhead Press set 1: reps=2 < spec.reps=5 → progression gate fails
+        // Overhead Press set 3, the top set (#1819): reps=2 < spec.reps=5 → progression gate fails
         const ohpRes = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 2,
           workoutNum: 2,
           date: '2026-07-08',
           lift: 'Overhead Press',
-          setNum: 1,
+          setNum: 3,
           weight: 100,
           reps: 2,
           notes: '',
@@ -606,7 +608,7 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         expect(squat?.planned).toBe(false);
         const set = squat?.sets[0];
         expect(set).toMatchObject({ reps: 5, notes: '' });
-        expect(set?.id).toMatch(/-Squat-1$/);
+        expect(set?.id).toMatch(/-Squat-3$/);
 
         // The id on the workout's set is the id the record endpoint answers to.
         const patched = await patchJson(`${API}/programs/${SEED_PROGRAM}/lift-records/${set?.id}`, { notes: 'belt' });
@@ -711,28 +713,28 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         // Squat: 315 + 5 = 320 > current TM 315 → applies (TM → 320).
         const squat = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 5, workoutNum: 1, date: '2026-08-03',
-          lift: 'Squat', setNum: 1, weight: 315, reps: 5, notes: '',
+          lift: 'Squat', setNum: 3, weight: 315, reps: 5, notes: '',
         });
         expect(squat.statusCode).toBe(201);
 
         // Bench: 225 + 5 = 230 > current TM 225 → applies (TM → 230).
         const bench = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 5, workoutNum: 1, date: '2026-08-03',
-          lift: 'Bench Press', setNum: 1, weight: 225, reps: 5, notes: '',
+          lift: 'Bench Press', setNum: 3, weight: 225, reps: 5, notes: '',
         });
         expect(bench.statusCode).toBe(201);
 
         // Deadlift: reps 3 < spec.reps 5 → gate fails (TM unchanged at 405).
         const dl = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 5, workoutNum: 1, date: '2026-08-03',
-          lift: 'Deadlift', setNum: 1, weight: 300, reps: 3, notes: '',
+          lift: 'Deadlift', setNum: 3, weight: 300, reps: 3, notes: '',
         });
         expect(dl.statusCode).toBe(201);
 
         // OHP: reps 2 < spec.reps 5 → gate fails (TM unchanged at 145).
         const ohp = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 5, workoutNum: 1, date: '2026-08-03',
-          lift: 'Overhead Press', setNum: 1, weight: 100, reps: 2, notes: '',
+          lift: 'Overhead Press', setNum: 3, weight: 100, reps: 2, notes: '',
         });
         expect(ohp.statusCode).toBe(201);
       });
@@ -777,28 +779,28 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         // Squat: reps 3 < 5 → gate fails (TM unchanged at 320).
         const squat = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 6, workoutNum: 1, date: '2026-09-07',
-          lift: 'Squat', setNum: 1, weight: 322, reps: 3, notes: '',
+          lift: 'Squat', setNum: 3, weight: 322, reps: 3, notes: '',
         });
         expect(squat.statusCode).toBe(201);
 
         // Bench: 232 + 5 = 237 > current TM 230 → applies (TM → 237).
         const bench = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 6, workoutNum: 1, date: '2026-09-07',
-          lift: 'Bench Press', setNum: 1, weight: 232, reps: 5, notes: '',
+          lift: 'Bench Press', setNum: 3, weight: 232, reps: 5, notes: '',
         });
         expect(bench.statusCode).toBe(201);
 
         // Deadlift: 410 + 10 = 420 > current TM 405 → applies (TM → 420).
         const dl = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 6, workoutNum: 1, date: '2026-09-07',
-          lift: 'Deadlift', setNum: 1, weight: 410, reps: 5, notes: '',
+          lift: 'Deadlift', setNum: 3, weight: 410, reps: 5, notes: '',
         });
         expect(dl.statusCode).toBe(201);
 
         // OHP: 145 + 5 = 150 > current TM 145 → applies (TM → 150).
         const ohp = await postJson(`${API}/programs/${SEED_PROGRAM}/lift-records`, {
           macrocycleNum: 6, workoutNum: 1, date: '2026-09-07',
-          lift: 'Overhead Press', setNum: 1, weight: 145, reps: 5, notes: '',
+          lift: 'Overhead Press', setNum: 3, weight: 145, reps: 5, notes: '',
         });
         expect(ohp.statusCode).toBe(201);
       });
@@ -1299,13 +1301,14 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           expect((await send('POST', OVERRIDE_URL(macrocycleNum, 3), { action: 'remove', lift: 'Chin-up' })).statusCode).toBe(409);
           expect(await chinUps()).toEqual(['add', 'replace']);
 
-          // Unswapped, the remove supersedes the add.
+          // Unswapped and with nothing logged, the remove deletes the add and stores nothing, so its
+          // number is free again (#1788). With logged sets it supersedes the add (controller spec).
           await send('POST', OVERRIDE_URL(macrocycleNum, 4), { action: 'add', lift: 'Chin-up' });
-          await send('POST', OVERRIDE_URL(macrocycleNum, 4), { action: 'remove', lift: 'Chin-up' });
+          expect((await send('POST', OVERRIDE_URL(macrocycleNum, 4), { action: 'remove', lift: 'Chin-up' })).statusCode).toBe(201);
           const atFour = (await (await repositoriesOf(userId)).workoutLiftOverride.getOverrides(PROGRAM, macrocycleNum, 4))
             .filter((o) => o.lift === 'Chin-up')
             .map((o) => o.action);
-          expect(atFour).toEqual(['remove']);
+          expect(atFour).toEqual([]);
         });
       });
 

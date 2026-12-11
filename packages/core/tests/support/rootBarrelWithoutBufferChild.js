@@ -17,13 +17,16 @@ const { CORE_SRC } = require("./registerTsRequire");
 
 // Core's source imports `@lifting-logbook/types`, whose package entry is a built `dist/` that a
 // fresh checkout may not have. Resolve it to source, as jest.config.js's moduleNameMapper does.
-const TYPES_SRC = path.join(CORE_SRC, "..", "..", "types", "src", "index.ts");
+const TYPES_SRC = {
+  "@lifting-logbook/types": path.join(CORE_SRC, "..", "..", "types", "src", "index.ts"),
+  "@lifting-logbook/types/values": path.join(CORE_SRC, "..", "..", "types", "src", "values.ts"),
+};
 // Records every csv-parse file resolved for loading. require.cache can't be used for this: Node
 // drops a module from it when the module throws while loading, as csv-parse does without Buffer.
 const csvParseResolved = new Set();
 const resolveFilename = Module._resolveFilename;
 Module._resolveFilename = function resolveAndRecord(request, ...rest) {
-  const file = resolveFilename.call(this, request === "@lifting-logbook/types" ? TYPES_SRC : request, ...rest);
+  const file = resolveFilename.call(this, TYPES_SRC[request] ?? request, ...rest);
   if (file.split(path.sep).includes("csv-parse")) csvParseResolved.add(file);
   return file;
 };

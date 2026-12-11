@@ -1,4 +1,4 @@
-import { IMPORT_LIFT_ALIASES, LIFT_CATALOG, PRESET_BASE_SPECS, buildImportSlotMap, builtInLiftFor, parseLiftRecords, validateLiftImport, validateLiftImportSoft } from "@src/core";
+import { IMPORT_LIFT_ALIASES, LIFT_CATALOG, PRESET_BASE_SPECS, buildImportSlotMap, complexIdOf, builtInLiftFor, parseLiftRecords, validateLiftImport, validateLiftImportSoft } from "@src/core";
 import { LiftRecord } from "@src/core/models";
 
 /** Minimal slot map covering the fixture abbreviations we test against. */
@@ -353,7 +353,8 @@ describe("validateLiftImport", () => {
     });
 
     it("accepts every lift a preset names, and stores a preset's own name as written (#947)", () => {
-      const lifts = new Set(Object.values(PRESET_BASE_SPECS).flat().map((spec) => spec.lift));
+      // A complex row (#1818) names a built-in complex, not a lift.
+      const lifts = new Set(Object.values(PRESET_BASE_SPECS).flat().map((spec) => spec.lift).filter((lift) => complexIdOf(lift) === undefined));
       expect(lifts.size).toBeGreaterThan(0);
       for (const lift of lifts) {
         const { errors } = validateLiftImport([makeRecord({ lift: lift as LiftRecord["lift"] })], importMap);
@@ -379,6 +380,8 @@ describe("validateLiftImport", () => {
     it.each([
       ["Power Clean", "power-clean"],
       ["Good Morning", "good-morning"],
+      // #2058: Javorek's Barbell Complex 1.
+      ["High-pull Snatch", "high-pull-snatch"],
     ])("recognizes %s as the catalog lift %s", (name, id) => {
       expect(IMPORT_LIFT_ALIASES).toContain(name);
       const { valid, errors } = validateLiftImport([makeRecord({ lift: name as LiftRecord["lift"] })], importMap);
@@ -410,6 +413,9 @@ describe("validateLiftImport", () => {
     it.each([
       ["Dumbbell Bench Press", "dumbbell-bench-press"],
       ["Dumbbell Lunge", "dumbbell-lunge"],
+      // #2078
+      ["Thruster", "thruster"],
+      ["Battle Ropes", "battle-ropes"],
     ])("recognizes %s as the catalog lift %s", (name, id) => {
       for (const form of [name, id]) {
         const records = [makeRecord({ lift: form as LiftRecord["lift"] })];

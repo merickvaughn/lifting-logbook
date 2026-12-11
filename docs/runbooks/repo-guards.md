@@ -234,3 +234,24 @@ npm run openapi:check -w @lifting-logbook/api
 
 The check runs as a CI step (`ci.yml` → `lint-and-test`). It takes under a minute (43 s
 measured on Windows), since ts-node compiles the app and the type checker reads every controller.
+
+## Board queries that truncate (`scripts/`, `CLAUDE.md`, `.claude/`, `.github/`, `docs/`)
+
+```bash
+node scripts/check-board-enumeration.mjs && node --test scripts/check-board-enumeration.test.mjs
+```
+
+The project board outgrew a hardcoded page size four times (#601, #632, #852, #857), and each fix
+raised the number until the board passed it again. This guard fails on the two patterns that did
+it: `gh project item-list`, which returns at most `--limit` items (30 without it), and GraphQL
+`items(first: N)` without `after:`, which reads one page. Look up one item with
+`issue(number:){projectItems}`, page a full read with `gh api graphql --paginate` and
+`items(first: 100, after: $endCursor)`, and count with `items { totalCount }` (#950).
+
+In Markdown it reads only fenced code blocks, so prose can still name a bad pattern to warn
+against it. The board snapshots in `.claude/backups/` are data and are skipped. Its tests flag
+lines that shipped and truncated, taken from git history, and pass the fixed forms in `CLAUDE.md`.
+
+It doesn't check that the cached board IDs are live: `check-board-id-sync.mjs` checks the caches
+agree with each other, and a scheduled check against the live board is tracked separately.
+

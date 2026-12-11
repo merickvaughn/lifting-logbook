@@ -1,4 +1,5 @@
-import { FOCUS_AREA_MUSCLES, type FocusArea, type FocusPoolEntry } from '@lifting-logbook/types';
+import type { FocusArea, FocusPoolEntry } from '@lifting-logbook/types';
+import { FOCUS_AREA_MUSCLES } from '@lifting-logbook/types/values';
 import { LIFT_CATALOG } from '../catalog/lifts';
 
 /** How many lifts a new focus block's pool starts with. */

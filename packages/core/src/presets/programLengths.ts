@@ -51,6 +51,8 @@ export const PROGRAM_LENGTHS: Record<string, ProgramLengthMeta> = {
   'gvt-10x10': { lengthWeeks: 6, mesocycleWeeks: 1, phaseStyle: 'repeating' },
   // Wendler's 4-week cycle (three work weeks and a deload), three times (#1825).
   '531-bbb': { lengthWeeks: 12, mesocycleWeeks: 4, phaseStyle: 'mesocycle' },
+  // Javorek's complexes: 4 weeks, adding a round a week (#1818).
+  'javorek-complexes': { lengthWeeks: 4, mesocycleWeeks: 4, phaseStyle: 'mesocycle' },
 };
 
 /**

@@ -284,6 +284,11 @@
   margin: 0 0 var(--space-2);
 }
 
+/* A value typed in the card's weight or round reps fields is an entry, not a placeholder (#1966). */
+.complexNote input {
+  color: var(--color-text);
+}
+
 .finishBtn {
   min-height: 44px;
   padding: 0 var(--space-5);

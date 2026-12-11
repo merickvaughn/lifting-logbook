@@ -6308,6 +6308,72 @@
           }
         }
       }
+    },
+    "/v1/users/me/settings/timer": {
+      "get": {
+        "operationId": "UserSettingsController_getTimerSettings",
+        "tags": [
+          "UserSettings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimerSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UserSettingsController_putTimerSettings",
+        "tags": [
+          "UserSettings"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutTimerSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimerSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7294,6 +7360,12 @@
           },
           "createdAt": {
             "type": "string"
+          },
+          "builtIn": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
@@ -8249,6 +8321,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "ascending": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
           }
         },
         "required": [
@@ -8350,6 +8433,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "ascending": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
           }
         },
         "required": [
@@ -9924,6 +10018,9 @@
           "label": {
             "type": "string"
           },
+          "week": {
+            "type": "number"
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -10037,6 +10134,7 @@
       "ImportErrorCode": {
         "type": "string",
         "enum": [
+          "ascending-invalid",
           "bodyweight-invalid",
           "classification-invalid",
           "complex-interval-invalid",
@@ -10070,6 +10168,7 @@
           "saved-group-name-invalid",
           "set-group-invalid",
           "set-num-invalid",
+          "set-reps-invalid",
           "set-style-invalid",
           "sets-invalid",
           "stages-invalid",
@@ -11281,6 +11380,15 @@
               "type": "string"
             }
           },
+          "ascending": {
+            "type": "boolean"
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
           "lengthWeeks": {
             "type": "number"
           }
@@ -12214,6 +12322,18 @@
         },
         "required": [
           "weight"
+        ]
+      },
+      "PutTimerSettingsDto": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "settings"
         ]
       },
       "RecalculateMaxesResponse": {
@@ -13829,6 +13949,19 @@
         "required": [
           "activeProgram",
           "macrocycleNum"
+        ]
+      },
+      "TimerSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": {},
+            "nullable": true
+          }
+        },
+        "required": [
+          "settings"
         ]
       },
       "TrainingDataCounts": {

@@ -71,6 +71,8 @@ async function getClientAuthHeaders(): Promise<Record<string, string>> {
 // wrapper that binds them to the browser auth strategy above and re-exports the
 // subset of write operations invoked from Client Components.
 export const {
+  fetchTimerSettings,
+  putTimerSettings,
   createLiftRecord,
   updateLiftRecord,
   deleteLiftRecord,
@@ -86,6 +88,7 @@ export const {
   recordBodyWeights,
   // History > Measurements (#1866).
   recordMeasurements,
+  deleteMeasurement,
   upsertLiftOverride,
   patchLiftMetadata,
   deleteLiftOverride,

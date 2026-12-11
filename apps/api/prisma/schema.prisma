@@ -478,6 +478,9 @@ model UserSettings {
   // Supplements (#1374): a stimulant dose after this 24-hour HH:MM is flagged. Null falls back
   // to DEFAULT_CAFFEINE_CUTOFF.
   supplementCaffeineCutoff    String?
+  // The rest timer's settings (#962), as normalized by core's `normalizeTimerSettings`. Null
+  // until the lifter first saves them; the browser keeps its own copy as an offline cache.
+  timerSettings               Json?
 
   @@map("user_settings")
 }
@@ -631,6 +634,11 @@ model CustomProgramSpec {
   lastSet        Json?
   // The lift modifications this slot starts with on (#1155). Ids, like lift_record.modifications.
   modifications  String[]      @default([])
+  // True for a row whose working sets climb, lightest first, so its top set is its last (#1819).
+  // Null descends from set 1.
+  ascending      Boolean?
+  // Each working set's rep target, in the order done (#1819); [] is `reps` on every set.
+  setReps        Int[]         @default([])
   program        CustomProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
 
   // Enforces the natural key the import path keys on, so two concurrent imports of

@@ -11,5 +11,6 @@ module.exports = {
     '^@lifting-logbook/core$': '<rootDir>/../core/src/index.ts',
     '^@lifting-logbook/core/csv$': '<rootDir>/../core/src/csv.ts',
     '^@lifting-logbook/types$': '<rootDir>/../types/src/index.ts',
+    '^@lifting-logbook/types/values$': '<rootDir>/../types/src/values.ts',
   },
 };

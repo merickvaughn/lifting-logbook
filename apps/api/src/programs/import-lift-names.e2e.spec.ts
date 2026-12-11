@@ -4,6 +4,7 @@ import type { BarbellComplexResponse, ImportDelta, ImportPreviewResponse } from 
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
+import { createCustomProgram } from '../testing/custom-program';
 
 /**
  * In-memory E2E for lift names in program-spec, complexes and strength-goal imports (#1575): each
@@ -25,12 +26,12 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
     await app.close();
   });
 
-  beforeEach(() => {
+  // A program-spec import needs a custom program: each test's lifter gets one (#1761).
+  let PROGRAM = '';
+  beforeEach(async () => {
     userId = `import-lift-names-e2e-${++nextUser}`;
+    PROGRAM = await createCustomProgram(app, userId);
   });
-
-  // A program-spec import needs a custom program, which a UUID is to the in-memory adapter.
-  const PROGRAM = '15751575-1575-1575-1575-157515751575';
 
   const importCsv = (csv: string, query: string, fields: Record<string, string> = {}) => {
     const boundary = '----ImportLiftNamesBoundary';
@@ -70,7 +71,10 @@ describe('Import lift names for programs, complexes and goals (e2e, in-memory ad
         url: '/lifts/complexes',
         headers: { authorization: `Bearer ${userId}` },
       })
-    ).json<BarbellComplexResponse[]>();
+    )
+      .json<BarbellComplexResponse[]>()
+      // The lifter's own: the list also holds the built-in complexes (#1818).
+      .filter((c) => !c.builtIn);
 
   // Not `Incline Bench P.`: that is a catalog alias now (#1570), so it isn't unknown.
   const UNKNOWN = 'Incl. Bench P.';

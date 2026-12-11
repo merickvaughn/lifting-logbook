@@ -14,7 +14,8 @@ import {
   Query,
   UseInterceptors,
 } from '@nestjs/common';
-import { LIFT_NAMES, LiftOverrideResponse, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types';
+import type { LiftOverrideResponse } from '@lifting-logbook/types';
+import { LIFT_NAMES, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
@@ -23,6 +24,7 @@ import {
   AppliedLiftOverrides,
   LiftOccurrence,
   MAX_LIFT_OCCURRENCE,
+  addedLiftRows,
   applyLiftOverrides,
   liftIdFor,
   nextAddOccurrence,
@@ -125,8 +127,16 @@ export class ManageLiftsController {
         const target = { lift: dto.lift, occurrence };
         const applied = applyLiftOverrides(dayLifts, overrides);
         const planned = applied.planned.some((l) => l.lift === target.lift && (l.occurrence ?? 0) === target.occurrence);
-        if (!planned && !(await hasLoggedSets(repos, program, macrocycleNum, workoutNum, applied, target))) {
+        const logged = () => hasLoggedSets(repos, program, macrocycleNum, workoutNum, applied, target);
+        if (!planned && !(await logged())) {
           throw new LiftOccurrenceNotListedError(dto.lift);
+        }
+        // Removing a lift the lifter added, with nothing logged, deletes the rows that added it
+        // rather than storing a remove, so its numbers are free for the next add or swap (#1788).
+        const added = dto.action === 'remove' && planned ? addedLiftRows(dayLifts, overrides, target) : undefined;
+        if (added && !(await logged())) {
+          await workoutLiftOverride.dropOverrides(program, macrocycleNum, workoutNum, added);
+          return toLiftOverrideResponse({ lift: dto.lift, action: 'remove', ...(occurrence > 0 && { occurrence }) });
         }
       }
       if (dto.action === 'add') {

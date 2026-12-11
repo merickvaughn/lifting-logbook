@@ -18,7 +18,7 @@ import { AuthUser } from '../ports/auth';
 import { BarbellComplexConflictError, SavedGroupConflictError, SavedGroupNotFoundError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { complexComponentLift, isNameTaken, storedLiftName } from './barbell-complex.util';
+import { complexComponentLift, isNameTaken, storedLiftName, withBuiltInComplexes } from './barbell-complex.util';
 import { CreateSavedGroupDto, UpdateSavedGroupDto } from './saved-group.dto';
 
 function toSavedGroupResponse(group: SavedGroup, customLifts: readonly NamedLift[]): SavedGroupResponse {
@@ -89,7 +89,7 @@ export class SavedGroupController {
     const [customLifts, groups, complexes] = await Promise.all([
       repos.customLift.list(),
       repos.savedGroup.list(),
-      repos.barbellComplex.list(),
+      repos.barbellComplex.list().then(withBuiltInComplexes),
     ]);
     const name = checkedName(dto.name, groups, complexes);
     const lifts = checkedLifts(customLifts, dto.lifts);
@@ -106,7 +106,7 @@ export class SavedGroupController {
     const [customLifts, groups, complexes] = await Promise.all([
       repos.customLift.list(),
       repos.savedGroup.list(),
-      repos.barbellComplex.list(),
+      repos.barbellComplex.list().then(withBuiltInComplexes),
     ]);
     const stored = groups.find((g) => g.id === id);
     // Before the name check, which compares against every group, so an unknown id is a 404.

@@ -13,7 +13,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { COMPLEX_LIMITS, UpdateBarbellComplexRequest } from '@lifting-logbook/types';
+import type { UpdateBarbellComplexRequest } from '@lifting-logbook/types';
+import { COMPLEX_LIMITS } from '@lifting-logbook/types/values';
 import { ComplexComponentDto, ComplexIntervalDto } from './create-barbell-complex.dto';
 import { trimString } from './create-lift-modification.dto';
 

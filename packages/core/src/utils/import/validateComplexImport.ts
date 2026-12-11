@@ -1,10 +1,12 @@
-import {
-  COMPLEX_LIMITS,
+import type {
   ComplexComponent,
   ComplexInterval,
   ImportError,
-  IMPORT_ERROR_FIELD_LIFT,
 } from '@lifting-logbook/types';
+import {
+  COMPLEX_LIMITS,
+  IMPORT_ERROR_FIELD_LIFT,
+} from '@lifting-logbook/types/values';
 import { complexIntervalOf, maxComplexRounds } from '../../services/maxes/complexMax';
 import { ComplexImportRow } from '../parser/parseComplexes';
 

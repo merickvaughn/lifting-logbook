@@ -14,30 +14,44 @@ import type {
   LiftClassification,
   LiftProgressionType,
 } from '@lifting-logbook/types';
+import type { ImportStepValue } from './importSteps';
 import type {
   CompletedTab,
   ImportWizardState,
   SheetTabChoices,
   SuggestionAnswer,
-  TabPreviews,
+  TabPreview,
 } from './importWizardState';
 
-/** A value, or a function of the current one, as React's state setters take. */
-export type Update<T> = T | ((prev: T) => T);
+/**
+ * The fields `set` can't write: step moves and a request's lifecycle are named actions (#1731),
+ * so the wizard's state machine reads from the reducer and its tests can cover it.
+ */
+type NamedOnly = 'step' | 'busy';
 
 /**
  * Everything that changes the import wizard's state (#991). `set` assigns plain values; every
  * change computed from the current state is a named action, so it reads the latest state however
- * many dispatches precede it.
+ * many dispatches precede it. Every action carries data, never a function, so the reducer's
+ * result depends only on its state and the action.
  */
 export type ImportWizardAction<F, O> =
-  | { type: 'set'; patch: Partial<ImportWizardState<F, O>> }
+  | { type: 'set'; patch: Partial<Omit<ImportWizardState<F, O>, NamedOnly>> }
+  // Steps
+  | { type: 'stepSet'; step: ImportStepValue }
+  | { type: 'stepBack'; assignActive: boolean }
+  // Requests: started, failed with a message for the lifter, and ended however it went.
+  | { type: 'requestStarted'; clearError: boolean }
+  | { type: 'requestFailed'; message: string }
+  | { type: 'requestEnded' }
   // Source
   | { type: 'programSelected'; id: string; kinds: readonly ImportKind[] }
   | { type: 'sourceModeSet'; mode: 'file' | 'sheet' }
   | { type: 'sheetUrlChanged'; url: string }
   | { type: 'tabChoicesChanged'; choices: SheetTabChoices }
-  | { type: 'tabPreviewsChanged'; update: Update<TabPreviews> }
+  | { type: 'tabPreviewSet'; key: string; preview: TabPreview }
+  /** Drops the failed previews among `keys`, so they are fetched again. */
+  | { type: 'failedTabPreviewsCleared'; keys: readonly string[] }
   | { type: 'workbookFetched'; tabs: GoogleSheetTab[]; choices: SheetTabChoices }
   | { type: 'tabCompleted'; tab: CompletedTab }
   | { type: 'completedTabUndone'; entry: CompletedTab; undo: ImportUndoResponse }
@@ -52,7 +66,8 @@ export type ImportWizardAction<F, O> =
       editsDiscarded: boolean;
       destination: ImportKind | null;
       suggested: ReadonlyMap<string, string>;
-      resolve: (raw: string) => string | undefined;
+      /** The lift each of `rows`' unknown spellings already resolves to, where it resolves to one. */
+      resolvedSpellings: ReadonlyMap<string, string>;
     }
   | { type: 'columnMapped'; sourceHeader: string; value: string; originalField: string }
   | { type: 'columnChosen'; field: string; header: string }

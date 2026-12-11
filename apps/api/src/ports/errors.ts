@@ -10,15 +10,17 @@
  * whose code is optional (#1667).
  */
 
+import type {
+  BadRequestErrorCode,
+  ConflictErrorCode,
+  NotFoundErrorCode,
+  UnavailableErrorCode,
+} from '@lifting-logbook/types';
 import {
   FOCUS_BLOCK_STALE_CODE,
   SUPPLEMENT_NOT_REMOVED_CODE,
   SUPPLEMENT_STALE_CODE,
-  type BadRequestErrorCode,
-  type ConflictErrorCode,
-  type NotFoundErrorCode,
-  type UnavailableErrorCode,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 
 export class ProgramNotFoundError extends Error {
   readonly code = 'program-not-found';
@@ -107,7 +109,10 @@ export class LiftOverrideLimitError extends Error {
   readonly code = 'lift-override-limit';
 
   constructor(public readonly lift: string) {
-    super(`This workout has been changed too often to add or swap in '${lift}' again`);
+    // Said to the lifter (#1788), so it names no id and says what to do.
+    super(
+      'This workout has been changed too often to add or swap in that lift again. Remove a lift you added and haven’t logged sets for, then try again.',
+    );
     this.name = 'LiftOverrideLimitError';
   }
 }
@@ -438,4 +443,38 @@ export class RequestConflictError extends RequestError<'conflict'> {
 /** A request that couldn't finish and can be retried: a 503. */
 export class RequestUnavailableError extends RequestError<'unavailable'> {
   readonly kind = 'unavailable';
+}
+
+/** Each status a {@link GoogleSheetError} can send. */
+export type GoogleSheetErrorStatus = 400 | 403 | 404 | 409 | 502 | 503;
+
+/** The error names the Google Sheet link and sheet-mirror responses carry (#1432, #1443). */
+export type GoogleSheetErrorName =
+  | 'google-sheet-unconfigured'
+  | 'google-sheet-google-error'
+  | 'google-sheet-state-invalid'
+  | 'google-sheet-scope-not-granted'
+  | 'google-sheet-not-linked'
+  | 'google-sheet-not-missing'
+  | 'google-sheet-needs-relink'
+  | 'google-sheet-missing'
+  | 'sheet-mirror-failed'
+  | 'sheet-mirror-lease-held'
+  | 'sheet-mirror-enqueue-failed';
+
+/**
+ * A Google Sheet link or sheet-mirror request refused or failed (#1720). Unlike a
+ * {@link RequestError}, its body names the error in `error` rather than a reason phrase, and it
+ * can send a 403 or a 502: `{ statusCode, error, message }`, which Settings reads to show the
+ * link's state and Cloud Tasks acts on by status. `GoogleSheetErrorFilter` sends it.
+ */
+export class GoogleSheetError extends Error {
+  constructor(
+    readonly status: GoogleSheetErrorStatus,
+    readonly error: GoogleSheetErrorName,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'GoogleSheetError';
+  }
 }

@@ -15,8 +15,8 @@ export interface CatalogProgression {
 
 // The catalog defaults are a heuristic, not a citation, chosen by role classification:
 // `compound` lifts on straight sets of 5 (Rippetoe's Starting Strength), `accessory` lifts
-// on a common 8–12 double-progression range, and the loaded carry, which is measured in
-// distance or time rather than reps, on `manual`.
+// on a common 8–12 double-progression range, and the lifts measured in distance or time rather
+// than reps (the loaded carry, battle ropes) on `manual`.
 const LINEAR_5: CatalogProgression = { type: 'linear', repsHigh: 5 };
 const DOUBLE_8_12: CatalogProgression = { type: 'double', repsLow: 8, repsHigh: 12 };
 const MANUAL: CatalogProgression = { type: 'manual' };
@@ -148,6 +148,16 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Glutes', 'Hamstrings', 'Quads'], secondary: ['Traps', 'Upper Back', 'Lower Back', 'Calves'] },
     progression: LINEAR_5,
   },
+  // A high-pull snatch takes a snatch-grip bar from the floor or the hang to chest height with a
+  // full hip extension and a shrug, without the catch: a hinge with the traps and delts finishing
+  // the pull. Javorek's Barbell Complex 1 programs it for sets of 6 (#2058), so it is an accessory
+  // on the double-progression default.
+  {
+    id: 'high-pull-snatch', name: 'High-pull Snatch', classification: 'accessory',
+    movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Glutes', 'Hamstrings', 'Traps'], secondary: ['Quads', 'Upper Back', 'Side Delts', 'Lower Back', 'Calves'] },
+    progression: DOUBLE_8_12,
+  },
   {
     id: 'hip-thrust', name: 'Hip Thrust', classification: 'accessory',
     movementProfile: { patterns: ['hinge'], jointActions: ['extension'], complexity: 'simple' },
@@ -173,6 +183,19 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts', 'Quads'] },
     progression: LINEAR_5,
+  },
+  // A front squat driven straight into an overhead press, in one movement (issue #2078), so it
+  // carries the squat tag and the vertical push. No primary source found measures muscle activity
+  // during the thruster itself, so its muscles join Front Squat's and Push Press's: quads and
+  // front delts lead. Programs use it for conditioning and higher reps rather than as a main
+  // strength lift, so it is role-`accessory` on the accessory default. The alias is the name with
+  // its implement, as lifters write it.
+  {
+    id: 'thruster', name: 'Thruster', classification: 'accessory',
+    movementProfile: { patterns: ['squat', 'push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Quads', 'Front Delts'], secondary: ['Glutes', 'Triceps', 'Side Delts', 'Upper Back', 'Core'] },
+    progression: DOUBLE_8_12,
+    aliases: ['Barbell Thruster'],
   },
   // A dip drives the hands down along the torso — a vertical push by the torso rule above,
   // even though its chest emphasis gets it filed with bench pressing in some programs.
@@ -279,6 +302,26 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     id: 'farmers-carry', name: "Farmer's Carry", classification: 'compound',
     movementProfile: { patterns: ['carry'], jointActions: [], complexity: 'compound' },
     muscles: { primary: ['Forearms', 'Traps'], secondary: ['Core'] },
+    progression: MANUAL,
+  },
+
+  // --- Conditioning ---
+  // Rope waves and slams (issue #2078). The arms move a rope up and down rather than pressing or
+  // pulling a load, so it carries no tag; the shoulders flex and extend, with the elbows and,
+  // in a slam, the hips and knees, so it is movement-`compound`. Like the carry, it is measured
+  // in time rather than reps at a weight, so it is on `manual`. Muscles: the only study found is
+  // Salzgeber's 2019 University of Wisconsin–La Crosse master's thesis (surface muscle activity in
+  // 12 men over five 10-second rope exercises; not peer reviewed),
+  // https://minds.wisconsin.edu/handle/1793/79402. It measured the anterior deltoid, upper
+  // trapezius, a forearm flexor, the abdominals, the lower back, the glutes and a quad; the slam
+  // led most of them, and the abdominals, glutes and quad passed 40% of maximum in every exercise
+  // but the alternating and single-arm waves. Only its abstract and a summary were read. The waves
+  // are shoulder work, so the shoulders lead and the trunk, traps and grip follow; legs aren't
+  // listed, since the exercise that works them hardest, the slam, is one style among several.
+  {
+    id: 'battle-ropes', name: 'Battle Ropes', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Front Delts'], secondary: ['Core', 'Traps', 'Forearms'] },
     progression: MANUAL,
   },
 
