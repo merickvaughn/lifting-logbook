@@ -476,17 +476,19 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
     const thrown: unknown[] = [];
     const spy = jest
       .spyOn(rls, 'withUserContext')
-      .mockImplementation(((fn: () => Promise<unknown>, timeoutMs?: number) =>
+      .mockImplementation(<T>(fn: () => Promise<T>, timeoutMs?: number) =>
         original(fn, timeoutMs).catch((err: unknown) => {
           thrown.push(err);
           throw err;
-        })) as typeof rls.withUserContext);
+        }),
+      );
     try {
       const res = await inject(user, 'POST', `/users/me/snapshots/${id}/restore`);
       if (res.statusCode !== 200) {
-        throw new Error(
-          `Restore answered ${res.statusCode}, not 200.\nBody: ${res.body}\nThrown: ${JSON.stringify(thrown.map(describeThrown), null, 2)}`,
-        );
+        const errors = thrown.length
+          ? JSON.stringify(thrown.map(describeThrown), null, 2)
+          : 'none, so the error came from outside the restore transaction (auth, a guard or the interceptor)';
+        throw new Error(`Restore answered ${res.statusCode}, not 200.\nBody: ${res.body}\nThrown: ${errors}`);
       }
     } finally {
       spy.mockRestore();
