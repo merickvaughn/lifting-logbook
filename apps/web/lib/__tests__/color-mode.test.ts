@@ -69,6 +69,8 @@ describe('themeInitScript', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     window.matchMedia = matchMedia;
+    // Each run installs an observer on the shared <html>; leave none behind for the next test.
+    (Reflect.get(window, '__themeObserver') as MutationObserver | undefined)?.disconnect();
   });
 
   it.each(cases)(
