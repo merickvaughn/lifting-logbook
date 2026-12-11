@@ -8,7 +8,9 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
-import type { BodyMeasurementValue } from '@lifting-logbook/types';
+import { isCalculatedBodyFatMethod } from '@lifting-logbook/core';
+import type { BodyMeasurementResponse, BodyMeasurementValue } from '@lifting-logbook/types';
+import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
 import { createTestApp } from '../testing/create-test-app';
 import { deleteUserRows } from '../testing/db-cleanup';
 import { measurementClient } from '../testing/measurement-client';
@@ -186,6 +188,9 @@ describeOrSkip('body measurements (full app, lifting_app role, #1865)', () => {
       ['dexa', 15],
       ['not_recorded', 17],
     ]);
+    // The list's order is the repository's, so it doesn't depend on how Postgres returns ties.
+    const listed = (await a.send('GET', '/measurements')).json() as BodyMeasurementResponse[];
+    expect(listed.filter((m) => m.kind === 'body_fat').map((m) => m.method)).toEqual(['calipers', 'dexa', 'not_recorded']);
     expect((await a.send('DELETE', `/measurements/${D1}/body_fat?method=calipers`)).statusCode).toBe(204);
 
     const b = newLifter();
@@ -195,6 +200,18 @@ describeOrSkip('body measurements (full app, lifting_app role, #1865)', () => {
     expect((await a.send('GET', '/measurements/body-fat?method=dexa')).json().readings).toEqual([
       { date: D1, method: 'dexa', percent: 15, calculated: false },
     ]);
+  });
+
+  it('stores a reading of every method the API accepts, so a new method fails here without its migration (#2071)', async () => {
+    const a = newLifter();
+    const recordable = BODY_FAT_METHODS.filter((m) => !isCalculatedBodyFatMethod(m));
+    const stored = await a.put(
+      D1,
+      recordable.map((method) => ({ kind: 'body_fat', value: 20, unit: '%', method })),
+    );
+    expect(stored.statusCode).toBe(204);
+    const rows = await owner.bodyMeasurement.findMany({ where: { userId: a.user, kind: 'body_fat' } });
+    expect(rows.map((row) => row.method).sort()).toEqual([...recordable].sort());
   });
 
   it('calculates from the stored tape measurements once the stored formula is set (#2071)', async () => {

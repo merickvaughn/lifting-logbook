@@ -1114,9 +1114,10 @@ re-run the failed deploy jobs.
 To reverse it after it succeeded, run its `down.sql` as the migrator (see
 [Connecting as the migrator](#connecting-as-the-migrator)), then mark the migration rolled back, and
 deploy an API revision from before #2071 first, since the current one writes the `method` column.
-The old key allows one body-fat value per lifter and date, so `down.sql` keeps the newest of each
-date's readings and deletes the rest, and it drops every method and the formula setting. Back up
-first if those matter:
+The old key allows one body-fat value per lifter and date, so `down.sql` keeps each date's most
+recently created row and deletes the rest. Editing a reading doesn't change when its row was
+created, so the row kept may not be the reading edited last, and nothing records which method it
+came from: `down.sql` drops every method and the formula setting. Back up first if those matter:
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \

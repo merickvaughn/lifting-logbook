@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsIn, IsNumber, IsObject, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
-import { MEASUREMENT_KINDS, MEASUREMENT_SIDES } from '@lifting-logbook/core';
+import { isCalculatedBodyFatMethod, MEASUREMENT_KINDS, MEASUREMENT_SIDES } from '@lifting-logbook/core';
 import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
 import type {
   BodyFatMethod,
@@ -15,7 +15,9 @@ import type {
  * one date can hold.
  */
 export const MAX_MEASUREMENTS_PER_DATE =
-  MEASUREMENT_KINDS.reduce((n, kind) => n + (kind.limb ? 2 : 1), 0) + BODY_FAT_METHODS.length - 1;
+  MEASUREMENT_KINDS.reduce((n, kind) => n + (kind.limb ? 2 : 1), 0) +
+  BODY_FAT_METHODS.filter((m) => !isCalculatedBodyFatMethod(m)).length -
+  1;
 
 /**
  * The shape of one value. Whether the kind exists, the side and unit fit it and the value is in its

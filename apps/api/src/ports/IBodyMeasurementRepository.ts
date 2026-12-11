@@ -28,7 +28,14 @@ export const methodColumn = (method: BodyFatMethod | undefined): string => metho
 export interface IBodyMeasurementRepository {
   /** Values in date order, then kind, then side; limited to `from`..`to` (inclusive) and `kind` when given, and
    * leaving out `excludeKind` when given. */
-  listMeasurements(filter?: { from?: string; to?: string; kind?: string; excludeKind?: string }): Promise<BodyMeasurementEntry[]>;
+  /** `kinds` keeps only those kinds (#2071). */
+  listMeasurements(filter?: {
+    from?: string;
+    to?: string;
+    kind?: string;
+    kinds?: readonly string[];
+    excludeKind?: string;
+  }): Promise<BodyMeasurementEntry[]>;
 
   /**
    * Records each value for `date`, replacing the one stored for its kind, side and method, all or none. The

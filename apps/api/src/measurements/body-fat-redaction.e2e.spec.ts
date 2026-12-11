@@ -66,6 +66,9 @@ describe('Body-fat redaction (#2071, e2e, in-memory adapters)', () => {
     await tracerProvider.shutdown();
   });
 
+  // Takes the Logger spy back off even when an assertion fails before the test restores it.
+  afterEach(() => jest.restoreAllMocks());
+
   const send = (method: string, path: string, body?: unknown) => {
     const { port } = app.getHttpServer().address() as { port: number };
     return new Promise<{ status: number; body: string }>((resolve, reject) => {

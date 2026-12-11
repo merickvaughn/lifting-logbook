@@ -160,7 +160,17 @@ function lengthCm(v: BodyFatSourceValue): number | null {
   return null;
 }
 
-const BODY_FAT_BOUNDS = getMeasurementKind('body_fat')?.bounds ?? { min: 0, max: 100 };
+/** The kind whose values carry a method (#2071). */
+export const BODY_FAT_KIND = 'body_fat';
+
+/** The kinds {@link bodyFatReadings} reads: recorded body fat and the tape measurements it calculates from. */
+export const BODY_FAT_SOURCE_KINDS: readonly string[] = [BODY_FAT_KIND, 'height', 'neck', 'natural_waist', 'hips'];
+
+const BODY_FAT_BOUNDS = (() => {
+  const kind = getMeasurementKind(BODY_FAT_KIND);
+  if (!kind) throw new Error('the measurement catalog has no body_fat kind');
+  return kind.bounds;
+})();
 const methodOrder = (m: BodyFatMethod) => BODY_FAT_METHODS.indexOf(m);
 
 /**
@@ -173,7 +183,7 @@ const methodOrder = (m: BodyFatMethod) => BODY_FAT_METHODS.indexOf(m);
  */
 export function bodyFatReadings(values: readonly BodyFatSourceValue[], formula: BodyFatFormula | null): BodyFatReading[] {
   const readings: BodyFatReading[] = values
-    .filter((v) => v.kind === 'body_fat')
+    .filter((v) => v.kind === BODY_FAT_KIND)
     .map((v) => ({ date: v.date, method: v.method ?? 'not_recorded', percent: v.value, calculated: false }));
 
   if (formula !== null) {
@@ -193,9 +203,12 @@ export function bodyFatReadings(values: readonly BodyFatSourceValue[], formula: 
       day.set(v.kind, cm);
       byDate.set(v.date, day);
     }
-    for (const [date, day] of byDate) {
+    // Dates in order, so the newest height on or before each one is found by walking the heights once.
+    let newest = -1;
+    for (const [date, day] of [...byDate].sort(([a], [b]) => a.localeCompare(b))) {
+      while (newest + 1 < heights.length && (heights[newest + 1]?.date ?? '') <= date) newest++;
       const waistCm = day.get('natural_waist');
-      const heightCm = (heights.filter((h) => h.date <= date).pop() ?? heights[0])?.cm;
+      const heightCm = (heights[newest] ?? heights[0])?.cm;
       if (waistCm === undefined || heightCm === undefined) continue;
       const neckCm = day.get('neck');
       const hipsCm = day.get('hips');

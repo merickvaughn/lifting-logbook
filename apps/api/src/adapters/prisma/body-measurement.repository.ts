@@ -30,20 +30,23 @@ export class PrismaBodyMeasurementRepository implements IBodyMeasurementReposito
     private readonly userId: string,
   ) {}
 
-  async listMeasurements(filter: { from?: string; to?: string; kind?: string; excludeKind?: string } = {}): Promise<BodyMeasurementEntry[]> {
+  async listMeasurements(
+    filter: { from?: string; to?: string; kind?: string; kinds?: readonly string[]; excludeKind?: string } = {},
+  ): Promise<BodyMeasurementEntry[]> {
     const rows = await this.prisma.bodyMeasurement.findMany({
       where: {
         userId: this.userId,
         kind: {
           ...(filter.kind !== undefined && { equals: filter.kind }),
           ...(filter.excludeKind !== undefined && { not: filter.excludeKind }),
+          ...(filter.kinds !== undefined && { in: [...filter.kinds] }),
         },
         date: {
           ...(filter.from !== undefined && { gte: parseIsoDate(filter.from) }),
           ...(filter.to !== undefined && { lte: parseIsoDate(filter.to) }),
         },
       },
-      orderBy: [{ date: 'asc' }, { kind: 'asc' }, { side: 'asc' }],
+      orderBy: [{ date: 'asc' }, { kind: 'asc' }, { side: 'asc' }, { method: 'asc' }],
     });
     return rows.map(toEntry);
   }

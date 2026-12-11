@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Logger, NotFoundException, Param, Put, Query } from '@nestjs/common';
 import {
   BODY_FAT_KIND,
+  BODY_FAT_SOURCE_KINDS,
   bodyFatHistory,
   bodyFatMethodOf,
   bodyFatReadings,
@@ -86,7 +87,7 @@ export class MeasurementsController {
     const requested = methodParam === undefined ? undefined : parseMethod(methodParam);
     const { bodyMeasurement, userSettings } = await this.factory.forUser(user);
     const [values, settings] = await Promise.all([
-      bodyMeasurement.listMeasurements({ excludeKind: 'weight' }),
+      bodyMeasurement.listMeasurements({ kinds: BODY_FAT_SOURCE_KINDS }),
       userSettings.getSettings(),
     ]);
     const formula = settings.bodyFatFormula;

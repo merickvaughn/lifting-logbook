@@ -1,7 +1,7 @@
 // Validation of the values one `PUT /measurements/:date` records (#1865), against the catalog.
 import type { BodyMeasurementValue } from '@lifting-logbook/types';
 import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
-import { isCalculatedBodyFatMethod } from './bodyFat';
+import { BODY_FAT_KIND, isCalculatedBodyFatMethod } from './bodyFat';
 import { convertWeight } from '../utils/weightUnit';
 import {
   getMeasurementKind,
@@ -19,9 +19,6 @@ function inBaseUnit(value: number, unit: string): number {
   if (unit === 'cm') return value / CM_PER_IN;
   return value;
 }
-
-/** The kind whose values carry a method (#2071). */
-export const BODY_FAT_KIND = 'body_fat';
 
 function problemWith(def: MeasurementKindDef, { side = 'none', value, unit, method }: BodyMeasurementValue): string | null {
   if (!MEASUREMENT_SIDES.includes(side)) return `side must be one of ${MEASUREMENT_SIDES.join(', ')}`;
