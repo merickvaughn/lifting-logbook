@@ -1,15 +1,17 @@
+import type {
+  FocusDayState,
+  FocusPoolEntry,
+  FocusSelection,
+  FocusTimer,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_PLACEMENT,
   DEFAULT_FOCUS_TIMER,
   FOCUS_INCLUDES,
   FOCUS_PLACEMENTS,
   FOCUS_SELECTIONS,
-  FocusDayState,
-  FocusPoolEntry,
-  FocusSelection,
-  FocusTimer,
   emptyFocusDayState,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 
 // Runtime guards for the focus JSON columns. Prisma returns whatever JSON is stored, and a
 // manual edit or an older row could violate the type, so reads check the shape the DTOs

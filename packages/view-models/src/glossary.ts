@@ -10,7 +10,7 @@
  * is `docs/glossary.md`; keep the two in step.
  */
 
-import { FOCUS_AREAS } from '@lifting-logbook/types';
+import { FOCUS_AREAS } from '@lifting-logbook/types/values';
 
 export interface GlossaryTerm {
   /** Anchor id on the glossary page; `GlossaryLink` targets it. */

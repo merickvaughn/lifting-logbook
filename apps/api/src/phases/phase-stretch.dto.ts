@@ -1,10 +1,12 @@
 import { IsIn, IsString, ValidateIf } from 'class-validator';
-import {
-  ALL_PHASES,
+import type {
   CreatePhaseStretchRequest,
   PhaseSetting,
   UpdatePhaseStretchRequest,
 } from '@lifting-logbook/types';
+import {
+  ALL_PHASES,
+} from '@lifting-logbook/types/values';
 
 const SETTINGS: PhaseSetting[] = ['diet', 'training'];
 

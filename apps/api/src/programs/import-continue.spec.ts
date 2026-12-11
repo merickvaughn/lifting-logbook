@@ -1,5 +1,5 @@
 import { BUILT_IN_KNOWN_PROGRAMS, LiftingProgramSpec, LiftRecord, TrainingMax } from '@lifting-logbook/core';
-import { emptyFocusDayState } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { InMemoryRepositoryFactory } from '../adapters/factory/in-memory-repository-factory';
 import { computeContinueMaxes, continueRefusal, parseContinue, plannedLifts, recreateRemovedLive } from './import-continue';
 

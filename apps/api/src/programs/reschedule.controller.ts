@@ -11,7 +11,7 @@ import {
   Patch,
 } from '@nestjs/common';
 import { programLengthWeeks } from '@lifting-logbook/core';
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';

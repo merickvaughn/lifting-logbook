@@ -1,4 +1,4 @@
-import { PROGRESSION_REPS_LIMITS } from '@lifting-logbook/types';
+import { PROGRESSION_REPS_LIMITS } from '@lifting-logbook/types/values';
 import type { LiftProgressionType } from '@lifting-logbook/types';
 
 /** How each progression type reads in the UI (#1210). Keyed by the full set, so a new type is a type error here. */

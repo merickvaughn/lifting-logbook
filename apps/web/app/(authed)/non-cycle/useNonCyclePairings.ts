@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { NON_CYCLE_PROGRAM, type NonCycleWorkoutResponse } from '@lifting-logbook/types';
+import type { NonCycleWorkoutResponse } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { NO_DAY_EDITS, withoutPairing, withPairing, type DayPairing, type WorkoutDayEdits } from '@lifting-logbook/view-models';
 import { buildDayEditsKey, readDayEdits, writeDayEdits } from '@/lib/workoutDayEdits';
 

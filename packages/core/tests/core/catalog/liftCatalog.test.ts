@@ -1,5 +1,6 @@
 import { DEFAULT_SLOT_MAP, ALL_SLOT_MAP_ALIASES, IMPORT_LIFT_ALIASES, LIFT_CATALOG, resolveLift, buildEffectiveSlotMap, buildImportSlotMap, builtInLiftFor, canonicalAliasFor, isCanonicalAlias } from "@src/core";
-import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, PROGRESSION_TYPES, type Lift, type CustomLift } from "@lifting-logbook/types";
+import type { Lift, CustomLift } from "@lifting-logbook/types";
+import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, PROGRESSION_TYPES } from "@lifting-logbook/types/values";
 
 describe("LIFT_CATALOG", () => {
   it("contains at least 20 lifts", () => {

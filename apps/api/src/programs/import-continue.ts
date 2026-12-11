@@ -1,11 +1,13 @@
 import { Logger } from '@nestjs/common';
-import {
+import type {
   AssignContinueMax,
   AssignContinueOffer,
   AssignStoredPlacement,
   ImportBreakdownContinue,
-  NON_CYCLE_PROGRAM,
 } from '@lifting-logbook/types';
+import {
+  NON_CYCLE_PROGRAM,
+} from '@lifting-logbook/types/values';
 import {
   BREAK_DAYS,
   HistoryStretch,

@@ -5,7 +5,8 @@ import {
   liftRecordExportFileName as coreLiftRecordExportFileName,
   splitLiftRecordsForImport,
 } from '@lifting-logbook/core/csv';
-import { LiftRecordExportPart, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { LiftRecordExportPart } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { LiftRecordExportFilter, LiftRecordGroup } from '../ports/IUserDataExportRepository';
 import { MAX_IMPORT_ROWS } from '../programs/import-file.util';
 

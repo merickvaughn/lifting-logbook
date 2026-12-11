@@ -1,4 +1,5 @@
-import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, MUSCLE_GROUPS, type FocusSelection } from '@lifting-logbook/types';
+import type { FocusSelection } from '@lifting-logbook/types';
+import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, MUSCLE_GROUPS } from '@lifting-logbook/types/values';
 import { buildMuscleTargetResolver, selectForDay } from '@src/core';
 import { block, entry, resolveMuscles } from './focusFixtures';
 

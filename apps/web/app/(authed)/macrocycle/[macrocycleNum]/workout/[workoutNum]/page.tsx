@@ -8,12 +8,14 @@ import {
   setRepsTarget,
   withOccurrence,
 } from '@lifting-logbook/core';
+import type {
+  BodyWeightResponse,
+  CustomLiftResponse,
+  SetResponse,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_WEIGHT_INCREMENT,
-  type BodyWeightResponse,
-  type CustomLiftResponse,
-  type SetResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import {
   fetchBodyWeights,
   fetchCustomLifts,

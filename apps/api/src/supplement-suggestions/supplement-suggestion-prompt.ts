@@ -1,4 +1,4 @@
-import { INGREDIENT_UNITS, SUPPLEMENT_SLOTS } from '@lifting-logbook/types';
+import { INGREDIENT_UNITS, SUPPLEMENT_SLOTS } from '@lifting-logbook/types/values';
 
 /**
  * The instructions sent with every supplement AI suggestion (#1381). They hold none of the

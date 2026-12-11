@@ -1,6 +1,6 @@
 'use client';
 
-import { LIFT_PROGRESSION_TYPES, PROGRESSION_REPS_LIMITS } from '@lifting-logbook/types';
+import { LIFT_PROGRESSION_TYPES, PROGRESSION_REPS_LIMITS } from '@lifting-logbook/types/values';
 import { PROGRESSION_LABELS, ProgressionDraft, ProgressionNumberField } from '@lifting-logbook/view-models';
 
 interface Props {

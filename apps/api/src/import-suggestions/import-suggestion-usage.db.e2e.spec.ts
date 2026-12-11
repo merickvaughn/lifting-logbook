@@ -5,7 +5,7 @@
 // hourly limit through, however the requests interleave. Postgres is provisioned by
 // jest.global-setup.js (Testcontainers locally; CI passthrough).
 import { PrismaClient } from '@prisma/client';
-import { IMPORT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types/values';
 import { PrismaImportSuggestionUsage } from './import-suggestion-usage';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;

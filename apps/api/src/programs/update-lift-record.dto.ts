@@ -16,7 +16,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { SET_STRUCTURE_LIMITS, SET_STYLES, SetStyle, UpdateLiftRecordRequest } from '@lifting-logbook/types';
+import type { SetStyle, UpdateLiftRecordRequest } from '@lifting-logbook/types';
+import { SET_STRUCTURE_LIMITS, SET_STYLES } from '@lifting-logbook/types/values';
 import { SetStageDto } from './create-lift-record.dto';
 import { MAX_NOTES_LENGTH, MAX_REPS, MAX_SET_MODIFICATIONS, MAX_WEIGHT } from './lift-record.limits';
 

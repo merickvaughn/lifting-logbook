@@ -5,7 +5,7 @@ import {
   mapSupplementSheet,
   timingSlot,
 } from '../../../src/supplements/import';
-import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types';
+import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 
 const HEADER = ['Compound', 'Amount', 'Timing', 'Purpose', 'Notes'];
 const sheet = (rows: string[][], links: Record<string, string> = {}) => {

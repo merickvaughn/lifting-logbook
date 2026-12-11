@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
-import { LIFT_NAMES } from '@lifting-logbook/types';
+import { LIFT_NAMES } from '@lifting-logbook/types/values';
 
 jest.mock('@/lib/api', () => ({
   fetchLiftCatalog: jest.fn(),

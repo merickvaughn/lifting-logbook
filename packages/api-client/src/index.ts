@@ -115,7 +115,7 @@ import type {
   InitializeMacrocycleRequest,
   StartNewMacrocycleRequest,
 } from '@lifting-logbook/types';
-import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import type { ApiErrorCode } from '@lifting-logbook/types';
 import {
   findResponseMismatch,

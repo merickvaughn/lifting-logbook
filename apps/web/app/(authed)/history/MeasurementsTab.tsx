@@ -2,7 +2,7 @@
 
 import { memo, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import type { MeasurementKindDef } from '@lifting-logbook/core';
-import { LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types';
+import { LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
 import type { BodyMeasurementResponse, BodyMeasurementSide, BodyMeasurementValue, LengthUnit } from '@lifting-logbook/types';
 import {
   aroundToFlat,

@@ -15,7 +15,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { COMPLEX_LIMITS, ComplexComponent, ComplexInterval, CreateBarbellComplexRequest } from '@lifting-logbook/types';
+import type { ComplexComponent, ComplexInterval, CreateBarbellComplexRequest } from '@lifting-logbook/types';
+import { COMPLEX_LIMITS } from '@lifting-logbook/types/values';
 import { trimString } from './create-lift-modification.dto';
 
 /** One component. Whether `lift` names a lift is checked in the controller, against the custom lifts. */
