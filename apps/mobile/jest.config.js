@@ -22,7 +22,8 @@ module.exports = {
     }),
   },
   setupFiles: ['<rootDir>/jest.setup.ts'],
-  // The win32 timeout from jest.config.base.js: under a full `turbo run test` a cold React Native
-  // transform can pass Jest's 5 s default (#567, #1397).
-  ...(process.platform === 'win32' ? { testTimeout: 15000 } : {}),
+  // jest.config.base.js's timeout, on every platform here: the first test to render Expo Router
+  // pays for its cold React Native transform, which took over 5 s on Linux CI while the other
+  // workspaces' suites ran beside it (#567, #1397, and CI runs 48723804959 and 48725038672).
+  testTimeout: 15000,
 };
