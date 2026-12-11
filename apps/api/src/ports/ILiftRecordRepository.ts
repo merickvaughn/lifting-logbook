@@ -1,5 +1,28 @@
 import { LiftRecord, LoggedSetGroup, NotedSet, SetSlot, liftIdFor } from '@lifting-logbook/core';
 import type { SetStage, SetStyle } from '@lifting-logbook/types';
+import { RequestConflictError } from './errors';
+
+/**
+ * The refusal {@link ILiftRecordRepository.moveWorkoutSets} throws when two of a workout's sets,
+ * logged on different dates, would become one set on the new date (#1997).
+ */
+export function workoutSetsCollideError(cause?: unknown): RequestConflictError {
+  return new RequestConflictError(
+    'This workout has the same set logged on two dates, so its sets can’t all move to one date. Delete one of them in History, then change the date.',
+    { code: 'workout-sets-collide', cause },
+  );
+}
+
+/** Whether moving `sets`, one workout's, to one date would put two of them on the same key (#1997). */
+export function workoutSetsCollide(sets: Iterable<Pick<LiftRecord, 'lift' | 'occurrence' | 'setNum'>>): boolean {
+  const seen = new Set<string>();
+  for (const { lift, occurrence, setNum } of sets) {
+    const key = [lift, occurrence ?? 0, setNum].join('\0');
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
+}
 
 /**
  * What a lift record's update can change. An omitted field is left as it is. `null` clears a set's
@@ -186,6 +209,14 @@ export interface ILiftRecordRepository {
    * Returns the number of rows deleted.
    */
   deleteLiftRecordsByNaturalKeys(program: string, naturalKeys: string[]): Promise<number>;
+
+  /**
+   * Moves every set logged in one workout to `date` (#1997), as its date changes. Returns the
+   * number of sets moved. Throws {@link workoutSetsCollideError}, moving none, when a set would land on one the workout already has on `date`: the same lift,
+   * occurrence and set number. In a request it runs in the request's transaction, so a failure
+   * after it undoes it too.
+   */
+  moveWorkoutSets(program: string, macrocycleNum: number, workoutNum: number, date: Date): Promise<number>;
 
   /**
    * Each macrocycle's first and last record date, keyed by number, for the program, or for
