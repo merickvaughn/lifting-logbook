@@ -150,7 +150,8 @@ columns.
 - **What a row plans.** A row's `Sets` stays the set count, and `Reps` stays the target for a `reps`
   lift. A row of a `time`, `distance` or `calories` lift plans its target in a new optional
   **Target** column: seconds (`15s`, `1m30s`), a distance (`2000m`, `40yd`) or calories (`20cal`).
-  So Battle Ropes is planned as Sets 10, Target `15s`, with the rest from the row's rest time. A
+  So Battle Ropes is planned as Sets 10, Target `15s`, with its rest from the timer's rest setting for the lift (a per-lift override
+  of 45 s here). A
   conditioning set's weight never comes from a max: the logger prefills it from the last time and
   the lifter types it. A row's `weightPct` is ignored for a conditioning row.
 - **Logged set.** `lift_record` gains `intent` (nullable; null means strength), written from the
@@ -164,7 +165,7 @@ columns.
 | 2 | Weekly sets per muscle (`packages/core/src/services/volume/`) | Counts (primary 1, secondary ½) | **Not counted.** The week shows a separate conditioning total: sets, minutes and distance |
 | 3 | PRs | Heaviest weight, best estimated 1RM | **Per measure:** longest time, longest distance, fastest time over a repeated distance, most reps in a set time. Weight PRs ignore it |
 | 4 | History | weight × reps | The measure: "10 × 0:15", "2,000 m · 7:42", "3 × 15 @ 95 lb · conditioning" |
-| 5 | Timer | Preset set and rest times | A `time` row's Target is the set phase; rest as planned |
+| 5 | Timer | Preset set and rest times | A `time` row's Target is the set phase; rest from the timer's settings as today |
 | 6 | Planning | Weight from the max | Weight prefilled from the last time and typed by the lifter; never from the max |
 
 ### 5. How conditioning progresses
