@@ -106,6 +106,8 @@ const _liftRecordRepo: ILiftRecordRepository = {
     Promise.resolve(null),
   deleteLiftRecordsByNaturalKeys: (): Promise<number> =>
     Promise.resolve(0),
+  moveWorkoutSets: (): Promise<number> =>
+    Promise.resolve(0),
 };
 
 // ---------------------------------------------------------------------------

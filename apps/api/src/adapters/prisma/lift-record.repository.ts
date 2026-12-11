@@ -28,6 +28,8 @@ import {
   LoggedSetCount,
   latestWorkoutByLift,
   setsByLift,
+  workoutSetsCollide,
+  workoutSetsCollideError,
 } from '../../ports/ILiftRecordRepository';
 
 const tracer = trace.getTracer('prisma-lift-record-repository');
@@ -356,6 +358,21 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
       },
     });
     return count;
+  }
+
+  async moveWorkoutSets(program: string, macrocycleNum: number, workoutNum: number, date: Date): Promise<number> {
+    const where = { userId: this.userId, program, macrocycleNum, workoutNum };
+    // Checked first so the usual refusal names the cause; a set logged into the workout between
+    // the read and the update still fails on the unique key, which says the same.
+    const sets = await this.prisma.liftRecord.findMany({ where, select: { lift: true, occurrence: true, setNum: true } });
+    if (workoutSetsCollide(sets)) throw workoutSetsCollideError();
+    try {
+      const { count } = await this.prisma.liftRecord.updateMany({ where, data: { date } });
+      return count;
+    } catch (e) {
+      if (e instanceof PrismaClientKnownRequestError && e.code === 'P2002') throw workoutSetsCollideError(e);
+      throw e;
+    }
   }
 
   async getMacrocycleDateRanges(program: string, macrocycleNum?: number): Promise<Map<number, DateRange>> {

@@ -6505,7 +6505,8 @@
           "supplement-not-removed",
           "supplement-stale",
           "transaction-timeout",
-          "workout-not-found"
+          "workout-not-found",
+          "workout-sets-collide"
         ]
       },
       "AssignConflict": {
