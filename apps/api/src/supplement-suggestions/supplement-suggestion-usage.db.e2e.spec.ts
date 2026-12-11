@@ -13,7 +13,7 @@ import { Test } from '@nestjs/testing';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ClsService } from 'nestjs-cls';
 import { PrismaClient } from '@prisma/client';
-import { IMPORT_SUGGESTION_HOURLY_LIMIT, SUPPLEMENT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_HOURLY_LIMIT, SUPPLEMENT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types/values';
 import { RLS_TX_CLIENT, RLS_USER_ID_KEY } from '../adapters/prisma/rls-context';
 import { AppModule } from '../app.module';
 import { PrismaImportSuggestionUsage, SUPPLEMENT_COUNT } from '../import-suggestions/import-suggestion-usage';

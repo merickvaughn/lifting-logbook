@@ -5,7 +5,7 @@ import type {
   ImportPreviewResponse,
   ImportSpellingCollision,
 } from '@lifting-logbook/types';
-import { buildLiftLookup, NO_COLUMN_OVERRIDES, resolveLiftValue } from './importReview';
+import { NO_COLUMN_OVERRIDES } from './importReview';
 import { ImportStep } from './importSteps';
 import { importWizardReducer, type ImportWizardAction } from './importWizardReducer';
 import { initialImportWizardState, type ImportWizardState } from './importWizardState';
@@ -41,7 +41,8 @@ function start(): State {
 function edited(): State {
   return reduce(
     start(),
-    { type: 'set', patch: { file: 'file.csv', step: ImportStep.REVIEW } },
+    { type: 'set', patch: { file: 'file.csv' } },
+    { type: 'stepSet', step: ImportStep.REVIEW },
     { type: 'previewLoaded', res: previewOf([ambiguous(1, 'Squats'), ambiguous(2, 'Squats')]) },
     { type: 'columnMapped', sourceHeader: 'Wt', value: 'weight', originalField: '' },
     { type: 'rowExcluded', key: '__ambiguous_2' },
@@ -310,7 +311,6 @@ describe('importWizardReducer', () => {
         { key: 'mystery', label: 'Mystery', kind: 'update', before: '1', after: '2' },
         { key: 'bench', label: 'Bench', kind: 'skip' },
       ];
-      const lookup = buildLiftLookup([]);
       const state = reduce(
         start(),
         { type: 'maxLiftTextChanged', lift: 'typed', text: 'mine' },
@@ -324,7 +324,7 @@ describe('importWizardReducer', () => {
             ['mystery', 'Deadlift'],
             ['typed', 'Squat'],
           ]),
-          resolve: (raw) => resolveLiftValue(lookup, raw),
+          resolvedSpellings: new Map(),
         },
       );
       expect(state.reviewMaxes?.map((m) => m.lift)).toEqual(['squat', 'mystery']);
@@ -333,13 +333,104 @@ describe('importWizardReducer', () => {
       expect(state.reviewEditsDiscarded).toBe(true);
       expect(state.step).toBe(ImportStep.REVIEW);
     });
+
+    it('pre-fills an unknown spelling from the lifts it was resolved to, and a suggestion wins', () => {
+      const rows = {
+        ...previewOf([]).preview,
+        unknownLifts: [{ spelling: 'BS' }, { spelling: 'DL' }, { spelling: 'Zzz' }],
+      } as ImportPreviewResponse['preview'];
+      const state = reduce(start(), {
+        type: 'reviewEntered',
+        rows,
+        rowsReplaced: false,
+        editsDiscarded: false,
+        destination: 'program-spec',
+        suggested: new Map([['DL', 'Deadlift']]),
+        resolvedSpellings: new Map([
+          ['BS', 'Back Squat'],
+          ['DL', 'Romanian Deadlift'],
+        ]),
+      });
+      expect([...state.unknownLiftText]).toEqual([
+        ['BS', 'Back Squat'],
+        ['DL', 'Deadlift'],
+      ]);
+    });
+  });
+
+  // Step moves (#1731). Back follows the visible steps, so it skips Assign unless Assign is shown.
+  describe('steps', () => {
+    const at = (step: (typeof ImportStep)[keyof typeof ImportStep]) => reduce(start(), { type: 'stepSet', step });
+
+    it.each([
+      [ImportStep.CLASSIFY, false, ImportStep.SOURCE],
+      [ImportStep.MAP_COLUMNS, false, ImportStep.CLASSIFY],
+      [ImportStep.REVIEW, false, ImportStep.MAP_COLUMNS],
+      [ImportStep.PREVIEW, false, ImportStep.REVIEW],
+      [ImportStep.ASSIGN, true, ImportStep.REVIEW],
+      [ImportStep.PREVIEW, true, ImportStep.ASSIGN],
+    ])('Back from step %s (Assign shown: %s) goes to step %s', (from, assignActive, to) => {
+      expect(reduce(at(from), { type: 'stepBack', assignActive }).step).toBe(to);
+    });
+
+    it('clears the error and the Assign notice on Back', () => {
+      const state = reduce(
+        at(ImportStep.PREVIEW),
+        { type: 'set', patch: { error: 'oops', assignNotice: 'regrouped' } },
+        { type: 'stepBack', assignActive: true },
+      );
+      expect(state.error).toBeNull();
+      expect(state.assignNotice).toBeNull();
+    });
+
+    it('returns the same state for a move to the step it is on', () => {
+      const state = at(ImportStep.REVIEW);
+      expect(reduce(state, { type: 'stepSet', step: ImportStep.REVIEW })).toBe(state);
+    });
+  });
+
+  // A request's lifecycle (#1731).
+  describe('requests', () => {
+    it('leaves busy false and the error set after a failed request', () => {
+      const started = reduce(start(), { type: 'set', patch: { error: 'earlier' } }, { type: 'requestStarted', clearError: true });
+      expect(started.busy).toBe(true);
+      expect(started.error).toBeNull();
+      const failed = reduce(started, { type: 'requestFailed', message: 'Preview failed' }, { type: 'requestEnded' });
+      expect(failed.busy).toBe(false);
+      expect(failed.error).toBe('Preview failed');
+    });
+
+    it('keeps an earlier error when a request starts without clearing it', () => {
+      const state = reduce(start(), { type: 'set', patch: { error: 'earlier' } }, { type: 'requestStarted', clearError: false });
+      expect(state.busy).toBe(true);
+      expect(state.error).toBe('earlier');
+    });
+
+    it('returns the same state when a request ends with nothing in flight', () => {
+      const state = start();
+      expect(reduce(state, { type: 'requestEnded' })).toBe(state);
+    });
+  });
+
+  describe('tab previews', () => {
+    it('records each preview and drops only the failed ones it is asked to', () => {
+      const state = reduce(
+        start(),
+        { type: 'tabPreviewSet', key: 'a', preview: { status: 'error', message: 'x' } },
+        { type: 'tabPreviewSet', key: 'b', preview: { status: 'error', message: 'y' } },
+        { type: 'tabPreviewSet', key: 'c', preview: { status: 'loading' } },
+        { type: 'failedTabPreviewsCleared', keys: ['a', 'c', 'missing'] },
+      );
+      expect(state.tabPreviews).toEqual({ b: { status: 'error', message: 'y' }, c: { status: 'loading' } });
+    });
   });
 
   describe('assign and commit', () => {
     it('sends the lifter back to Assign with nothing planned when the server refuses the grouping', () => {
       const state = reduce(
         start(),
-        { type: 'set', patch: { step: ImportStep.PREVIEW, assignNotice: 'old', commitErrors: [] } },
+        { type: 'stepSet', step: ImportStep.PREVIEW },
+        { type: 'set', patch: { assignNotice: 'old', commitErrors: [] } },
         { type: 'breakdownRefused' },
       );
       expect(state.step).toBe(ImportStep.ASSIGN);

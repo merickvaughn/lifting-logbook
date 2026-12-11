@@ -1,5 +1,6 @@
 import { roundToDisplay, setStructureProblem, stageNumber, stageRestText } from '@lifting-logbook/core';
-import { SET_STRUCTURE_LIMITS, type SetStage, type SetStyle } from '@lifting-logbook/types';
+import type { SetStage, SetStyle } from '@lifting-logbook/types';
+import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import type { StagePlan } from '../workoutPlan';
 import { readReps, readWeight, STAGE_ENTRY_RULES } from './sets';
 import type { LoggedSet } from './types';

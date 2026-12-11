@@ -12,7 +12,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { liftRecordNaturalKey } from '@lifting-logbook/core';
-import { emptyFocusDayState, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { emptyFocusDayState, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import { seedTrainingMaxes } from '../adapters/in-memory/fixtures';
 import {
   MACROCYCLE_LOCK_NAMESPACE,

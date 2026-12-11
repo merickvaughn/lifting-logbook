@@ -117,7 +117,8 @@ export function SourceStep({ w }: { w: ImportWizardController }) {
               choices={state.tabChoices}
               onChange={(choices) => dispatch({ type: 'tabChoicesChanged', choices })}
               previews={state.tabPreviews}
-              setPreviews={(update) => dispatch({ type: 'tabPreviewsChanged', update })}
+              onPreview={(key, preview) => dispatch({ type: 'tabPreviewSet', key, preview })}
+              onClearFailedPreviews={(keys) => dispatch({ type: 'failedTabPreviewsCleared', keys })}
             />
           )}
         </>

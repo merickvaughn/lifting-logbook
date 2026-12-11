@@ -8,7 +8,8 @@ import {
   provisionalWorkoutKey,
   sameWorkout,
 } from '@src/core';
-import type { KeyValueStore, TimerRunState, TimerWorkoutKey } from '@src/core';
+import type { KeyValueStore, TimerWorkoutKey } from '@src/core';
+import { makeRun } from '../../support/timerFixtures';
 
 /**
  * The timer's storage over the key-value port (#1634): the `ll.timer.v1` blob, its
@@ -16,21 +17,8 @@ import type { KeyValueStore, TimerRunState, TimerWorkoutKey } from '@src/core';
  * covers only its localStorage implementation of the port.
  */
 
-const WORKOUT: TimerWorkoutKey = { program: '531', macrocycleNum: 1, workoutNum: 3 };
-
-function makeRun(overrides: Partial<TimerRunState> = {}): TimerRunState {
-  return {
-    idx: 2,
-    on: { liftIndex: 0, setOrdinal: 1, kind: 'set', lift: 'Bench Press' },
-    startedAt: 1_700_000_000_000,
-    pausedMs: 0,
-    pausedAt: null,
-    bonus: 0,
-    workout: WORKOUT,
-    classifications: {},
-    ...overrides,
-  };
-}
+// The workout `makeRun` runs in.
+const WORKOUT: TimerWorkoutKey = makeRun().workout;
 
 /** An in-memory store, answering each call on a later macrotask when `slow`, as AsyncStorage does. */
 function memoryStore(slow = false): KeyValueStore & { data: Map<string, string> } {

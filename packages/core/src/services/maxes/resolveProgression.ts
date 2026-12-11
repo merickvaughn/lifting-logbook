@@ -1,4 +1,5 @@
-import { DEFAULT_WEIGHT_INCREMENT, ProgressionType } from '@lifting-logbook/types';
+import type { ProgressionType } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import type { CatalogProgression } from '../../catalog/lifts';
 
 /**

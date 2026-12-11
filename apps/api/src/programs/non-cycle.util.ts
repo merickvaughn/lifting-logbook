@@ -1,5 +1,5 @@
 import { LiftRecord, toUTCMidnight, toIsoDate } from '@lifting-logbook/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { InvalidRequestError, RecordNotFoundError } from '../ports/errors';

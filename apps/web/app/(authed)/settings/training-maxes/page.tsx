@@ -5,7 +5,7 @@ import {
   fetchTrainingMaxHistory,
   fetchTrainingMaxImportBatches,
 } from '@/lib/api';
-import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import type { TrainingMaxImportBatchSummary } from '@lifting-logbook/types';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';

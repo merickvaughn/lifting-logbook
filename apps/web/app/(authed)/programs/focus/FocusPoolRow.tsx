@@ -1,14 +1,16 @@
 'use client';
 
 import { builtInLiftFor } from '@lifting-logbook/core';
+import type {
+  FocusBlock,
+  FocusInclude,
+  FocusPoolEntry,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   FOCUS_INCLUDES,
   FOCUS_LIMITS,
-  type FocusBlock,
-  type FocusInclude,
-  type FocusPoolEntry,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import { INCLUDE_LABELS } from '@lifting-logbook/view-models';

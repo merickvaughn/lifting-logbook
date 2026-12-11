@@ -105,6 +105,9 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
 /** What both surfaces say once the last timed set is behind the lifter (#1921). */
 export const WORKOUT_FINISHED_LABEL = 'Every timed set is done';
 
+/** Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). */
+export const TIMER_LOGS_NOTHING_HINT = "The timer logs nothing: record your sets with Start Logging";
+
 /**
  * Drives a timed workout session.
  *

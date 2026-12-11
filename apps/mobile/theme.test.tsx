@@ -2,7 +2,8 @@ import { themes } from '@lifting-logbook/design-tokens';
 import { render, screen } from '@testing-library/react-native';
 import { StyleSheet, useColorScheme } from 'react-native';
 
-import App from './App';
+import HomeScreen from './app/(authed)/index';
+import { ThemeProvider } from './theme';
 
 // expo-status-bar renders nothing under Jest; record its props instead.
 jest.mock('expo-status-bar', () => ({ StatusBar: jest.fn(() => null) }));
@@ -14,10 +15,14 @@ type DeviceScheme = ReturnType<typeof useColorScheme>;
 
 // React Native's own Jest setup (react-native/jest/setup.js) replaces useColorScheme with a
 // jest.fn that returns 'light'; setting its return value is what the app sees as the device's
-// setting.
+// setting. The screen is wrapped in the theme as app/_layout.tsx wraps it.
 function renderUnder(scheme: DeviceScheme) {
   jest.mocked(useColorScheme).mockReturnValue(scheme);
-  render(<App />);
+  render(
+    <ThemeProvider>
+      <HomeScreen />
+    </ThemeProvider>,
+  );
   return {
     background: StyleSheet.flatten(screen.getByTestId('home-screen').props.style).backgroundColor,
     statusBarStyle: StatusBar.mock.lastCall?.[0].style,
@@ -29,7 +34,7 @@ afterEach(() => {
   StatusBar.mockClear();
 });
 
-describe('the theme follows the device color scheme', () => {
+describe('the home screen follows the device color scheme', () => {
   it('uses navy-dark and light status-bar content when the device is dark', () => {
     const { background, statusBarStyle } = renderUnder('dark');
     expect(background).toBe(themes['navy-dark'].colorBg);

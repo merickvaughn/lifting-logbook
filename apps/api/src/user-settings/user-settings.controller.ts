@@ -1,10 +1,12 @@
 import { BadRequestException, Body, Controller, Get, Inject, Patch, Put } from '@nestjs/common';
 import { normalizeTimerSettings } from '@lifting-logbook/core';
-import {
-  MAX_TIMER_SETTINGS_BYTES,
+import type {
   TimerSettingsResponse,
   UserSettingsResponse,
 } from '@lifting-logbook/types';
+import {
+  MAX_TIMER_SETTINGS_BYTES,
+} from '@lifting-logbook/types/values';
 import { PutTimerSettingsDto } from './put-timer-settings.dto';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
