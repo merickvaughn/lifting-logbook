@@ -62,6 +62,8 @@ export default function SignInScreen() {
       </Text>
       {step === 'email' ? (
         <>
+          {/* Above the field, so the keyboard never covers it. */}
+          <Text style={styles.hint}>New to Lifting Logbook? Create your account on the web app first.</Text>
           <Text style={styles.label} nativeID="email-label">
             Email
           </Text>
@@ -83,7 +85,6 @@ export default function SignInScreen() {
           />
           {errorText}
           <Button label="Email me a code" onPress={sendCode} disabled={busy || email.trim() === ''} />
-          <Text style={styles.hint}>New to Lifting Logbook? Create your account on the web app first.</Text>
         </>
       ) : (
         <>
@@ -140,6 +141,6 @@ function makeStyles(theme: Theme) {
     },
     gap: { height: 12 },
     error: { marginTop: -8, marginBottom: 16, fontSize: 14, color: theme.colorErrorText },
-    hint: { marginTop: 16, fontSize: 14, color: theme.colorTextMuted },
+    hint: { marginBottom: 16, fontSize: 14, color: theme.colorTextMuted },
   });
 }
