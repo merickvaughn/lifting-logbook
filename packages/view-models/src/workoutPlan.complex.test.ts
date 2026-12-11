@@ -132,17 +132,17 @@ describe('buildLiftDetails — a row naming a complex plans from its weakest lif
   });
 
   describe('a complex with its own training max (#1571)', () => {
-    const OWN = { ...BEAR, trainingMax: 67.5 };
+    const OWN = { ...BEAR, trainingMax: 107.5 };
     const atHalf = { ...row, sets: 3, warmUpPct: '', wtDecrementPct: 0, loadPct: 0.5, increment: 1.25 };
     const maxes = [max('Power Clean', 135), max('Front Squat', 185), max('Push Press', 155)];
 
     it('plans the row’s percentage of its own max, in place of the weakest lift’s', () => {
       const [detail] = buildLiftDetails(workout, [atHalf], maxes, [], [OWN]);
-      expect(detail?.tm).toBe(67.5);
+      expect(detail?.tm).toBe(107.5);
       expect(detail?.plannedSets.map((s) => [s.type, s.weight])).toEqual([
-        ['work', 33.75],
-        ['work', 33.75],
-        ['work', 33.75],
+        ['work', 53.75],
+        ['work', 53.75],
+        ['work', 53.75],
       ]);
       expect(detail?.complex).toEqual({ found: true, name: 'Bear', components: BEAR.components, ownMax: true, missing: [] });
     });
@@ -157,7 +157,7 @@ describe('buildLiftDetails — a row naming a complex plans from its weakest lif
     it('plans even when a component has no max, since the weakest lift no longer decides', () => {
       const [detail] = buildLiftDetails(workout, [atHalf], [max('Power Clean', 135)], [], [OWN]);
       expect(detail?.complex?.missing).toEqual([]);
-      expect(detail?.plannedSets.map((s) => s.weight)).toEqual([33.75, 33.75, 33.75]);
+      expect(detail?.plannedSets.map((s) => s.weight)).toEqual([53.75, 53.75, 53.75]);
     });
 
     it('reads a complex from an API before #1571, which sends no training max, as having none', () => {

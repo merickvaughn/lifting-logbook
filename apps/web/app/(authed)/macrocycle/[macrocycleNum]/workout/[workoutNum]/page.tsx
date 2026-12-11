@@ -158,7 +158,7 @@ export default async function WorkoutLoggingPage({
   const timerAvailable = isTimeable(statusOf(workout, await getUserToday()));
   workout.lifts.forEach((wl, liftIndex) => {
     const spec = liftSpecs[liftIndex];
-    const planned = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexList);
+    const planned = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexList, unit);
     if (planned === undefined) return;
     const workWeights = planned.plannedSets.filter((s) => s.type === 'work').map((s) => s.weight);
     // The API lists a complex's sets under its slot, each with its lift and round (#1496).
@@ -214,6 +214,7 @@ export default async function WorkoutLoggingPage({
     const { warmUpSets, workSets } = liftSets(
       planLift(spec, tm, {
         progression,
+        unit,
         ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
       }),
     );
@@ -308,7 +309,7 @@ export default async function WorkoutLoggingPage({
       warmUpSets,
       workingSets,
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
-      ...(spec && { plan: { spec, liftMax: tm, ...(progression && { progression }) } }),
+      ...(spec && { plan: { spec, liftMax: tm, unit, ...(progression && { progression }) } }),
       ...(progression && { progressionRule: { type: progression.rule.type, increment: progression.rule.increment } }),
       ...(wl.added && { added: true }),
       // The superset or circuit the workout plans it in, logged on one card (#1744).

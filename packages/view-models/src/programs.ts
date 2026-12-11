@@ -310,7 +310,7 @@ const PROGRAM_CATALOG: Program[] = [
     weeks: 4,
     daysPerWeek: 3,
     progression:
-      'Rounds build from 2 to 4 over the four weeks, as Javorek has a newcomer build up. The weight rises across a day’s rounds with the heaviest last, loaded from the training max of the weakest of the five lifts. A round planned under the empty bar is done with the empty bar. Complex sets never change a training max.',
+      'Rounds build from 2 to 4 over the four weeks, as Javorek has a newcomer build up. The weight rises across a day’s rounds with the heaviest last, loaded from the training max of the weakest of the five lifts. Complex sets never change a training max.',
     deloads: 'None: the program is four weeks of light complexes.',
     periodization: 'Four weeks, adding a round each week up to four.',
     purposes: ['Sports', 'Beginner'],
