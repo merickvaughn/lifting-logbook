@@ -28,6 +28,7 @@ import type {
   TimerSound,
 } from '@lifting-logbook/core';
 import { Field } from '@/components/form/Field';
+import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
@@ -215,13 +216,9 @@ function DurationRow({
 }) {
   const name = context ? `${label} (${context})` : label;
   return (
-    <div className={styles.settingRow}>
-      <span className={styles.settingMeta}>
-        <span className={styles.settingName}>{label}</span>
-        <span className={styles.settingHint}>{hint}</span>
-      </span>
+    <Field label={label} hint={hint}>
       <DurationStepper name={name} value={value} step={step} onChange={onChange} />
-    </div>
+    </Field>
   );
 }
 
@@ -237,11 +234,7 @@ function ToggleRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className={styles.settingRow}>
-      <span className={styles.settingMeta}>
-        <span className={styles.settingName}>{label}</span>
-        <span className={styles.settingHint}>{hint}</span>
-      </span>
+    <Field label={label} hint={hint}>
       <button
         type="button"
         role="switch"
@@ -250,44 +243,7 @@ function ToggleRow({
         className={`${styles.switch} ${checked ? styles.switchOn : ''} focus-ring`}
         onClick={() => onChange(!checked)}
       />
-    </div>
-  );
-}
-
-function SegmentedRow<T extends string>({
-  label,
-  hint,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  options: readonly T[];
-  value: T;
-  onChange: (next: T) => void;
-}) {
-  return (
-    <div className={styles.settingRow}>
-      <span className={styles.settingMeta}>
-        <span className={styles.settingName}>{label}</span>
-        <span className={styles.settingHint}>{hint}</span>
-      </span>
-      <div className={styles.segRow} role="radiogroup" aria-label={label}>
-        {options.map((option) => (
-          <button
-            key={option}
-            type="button"
-            role="radio"
-            aria-checked={value === option}
-            className={`${styles.seg} ${value === option ? styles.segActive : ''} focus-ring`}
-            onClick={() => onChange(option)}
-          >
-            {option}
-          </button>
-        ))}
-      </div>
-    </div>
+    </Field>
   );
 }
 
@@ -639,17 +595,18 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
 
       <h2 className={styles.sectionTitle}>Alerts &amp; behavior</h2>
       <div className={styles.card}>
-        <SegmentedRow
-          label="Alert"
-          hint="Fires at the end of every phase"
-          options={ALERT_MODES}
-          value={settings.behavior.alert}
-          onChange={(value) => {
-            const next = clone(settings);
-            next.behavior.alert = value;
-            onChange(next);
-          }}
-        />
+        <Field label="Alert" hint="Fires at the end of every phase">
+          <Seg
+            label="Alert"
+            options={ALERT_MODES.map((mode) => [mode, mode] as const)}
+            value={settings.behavior.alert}
+            onChange={(value) => {
+              const next = clone(settings);
+              next.behavior.alert = value;
+              onChange(next);
+            }}
+          />
+        </Field>
         <ToggleRow
           label="Count up past zero"
           hint="Rest keeps counting instead of auto-starting the next set"

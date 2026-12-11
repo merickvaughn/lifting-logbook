@@ -215,7 +215,7 @@ describe('WorkoutTimerView', () => {
       expect(gaps()).toEqual([]);
 
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
-      const gap = screen.getByLabelText('Between lifts');
+      const gap = screen.getByRole('textbox', { name: 'Between lifts' });
       expect(gap).toHaveValue('0:00');
       await user.clear(gap);
       await user.type(gap, '0:20');
@@ -301,11 +301,11 @@ describe('WorkoutTimerView', () => {
       await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
-      const before = screen.getByLabelText('Working set') as HTMLInputElement;
+      const before = screen.getByRole('textbox', { name: 'Working set' }) as HTMLInputElement;
       expect(before.value).toBe('1:00');
 
       await user.click(screen.getByRole('button', { name: 'Increase Working set' }));
-      expect((screen.getByLabelText('Working set') as HTMLInputElement).value).toBe('1:05');
+      expect((screen.getByRole('textbox', { name: 'Working set' }) as HTMLInputElement).value).toBe('1:05');
     });
 
     it('gives same-labelled durations distinct accessible names', async () => {
@@ -316,7 +316,7 @@ describe('WorkoutTimerView', () => {
       // "Working set" appears under the preset AND under the deload defaults. Both
       // must be individually addressable, or a screen-reader user cannot tell which
       // one they are editing.
-      expect(screen.getByLabelText('Working set')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Working set' })).toBeInTheDocument();
       expect(screen.getByLabelText('Working set (Deload)')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /Bench Press/ }));
@@ -328,12 +328,12 @@ describe('WorkoutTimerView', () => {
       await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
-      const input = screen.getByLabelText('Working set');
+      const input = screen.getByRole('textbox', { name: 'Working set' });
       await user.clear(input);
       await user.type(input, 'abc');
       await user.tab();
 
-      expect((screen.getByLabelText('Working set') as HTMLInputElement).value).toBe('1:00');
+      expect((screen.getByRole('textbox', { name: 'Working set' }) as HTMLInputElement).value).toBe('1:00');
     });
 
     describe('sounds (#1584)', () => {
@@ -385,6 +385,23 @@ describe('WorkoutTimerView', () => {
         );
       });
 
+      it('renders the alert, toggle and duration rows as the shared labelled rows (#1077)', async () => {
+        const user = userEvent.setup();
+        await renderView();
+        await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+        const alert = screen.getByRole('group', { name: 'Alert', description: 'Fires at the end of every phase' });
+        const modes = within(within(alert).getByRole('radiogroup', { name: 'Alert' })).getAllByRole('radio');
+        expect(modes.map((radio) => radio.textContent)).toEqual(['Both', 'Beep', 'Vibrate', 'Silent']);
+        const countUp = screen.getByRole('group', { name: 'Count up past zero' });
+        expect(within(countUp).getByRole('switch', { name: 'Count up past zero' })).toBeInTheDocument();
+        expect(screen.getAllByRole('group', { name: 'Working set' }).length).toBeGreaterThan(0);
+
+        await user.click(within(alert).getByRole('radio', { name: 'Vibrate' }));
+        expect(within(alert).getByRole('radio', { name: 'Vibrate' })).toBeChecked();
+        expect((await storedBehavior()).alert).toBe('Vibrate');
+      });
+
       it('offers the music setting only where the browser supports it', async () => {
         const user = userEvent.setup();
         await renderView();
@@ -428,7 +445,7 @@ describe('WorkoutTimerView', () => {
 
       // "Working set" now appears under the preset, the deload defaults AND the
       // accessory defaults. All three must stay individually addressable.
-      expect(screen.getByLabelText('Working set')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Working set' })).toBeInTheDocument();
       expect(screen.getByLabelText('Working set (Deload)')).toBeInTheDocument();
       expect(screen.getByLabelText('Working set (Accessory)')).toBeInTheDocument();
       expect(screen.getByLabelText('Between working sets (Accessory)')).toBeInTheDocument();
@@ -766,7 +783,7 @@ describe('WorkoutTimerView', () => {
 
       // Level 2: the Sounds section has its own "Activation" card (#1584).
       expect(screen.getByRole('heading', { name: 'Activation', level: 2 })).toBeInTheDocument();
-      expect(screen.getByLabelText('Activation')).toHaveValue('1:00');
+      expect(screen.getByRole('textbox', { name: 'Activation' })).toHaveValue('1:00');
     });
 
     it('offers a per-lift activation override only for a lift that has one', async () => {
