@@ -66,7 +66,8 @@ export function findOrphans(dirNames, worktreesDir, registeredPaths) {
 
 export function isGenerated(relPath) {
   const parts = relPath.split('/');
-  return parts.slice(0, -1).some((p) => GENERATED_DIRS.has(p)) || GENERATED_FILE.test(relPath);
+  // A linked worktree has a `.git` file (a pointer to the repository), not a directory.
+  return parts.slice(0, -1).some((p) => GENERATED_DIRS.has(p)) || parts.at(-1) === '.git' || GENERATED_FILE.test(relPath);
 }
 
 /**

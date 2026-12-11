@@ -11,6 +11,7 @@ import {
   parseArgs,
   parseRemovedPaths,
   parseWorktreeList,
+  removeTree,
   sweep,
   unsavedFiles,
 } from './sweep-orphan-worktrees.mjs';
@@ -29,6 +30,7 @@ test('findOrphans never returns a registered worktree or a directory holding one
 test('isGenerated flags installed and generated files only', () => {
   assert.ok(isGenerated('apps/web/node_modules/x/index.js'));
   assert.ok(isGenerated('packages/core/tsconfig.tsbuildinfo'));
+  assert.ok(isGenerated('.git'), 'a linked worktree has a .git pointer file');
   assert.ok(!isGenerated('apps/web/app/page.tsx'));
 });
 
@@ -72,6 +74,7 @@ function fixture() {
     mkdirSync(join(wt, name, 'node_modules', 'p'), { recursive: true });
     writeFileSync(join(wt, name, 'node_modules', 'p', 'i.js'), 'x');
     writeFileSync(join(wt, name, file), 'x');
+    writeFileSync(join(wt, name, '.git'), 'gitdir: /gone');
   }
   return { root, wt };
 }
@@ -104,6 +107,20 @@ test('sweep deletes only safe orphans, keeps unsaved work, and a registered work
     assert.match(skipped.work, /unsaved work.*notes\.md/);
     assert.match(skipped.held, /held by a live process/);
     assert.ok(logs.some((l) => l.startsWith('SKIPPED work')), 'skips are logged');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('removeTree deletes a nested tree (robocopy /MIR on Windows, rm -r elsewhere)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sweep-rm-'));
+  try {
+    const dir = join(root, 'orphan');
+    mkdirSync(join(dir, 'node_modules', 'p', 'deep'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', 'p', 'deep', 'i.js'), 'x');
+    writeFileSync(join(dir, 'a.txt'), 'x');
+    removeTree(dir);
+    assert.ok(!existsSync(dir));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
