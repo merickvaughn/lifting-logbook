@@ -28,6 +28,12 @@ export function resetClerk() {
   clerk.token = 'test-session-token';
   clerk.signIn.status = 'needs_first_factor';
   jest.clearAllMocks();
+  // clearAllMocks keeps an implementation a test set, so put back the defaults: every call succeeds.
+  const ok = async () => ({ error: null as unknown });
+  clerk.signIn.emailCode.sendCode.mockImplementation(ok);
+  clerk.signIn.emailCode.verifyCode.mockImplementation(ok);
+  clerk.signIn.finalize.mockImplementation(ok);
+  clerk.signIn.reset.mockImplementation(ok);
 }
 
 export const ClerkProvider = ({ children }: { children: ReactNode }) => <>{children}</>;

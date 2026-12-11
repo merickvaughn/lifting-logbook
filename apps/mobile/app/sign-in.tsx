@@ -24,6 +24,14 @@ export default function SignInScreen() {
 
   if (isSignedIn) return <Redirect href="/" />;
 
+  // Under the field it is about, above the button, so the keyboard doesn't hide it. Editing the
+  // field clears it, so an old error never sits under a new entry.
+  const errorText = error ? (
+    <Text accessibilityRole="alert" style={styles.error}>
+      {error}
+    </Text>
+  ) : null;
+
   async function sendCode() {
     setError(null);
     const { error: sendError } = await signIn.emailCode.sendCode({ emailAddress: email.trim() });
@@ -64,13 +72,18 @@ export default function SignInScreen() {
             autoComplete="email"
             inputMode="email"
             keyboardType="email-address"
-            onChangeText={setEmail}
+            onChangeText={(text) => {
+              setEmail(text);
+              setError(null);
+            }}
             onSubmitEditing={sendCode}
             placeholderTextColor={theme.colorTextMuted}
             style={styles.input}
             value={email}
           />
+          {errorText}
           <Button label="Email me a code" onPress={sendCode} disabled={busy || email.trim() === ''} />
+          <Text style={styles.hint}>New to Lifting Logbook? Create your account on the web app first.</Text>
         </>
       ) : (
         <>
@@ -84,21 +97,20 @@ export default function SignInScreen() {
             autoComplete="one-time-code"
             inputMode="numeric"
             keyboardType="number-pad"
-            onChangeText={setCode}
+            onChangeText={(text) => {
+              setCode(text);
+              setError(null);
+            }}
             onSubmitEditing={verifyCode}
             style={styles.input}
             value={code}
           />
+          {errorText}
           <Button label="Sign in" onPress={verifyCode} disabled={busy || code.trim() === ''} />
           <View style={styles.gap} />
           <Button label="Use a different email" variant="secondary" onPress={changeEmail} disabled={busy} />
         </>
       )}
-      {error ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      ) : null}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </View>
   );
@@ -127,6 +139,7 @@ function makeStyles(theme: Theme) {
       backgroundColor: theme.colorSurface,
     },
     gap: { height: 12 },
-    error: { marginTop: 16, fontSize: 14, color: theme.colorErrorText },
+    error: { marginTop: -8, marginBottom: 16, fontSize: 14, color: theme.colorErrorText },
+    hint: { marginTop: 16, fontSize: 14, color: theme.colorTextMuted },
   });
 }

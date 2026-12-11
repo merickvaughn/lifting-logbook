@@ -135,7 +135,19 @@ describe('the sign-in screen', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Incorrect code. Try again.')).toBeTruthy();
     expect(clerk.signIn.finalize).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Code')).toBeTruthy();
+    // Editing the code clears the error, so it never sits under a code that hasn't been tried.
+    fireEvent.changeText(screen.getByLabelText('Code'), '424242');
+    expect(screen.queryByText('Incorrect code. Try again.')).toBeNull();
+  });
+
+  it('tells someone without an account where to make one', async () => {
+    clerk.signIn.emailCode.sendCode.mockResolvedValue({ error: { message: "Couldn't find your account." } });
+    renderSignIn();
+    expect(screen.getByText(/Create your account on the web app first/)).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('Email'), 'friend-lifter+clerk_test@example.com');
+    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
+    expect(await screen.findByText("Couldn't find your account.")).toBeTruthy();
+    expect(screen.getByLabelText('Email')).toBeTruthy();
   });
 
   it('goes back to the email step', async () => {
