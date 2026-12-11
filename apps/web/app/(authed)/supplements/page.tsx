@@ -16,13 +16,14 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
   const { history } = await searchParams;
   const historyDate = typeof history === 'string' && isIsoDay(history) ? history : undefined;
   // fallback-covered-by: apps/web/app/(authed)/supplements/page.test.tsx
-  const medications = await fetchMedications().then(
+  const medicationsFetch = fetchMedications().then(
     (r) => r.medications,
     (err: unknown) => {
       console.error('[SupplementsPage] medications fetch failed', err);
       return undefined;
     },
   );
+  // The medications request above is already running, so the two requests overlap.
   const result = await fetchSupplements().then(
     (stack) => ({ stack }),
     // Logged here for the server's logs; the error state below also reports it from the browser.
@@ -32,6 +33,7 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
       return { error: err instanceof Error ? err.message : 'Request failed' };
     },
   );
+  const medications = await medicationsFetch;
   return (
     <main className={styles.page}>
       <h1 className={styles.title}>What I’m on</h1>
