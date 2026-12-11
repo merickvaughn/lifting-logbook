@@ -301,6 +301,29 @@ const PROGRAM_CATALOG: Program[] = [
     available: true,
   },
   {
+    id: 'javorek-complexes',
+    name: 'Javorek Barbell Complexes',
+    experience: 'beginner',
+    meta: '3 days/week · Barbell complexes',
+    description:
+      'Istvan Javorek’s Barbell Complex 1 and 2: five lifts done back to back with one bar (upright row, high-pull snatch, push press, good morning, barbell row), 6 reps each in Complex 1 and 3 in Complex 2. Conditioning and work capacity with a light bar.',
+    weeks: 4,
+    daysPerWeek: 3,
+    progression:
+      'Rounds build from 2 to 4 over the four weeks, as Javorek has a newcomer build up. The weight rises across a day’s rounds with the heaviest last, loaded from the training max of the weakest of the five lifts. Complex sets never change a training max.',
+    deloads: 'None: the program is four weeks of light complexes.',
+    periodization: 'Four weeks, adding a round each week up to four.',
+    purposes: ['Sports', 'Beginner'],
+    goals: ['fat-loss', 'body-composition'],
+    lifts: ['Upright Row', 'High-pull Snatch', 'Push Press', 'Good Morning', 'Barbell Row'],
+    schedule: [
+      { day: 'Monday', lifts: ['Javorek Complex 1 (6 reps a lift)'] },
+      { day: 'Wednesday', lifts: ['Javorek Complex 2 (3 reps a lift)'] },
+      { day: 'Friday', lifts: ['Javorek Complex 1 (6 reps a lift)'] },
+    ],
+    available: true,
+  },
+  {
     id: '531-forever',
     name: '5/3/1 Forever',
     experience: 'advanced',

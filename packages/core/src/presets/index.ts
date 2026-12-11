@@ -1,4 +1,5 @@
 import { LiftingProgramSpec } from '../models/LiftingProgramSpec';
+import { complexLift } from '../services/maxes/complexMax';
 import { KnownProgram, knownProgramFromSpec, liftKey, matchProgramForLifts } from './programMatching';
 
 // Canonical program-length registry + read-time block expansion (issue #680).
@@ -102,6 +103,7 @@ const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
     { week: 1, offset: 5, lift: 'Dumbbell Bench Press',   order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
   ],
   '531-bbb': bbbRows(),
+  'javorek-complexes': javorekRows(),
 };
 
 /**
@@ -162,6 +164,33 @@ function bbbRows(): LiftingProgramSpec[] {
       },
     ]);
   });
+}
+
+/**
+ * Istvan Javorek's Barbell Complex 1 and 2 (https://istvanjavorek.com/page2.html), planned as the
+ * built-in complexes of the same names (#1818):
+ *
+ * - Each round runs the five lifts back to back with one bar. The weight rises across rounds with
+ *   the heaviest last (`ascending`, #1819), each round 10 points of the max below the next, and is
+ *   loaded from the weakest lift's max, as Javorek loads a complex from its hardest lift.
+ * - Javorek has a newcomer start at one round and build to two to four. The program starts at two
+ *   and adds a round a week up to four.
+ * - The page gives no schedule or load: Complex 1 (6 reps a lift) runs Monday and Friday with its
+ *   top round at 60% of the weakest max, Complex 2 (3 reps) Wednesday at 70%.
+ * - Complex sets move no max, so the program never changes one.
+ */
+function javorekRows(): LiftingProgramSpec[] {
+  const days = [
+    { offset: 0, complex: 'javorek-1', reps: 6, loadPct: 0.6 },
+    { offset: 2, complex: 'javorek-2', reps: 3, loadPct: 0.7 },
+    { offset: 4, complex: 'javorek-1', reps: 6, loadPct: 0.6 },
+  ];
+  return [2, 3, 4, 4].flatMap((rounds, i) =>
+    days.map(({ offset, complex, reps, loadPct }) => ({
+      week: i + 1, offset, lift: complexLift(complex), order: 1, sets: rounds, reps, amrap: false, increment: 5,
+      warmUpPct: '', wtDecrementPct: 0.1, activation: 'compound', loadPct, ascending: true,
+    })),
+  );
 }
 
 /**
@@ -231,7 +260,7 @@ export const BUILT_IN_KNOWN_PROGRAMS: readonly KnownProgram[] = Object.entries(
  * still named by a `Program` column, and offered when the lifter assigns a stretch. #1842
  * tracks matching that lets them back in.
  */
-const UNMATCHED_BUILT_INS: ReadonlySet<string> = new Set(['gvt-10x10', '531-bbb']);
+const UNMATCHED_BUILT_INS: ReadonlySet<string> = new Set(['gvt-10x10', '531-bbb', 'javorek-complexes']);
 
 /** The built-in programs an import's lifts can match: {@link BUILT_IN_KNOWN_PROGRAMS} without {@link UNMATCHED_BUILT_INS}. */
 export const BUILT_IN_MATCHED_PROGRAMS: readonly KnownProgram[] = BUILT_IN_KNOWN_PROGRAMS.filter(
