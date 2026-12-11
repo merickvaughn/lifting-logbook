@@ -26,7 +26,7 @@ describe("parseLiftRecords", () => {
       ["Program", "Macrocycle #", "Workout #", "Date", "Lift", "Set #", "Weight", "Reps"],
       ["rpt", "1", "1", "10/7/2020", "Squat", "1", "185", "5"],
     ]);
-    expect(row!.notes).toBe("");
+    expect(row?.notes).toBe("");
   });
 
   // #1578: a set that never moves a training max, from any lift-record file.
