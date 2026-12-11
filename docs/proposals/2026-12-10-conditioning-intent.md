@@ -25,7 +25,7 @@ no such idea anywhere:
 | 2 | Strength goal (`StrengthGoal`, `apps/api/prisma/schema.prisma`) | A per-lift target weight | No: weight only |
 | 3 | Lift classification (`packages/core/src/catalog/lifts.ts`) | `compound` or `accessory` | No |
 | 4 | Progression types ([#1206](https://github.com/merickvaughn/lifting-logbook/issues/1206)) | linear, double, amrap_gated, percent_wave, manual (rpe reserved) | No; Farmer's Carry uses `manual` because it "is measured in distance or time rather than reps" |
-| 5 | Program catalog (`apps/web/lib/programs.ts`) | Program purposes for the phase defaults | No program defaults to a conditioning phase |
+| 5 | Program catalog (`packages/view-models/src/programs.ts`) | A `Purpose` tag per program (Strength, Hypertrophy, Bodybuilding, Powerlifting, Sports, Beginner, Intermediate) and a `Goal` filter (strength, muscle-gain, body-composition, fat-loss) | No. No catalog program is a conditioning program, so this proposal adds neither a purpose nor a goal |
 | 6 | Glossary (`docs/glossary.md`, `packages/view-models/src/glossary.ts`) and `docs/domain-model.md` | Training vocabulary | No entry |
 | 7 | Proposals, `ROADMAP.md`, issues (`gh issue list --search "conditioning" --state all`) | — | None. The nearest is timed groups ([#1820](https://github.com/merickvaughn/lifting-logbook/issues/1820), proposal in PR [#2063](https://github.com/merickvaughn/lifting-logbook/pull/2063)), which plans clock-based work but measures it in reps and moves maxes |
 
@@ -105,6 +105,10 @@ Rejected:
   fails the thruster.
 - **Phase only.** Cheapest, but it marks whole dates, so the finisher problem stays and every set in
   a Conditioning stretch, the strength work included, would read as conditioning.
+- **The existing `Holds Max?` row column** ([#1578](https://github.com/merickvaughn/lifting-logbook/issues/1578))
+  in place of an intent. It already keeps a set from moving a max, and a conditioning row implies
+  it. But a held set still counts toward PRs, weekly sets per muscle and rep-max estimates, and it
+  says nothing about measuring time or distance.
 - **A conditioning progression type** in place of an intent. A progression type answers "how does
   the max move". Conditioning's answer is "it doesn't", which `manual` already says, but `manual`
   doesn't stop the set counting toward muscles, PRs and rep-max estimates.
@@ -125,9 +129,9 @@ A lift gets a **measure**: what the logger asks for and History shows.
 | # | Measure | Logged | Example |
 |---|---|---|---|
 | 1 | `reps` (default, today's behaviour) | weight × reps | Thruster 95 × 15 |
-| 2 | `time` | seconds, optional weight | Battle Ropes 0:15; Plank 1:00 |
-| 3 | `distance` | metres or yards, optional time and weight | Farmer's Carry 40 m at 70 lb; Row 2,000 m in 7:42 |
-| 4 | `calories` | calories, optional time | Air bike 20 cal |
+| 2 | `time` | seconds, optional weight | Battle Ropes 0:15; a custom Plank 1:00 |
+| 3 | `distance` | metres or yards, optional time and weight | Farmer's Carry 40 m at 70 lb; a custom Row 2,000 m in 7:42 |
+| 4 | `calories` | calories, optional time | a custom Air Bike 20 cal |
 
 `lift_record` gains nullable `durationSeconds`, `distanceMeters` and `calories` columns. Distance is
 stored in metres and shown in the lifter's unit. `weight` and `reps` keep their meaning, and a
@@ -142,6 +146,13 @@ columns.
   lift defaults to strength. A lifter can change it per lift in Manage Lifts (`lift_metadata`).
 - **Program row.** A spec row gains an optional **Intent** (CSV column `Intent`, `strength` or
   `conditioning`), so Day 2's thrusters can be a finisher. A blank row inherits the lift's default.
+  A conditioning row implies `Holds Max?`.
+- **What a row plans.** A row's `Sets` stays the set count, and `Reps` stays the target for a `reps`
+  lift. A row of a `time`, `distance` or `calories` lift plans its target in a new optional
+  **Target** column: seconds (`15s`, `1m30s`), a distance (`2000m`, `40yd`) or calories (`20cal`).
+  So Battle Ropes is planned as Sets 10, Target `15s`, with the rest from the row's rest time. A
+  conditioning set's weight never comes from a max: the logger prefills it from the last time and
+  the lifter types it. A row's `weightPct` is ignored for a conditioning row.
 - **Logged set.** `lift_record` gains `intent` (nullable; null means strength), written from the
   row or the lift when the set is logged, and switchable on the set in the logger.
 
@@ -150,11 +161,11 @@ columns.
 | # | Area | Strength set (today) | Conditioning set |
 |---|---|---|---|
 | 1 | Training max | Moves it by the lift's progression type, estimates it | **Never** moves or estimates it, like a complex set |
-| 2 | Weekly sets per muscle (`packages/core/src/services/volume/`) | Counts (primary 1, secondary ½) | **Not counted.** The week shows a separate conditioning total: minutes, rounds and distance |
+| 2 | Weekly sets per muscle (`packages/core/src/services/volume/`) | Counts (primary 1, secondary ½) | **Not counted.** The week shows a separate conditioning total: sets, minutes and distance |
 | 3 | PRs | Heaviest weight, best estimated 1RM | **Per measure:** longest time, longest distance, fastest time over a repeated distance, most reps in a set time. Weight PRs ignore it |
 | 4 | History | weight × reps | The measure: "10 × 0:15", "2,000 m · 7:42", "3 × 15 @ 95 lb · conditioning" |
-| 5 | Timer | Preset set and rest times | A `time` set's planned duration is the set phase; rest as planned |
-| 6 | Planning | Weight from the max | Weight from the row's own value or the last time; never from the max |
+| 5 | Timer | Preset set and rest times | A `time` row's Target is the set phase; rest as planned |
+| 6 | Planning | Weight from the max | Weight prefilled from the last time and typed by the lifter; never from the max |
 
 ### 5. How conditioning progresses
 
@@ -180,6 +191,12 @@ waits until there is logged data to calibrate it against.
   is `distance` and strength, and every other catalog lift is `reps` and strength.
 - [ ] A program row's `Intent` column round-trips through the program CSV and is refused for a value
   other than `strength`, `conditioning` or blank: core parser and import-validator tests.
+- [ ] A program row's `Target` column reads `15s`, `1m30s`, `2000m`, `40yd` and `20cal`, round-trips
+  through the program CSV, and is refused on a `reps` lift's row or in a unit that doesn't match the
+  lift's measure: core parser and import-validator tests.
+- [ ] A conditioning set's weight never comes from a max: a workout-plan test gives a conditioning
+  thruster row with a `weightPct` no planned weight, and a logger test prefills the last time's
+  weight.
 - [ ] A conditioning set never moves or estimates a training max: an `updateMaxes` test where a
   conditioning thruster set of 15 reps would have qualified under the lift's progression leaves the
   max unchanged, and Finish workout's reset ignores it.
@@ -201,7 +218,8 @@ One PR per step, each under its own sub-issue:
 1. **Vocabulary.** The Conditioning training phase value, the glossary entry, the ADR-038 amendment.
 2. **Set measures.** The `measure` on lifts, the three columns on `lift_record`, the catalog
    defaults, export and import.
-3. **Conditioning intent.** The `intent` on lift, row and set; the max, muscle-count and PR rules.
+3. **Conditioning intent.** The `intent` on lift, row and set, the row's `Target` column, and the
+   max, planned-weight, muscle-count and PR rules.
 4. **Logger, timer and History.** Measure inputs, the last-time line, the intent switch, the timer's
    set duration, History's display and the weekly conditioning total.
 
