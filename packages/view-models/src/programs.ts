@@ -306,7 +306,7 @@ const PROGRAM_CATALOG: Program[] = [
     experience: 'beginner',
     meta: '3 days/week · Barbell complexes',
     description:
-      'Istvan Javorek’s Barbell Complex 1 and 2: five lifts done back to back with one bar (upright row, high-pull snatch, push press, good morning, barbell row), 6 reps each in Complex 1 and 3 in Complex 2. Conditioning and work capacity with a light bar.',
+      'Istvan Javorek’s Barbell Complex 1 and 2: five lifts done back to back with one bar (upright row, high-pull snatch, push press, good morning, barbell row), 6 reps each in Complex 1 and 3 in Complex 2. Conditioning and work capacity with a light bar. Both complexes come with the app: see them in Settings → Groups.',
     weeks: 4,
     daysPerWeek: 3,
     progression:
