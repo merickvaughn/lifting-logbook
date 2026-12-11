@@ -248,6 +248,44 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
       expect(await owner.customProgram.count({ where: { userId: USER, name: 'lone group' } })).toBe(0);
     });
 
+    // #2064: a group's timing is stored as core formatGroupTiming's text, read back as a timing by
+    // the editor and by planning, kept while the row stays in its group, and cleared with the group.
+    it('stores a group timing as text, returns it, and clears it with the group', async () => {
+      const CAP = { kind: 'cap', seconds: 900 };
+      const timed = superset.map((row) => ({ ...row, groupTiming: CAP }));
+      const created = await send('POST', '/programs/custom', { name: 'timed superset', specs: timed });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json() as { id: string };
+      const stored = () => owner.customProgramSpec.findMany({ where: { programId: id }, orderBy: { order: 'asc' } });
+      expect((await stored()).map((r) => r.groupTiming)).toEqual(['cap 15m', 'cap 15m']);
+
+      const read = await server().inject({ method: 'GET', url: `/programs/custom/${id}`, headers: auth });
+      expect((read.json() as { specs: Array<{ groupTiming?: unknown }> }).specs.map((s) => s.groupTiming)).toEqual([CAP, CAP]);
+      const plan = await server().inject({ method: 'GET', url: `/programs/${id}/spec`, headers: auth });
+      expect((plan.json() as Array<{ groupTiming?: unknown }>).map((s) => s.groupTiming)).toEqual([CAP, CAP]);
+
+      const kept = await send('PUT', `/programs/custom/${id}`, { specs: superset });
+      expect(kept.statusCode).toBe(200);
+      expect((await stored()).map((r) => r.groupTiming)).toEqual(['cap 15m', 'cap 15m']);
+
+      const ungrouped = await send('PUT', `/programs/custom/${id}`, { specs: superset.map((row) => ({ ...row, group: null })) });
+      expect(ungrouped.statusCode).toBe(200);
+      expect((await stored()).map((r) => r.groupTiming)).toEqual([null, null]);
+    });
+
+    it('returns 400 for group rows that disagree on their timing, and stores nothing', async () => {
+      const specs = [
+        { ...superset[0], groupTiming: { kind: 'cap', seconds: 900 } },
+        { ...superset[1], groupTiming: { kind: 'interval', seconds: 60, rounds: 10 } },
+      ];
+      const res = await send('POST', '/programs/custom', { name: 'timing mismatch', specs });
+      expect(res.statusCode).toBe(400);
+      expect((res.json() as { message: string }).message).toBe(
+        "Week 1, offset 0: group A's rows give different timings. Every row of a group gives the same Group Timing.",
+      );
+      expect(await owner.customProgram.count({ where: { userId: USER, name: 'timing mismatch' } })).toBe(0);
+    });
+
     it('returns 400 for a group that is not one capital letter', async () => {
       const res = await post('group text', { group: 'AB' });
       expect(res.statusCode).toBe(400);

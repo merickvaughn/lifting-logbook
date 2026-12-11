@@ -1,6 +1,7 @@
 import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { keptSetReps } from '../../constants/config';
+import { formatGroupTiming, keptGroupTiming } from '../../services/sets/groupTiming';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -346,6 +347,7 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     // Null and false both move the max (#1527), so a blank cell matches a stored false.
     holdsMax: r.holdsMax === true,
     group: r.group ?? null,
+    groupTiming: r.groupTiming ? formatGroupTiming(r.groupTiming) : null,
     lastSet: lastSetComparable(r.lastSet),
     // Absent and empty are both none (#1539).
     modifications: r.modifications ?? [],
@@ -379,17 +381,21 @@ export function programSpecRowKind(
 /**
  * A file's row as the commit would store it: a column the file leaves out keeps the stored value,
  * so the row can't differ on it. That is so for `Load %` (#1526), `Holds Max?` (#1527), `Group`
- * (#1739), `Last Set` (#1740), `Modifications` (#1539), `Ascending?` and `Set Reps` (#1819).
+ * (#1739), `Group Timing` (#2064), `Last Set` (#1740), `Modifications` (#1539), `Ascending?` and
+ * `Set Reps` (#1819). A kept group timing is kept only on a row still in a group
+ * ({@link keptGroupTiming}).
  */
 function withStoredColumns(
   r: LiftingProgramSpec,
   prior: LiftingProgramSpec,
 ): LiftingProgramSpec {
+  const group = r.group === undefined ? prior.group ?? null : r.group;
   return {
     ...r,
     ...(r.loadPct === undefined && { loadPct: prior.loadPct ?? null }),
     ...(r.holdsMax === undefined && { holdsMax: prior.holdsMax ?? null }),
-    ...(r.group === undefined && { group: prior.group ?? null }),
+    group,
+    groupTiming: keptGroupTiming(r.groupTiming, prior.groupTiming, group),
     ...(r.lastSet === undefined && { lastSet: prior.lastSet ?? null }),
     ...(r.modifications === undefined && { modifications: prior.modifications ?? [] }),
     ...(r.ascending === undefined && { ascending: prior.ascending ?? null }),
@@ -408,6 +414,7 @@ const UNSUMMARIZED_COLUMNS: ReadonlyArray<
   ['Load %', (r) => r.loadPct],
   ['Holds Max?', (r) => (r.holdsMax === true ? 'TRUE' : 'FALSE')],
   ['Group', (r) => r.group],
+  ['Group Timing', (r) => (r.groupTiming ? formatGroupTiming(r.groupTiming) : undefined)],
   ['Modifications', (r) => r.modifications?.join(';')],
   ['Ascending?', (r) => (r.ascending === true ? 'TRUE' : 'FALSE')],
   ['Set Reps', (r) => r.setReps?.join(',')],

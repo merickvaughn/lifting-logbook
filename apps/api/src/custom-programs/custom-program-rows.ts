@@ -1,5 +1,6 @@
 import type {
   CustomProgramSpecResponseRow,
+  GroupTiming,
   CustomProgramSpecRow,
   ImportError,
   LastSetPlan,
@@ -10,11 +11,14 @@ import {
   isLiftProgressionType,
 } from '@lifting-logbook/types/values';
 import {
-  GroupedRow,
   LiftingProgramSpec,
+  TimedRow,
   baseSpecMesocycleWeeks,
+  groupTimingConflicts,
+  keptGroupTiming,
   keptSetReps,
   programSpecNaturalKey,
+  readGroupTiming,
   readLastSetPlan,
   singletonGroups,
 } from '@lifting-logbook/core';
@@ -31,6 +35,8 @@ export type StoredColumns = ProgressionColumns & {
   loadPct: number | null;
   holdsMax: boolean | null;
   group: string | null;
+  /** The group's timing (#2064), the same on every row of the group; null for none. */
+  groupTiming: GroupTiming | null;
   lastSet: LastSetPlan | null;
   /** True for a row whose sets climb (#1819); null descends. */
   ascending: boolean | null;
@@ -59,7 +65,13 @@ export interface StoredSpecRow extends StoredColumns {
  * mappings take through {@link readStoredLastSet} (#1740), so a value that isn't a whole plan reads
  * as none. A database row also has its own id and its program's, which that warning names.
  */
-export type ReadSpecRow = Omit<StoredSpecRow, 'lastSet'> & { lastSet: unknown; id?: string; programId?: string };
+export type ReadSpecRow = Omit<StoredSpecRow, 'lastSet' | 'groupTiming'> & {
+  lastSet: unknown;
+  /** The database's text (`cap 15m`), read through {@link readStoredGroupTiming} (#2064). */
+  groupTiming: unknown;
+  id?: string;
+  programId?: string;
+};
 
 const logger = new Logger('CustomProgramRows');
 
@@ -77,6 +89,21 @@ export function readStoredLastSet(s: { lastSet: unknown; id?: string; programId?
     );
   }
   return plan;
+}
+
+/**
+ * A stored row's group timing read back (#2064): the timing, or null for none. A stored value that
+ * isn't null but isn't a timing in bounds (a limit tightened since, a hand edit) reads as none, and
+ * is logged as a warning naming the program and the row, as {@link readStoredLastSet} does.
+ */
+export function readStoredGroupTiming(s: { groupTiming: unknown; id?: string; programId?: string }): GroupTiming | null {
+  const timing = readGroupTiming(s.groupTiming);
+  if (timing === null && s.groupTiming !== null && s.groupTiming !== undefined) {
+    logger.warn(
+      `Stored group timing isn't a timing in bounds and reads as none (#2064): program ${s.programId ?? 'unknown'}, row ${s.id ?? 'unknown'}`,
+    );
+  }
+  return timing;
 }
 
 /** The natural key of a spec row, `@@unique([programId, week, offset, lift, order])`. */
@@ -123,6 +150,14 @@ export function groupColumn(s: CustomProgramSpecRow, stored?: StoredColumns): st
   return s.group === undefined ? stored?.group ?? null : s.group;
 }
 
+/**
+ * The row's group timing (#2064), kept and cleared the way {@link groupColumn} is, but kept only
+ * while the row is still in a group (core `keptGroupTiming`).
+ */
+export function groupTimingColumn(s: CustomProgramSpecRow, stored?: StoredColumns): GroupTiming | null {
+  return keptGroupTiming(s.groupTiming, stored?.groupTiming, groupColumn(s, stored));
+}
+
 /** Whether the row's sets climb (#1819), kept and cleared, and stored, the way {@link holdsMaxColumn} is. */
 export function ascendingColumn(s: CustomProgramSpecRow, stored?: StoredColumns): true | null {
   const value = s.ascending === undefined ? stored?.ascending : s.ascending;
@@ -144,11 +179,14 @@ export function lastSetColumn(s: CustomProgramSpecRow, stored?: StoredColumns): 
 
 /**
  * A group with one row on its day is refused (#1739): a group needs two or more, and the spec
- * import refuses the same. `rows` are the rows as stored, so a group an update keeps counts.
+ * import refuses the same. So is a timing on a row in no group, and a group whose rows give
+ * different timings (#2064). `rows` are the rows as stored, so a group an update keeps counts.
  */
-export function assertGroupsHaveMembers(rows: ReadonlyArray<GroupedRow>): void {
+export function assertGroupsHaveMembers(rows: ReadonlyArray<TimedRow>): void {
   const [lone] = singletonGroups(rows);
   if (lone) throw new InvalidRequestError(lone.message);
+  const [conflict] = groupTimingConflicts(rows);
+  if (conflict) throw new InvalidRequestError(conflict.message);
 }
 
 /**
@@ -159,18 +197,30 @@ export function assertGroupsHaveMembers(rows: ReadonlyArray<GroupedRow>): void {
  * file leaves with one row.
  */
 export function rowsAfterImport(
-  existingByKey: ReadonlyMap<string, GroupedRow>,
+  existingByKey: ReadonlyMap<string, TimedRow>,
   rows: ReadonlyArray<LiftingProgramSpec>,
-): GroupedRow[] {
+): TimedRow[] {
+  return [...rowsAfterImportByKey(existingByKey, rows).values()];
+}
+
+/** {@link rowsAfterImport}, each by its natural key. */
+function rowsAfterImportByKey(
+  existingByKey: ReadonlyMap<string, TimedRow>,
+  rows: ReadonlyArray<LiftingProgramSpec>,
+): Map<string, TimedRow> {
   const after = new Map(existingByKey);
   const imported = new Set<string>();
   for (const r of rows) {
     const key = programSpecNaturalKey(r);
     if (imported.has(key)) continue;
     imported.add(key);
-    after.set(key, { week: r.week, offset: r.offset, group: r.group === undefined ? existingByKey.get(key)?.group : r.group });
+    const stored = existingByKey.get(key);
+    const group = r.group === undefined ? stored?.group : r.group;
+    // And its timing (#2064), kept from the stored row, with no `Group Timing` column, while it
+    // is still in a group.
+    after.set(key, { week: r.week, offset: r.offset, group, groupTiming: keptGroupTiming(r.groupTiming, stored?.groupTiming, group) });
   }
-  return [...after.values()];
+  return after;
 }
 
 /**
@@ -179,18 +229,32 @@ export function rowsAfterImport(
  * In the form the validator's `group-too-small` takes. Each names the file's row with the lone
  * letter on that day, or its first row on that day when the lone row is a stored one the file
  * left behind; the message names the day, as a stored row has no row in the file.
+ *
+ * And the group timings the import would leave on a row in no group or disagreeing within a group
+ * (#2064), as `group-timing-no-group` and `group-timing-mismatch`, each against the file's row it
+ * names, or the file's first row on that day when the row is a stored one.
  */
 export function storedGroupErrors(
   stored: ReadonlyArray<LiftingProgramSpec>,
   rows: ReadonlyArray<LiftingProgramSpec>,
 ): ImportError[] {
   const existingByKey = new Map(stored.map((r) => [programSpecNaturalKey(r), r]));
-  return singletonGroups(rowsAfterImport(existingByKey, rows)).map(({ week, offset, group, message }) => {
-    const onDay = (r: LiftingProgramSpec) => r.week === week && r.offset === offset;
-    const lone = rows.findIndex((r) => onDay(r) && r.group === group);
-    const index = lone >= 0 ? lone : rows.findIndex(onDay);
+  const afterByKey = rowsAfterImportByKey(existingByKey, rows);
+  const keys = [...afterByKey.keys()];
+  const after = [...afterByKey.values()];
+  const onDay = (week: number, offset: number) => (r: LiftingProgramSpec) => r.week === week && r.offset === offset;
+  const groupErrors = singletonGroups(after).map(({ week, offset, group, message }): ImportError => {
+    const lone = rows.findIndex((r) => onDay(week, offset)(r) && r.group === group);
+    const index = lone >= 0 ? lone : rows.findIndex(onDay(week, offset));
     return { row: Math.max(index, 0) + 1, field: 'group', code: 'group-too-small', message };
   });
+  const timingErrors = groupTimingConflicts(after).map(({ index, code, message }): ImportError => {
+    const { week, offset } = after[index] ?? { week: 0, offset: 0 };
+    const inFile = rows.findIndex((r) => programSpecNaturalKey(r) === keys[index]);
+    const at = inFile >= 0 ? inFile : rows.findIndex(onDay(week, offset));
+    return { row: Math.max(at, 0) + 1, field: 'groupTiming', code, message };
+  });
+  return [...groupErrors, ...timingErrors];
 }
 
 /**
@@ -224,6 +288,7 @@ export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): Stor
     loadPct: loadPctColumn(s, stored),
     holdsMax: holdsMaxColumn(s, stored),
     group: groupColumn(s, stored),
+    groupTiming: groupTimingColumn(s, stored),
     lastSet: lastSetColumn(s, stored),
     ascending: ascendingColumn(s, stored),
     setReps: setRepsColumn(s, stored),
@@ -234,6 +299,7 @@ export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): Stor
 /** A stored row as the workout code reads it, through `ILiftingProgramSpecRepository`. */
 export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
   const lastSet = readStoredLastSet(s);
+  const groupTiming = readStoredGroupTiming(s);
   return {
     week: s.week as WeekNumber,
     offset: s.offset,
@@ -252,6 +318,7 @@ export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
     ...(s.group !== null && { group: s.group }),
+    ...(groupTiming && { groupTiming }),
     ...(lastSet && { lastSet }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
     ...(s.ascending === true && { ascending: true }),
@@ -262,6 +329,7 @@ export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
 /** A stored row as the API returns it: a legacy `weekType` reads back as stored (#1685). */
 export function toSpecRow(s: ReadSpecRow): CustomProgramSpecResponseRow {
   const lastSet = readStoredLastSet(s);
+  const groupTiming = readStoredGroupTiming(s);
   return {
     week: s.week,
     offset: s.offset,
@@ -280,6 +348,7 @@ export function toSpecRow(s: ReadSpecRow): CustomProgramSpecResponseRow {
     ...(s.loadPct !== null && { loadPct: s.loadPct }),
     ...(s.holdsMax === true && { holdsMax: true }),
     ...(s.group !== null && { group: s.group }),
+    ...(groupTiming && { groupTiming }),
     ...(lastSet && { lastSet }),
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
     ...(s.ascending === true && { ascending: true }),

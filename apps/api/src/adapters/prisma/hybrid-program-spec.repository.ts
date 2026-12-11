@@ -1,6 +1,7 @@
 import {
   LiftingProgramSpec,
   classifyAndCount,
+  formatGroupTiming,
   keptSetReps,
   programSpecNaturalKey,
   parseProgramSpecNaturalKey,
@@ -142,6 +143,12 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               ...(r.holdsMax !== undefined && { holdsMax: r.holdsMax === true ? true : null }),
               // And `group` for a file with no `Group` column (#1739).
               ...(r.group !== undefined && { group: r.group }),
+              // And its timing for a file with no `Group Timing` column (#2064), stored as core
+              // formatGroupTiming's text; kept only while the row is in a group, so a blank `Group`
+              // cell clears it.
+              ...(r.groupTiming !== undefined
+                ? { groupTiming: r.groupTiming && formatGroupTiming(r.groupTiming) }
+                : r.group === null && { groupTiming: null }),
               // And the last-set plan for a file with no `Last Set` column (#1740), which the
               // validator has checked; null clears it.
               ...(r.lastSet !== undefined && { lastSet: lastSetJson(r.lastSet) }),

@@ -3,6 +3,7 @@ import { MAX_SET_MODIFICATIONS, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_
 import { LiftingProgramSpec } from '../../models';
 import { LAST_SET_COLUMN_KEYS } from '../../constants/schema';
 import { lastSetRowProblem } from '../../services/sets/lastSetPlan';
+import { groupTimingConflicts } from '../../services/sets/groupTiming';
 import { PROGRAM_GROUP_PATTERN, singletonGroups } from '../../services/sets/programGroups';
 import { integerColumnError, modificationsLimitError } from './validateLiftImport';
 
@@ -32,7 +33,8 @@ const INTEGER_FIELDS = [
  * `wtDecrementPct` numeric, and `offset`, `order`, `sets`, `reps` whole numbers an integer
  * column holds; `lift` non-empty; `weekType` (when present) ∈
  * {training, test, deload}; `group` (when set) one letter, `A` to `Z`, shared with at least one
- * other row of its day (#1739); the last-set cells a whole plan or all blank (#1740).
+ * other row of its day (#1739); `groupTiming` (when set) a timing in bounds on a row in a group,
+ * the same on every row of its group (#2064); the last-set cells a whole plan or all blank (#1740).
  */
 export function validateProgramSpecImport(
   rows: LiftingProgramSpec[],
@@ -92,6 +94,8 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
     if (r.group != null && !PROGRAM_GROUP_PATTERN.test(r.group))
       rowErrors.push({ row, field: 'group', code: 'group-invalid', message: 'Group must be one letter, A to Z, or blank' });
+    if (r.groupTimingProblem !== undefined)
+      rowErrors.push({ row, field: 'groupTiming', code: 'group-timing-invalid', message: r.groupTimingProblem });
     if ((r.modifications?.length ?? 0) > MAX_SET_MODIFICATIONS) rowErrors.push(modificationsLimitError(row));
     // The last-set plan (#1740): the parser's problem with the row's cells, or the row's own (a
     // complex row has none), named by its column's key.
@@ -115,6 +119,15 @@ export function validateProgramSpecImport(
     if (failed.has(index)) continue;
     errors.push({ row: index + 1, field: 'group', code: 'group-too-small', message });
     failed.add(index);
+  }
+
+  // A timing on a row with no group, or one a group's rows disagree on (#2064), among the rows
+  // still valid, so a timing already reported as unreadable isn't reported again as a mismatch.
+  const checked = rows.flatMap((r, index) => (failed.has(index) ? [] : [{ ...r, index }]));
+  for (const { index, code, message } of groupTimingConflicts(checked)) {
+    const at = checked[index]?.index ?? index;
+    errors.push({ row: at + 1, field: 'groupTiming', code, message });
+    failed.add(at);
   }
 
   return { valid: rows.filter((_, i) => !failed.has(i)), errors };

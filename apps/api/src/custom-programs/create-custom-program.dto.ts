@@ -21,6 +21,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type {
+  GroupTiming,
   LastSetPlan,
   LiftProgressionType,
   WeekType,
@@ -33,7 +34,7 @@ import {
   WEEK_TYPES,
 } from '@lifting-logbook/types/values';
 import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
-import { PROGRAM_GROUP_PATTERN, lastSetRowProblem } from '@lifting-logbook/core';
+import { PROGRAM_GROUP_PATTERN, groupTimingProblem, groupTimingShape, lastSetRowProblem, readGroupTiming } from '@lifting-logbook/core';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -55,6 +56,26 @@ export class WtDecrementWithinSetBound implements ValidatorConstraintInterface {
     const { sets } = args.object as { sets?: number };
     const bound = typeof sets === 'number' && sets > 1 ? 1 / (sets - 1) : 1;
     return `wtDecrementPct must be at most ${bound} for ${sets ?? '?'} sets (a larger value drives the final set's weight negative)`;
+  }
+}
+
+// A row's group timing (#2064): `{ kind: 'cap', seconds }` or `{ kind: 'interval', seconds, rounds }`
+// and nothing else, within core's bounds. A timing on a row with no group, and one its group's rows
+// disagree on, are refused by the repository, which sees the rows an update keeps.
+const GROUP_TIMING_KEYS = { cap: ['kind', 'seconds'], interval: ['kind', 'seconds', 'rounds'] } as const;
+@ValidatorConstraint({ name: 'isGroupTiming', async: false })
+export class IsGroupTiming implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    if (value === null || value === undefined) return true;
+    const timing = readGroupTiming(value);
+    if (timing === null || typeof value !== 'object') return false;
+    const allowed: readonly string[] = GROUP_TIMING_KEYS[timing.kind];
+    return Object.keys(value).every((key) => allowed.includes(key));
+  }
+  defaultMessage(args: ValidationArguments): string {
+    const shaped = groupTimingShape(args.value);
+    const problem = shaped ? groupTimingProblem(shaped) : null;
+    return `${args.property}: ${problem ?? "must be { kind: 'cap', seconds } or { kind: 'interval', seconds, rounds }"}`;
   }
 }
 
@@ -125,6 +146,9 @@ export class CustomProgramSpecRowDto {
   // repository, which sees the rows an update keeps.
   @IsOptional() @Matches(PROGRAM_GROUP_PATTERN, { message: '$property must be one letter, A to Z' })
   group?: string | null;
+  // How the row's group is timed (#2064): a cap or a round every interval. Null is untimed; on an
+  // update, leaving it out keeps the stored value while the row stays in a group.
+  @IsOptional() @Validate(IsGroupTiming) groupTiming?: GroupTiming | null;
   // The row's plan for its last working set: drop or rest-pause stages (#1740). Null is no plan;
   // on an update, leaving it out keeps the stored value.
   @IsOptional() @Validate(IsLastSetPlan) lastSet?: LastSetPlan | null;

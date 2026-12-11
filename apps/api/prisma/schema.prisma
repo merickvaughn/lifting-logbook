@@ -628,6 +628,10 @@ model CustomProgramSpec {
   // letter are a superset (two) or a circuit (three or more). Null for a row in no group. The
   // column is "specGroup", as GROUP is an SQL reserved word.
   group          String?       @map("specGroup")
+  // How the row's group is timed (#2064): `cap <n>m`, `cap <n>s` or `every <n>s x<rounds>`, as core
+  // formatGroupTiming writes it, the same on every row of the group. Null for an untimed group or
+  // a row in no group.
+  groupTiming    String?
   // The row's plan for its last working set (#1740): { style, stages, reps, dropPct?, restSeconds?,
   // rule }, a drop or rest-pause set. Null for none. The API checks a plan in full
   // (core checkLastSetPlan); the CHECK holds its style and rule.

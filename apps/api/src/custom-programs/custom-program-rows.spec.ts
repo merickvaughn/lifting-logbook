@@ -1,15 +1,19 @@
 import { Logger } from '@nestjs/common';
-import { CustomProgramSpecRow, LastSetPlan } from '@lifting-logbook/types';
+import { CustomProgramSpecRow, GroupTiming, LastSetPlan } from '@lifting-logbook/types';
+import type { LiftingProgramSpec } from '@lifting-logbook/core';
 import { InvalidRequestError } from '../ports/errors';
 import {
   StoredSpecRow,
   assertGroupsHaveMembers,
   groupColumn,
+  groupTimingColumn,
   holdsMaxColumn,
   lastSetColumn,
   loadPctColumn,
   progressionColumns,
+  readStoredGroupTiming,
   readStoredLastSet,
+  storedGroupErrors,
   storedRow,
   toLiftingSpec,
   toSpecRow,
@@ -29,6 +33,9 @@ const ROW: CustomProgramSpecRow = {
   activation: 'main',
 };
 
+const CAP: GroupTiming = { kind: 'cap', seconds: 900 };
+const EVERY: GroupTiming = { kind: 'interval', seconds: 60, rounds: 10 };
+
 const PLAN: LastSetPlan = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'first' };
 
 const STORED: StoredSpecRow = {
@@ -39,6 +46,7 @@ const STORED: StoredSpecRow = {
   loadPct: 0.8,
   holdsMax: true,
   group: 'A',
+  groupTiming: CAP,
   lastSet: PLAN,
   ascending: null,
   setReps: [],
@@ -91,6 +99,41 @@ describe('custom-program-rows', () => {
       expect(groupColumn({ ...ROW, group: 'B' }, STORED)).toBe('B');
       expect(groupColumn({ ...ROW, group: null }, STORED)).toBeNull();
       expect(groupColumn(ROW)).toBeNull();
+    });
+  });
+
+  describe('groupTimingColumn (#2064)', () => {
+    it('keeps the stored timing while the row stays in a group, sets a sent one, and clears on null', () => {
+      expect(groupTimingColumn(ROW, STORED)).toEqual(CAP);
+      expect(groupTimingColumn({ ...ROW, groupTiming: EVERY }, STORED)).toEqual(EVERY);
+      expect(groupTimingColumn({ ...ROW, groupTiming: null }, STORED)).toBeNull();
+      expect(groupTimingColumn(ROW)).toBeNull();
+    });
+
+    it('drops a kept timing with the group, so a row taken out of its group has none', () => {
+      expect(groupTimingColumn({ ...ROW, group: null }, STORED)).toBeNull();
+    });
+
+    describe('a stored value that is not a timing in bounds', () => {
+      let warn: jest.SpyInstance;
+      beforeEach(() => {
+        warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      });
+      afterEach(() => warn.mockRestore());
+
+      it('reads the database text, and warns naming the program and the row for one out of bounds', () => {
+        expect(readStoredGroupTiming({ groupTiming: 'every 60s x10' })).toEqual(EVERY);
+        const row = { ...STORED, id: 'row-1', programId: 'prog-1', groupTiming: 'cap 99m' };
+        expect(toSpecRow(row).groupTiming).toBeUndefined();
+        expect(warn).toHaveBeenCalledWith(
+          "Stored group timing isn't a timing in bounds and reads as none (#2064): program prog-1, row row-1",
+        );
+      });
+
+      it('stays quiet for none', () => {
+        expect(readStoredGroupTiming({ groupTiming: null })).toBeNull();
+        expect(warn).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -150,9 +193,51 @@ describe('custom-program-rows', () => {
     });
   });
 
+  describe('assertGroupsHaveMembers: group timings (#2064)', () => {
+    const at = (order: number, group: string | null, groupTiming: GroupTiming | null) =>
+      storedRow({ ...ROW, order, group, groupTiming });
+
+    it('accepts a group whose rows agree', () => {
+      expect(() => assertGroupsHaveMembers([at(1, 'A', CAP), at(2, 'A', CAP), at(3, null, null)])).not.toThrow();
+    });
+
+    it('refuses rows of a group that disagree, and a timing on a row in no group', () => {
+      expect(() => assertGroupsHaveMembers([at(1, 'A', CAP), at(2, 'A', EVERY)])).toThrow(
+        new InvalidRequestError(
+          "Week 1, offset 0: group A's rows give different timings. Every row of a group gives the same Group Timing.",
+        ),
+      );
+      expect(() => assertGroupsHaveMembers([at(1, 'A', null), at(2, 'A', null), at(3, null, CAP)])).toThrow(InvalidRequestError);
+    });
+  });
+
+  describe('storedGroupErrors: group timings (#2064)', () => {
+    const spec = (order: number, fields: Partial<LiftingProgramSpec>): LiftingProgramSpec =>
+      ({ ...toLiftingSpec(storedRow({ ...ROW, order, lift: `Lift ${order}` })), ...fields });
+
+    it("reports a file row that joins a stored timed group with another timing, against the file's row", () => {
+      const stored = [spec(1, { group: 'A', groupTiming: CAP }), spec(2, { group: 'A', groupTiming: CAP })];
+      // A file with no Group Timing column keeps the stored timings; its new row 3 has none.
+      const { groupTiming: _t, ...noColumn } = spec(3, { group: 'A' });
+      expect(storedGroupErrors(stored, [noColumn])).toEqual([
+        expect.objectContaining({ row: 1, field: 'groupTiming', code: 'group-timing-mismatch' }),
+      ]);
+      expect(storedGroupErrors(stored, [spec(3, { group: 'A', groupTiming: CAP })])).toEqual([]);
+    });
+
+    it('lets a file with no Group Timing column clear a group, taking its stored timing with it', () => {
+      const stored = [spec(1, { group: 'A', groupTiming: CAP }), spec(2, { group: 'A', groupTiming: CAP })];
+      const clear = (order: number) => {
+        const { groupTiming: _t, ...row } = spec(order, { group: null });
+        return row;
+      };
+      expect(storedGroupErrors(stored, [clear(1), clear(2)])).toEqual([]);
+    });
+  });
+
   describe('storedRow and the read mappings', () => {
     it('round-trips a row through its stored columns', () => {
-      const sent = { weekType: 'test', loadPct: 0.9, lastSet: PLAN, modifications: ['tempo'], ascending: true, setReps: [5, 3, 1] };
+      const sent = { weekType: 'test', loadPct: 0.9, lastSet: PLAN, modifications: ['tempo'], ascending: true, setReps: [5, 3, 1], group: 'A', groupTiming: EVERY };
       const stored = storedRow({ ...ROW, ...sent });
       const expected = { ...ROW, ...sent };
       expect(toSpecRow(stored)).toEqual(expected);

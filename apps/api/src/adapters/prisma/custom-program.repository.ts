@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { CustomProgramResponse, CustomProgramSummaryResponse, LastSetPlan } from '@lifting-logbook/types';
 import {
   LAST_SET_FIELDS,
+  formatGroupTiming,
   knownProgramFromSpec,
   programWorkoutKeys,
   withLengthWeeks,
@@ -19,6 +20,7 @@ import {
   StoredSpecRow,
   assertGroupsHaveMembers,
   assertLengthCoversBlock,
+  readStoredGroupTiming,
   readStoredLastSet,
   specKey,
   storedRow,
@@ -67,8 +69,12 @@ export function lastSetJson(plan: LastSetPlan | null): Prisma.InputJsonObject | 
   return Object.fromEntries(LAST_SET_FIELDS.flatMap((field) => (plan[field] === undefined ? [] : [[field, plan[field]]])));
 }
 
-/** A stored row as Prisma writes it: its plan as {@link lastSetJson}. */
-const prismaRow = (row: StoredSpecRow) => ({ ...row, lastSet: lastSetJson(row.lastSet) });
+/** A stored row as Prisma writes it: its plan as {@link lastSetJson}, its group timing as text (#2064). */
+const prismaRow = (row: StoredSpecRow) => ({
+  ...row,
+  lastSet: lastSetJson(row.lastSet),
+  groupTiming: row.groupTiming && formatGroupTiming(row.groupTiming),
+});
 
 export class PrismaCustomProgramRepository implements ICustomProgramRepository {
   constructor(
@@ -209,6 +215,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
               loadPct: true,
               holdsMax: true,
               group: true,
+              groupTiming: true,
               lastSet: true,
               modifications: true,
               ascending: true,
@@ -224,6 +231,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
             loadPct: s.loadPct,
             holdsMax: s.holdsMax,
             group: s.group,
+            groupTiming: readStoredGroupTiming(s),
             lastSet: readStoredLastSet(s),
             modifications: s.modifications,
             ascending: s.ascending,

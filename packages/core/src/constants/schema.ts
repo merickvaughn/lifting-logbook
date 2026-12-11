@@ -172,6 +172,10 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // Optional (#1739), read by the parser itself as `Load %` is: one letter in either case, stored
   // uppercase, a blank cell for a row in no group, and no column keeps what is stored.
   Group: { key: "group", type: "string" },
+  // Optional (#2064), read by the parser itself as `Group` is: `cap 15m`, `cap 90s` or
+  // `every 60s x10`, the same on every row of a group. A blank cell is an untimed group, and no
+  // column keeps what is stored.
+  "Group Timing": { key: "groupTiming", type: "string" },
   // Optional (#1539), read by the parser itself as `Load %` is: the modification ids the row starts
   // with on, joined by `;` as a set's are. A blank cell is none, and no column keeps what is stored.
   Modifications: { key: "modifications", type: "string" },
