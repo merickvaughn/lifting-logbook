@@ -1,0 +1,134 @@
+// Body-fat methods (#2070, proposal docs/proposals/2026-12-10-body-fat-projection-by-method.md).
+// The two methods the app calculates from tape measurements, and the typical reading error of each
+// method, which the projection's body-fat range includes.
+
+import type { BodyFatFormula, BodyFatMethod } from '@lifting-logbook/types';
+
+/** The methods the app calculates on read from tape measurements; their values are never stored. */
+export const CALCULATED_BODY_FAT_METHODS: readonly BodyFatMethod[] = ['us_navy', 'relative_fat_mass'];
+
+export function isCalculatedBodyFatMethod(method: BodyFatMethod): boolean {
+  return CALCULATED_BODY_FAT_METHODS.includes(method);
+}
+
+const CM_PER_INCH = 2.54;
+
+export interface UsNavyMeasurements {
+  heightCm: number;
+  neckCm: number;
+  /** Men: the abdomen at the navel. Women: the waist at its narrowest. */
+  waistCm: number;
+  /** Women only: the hips at their fullest. */
+  hipsCm?: number;
+}
+
+/**
+ * The US Navy circumference equations, in the inch form the Department of Defense uses:
+ *
+ * - Male formula: 86.010 × log10(abdomen − neck) − 70.041 × log10(height) + 36.76
+ * - Female formula: 163.205 × log10(waist + hips − neck) − 97.684 × log10(height) − 78.387
+ *
+ * Hodgdon J. A., Beckett M. B., "Prediction of percent body fat for U.S. Navy men from body
+ * circumferences and height", NHRC report 84-11, 1984, https://apps.dtic.mil/sti/pdfs/ADA143890.pdf;
+ * "... for U.S. Navy women ...", NHRC report 84-29, 1984, https://apps.dtic.mil/sti/pdfs/ADA146456.pdf;
+ * in this form in Hodgdon J. A., Friedl K. E., "Development of the DoD body composition estimation
+ * equations", NHRC technical document 99-2B, 1999, https://apps.dtic.mil/sti/pdfs/ADA370158.pdf.
+ *
+ * Returns null when the measurements can't be put through the equation: one that isn't a finite
+ * number, a female formula without hips, or a neck at least as large as the waist (the logarithm
+ * needs a positive argument).
+ */
+export function usNavyBodyFatPercent(formula: BodyFatFormula, m: UsNavyMeasurements): number | null {
+  if (![m.heightCm, m.neckCm, m.waistCm, m.hipsCm ?? 0].every(Number.isFinite)) return null;
+  const height = m.heightCm / CM_PER_INCH;
+  const neck = m.neckCm / CM_PER_INCH;
+  const waist = m.waistCm / CM_PER_INCH;
+  if (height <= 0) return null;
+  if (formula === 'male') {
+    const span = waist - neck;
+    if (span <= 0) return null;
+    return 86.01 * Math.log10(span) - 70.041 * Math.log10(height) + 36.76;
+  }
+  if (m.hipsCm === undefined) return null;
+  const span = waist + m.hipsCm / CM_PER_INCH - neck;
+  if (span <= 0) return null;
+  return 163.205 * Math.log10(span) - 97.684 * Math.log10(height) - 78.387;
+}
+
+/**
+ * Each method's typical reading error, percentage points, as one standard deviation. Where possible
+ * it is the total error (root mean squared error) against a five-compartment model in one study of
+ * 170 adults: Tinsley G. M., "Five-component model validation of reference, laboratory and field
+ * methods of body composition assessment", Br J Nutr 2021;125:1246–1259, Table 3,
+ * https://www.cambridge.org/core/services/aop-cambridge-core/content/view/2653EB19A2CA66CD730B422FAA23DE64/S0007114520003578a.pdf.
+ * Where a method had two rows there, the larger is used. Methods missing here have no figure we
+ * could cite; they take the largest cited one (see `UNCITED_BODY_FAT_METHODS`).
+ */
+export const BODY_FAT_READING_ERROR_PERCENT: Readonly<Partial<Record<BodyFatMethod, number>>> = {
+  /** Tinsley 2021, row "DoD" (the US Navy circumference equations), total error 5.4. */
+  us_navy: 5.4,
+  /**
+   * Woolcott O. O., Bergman R. N., Sci Rep 2018, https://www.nature.com/articles/s41598-018-29362-1,
+   * Table 2: against DXA, the middle half of women's errors spans
+   * 4.9 points (men's 4.2). For normally spread errors that span is 1.349 standard deviations, so
+   * 4.9 / 1.349 = 3.6. Measured against DXA, which has its own error, so it is if anything low.
+   */
+  relative_fat_mass: 3.6,
+  /**
+   * Jackson A. S., Pollock M. L., Ward A., "Generalized equations for predicting body density of
+   * women", Med Sci Sports Exerc 1980, https://pubmed.ncbi.nlm.nih.gov/7402053/: standard error of
+   * estimate 3.7 to 4.0 points on cross-validation against underwater weighing; the larger is used.
+   */
+  calipers: 4.0,
+  /** Tinsley 2021, rows "DXAREG" 2.8 and "DXATISS" 3.6 (GE Lunar Prodigy). */
+  dexa: 3.6,
+  /** Tinsley 2021, rows "ADPBROZEK" 2.3 and "ADPSIRI" 2.6 (Bod Pod). */
+  air_displacement: 2.6,
+  /**
+   * Root mean squared error 4.57 against DXA (Hologic) for one research-grade scanner, the Size
+   * Stream SS20, in 158 adults: https://pmc.ncbi.nlm.nih.gov/articles/PMC7220828, Results and
+   * Figure 2. Consumer scanners and phone apps may do worse.
+   */
+  body_scan_3d: 4.57,
+};
+
+/**
+ * Methods with no figure we could cite, which take the largest cited one, so their range is never
+ * narrower than a cited method's:
+ * - `bioimpedance`: the readings are mostly from consumer scales. The cited lab-grade analyzers (2.4
+ *   to 3.3 in Tinsley 2021) don't stand for them, and Frija-Masson et al. 2021
+ *   (https://pmc.ncbi.nlm.nih.gov/articles/PMC8122302) report scale errors only in kg of fat mass.
+ * - `underwater_weighing`: no current figure against a multi-compartment model was found.
+ * - `visual_estimate`: no figure was found.
+ * - `not_recorded`: the method is unknown.
+ */
+export const UNCITED_BODY_FAT_METHODS: readonly BodyFatMethod[] = [
+  'bioimpedance',
+  'underwater_weighing',
+  'visual_estimate',
+  'not_recorded',
+];
+
+const LARGEST_CITED_ERROR_PERCENT = Math.max(...Object.values(BODY_FAT_READING_ERROR_PERCENT));
+
+/** The method's reading error, percentage points: its cited figure, else the largest cited one. */
+export function bodyFatReadingErrorPercent(method: BodyFatMethod): number {
+  return BODY_FAT_READING_ERROR_PERCENT[method] ?? LARGEST_CITED_ERROR_PERCENT;
+}
+
+export interface RelativeFatMassMeasurements {
+  heightCm: number;
+  waistCm: number;
+}
+
+/**
+ * Relative Fat Mass: 64 − 20 × height / waist, plus 12 for the female formula. Woolcott O. O.,
+ * Bergman R. N., "Relative fat mass (RFM) as a new estimator of whole-body fat percentage — a
+ * cross-sectional study in American adult individuals", Sci Rep 2018,
+ * https://www.nature.com/articles/s41598-018-29362-1. Height and waist in the same unit, so the
+ * ratio has none. Returns null for a waist or height that isn't a positive, finite number.
+ */
+export function relativeFatMassPercent(formula: BodyFatFormula, m: RelativeFatMassMeasurements): number | null {
+  if (!(m.waistCm > 0 && m.heightCm > 0 && Number.isFinite(m.waistCm) && Number.isFinite(m.heightCm))) return null;
+  return 64 - (20 * m.heightCm) / m.waistCm + (formula === 'female' ? 12 : 0);
+}
