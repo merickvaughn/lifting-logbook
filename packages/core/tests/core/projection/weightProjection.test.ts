@@ -1,9 +1,12 @@
+import type { BodyFatMethod } from '@lifting-logbook/types';
+import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
 import {
   BODY_WEIGHT_KCAL_PER_KG_DAY,
   FAT_KCAL_PER_KG,
   FAT_REST_KCAL_PER_KG_DAY,
   LEAN_KCAL_PER_KG,
   LEAN_REST_KCAL_PER_KG_DAY,
+  LIKELY_RANGE_Z,
   MIN_FAT_MASS_KG,
   MIN_WEIGH_IN_DAYS,
 } from '@src/core/projection/constants';
@@ -15,7 +18,9 @@ import {
   WeightProjection,
   WeightProjectionInput,
   WeightProjectionResult,
+  UNCITED_BODY_FAT_METHODS,
   addDaysUTC,
+  bodyFatReadingErrorPercent,
   parseIsoDate,
   projectWeight,
   projectionEndDate,
@@ -55,8 +60,11 @@ function liftingDays(perWeek: number): string[] {
   return Array.from({ length: 28 }, (_, i) => i).filter((i) => i % 7 < perWeek).map(dayBefore);
 }
 
-/** Overrides; a `bodyFatPercent` of null leaves body fat unmeasured. Measured at 25% otherwise. */
-type Overrides = Omit<Partial<WeightProjectionInput>, 'bodyFatPercent'> & { bodyFatPercent?: number | null };
+/**
+ * Overrides; a `bodyFatPercent` of null leaves body fat unmeasured. Measured at 25% otherwise, by
+ * DEXA on the as-of date, unless a `bodyFatReading` is given.
+ */
+type Overrides = Partial<WeightProjectionInput> & { bodyFatPercent?: number | null };
 
 function project({ bodyFatPercent = 25, ...overrides }: Overrides = {}): WeightProjection {
   const result = projectWeight({
@@ -64,7 +72,7 @@ function project({ bodyFatPercent = 25, ...overrides }: Overrides = {}): WeightP
     horizonDays: 365,
     weighIns: weighIns(28, 90, -0.5),
     liftingDays: [],
-    ...(bodyFatPercent === null ? {} : { bodyFatPercent }),
+    ...(bodyFatPercent === null ? {} : { bodyFatReading: { date: AS_OF, percent: bodyFatPercent, method: 'dexa' } }),
     ...overrides,
   });
   if (result.kind !== 'projection') throw new Error(`expected a projection, got ${result.kind}`);
@@ -391,6 +399,101 @@ describe('projectWeight: the horizon', () => {
       1.5,
     ]) {
       expect(projectWeight({ asOf: AS_OF, horizonDays, weighIns: weighIns(28, 90, -0.5), liftingDays: [] })).toEqual(refused);
+    }
+  });
+});
+
+describe('projectWeight: body-fat percentage (#2070)', () => {
+  const scattered = { weighIns: weighIns(28, 90, -0.5, true) };
+  const bfWidth = (p: WeightProjection, day: number) => {
+    const bf = at(p, day).bodyFat;
+    if (bf === undefined) throw new Error(`no body fat on day ${day}`);
+    return bf.highPercent - bf.lowPercent;
+  };
+  const reading = (method: BodyFatMethod, percent = 25, date = AS_OF) => ({ bodyFatReading: { date, percent, method } });
+  const byError = [...BODY_FAT_METHODS].sort((a, b) => bodyFatReadingErrorPercent(a) - bodyFatReadingErrorPercent(b));
+  const leastError = byError[0] ?? 'dexa';
+  const mostError = last(byError);
+
+  it('projects no percentage without a reading', () => {
+    const p = project({ ...scattered, bodyFatPercent: null });
+    expect(p.points.every((pt) => pt.bodyFat === undefined)).toBe(true);
+    expect(p.start.bodyFatReading).toBeNull();
+    expect(p.start.bodyFatReadingErrorPercent).toBe(0);
+  });
+
+  it("gives each point's percentage as its own fat mass over its own weight", () => {
+    const p = project({ ...scattered, ...reading('dexa') });
+    for (const pt of p.points) {
+      expect(pt.bodyFat?.percent).toBeCloseTo(((p.start.fatMassKg + pt.fatChangeKg) / pt.weightKg) * 100, 9);
+      expect(pt.bodyFat?.lowPercent).toBeLessThan(pt.bodyFat?.percent ?? -Infinity);
+      expect(pt.bodyFat?.highPercent).toBeGreaterThan(pt.bodyFat?.percent ?? Infinity);
+    }
+    expect(last(p.points).bodyFat?.percent).toBeLessThan(25);
+  });
+
+  it('is wider for a method with a larger reading error, all else equal', () => {
+    expect(bodyFatReadingErrorPercent(mostError)).toBeGreaterThan(bodyFatReadingErrorPercent(leastError));
+    const precise = project({ ...scattered, ...reading(leastError) });
+    const rough = project({ ...scattered, ...reading(mostError) });
+    expect(rough.start.bodyFatReadingErrorPercent).toBe(bodyFatReadingErrorPercent(mostError));
+    for (const day of [1, 30, 365]) expect(bfWidth(rough, day)).toBeGreaterThan(bfWidth(precise, day));
+  });
+
+  it('gives a method with no cited error the range of the largest cited one', () => {
+    const cited = BODY_FAT_METHODS.filter((m) => !UNCITED_BODY_FAT_METHODS.includes(m));
+    const largestCited = cited.reduce((a, b) => (bodyFatReadingErrorPercent(b) > bodyFatReadingErrorPercent(a) ? b : a));
+    const expected = project({ ...scattered, ...reading(largestCited) });
+    for (const uncited of UNCITED_BODY_FAT_METHODS) {
+      expect(project({ ...scattered, ...reading(uncited) }).points).toEqual(expected.points);
+    }
+  });
+
+  it('reads each bound off one scenario, so it is narrower than dividing the fat and weight ranges', () => {
+    const p = project({ ...scattered, ...reading('dexa') });
+    const shift = LIKELY_RANGE_Z * bodyFatReadingErrorPercent('dexa');
+    // On day 1 no scenario has moved far: the range is the reading error each way.
+    expect(bfWidth(p, 1)).toBeCloseTo(2 * shift, 1);
+    for (const day of [1, 30, 365]) {
+      const pt = at(p, day);
+      const fat = p.start.fatMassKg + pt.fatChangeKg;
+      const fatLow = fat - (shift / 100) * p.start.weightKg;
+      const fatHigh = fat + (shift / 100) * p.start.weightKg;
+      const divided = (fatHigh / pt.lowKg - fatLow / pt.highKg) * 100;
+      expect(bfWidth(p, day)).toBeLessThan(divided);
+    }
+  });
+
+  it('starts from a reading on the as-of date as given, and echoes the reading', () => {
+    const p = project(reading('calipers', 22));
+    expect(p.start.bodyFatPercent).toBeCloseTo(22, 9);
+    expect(p.start.bodyFatMeasured).toBe(true);
+    expect(p.start.bodyFatReading).toEqual({ date: AS_OF, percent: 22, method: 'calipers' });
+    expect(project(reading('calipers', 22, '2026-12-20')).start.bodyFatPercent).toBeCloseTo(22, 9);
+  });
+
+  it('carries an older reading forward along the trend, splitting the change between fat and lean', () => {
+    // 14 days before, the line stood at 91 kg: 22.75 kg fat at 25%. The 1 kg since then splits by
+    // Forbes, lean share 10.4 / (10.4 + 22.75) = 0.314, so fat falls about 0.69 kg: 22.06 / 90 = 24.5%.
+    const p = project(reading('dexa', 25, dayBefore(14)));
+    expect(p.start.bodyFatPercent).toBeCloseTo(24.5, 1);
+    expect(p.start.fatMassKg).toBeLessThan(22.75);
+    expect(p.start.fatMassKg).toBeGreaterThan(22.75 - 1);
+    expect(p.start.bodyFatReading?.date).toBe(dayBefore(14));
+  });
+
+  it('carries a reading forward with more fat lost when lifting', () => {
+    const none = project({ ...reading('dexa', 25, dayBefore(14)), liftingDays: liftingDays(0) });
+    const three = project({ ...reading('dexa', 25, dayBefore(14)), liftingDays: liftingDays(3) });
+    expect(three.start.bodyFatPercent).toBeLessThan(none.start.bodyFatPercent);
+  });
+
+  it('carries a reading from before the window along the smoothed trend', () => {
+    const losing = project({ weighIns: weighIns(90, 90, -0.5), ...reading('dexa', 25, dayBefore(70)) });
+    expect(losing.start.bodyFatPercent).toBeLessThan(24.5);
+    for (const before of [70, 200]) {
+      const steady = project({ weighIns: weighIns(90, 90, 0), ...reading('dexa', 25, dayBefore(before)) });
+      expect(steady.start.bodyFatPercent).toBeCloseTo(25, 6);
     }
   });
 });
