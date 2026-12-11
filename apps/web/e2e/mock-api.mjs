@@ -93,6 +93,11 @@ const BEAR_COMPLEX = {
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 const COMPLEX_SLOT = `complex:${BEAR_COMPLEX.id}`;
+
+// The workout journey's bodyweight lift (#2119, /__reset?withJourney=true): every workout plans
+// chin-ups after the program's lifts, from a total-load max of 220.
+const CHIN_UP_SPEC_ROW = { week: 1, lift: 'chin-up', order: 5, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '', wtDecrementPct: 0, activation: 'none' };
+const CHIN_UP_MAX = { lift: 'chin-up', weight: 220, unit: 'lbs', dateUpdated: '2025-01-01' };
 const COMPLEX_SPEC_ROW = { week: 1, lift: COMPLEX_SLOT, order: 5, offset: 0, increment: 5, sets: 2, reps: 1, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: 'none' };
 
 const TM_HISTORY = {
@@ -367,6 +372,9 @@ function createInitialState() {
     // `setGroup`, and listed in the workout response as the API lists them, so a reload shows them.
     keepSets: false,
     keptSets: [],
+    // /__reset?withJourney=true (#2119): workouts also plan chin-ups, each workout is on its own
+    // day of the dashboard, and a logged set is listed in History as well as kept.
+    journey: false,
     // GET/POST /lifts/modifications (#1152) — the user's lift modifications, for every lift.
     liftModifications: [],
     // /programs/:p/modification-maxes (#1153) — own maxes. One list serves every program.
@@ -501,7 +509,7 @@ function keptLift(lift, workoutNum) {
   return {
     ...lift,
     planned: false,
-    sets: sets.map(({ id, setNum, weight, reps, notes, setGroup }) => ({
+    sets: sets.map(({ id, setNum, weight, reps, notes, setGroup, loggedBodyWeight }) => ({
       id,
       setNum,
       weight,
@@ -509,6 +517,8 @@ function keptLift(lift, workoutNum) {
       amrap: false,
       notes,
       ...(setGroup !== undefined && { setGroup }),
+      // A bodyweight lift's set keeps the weigh-in it was logged with, as the API returns it (#1613).
+      ...(loggedBodyWeight !== undefined && { loggedBodyWeight }),
     })),
   };
 }
@@ -1018,6 +1028,12 @@ const server = createServer(async (req, res) => {
     }
     if (url.searchParams.get('withGroups') === 'true') {
       state.keepSets = true;
+    }
+    if (url.searchParams.get('withJourney') === 'true') {
+      state.journey = true;
+      state.keepSets = true;
+      state.trainingMaxes.push({ ...CHIN_UP_MAX });
+      state.barbellComplexes = [{ ...BEAR_COMPLEX }];
     }
     if (url.searchParams.get('withRowGroup') === 'true') {
       state.rowGroup = true;
@@ -2013,7 +2029,7 @@ const server = createServer(async (req, res) => {
   // -------------------------------------------------------------------------
   // /body-weight — the lifter's weigh-ins (#1627). The list keeps what a spec saves, since a
   // refresh of the History page (a dev-server recompile can trigger one) replaces the Body weight
-  // tab's list with it (#1629). `latest` stays a 404, which the workout specs rely on.
+  // tab's list with it (#1629). `latest` is a 404 until a spec saves a weigh-in.
   // -------------------------------------------------------------------------
   if (parts[0] === 'body-weight') {
     if (method === 'GET' && parts.length === 1) {
@@ -2027,8 +2043,11 @@ const server = createServer(async (req, res) => {
       );
       return;
     }
+    // The weigh-in with the latest date, as the API answers it (#2119); 404 before any.
     if (method === 'GET' && parts[1] === 'latest') {
-      json(res, { statusCode: 404, message: 'Not found' }, 404);
+      const [latest] = [...state.bodyWeights.values()].sort((a, b) => b.date.localeCompare(a.date));
+      if (latest) json(res, latest);
+      else json(res, { statusCode: 404, message: 'No body weight recorded' }, 404);
       return;
     }
     // Weigh-ins found in notes (#1630): one new date, and a date with two weights.
@@ -2135,6 +2154,18 @@ const server = createServer(async (req, res) => {
   }
 
   if (parts[0] === 'programs' && parts[1] === 'non-cycle' && parts[2] === 'lift-records') {
+    // DELETE /programs/non-cycle/lift-records/:id: a complex card's Remove round (#2119), as the API
+    // deletes the set; 404 for one it doesn't have.
+    if (method === 'DELETE' && parts.length === 4) {
+      const id = decodeURIComponent(parts[3]);
+      if (!state.nonCycleRecords.some((r) => r.id === id)) {
+        json(res, { statusCode: 404, message: 'Lift record not found' }, 404);
+        return;
+      }
+      state.nonCycleRecords = state.nonCycleRecords.filter((r) => r.id !== id);
+      noContent(res);
+      return;
+    }
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     if (method === 'POST' && parts.length === 3) {
@@ -2310,13 +2341,17 @@ const server = createServer(async (req, res) => {
     // GET /programs/:p/workouts/:workoutNum
     if (method === 'GET' && rest[0] === 'workouts' && rest.length === 2) {
       const workoutNum = Number(rest[1]);
-      const planned = groupedLifts(WORKOUT.lifts.map((l) => keptLift(l, workoutNum)), workoutNum);
+      const rows = state.journey ? [...WORKOUT.lifts, { lift: 'chin-up', planned: true, sets: [] }] : WORKOUT.lifts;
+      const planned = groupedLifts(rows.map((l) => keptLift(l, workoutNum)), workoutNum);
+      // Under withJourney, each workout is on its dashboard day, so a weigh-in is for one workout.
+      const day = MACROCYCLE_DASHBOARD.weeks[0].workouts.find((w) => w.workoutNum === workoutNum)?.date;
+      const date = state.journey && day ? day : WORKOUT.date;
       // A complex added to the workout is planned for it, as the API plans an `add` of its slot.
       const added = (state.addedComplexes[workoutNum] ?? []).map((lift) => ({ lift, planned: true, sets: [] }));
       const lifts = state.complexSlot
         ? [...planned, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }, ...added]
         : [...planned, ...added];
-      json(res, { ...WORKOUT, workoutNum, lifts, skipped: state.skippedWorkouts.has(workoutNum) });
+      json(res, { ...WORKOUT, workoutNum, date, lifts, skipped: state.skippedWorkouts.has(workoutNum) });
       return;
     }
 
@@ -2351,7 +2386,7 @@ const server = createServer(async (req, res) => {
 
     // GET /programs/:p/spec
     if (method === 'GET' && rest[0] === 'spec') {
-      json(res, state.complexSlot ? [...PROGRAM_SPEC, COMPLEX_SPEC_ROW] : PROGRAM_SPEC);
+      json(res, [...PROGRAM_SPEC, ...(state.complexSlot ? [COMPLEX_SPEC_ROW] : []), ...(state.journey ? [CHIN_UP_SPEC_ROW] : [])]);
       return;
     }
 
@@ -2472,6 +2507,8 @@ const server = createServer(async (req, res) => {
         // Under withGroups (#1744), a set of a lift is kept with its group, as the workout lists it.
         state.keptSets.push(record);
       }
+      // Under withJourney (#2119), History lists it too.
+      if (state.journey) state.liftRecords.push(record);
       json(res, record, 201);
       return;
     }
