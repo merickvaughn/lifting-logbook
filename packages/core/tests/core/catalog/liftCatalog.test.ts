@@ -53,11 +53,12 @@ describe("LIFT_CATALOG", () => {
     }
   });
 
-  it("defaults main lifts to linear, accessories to double, and the carry to manual", () => {
+  it("defaults main lifts to linear, accessories to double, and timed lifts to manual", () => {
     const byId = new Map(LIFT_CATALOG.map((l) => [l.id, l.progression]));
     expect(byId.get("back-squat")).toEqual({ type: "linear", repsHigh: 5 });
     expect(byId.get("cable-curl")).toEqual({ type: "double", repsLow: 8, repsHigh: 12 });
     expect(byId.get("farmers-carry")).toEqual({ type: "manual" });
+    expect(byId.get("battle-ropes")).toEqual({ type: "manual" });
   });
 
   describe("classification and patterns — spot checks", () => {
