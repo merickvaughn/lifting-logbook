@@ -47,12 +47,13 @@ describe('BrowseTab — availability toggle', () => {
 describe('BrowseTab — empty state', () => {
   it('shows the toggle-aware hint when an experience filter hides all available programs', async () => {
     const user = userEvent.setup();
-    // Both available programs (RPT, Leangains) are 'intermediate'. Clicking 'Beginner'
-    // leaves zero available programs visible; unavailable beginner programs (Starting
-    // Strength, StrongLifts) exist, so hiddenUnavailableCount > 0 and the hint renders.
+    // No available program is 'advanced'. Clicking 'Advanced' leaves zero available programs
+    // visible; unavailable advanced programs (Conjugate, Smolov) exist, so
+    // hiddenUnavailableCount > 0 and the hint renders. ('Beginner' no longer works: the
+    // Javorek complexes program is an available beginner program, #1818.)
     render(<BrowseTab activeProgram={null} workoutSchedule={null} />);
 
-    await user.click(screen.getByRole('button', { name: /^beginner$/i }));
+    await user.click(screen.getByRole('button', { name: /^advanced$/i }));
 
     expect(
       screen.getByText(/turn on.*show coming soon.*to preview/i),
