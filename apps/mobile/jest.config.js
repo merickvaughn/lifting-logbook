@@ -9,7 +9,16 @@ module.exports = {
   // Test the token source, not a possibly stale `dist`, as apps/web's Jest config does.
   moduleNameMapper: {
     '^@lifting-logbook/design-tokens$': '<rootDir>/../../packages/design-tokens/src/index.ts',
+    '^@lifting-logbook/api-client$': '<rootDir>/../../packages/api-client/src/index.ts',
+    '^@lifting-logbook/types$': '<rootDir>/../../packages/types/src/index.ts',
+    '^@lifting-logbook/types/(.*)$': '<rootDir>/../../packages/types/src/$1.ts',
+    // expo-router/testing-library is hoisted to the root, so from there it would miss this
+    // workspace's testing library and find the root's Jest 30 `expect`, which has no
+    // `build/matchers`. Point both at this workspace's copies.
+    '^expect/build/matchers$': '<rootDir>/node_modules/expect/build/matchers.js',
+    '^@testing-library/react-native$': '<rootDir>/node_modules/@testing-library/react-native',
   },
+  setupFiles: ['<rootDir>/jest.setup.ts'],
   // The win32 timeout from jest.config.base.js: under a full `turbo run test` a cold React Native
   // transform can pass Jest's 5 s default (#567, #1397).
   ...(process.platform === 'win32' ? { testTimeout: 15000 } : {}),

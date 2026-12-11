@@ -78,6 +78,18 @@ reimplement refresh, which ADR-005 chose a managed provider to avoid. **Also rej
 through a WebView that loads the web app's sign-in page**, which would reuse web's cookies but gives
 a native app no token it can send, and Clerk's native SDK is the supported path.
 
+**As built (#2049):** the client comes from a `useApiClient()` hook in `apps/mobile/api.ts`, not a
+provider component: it reads `getToken` from Clerk's `useAuth()` and memoizes one client on it, so
+screens still never see a token. The API needed no change. A token from a native app carries no
+`azp` claim, and Clerk's verification accepts such a token whatever the authorized-party list says,
+so there is no mobile entry to add. Sign-in is a one-time code sent by email, the only email first
+factor the Clerk instances have on, so the app never handles a password. Which deployed environment
+a build talks to is `apps/mobile/config.ts`, picked by `EXPO_PUBLIC_APP_ENV` and holding only public
+values; staging is the only entry until production's Clerk instance is checked for native sign-in.
+Clerk's packages ask for React `~19.2.3` while Expo SDK 55 ships 19.2.0, so the root pins
+`react-dom` to 19.2.0 beside `react`: `@clerk/react` imports `react-dom` when it loads, and React
+refuses to run beside a `react-dom` of another version.
+
 ### 3. Local storage: AsyncStorage, behind an async key-value port
 
 Non-secret local state (timer settings, the in-flight timer run, an unsubmitted workout draft) goes

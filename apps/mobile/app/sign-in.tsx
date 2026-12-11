@@ -1,0 +1,132 @@
+import { useAuth, useSignIn } from '@clerk/expo';
+import { Redirect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useMemo, useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { Button } from '../components/Button';
+import { useTheme, type Theme } from '../theme';
+
+/**
+ * Sign-in with a one-time code sent by email (ADR-050 decision 2), the first factor the Clerk
+ * instances have on. No password is typed or kept on the device. Sign-up stays on the web app.
+ */
+export default function SignInScreen() {
+  const { isSignedIn } = useAuth();
+  const { signIn, fetchStatus } = useSignIn();
+  const { theme, scheme } = useTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [error, setError] = useState<string | null>(null);
+  const busy = fetchStatus === 'fetching';
+
+  if (isSignedIn) return <Redirect href="/" />;
+
+  async function sendCode() {
+    setError(null);
+    const { error: sendError } = await signIn.emailCode.sendCode({ emailAddress: email.trim() });
+    if (sendError) return setError(messageOf(sendError));
+    setStep('code');
+  }
+
+  async function verifyCode() {
+    setError(null);
+    const { error: verifyError } = await signIn.emailCode.verifyCode({ code: code.trim() });
+    if (verifyError) return setError(messageOf(verifyError));
+    if (signIn.status !== 'complete') return setError('That code didn’t finish signing you in. Try again.');
+    const { error: finalizeError } = await signIn.finalize();
+    if (finalizeError) setError(messageOf(finalizeError));
+  }
+
+  async function changeEmail() {
+    await signIn.reset();
+    setCode('');
+    setError(null);
+    setStep('email');
+  }
+
+  return (
+    <View testID="sign-in-screen" style={styles.container}>
+      <Text accessibilityRole="header" style={styles.title}>
+        Sign in to Lifting Logbook
+      </Text>
+      {step === 'email' ? (
+        <>
+          <Text style={styles.label} nativeID="email-label">
+            Email
+          </Text>
+          <TextInput
+            accessibilityLabelledBy="email-label"
+            accessibilityLabel="Email"
+            autoCapitalize="none"
+            autoComplete="email"
+            inputMode="email"
+            keyboardType="email-address"
+            onChangeText={setEmail}
+            onSubmitEditing={sendCode}
+            placeholderTextColor={theme.colorTextMuted}
+            style={styles.input}
+            value={email}
+          />
+          <Button label="Email me a code" onPress={sendCode} disabled={busy || email.trim() === ''} />
+        </>
+      ) : (
+        <>
+          <Text style={styles.body}>We sent a code to {email.trim()}.</Text>
+          <Text style={styles.label} nativeID="code-label">
+            Code
+          </Text>
+          <TextInput
+            accessibilityLabelledBy="code-label"
+            accessibilityLabel="Code"
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            keyboardType="number-pad"
+            onChangeText={setCode}
+            onSubmitEditing={verifyCode}
+            style={styles.input}
+            value={code}
+          />
+          <Button label="Sign in" onPress={verifyCode} disabled={busy || code.trim() === ''} />
+          <View style={styles.gap} />
+          <Button label="Use a different email" variant="secondary" onPress={changeEmail} disabled={busy} />
+        </>
+      )}
+      {error ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+    </View>
+  );
+}
+
+/** Clerk's own wording, which names the problem ("Couldn't find your account."). */
+function messageOf(error: { message: string; longMessage?: string }): string {
+  return error.longMessage || error.message;
+}
+
+function makeStyles(theme: Theme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: theme.colorBg, justifyContent: 'center', padding: 24 },
+    title: { fontSize: 24, fontWeight: 'bold', marginBottom: 24, color: theme.colorTextHeading },
+    label: { fontSize: 14, fontWeight: '600', marginBottom: 6, color: theme.colorText },
+    body: { fontSize: 16, marginBottom: 16, color: theme.colorText },
+    input: {
+      minHeight: 48,
+      borderWidth: 1,
+      borderColor: theme.colorBorderStrong,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      fontSize: 16,
+      marginBottom: 16,
+      color: theme.colorText,
+      backgroundColor: theme.colorSurface,
+    },
+    gap: { height: 12 },
+    error: { marginTop: 16, fontSize: 14, color: theme.colorErrorText },
+  });
+}
