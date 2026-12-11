@@ -538,6 +538,30 @@ export type BodyMeasurementSide = 'none' | 'left' | 'right';
 export type BodyMeasurementUnit = WeightUnit | LengthUnit | '%';
 
 /**
+ * How a body-fat reading was measured (#2069). The first two are calculated by the app from tape
+ * measurements and never stored; `not_recorded` is for readings saved before methods existed.
+ */
+export const BODY_FAT_METHODS = [
+  'us_navy',
+  'relative_fat_mass',
+  'calipers',
+  'dexa',
+  'air_displacement',
+  'underwater_weighing',
+  'bioimpedance',
+  'body_scan_3d',
+  'visual_estimate',
+  'not_recorded',
+] as const;
+
+export type BodyFatMethod = (typeof BODY_FAT_METHODS)[number];
+
+/** Which sex-specific coefficients the calculated methods use. Not a sex or gender field. */
+export const BODY_FAT_FORMULAS = ['male', 'female'] as const;
+
+export type BodyFatFormula = (typeof BODY_FAT_FORMULAS)[number];
+
+/**
  * The length unit a lifter's settings read as: the one they chose, else `cm` for a kg lifter and
  * `in` otherwise, `lbs` being the app's default weight unit.
  */
