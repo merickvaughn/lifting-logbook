@@ -19,8 +19,6 @@ export interface InteractionRule {
   source: MedicationInteractionSource;
 }
 
-export const PHARMACIST_NOTE = 'Confirm with a pharmacist before changing how you take either one.';
-
 /** Sources are NIH ODS fact sheets (magnesium, calcium, omega-3) and NCCIH (turmeric). */
 export const INTERACTION_RULES: readonly InteractionRule[] = [
   {
