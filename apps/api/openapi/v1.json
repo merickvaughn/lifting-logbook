@@ -1781,6 +1781,43 @@
       }
     },
     "/v1/lifts/custom/{id}": {
+      "get": {
+        "operationId": "CustomLiftController_get",
+        "tags": [
+          "CustomLift"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomLiftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
       "delete": {
         "operationId": "CustomLiftController_remove",
         "tags": [
@@ -8181,6 +8218,9 @@
             ]
           },
           "createdAt": {
+            "type": "string"
+          },
+          "archivedAt": {
             "type": "string"
           }
         },

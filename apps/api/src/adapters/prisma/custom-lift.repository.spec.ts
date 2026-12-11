@@ -16,13 +16,14 @@ const ROW = {
   complexity: 'simple',
   isBodyweightComponent: false,
   createdAt: new Date(),
+  archivedAt: null,
 };
 
 function setup() {
   const customLift = {
     findFirst: jest.fn().mockResolvedValue(ROW),
     update: jest.fn().mockResolvedValue(ROW),
-    deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+    updateMany: jest.fn().mockResolvedValue({ count: 1 }),
   };
   const prisma = { customLift } as unknown as PrismaClient;
   return { repo: new PrismaCustomLiftRepository(prisma, 'u'), customLift };
@@ -40,14 +41,17 @@ describe('PrismaCustomLiftRepository, when a row goes before the write lands', (
 
   it('delete answers not found when the row to remove is gone', async () => {
     const { repo, customLift } = setup();
-    customLift.deleteMany.mockResolvedValueOnce({ count: 0 });
+    customLift.updateMany.mockResolvedValueOnce({ count: 0 });
     await expect(repo.delete('c1')).rejects.toThrow(CustomLiftNotFoundError);
   });
 
-  it('delete scopes the write to the owner', async () => {
+  it('delete archives the live lift, scoped to the owner, and keeps the row (#1137)', async () => {
     const { repo, customLift } = setup();
     await repo.delete('c1');
-    expect(customLift.deleteMany).toHaveBeenCalledWith({ where: { id: 'c1', userId: 'u' } });
+    expect(customLift.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', userId: 'u', archivedAt: null },
+      data: { archivedAt: expect.any(Date) },
+    });
   });
 
   it('rethrows anything else', async () => {

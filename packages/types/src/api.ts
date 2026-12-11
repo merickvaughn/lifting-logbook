@@ -2160,6 +2160,8 @@ export interface CustomLiftResponse {
   isBodyweightComponent: boolean;
   isCustom: true;
   createdAt: string; // ISO 8601 date string
+  /** Present only on a deleted (archived) lift, which `GET /lifts/custom/:id` still returns. */
+  archivedAt?: string;
 }
 
 /** Request body for POST /lifts/custom. */

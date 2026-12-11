@@ -318,6 +318,9 @@ model CustomLift {
   complexity            String   @default("simple")
   isBodyweightComponent Boolean  @default(false)
   createdAt             DateTime @default(now())
+  // Set when the lifter deletes the lift (#1137). The row stays so its name still resolves for
+  // history keyed by its id; lists hide it, and creating a lift of the same name restores it.
+  archivedAt            DateTime?
 
   @@unique([userId, name])
   @@index([userId])
