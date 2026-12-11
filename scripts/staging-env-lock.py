@@ -209,23 +209,34 @@ def acquire(store, me, holder_done, now, sleep, timeout_s, stale_s, poll_s,
     finally:
         if priority:
             clear_priority(priority_store, me)
-        if queued and outcome is not None:
+        if queued:
+            # Keep the place only on a timeout; a cancelled or failed waiter leaves at once, so it
+            # doesn't hold up the runs behind it until its entry ages out.
             leave_queue(queue_store, me, now, keep_place=outcome == "timeout")
+
+
+def _queue_warning(err):
+    # The queue only orders PR waiters; the lock itself is what keeps staging safe. A queue failure
+    # costs the ordering for this poll, never the wait or a lock already taken.
+    print(f"::warning title=Staging lock queue::{err}; waiting without arrival order for now. See #2052.")
 
 
 def _update_queue(queue_store, change):
     """Read-modify-write the queue object under a generation precondition, retrying a lost race.
 
     `change` gets the entries dict and returns True if it changed it."""
-    for _ in range(5):
-        current = queue_store.read()
-        generation, entries = current if current is not None else (0, {})
-        entries = dict(entries or {})
-        if not change(entries):
-            return
-        if queue_store.write(entries, if_generation=generation) is not None:
-            return
-    # Five lost races in a row: leave it to the next poll rather than fail the wait.
+    try:
+        for _ in range(5):
+            current = queue_store.read()
+            generation, entries = current if current is not None else (0, {})
+            entries = dict(entries or {})
+            if not change(entries):
+                return
+            if queue_store.write(entries, if_generation=generation) is not None:
+                return
+        # Five lost races in a row: leave it to the next poll rather than fail the wait.
+    except LockError as err:
+        _queue_warning(err)
 
 
 def _blocks(entry, now):
@@ -254,7 +265,11 @@ def join_queue(queue_store, me, now):
 
 def queue_waiter_ahead(queue_store, me, now):
     """The run id of a fresh queue entry that started waiting before this run, or None."""
-    current = queue_store.read()
+    try:
+        current = queue_store.read()
+    except LockError as err:
+        _queue_warning(err)
+        return None
     if current is None:
         return None
     entries = current[1] or {}

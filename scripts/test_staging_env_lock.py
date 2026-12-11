@@ -338,7 +338,9 @@ class LockTests(unittest.TestCase):
         self.release(A)
         self.clock.t += 300
         C = run("303")
+        polls = self.clock.sleeps
         self.acquire(C)
+        self.assertEqual(self.clock.sleeps, polls, "C took the lock without waiting behind B's kept place")
         self.release(C)
 
         # Another run starts waiting before B's re-run does; B still goes first.
@@ -347,7 +349,27 @@ class LockTests(unittest.TestCase):
         self.clock.t += 5
         self.acquire(B)
         self.assertEqual(self.store.holder["run_id"], "202")
-        self.assertEqual(self.clock.sleeps, 4, "only the four polls of the timed-out wait")
+        self.assertEqual(self.clock.sleeps, polls, "B's re-run took the lock without waiting behind D")
+
+    def test_cancelled_waiter_leaves_the_queue_at_once(self):
+        self.acquire(A)
+
+        def cancel(clock):
+            raise KeyboardInterrupt  # GitHub cancels the run while it waits
+
+        self.clock.on_sleep = cancel
+        with self.assertRaises(KeyboardInterrupt):
+            self.acquire(B)
+        self.assertEqual(self.queued(), {})
+
+    def test_queue_failure_does_not_fail_the_wait_or_a_taken_lock(self):
+        broken = mock.Mock()
+        broken.read.side_effect = lock.LockError("GCS GET returned HTTP 403")
+        self.queue = broken
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.acquire(B)
+        self.assertEqual(self.store.holder["run_id"], "202")
+        self.assertIn("::warning title=Staging lock queue::", out.getvalue())
 
     def test_kept_place_expires(self):
         self.acquire(A)
