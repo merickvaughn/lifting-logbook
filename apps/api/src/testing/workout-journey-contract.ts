@@ -36,23 +36,6 @@ const PROGRAM = 'leangains';
 const BASE = `/programs/${PROGRAM}`;
 /** The day the lifter sets the training maxes, before the program starts. */
 const MAXES_SET = '2026-01-01';
-/** Every timer Jest can fake except `Date`, which the journey sets back for one request. */
-const TIMERS_LEFT_REAL: NonNullable<Parameters<typeof jest.useFakeTimers>[0]>['doNotFake'] = [
-  'hrtime',
-  'nextTick',
-  'performance',
-  'queueMicrotask',
-  'requestAnimationFrame',
-  'cancelAnimationFrame',
-  'requestIdleCallback',
-  'cancelIdleCallback',
-  'setImmediate',
-  'clearImmediate',
-  'setInterval',
-  'clearInterval',
-  'setTimeout',
-  'clearTimeout',
-];
 /** Workout 1's day: a Monday, in the past so a weigh-in for it is accepted. */
 const DAY_1 = '2026-01-05';
 /** A week later, the day of the second weigh-in. */
@@ -135,8 +118,16 @@ export function describeWorkoutJourney(backend: JourneyBackend): void {
     it('starts the program with its training maxes', async () => {
       // A max moves only for a set dated after it was set (updateMaxes' `newer`), and the API dates
       // a max by its clock. The lifter sets the maxes before the program starts, so the clock reads
-      // that day for this one request; only `Date` is faked, so the app's timers run as usual.
-      jest.useFakeTimers({ now: new Date(`${MAXES_SET}T12:00:00Z`), doNotFake: TIMERS_LEFT_REAL });
+      // that day for this one request. Every timer Jest can fake except `Date` stays real, so the app's
+      // timers run as usual.
+      jest.useFakeTimers({
+        now: new Date(`${MAXES_SET}T12:00:00Z`),
+        doNotFake: [
+          'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
+          'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval',
+          'clearInterval', 'setTimeout', 'clearTimeout',
+        ],
+      });
       try {
         await setMaxes();
       } finally {
@@ -188,14 +179,15 @@ export function describeWorkoutJourney(backend: JourneyBackend): void {
     it('logs the sets, a bodyweight lift’s with the weigh-in it subtracted', async () => {
       // The saved group pairs the bench press with the custom lift: their sets carry the group's tag,
       // as the logger sends them (WorkingSetRow's `setGroup`).
-      const bench = [];
+      // The third bench set is edited later, and the second custom-lift set deleted.
       for (const [setNum, weight] of [[1, 200], [2, 180], [3, 160]] as const) {
-        bench.push(await logSet({ lift: BENCH, setNum, weight, reps: 6, setGroup: 'A' }));
+        const set = await logSet({ lift: BENCH, setNum, weight, reps: 6, setGroup: 'A' });
+        if (setNum === 3) editedBenchSetId = set.id;
       }
-      editedBenchSetId = bench[2]!.id;
-      const custom = [];
-      for (const setNum of [1, 2]) custom.push(await logSet({ lift: CUSTOM_LIFT, setNum, weight: 90, reps: 10, setGroup: 'A' }));
-      deletedCustomSetId = custom[1]!.id;
+      for (const setNum of [1, 2]) {
+        const set = await logSet({ lift: CUSTOM_LIFT, setNum, weight: 90, reps: 10, setGroup: 'A' });
+        if (setNum === 2) deletedCustomSetId = set.id;
+      }
 
       // The logger sends a bodyweight lift's added load and the day's weigh-in (#1613): 25 + 180 is
       // 205 total, at the 6 reps planned.

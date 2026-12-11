@@ -29,6 +29,7 @@ describeOrSkip('Postgres backend', () => {
     user: `${PREFIX}lifter`,
     hookTimeoutMs: DB_E2E_HOOK_TIMEOUT_MS,
     createApp: async () => {
+      if (!APP_ROLE_URL || !OWNER_DATABASE_URL) throw new Error('describeOrSkip runs this only with both database URLs set');
       // Allowed by jest.env.setup.js Proxy because value === LIFTING_TC_DATABASE_URL.
       process.env.DATABASE_URL = APP_ROLE_URL;
       owner = new PrismaClient({ datasources: { db: { url: OWNER_DATABASE_URL } } });
