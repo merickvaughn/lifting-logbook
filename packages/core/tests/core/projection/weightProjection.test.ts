@@ -482,6 +482,8 @@ describe('projectWeight: body-fat percentage (#2070)', () => {
     for (const percent of [Number.NaN, Infinity, 0, -5, 100, 140]) {
       expect(() => project(reading('dexa', percent))).toThrow(RangeError);
     }
+    // Body fat is health data: the message never carries the value.
+    expect(() => project(reading('dexa', 140))).toThrow(/^body-fat reading is not a percentage between 0 and 100$/);
   });
 
   it('keeps every scenario between the fat floor and the top body-fat bound', () => {
@@ -527,6 +529,13 @@ describe('projectWeight: body-fat percentage (#2070)', () => {
       const steady = project({ weighIns: weighIns(90, 90, 0), ...reading('dexa', 25, dayBefore(before)) });
       expect(steady.start.bodyFatPercent).toBeCloseTo(25, 6);
     }
+  });
+
+  it('carries a reading before the window all the way to the as-of date, past the last weigh-in', () => {
+    const every = weighIns(150, 90, -0.5);
+    const full = project({ weighIns: every, ...reading('dexa', 25, dayBefore(70)) });
+    const lastThreeMissing = project({ weighIns: every.slice(0, -3), ...reading('dexa', 25, dayBefore(70)) });
+    expect(Math.abs(full.start.bodyFatPercent - lastThreeMissing.start.bodyFatPercent)).toBeLessThan(0.03);
   });
 
   it('gives nearly the same start for readings either side of the window edge', () => {

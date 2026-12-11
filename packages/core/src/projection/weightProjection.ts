@@ -360,7 +360,8 @@ function carryForward(
     const now = trend[trend.length - 1];
     // Unreachable past the history check, which needs weigh-ins in the window.
     if (then === undefined || now === undefined) return readingFraction;
-    weightChange = now.weightKg - then.weightKg;
+    // The trend ends at the last weigh-in; the line carries it the rest of the way to the as-of date.
+    weightChange = now.weightKg - then.weightKg + fit.slopePerDay * (gapDays - daysBetween(readingDate, now.date));
   }
   const weightThen = fit.level - weightChange;
   const dailyChange = weightChange / gapDays;
@@ -430,7 +431,8 @@ export function projectWeight(input: WeightProjectionInput): WeightProjectionRes
   // A reading after the as-of date is ignored, as later weigh-ins are: it wasn't known then.
   const given = input.bodyFatReading;
   if (given !== undefined && !(Number.isFinite(given.percent) && given.percent > 0 && given.percent < 100)) {
-    throw new RangeError(`body-fat reading of ${given.percent}% is not a percentage`);
+    // The value stays out of the message: body fat is health data, kept out of logs (#2069).
+    throw new RangeError('body-fat reading is not a percentage between 0 and 100');
   }
   const reading = given !== undefined && given.date <= asOf ? given : undefined;
   const bodyFatMeasured = reading !== undefined;
