@@ -1,6 +1,6 @@
 import { COMPLEX_CATALOG, builtInComplexFor } from "../../../src/catalog/complexes";
 import { builtInLiftFor } from "../../../src/catalog";
-import { COMPLEX_LIMITS } from "@lifting-logbook/types";
+import { COMPLEX_LIMITS } from "@lifting-logbook/types/values";
 
 describe("COMPLEX_CATALOG (#1818)", () => {
   it.each(COMPLEX_CATALOG.map((c) => [c.name, c] as const))("%s names only catalog lifts, by their catalog name", (_, complex) => {
