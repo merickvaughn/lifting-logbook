@@ -17,11 +17,11 @@ import {
   prefillSuggestedLifts,
   toggleSelection,
 } from './importReviewEdits';
-import { ImportStep } from './importSteps';
+import { ImportStep, previousImportStep } from './importSteps';
 import type { ImportWizardAction } from './importWizardActions';
 import type { CreateLiftDraft, ImportWizardState } from './importWizardState';
 
-export type { ImportWizardAction, Update } from './importWizardActions';
+export type { ImportWizardAction } from './importWizardActions';
 
 type S<F, O> = ImportWizardState<F, O>;
 
@@ -122,6 +122,23 @@ export function importWizardReducer<F, O>(state: S<F, O>, action: ImportWizardAc
       return changed ? { ...state, ...action.patch } : state;
     }
 
+    case 'stepSet':
+      return state.step === action.step ? state : { ...state, step: action.step };
+    // A notice says why Assign was reloaded; it's stale once the lifter moves back.
+    case 'stepBack':
+      return {
+        ...state,
+        error: null,
+        assignNotice: null,
+        step: previousImportStep(state.step, action.assignActive),
+      };
+    case 'requestStarted':
+      return { ...state, busy: true, ...(action.clearError ? { error: null } : {}) };
+    case 'requestFailed':
+      return { ...state, error: action.message };
+    case 'requestEnded':
+      return state.busy ? { ...state, busy: false } : state;
+
     // A template can't take a program file, so moving to one unchecks any tab chosen as one.
     case 'programSelected':
       return {
@@ -137,11 +154,13 @@ export function importWizardReducer<F, O>(state: S<F, O>, action: ImportWizardAc
       return { ...state, sheetUrl: action.url, sheetTabs: null, tabPreviews: {} };
     case 'tabChoicesChanged':
       return { ...state, tabChoices: action.choices };
-    case 'tabPreviewsChanged':
-      return {
-        ...state,
-        tabPreviews: typeof action.update === 'function' ? action.update(state.tabPreviews) : action.update,
-      };
+    case 'tabPreviewSet':
+      return { ...state, tabPreviews: { ...state.tabPreviews, [action.key]: action.preview } };
+    case 'failedTabPreviewsCleared': {
+      const tabPreviews = { ...state.tabPreviews };
+      for (const key of action.keys) if (tabPreviews[key]?.status === 'error') delete tabPreviews[key];
+      return { ...state, tabPreviews };
+    }
     // A new workbook starts a new run. Completed tabs are kept so their Undo stays available.
     case 'workbookFetched':
       return {
@@ -179,7 +198,7 @@ export function importWizardReducer<F, O>(state: S<F, O>, action: ImportWizardAc
       if (action.destination === 'training-maxes' && rows && (state.reviewMaxes === null || action.rowsReplaced)) {
         next = { ...next, reviewMaxes: initialReviewMaxes(rows) };
       }
-      if (rows) next = { ...next, ...prefillSuggestedLifts(next, rows, action.destination, action.suggested, action.resolve) };
+      if (rows) next = { ...next, ...prefillSuggestedLifts(next, rows, action.destination, action.suggested, (raw) => action.resolvedSpellings.get(raw)) };
       return {
         ...next,
         reviewEditsDiscarded: action.editsDiscarded,
