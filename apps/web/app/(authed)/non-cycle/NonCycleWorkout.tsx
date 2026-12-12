@@ -242,7 +242,9 @@ export default function NonCycleWorkout({
     () => nonCycleTimerPlans(shownComplexes.map(({ complex }) => complex), unit),
     [shownComplexes, unit],
   );
-  typed.current = { lift, weight, reps };
+  useEffect(() => {
+    typed.current = { lift, weight, reps };
+  }, [lift, weight, reps]);
   const weightValue = Number(weight);
   const repsValue = Number(reps);
   const canSave =
