@@ -58,11 +58,23 @@ test('leaves without saving on Not now', async ({ page }) => {
   await expect(page).toHaveURL(/\/macrocycle\/1$/);
 });
 
-// #2051: a workout ended with sets left keeps them unlogged: End workout writes no set, and the one
-// set logged is what History lists (the mock's History holds program sets only under withJourney,
-// so the API e2e tests cover History reading a partly logged workout).
-test('ends a partly logged workout, leaving the rest unlogged', async ({ page }) => {
+// #2051: a workout ended with sets left keeps them unlogged: End workout writes no set, and History
+// lists the one set logged. Under withJourney the mock's History lists only the sets it is sent.
+test('ends a partly logged workout, leaving the rest unlogged', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withJourney=true`);
+  // History's rows for workout 1, by lift, before and after: the mock seeds one of each.
+  const workout1 = page.getByRole('row', { name: /^2025-01-06 / });
+  const history = async () => {
+    await page.goto('/history');
+    await expect(workout1.first()).toBeVisible();
+    const count = (lift: RegExp) => workout1.filter({ hasText: lift }).count();
+    return { squat: await count(/squat/i), deadlift: await count(/deadlift/i), chinUp: await count(/chin-up/i) };
+  };
+  const before = await history();
   await page.goto('/macrocycle/1/workout/1');
+  // The journey's workouts plan chin-ups, so the day asks for body weight first.
+  await page.getByLabel('Body weight (lbs)').fill('180');
+  await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Go to squat' }).click();
   const sets = page.getByRole('region', { name: 'Working sets' });
   const logged = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
@@ -71,18 +83,21 @@ test('ends a partly logged workout, leaving the rest unlogged', async ({ page })
   await expect(sets.getByRole('button', { name: 'Log' })).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Switch to overview' }).click();
-  await expect(page.getByText(/^1 of 6 sets logged\. Finish workout appears once every set is logged/)).toBeVisible();
+  await expect(page.getByText(/^1 of 9 sets logged\. Finish workout appears once every set is logged/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Finish workout' })).toHaveCount(0);
   const writes: string[] = [];
   page.on('request', (req) => {
     if (req.url().includes('/lift-records') && req.method() !== 'GET') writes.push(`${req.method()} ${req.url()}`);
   });
   page.once('dialog', (d) => {
-    expect(d.message()).toBe('End the workout with 5 sets unlogged? They stay unlogged, and you can still log them here later.');
+    expect(d.message()).toBe('End the workout with 8 sets unlogged? They stay unlogged, and you can still log them here later.');
     void d.accept();
   });
   await page.getByRole('button', { name: 'End workout' }).click();
 
   await expect(page).toHaveURL(/\/macrocycle\/1$/);
   expect(writes).toEqual([]);
+
+  // The one squat set logged is listed; the sets left unlogged add nothing.
+  expect(await history()).toEqual({ ...before, squat: before.squat + 1 });
 });
