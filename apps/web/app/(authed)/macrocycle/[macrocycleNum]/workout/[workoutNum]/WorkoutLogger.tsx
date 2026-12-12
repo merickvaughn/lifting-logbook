@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { convertWeight } from '@lifting-logbook/core';
 import {
   allSetsLogged,
@@ -274,14 +274,23 @@ export default function WorkoutLogger({
   const setCount = loggedSetCount(lifts, state);
   const setsLeft = setCount.planned - setCount.logged;
   const canEndEarly = !isReadOnly && setCount.logged > 0 && !allSetsLogged(lifts, state);
+  const endEarlyNoteId = useId();
+  const endEarlyFooterId = useId();
   const setsLoggedText = `${setCount.logged} of ${setCount.planned} sets logged`;
   function handleEndEarly() {
     const sets = setsLeft === 1 ? '1 set' : `${setsLeft} sets`;
     if (!window.confirm(`End the workout with ${sets} unlogged? They stay unlogged, and you can still log them here later.`)) return;
     handleFinishWorkout();
   }
-  const endEarlyButton = canEndEarly && (
-    <button className={styles.endEarlyBtn} type="button" onClick={handleEndEarly} disabled={finish.finishing}>
+  // Tied to the text beside it, which says what it does (#2051).
+  const endEarlyButton = (describedBy: string) => canEndEarly && (
+    <button
+      className={styles.endEarlyBtn}
+      type="button"
+      aria-describedby={describedBy}
+      onClick={handleEndEarly}
+      disabled={finish.finishing}
+    >
       {finish.finishing ? 'Finishing…' : 'End workout'}
     </button>
   );
@@ -325,12 +334,12 @@ export default function WorkoutLogger({
       >
         {finishButton}
         {canEndEarly && (
-          <p className={styles.setsLeftNote}>
+          <p id={endEarlyNoteId} className={styles.setsLeftNote}>
             {setsLoggedText}. Finish workout appears once every set is logged; End workout finishes now and
             leaves the rest unlogged.
           </p>
         )}
-        {endEarlyButton}
+        {endEarlyButton(endEarlyNoteId)}
         {finishDialog}
       </WorkoutOverview>
     );
@@ -644,10 +653,10 @@ export default function WorkoutLogger({
             </button>
           </>
         ) : (
-          <span className={styles.lastExercise}>Last lift{canEndEarly && ` · ${setsLoggedText}`}</span>
+          <span id={endEarlyFooterId} className={styles.lastExercise}>Last lift{canEndEarly && ` · ${setsLoggedText}`}</span>
         )}
         {finishButton}
-        {!nextComplex && !(onLift && nextPosition) && endEarlyButton}
+        {!nextComplex && !(onLift && nextPosition) && endEarlyButton(endEarlyFooterId)}
       </footer>
       {finishDialog}
     </div>

@@ -2018,6 +2018,7 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
 
     expect(screen.queryByRole('button', { name: 'Finish workout' })).not.toBeInTheDocument();
     expect(screen.getByText('Last lift · 1 of 3 sets logged')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription('Last lift · 1 of 3 sets logged');
     await user.click(screen.getByRole('button', { name: 'End workout' }));
 
     expect(confirmSpy).toHaveBeenCalledWith(
@@ -2047,7 +2048,9 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
 
     expect(screen.getByText(/^1 of 3 sets logged\. Finish workout appears once every set is logged/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'End workout' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(
+      /^1 of 3 sets logged\. Finish workout appears once every set is logged/,
+    );
   });
 
   it('offers nothing to end before a set is logged, and Finish workout once every set is', () => {
