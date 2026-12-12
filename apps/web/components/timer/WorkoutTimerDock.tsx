@@ -79,6 +79,20 @@ export default function WorkoutTimerDock({
     if (!running) setExpanded(false);
   }, [running]);
 
+  // Ending from the bar removes the bar, and focus with it; it goes to the start button, which
+  // is on the page either way, as when ending from the sheet (#2013).
+  const endedFromBar = useRef(false);
+  useEffect(() => {
+    if (running || !endedFromBar.current) return;
+    endedFromBar.current = false;
+    document.querySelector<HTMLElement>('[data-timer-start]')?.focus();
+  }, [running]);
+
+  function endFromBar() {
+    endedFromBar.current = true;
+    timer.end();
+  }
+
   useFocusTrap(sheetRef, {
     active: expanded,
     onEscape: close,
@@ -145,6 +159,15 @@ export default function WorkoutTimerDock({
           </button>
 
           <div className={styles.dockBtns}>
+            {/* Ending lives on the bar too, so stopping for the day doesn't mean finding the
+                expand button first (#2013). First, away from the primary action: it asks nothing. */}
+            <button
+              type="button"
+              className={`${styles.dockBtn} ${styles.dockBtnEnd} focus-ring`}
+              onClick={endFromBar}
+            >
+              {END_SESSION_LABEL}
+            </button>
             <button
               type="button"
               className={`${styles.dockBtn} focus-ring`}
