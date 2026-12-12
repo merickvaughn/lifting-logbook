@@ -9,16 +9,6 @@ import type { LiftData, LoggedSet } from './types';
 type TimedGroupRef = { source: LoggerGroup['source']; members: readonly LiftData[] };
 
 /**
- * A capped group's time cap in seconds: the program's rows time the group with `cap`, which every
- * member carries. Absent for an untimed or interval group, and for a group made for this workout
- * or the program day, which no row times.
- */
-export function groupCapSeconds(group: TimedGroupRef): number | undefined {
-  const timing = groupTimingOf(group);
-  return timing?.kind === 'cap' ? timing.seconds : undefined;
-}
-
-/**
  * How the program times a group: its rows' timing, which every member carries. Absent for an
  * untimed group, and for a group made for this workout or the program day, which no row times.
  */
@@ -64,7 +54,10 @@ export function nextZoneSet(
   return undefined;
 }
 
-/** Whether any of the members' sets is logged: a capped zone starts with the first. */
-export function anyMemberLogged(members: readonly LiftData[], loggedSets: ReadonlyMap<string, LoggedSet>): boolean {
-  return members.some((lift) => lift.workingSets.some((set) => loggedSets.has(setKey(lift, set.setNum))));
+/** How many of the members' sets are logged: a capped zone starts when this visit sees it rise. */
+export function loggedMemberSets(members: readonly LiftData[], loggedSets: ReadonlyMap<string, LoggedSet>): number {
+  return members.reduce(
+    (count, lift) => count + lift.workingSets.filter((set) => loggedSets.has(setKey(lift, set.setNum))).length,
+    0,
+  );
 }

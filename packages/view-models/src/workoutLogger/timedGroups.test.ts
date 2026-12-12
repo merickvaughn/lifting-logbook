@@ -1,5 +1,5 @@
 import { setKey } from './sets';
-import { anyMemberLogged, formatZoneClock, groupCapSeconds, nextZoneSet, zoneState } from './timedGroups';
+import { formatZoneClock, groupTimingOf, loggedMemberSets, nextZoneSet, zoneState } from './timedGroups';
 import type { LiftData, LoggedSet } from './types';
 
 const logged = (id: string): LoggedSet => ({ id, weight: 100, reps: 5 }) as LoggedSet;
@@ -17,16 +17,17 @@ function lift(name: string, over: Partial<LiftData> = {}): LiftData {
   };
 }
 
-describe('groupCapSeconds (#2066)', () => {
+describe('groupTimingOf (#2066)', () => {
   const cap = { kind: 'cap' as const, seconds: 900 };
-  it('reads a row group’s cap from its members', () => {
-    expect(groupCapSeconds({ source: 'row', members: [lift('A', { groupTiming: cap }), lift('B', { groupTiming: cap })] })).toBe(900);
+  const every = { kind: 'interval' as const, seconds: 60, rounds: 10 };
+  it('reads a row group’s timing from its members', () => {
+    expect(groupTimingOf({ source: 'row', members: [lift('A', { groupTiming: cap }), lift('B', { groupTiming: cap })] })).toEqual(cap);
+    expect(groupTimingOf({ source: 'row', members: [lift('A', { groupTiming: every })] })).toEqual(every);
   });
-  it('has none for an interval group, an untimed group, or a group no row plans', () => {
-    const every = { kind: 'interval' as const, seconds: 60, rounds: 10 };
-    expect(groupCapSeconds({ source: 'row', members: [lift('A', { groupTiming: every })] })).toBeUndefined();
-    expect(groupCapSeconds({ source: 'row', members: [lift('A')] })).toBeUndefined();
-    expect(groupCapSeconds({ source: 'workout', members: [lift('A', { groupTiming: cap })] })).toBeUndefined();
+  it('has none for an untimed group, or a group no row plans', () => {
+    expect(groupTimingOf({ source: 'row', members: [lift('A')] })).toBeUndefined();
+    expect(groupTimingOf({ source: 'workout', members: [lift('A', { groupTiming: cap })] })).toBeUndefined();
+    expect(groupTimingOf({ source: 'day', members: [lift('A', { groupTiming: cap })] })).toBeUndefined();
   });
 });
 
@@ -72,11 +73,15 @@ describe('nextZoneSet (#2066)', () => {
   });
 });
 
-describe('anyMemberLogged', () => {
-  it('is true once a member’s set is logged', () => {
+describe('loggedMemberSets', () => {
+  it('counts the members’ logged sets', () => {
+    const bench = lift('Bench Press');
     const row = lift('Barbell Row');
-    const members = [lift('Bench Press'), row];
-    expect(anyMemberLogged(members, new Map())).toBe(false);
-    expect(anyMemberLogged(members, new Map([[setKey(row, 2), logged('x')]]))).toBe(true);
+    const members = [bench, row];
+    expect(loggedMemberSets(members, new Map())).toBe(0);
+    expect(loggedMemberSets(members, new Map([[setKey(row, 2), logged('x')]]))).toBe(1);
+    expect(
+      loggedMemberSets(members, new Map([[setKey(row, 2), logged('x')], [setKey(bench, 1), logged('y')]])),
+    ).toBe(2);
   });
 });

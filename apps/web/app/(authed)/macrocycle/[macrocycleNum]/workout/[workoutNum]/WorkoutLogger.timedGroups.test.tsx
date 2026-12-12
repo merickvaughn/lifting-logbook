@@ -240,6 +240,27 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
     expect(within(card).getByRole('button', { name: 'Add a round' })).toBeInTheDocument();
   });
 
+  it('starts no zone for a finished workout reopened with no start kept on this device', async () => {
+    const done = (lift: LiftData): LiftData => ({
+      ...lift,
+      workingSets: lift.workingSets.map((set) => ({
+        ...set,
+        existing: { id: `rec-${lift.lift}`, weight: set.totalLoad, reps: 5, notes: '', setGroup: 'A' },
+      })),
+    });
+    const [bench, row, squat] = lifts(CAP);
+    if (!bench || !row || !squat) throw new Error('no lifts');
+    render(<WorkoutLogger {...makeProps({ lifts: [done(bench), done(row), done(squat)], isReadOnly: true })} />);
+
+    const card = screen.getByRole('region', { name: 'Superset A' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(within(card).queryByRole('timer')).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Add a round' })).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('workout-draft:5-3-1:1:1:day-edits:zones')).toBeNull();
+  });
+
   it('waits again when no set of the group is logged, as after a mistaken set is deleted', async () => {
     window.localStorage.setItem('workout-draft:5-3-1:1:1:day-edits:zones', JSON.stringify({ A: Date.now() - 60_000 }));
     render(<WorkoutLogger {...makeProps()} />);

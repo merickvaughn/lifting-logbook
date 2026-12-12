@@ -74,7 +74,10 @@ test('runs an interval group: each round rests for what is left of its interval'
   const roundRests = queue.flatMap((row, i) => {
     if (!isRoundRest(row.label)) return [];
     const start = queue.slice(0, i).findLastIndex((r) => isRest(r.label)) + 1;
-    const worked = queue.slice(start, i).reduce((sum, r) => sum + toSeconds(r.dur), 0);
+    // A lift's activation isn't part of its round, so the round's rest doesn't count it.
+    const worked = queue
+      .slice(start, i)
+      .reduce((sum, r) => sum + (r.label === 'Activation' ? 0 : toSeconds(r.dur)), 0);
     return [toSeconds(row.dur) + worked];
   });
   // Three rounds hand over twice.

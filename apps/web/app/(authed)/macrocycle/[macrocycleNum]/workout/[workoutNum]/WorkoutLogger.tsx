@@ -4,15 +4,15 @@ import { useMemo, useState } from 'react';
 import { convertWeight } from '@lifting-logbook/core';
 import {
   allSetsLogged,
-  anyMemberLogged,
   dayGroups,
   formatWarmUpWeight,
-  groupCapSeconds,
+  groupTimingOf,
   groupTitle,
   isDropped,
   isHeld,
   isLiftLogged,
   isWorkoutReadOnly,
+  loggedMemberSets,
   loggerPositions,
   maxResetRows,
   missingMaxStep,
@@ -98,8 +98,10 @@ export default function WorkoutLogger({
   const capped = useMemo(
     () =>
       groups.flatMap((group) => {
-        const capSeconds = groupCapSeconds(group);
-        return capSeconds === undefined ? [] : [{ tag: group.tag, capSeconds, started: anyMemberLogged(group.members, loggedSets) }];
+        const timing = groupTimingOf(group);
+        return timing?.kind === 'cap' ?
+            [{ tag: group.tag, capSeconds: timing.seconds, logged: loggedMemberSets(group.members, loggedSets) }]
+          : [];
       }),
     [groups, loggedSets],
   );

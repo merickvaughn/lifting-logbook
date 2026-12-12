@@ -726,9 +726,23 @@ describe('groupIntervalRounds (#2066)', () => {
     ]);
   });
 
+  it('labels each round’s set for its round, so no two share a label', () => {
+    const sets = groupIntervalRounds(planned, { kind: 'interval', seconds: 60, rounds: 4 });
+    expect(sets.map((s) => s.setLabel)).toEqual(['Warm-up 1', 'Set 1', 'Set 2', 'Set 3', 'Set 4']);
+  });
+
   it('cuts the work sets past the rounds', () => {
     const sets = groupIntervalRounds(planned, { kind: 'interval', seconds: 60, rounds: 1 });
     expect(sets.filter((s) => s.type === 'work').map((s) => s.weight)).toEqual([185]);
+  });
+
+  it('moves the last work set’s last-set plan to the last round, whatever the round count', () => {
+    const stagePlan = { setStyle: 'drop' as const, stages: [{ weight: 155, reps: 5 }] };
+    const staged = [warm, work(1, 185), work(2, 195), { ...work(3, 205), stagePlan }];
+    const cut = groupIntervalRounds(staged, { kind: 'interval', seconds: 60, rounds: 2 });
+    expect(cut.map((s) => s.stagePlan)).toEqual([undefined, undefined, stagePlan]);
+    const repeated = groupIntervalRounds(staged, { kind: 'interval', seconds: 60, rounds: 5 });
+    expect(repeated.map((s) => s.stagePlan !== undefined)).toEqual([false, false, false, false, false, true]);
   });
 
   it('keeps the plan for a cap or no timing', () => {
