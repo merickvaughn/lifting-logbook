@@ -23,6 +23,16 @@ export function buildDayEditsKey(
     : `${KEY_PREFIX}:${program}:${macrocycleNum}:${workoutNum}:day-edits`;
 }
 
+/** Where the day's capped zones keep their start times (#2066), beside the day's edits. */
+export function buildZoneStartsKey(
+  program: string,
+  macrocycleNum: number,
+  workoutNum: number,
+  macrocycleId?: string,
+): string {
+  return `${buildDayEditsKey(program, macrocycleNum, workoutNum, macrocycleId)}:zones`;
+}
+
 function isAddedSet(value: unknown): value is AddedSet {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;

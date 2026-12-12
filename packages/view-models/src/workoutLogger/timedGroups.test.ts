@@ -35,8 +35,8 @@ describe('zoneState (#2066)', () => {
     expect(zoneState(undefined, 600, 5_000)).toEqual({ status: 'waiting' });
   });
   it('counts down from the start, then is over', () => {
-    expect(zoneState(0, 600, 0)).toEqual({ status: 'running', secondsLeft: 600 });
-    expect(zoneState(0, 600, 599_500)).toEqual({ status: 'running', secondsLeft: 1 });
+    expect(zoneState(0, 600, 0)).toEqual({ status: 'running', secondsLeft: 600, startedAt: 0 });
+    expect(zoneState(0, 600, 599_500)).toEqual({ status: 'running', secondsLeft: 1, startedAt: 0 });
     expect(zoneState(0, 600, 600_000)).toEqual({ status: 'over' });
     expect(zoneState(0, 600, 900_000)).toEqual({ status: 'over' });
   });
@@ -53,13 +53,22 @@ describe('formatZoneClock', () => {
 describe('nextZoneSet (#2066)', () => {
   const bench = lift('Bench Press');
   const members = [bench, lift('Barbell Row')];
+  const none = () => false;
   it('offers the first set not logged, round by round in the members’ order', () => {
-    const next = nextZoneSet(members, new Map([[setKey(bench, 1), logged('1')]]));
+    const next = nextZoneSet(members, new Map([[setKey(bench, 1), logged('1')]]), none);
     expect([next?.lift.lift, next?.set.setNum]).toEqual(['Barbell Row', 1]);
   });
   it('offers nothing once every set is logged', () => {
     const all = new Map(members.flatMap((m) => [1, 2].map((n) => [setKey(m, n), logged(`${m.lift}${n}`)] as const)));
-    expect(nextZoneSet(members, all)).toBeUndefined();
+    expect(nextZoneSet(members, all, none)).toBeUndefined();
+  });
+  it('skips a dropped set, so a zone with its other sets logged offers another round', () => {
+    const rest = new Map(
+      members.flatMap((m) => [1, 2].map((n) => [setKey(m, n), logged(`${m.lift}${n}`)] as const)).filter(([key]) => key !== setKey(bench, 2)),
+    );
+    const droppedBench2 = (l: LiftData, n: number) => l === bench && n === 2;
+    expect(nextZoneSet(members, rest, droppedBench2)).toBeUndefined();
+    expect(nextZoneSet(members, rest, none)?.set.setNum).toBe(2);
   });
 });
 

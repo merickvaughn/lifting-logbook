@@ -658,8 +658,11 @@ A capped group's card counts the zone down from its first logged set, a start ke
 (`useZoneClocks`). It offers the next set, and **Add a round** once every set shown is logged, then
 marks the group done when the zone ends. A set logged after that is stored with
 `lift_record.overTime`, which the workout returns. A round added in a zone isn't held, since a cap
-has no set count to pass. The rest timer starts an interval group's rounds every interval: each
-round rests for what its planned phases leave of the interval (`TimerLiftPlan.groupInterval`).
+has no set count to pass. An interval group runs the rounds its timing names: each member plans
+one work set a round (`groupIntervalRounds`), repeating its last planned work set or cutting the
+extras. The rest timer starts those rounds every interval. Each round rests for what its planned
+phases leave of the interval, not counting a lift's activation (`TimerLiftPlan.groupInterval`).
+After the last round the group rests before the next lift as any group does.
 
 A lifter can also **save a group by name** in Settings → Groups, beside their complexes
 ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)). A `saved_group` row holds

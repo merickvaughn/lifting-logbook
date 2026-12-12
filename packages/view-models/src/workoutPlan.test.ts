@@ -5,6 +5,7 @@ import {
   buildWorkoutDays,
   computeMacrocycleProgress,
   computePlannedSets,
+  groupIntervalRounds,
   liftSets,
   planLift,
   slotName,
@@ -706,5 +707,32 @@ describe('slotName — a slot as a plan shows it (#1780)', () => {
 
   it('shows the lift as stored without `name`, as the timer keys its plan', () => {
     expect(slotName({ lift: 'custom-lift-7f3a' })).toBe('custom-lift-7f3a');
+  });
+});
+
+describe('groupIntervalRounds (#2066)', () => {
+  const warm = { type: 'warmup' as const, setLabel: 'Warm-up 1', weight: 95, reps: 5 };
+  const work = (n: number, weight: number) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight, reps: 5 });
+  const planned = [warm, work(1, 185), work(2, 195)];
+
+  it('runs as many rounds as the interval names, repeating the last work set', () => {
+    const sets = groupIntervalRounds(planned, { kind: 'interval', seconds: 60, rounds: 4 });
+    expect(sets.map((s) => [s.type, s.weight])).toEqual([
+      ['warmup', 95],
+      ['work', 185],
+      ['work', 195],
+      ['work', 195],
+      ['work', 195],
+    ]);
+  });
+
+  it('cuts the work sets past the rounds', () => {
+    const sets = groupIntervalRounds(planned, { kind: 'interval', seconds: 60, rounds: 1 });
+    expect(sets.filter((s) => s.type === 'work').map((s) => s.weight)).toEqual([185]);
+  });
+
+  it('keeps the plan for a cap or no timing', () => {
+    expect(groupIntervalRounds(planned, { kind: 'cap', seconds: 600 })).toEqual(planned);
+    expect(groupIntervalRounds(planned, undefined)).toEqual(planned);
   });
 });

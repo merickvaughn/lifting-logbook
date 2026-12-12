@@ -142,7 +142,7 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
     });
     expect(within(card).getByRole('timer')).toHaveTextContent('8:59 left');
     // The fixed strip at the foot of the screen keeps the time in view as the lifter scrolls.
-    expect(screen.getByTestId('strip-zone-clock')).toHaveTextContent('8:59');
+    expect(screen.getByTestId('strip-zone-clock')).toHaveTextContent('Superset A: 8:59 left');
   });
 
   it('offers another round once every set shown is logged, and does not hold its sets', async () => {
@@ -192,6 +192,61 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
     // A whole round can still be added after time is up, its sets over time as well.
     await user.click(within(card).getByRole('button', { name: 'Add a round' }));
     expect(within(card).getByRole('region', { name: 'Superset A round 2' })).toBeInTheDocument();
+  });
+
+  it('offers another round when the set left is dropped, not the dropped set', async () => {
+    const user = setup();
+    render(<WorkoutLogger {...makeProps()} />);
+    await logSet(user, 'Bench Press', 1);
+    const card = screen.getByRole('region', { name: 'Superset A' });
+    await within(card).findByRole('timer');
+    expect(within(card).getByText('Next: Barbell Row set 1')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Drop Barbell Row set 1' }));
+
+    expect(within(card).queryByText(/^Next:/)).not.toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Add a round' })).toBeInTheDocument();
+  });
+
+  it('judges a set over time when it is logged, not when the page last drew', async () => {
+    const user = setup();
+    render(<WorkoutLogger {...makeProps()} />);
+    await logSet(user, 'Bench Press', 1);
+    await screen.findByRole('timer');
+    // A phone asleep past the cap: the clock moves on, but no timer has fired to redraw the page.
+    jest.setSystemTime(new Date('2026-12-03T10:11:00Z'));
+
+    await logSet(user, 'Barbell Row', 1);
+    expect(mockCreateLiftRecord.mock.calls.at(-1)?.[1]).toMatchObject({ lift: 'Barbell Row', overTime: true });
+  });
+
+  it('stays loggable after a reload with every shown set logged while the zone runs', async () => {
+    window.localStorage.setItem('workout-draft:5-3-1:1:1:day-edits:zones', JSON.stringify({ A: Date.now() - 60_000 }));
+    const done = (lift: LiftData): LiftData => ({
+      ...lift,
+      workingSets: lift.workingSets.map((set) => ({
+        ...set,
+        existing: { id: `rec-${lift.lift}`, weight: set.totalLoad, reps: 5, notes: '', setGroup: 'A' },
+      })),
+    });
+    const [bench, row, squat] = lifts(CAP);
+    if (!bench || !row || !squat) throw new Error('no lifts');
+    render(<WorkoutLogger {...makeProps({ lifts: [done(bench), done(row), done(squat)], isReadOnly: true })} />);
+
+    const card = screen.getByRole('region', { name: 'Superset A' });
+    expect(await within(card).findByRole('timer')).toHaveTextContent('9:00 left');
+    expect(within(card).getByRole('button', { name: 'Add a round' })).toBeInTheDocument();
+  });
+
+  it('waits again when no set of the group is logged, as after a mistaken set is deleted', async () => {
+    window.localStorage.setItem('workout-draft:5-3-1:1:1:day-edits:zones', JSON.stringify({ A: Date.now() - 60_000 }));
+    render(<WorkoutLogger {...makeProps()} />);
+    const card = screen.getByRole('region', { name: 'Superset A' });
+    await waitFor(() =>
+      expect(window.localStorage.getItem('workout-draft:5-3-1:1:1:day-edits:zones')).toBe('{}'),
+    );
+    expect(within(card).queryByRole('timer')).not.toBeInTheDocument();
+    expect(within(card).getByText(/the clock starts with your first set/)).toBeInTheDocument();
   });
 
   it('keeps the clock across a reload of the page', async () => {

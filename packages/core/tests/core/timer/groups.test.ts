@@ -296,9 +296,19 @@ describe('buildTimerQueue with an interval group (#2066)', () => {
     expect(rests).toEqual([
       // Two 30 s sets leave 60 s of the 120 s interval, and the next round starts on its own.
       ['Until next round', 'Barbell Row', 'Set 1', 60, true],
-      // The last round leads into Curl, so it counts up as any other rest does.
-      ['Rest', 'Barbell Row', 'Set 2', 60, false],
+      // The last round leads into Curl, so it rests as any other group's last round does.
+      ['Rest', 'Barbell Row', 'Set 2', st.presets[st.preset]?.restWork, false],
     ]);
+  });
+
+  it('leaves a lift’s activation out of its round', () => {
+    const { plan: p, settings: st } = intervalPlan();
+    // An activation with no warm-ups opens on the lift's first work set, inside round 1.
+    const withActivation = p.map((lift) => (lift.lift === 'Bench Press' ? { ...lift, activation: 'Band Pull-Apart' } : lift));
+    const queue = buildTimerQueue(withActivation, st);
+    expect(queue.some((phase) => phase.kind === 'activation')).toBe(true);
+    const roundRest = queue.find((phase) => phase.label === 'Until next round');
+    expect(roundRest?.dur).toBe(120 - 30 - 30);
   });
 
   it('counts the time between lifts as part of the round', () => {
@@ -310,7 +320,7 @@ describe('buildTimerQueue with an interval group (#2066)', () => {
   it('rests nothing when the sets take the whole interval', () => {
     const { plan: p, settings: st } = intervalPlan();
     const long = p.map((lift) => (lift.group ? { ...lift, groupInterval: 50 } : lift));
-    const roundRest = buildTimerQueue(long, st).find((phase) => phase.label === 'Until next round');
-    expect(roundRest?.dur).toBe(0);
+    const roundRest = buildTimerQueue(long, st).find((phase) => phase.label === 'Next round: no rest left');
+    expect(roundRest).toMatchObject({ dur: 0, autoAdvance: true });
   });
 });

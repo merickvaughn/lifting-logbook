@@ -29,7 +29,7 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
-import { liftSets, liftSpecsForWorkout, planComplex, planLift, programDayNumber } from '@lifting-logbook/view-models';
+import { groupIntervalRounds, liftSets, liftSpecsForWorkout, planComplex, planLift, programDayNumber } from '@lifting-logbook/view-models';
 import { getUserToday } from '@/lib/userToday';
 import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
@@ -211,12 +211,16 @@ export default async function WorkoutLoggingPage({
     const progression = progressions[liftIndex];
     const bodyweight = bodyweightLift(wl.lift, customLifts);
     // A bodyweight lift's planned drops cut the added load and keep the day's body weight (#1741).
+    // An interval group runs the rounds its timing names (#2066).
     const { warmUpSets, workSets } = liftSets(
-      planLift(spec, tm, {
-        progression,
-        unit,
-        ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
-      }),
+      groupIntervalRounds(
+        planLift(spec, tm, {
+          progression,
+          unit,
+          ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
+        }),
+        wl.groupTiming,
+      ),
     );
 
     // `planned: false` is the API's contract for "these sets are logged records".

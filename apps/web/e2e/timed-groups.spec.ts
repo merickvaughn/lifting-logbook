@@ -57,14 +57,12 @@ test('runs an interval group: each round rests for what is left of its interval'
   await page.goto('/macrocycle/1/workout/1/timer');
   await expect(page.getByText('Ready')).toBeVisible();
 
-  const rows = page.locator('ol li');
-  await expect(rows.first()).toBeVisible();
-  const queue = await rows.evaluateAll((items) =>
-    items.map((li) => ({
-      label: li.querySelector('span span')?.textContent ?? '',
-      dur: li.lastElementChild?.textContent ?? '',
-    })),
-  );
+  const kinds = page.getByTestId('queue-kind');
+  await expect(kinds.first()).toBeVisible();
+  const labels = await kinds.allTextContents();
+  const durs = await page.getByTestId('queue-dur').allTextContents();
+  expect(durs).toHaveLength(labels.length);
+  const queue = labels.map((label, i) => ({ label: label.trim(), dur: (durs[i] ?? '').trim() }));
   const toSeconds = (dur: string) => {
     const [m = '0', s = '0'] = dur.split(':');
     return Number(m) * 60 + Number(s);
@@ -78,6 +76,7 @@ test('runs an interval group: each round rests for what is left of its interval'
     const worked = queue.slice(start, i).reduce((sum, r) => sum + toSeconds(r.dur), 0);
     return [toSeconds(row.dur) + worked];
   });
-  expect(roundRests.length).toBeGreaterThan(0);
+  // Three rounds hand over twice.
+  expect(roundRests).toHaveLength(2);
   for (const total of roundRests) expect(total).toBe(600);
 });

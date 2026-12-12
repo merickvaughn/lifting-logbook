@@ -7,7 +7,6 @@ import {
   anyMemberLogged,
   dayGroups,
   formatWarmUpWeight,
-  formatZoneClock,
   groupCapSeconds,
   groupTitle,
   isDropped,
@@ -53,7 +52,7 @@ import { useLoggerFocus } from './useLoggerFocus';
 import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
-import { useZoneClocks } from './useZoneClocks';
+import { useZoneClocks, ZoneClock } from './useZoneClocks';
 import { clearLiftDrafts } from './workoutDraftStorage';
 import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
@@ -93,9 +92,29 @@ export default function WorkoutLogger({
   const state = { loggedSets, dayEdits };
   const refreshAfterWrite = useRefreshAfterWrite();
 
-  // A workout loggable when it opened stays loggable for the visit (`isWorkoutReadOnly`).
+  // The day's supersets and circuits (#1744), each one position of the logger, on one card.
+  const groups = useMemo(() => dayGroups(lifts, { loggedSets, dayEdits }), [lifts, loggedSets, dayEdits]);
+  // The capped groups' zones (#2066), each started by its group's first logged set.
+  const capped = useMemo(
+    () =>
+      groups.flatMap((group) => {
+        const capSeconds = groupCapSeconds(group);
+        return capSeconds === undefined ? [] : [{ tag: group.tag, capSeconds, started: anyMemberLogged(group.members, loggedSets) }];
+      }),
+    [groups, loggedSets],
+  );
+  const zones = useZoneClocks(workout, capped);
+  const cappedOf = (group: LoggerGroup) => capped.find((g) => g.tag === group.tag);
+  const zoneOf = (group: LoggerGroup) => {
+    const c = cappedOf(group);
+    return c && { capSeconds: c.capSeconds, state: zones.stateOf(c) };
+  };
+
+  // A workout loggable when it opened stays loggable for the visit (`isWorkoutReadOnly`), and so
+  // does one with a capped zone still running: its next round is added once the shown sets are logged.
   const [openedLoggable] = useState(!everySetLogged);
-  const isReadOnly = isWorkoutReadOnly(everySetLogged, openedLoggable, lifts, state);
+  const zoneRunning = capped.some((g) => zones.stateOf(g).status === 'running');
+  const isReadOnly = isWorkoutReadOnly(everySetLogged, openedLoggable, lifts, state) && !zoneRunning;
   // Editable date — initialized from the server-provided scheduled date, user can override.
   const workoutDate = useWorkoutDate(workout, date, isReadOnly);
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
@@ -142,19 +161,7 @@ export default function WorkoutLogger({
   const clearDrafts = (lift: LiftData) => clearLiftDrafts(workout, withAddedSets(lift, dayEdits));
   const changes = useDayLiftChanges(workout, clearDrafts, liftName);
 
-  // The day's supersets and circuits (#1744), each one position of the logger, on one card.
-  const groups = useMemo(() => dayGroups(lifts, { loggedSets, dayEdits }), [lifts, loggedSets, dayEdits]);
   const positions = useMemo(() => loggerPositions(lifts, groups), [lifts, groups]);
-  // The capped groups' zones (#2066), each started by its group's first logged set.
-  const capped = groups.flatMap((group) => {
-    const capSeconds = groupCapSeconds(group);
-    return capSeconds === undefined ? [] : [{ tag: group.tag, capSeconds, started: anyMemberLogged(group.members, loggedSets) }];
-  });
-  const zones = useZoneClocks(workout, capped);
-  const zoneOf = (group: LoggerGroup) => {
-    const c = capped.find((g) => g.tag === group.tag);
-    return c && { capSeconds: c.capSeconds, state: zones.stateOf(c) };
-  };
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
   const focus = useLoggerFocus(positions, lifts, complexes);
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
@@ -390,8 +397,9 @@ export default function WorkoutLogger({
     );
     const zone = zoneOf(group);
     const shownMembers = [...byKey.values()].map((m) => m.shownLift);
-    const next = zone && nextZoneSet(shownMembers, loggedSets);
-    const overTime = zone?.state.status === 'over';
+    const next = zone && nextZoneSet(shownMembers, loggedSets, (lift, setNum) => isDropped(lift, setNum, state));
+    const cappedGroup = cappedOf(group);
+    const isOverTime = cappedGroup && (() => zones.isOverTime(cappedGroup));
     return (
       <SupersetCard
         key={group.label}
@@ -427,7 +435,7 @@ export default function WorkoutLogger({
                 mods={m.mods}
                 liftLabel={liftName(m.lift.lift)}
                 setGroup={group.tag}
-                overTime={overTime}
+                {...(isOverTime && { isOverTime })}
               />
             )
           );
@@ -446,10 +454,13 @@ export default function WorkoutLogger({
   const nextPlanned = nextLift && mods.planned(nextLift);
   const positionName = (p: (typeof positions)[number]) =>
     p.kind === 'group' ? groupTitle(p.group) : liftName(lifts[p.index]?.lift ?? '');
-  // A capped group is done when its zone is over, whatever the set count (#2066).
-  const positionLogged = (p: (typeof positions)[number]) =>
-    p.kind === 'group' ?
-      zoneOf(p.group)?.state.status === 'over' || (!zoneOf(p.group) && p.group.members.every((m) => isLiftLogged(m, state))) : lifts[p.index] !== undefined && isLiftLogged(lifts[p.index] as LiftData, state);
+  const positionLogged = (p: (typeof positions)[number]) => {
+    if (p.kind !== 'group') return lifts[p.index] !== undefined && isLiftLogged(lifts[p.index] as LiftData, state);
+    // A capped group is done when its zone is over, whatever the set count (#2066).
+    const zone = zoneOf(p.group);
+    if (zone) return zone.state.status === 'over';
+    return p.group.members.every((m) => isLiftLogged(m, state));
+  };
 
   // + Group's lifts: the day's, each named, and marked with the group it is already in.
   const groupOf = new Map(groups.flatMap((g) => g.members.map((m) => [occurrenceKey(m), groupTitle(g)] as const)));
@@ -561,7 +572,8 @@ export default function WorkoutLogger({
             from. Hidden from screen readers: the card's clock is the one they read. */}
         {onLift && position?.kind === 'group' && shownZone?.state.status === 'running' && (
           <span className={styles.stripClock} aria-hidden="true" data-testid="strip-zone-clock">
-            {formatZoneClock(shownZone.state.secondsLeft)}
+            {`${groupTitle(position.group)}: `}
+            <ZoneClock startedAt={shownZone.state.startedAt} capSeconds={shownZone.capSeconds} /> left
           </span>
         )}
         {onLift && nextPosition ? (

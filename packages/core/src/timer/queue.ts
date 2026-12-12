@@ -308,18 +308,23 @@ export function buildTimerQueue(
       }
       // An interval group's round (#2066) starts every `groupInterval` seconds: the round rests for
       // what its sets leave of the interval, and hands over to the next round when that runs out.
+      // A lift's activation isn't part of the round, so it doesn't shorten the rest. After the last
+      // round the group rests before the next lift as any other group does.
       const interval = inRound ? entry.groupInterval : undefined;
-      if (interval !== undefined) {
-        const worked = queue.slice(roundStarts.get(roundKey(entry)) ?? queue.length).reduce((sum, phase) => sum + phase.dur, 0);
-        const roundFollows = following?.lead === lead && (following?.round ?? 0) > 0;
+      const roundFollows = following?.lead === lead && (following?.round ?? 0) > 0;
+      if (interval !== undefined && roundFollows) {
+        const worked = queue
+          .slice(roundStarts.get(roundKey(entry)) ?? queue.length)
+          .reduce((sum, phase) => sum + (phase.kind === 'activation' ? 0 : phase.dur), 0);
         queue.push({
           ...common,
           ...(stages.length > 0 && { stage: stages.length }),
           kind: 'rest',
-          // Named for what it does, so the lifter knows the next round starts by itself.
-          label: roundFollows ? 'Until next round' : 'Rest',
+          // Named for what it does, so the lifter knows the next round starts by itself, and that
+          // there is no rest when the round's sets fill the interval.
+          label: worked >= interval ? 'Next round: no rest left' : 'Until next round',
           dur: Math.max(0, interval - worked),
-          ...(roundFollows && { autoAdvance: true as const }),
+          autoAdvance: true,
         });
         return;
       }

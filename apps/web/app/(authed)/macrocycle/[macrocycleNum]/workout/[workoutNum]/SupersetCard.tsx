@@ -2,8 +2,8 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
-  formatZoneClock,
   groupRounds,
+  groupTimingOf,
   groupTitle,
   occurrenceKey,
   type LiftData,
@@ -15,6 +15,7 @@ import {
 import GroupCard, { GROUP_MAXES_NOTE } from './GroupCard';
 import rowStyles from './SetRows.module.css';
 import type { UngroupScope } from './useUngroup';
+import { ZoneClock } from './useZoneClocks';
 import styles from './WorkoutLogger.module.css';
 
 /**
@@ -87,7 +88,7 @@ export default function SupersetCard({
 
   const zoneNote = zone && <ZoneNote title={title} zone={zone} isReadOnly={isReadOnly} />;
   // An interval group (#2066): the rest timer starts its rounds, so the card says how often.
-  const timing = group.source === 'row' ? members[0]?.groupTiming : undefined;
+  const timing = groupTimingOf({ source: group.source, members });
   const intervalNote = timing?.kind === 'interval' && (
     <p className={styles.complexNote}>
       {`A round every ${timing.seconds} seconds, ${timing.rounds} rounds: the rest timer starts each round.`}
@@ -227,7 +228,7 @@ function ZoneNote({
   );
   if (zone.state.status === 'over') {
     return (
-      <div className={styles.zoneRunning}>
+      <div className={styles.zoneNote}>
         <p className={styles.zoneOver} role="status">
           {`Time’s up: ${title} is done. A set logged now is kept and marked over time.`}
         </p>
@@ -236,10 +237,10 @@ function ZoneNote({
     );
   }
   return (
-    <div className={styles.zoneRunning}>
+    <div className={styles.zoneNote}>
       {/* Read once a minute at most would still be noise: the clock is a timer, not announced. */}
       <p className={styles.zoneClock} role="timer" aria-label={`${title} time left`}>
-        {formatZoneClock(zone.state.secondsLeft)} left
+        <ZoneClock startedAt={zone.state.startedAt} capSeconds={zone.capSeconds} /> left
       </p>
       {zone.next && zone.nextName ?
         <p className={styles.complexNote}>{`Next: ${zone.nextName} set ${zone.next.set.setNum}`}</p>

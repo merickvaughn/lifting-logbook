@@ -341,6 +341,24 @@ export function planLift(
 }
 
 /**
+ * A lift's sets as an interval group runs them (#2066): an `every Ns xR` group does R rounds, so
+ * its work sets are R, each at the row's work set for that round (the last one repeated, or the
+ * extras cut). A last-set plan stays on the last round. Any other timing, or none, keeps the plan.
+ */
+export function groupIntervalRounds(planned: readonly PlannedSet[], timing: GroupTiming | undefined): PlannedSet[] {
+  const work = planned.filter((s) => s.type === 'work');
+  if (timing?.kind !== 'interval' || work.length === 0) return [...planned];
+  const last = work.length - 1;
+  const rounds = Array.from({ length: timing.rounds }, (_, k) => k).flatMap((k): PlannedSet[] => {
+    const source = work[Math.min(k, last)];
+    if (source === undefined) return [];
+    const { stagePlan, ...set } = source;
+    return [k === timing.rounds - 1 && stagePlan ? { ...set, stagePlan } : set];
+  });
+  return [...planned.filter((s) => s.type === 'warmup'), ...rounds];
+}
+
+/**
  * A plan as the logger lays it out: the warm-ups, then the working sets numbered from 1. The page
  * builds a lift's sets with it and the logger re-plans with it, so a re-planned set lines up with
  * the slot it replaces (#1153). A working set the plan stages keeps its style and stages (#1741).
@@ -651,7 +669,8 @@ export function buildLiftDetails(
     const tm = maxFor(wl.lift)?.weight ?? 0;
     // The timer and this page plan from the lift's max; a slot's start-on modifications (#1155)
     // only set the logger's toggles.
-    const plannedSets = planLift(spec, tm, { progression: progressions[i], unit });
+    // An interval group runs the rounds its timing names (#2066).
+    const plannedSets = groupIntervalRounds(planLift(spec, tm, { progression: progressions[i], unit }), wl.groupTiming);
     return {
       lift: wl.lift,
       tm,
