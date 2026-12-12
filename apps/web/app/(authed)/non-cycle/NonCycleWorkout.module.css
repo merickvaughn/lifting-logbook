@@ -107,6 +107,15 @@
   background: var(--color-surface-alt);
 }
 
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .reference,
 .hint {
   margin: 0;

@@ -130,6 +130,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   },
   {
     id: 'romanian-deadlift', name: 'Romanian Deadlift', classification: 'compound', barbell: true,
+    aliases: ['RDL'], // the usual abbreviation (#2137)
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back'] },
     progression: LINEAR_5,
@@ -190,6 +191,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Vertical push pattern ---
   {
     id: 'overhead-press', name: 'Overhead Press', classification: 'compound', barbell: true,
+    aliases: ['OHP'], // the usual abbreviation (#2137)
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts'] },
     progression: LINEAR_5,

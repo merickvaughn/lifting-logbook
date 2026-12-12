@@ -52,6 +52,9 @@ describe("liftIdFor (#1118)", () => {
     ["Clean and Press", "clean-and-press"],
     ["Clean & Press", "clean-and-press"],
     ["Barbell Clean and Press", "clean-and-press"],
+    // #2137: the abbreviations lifters type.
+    ["RDL", "romanian-deadlift"],
+    ["OHP", "overhead-press"],
   ])("resolves %s to %s", (name, id) => {
     expect(liftIdFor(name)).toBe(id);
   });
