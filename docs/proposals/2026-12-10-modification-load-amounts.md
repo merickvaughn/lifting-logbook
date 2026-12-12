@@ -1,6 +1,6 @@
 # Proposal: Load Amounts on Lift Modifications
 
-**Status:** `draft`
+**Status:** `shipped`
 **Date:** 2026-12-10
 **Issue:** [#2085](https://github.com/merickvaughn/lifting-logbook/issues/2085)
 
