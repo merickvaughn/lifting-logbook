@@ -415,6 +415,8 @@ function createInitialState() {
     measurements: new Map(),
     // The length unit the lifter chose, or null to follow the weight unit, as the API does (#1865).
     lengthUnit: null,
+    // The body-fat formula setting (#2072), null while unset.
+    bodyFatFormula: null,
   };
 }
 
@@ -1952,6 +1954,7 @@ const server = createServer(async (req, res) => {
       unit: state.unit,
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
+      bodyFatFormula: state.bodyFatFormula,
     });
     return;
   }
@@ -1966,6 +1969,7 @@ const server = createServer(async (req, res) => {
     if ('defaultWeightIncrement' in body) state.defaultWeightIncrement = body.defaultWeightIncrement;
     if ('unit' in body) state.unit = body.unit;
     if ('lengthUnit' in body) state.lengthUnit = body.lengthUnit;
+    if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -1983,6 +1987,7 @@ const server = createServer(async (req, res) => {
       unit: state.unit,
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
+      bodyFatFormula: state.bodyFatFormula,
     });
     return;
   }
@@ -2144,6 +2149,34 @@ const server = createServer(async (req, res) => {
   // and, as the API does, removes a limb's other form on that date.
   // -------------------------------------------------------------------------
   if (parts[0] === 'measurements') {
+    // GET /measurements/body-fat?method= — one method's body-fat history (#2071, #2072). The mock
+    // calculates only Relative Fat Mass, from each date's natural waist and the newest height.
+    if (method === 'GET' && parts.length === 2 && parts[1] === 'body-fat') {
+      const all = [...state.measurements.values()];
+      const toCm = (m) => (m.unit === 'in' ? m.value * 2.54 : m.value);
+      const readings = all
+        .filter((m) => m.kind === 'body_fat')
+        .map((m) => ({ date: m.date, method: m.method ?? 'not_recorded', percent: m.value, calculated: false }));
+      const heights = all.filter((m) => m.kind === 'height').sort((a, b) => a.date.localeCompare(b.date));
+      if (state.bodyFatFormula && heights.length > 0) {
+        for (const waist of all.filter((m) => m.kind === 'natural_waist' && m.side === 'none')) {
+          const height = heights.filter((h) => h.date <= waist.date).pop() ?? heights[0];
+          const percent = 64 - (20 * toCm(height)) / toCm(waist) + (state.bodyFatFormula === 'female' ? 12 : 0);
+          readings.push({ date: waist.date, method: 'relative_fat_mass', percent: Math.round(percent * 10) / 10, calculated: true });
+        }
+      }
+      readings.sort((a, b) => a.date.localeCompare(b.date));
+      const newestFirst = [...readings].reverse();
+      const methods = [...new Set(newestFirst.map((r) => r.method))];
+      const chosen = url.searchParams.get('method') ?? methods[0] ?? null;
+      json(res, {
+        formula: state.bodyFatFormula,
+        methods,
+        method: chosen,
+        readings: readings.filter((r) => r.method === chosen),
+      });
+      return;
+    }
     if (method === 'GET' && parts.length === 1) {
       // `kind` keeps one kind and `excludeKind` leaves one out (#1928), as the API does.
       const kind = url.searchParams.get('kind');
@@ -2162,9 +2195,18 @@ const server = createServer(async (req, res) => {
       const date = parts[1];
       for (const v of body.values) {
         const side = v.side ?? 'none';
+        // Body fat is kept per method (#2071), a value without one as not recorded.
+        const fatMethod = v.kind === 'body_fat' ? (v.method ?? 'not_recorded') : '';
         const others = side === 'none' ? ['left', 'right'] : ['none'];
-        for (const o of others) state.measurements.delete(`${date}|${v.kind}|${o}`);
-        state.measurements.set(`${date}|${v.kind}|${side}`, { date, kind: v.kind, side, value: v.value, unit: v.unit });
+        for (const o of others) state.measurements.delete(`${date}|${v.kind}|${o}|`);
+        state.measurements.set(`${date}|${v.kind}|${side}|${fatMethod}`, {
+          date,
+          kind: v.kind,
+          side,
+          value: v.value,
+          unit: v.unit,
+          ...(fatMethod && { method: fatMethod }),
+        });
       }
       noContent(res);
       return;
@@ -2172,7 +2214,8 @@ const server = createServer(async (req, res) => {
     // DELETE /measurements/:date/:kind?side= removes one value; one already gone counts (#1999).
     if (method === 'DELETE' && parts.length === 3) {
       const side = url.searchParams.get('side') ?? 'none';
-      state.measurements.delete(`${parts[1]}|${parts[2]}|${side}`);
+      const fatMethod = parts[2] === 'body_fat' ? (url.searchParams.get('method') ?? 'not_recorded') : '';
+      state.measurements.delete(`${parts[1]}|${parts[2]}|${side}|${fatMethod}`);
       noContent(res);
       return;
     }

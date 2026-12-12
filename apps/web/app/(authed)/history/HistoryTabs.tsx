@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
+import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
 import type {
   BodyMeasurementResponse,
   BodyMeasurementValue,
@@ -134,10 +135,17 @@ export default function HistoryTabs({
     // What the API replaced: each value's own date, kind and side, and a limb's other form.
     const gone = values.flatMap((v) => {
       const side = v.side ?? 'none';
-      return replacedSides(v.kind, side).map((s) => `${date}|${v.kind}|${s}`);
+      return replacedSides(v.kind, side).map((s) => measurementKey({ date, kind: v.kind, side: s }));
     });
     const added = values.map(
-      (v): BodyMeasurementResponse => ({ date, kind: v.kind, side: v.side ?? 'none', value: v.value, unit: v.unit }),
+      (v): BodyMeasurementResponse => ({
+        date,
+        kind: v.kind,
+        side: v.side ?? 'none',
+        value: v.value,
+        unit: v.unit,
+        ...(v.method && { method: v.method }),
+      }),
     );
     setRecorded(
       (held) =>
@@ -246,7 +254,9 @@ function withoutShown(
   return held.size === changes.size ? changes : held;
 }
 
-const measurementKey = (e: BodyMeasurementResponse) => `${e.date}|${e.kind}|${e.side}`;
+/** A stored value's identity: its date, kind and side, and for body fat its method (#2072). */
+const measurementKey = (e: Pick<BodyMeasurementResponse, 'date' | 'kind' | 'side' | 'method'>) =>
+  `${e.date}|${e.kind}|${e.side}|${bodyFatMethodOf(e) ?? ''}`;
 
 /** The recorded measurements `list` doesn't show yet: a saved value it lacks, or a replaced one it still has. */
 function measurementsNotShown(
