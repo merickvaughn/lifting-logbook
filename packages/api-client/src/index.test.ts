@@ -432,6 +432,20 @@ describe('createApiClient', () => {
       expect(lastCall()[0]).toBe('http://api.test/v1/measurements?excludeKind=weight');
     });
 
+    it('deletes a body-fat reading by its method, and reads the body-fat history of one method (#2072)', async () => {
+      mockFetch.mockImplementation(async () => new Response(null, { status: 204 }));
+      await makeClient().deleteMeasurement('2026-11-02', 'body_fat', 'none', 'dexa');
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements/2026-11-02/body_fat?side=none&method=dexa');
+      await makeClient().deleteMeasurement('2026-11-02', 'neck');
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements/2026-11-02/neck?side=none');
+      const history = { formula: null, methods: [], method: null, readings: [] };
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify(history), { status: 200 }));
+      await expect(makeClient().fetchBodyFatHistory()).resolves.toEqual(history);
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements/body-fat');
+      await makeClient().fetchBodyFatHistory('us_navy');
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements/body-fat?method=us_navy');
+    });
+
     it('reads the latest weigh-in, null when there is none', async () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().fetchLatestBodyWeight()).resolves.toBeNull();

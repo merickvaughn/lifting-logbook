@@ -2,6 +2,8 @@ import type {
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
+  BodyFatHistoryResponse,
+  BodyFatMethod,
   BodyMeasurementResponse,
   BodyMeasurementSide,
   BodyMeasurementValue,
@@ -1244,12 +1246,23 @@ export function createApiClient(config: ApiClientConfig) {
         cache: 'no-store',
       });
     },
-    /** Deletes one value; one that is already gone counts as deleted. */
-    deleteMeasurement(date: string, kind: string, side: BodyMeasurementSide = 'none'): Promise<void> {
-      return requestVoidIdempotent(`/measurements/${enc(date)}/${enc(kind)}?side=${enc(side)}`, {
+    /**
+     * Deletes one value; one that is already gone counts as deleted. A body-fat value is deleted by
+     * its method (#2071); without one the API deletes the `not_recorded` reading.
+     */
+    deleteMeasurement(date: string, kind: string, side: BodyMeasurementSide = 'none', method?: BodyFatMethod): Promise<void> {
+      const methodParam = method === undefined ? '' : `&method=${enc(method)}`;
+      return requestVoidIdempotent(`/measurements/${enc(date)}/${enc(kind)}?side=${enc(side)}${methodParam}`, {
         method: 'DELETE',
         cache: 'no-store',
       });
+    },
+    /**
+     * One body-fat method's readings, the methods the lifter has, and the formula setting (#2071).
+     * Without a method the API picks the newest reading's.
+     */
+    fetchBodyFatHistory(method?: BodyFatMethod): Promise<BodyFatHistoryResponse> {
+      return request(`/measurements/body-fat${method === undefined ? '' : `?method=${enc(method)}`}`, { cache: 'no-store' });
     },
 
     // -- Strength goals ----------------------------------------------------

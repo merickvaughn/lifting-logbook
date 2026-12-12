@@ -32,6 +32,8 @@ jest.mock('@/lib/client-api', () => ({
   fetchBodyWeightNoteCandidates: jest.fn(),
   recordBodyWeights: jest.fn(),
   recordMeasurements: jest.fn(),
+  // The Measurements tab reads the body-fat formula and methods (#2072); these tests are about the weigh-ins.
+  fetchBodyFatHistory: jest.fn(async () => ({ formula: null, methods: [], method: null, readings: [] })),
 }));
 jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
 // The note scan as it is, counting its renders: the Body weight tab renders it beside every row, so
