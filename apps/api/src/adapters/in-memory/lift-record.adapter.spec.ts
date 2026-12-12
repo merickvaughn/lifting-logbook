@@ -24,6 +24,36 @@ const dropRule = (weight?: number, stage?: number) => async (stored: LiftRecord)
   if (!(s < w)) throw new Error(`stage ${s} is not lighter than ${w}`);
 };
 
+describe('InMemoryLiftRecordRepository modification amounts (#2156)', () => {
+  const WITH: LiftRecord = { ...SET, setStyle: undefined, stages: undefined, modifications: ['vest', 'chains'], modificationAmounts: { vest: 20, chains: 40 } };
+  const withId = buildLiftRecordId(PROGRAM, WITH);
+  let repo: InMemoryLiftRecordRepository;
+  beforeEach(() => {
+    repo = new InMemoryLiftRecordRepository(new Map([[PROGRAM, [WITH]]]));
+  });
+
+  it('keeps the amounts when the update leaves the modifications alone', async () => {
+    const updated = await repo.updateLiftRecord(PROGRAM, withId, { weight: 210 });
+    expect(updated?.modificationAmounts).toEqual({ vest: 20, chains: 40 });
+  });
+
+  it('drops the amount of a modification an update removes, and keeps the other', async () => {
+    const updated = await repo.updateLiftRecord(PROGRAM, withId, { modifications: ['vest'] });
+    expect(updated?.modifications).toEqual(['vest']);
+    expect(updated?.modificationAmounts).toEqual({ vest: 20 });
+  });
+
+  it('drops every amount when the update clears the modifications', async () => {
+    const updated = await repo.updateLiftRecord(PROGRAM, withId, { modifications: [] });
+    expect(updated?.modificationAmounts).toBeUndefined();
+  });
+
+  it('takes the amounts an update gives', async () => {
+    const updated = await repo.updateLiftRecord(PROGRAM, withId, { modificationAmounts: { vest: 25, chains: 40 } });
+    expect(updated?.modificationAmounts).toEqual({ vest: 25, chains: 40 });
+  });
+});
+
 describe('InMemoryLiftRecordRepository.updateLiftRecord with a check (#1779)', () => {
   let repo: InMemoryLiftRecordRepository;
   beforeEach(() => {

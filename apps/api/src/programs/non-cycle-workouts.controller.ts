@@ -21,6 +21,7 @@ import {
   nonCycleReference,
   setStructureProblem,
   withComplex,
+  withModificationAmounts,
   withModifications,
   withOccurrence,
   withSetStructure,
@@ -111,7 +112,13 @@ export class NonCycleWorkoutsController {
     if (structureProblem) throw new BadRequestException(structureProblem.message);
     const repos = await this.factory.forUser(user);
     await lockForRenumbering(repos);
-    const modificationNames = await assertSetModifications(repos, body.lift, body.modifications ?? []);
+    const modificationNames = await assertSetModifications(
+      repos,
+      body.lift,
+      body.modifications ?? [],
+      [],
+      body.modificationAmounts,
+    );
     const row = await ensureNonCycleRow(repos, date);
     const workoutNum = await nextNonCycleWorkoutNum(repos);
     const record: LiftRecord = {
@@ -126,6 +133,7 @@ export class NonCycleWorkoutsController {
       reps: body.reps,
       notes: body.notes ?? '',
       ...withModifications(body.modifications),
+      ...withModificationAmounts(body.modificationAmounts),
       // A complex's first set can start the workout (#1571).
       ...withComplex(body.complex, body.complexRound),
       // So can a superset's, or a drop or rest-pause set (#1738).

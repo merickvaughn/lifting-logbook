@@ -99,6 +99,22 @@ Five questions needed an answer:
 - A `PATCH` that changes `maxMode` to `own` can leave old sets with two `own` modifications. The rule
   applies to the list a write sends, so editing such a set needs one of them removed.
 
+## Amendment 1: load amounts (#2085)
+
+A modification can take an amount. `lift_modification` gains `takesAmount` (default false) and a
+nullable `defaultAmount`, and `lift_record` gains `modificationAmounts`, a JSON object from
+modification id to number (default `{}`). Both migrations are additive.
+
+- **Why on the set, keyed by id.** The amount differs from set to set, and `modifications` stays the
+  list of ids so the natural key and every existing reader are unchanged. A join table was rejected
+  here for the reason it was in alternative 1.
+- **The amount is never a load.** It is not added into `weight`, so no training max, plan, estimate,
+  personal record or volume figure moves. The owner wants an accurate history, not progression.
+- **Write rule.** `assertSetModifications` rejects an amount for an id not on the set, for a
+  modification that takes none, or that isn't a number from 0. `keepSetModifications` (import) drops
+  such amounts rather than failing the file.
+- **Reversal.** Drop the three columns; the migration carries the restore note.
+
 ## Alternatives Considered
 
 | # | Alternative | Why not |

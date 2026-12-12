@@ -64,7 +64,7 @@ function makeProps(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerPr
 }
 
 function modification(lift: string): LiftModificationResponse {
-  return { id: 'm-paused', lift, name: 'Paused', description: '', maxMode: 'none', createdAt: '2026-11-01T00:00:00.000Z' };
+  return { id: 'm-paused', lift, name: 'Paused', description: '', maxMode: 'none', takesAmount: false, defaultAmount: null, createdAt: '2026-11-01T00:00:00.000Z' };
 }
 
 beforeEach(() => {

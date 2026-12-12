@@ -7,12 +7,18 @@ export interface CreateLiftModificationInput {
   name: string;
   description?: string;
   maxMode?: LiftModificationMaxMode;
+  /** Whether a set records an amount for it (#2156). A default needs this to be true. */
+  takesAmount?: boolean;
+  defaultAmount?: number;
 }
 
 export interface UpdateLiftModificationPatch {
   name?: string;
   description?: string;
   maxMode?: LiftModificationMaxMode;
+  takesAmount?: boolean;
+  /** `null` clears the default. Turning `takesAmount` off clears it too. */
+  defaultAmount?: number | null;
 }
 
 /**

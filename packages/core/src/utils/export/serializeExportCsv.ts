@@ -34,6 +34,8 @@ export interface LiftRecordExportRow {
   reps: number;
   notes: string;
   modifications: readonly string[];
+  /** What each modification carried on the set, by id (#2156); absent is none. */
+  modificationAmounts?: Readonly<Record<string, number>>;
   /**
    * Its macrocycle's status, where the lifter chose it (#1308). Absent or null writes an empty
    * `Status` cell, as for an inferred status or a non-cycle workout.
@@ -125,6 +127,11 @@ export const LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER = 'Logged Body Weight';
 export const LIFT_RECORD_GROUP_HEADER = 'Group';
 export const LIFT_RECORD_SET_STYLE_HEADER = 'Set Style';
 export const LIFT_RECORD_STAGES_HEADER = 'Stages';
+/**
+ * The amount each modification carried on a set (#2156), as `id:amount` pairs joined by
+ * `;` (the same separator as `Modifications`). Import reads it from any file.
+ */
+export const LIFT_RECORD_MODIFICATION_AMOUNTS_HEADER = 'Modification Amounts';
 
 /**
  * Decision 22 of docs/proposals/2026-11-06-import-macrocycle-assignment.md: the lift-record
@@ -144,6 +151,7 @@ export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
   LIFT_RECORD_GROUP_HEADER,
   LIFT_RECORD_SET_STYLE_HEADER,
   LIFT_RECORD_STAGES_HEADER,
+  LIFT_RECORD_MODIFICATION_AMOUNTS_HEADER,
 ];
 
 /** Joins a set's modification ids in the `Modifications` column. Ids are uuids, so never contain it. */
@@ -174,6 +182,13 @@ export function unescapeCsvFormula(text: string): string {
 }
 
 /** A set's `Set Style` and `Stages` cells (#1738): both empty unless it has a style and stages. */
+/** `id:amount` pairs for the `Modification Amounts` cell; blank for none. */
+function formatModificationAmounts(amounts: Readonly<Record<string, number>> | undefined): string {
+  return Object.entries(amounts ?? {})
+    .map(([id, amount]) => `${id}:${amount}`)
+    .join(LIFT_RECORD_MODIFICATION_SEPARATOR);
+}
+
 function stageCells(r: LiftRecordExportRow): [string, string] {
   const { setStyle, stages } = withSetStructure(undefined, r.setStyle, r.stages);
   return setStyle && stages ? [styleLabel(setStyle), formatStages(stages)] : ['', ''];
@@ -206,6 +221,7 @@ export function serializeLiftRecords(records: readonly LiftRecordExportRow[]): s
       r.loggedBodyWeight ?? '',
       escapeCsvFormula(r.setGroup ?? ''),
       ...stageCells(r),
+      formatModificationAmounts(r.modificationAmounts),
     ]),
   ]);
 }

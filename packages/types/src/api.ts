@@ -348,7 +348,10 @@ export interface RescheduleRequest {
  * `modifications` only when there are any, and `holdsMax` and `overTime` only when true (#1578,
  * #2066).
  */
-export type LiftRecordResponse = Omit<Serialized<LiftRecord>, 'modifications' | 'holdsMax' | 'overTime'> & {
+export type LiftRecordResponse = Omit<
+  Serialized<LiftRecord>,
+  'modifications' | 'modificationAmounts' | 'holdsMax' | 'overTime'
+> & {
   id: string;
   /** The modifications on for this set, present only when there are any. */
   modifications?: LiftModificationRef[];
@@ -377,6 +380,11 @@ export interface CreateLiftRecordRequest {
    * with at most one whose `maxMode` is `own`. Omit when there are none.
    */
   modifications?: string[];
+  /**
+   * The amount each of those modifications carried, by id (#2156). An id must be in
+   * `modifications`, belong to a modification that takes an amount, and the amount is 0 or more.
+   */
+  modificationAmounts?: Record<string, number>;
   /**
    * The name of the barbell complex the set was done in (#1496), as logged sets name it (#1494).
    * Omit for an ordinary set.
@@ -441,6 +449,7 @@ export interface CreateNonCycleWorkoutRequest {
   reps: number;
   notes?: string;
   modifications?: string[];
+  modificationAmounts?: Record<string, number>;
   /** The complex the first set was done in (#1571), as {@link CreateLiftRecordRequest.complex}. */
   complex?: string;
   /** Which round of {@link complex}, from 1. Only with `complex`. */
@@ -481,6 +490,8 @@ export interface UpdateLiftRecordRequest {
   notes?: string;
   /** Replaces the set's list, under the rules on {@link CreateLiftRecordRequest.modifications}. */
   modifications?: string[];
+  /** Replaces the set's amounts as a whole (#2156); an empty object clears them. */
+  modificationAmounts?: Record<string, number>;
   /** Sets {@link CreateLiftRecordRequest.holdsMax}: Finish workout holds a lift's sets once its max is decided (#1580). */
   holdsMax?: boolean;
   /** Sets the set's group label (#1738); `null` takes it out of its group. */
@@ -2307,6 +2318,10 @@ export interface LiftModificationResponse {
   name: string;
   description: string;
   maxMode: LiftModificationMaxMode;
+  /** True when a set that has it on records an amount (#2156). */
+  takesAmount: boolean;
+  /** The amount the logger offers when no earlier set had one; null for none. */
+  defaultAmount: number | null;
   createdAt: string; // ISO 8601 date string
 }
 
@@ -2323,6 +2338,8 @@ export type LiftModificationsByLiftResponse = Record<string, LiftModificationRes
 export interface LiftModificationRef {
   id: string;
   name: string;
+  /** What the set carried of it, when the modification takes an amount and the set recorded one (#2156). */
+  amount?: number;
 }
 
 /** Request body for POST /lifts/modifications. */
@@ -2332,6 +2349,10 @@ export interface CreateLiftModificationRequest {
   name: string;
   description?: string;
   maxMode?: LiftModificationMaxMode;
+  /** Whether a set records an amount with it. Default false. */
+  takesAmount?: boolean;
+  /** The amount to offer when no earlier set had one. Only with `takesAmount`. */
+  defaultAmount?: number;
 }
 
 /** Request body for PATCH /lifts/modifications/:id. All fields optional. */
@@ -2339,6 +2360,9 @@ export interface UpdateLiftModificationRequest {
   name?: string;
   description?: string;
   maxMode?: LiftModificationMaxMode;
+  takesAmount?: boolean;
+  /** `null` takes the default away. Turning `takesAmount` off clears it too. */
+  defaultAmount?: number | null;
 }
 
 // ---------------------------------------------------------------------------

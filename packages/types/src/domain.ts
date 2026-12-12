@@ -129,6 +129,10 @@ export interface LiftModification {
   name: string;
   description: string;
   maxMode: LiftModificationMaxMode;
+  /** True when a set that has it on records an amount, such as a vest's pounds or a chain's weight (#2156). */
+  takesAmount: boolean;
+  /** The amount the logger offers when no earlier set had one; null for none. Only with `takesAmount`. */
+  defaultAmount: number | null;
   /** Set when a delete finds a logged set still naming it. */
   archivedAt: Date | null;
   createdAt: Date;
@@ -412,6 +416,12 @@ export interface LiftRecord {
    * natural key or public id: it is still set N of this lift (ADR-041).
    */
   modifications?: string[];
+  /**
+   * The amount each of those modifications carried on this set, by modification id, such as 20 for
+   * a 20 lb vest. Only ids in `modifications` whose modification takes an amount. It sits beside
+   * `weight` and never enters it, or any max, estimate, PR or volume (ADR-041 amendment, #2156).
+   */
+  modificationAmounts?: Record<string, number>;
   /**
    * The barbell complex this set was done in, by name; absent for an ordinary set (#1494). A
    * complex set never moves or estimates a training max (`movesLiftMax`).

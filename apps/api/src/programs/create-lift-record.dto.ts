@@ -15,10 +15,12 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { ModificationAmountsConstraint } from './modification-amounts.validator';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
 import type {
   CreateLiftRecordRequest,
@@ -120,6 +122,12 @@ export class LiftRecordSetDto {
   @ArrayUnique()
   @IsString({ each: true })
   modifications?: string[];
+
+  // What each modification carried, by id, beside the bar weight (#2156). It never adds into the
+  // weight or any calculation. Every key must be one of `modifications` and take an amount.
+  @ValidateIf((o: LiftRecordSetDto) => o.modificationAmounts !== undefined)
+  @Validate(ModificationAmountsConstraint)
+  modificationAmounts?: Record<string, number>;
 
   // The complex the set was done in, by name, as logged and imported sets name it (#1494, #1496),
   // in a workout or in a non-cycle workout's first set (#1571).

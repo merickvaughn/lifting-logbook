@@ -112,6 +112,24 @@ describe('serializeLiftRecords', () => {
     expect(parseLiftRecords(table)[0]).not.toHaveProperty('modifications');
   });
 
+  it('writes each amount as id:amount and reads them back through an assign parse (#2156)', () => {
+    const table = parseCsvText(
+      serializeLiftRecords([
+        record({ modifications: ['id-a', 'id-b'], modificationAmounts: { 'id-a': 20, 'id-b': 12.5 } }),
+        record({ setNum: 2, modifications: ['id-a'] }),
+      ]),
+    );
+    const [, row, plain] = table;
+    const cell = (r: readonly unknown[] | undefined, header: string) => r?.[LIFT_RECORD_EXPORT_HEADERS.indexOf(header)];
+    expect(cell(row, 'Modification Amounts')).toBe('id-a:20;id-b:12.5');
+    expect(cell(plain, 'Modification Amounts')).toBe('');
+    const [first, second] = parseLiftRecords(table, { assign: true });
+    expect(first).toMatchObject({ modificationAmounts: { 'id-a': 20, 'id-b': 12.5 } });
+    expect(second).not.toHaveProperty('modificationAmounts');
+    // Any import reads it, as the lifter's own sheet may carry the column too.
+    expect(parseLiftRecords(table)[0]).toMatchObject({ modificationAmounts: { 'id-a': 20, 'id-b': 12.5 } });
+  });
+
   it('writes a complex and its round, and reads them back in either parse (#1494)', () => {
     const table = parseCsvText(
       serializeLiftRecords([record({ complex: 'Complex 1A', complexRound: 2 }), record({ setNum: 2 })]),

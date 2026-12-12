@@ -17,6 +17,8 @@ interface LiftModificationRow {
   name: string;
   description: string;
   maxMode: string;
+  takesAmount: boolean;
+  defaultAmount: number | null;
   archivedAt: Date | null;
   createdAt: Date;
 }
@@ -36,7 +38,13 @@ export class PrismaLiftModificationRepository implements ILiftModificationReposi
   }
 
   async create(input: CreateLiftModificationInput): Promise<LiftModification> {
-    const details = { description: input.description ?? '', maxMode: input.maxMode ?? 'none' };
+    const takesAmount = input.takesAmount ?? false;
+    const details = {
+      description: input.description ?? '',
+      maxMode: input.maxMode ?? 'none',
+      takesAmount,
+      defaultAmount: takesAmount ? (input.defaultAmount ?? null) : null,
+    };
     const archived = await this.prisma.liftModification.findFirst({
       where: { userId: this.userId, lift: input.lift, name: input.name, archivedAt: { not: null } },
     });
@@ -61,10 +69,19 @@ export class PrismaLiftModificationRepository implements ILiftModificationReposi
       where: { id, userId: this.userId, archivedAt: null },
     });
     if (!owned) throw new LiftModificationNotFoundError(id);
+    // Turning takesAmount off clears the default (the table's check requires it); null clears it.
+    const takesAmount = patch.takesAmount ?? owned.takesAmount;
+    const defaultAmount = !takesAmount
+      ? null
+      : patch.defaultAmount === undefined
+        ? undefined
+        : patch.defaultAmount;
     try {
       const row = await this.prisma.liftModification.update({
         where: { id },
         data: {
+          ...(patch.takesAmount !== undefined ? { takesAmount: patch.takesAmount } : {}),
+          ...(defaultAmount !== undefined ? { defaultAmount } : {}),
           ...(patch.name !== undefined ? { name: patch.name } : {}),
           ...(patch.description !== undefined ? { description: patch.description } : {}),
           ...(patch.maxMode !== undefined ? { maxMode: patch.maxMode } : {}),
@@ -150,6 +167,8 @@ function toLiftModification(row: LiftModificationRow): LiftModification {
     name: row.name,
     description: row.description,
     maxMode: row.maxMode as LiftModificationMaxMode,
+    takesAmount: row.takesAmount,
+    defaultAmount: row.defaultAmount,
     archivedAt: row.archivedAt,
     createdAt: row.createdAt,
   };

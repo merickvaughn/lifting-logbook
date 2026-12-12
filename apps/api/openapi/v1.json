@@ -8055,6 +8055,12 @@
               "none",
               "own"
             ]
+          },
+          "takesAmount": {
+            "type": "boolean"
+          },
+          "defaultAmount": {
+            "type": "number"
           }
         },
         "required": [
@@ -8111,6 +8117,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "modificationAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
             }
           },
           "complex": {
@@ -8191,6 +8203,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "modificationAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
             }
           },
           "complex": {
@@ -11363,6 +11381,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "amount": {
+            "type": "number"
           }
         },
         "required": [
@@ -11393,6 +11414,13 @@
               "own"
             ]
           },
+          "takesAmount": {
+            "type": "boolean"
+          },
+          "defaultAmount": {
+            "type": "number",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string"
           }
@@ -11403,6 +11431,8 @@
           "name",
           "description",
           "maxMode",
+          "takesAmount",
+          "defaultAmount",
           "createdAt"
         ]
       },
@@ -14727,6 +14757,13 @@
               "none",
               "own"
             ]
+          },
+          "takesAmount": {
+            "type": "boolean"
+          },
+          "defaultAmount": {
+            "type": "number",
+            "nullable": true
           }
         }
       },
@@ -14746,6 +14783,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "modificationAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
             }
           },
           "holdsMax": {

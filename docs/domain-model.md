@@ -197,6 +197,14 @@ different lift ([#1133](https://github.com/merickvaughn/lifting-logbook/issues/1
   Deleting a macrocycle clears a program's own maxes with its training maxes; the modifications stay.
   The routes are `GET /programs/:program/modification-maxes` and
   `PUT /programs/:program/modification-maxes/:id`, which takes a max only for an `own` modification.
+- A modification can take an amount, such as a weight vest's 20 lb or a chain's 40 lb
+  ([#2085](https://github.com/merickvaughn/lifting-logbook/issues/2085)). `lift_modification` holds
+  `takesAmount` and an optional `defaultAmount`; `lift_record.modificationAmounts` is a JSON object
+  from modification id to the amount that set used. The amount is a record, not an input: it never
+  adds into `weight`, and no max, plan, estimate, personal record or volume figure reads it. A set
+  keeps an amount only for a modification it names that takes one, and an update that removes a
+  modification drops its amount. Turning `takesAmount` off clears the default and leaves stored
+  amounts as logged. Whether the number is per side or total is the modification's description.
 - `missing_max_dismissal` holds a lifter's "Don't ask again" answer to the offer to set up a training
   max for a lift with logged sets and none, per user, program and lift id (`liftIdFor`), with no
   foreign key ([#1246](https://github.com/merickvaughn/lifting-logbook/issues/1246)). It survives a

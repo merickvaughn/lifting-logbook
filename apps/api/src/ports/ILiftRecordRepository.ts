@@ -29,6 +29,8 @@ export function workoutSetsCollide(sets: Iterable<Pick<LiftRecord, 'lift' | 'occ
  * group, and `null` for both `setStyle` and `stages` makes it a set of one stage (#1738).
  */
 export type LiftRecordUpdates = Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>> & {
+  /** Replaces the set's amounts. Replacing `modifications` drops the amounts of any it removes (#2156). */
+  modificationAmounts?: Record<string, number>;
   setGroup?: string | null;
   setStyle?: SetStyle | null;
   stages?: SetStage[] | null;

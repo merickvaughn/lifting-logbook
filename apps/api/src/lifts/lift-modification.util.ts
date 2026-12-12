@@ -1,5 +1,12 @@
 import { Logger } from '@nestjs/common';
-import { LiftRecord, ModificationMax, NamedLift, lookupLift, withModifications } from '@lifting-logbook/core';
+import {
+  LiftRecord,
+  ModificationMax,
+  NamedLift,
+  lookupLift,
+  withModificationAmounts,
+  withModifications,
+} from '@lifting-logbook/core';
 import { LiftModificationMaxMode } from '@lifting-logbook/types';
 import { RepositoryBundle } from '../ports/factory';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
@@ -35,6 +42,9 @@ export function modificationLiftIds(name: string, customLifts: readonly NamedLif
  * attached them when it was logged, and a custom lift renamed since leaves the set under a name
  * that no longer resolves.
  *
+ * `amounts` is what each modification carried on the set (#2156). Each key must be one of `ids`,
+ * name a modification that takes an amount, and hold a finite number of at least 0.
+ *
  * Returns the names of the user's modifications, for the response.
  */
 export async function assertSetModifications(
@@ -42,8 +52,12 @@ export async function assertSetModifications(
   lift: string,
   ids: readonly string[],
   alreadyOn: readonly string[] = [],
+  amounts: Readonly<Record<string, number>> = {},
 ): Promise<ReadonlyMap<string, string>> {
-  if (ids.length === 0) return new Map();
+  if (ids.length === 0) {
+    assertAmountsOnSet(ids, amounts);
+    return new Map();
+  }
   const liftIds = modificationLiftIds(lift, await repos.customLift.list());
   const modifications = await repos.liftModification.list();
   const byId = new Map(modifications.map((m) => [m.id, m]));
@@ -55,6 +69,16 @@ export async function assertSetModifications(
     }
     if (modification.maxMode === 'own') ownMaxes += 1;
   }
+  assertAmountsOnSet(ids, amounts);
+  for (const [id, amount] of Object.entries(amounts)) {
+    const modification = byId.get(id);
+    if (!modification?.takesAmount) {
+      throw new InvalidRequestError(`'${id}' does not take an amount`);
+    }
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new InvalidRequestError(`The amount for '${id}' must be a number of 0 or more`);
+    }
+  }
   if (ownMaxes > 1) {
     // Coded, so the logger shows it as is: it names no id, and it's the reason a lifter can hit
     // by turning on a second one beside an archived one the toggles can't classify (#1152).
@@ -63,6 +87,13 @@ export async function assertSetModifications(
     });
   }
   return new Map(modifications.map((m) => [m.id, m.name]));
+}
+
+/** An amount for a modification the set doesn't have is a mistake, not something to keep. */
+function assertAmountsOnSet(ids: readonly string[], amounts: Readonly<Record<string, number>>): void {
+  for (const id of Object.keys(amounts)) {
+    if (!ids.includes(id)) throw new InvalidRequestError(`'${id}' has an amount but is not on the set`);
+  }
 }
 
 /**
@@ -75,13 +106,21 @@ export async function keepSetModifications<R extends LiftRecord>(
   repos: Pick<RepositoryBundle, 'customLift' | 'liftModification'>,
   records: readonly R[],
 ): Promise<{ records: R[]; dropped: number }> {
-  if (!records.some((r) => r.modifications?.length)) return { records: [...records], dropped: 0 };
+  if (!records.some((r) => r.modifications?.length || r.modificationAmounts)) {
+    return { records: [...records], dropped: 0 };
+  }
   const customLifts = await repos.customLift.list();
   const byId = new Map((await repos.liftModification.list()).map((m) => [m.id, m]));
   const liftIdsByName = new Map<string, ReadonlySet<string>>();
   let dropped = 0;
   const kept = records.map((r) => {
-    if (!r.modifications?.length) return r;
+    if (!r.modifications?.length) {
+      if (!r.modificationAmounts) return r;
+      // Amounts with no modification to carry them: dropped, counted once per amount.
+      dropped += Object.keys(r.modificationAmounts).length;
+      const { modificationAmounts: _orphans, ...bare } = r;
+      return bare as R;
+    }
     let liftIds = liftIdsByName.get(r.lift);
     if (!liftIds) {
       liftIds = modificationLiftIds(r.lift, customLifts);
@@ -105,8 +144,17 @@ export async function keepSetModifications<R extends LiftRecord>(
       hasOwn ||= own;
       ids.push(id);
     }
-    const { modifications: _named, ...rest } = r;
-    return { ...rest, ...withModifications(ids) } as R;
+    // An amount stays only for a kept modification that takes one, and only if it is a number
+    // of 0 or more; the rest are dropped with the file's other unusable cells (#2156).
+    const amounts: Record<string, number> = {};
+    for (const id of ids) {
+      const amount = r.modificationAmounts?.[id];
+      if (amount === undefined) continue;
+      if (byId.get(id)?.takesAmount && Number.isFinite(amount) && amount >= 0) amounts[id] = amount;
+      else dropped += 1;
+    }
+    const { modifications: _named, modificationAmounts: _amounts, ...rest } = r;
+    return { ...rest, ...withModifications(ids), ...withModificationAmounts(amounts) } as R;
   });
   return { records: kept, dropped };
 }
