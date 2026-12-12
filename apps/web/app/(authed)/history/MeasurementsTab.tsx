@@ -672,12 +672,14 @@ function FormulaPrompt({
         therapy has changed your body composition, neither is validated for you; pick the one that matches your results
         from other methods, or use another method.
       </p>
-      {BODY_FAT_FORMULAS.map((f) => (
-        <label key={f} className={styles.measureToggle}>
-          <input type="radio" name={name} value={f} checked={choice === f} onChange={() => setChoice(f)} />
-          {FORMULA_LABEL[f]}
-        </label>
-      ))}
+      <div className={styles.formulaChoices}>
+        {BODY_FAT_FORMULAS.map((f) => (
+          <label key={f} className={styles.measureToggle}>
+            <input type="radio" name={name} value={f} checked={choice === f} onChange={() => setChoice(f)} />
+            {FORMULA_LABEL[f]}
+          </label>
+        ))}
+      </div>
       <button type="button" className={styles.bodyWeightButton} onClick={() => void save()} disabled={busy}>
         {busy ? 'Saving…' : 'Save formula'}
       </button>
