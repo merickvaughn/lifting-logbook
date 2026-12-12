@@ -4,8 +4,10 @@ import { useMemo, useState } from 'react';
 import { convertWeight } from '@lifting-logbook/core';
 import {
   allSetsLogged,
+  anyMemberLogged,
   dayGroups,
   formatWarmUpWeight,
+  groupCapSeconds,
   groupTitle,
   isDropped,
   isHeld,
@@ -17,6 +19,7 @@ import {
   nextAddedSet,
   nextGroupLabel,
   nextSetNum,
+  nextZoneSet,
   occurrenceKey,
   positionOfLift,
   setKey,
@@ -49,6 +52,7 @@ import { useLoggerFocus } from './useLoggerFocus';
 import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
+import { useZoneClocks } from './useZoneClocks';
 import { clearLiftDrafts } from './workoutDraftStorage';
 import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
@@ -140,6 +144,16 @@ export default function WorkoutLogger({
   // The day's supersets and circuits (#1744), each one position of the logger, on one card.
   const groups = useMemo(() => dayGroups(lifts, { loggedSets, dayEdits }), [lifts, loggedSets, dayEdits]);
   const positions = useMemo(() => loggerPositions(lifts, groups), [lifts, groups]);
+  // The capped groups' zones (#2066), each started by its group's first logged set.
+  const capped = groups.flatMap((group) => {
+    const capSeconds = groupCapSeconds(group);
+    return capSeconds === undefined ? [] : [{ tag: group.tag, capSeconds, started: anyMemberLogged(group.members, loggedSets) }];
+  });
+  const zones = useZoneClocks(workout, capped);
+  const zoneOf = (group: LoggerGroup) => {
+    const c = capped.find((g) => g.tag === group.tag);
+    return c && { capSeconds: c.capSeconds, state: zones.stateOf(c) };
+  };
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
   const focus = useLoggerFocus(positions, lifts, complexes);
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
@@ -373,11 +387,25 @@ export default function WorkoutLogger({
         return [occurrenceKey(lift), view] as const;
       }),
     );
+    const zone = zoneOf(group);
+    const shownMembers = [...byKey.values()].map((m) => m.shownLift);
+    const next = zone && nextZoneSet(shownMembers, loggedSets);
+    const overTime = zone?.state.status === 'over';
     return (
       <SupersetCard
         key={group.label}
         group={group}
-        members={[...byKey.values()].map((m) => m.shownLift)}
+        members={shownMembers}
+        {...(zone && {
+          zone: {
+            ...zone,
+            next,
+            nextName: next && liftName(next.lift.lift),
+            onAddRound: () => {
+              for (const m of byKey.values()) handleAddSet(m.lift);
+            },
+          },
+        })}
         dayNumber={dayNumber}
         isReadOnly={isReadOnly}
         busy={ungroup.isBusy(group.label)}
@@ -398,6 +426,7 @@ export default function WorkoutLogger({
                 mods={m.mods}
                 liftLabel={liftName(m.lift.lift)}
                 setGroup={group.tag}
+                overTime={overTime}
               />
             )
           );
@@ -415,8 +444,10 @@ export default function WorkoutLogger({
   const nextPlanned = nextLift && mods.planned(nextLift);
   const positionName = (p: (typeof positions)[number]) =>
     p.kind === 'group' ? groupTitle(p.group) : liftName(lifts[p.index]?.lift ?? '');
+  // A capped group is done when its zone is over, whatever the set count (#2066).
   const positionLogged = (p: (typeof positions)[number]) =>
-    p.kind === 'group' ? p.group.members.every((m) => isLiftLogged(m, state)) : lifts[p.index] !== undefined && isLiftLogged(lifts[p.index] as LiftData, state);
+    p.kind === 'group' ?
+      zoneOf(p.group)?.state.status === 'over' || (!zoneOf(p.group) && p.group.members.every((m) => isLiftLogged(m, state))) : lifts[p.index] !== undefined && isLiftLogged(lifts[p.index] as LiftData, state);
 
   // + Group's lifts: the day's, each named, and marked with the group it is already in.
   const groupOf = new Map(groups.flatMap((g) => g.members.map((m) => [occurrenceKey(m), groupTitle(g)] as const)));

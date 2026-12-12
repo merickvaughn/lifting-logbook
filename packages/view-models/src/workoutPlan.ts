@@ -26,6 +26,7 @@ import type {
   BarbellComplexResponse,
   ComplexComponentResponse,
   ComplexInterval,
+  GroupTiming,
   MacrocycleDashboardResponse,
   LiftingProgramSpecResponse,
   PlannedStage,
@@ -548,6 +549,8 @@ export interface WorkoutLiftDetail {
   bodyweight?: { bodyWeight: number | null };
   /** The group the workout plans the lift in (`WorkoutLiftResponse.group`), which the timer runs round by round (#1744). */
   group?: string;
+  /** How that group is timed (`WorkoutLiftResponse.groupTiming`, #2066): the timer starts an interval group's rounds by it. */
+  groupTiming?: GroupTiming;
 }
 
 /** Shown in place of a bodyweight lift's weight when the day has no body weight to subtract. */
@@ -657,6 +660,7 @@ export function buildLiftDetails(
       workCount: plannedSets.filter((s) => s.type === 'work').length,
       plannedSets,
       ...(wl.group !== undefined && { group: wl.group }),
+      ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
     };
   });
 }

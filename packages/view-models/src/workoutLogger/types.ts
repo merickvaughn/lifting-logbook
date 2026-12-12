@@ -1,4 +1,4 @@
-import type { LiftingProgramSpecResponse, LiftRecordResponse, SetResponse, WeightUnit } from '@lifting-logbook/types';
+import type { GroupTiming, LiftingProgramSpecResponse, LiftRecordResponse, SetResponse, WeightUnit } from '@lifting-logbook/types';
 import type {
   ComplexMaxResetProposal,
   FinishedComplex,
@@ -36,6 +36,7 @@ export type LoggedSet = Pick<
   | 'notes'
   | 'modifications'
   | 'holdsMax'
+  | 'overTime'
   | 'plannedWeight'
   | 'loggedBodyWeight'
   | 'setStyle'
@@ -115,6 +116,11 @@ export interface LiftData {
    * a row's group or a program-day group, by its letter. Absent for a lift in none.
    */
   group?: string;
+  /**
+   * How the program's rows time that group (`WorkoutLiftResponse.groupTiming`, #2066): a time cap
+   * the card counts down, or a round every interval. Absent for an untimed group or none.
+   */
+  groupTiming?: GroupTiming;
   /** The program-day group `group` comes from (`WorkoutLiftResponse.dayGroupId`, #1743). */
   dayGroupId?: string;
   /**

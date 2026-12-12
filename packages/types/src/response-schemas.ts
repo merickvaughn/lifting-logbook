@@ -50,6 +50,7 @@ export const liftRecordResponseSchema = z.object({
   complexRound: z.exactOptional(z.number()),
   ...setStructure,
   holdsMax: z.exactOptional(z.literal(true)),
+  overTime: z.exactOptional(z.literal(true)),
   plannedWeight: z.exactOptional(z.number()),
   loggedBodyWeight: z.exactOptional(z.number()),
 });
@@ -91,6 +92,7 @@ const setResponseSchema = z.object({
   lift: z.exactOptional(z.string()),
   storedLift: z.exactOptional(z.string()),
   holdsMax: z.exactOptional(z.literal(true)),
+  overTime: z.exactOptional(z.literal(true)),
   plannedWeight: z.exactOptional(z.number()),
   loggedBodyWeight: z.exactOptional(z.number()),
 });

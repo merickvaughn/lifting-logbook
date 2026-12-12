@@ -273,6 +273,24 @@
   margin: 0 0 var(--space-2);
 }
 
+/* A capped group's zone (#2066): its clock while it runs, and the line saying it is over. */
+.zoneRunning {
+  margin: 0 0 var(--space-2);
+}
+
+.zoneClock {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin: 0 0 var(--space-1);
+}
+
+.zoneOver {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  margin: 0 0 var(--space-2);
+}
+
 .complexName {
   font-size: var(--font-size-base);
   margin: 0 0 var(--space-2);

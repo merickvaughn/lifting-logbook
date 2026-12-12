@@ -147,6 +147,23 @@ describe('toTimerLiftPlans', () => {
     expect(order).toEqual(['Bench Press Set 1', 'Barbell Row Set 1', 'Bench Press Set 2', 'Barbell Row Set 2']);
   });
 
+  it('starts an interval group’s rounds every interval, and leaves a capped group’s alone (#2066)', () => {
+    const sets = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight: 150, reps: 5 }));
+    const every = { kind: 'interval' as const, seconds: 90, rounds: 2 };
+    const cap = { kind: 'cap' as const, seconds: 600 };
+    const plans = toTimerLiftPlans(
+      [
+        detail('Bench Press', { group: 'A', groupTiming: every, plannedSets: sets }),
+        detail('Barbell Row', { group: 'A', groupTiming: every, plannedSets: sets }),
+        detail('Curl', { group: 'B', groupTiming: cap, plannedSets: sets }),
+      ],
+      'lbs',
+      [],
+      null,
+    );
+    expect(plans.map((p) => p.groupInterval)).toEqual([90, 90, undefined]);
+  });
+
   describe('a pairing kept on the device (#1744)', () => {
     const sets = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight: 150, reps: 5 }));
     const lifts: WorkoutLiftResponse[] = ['Squat', 'Bench Press', 'Barbell Row'].map((lift) => ({

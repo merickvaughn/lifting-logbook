@@ -1,6 +1,6 @@
 import { formatWeight, liftClassificationFor } from '@lifting-logbook/core';
 import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
-import type { ComplexInterval, FocusDayPlanResponse, WeightUnit, WorkoutLiftResponse } from '@lifting-logbook/types';
+import type { ComplexInterval, GroupTiming, FocusDayPlanResponse, WeightUnit, WorkoutLiftResponse } from '@lifting-logbook/types';
 import { describePrescription, workoutOrder } from './focusWorkout';
 import { dayGroupLetters, formatPlannedWeight, slotName } from '@lifting-logbook/view-models';
 import type { GroupingLift, PlannedSet, WorkoutDayEdits, WorkoutLiftDetail } from '@lifting-logbook/view-models';
@@ -53,6 +53,8 @@ export interface TimerPlanInput {
   bodyweight?: WorkoutLiftDetail['bodyweight'];
   /** The group the workout plans the lift in (#1744), which the timer runs round by round. */
   group?: string;
+  /** How that group is timed (#2066): an interval group's rounds start every so many seconds. */
+  groupTiming?: GroupTiming;
 }
 
 /**
@@ -129,6 +131,8 @@ export function toTimerLiftPlans(
       }),
       // A superset or circuit the workout plans (#1744): the queue runs its lifts round by round.
       ...(detail.group !== undefined && { group: detail.group }),
+      // An interval group (#2066): a round starts every so many seconds, the rest of it rest.
+      ...(detail.groupTiming?.kind === 'interval' && { groupInterval: detail.groupTiming.seconds }),
     };
   });
   if (focus === null) return planned;

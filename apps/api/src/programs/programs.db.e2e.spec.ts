@@ -481,6 +481,44 @@ describeOrSkip('Postgres backend', () => {
         expect(rows.map((r) => r.holdsMax)).toEqual([false]);
       });
 
+      // #2066: a set logged after its group's time cap ran out is stored as over time, and the
+      // workout returns the flag; a set inside the zone carries none.
+      it('stores overTime from a logged set and returns it on the workout', async () => {
+        const { macrocycleNum } = (await get(`/programs/${SEED_PROGRAM}/macrocycles/current`)).json() as {
+          macrocycleNum: number;
+        };
+        const set = (setNum: number, extra: Record<string, unknown> = {}) =>
+          postJson(`/programs/${SEED_PROGRAM}/lift-records`, {
+            macrocycleNum,
+            workoutNum: 1,
+            date: '2026-05-01',
+            lift: 'Bench Press',
+            setNum,
+            weight: 175,
+            reps: 5,
+            ...extra,
+          });
+        const late = await set(6, { overTime: true });
+        expect(late.statusCode).toBe(201);
+        expect(late.json().overTime).toBe(true);
+        const inZone = await set(5);
+        expect(inZone.json()).not.toHaveProperty('overTime');
+        const rows = await prisma.liftRecord.findMany({
+          where: { userId: TEST_USER, program: SEED_PROGRAM, weight: 175 },
+          orderBy: { setNum: 'asc' },
+        });
+        expect(rows.map((r) => [r.setNum, r.overTime])).toEqual([
+          [5, false],
+          [6, true],
+        ]);
+        const workout = (await get(`/programs/${SEED_PROGRAM}/workouts/1`)).json() as {
+          lifts: { sets: { id: string; overTime?: true }[] }[];
+        };
+        const sets = workout.lifts.flatMap((l) => l.sets);
+        expect(sets.find((s) => s.id === late.json().id)?.overTime).toBe(true);
+        expect(sets.find((s) => s.id === inZone.json().id)).not.toHaveProperty('overTime');
+      });
+
       // #1609: a planned set stores the weight it was offered at; the workout returns it.
       it('stores plannedWeight from a logged set and returns it on the workout', async () => {
         const { macrocycleNum } = (await get(`/programs/${SEED_PROGRAM}/macrocycles/current`)).json() as {

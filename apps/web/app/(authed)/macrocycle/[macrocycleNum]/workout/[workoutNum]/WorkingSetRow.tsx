@@ -61,6 +61,7 @@ export default function WorkingSetRow({
   onDrop,
   increment,
   setGroup,
+  overTime = false,
   liftLabel,
   unplanned = false,
   saveSet,
@@ -78,6 +79,8 @@ export default function WorkingSetRow({
   updateSet?: (id: string, changes: UpdateLiftRecordRequest) => Promise<LiftRecordResponse>;
   /** The group the set is logged in (#1744): a new set logs with it as its `setGroup`. */
   setGroup?: string | undefined;
+  /** The set's group's time cap has run out (#2066): a new set logs with `overTime`. */
+  overTime?: boolean;
   /**
    * The lift's name, on a group's card (#1744), where the sets of several lifts are listed
    * together: the row and its controls name the lift as well as the set.
@@ -224,6 +227,8 @@ export default function WorkingSetRow({
         ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
         // A set of a superset or circuit carries its label, which groups the day again on reload (#1744).
         ...(setGroup !== undefined && { setGroup }),
+        // Logged after its group's time cap ran out (#2066): kept, but outside the zone.
+        ...(overTime && { overTime: true }),
       };
       const record = await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId));
       entry.clearDraft();
@@ -298,6 +303,7 @@ export default function WorkingSetRow({
           {`${displayWeight} × ${loggedRecord ? loggedRecord.reps : set.reps}`}
           {modificationSuffix(loggedRecord)}
           {set.amrap ? ' (AMRAP)' : ''}
+          {loggedRecord?.overTime ? ' (over time)' : ''}
           {/* After the set's own tags, which describe the set, not its last stage. */}
           {loggedRecord &&
             stagesSummary(loggedRecord, (weight) =>

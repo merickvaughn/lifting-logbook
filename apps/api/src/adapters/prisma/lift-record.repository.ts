@@ -11,6 +11,7 @@ import {
   parseLiftRecordNaturalKey,
   withComplex,
   withHoldsMax,
+  withOverTime,
   withModifications,
   withPlannedWeight,
   withLoggedBodyWeight,
@@ -204,6 +205,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         modifications: r.modifications ?? [],
         ...complexColumns(r),
         holdsMax: r.holdsMax ?? false,
+        overTime: r.overTime ?? false,
         ...withPlannedWeight(r.plannedWeight),
         ...withLoggedBodyWeight(r.loggedBodyWeight),
         ...setStructureData(r),
@@ -457,6 +459,7 @@ export function rowToLiftRecord(row: {
   complex?: string | null;
   complexRound?: number | null;
   holdsMax?: boolean;
+  overTime?: boolean;
   plannedWeight?: number | null;
   loggedBodyWeight?: number | null;
   setGroup?: string | null;
@@ -479,6 +482,7 @@ export function rowToLiftRecord(row: {
     ...withModifications(row.modifications),
     ...withComplex(row.complex, row.complexRound),
     ...withHoldsMax(row.holdsMax),
+    ...withOverTime(row.overTime),
     ...withPlannedWeight(row.plannedWeight),
     ...withLoggedBodyWeight(row.loggedBodyWeight),
     ...withSetStructure(row.setGroup, row.setStyle, row.stages),

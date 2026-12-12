@@ -195,6 +195,12 @@ export class CreateLiftRecordDto
   @IsBoolean()
   holdsMax?: boolean;
 
+  // Logged after its group's time cap ran out (#2066): kept, but the density progression doesn't
+  // count it.
+  @IsOptional()
+  @IsBoolean()
+  overTime?: boolean;
+
   // The weight the plan offered the set at, in the terms `weight` is in (#1609). Left out of a set
   // with no plan slot.
   @IsOptional()

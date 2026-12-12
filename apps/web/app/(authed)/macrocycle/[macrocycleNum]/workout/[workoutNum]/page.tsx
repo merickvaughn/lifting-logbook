@@ -232,6 +232,7 @@ export default async function WorkoutLoggingPage({
       notes: s.notes,
       ...(s.modifications && { modifications: s.modifications }),
       ...(s.holdsMax && { holdsMax: true }),
+      ...(s.overTime && { overTime: true }),
       ...(s.storedLift !== undefined && { storedLift: s.storedLift }),
       ...(s.plannedWeight !== undefined && { plannedWeight: s.plannedWeight }),
       // Whether a bodyweight set was stored as added load or as the total (#1628).
@@ -314,6 +315,7 @@ export default async function WorkoutLoggingPage({
       ...(wl.added && { added: true }),
       // The superset or circuit the workout plans it in, logged on one card (#1744).
       ...(wl.group !== undefined && { group: wl.group }),
+      ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
       // The lift whose slot it took, so a pairing for this workout follows the swap (#1744).
       ...(wl.replaces !== undefined && { replaces: wl.replaces }),
