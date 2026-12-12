@@ -10,7 +10,7 @@
 // editor's three weeks; only the loading params (sets/reps/etc.) vary per week.
 // These helpers convert between the two shapes. They are kept free of React /
 // Next imports so they can be unit-tested directly. See issue #751.
-import { completeLastSetPlan, lastSetRowProblem, type LastSetPlanDraft } from '@lifting-logbook/core';
+import { completeLastSetPlan, groupTimingProblem, lastSetRowProblem, type LastSetPlanDraft } from '@lifting-logbook/core';
 import type { CustomProgramSpecResponseRow, CustomProgramSpecRow, GroupTiming, WeekType } from '@lifting-logbook/types';
 import { WEEK_TYPES } from '@lifting-logbook/types/values';
 
@@ -53,10 +53,11 @@ export type WeekParams = {
    */
   group?: string;
   /**
-   * How the week's group is timed (#2064). Not edited here yet, but carried through a save while
-   * the row is still in a group.
+   * How the week's group is timed (#2064), as the editor holds it while it's edited (#2067), so a
+   * number can be blank. Unset is none. Every slot of the group carries the same value, and it is
+   * saved only while the row is still in a group.
    */
-  groupTiming?: GroupTiming;
+  groupTiming?: GroupTimingDraft;
   /**
    * The week's plan for its last working set (#1740): drop or rest-pause stages, as the editor
    * holds it while it's edited, so a field can be blank. Unset is none. The editor checks it with
@@ -186,6 +187,43 @@ export function lastSetDraftProblem(draft: LastSetPlanDraft | undefined, lift: s
   return rowProblem === undefined ? null : rowProblem.message;
 }
 
+/** A group timing as it's edited (#2067): a number the lifter cleared is unset. */
+export type GroupTimingDraft =
+  | { kind: 'cap'; seconds?: number }
+  | { kind: 'interval'; seconds?: number; rounds?: number };
+
+/**
+ * Why a group timing draft can't be saved, or null when it can (#2067): a blank number, or core's
+ * bounds message.
+ */
+export function groupTimingDraftProblem(draft: GroupTimingDraft | undefined): string | null {
+  if (draft === undefined) return null;
+  const timing = completeGroupTiming(draft);
+  if (timing === null) {
+    return draft.kind === 'cap' ? "Give the time cap's minutes" : "Give the interval's seconds and its rounds";
+  }
+  return groupTimingProblem(timing);
+}
+
+/** The draft as a timing, or null while a number is blank. */
+function completeGroupTiming(draft: GroupTimingDraft): GroupTiming | null {
+  if (draft.seconds === undefined) return null;
+  if (draft.kind === 'cap') return { kind: 'cap', seconds: draft.seconds };
+  return draft.rounds === undefined ? null : { kind: 'interval', seconds: draft.seconds, rounds: draft.rounds };
+}
+
+/**
+ * A row's group timing as saved: null for none or for a row in no group. A draft that can't be
+ * saved throws rather than saving as null, which would clear the stored timing: `collectSpecs`
+ * checks every draft with {@link groupTimingDraftProblem} before it flattens the days.
+ */
+function savedGroupTiming(params: WeekParams): GroupTiming | null {
+  if (params.group == null || params.groupTiming === undefined) return null;
+  const timing = completeGroupTiming(params.groupTiming);
+  if (timing === null) throw new Error('An unchecked group timing reached a save.');
+  return timing;
+}
+
 /**
  * Flattens the day/instance model to persisted rows.
  *
@@ -233,7 +271,7 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
             // shows (#1739).
             group: params.group ?? null,
             // And its timing (#2064), null for none or for a row the lifter took out of its group.
-            groupTiming: params.group != null ? params.groupTiming ?? null : null,
+            groupTiming: savedGroupTiming(params),
             // And the week's last-set plan, null for none (#1740).
             lastSet: savedLastSet(params.lastSet),
             // The set order and per-set targets the editor carries but doesn't show (#1819). A

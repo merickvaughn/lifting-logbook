@@ -18,6 +18,7 @@ import {
   CUSTOM_PROGRAM_LENGTH_MAX,
   CUSTOM_PROGRAM_LENGTH_MIN,
   DEFAULT_WEIGHT_INCREMENT,
+  GROUP_TIMING_LIMITS,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
   SET_STRUCTURE_LIMITS,
@@ -26,7 +27,6 @@ import type {
   BarbellComplexResponse,
   CustomProgramResponse,
   CustomProgramSpecRow,
-  GroupTiming,
   LiftModificationResponse,
   SetStyle,
 } from '@lifting-logbook/types';
@@ -43,10 +43,12 @@ import {
   WEEKS,
   daysFromSpecs,
   defaultWeeks,
+  groupTimingDraftProblem,
   lastSetDraftProblem,
   specsFromDays,
   uid,
   type EditableWeek,
+  type GroupTimingDraft,
   type LiftInstance,
   type WeekParams,
   type WorkoutDayModel,
@@ -233,7 +235,7 @@ function slotGroup(inst: LiftInstance): string {
  * it joins, from `timing`, the timing its other members have that week (#2064): a timing kept from
  * its old group would make the group's rows disagree, and the API refuses that.
  */
-function withGroup(params: WeekParams, group: string, timing: GroupTiming | undefined): WeekParams {
+function withGroup(params: WeekParams, group: string, timing: GroupTimingDraft | undefined): WeekParams {
   if (params.group === group) return params;
   const { group: _old, groupTiming: _oldTiming, ...rest } = params;
   if (group === '') return rest;
@@ -241,9 +243,90 @@ function withGroup(params: WeekParams, group: string, timing: GroupTiming | unde
 }
 
 /** The timing the slots of `day` other than `instId` in `group` have on `week`, if any (#2064). */
-function memberTiming(day: WorkoutDayModel, instId: string, week: EditableWeek, group: string): GroupTiming | undefined {
+function memberTiming(day: WorkoutDayModel, instId: string, week: EditableWeek, group: string): GroupTimingDraft | undefined {
   if (group === '') return undefined;
   return day.instances.find((other) => other.id !== instId && other.weeks[week].group === group)?.weeks[week].groupTiming;
+}
+
+/** The Timing select's value for a group whose slots or weeks give different timings (#2067). */
+const TIMING_VARIES = 'varies';
+
+/**
+ * The letters of `day` that two or more slots share on some week, in order (#2067): the groups a
+ * Timing select is shown for. Counted per week, so a slot whose group differs by week (from a
+ * spec file) still counts toward each letter it holds.
+ */
+function dayGroups(day: WorkoutDayModel): string[] {
+  const groups = new Set<string>();
+  for (const w of WEEKS) {
+    const counts = new Map<string, number>();
+    for (const inst of day.instances) {
+      const group = inst.weeks[w].group;
+      if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+    for (const [group, n] of counts) if (n > 1) groups.add(group);
+  }
+  return [...groups].sort();
+}
+
+/** Every week's timing draft of the slots of `day` in `group`, '' standing for none (#2067). */
+function groupDrafts(day: WorkoutDayModel, group: string): (GroupTimingDraft | '')[] {
+  return day.instances.flatMap((inst) =>
+    WEEKS.flatMap((w) => (inst.weeks[w].group === group ? [inst.weeks[w].groupTiming ?? ''] : [])),
+  );
+}
+
+/** The group's one timing draft, undefined for none, or {@link TIMING_VARIES} when its rows differ. */
+function groupTimingOf(day: WorkoutDayModel, group: string): GroupTimingDraft | undefined | typeof TIMING_VARIES {
+  // A key in a fixed field order, so two equal drafts built in different orders still match.
+  const keyOf = (d: GroupTimingDraft | '') =>
+    d === '' ? '' : `${d.kind}|${d.seconds ?? ''}|${d.kind === 'interval' ? d.rounds ?? '' : ''}`;
+  const [first = '', ...rest] = groupDrafts(day, group);
+  const key = keyOf(first);
+  if (!rest.every((d) => keyOf(d) === key)) return TIMING_VARIES;
+  return first === '' ? undefined : first;
+}
+
+/**
+ * A cap typed in minutes, as whole seconds (#2067). A value outside 1 to 60 minutes is kept
+ * unrounded, so Save refuses it instead of rounding 0.995 up into range.
+ */
+function capSeconds(minutes: number): number {
+  const seconds = minutes * 60;
+  const { MIN_CAP_SECONDS, MAX_CAP_SECONDS } = GROUP_TIMING_LIMITS;
+  return seconds < MIN_CAP_SECONDS || seconds > MAX_CAP_SECONDS ? seconds : Math.round(seconds);
+}
+
+/** An interval draft with one number set, or unset for a cleared box (#2067). */
+function withTimingNumber(
+  timing: Extract<GroupTimingDraft, { kind: 'interval' }>,
+  field: 'seconds' | 'rounds',
+  value: number | null,
+): GroupTimingDraft {
+  const { [field]: _old, ...rest } = timing;
+  return value === null ? rest : { ...rest, [field]: value };
+}
+
+/** A new timing of `kind`, at the values the proposal's examples use: a 15-minute cap, 60 s x 10. */
+function freshTiming(kind: GroupTimingDraft['kind']): GroupTimingDraft {
+  return kind === 'cap' ? { kind, seconds: 900 } : { kind, seconds: 60, rounds: 10 };
+}
+
+/**
+ * The editor's message for the first group timing that can't be saved (#2067), naming the day and
+ * group, then the problem. Every grouped row's draft is checked, so none reaches a save unchecked.
+ */
+function groupTimingError(days: readonly WorkoutDayModel[]): string | null {
+  for (const [dayIdx, day] of days.entries()) {
+    for (const inst of day.instances) {
+      for (const week of WEEKS) {
+        const { group, groupTiming } = inst.weeks[week];
+        const problem = group === undefined ? null : groupTimingDraftProblem(groupTiming);
+        if (problem !== null) return `Day ${dayIdx + 1}, group ${group}: ${problem}.`;
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -460,6 +543,29 @@ export default function ProgramEditor({
     );
   }
 
+  // A group's timing on its day (#2067): the same draft on every week of every slot in the group;
+  // undefined is none.
+  function setGroupTiming(dayId: string, group: string, timing: GroupTimingDraft | undefined) {
+    const withTiming = (params: WeekParams): WeekParams => {
+      if (params.group !== group) return params;
+      const { groupTiming: _old, ...rest } = params;
+      return timing === undefined ? rest : { ...rest, groupTiming: timing };
+    };
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id !== dayId
+          ? d
+          : {
+              ...d,
+              instances: d.instances.map((inst) => ({
+                ...inst,
+                weeks: { 1: withTiming(inst.weeks[1]), 2: withTiming(inst.weeks[2]), 3: withTiming(inst.weeks[3]) },
+              })),
+            },
+      ),
+    );
+  }
+
   // A week's last-set plan (#1740), as it's edited; undefined is none.
   function setLastSet(dayId: string, instId: string, week: EditableWeek, draft: LastSetPlanDraft | undefined) {
     setDays((prev) =>
@@ -535,6 +641,12 @@ export default function ProgramEditor({
     const lastSet = lastSetError(days, liftLabel);
     if (lastSet !== null) {
       setError(lastSet);
+      return null;
+    }
+    // And a group timing with a blank or out-of-bounds number, never sent as none (#2067).
+    const timing = groupTimingError(days);
+    if (timing !== null) {
+      setError(timing);
       return null;
     }
     const specs = specsFromDays(days);
@@ -923,6 +1035,82 @@ export default function ProgramEditor({
                 ))
               )}
 
+              {/* One Timing select per group of the day (#2067), written to every slot of the group. */}
+              {dayGroups(day).map((group) => {
+                const timing = groupTimingOf(day, group);
+                const prefix = `Day ${n} group ${group}`;
+                return (
+                  <div key={group} className={styles.groupTimingFields}>
+                    <label>
+                      Group {group} timing{' '}
+                      <select
+                        value={timing === TIMING_VARIES ? TIMING_VARIES : timing?.kind ?? ''}
+                        title="A time cap does the group's lifts in turn until the time runs out; an interval starts a round every so many seconds"
+                        aria-label={`${prefix} timing`}
+                        onChange={(e) =>
+                          setGroupTiming(
+                            day.id,
+                            group,
+                            e.target.value === '' ? undefined : freshTiming(e.target.value as GroupTimingDraft['kind']),
+                          )
+                        }
+                      >
+                        {/* Rows a spec file timed differently keep their timings until one is picked. */}
+                        {timing === TIMING_VARIES && (
+                          <option value={TIMING_VARIES} disabled>
+                            Varies
+                          </option>
+                        )}
+                        <option value="">None</option>
+                        <option value="cap">Time cap</option>
+                        <option value="interval">Every interval</option>
+                      </select>
+                    </label>
+                    {timing !== TIMING_VARIES && timing?.kind === 'cap' && (
+                      <label>
+                        Minutes ({GROUP_TIMING_LIMITS.MIN_CAP_SECONDS / 60}–{GROUP_TIMING_LIMITS.MAX_CAP_SECONDS / 60}){' '}
+                        <OptionalNumberField
+                          className={styles.specInput}
+                          min={GROUP_TIMING_LIMITS.MIN_CAP_SECONDS / 60}
+                          max={GROUP_TIMING_LIMITS.MAX_CAP_SECONDS / 60}
+                          value={timing.seconds === undefined ? undefined : Math.round((timing.seconds / 60) * 100) / 100}
+                          aria-label={`${prefix} cap minutes`}
+                          onCommit={(v) =>
+                            setGroupTiming(day.id, group, { kind: 'cap', ...(v !== null && { seconds: capSeconds(v) }) })
+                          }
+                        />
+                      </label>
+                    )}
+                    {timing !== TIMING_VARIES && timing?.kind === 'interval' && (
+                      <>
+                        <label>
+                          Every (seconds, 1–{GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS}){' '}
+                          <OptionalNumberField
+                            className={styles.specInput}
+                            min={1}
+                            max={GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS}
+                            value={timing.seconds}
+                            aria-label={`${prefix} interval seconds`}
+                            onCommit={(v) => setGroupTiming(day.id, group, withTimingNumber(timing, 'seconds', v))}
+                          />
+                        </label>
+                        <label>
+                          Rounds (1–{GROUP_TIMING_LIMITS.MAX_ROUNDS}){' '}
+                          <OptionalNumberField
+                            className={styles.specInput}
+                            min={1}
+                            max={GROUP_TIMING_LIMITS.MAX_ROUNDS}
+                            value={timing.rounds}
+                            aria-label={`${prefix} rounds`}
+                            onCommit={(v) => setGroupTiming(day.id, group, withTimingNumber(timing, 'rounds', v))}
+                          />
+                        </label>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+
               <div className={styles.addExerciseRow}>
                 <select
                   className={styles.formSelect}
@@ -972,7 +1160,8 @@ export default function ProgramEditor({
         <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} />
       </div>
 
-      {error && <p className={styles.errorNote}>{error}</p>}
+      {/* An alert, so a refused save is announced: its message is below the long week tables. */}
+      {error && <p className={styles.errorNote} role="alert">{error}</p>}
 
       <div className={styles.programActions}>
         <button type="button" className={styles.btnSecondary} onClick={onCancel} disabled={isPending}>

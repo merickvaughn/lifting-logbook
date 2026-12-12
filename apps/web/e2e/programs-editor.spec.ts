@@ -51,3 +51,34 @@ test('program editor: build multiple workout days, place a lift on two of them, 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByLabel('Program Name')).toHaveCount(0, { timeout: 15_000 });
 });
+
+// #2067: a group's Timing, saved, is there when the program is opened again after a reload.
+test('program editor: time a group, save, and see the timing kept after a reload', async ({ page }) => {
+  await page.goto('/programs');
+  await page.getByRole('button', { name: 'My Programs' }).click();
+  await expect(page.getByLabel('Program Name')).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel('Program Name').fill('Timed Supersets');
+
+  await page.getByLabel('Add lift to Day 1').selectOption({ label: 'Bench Press' });
+  await expect(page.getByRole('button', { name: 'Remove Bench Press #1 from Day 1' })).toBeVisible();
+  await page.getByLabel('Add lift to Day 1').selectOption({ label: 'Barbell Row' });
+  await expect(page.getByRole('button', { name: 'Remove Barbell Row #2 from Day 1' })).toBeVisible();
+  await page.getByLabel('Bench Press #1 Day 1 group').selectOption('A');
+  await page.getByLabel('Barbell Row #2 Day 1 group').selectOption('A');
+
+  await page.getByLabel('Day 1 group A timing').selectOption({ label: 'Time cap' });
+  await page.getByLabel('Day 1 group A cap minutes').fill('20');
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByLabel('Program Name')).toHaveCount(0, { timeout: 15_000 });
+
+  // A reload reads the program list from the API again.
+  await page.reload();
+  await page.getByRole('button', { name: 'My Programs' }).click();
+  await page.getByRole('button', { name: 'Edit Custom' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+
+  await expect(page.getByLabel('Program Name')).toHaveValue('Timed Supersets', { timeout: 15_000 });
+  await expect(page.getByLabel('Day 1 group A timing')).toHaveValue('cap');
+  await expect(page.getByLabel('Day 1 group A cap minutes')).toHaveValue('20');
+});

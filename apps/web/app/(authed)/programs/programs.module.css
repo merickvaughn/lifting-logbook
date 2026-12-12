@@ -363,6 +363,10 @@
 .startOn { border: 0; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .startOn legend { font-size: 0.85rem; padding: 0; }
 .groupField { display: block; margin: 0 0 0.5rem; font-size: 0.85rem; }
+/* A group's timing (#2067), below the day's lifts. */
+.groupTimingFields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0 0 0.5rem; font-size: 0.85rem; }
+/* At least 24 px tall, the minimum target size (WCAG 2.2 SC 2.5.8). */
+.groupTimingFields select, .groupTimingFields input { min-height: 24px; }
 /* A week's last-set plan (#1740), on the row below its week. */
 .lastSetFields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; font-size: 0.85rem; }
 
