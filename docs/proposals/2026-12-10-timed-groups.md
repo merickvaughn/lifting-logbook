@@ -56,12 +56,15 @@ the CSV would need a second place to edit, and built-in programs would need a ne
 
 ### How a training max moves (owner's decision, 2026-12-10)
 
-- **Capped groups use a new `density` progression.** A member's max rises by its increment when
+- **Capped groups use a new `density` progression.** A member's max rises when
   its **total reps in the zone beat its last zone's total by 20% or more**, which is Staley's own
   rule as the secondary summary describes it. The previous zone is the member's last workout on
   the same program day with the same group timing. A first zone moves nothing; it sets the mark.
   `density` is the default for a capped group's members, and a row's own progression wins, as
   elsewhere.
+- **The raise is Staley's: the lesser of 5% of the max and 5 lb** (owner's decision, 2026-12-11,
+  #2065), floored to the row's increment so the planned weight stays loadable, and never less
+  than one increment. Sets logged after the cap ran out (#2066) don't count toward a zone.
 - **Interval groups progress like any group.** Each round's set is one of the member's sets, so
   its existing progression reads them unchanged: `linear` raises the max when every round reached
   its reps.
@@ -107,9 +110,12 @@ Each step is one PR under its own sub-issue of
 
 ## Open Questions
 
-- Staley's rule also raises the weight by about 5% rather than a fixed increment. The first
-  version uses the member's increment. Check the primary source before the density PR, since only
-  a secondary summary was readable.
+- ~~Staley's rule also raises the weight by about 5% rather than a fixed increment.~~ Answered in
+  #2065: Staley's own articles confirm the 20% bar and raise by "5% or 5 pounds (whichever is
+  less)"; the owner chose that rule on 2026-12-11 (see *How a training max moves*). Sources:
+  https://t-nation.com/t/escalating-density-training-revisited/285271,
+  https://archive.t-nation.com/workouts/compound-edt/,
+  https://archive.t-nation.com/workouts/escalating-density-training-phase-2/.
 
 ## References
 

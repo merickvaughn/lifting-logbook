@@ -954,6 +954,7 @@ In a training week the type comes from `resolveProgression`
 | `double` | As `linear`, with the target the top of the range. For these three types, on a row with a load percentage, `weight + increment` is the weight the new max *plans*: the max itself is the smallest multiple of the increment whose share rounds to it (`progressedMax`) |
 | `percent_wave` | No set moves it. Once per wave, `TM + increment`: in the last spec week that plans the lift, once per pass through the spec's weeks, when the max is older than that week's first set. A test week ending the wave sets the max by its attempt instead. Off-program, once when `startNewMacrocycle` runs |
 | `manual` | Never |
+| `density` | A capped group's member, when its row names no type ([#2065](https://github.com/merickvaughn/lifting-logbook/issues/2065)); it outranks the lift's own type and the lifter's default. Once per zone (the lift's sets in one workout): if its reps, leaving out sets logged after the cap ran out, beat the last zone's on the same program day (in-week offset) under the same cap by 20% or more, `TM + min(5% of TM, 5 lb)`, the raise floored to the increment and at least one increment (`densityRaisedMax`). A first zone moves nothing, and a zone older than the max moves nothing, so a recalculation raises it once. An added lift has no zone of its own. Finish workout's reset doesn't ask about it |
 
 The target is the row's `reps` inside a program and the resolved `repsHigh` off it; the increment
 is the row's inside a program and the lift's own, then the default's, off it. A lift with no spec
@@ -1007,7 +1008,7 @@ set at that weight reached the target. Only sets that would move the lift's own 
 end-of-macrocycle pass doesn't read them again; if a hold or the max write fails, the holds already
 made are undone, unless reading the max back shows the write landed. A proposal equal to the current
 max isn't offered, since Yes and No would be the same. Only lifts with a max and a rep target are
-asked about (`linear`, `double`, `amrap_gated`), and not these, whose max the day's sets don't speak
+asked about (`linear`, `double`, `amrap_gated`; not `density`, which a zone moves), and not these, whose max the day's sets don't speak
 for the way a training week's do:
 
 - the second time a lift is planned in a day, which moves no max;
