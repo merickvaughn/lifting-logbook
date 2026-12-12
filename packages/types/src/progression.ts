@@ -10,11 +10,15 @@
  * - `percent_wave` — plan percentages of the max, which moves by the increment once per wave;
  * - `manual` — the lifter picks the load and the max never moves on its own;
  * - `rpe` — load chosen to hit a target RPE. Shared with focus blocks, which already use it;
- *   not selectable on a lift until per-set RPE logging exists.
+ *   not selectable on a lift until per-set RPE logging exists;
+ * - `density` — a capped group's member (#2065): its reps in the zone beat its last zone's, on the
+ *   same program day under the same cap, by 20% or more, so the max rises by the lesser of 5% and
+ *   5 lb (Charles Staley's escalating density rule). Never set on a lift: a capped group's row
+ *   implies it.
  *
  * Test weeks, deloads and reduction flagging behave the same under every type.
  */
-export const PROGRESSION_TYPES = ['linear', 'double', 'amrap_gated', 'percent_wave', 'manual', 'rpe'] as const;
+export const PROGRESSION_TYPES = ['linear', 'double', 'amrap_gated', 'percent_wave', 'manual', 'rpe', 'density'] as const;
 export type ProgressionType = (typeof PROGRESSION_TYPES)[number];
 
 /**
