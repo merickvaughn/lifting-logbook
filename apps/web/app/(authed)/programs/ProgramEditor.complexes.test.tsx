@@ -96,17 +96,7 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
   });
 
   it('leaves the link out when the complexes couldn’t be read', () => {
-    const { rerender } = render(
-      <ProgramEditor
-        mode="new"
-        activeProgram={null}
-        defaultWeightIncrement={5}
-        complexes={[BEAR]}
-        onSaved={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    rerender(
+    render(
       <ProgramEditor
         mode="new"
         activeProgram={null}
