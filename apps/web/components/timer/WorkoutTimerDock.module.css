@@ -140,6 +140,11 @@
   .dockBtnEnd {
     margin-right: auto;
   }
+
+  /* A row of their own leaves room for full-size touch targets. */
+  .dockBtn {
+    min-height: 44px;
+  }
 }
 
 /* ------------------------------------------------------------------ sheet */

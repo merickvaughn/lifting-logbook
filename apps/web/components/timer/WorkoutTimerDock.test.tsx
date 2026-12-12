@@ -126,6 +126,8 @@ describe('WorkoutTimerDock', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
+    // The bar is gone, so focus goes to the start button rather than the top of the page.
+    expect(screen.getByRole('button', { name: 'Start timed workout' })).toHaveFocus();
     await settleTimerStorage();
     expect(JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run).toBeNull();
   });
