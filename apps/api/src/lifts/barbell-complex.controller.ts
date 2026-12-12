@@ -11,7 +11,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { COMPLEX_CATALOG, NamedLift, builtInComplexFor, maxComplexRounds } from '@lifting-logbook/core';
+import { COMPLEX_CATALOG, NamedLift, maxComplexRounds } from '@lifting-logbook/core';
 import {
   BarbellComplex,
   BarbellComplexResponse,
@@ -24,19 +24,37 @@ import { AuthUser } from '../ports/auth';
 import { BarbellComplexConflictError, BarbellComplexNotFoundError, SavedGroupConflictError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { complexComponentLift, isLiftName, isNameTaken, storedLiftName, withBuiltInComplexes } from './barbell-complex.util';
+import {
+  ListedComplex,
+  complexComponentLift,
+  isBuiltIn,
+  isLiftName,
+  isNameTaken,
+  storedLiftName,
+  withBuiltInComplexes,
+} from './barbell-complex.util';
 import { CreateBarbellComplexDto } from './create-barbell-complex.dto';
 import { UpdateBarbellComplexDto } from './update-barbell-complex.dto';
 
-function toBarbellComplexResponse(complex: BarbellComplex, customLifts: readonly NamedLift[]): BarbellComplexResponse {
+/**
+ * When the built-in complexes were added (#1818): the `createdAt` the response reports for one,
+ * which the response format requires. A built-in in the API's own lists has none (#2095).
+ */
+const BUILT_IN_COMPLEXES_ADDED = '2026-12-10T00:00:00.000Z';
+
+function toBarbellComplexResponse(complex: ListedComplex, customLifts: readonly NamedLift[]): BarbellComplexResponse {
+  const components = complex.components.map(({ lift, reps }) => ({ lift, reps, name: storedLiftName(lift, customLifts) }));
+  if (isBuiltIn(complex)) {
+    // A built-in has no timing or max of its own.
+    return { id: complex.id, name: complex.name, components, interval: null, trainingMax: null, createdAt: BUILT_IN_COMPLEXES_ADDED, builtIn: true };
+  }
   return {
     id: complex.id,
     name: complex.name,
-    components: complex.components.map(({ lift, reps }) => ({ lift, reps, name: storedLiftName(lift, customLifts) })),
+    components,
     interval: complex.interval,
     trainingMax: complex.trainingMax,
     createdAt: complex.createdAt.toISOString(),
-    ...(builtInComplexFor(complex.id) !== undefined && { builtIn: true }),
   };
 }
 
