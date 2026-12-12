@@ -103,6 +103,16 @@ describe('LiftCombobox order and empty state (#2137)', () => {
     expect(screen.getByText('No catalog lift matches; the name you typed will be used.')).toHaveAttribute('aria-live', 'polite');
   });
 
+  it('keeps the typed name in the field after blur when nothing matches', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    const field = screen.getByRole('combobox', { name: 'Lift' });
+    await user.click(field);
+    await user.paste('Zercher Squat');
+    await user.tab();
+    expect(field).toHaveValue('Zercher Squat');
+  });
+
   it('shows no message while something matches or once a full name is typed', async () => {
     const user = userEvent.setup();
     render(<Harness options={PICKER_LIFT_NAMES} />);
