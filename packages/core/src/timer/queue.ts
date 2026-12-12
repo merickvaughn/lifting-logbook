@@ -311,13 +311,15 @@ export function buildTimerQueue(
       const interval = inRound ? entry.groupInterval : undefined;
       if (interval !== undefined) {
         const worked = queue.slice(roundStarts.get(roundKey(entry)) ?? queue.length).reduce((sum, phase) => sum + phase.dur, 0);
+        const roundFollows = following?.lead === lead && (following?.round ?? 0) > 0;
         queue.push({
           ...common,
           ...(stages.length > 0 && { stage: stages.length }),
           kind: 'rest',
-          label: 'Rest',
+          // Named for what it does, so the lifter knows the next round starts by itself.
+          label: roundFollows ? 'Until next round' : 'Rest',
           dur: Math.max(0, interval - worked),
-          ...(following?.lead === lead && (following?.round ?? 0) > 0 && { autoAdvance: true as const }),
+          ...(roundFollows && { autoAdvance: true as const }),
         });
         return;
       }

@@ -86,6 +86,13 @@ export default function SupersetCard({
   const everyDay = dayNumber === undefined ? 'every day like this one' : `every Day ${dayNumber}`;
 
   const zoneNote = zone && <ZoneNote title={title} zone={zone} isReadOnly={isReadOnly} />;
+  // An interval group (#2066): the rest timer starts its rounds, so the card says how often.
+  const timing = group.source === 'row' ? members[0]?.groupTiming : undefined;
+  const intervalNote = timing?.kind === 'interval' && (
+    <p className={styles.complexNote}>
+      {`A round every ${timing.seconds} seconds, ${timing.rounds} rounds: the rest timer starts each round.`}
+    </p>
+  );
 
   const planned = 'Your program plans these lifts together.';
   const rowNote = (text: string) => group.source === 'row' && <p className={styles.complexNote}>{text}</p>;
@@ -162,6 +169,7 @@ export default function SupersetCard({
             )}
             {controls}
             {zoneNote}
+            {intervalNote}
             {error && (
               <p className={rowStyles.setError} role="alert">
                 {error}
@@ -212,11 +220,19 @@ function ZoneNote({
       </p>
     );
   }
+  const addRound = !isReadOnly && (
+    <button className={rowStyles.editBtn} type="button" onClick={zone.onAddRound}>
+      Add a round
+    </button>
+  );
   if (zone.state.status === 'over') {
     return (
-      <p className={styles.zoneOver} role="status">
-        {`Time’s up: ${title} is done. A set logged now is kept and marked over time.`}
-      </p>
+      <div className={styles.zoneRunning}>
+        <p className={styles.zoneOver} role="status">
+          {`Time’s up: ${title} is done. A set logged now is kept and marked over time.`}
+        </p>
+        {!zone.next && addRound}
+      </div>
     );
   }
   return (
@@ -227,11 +243,7 @@ function ZoneNote({
       </p>
       {zone.next && zone.nextName ?
         <p className={styles.complexNote}>{`Next: ${zone.nextName} set ${zone.next.set.setNum}`}</p>
-      : !isReadOnly && (
-          <button className={rowStyles.editBtn} type="button" onClick={zone.onAddRound}>
-            Add a round
-          </button>
-        )}
+      : addRound}
     </div>
   );
 }

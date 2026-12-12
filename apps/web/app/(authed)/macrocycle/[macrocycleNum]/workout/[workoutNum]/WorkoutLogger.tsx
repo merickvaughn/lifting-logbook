@@ -7,6 +7,7 @@ import {
   anyMemberLogged,
   dayGroups,
   formatWarmUpWeight,
+  formatZoneClock,
   groupCapSeconds,
   groupTitle,
   isDropped,
@@ -441,6 +442,7 @@ export default function WorkoutLogger({
   const position = positions[positionIdx];
   const nextPosition = positions[positionIdx + 1];
   const nextLift = nextPosition?.kind === 'lift' ? lifts[nextPosition.index] : undefined;
+  const shownZone = position?.kind === 'group' ? zoneOf(position.group) : undefined;
   const nextPlanned = nextLift && mods.planned(nextLift);
   const positionName = (p: (typeof positions)[number]) =>
     p.kind === 'group' ? groupTitle(p.group) : liftName(lifts[p.index]?.lift ?? '');
@@ -555,6 +557,13 @@ export default function WorkoutLogger({
 
       {/* Bottom strip */}
       <footer className={styles.bottomStrip}>
+        {/* The shown capped group's time left (#2066), which the card's own clock scrolls away
+            from. Hidden from screen readers: the card's clock is the one they read. */}
+        {onLift && position?.kind === 'group' && shownZone?.state.status === 'running' && (
+          <span className={styles.stripClock} aria-hidden="true" data-testid="strip-zone-clock">
+            {formatZoneClock(shownZone.state.secondsLeft)}
+          </span>
+        )}
         {onLift && nextPosition ? (
           <>
             <span className={styles.nextLabel}>Next:</span>

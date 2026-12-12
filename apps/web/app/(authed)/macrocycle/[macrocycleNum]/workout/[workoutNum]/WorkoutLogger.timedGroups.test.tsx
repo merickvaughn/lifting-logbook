@@ -141,6 +141,8 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
       jest.advanceTimersByTime(61_000);
     });
     expect(within(card).getByRole('timer')).toHaveTextContent('8:59 left');
+    // The fixed strip at the foot of the screen keeps the time in view as the lifter scrolls.
+    expect(screen.getByTestId('strip-zone-clock')).toHaveTextContent('8:59');
   });
 
   it('offers another round once every set shown is logged, and does not hold its sets', async () => {
@@ -186,6 +188,10 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
     await logSet(user, 'Barbell Row', 1);
     expect(mockCreateLiftRecord.mock.calls.at(-1)?.[1]).toMatchObject({ lift: 'Barbell Row', overTime: true });
     expect(setRow('Barbell Row, set 1')).toHaveTextContent('(over time)');
+
+    // A whole round can still be added after time is up, its sets over time as well.
+    await user.click(within(card).getByRole('button', { name: 'Add a round' }));
+    expect(within(card).getByRole('region', { name: 'Superset A round 2' })).toBeInTheDocument();
   });
 
   it('keeps the clock across a reload of the page', async () => {
@@ -208,9 +214,10 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
 });
 
 describe('WorkoutLogger — an interval group (#2066)', () => {
-  it('shows no zone: its rounds are timed by the rest timer', () => {
+  it('says how often a round starts, and shows no zone: the rest timer starts its rounds', () => {
     render(<WorkoutLogger {...makeProps({ lifts: lifts({ kind: 'interval', seconds: 60, rounds: 10 }) })} />);
     const card = screen.getByRole('region', { name: 'Superset A' });
+    expect(within(card).getByText('A round every 60 seconds, 10 rounds: the rest timer starts each round.')).toBeInTheDocument();
     expect(within(card).queryByText(/time cap/)).not.toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: 'Add a round' })).not.toBeInTheDocument();
   });

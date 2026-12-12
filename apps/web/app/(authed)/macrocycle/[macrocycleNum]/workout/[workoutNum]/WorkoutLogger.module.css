@@ -278,6 +278,12 @@
   margin: 0 0 var(--space-2);
 }
 
+/* The shown group's time left, on the fixed strip, so it stays in view below the card's clock. */
+.stripClock {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .zoneClock {
   font-size: var(--font-size-lg);
   font-weight: 600;
