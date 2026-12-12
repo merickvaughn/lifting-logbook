@@ -30,24 +30,96 @@ const HANG_CLEAN = { id: 'custom-1', name: 'Hang Clean' };
 beforeEach(() => jest.clearAllMocks());
 
 describe('ComplexesEditor (#1495)', () => {
-  it('lists built-in complexes apart, with no Edit or Delete, and keeps "No complexes of your own yet." for the lifter’s own (#1818)', () => {
-    const javorek: BarbellComplexResponse = {
-      ...BEAR,
-      id: 'javorek-1',
-      name: 'Javorek Complex 1',
-      components: [
-        { lift: 'Upright Row', reps: 6, name: 'Upright Row' },
-        { lift: 'Barbell Row', reps: 6, name: 'Barbell Row' },
-      ],
-      builtIn: true,
-    };
-    render(<ComplexesEditor initialComplexes={[javorek]} customLifts={[]} />);
+  const JAVOREK: BarbellComplexResponse = {
+    ...BEAR,
+    id: 'javorek-1',
+    name: 'Javorek Complex 1',
+    components: [
+      { lift: 'Upright Row', reps: 6, name: 'Upright Row' },
+      { lift: 'Barbell Row', reps: 6, name: 'Barbell Row' },
+    ],
+    builtIn: true,
+  };
+
+  it('lists built-in complexes apart, with Copy but no Edit or Delete, and keeps "No complexes of your own yet." for the lifter’s own (#1818, #2088)', () => {
+    render(<ComplexesEditor initialComplexes={[JAVOREK]} customLifts={[]} />);
 
     expect(screen.getByText('No complexes of your own yet.')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Your complexes' })).toBeNull();
     const builtIns = within(screen.getByRole('list', { name: 'Built-in complexes' }));
     expect(builtIns.getByText('Javorek Complex 1')).toBeInTheDocument();
-    expect(builtIns.queryAllByRole('button')).toEqual([]);
+    expect(builtIns.getAllByRole('button').map((b) => b.textContent)).toEqual(['Copy Javorek Complex 1']);
+  });
+
+  describe('copying a built-in complex (#2088)', () => {
+    it('opens the new-complex form with its lifts and reps, under a "(copy)" name, focused on the name', async () => {
+      const user = userEvent.setup();
+      render(<ComplexesEditor initialComplexes={[JAVOREK]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Copy Javorek Complex 1' }));
+
+      const form = within(screen.getByRole('form', { name: 'New complex' }));
+      expect(form.getByLabelText('Complex name')).toHaveValue('Javorek Complex 1 (copy)');
+      expect(form.getByLabelText('Complex name')).toHaveFocus();
+      expect(form.getByLabelText('Lift 1')).toHaveValue('Upright Row');
+      expect(form.getByLabelText('Lift 2')).toHaveValue('Barbell Row');
+      expect(form.getByLabelText('Reps 1')).toHaveValue(6);
+      expect(form.getByLabelText('Reps 2')).toHaveValue(6);
+      expect(createBarbellComplex).not.toHaveBeenCalled();
+    });
+
+    it('picks a name none of the lifter’s complexes has, ignoring case as the API does', async () => {
+      const user = userEvent.setup();
+      const taken = (name: string, id: string): BarbellComplexResponse => ({ ...BEAR, id, name });
+      render(
+        <ComplexesEditor
+          initialComplexes={[taken('Javorek Complex 1 (copy)', 'c1'), taken('javorek complex 1 (COPY 2)', 'c2'), JAVOREK]}
+          customLifts={[]}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Copy Javorek Complex 1' }));
+
+      expect(screen.getByLabelText('Complex name')).toHaveValue('Javorek Complex 1 (copy 3)');
+    });
+
+    it('saves the copy as the lifter’s own complex, with the edits made, and leaves the built-in as it was', async () => {
+      const user = userEvent.setup();
+      const created: BarbellComplexResponse = {
+        id: 'c-new',
+        name: 'Javorek 8s',
+        components: [
+          { lift: 'Upright Row', reps: 8, name: 'Upright Row' },
+          { lift: 'Barbell Row', reps: 6, name: 'Barbell Row' },
+        ],
+        interval: null,
+        trainingMax: null,
+        createdAt: '2026-12-11T00:00:00.000Z',
+      };
+      jest.mocked(createBarbellComplex).mockResolvedValue({ ok: true, data: created });
+      render(<ComplexesEditor initialComplexes={[JAVOREK]} customLifts={[]} />);
+
+      await user.click(screen.getByRole('button', { name: 'Copy Javorek Complex 1' }));
+      await user.clear(screen.getByLabelText('Complex name'));
+      await user.type(screen.getByLabelText('Complex name'), 'Javorek 8s');
+      await user.clear(screen.getByLabelText('Reps 1'));
+      await user.type(screen.getByLabelText('Reps 1'), '8');
+      await user.click(screen.getByRole('button', { name: 'Save complex' }));
+
+      // A new complex, not an update of the built-in, with no timing or max of its own.
+      expect(createBarbellComplex).toHaveBeenCalledWith({
+        name: 'Javorek 8s',
+        components: [
+          { lift: 'Upright Row', reps: 8 },
+          { lift: 'Barbell Row', reps: 6 },
+        ],
+      });
+      expect(updateBarbellComplex).not.toHaveBeenCalled();
+      const own = within(await screen.findByRole('list', { name: 'Your complexes' }));
+      expect(own.getByText('Javorek 8s')).toBeInTheDocument();
+      const builtIns = within(screen.getByRole('list', { name: 'Built-in complexes' }));
+      expect(builtIns.getByText('Upright Row × 6 → Barbell Row × 6')).toBeInTheDocument();
+    });
   });
 
   it('creates a complex from the lifter’s lifts, sending a custom lift by its id, and lists it', async () => {
