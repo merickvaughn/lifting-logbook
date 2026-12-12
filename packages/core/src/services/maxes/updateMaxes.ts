@@ -308,13 +308,14 @@ export function updateMaxes(
       const dayRows = day ? specRowsForWorkoutDay(programSpec, day.week, day.offset) : [];
       const overrides = options.liftOverrides.get(record.workoutNum) ?? [];
       const rowFor = lookupByLift(resolveDayPrescriptions(dayRows, overrides).rowByStoredLift);
-      // A workout that split a row group (#1846) ran its lifts untimed, so a work/rest row (#2150)
-      // progresses there by its own sets, as the logger planned them.
+      // A workout that split a row group (#1846) ran its lifts untimed, as the workout read drops the
+      // split group's timing, so a timed row progresses there by its own sets: a work/rest row
+      // (#2150) by its row's sets, not its rounds, and a capped row (#2065) with no zone.
       const optedOut = new Set(overrides.filter((o) => o.action === "ungroup").map((o) => o.lift));
       const untimed = new Map<LiftingProgramSpec, LiftingProgramSpec>();
       dayRowFor = (name) => {
         const row = rowFor(name);
-        if (!row?.group || row.groupTiming?.kind !== "workrest" || !optedOut.has(rowGroupOptOut(row.group))) return row;
+        if (!row?.group || !row.groupTiming || !optedOut.has(rowGroupOptOut(row.group))) return row;
         let split = untimed.get(row);
         if (!split) {
           const { groupTiming: _timing, ...rest } = row;

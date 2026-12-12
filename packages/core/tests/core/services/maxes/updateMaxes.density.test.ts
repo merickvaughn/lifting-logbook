@@ -8,6 +8,7 @@ import {
   UpdateMaxesOptions,
 } from "@src/core";
 import type { GroupTiming } from "@lifting-logbook/types";
+import { rowGroupOptOut } from "@lifting-logbook/types/values";
 
 // A capped group's members progress by `density` (#2065; proposal
 // docs/proposals/2026-12-10-timed-groups.md): a zone whose reps beat the last zone's, on the same
@@ -114,6 +115,18 @@ describe("updateMaxes — density for capped groups (#2065)", () => {
     ];
     const result = updateMaxes(spec, [max("Bench Press", 200)], records, withSettings());
     expect(result.maxes).toEqual([max("Bench Press", 205, "2026-01-12")]); // 25 counted against 20
+  });
+
+  it("reads no zone in a workout that split the group, which ran untimed (#2150)", () => {
+    // 28 reps against 20 would raise it as a zone; split, the row's own sets of 5 fall short.
+    const records = [...zone("Bench Press", 1, "2026-01-05", [5, 5, 5, 5]), ...zone("Bench Press", 2, "2026-01-12", [4, 4, 4, 4, 4, 4, 4])];
+    const liftOverrides = new Map([[2, [{ lift: rowGroupOptOut("A"), action: "ungroup" as const }]]]);
+    const result = updateMaxes(spec, [max("Bench Press", 200)], records, { ...withSettings(), liftOverrides });
+    expect(result.maxes).toEqual([max("Bench Press", 200)]);
+    // The same zones, with the group kept, raise it.
+    expect(updateMaxes(spec, [max("Bench Press", 200)], records, withSettings()).maxes).toEqual([
+      max("Bench Press", 205, "2026-01-12"),
+    ]);
   });
 
   it("compares only with the same program day", () => {
