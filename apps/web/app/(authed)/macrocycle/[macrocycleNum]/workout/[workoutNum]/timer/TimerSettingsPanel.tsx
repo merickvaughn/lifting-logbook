@@ -170,6 +170,7 @@ function DurationStepper({
         inputMode="numeric"
         className={styles.durationValue}
         aria-label={name}
+        aria-describedby={`${id}-format`}
         value={draft ?? formatDuration(value)}
         onChange={(e) => setDraft(e.target.value)}
         onFocus={(e) => e.target.select()}
@@ -178,6 +179,11 @@ function DurationStepper({
           if (e.key === 'Enter') e.currentTarget.blur();
         }}
       />
+      {/* The row's hint gives the format to the group; this gives it to the field itself, which a
+          screen reader may reach without the group (#2030). */}
+      <span id={`${id}-format`} className={styles.srOnly}>
+        Minutes and seconds, as m:ss
+      </span>
       <button
         type="button"
         className={`${styles.stepBtn} focus-ring`}

@@ -144,6 +144,9 @@ describe('WorkoutTimerView', () => {
       expect(screen.getAllByRole('group', { name: 'Working set' })[0]).toHaveAccessibleDescription(
         /Minutes and seconds, as m:ss$/,
       );
+      expect(screen.getAllByRole('textbox', { name: 'Working set' })[0]).toHaveAccessibleDescription(
+        'Minutes and seconds, as m:ss',
+      );
     });
 
     it('says the preset rows change every lift, and links to the one-lift rows', async () => {
