@@ -8,10 +8,9 @@ import type {
   LiftRecordResponse,
   MacrocycleDashboardResponse,
   SavedGroupResponse,
-  TrainingMaxResponse,
   WorkoutResponse,
 } from '@lifting-logbook/types';
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
+import { programClient, type ProgramClient } from './program-completion';
 
 /**
  * One backend the workout journey runs against (#2119). `workout-journey.e2e.spec.ts` supplies the
@@ -60,43 +59,34 @@ const SAVED_GROUP = 'Journey Pair';
 export function describeWorkoutJourney(backend: JourneyBackend): void {
   describe(`Workout journey (e2e, ${backend.name}, #2119)`, () => {
     let app: NestFastifyApplication | undefined;
-    let macrocycleId: string | undefined;
+    let client: ProgramClient | undefined;
 
     beforeAll(async () => {
       app = await backend.createApp();
+      client = programClient(app, backend.user, PROGRAM);
     }, backend.hookTimeoutMs);
 
     afterAll(async () => {
       await backend.close(app);
     }, backend.hookTimeoutMs);
 
-    const inject = async (method: string, url: string, body?: unknown) => {
-      if (!app) throw new Error('The app did not start');
-      return app.getHttpAdapter().getInstance().inject({
-        method: method as 'GET',
-        url,
-        headers: {
-          authorization: `Bearer ${backend.user}`,
-          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-          ...(macrocycleId === undefined ? {} : { [MACROCYCLE_ID_HEADER]: macrocycleId }),
-        },
-        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
-      });
+    const lifter = () => {
+      if (!client) throw new Error('The app did not start');
+      return client;
     };
     /** Sends a request, expects `status`, and returns the body. */
     const call = async <T>(status: number, method: string, url: string, body?: unknown): Promise<T> => {
-      const res = await inject(method, url, body);
+      const res = await lifter().inject(method, url, body);
       if (res.statusCode !== status) {
         throw new Error(`${method} ${url}: expected ${status}, got ${res.statusCode}: ${res.body}`);
       }
       return (res.body === '' ? undefined : res.json()) as T;
     };
 
-    const workout = () => call<WorkoutResponse>(200, 'GET', `${BASE}/workouts/1`);
+    const workout = () => lifter().workout(1);
     const records = () => call<LiftRecordResponse[]>(200, 'GET', `${BASE}/lift-records`);
     const dashboard = () => call<MacrocycleDashboardResponse>(200, 'GET', `${BASE}/macrocycles/current`);
-    const maxOf = async (lift: string) =>
-      (await call<TrainingMaxResponse[]>(200, 'GET', `${BASE}/training-maxes`)).find((m) => m.lift === lift)?.weight;
+    const maxOf = async (lift: string) => (await lifter().maxes())[lift];
     const logSet = (fields: Record<string, unknown>) =>
       call<LiftRecordResponse>(201, 'POST', `${BASE}/lift-records`, {
         macrocycleNum: 1,
@@ -129,29 +119,24 @@ export function describeWorkoutJourney(backend: JourneyBackend): void {
         ],
       });
       try {
-        await setMaxes();
+        await lifter().setMaxes({
+          [BENCH]: 200,
+          // A bodyweight lift's max is a total load (#1613): 200 is body weight plus 20 added.
+          [PULL_UP]: 200,
+          'Incline DB Press': 60,
+          'Cable Row': 150,
+          Deadlift: 300,
+          Squat: 250,
+        });
       } finally {
         jest.useRealTimers();
       }
       await call(201, 'POST', `${BASE}/macrocycles/initialize`, { macrocycleDate: DAY_1 });
+      await lifter().holdMacrocycleId();
       const first = await workout();
-      macrocycleId = first.macrocycleId;
       expect(first.date).toBe(DAY_1);
       expect(first.lifts.map((l) => l.lift)).toEqual(expect.arrayContaining([BENCH, PULL_UP]));
     });
-
-    const setMaxes = () =>
-      call(200, 'PATCH', `${BASE}/training-maxes`, {
-        maxes: [
-          { lift: BENCH, weight: 200, unit: 'lbs' },
-          // A bodyweight lift's max is a total load (#1613): 200 is body weight plus 20 added.
-          { lift: PULL_UP, weight: 200, unit: 'lbs' },
-          { lift: 'Incline DB Press', weight: 60, unit: 'lbs' },
-          { lift: 'Cable Row', weight: 150, unit: 'lbs' },
-          { lift: 'Deadlift', weight: 300, unit: 'lbs' },
-          { lift: 'Squat', weight: 250, unit: 'lbs' },
-        ],
-      });
 
     it('records a weigh-in for the workout’s day', async () => {
       await call(204, 'PUT', `/body-weight/${DAY_1}`, { weight: BODY_WEIGHT_1, unit: 'lbs' });
@@ -277,7 +262,6 @@ export function describeWorkoutJourney(backend: JourneyBackend): void {
       const before = await maxOf(PULL_UP);
       expect(before).toBe(200);
       await call(201, 'POST', `${BASE}/macrocycles`, { expectedMacrocycleNum: 1 });
-      macrocycleId = undefined;
 
       // The top set was 25 added on 180, 205 total at the 6 reps planned: the max moves from 205.
       // 205 plus the 2.5 increment. Read with the newer 200 lb weigh-in it would be 227.5; read as

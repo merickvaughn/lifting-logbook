@@ -96,7 +96,7 @@ const COMPLEX_SLOT = `complex:${BEAR_COMPLEX.id}`;
 
 // The workout journey's bodyweight lift (#2119, /__reset?withJourney=true): every workout plans
 // chin-ups after the program's lifts, from a total-load max of 220.
-const CHIN_UP_SPEC_ROW = { week: 1, lift: 'chin-up', order: 5, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '', wtDecrementPct: 0, activation: 'none' };
+const CHIN_UP_SPEC_ROW = { week: 1, lift: 'chin-up', order: 6, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '', wtDecrementPct: 0, activation: 'none' };
 const CHIN_UP_MAX = { lift: 'chin-up', weight: 220, unit: 'lbs', dateUpdated: '2025-01-01' };
 const COMPLEX_SPEC_ROW = { week: 1, lift: COMPLEX_SLOT, order: 5, offset: 0, increment: 5, sets: 2, reps: 1, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: 'none' };
 
@@ -372,8 +372,10 @@ function createInitialState() {
     // `setGroup`, and listed in the workout response as the API lists them, so a reload shows them.
     keepSets: false,
     keptSets: [],
-    // /__reset?withJourney=true (#2119): workouts also plan chin-ups, each workout is on its own
-    // day of the dashboard, and a logged set is listed in History as well as kept.
+    // /__reset?withJourney=true (#2119), for the workout journey: workouts also plan chin-ups from
+    // CHIN_UP_MAX, each workout is on its own day of the dashboard, the sets logged in a workout are
+    // kept (as withGroups), and every set logged in a workout is listed in History (`liftRecords`)
+    // until its delete. The journey combines it with withComplex for workout 1's Bear complex.
     journey: false,
     // GET/POST /lifts/modifications (#1152) — the user's lift modifications, for every lift.
     liftModifications: [],
@@ -1033,7 +1035,6 @@ const server = createServer(async (req, res) => {
       state.journey = true;
       state.keepSets = true;
       state.trainingMaxes.push({ ...CHIN_UP_MAX });
-      state.barbellComplexes = [{ ...BEAR_COMPLEX }];
     }
     if (url.searchParams.get('withRowGroup') === 'true') {
       state.rowGroup = true;
@@ -2154,16 +2155,15 @@ const server = createServer(async (req, res) => {
   }
 
   if (parts[0] === 'programs' && parts[1] === 'non-cycle' && parts[2] === 'lift-records') {
-    // DELETE /programs/non-cycle/lift-records/:id: a complex card's Remove round (#2119), as the API
-    // deletes the set; 404 for one it doesn't have.
+    // DELETE /programs/non-cycle/lift-records/:id: refused, as the API's ReservedProgramGuard
+    // refuses it (a non-cycle workout is deleted whole; one set's delete is #1996).
     if (method === 'DELETE' && parts.length === 4) {
-      const id = decodeURIComponent(parts[3]);
-      if (!state.nonCycleRecords.some((r) => r.id === id)) {
-        json(res, { statusCode: 404, message: 'Lift record not found' }, 404);
-        return;
-      }
-      state.nonCycleRecords = state.nonCycleRecords.filter((r) => r.id !== id);
-      noContent(res);
+      json(res, {
+        statusCode: 400,
+        code: 'program-reserved',
+        message: "'non-cycle' holds workouts outside any program, and can't be used here.",
+        error: 'Bad Request',
+      }, 400);
       return;
     }
     const body = await readBody(req);
@@ -2621,6 +2621,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       state.complexSets = state.complexSets.filter((x) => x.id !== id);
+      state.liftRecords = state.liftRecords.filter((r) => r.id !== id);
       noContent(res);
       return;
     }

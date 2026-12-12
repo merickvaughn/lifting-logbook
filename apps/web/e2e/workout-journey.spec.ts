@@ -19,19 +19,30 @@ const main = (page: Page) => page.getByRole('main');
 const workingSets = (page: Page) => page.getByRole('region', { name: 'Working sets' });
 
 test.beforeEach(async ({ request }) => {
-  await request.get(`${MOCK_API}/__reset?withJourney=true`);
+  // withComplex: workout 1 also plans the Bear complex, whose round the journey removes.
+  await request.get(`${MOCK_API}/__reset?withJourney=true&withComplex=true`);
   // A custom lift: the web makes one only in an import, which import.spec.ts covers.
-  await request.post(`${MOCK_API}/v1/lifts/custom`, { data: { name: 'Sled Drag', classification: 'accessory' } });
+  const custom = await request.post(`${MOCK_API}/v1/lifts/custom`, { data: { name: 'Sled Drag', classification: 'accessory' } });
+  expect(custom.status()).toBe(201);
 });
 
-/** Logs every planned set left of `lift`, as planned unless `weight` says otherwise for one. */
-async function logPlannedSets(page: Page, lift: string, weight?: (setNum: number) => string | undefined) {
-  await page.getByRole('button', { name: `Go to ${lift}` }).click();
+/** Shows `lift` in the workout logger. A click before the page hydrates does nothing, so retry it. */
+async function goTo(page: Page, lift: string) {
+  // The dots and headings name a catalog lift as the mock names it, in either case.
+  const name = new RegExp(`^${lift}$`, 'i');
+  await expect(async () => {
+    await page.getByRole('button', { name: new RegExp(`^Go to ${lift}$`, 'i') }).click();
+    await expect(main(page).getByRole('heading', { level: 2, name })).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+}
+
+/** Logs `lift`'s `planned` sets, as planned unless `weight` says otherwise for one. */
+async function logPlannedSets(page: Page, lift: string, planned: number, weight?: (setNum: number) => string | undefined) {
+  await goTo(page, lift);
   const log = workingSets(page).getByRole('button', { name: 'Log' });
-  const left = await log.count();
   const sent = [];
-  for (let setNum = 1; setNum <= left; setNum++) {
-    await expect(log).toHaveCount(left - setNum + 1);
+  for (let setNum = 1; setNum <= planned; setNum++) {
+    await expect(log).toHaveCount(planned - setNum + 1);
     const typed = weight?.(setNum);
     if (typed !== undefined) await workingSets(page).getByLabel('Weight in lbs').first().fill(typed);
     const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
@@ -43,6 +54,7 @@ async function logPlannedSets(page: Page, lift: string, weight?: (setNum: number
 }
 
 test('a workout from a weigh-in to History, and what a later weigh-in changes', async ({ page, request }) => {
+  // About 25 s locally with a warm dev server; a cold compile of each page is most of the rest.
   test.setTimeout(300_000);
 
   await test.step('saves a superset to use in the workout', async () => {
@@ -59,7 +71,18 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
   await test.step('sets a chin-up goal relative to body weight, with no weigh-in yet', async () => {
     await page.goto('/settings/strength-goals');
     await expect(page.getByText('No weight recorded')).toBeVisible();
+    // The goal type toggles only once the form has hydrated, so the check below can't pass early.
+    const row = page
+      .locator('div', { has: page.getByText('Chin-up', { exact: true }) })
+      .filter({ has: page.getByRole('button', { name: 'Absolute (lbs/kg)' }) })
+      .last();
+    await expect(async () => {
+      await row.getByRole('button', { name: 'Absolute (lbs/kg)' }).click();
+      await expect(page.getByLabel('Target weight for Chin-up')).toBeVisible({ timeout: 2_000 });
+    }).toPass();
+    await row.getByRole('button', { name: 'Relative (× BW)' }).click();
     await page.getByLabel('Body weight ratio for Chin-up').fill('1.5');
+    await expect(page.getByLabel('Body weight ratio for Chin-up')).toHaveValue('1.5');
     await expect(page.getByTitle(/^1\.5× BW = /)).toHaveCount(0);
   });
 
@@ -71,14 +94,31 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     await page.getByRole('button', { name: 'Continue' }).click();
     expect((await recorded).postDataJSON()).toEqual({ weight: 180, unit: 'lbs' });
 
-    await logPlannedSets(page, 'squat');
-    await logPlannedSets(page, 'deadlift');
+    await logPlannedSets(page, 'squat', 3);
+    await logPlannedSets(page, 'deadlift', 3);
     // Planned at the 220 lb max: 40 added on 180. The top set 10 lbs over, so Finish offers to
     // raise the max (#1580).
-    await page.getByRole('button', { name: 'Go to chin-up' }).click();
+    await goTo(page, 'chin-up');
     await expect(workingSets(page).getByLabel('Weight in lbs').first()).toHaveValue('40');
-    chinUps = await logPlannedSets(page, 'chin-up', (setNum) => (setNum === 3 ? '50' : undefined));
+    chinUps = await logPlannedSets(page, 'chin-up', 3, (setNum) => (setNum === 3 ? '50' : undefined));
     expect(chinUps.map((s) => [s.weight, s.loggedBodyWeight])).toEqual([[40, 180], [40, 180], [50, 180]]);
+  });
+
+  await test.step('workout 1 logs a round of its complex, then removes it', async () => {
+    const bear = page.getByRole('region', { name: 'Bear' });
+    await bear.getByLabel('Weight (lbs) for Bear').fill('135');
+    await bear.getByRole('button', { name: 'Add a round of Bear' }).click();
+    await bear.getByRole('button', { name: 'Save Bear rounds' }).click();
+    const rounds = bear.getByRole('list', { name: 'Bear logged rounds' });
+    await expect(rounds.getByText('Round 1: deadlift × 1, squat × 2 at 135 lbs')).toBeVisible();
+
+    // The round's two sets are deleted one after the other; the status says when both are gone.
+    const removed = page.waitForRequest((req) => req.method() === 'DELETE' && req.url().includes('/lift-records/'));
+    await bear.getByRole('button', { name: 'Remove Bear round 1' }).click();
+    await bear.getByRole('button', { name: 'Confirm remove Bear round 1' }).click();
+    await removed;
+    await expect(bear.getByText('Removed round 1.')).toBeVisible();
+    await expect(bear.getByText(/^Round 1:/)).toHaveCount(0);
   });
 
   await test.step('Finish workout reports the chin-up max reset in body weight and added load', async () => {
@@ -131,22 +171,21 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     await expect(bear.getByText(/Round 1: deadlift × 1, squat × 2 at 135 lbs/)).toBeVisible();
   });
 
-  await test.step('edits one set, deletes another, and finishes', async () => {
+  await test.step('edits a set and finishes', async () => {
     await main(page).getByRole('button', { name: 'Edit Sled Drag set 1' }).click();
-    await main(page).getByRole('listitem').getByLabel('Reps').fill('12');
-    await main(page).getByRole('listitem').getByRole('button', { name: 'Save' }).click();
+    const editing = main(page).getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Save', exact: true }) });
+    await editing.getByLabel('Reps', { exact: true }).fill('12');
+    await editing.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(main(page).getByText('Sled Drag set 1: 90 lbs × 12')).toBeVisible();
 
-    const removed = page.waitForRequest((req) => req.method() === 'DELETE' && req.url().includes('/lift-records/'));
-    await main(page).getByRole('button', { name: 'Remove Bear round 1' }).click();
-    await main(page).getByRole('button', { name: 'Confirm remove Bear round 1' }).click();
-    await removed;
-    await expect(main(page).getByText(/Round 1: deadlift × 1/)).toHaveCount(0);
-
     const records = (await (await request.get(`${MOCK_API}/v1/non-cycle-workouts`)).json()) as { lift: string; reps: number }[];
-    expect(records.map((r) => `${r.lift} × ${r.reps}`).sort()).toEqual(['Barbell Row × 8', 'Bench Press × 5', 'Sled Drag × 12']);
+    // The non-cycle Bear round stays: one set's delete isn't offered there yet (#1996).
+    expect(records.map((r) => `${r.lift} × ${r.reps}`).sort()).toEqual([
+      'Barbell Row × 8', 'Bench Press × 5', 'Sled Drag × 12', 'deadlift × 1', 'squat × 2',
+    ]);
 
-    // The bench press went past its 200 lb max, so Finish offers to raise it (#1719).
+    // The bench press went past its 200 lb max, so Finish offers to raise it (#1719). Finish with
+    // no max to reset doesn't leave the page (#2127).
     await main(page).getByRole('button', { name: 'Finish workout' }).click();
     const reset = page.getByRole('dialog', { name: 'Reset training maxes?' });
     await expect(reset.getByRole('listitem', { name: 'Bench Press' })).toContainText('200 lbs → 215 lbs');
@@ -155,14 +194,16 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
   });
 
   await test.step('History lists the sets of both workouts as they were left', async () => {
-    // One row per set left standing: the edit shows, the removed complex round doesn't.
     const nonCycle = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Non-cycle workout 1' }) });
-    await expect(nonCycle).toHaveCount(3);
     await expect(nonCycle.filter({ hasText: 'Sled Drag' })).toContainText('90 lbs × 12');
     await expect(nonCycle.filter({ hasText: 'Barbell Row' })).toContainText('Superset, round 1');
-    const chinUps = page.getByRole('row', { name: /^2025-01-06 Chin-up / });
+    await expect(nonCycle.filter({ hasText: 'Bear' })).toHaveCount(2);
+    const workout1 = page.getByRole('row', { name: /^2025-01-06 / });
+    const chinUps = workout1.filter({ hasText: 'Chin-up' });
     await expect(chinUps).toHaveCount(3);
     await expect(chinUps.filter({ hasText: '50 lbs × 5' })).toHaveCount(1);
+    // Workout 1's complex round was removed, so none of its sets is listed.
+    await expect(workout1.filter({ hasText: 'Bear' })).toHaveCount(0);
     // Not the calendar: the server reads weigh-ins from its own day's window, which a pinned
     // browser clock can't move back to the mock's 2025 workouts.
   });
@@ -186,12 +227,12 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     // Workout 2 is on the new weigh-in's day: no gate, and its chin-ups plan 20 added on 200.
     await page.goto('/macrocycle/1/workout/2');
     await expect(page.getByLabel('Body weight (lbs)')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Go to chin-up' }).click();
+    await goTo(page, 'chin-up');
     await expect(workingSets(page).getByLabel('Weight in lbs').first()).toHaveValue('20');
 
     // Workout 1's chin-ups keep the added load they were logged with, on 180.
     await page.goto('/macrocycle/1/workout/1');
-    await page.getByRole('button', { name: 'Go to Chin-up' }).click();
+    await goTo(page, 'chin-up');
     await expect(workingSets(page).getByText('+50 lbs × 5')).toBeVisible();
     await expect(workingSets(page).getByText('+40 lbs × 5')).toHaveCount(2);
   });
