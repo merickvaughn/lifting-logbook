@@ -52,6 +52,8 @@ export interface SetContext {
   workoutNum: number;
   date: string;
   unit: WeightUnit;
+  /** Where a work/rest lift's note links to time its rounds (#2150); absent when it can't be timed. */
+  timerHref?: string;
   /** `setNum` names the set on the logger's status line (#1877). */
   onLogged: (key: string, record: LoggedSet, setNum: number) => void;
   onEditStart: (key: string) => void;
@@ -246,10 +248,10 @@ export default function LiftView({
       {!inGroup && lift.groupTiming?.kind === 'workrest' && (
         <p className={loggerStyles.focusTag}>
           Work/rest · {describeWorkRest(lift.groupTiming)} · the rest timer times each round
-          {!context.isReadOnly && (
+          {context.timerHref !== undefined && (
             <>
               {' · '}
-              <Link href={`/macrocycle/${context.macrocycleNum}/workout/${context.workoutNum}/detail`}>Time the rounds</Link>
+              <Link href={context.timerHref}>Time the rounds</Link>
             </>
           )}
         </p>

@@ -57,9 +57,11 @@ jest.mock('./WorkoutLogger', () => ({
     customLifts,
     offset,
     dayNumber,
+    timerAvailable,
   }: {
     lifts: LiftData[];
     isReadOnly: boolean;
+    timerAvailable?: boolean;
     macrocycleId?: string;
     ownMaxes: Record<string, number> | null;
     complexes?: unknown[];
@@ -75,6 +77,7 @@ jest.mock('./WorkoutLogger', () => ({
       data-complexes={JSON.stringify(complexes ?? [])}
       data-lifts={JSON.stringify(lifts)}
       data-readonly={String(isReadOnly)}
+      data-timer-available={String(timerAvailable)}
       data-macrocycle-id={macrocycleId ?? ''}
       data-own-maxes={JSON.stringify(ownMaxes)}
     />
@@ -1357,5 +1360,17 @@ describe('WorkoutLoggingPage — a work/rest lift (#2150)', () => {
     });
     const { lifts } = await renderPage();
     expect(lifts[0]?.workingSets.map((s) => s.prefillReps)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  // The logger links a work/rest note to the timer only where the workout can be timed.
+  it.each([
+    [false, 'true'],
+    [true, 'false'],
+  ])('tells the logger whether the workout can be timed (skipped: %p)', async (skipped, available) => {
+    seedWorkout(thruster(), { skipped, specOverrides: { sets: 3, reps: 10, progression: 'linear' } });
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    expect(renderToStaticMarkup(element)).toContain(`data-timer-available="${available}"`);
   });
 });

@@ -79,6 +79,7 @@ export default function WorkoutLogger({
   customLifts,
   hasBodyweightComponent,
   isReadOnly: everySetLogged,
+  timerAvailable = false,
   initialBodyWeight,
   unit,
   ownMaxes,
@@ -119,6 +120,8 @@ export default function WorkoutLogger({
   const isReadOnly = isWorkoutReadOnly(everySetLogged, openedLoggable, lifts, state) && !zoneRunning;
   // Editable date — initialized from the server-provided scheduled date, user can override.
   const workoutDate = useWorkoutDate(workout, date, isReadOnly);
+  // Where a work/rest note links to time its rounds (#2150), while the workout can still be timed.
+  const timerHref = timerAvailable && !isReadOnly ? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail` : undefined;
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
   // Which day of the program this is, so "Every Day N" can be checked against it (#1848). A
   // workout with no program day says nothing.
@@ -354,6 +357,7 @@ export default function WorkoutLogger({
       workoutNum,
       date: workoutDate.date,
       unit,
+      ...(timerHref !== undefined && { timerHref }),
       onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
       onEditStart: sets.startEdit,
       onEditSave: handleEdited,
@@ -419,7 +423,7 @@ export default function WorkoutLogger({
         })}
         dayNumber={dayNumber}
         isReadOnly={isReadOnly}
-        {...(!isReadOnly && { timerHref: `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail` })}
+        {...(timerHref !== undefined && { timerHref })}
         busy={ungroup.isBusy(group.label)}
         error={ungroup.errorFor(group.label)}
         renderMember={(member) => {

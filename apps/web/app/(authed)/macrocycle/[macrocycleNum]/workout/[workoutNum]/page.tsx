@@ -377,6 +377,7 @@ export default async function WorkoutLoggingPage({
     ...(customLifts.length > 0 && { customLifts: customLifts.map(({ id, name }) => ({ id, name })) }),
     hasBodyweightComponent,
     isReadOnly,
+    timerAvailable,
     initialBodyWeight,
     unit,
     ownMaxes,
