@@ -2328,6 +2328,19 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // PATCH /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/reschedule: the API moves
+    // the workout's logged sets with it (#1997), so History lists them on the new date.
+    if (method === 'PATCH' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'reschedule') {
+      const { newDate } = await readBody(req);
+      const macrocycleNum = Number(rest[1]);
+      const workoutNum = Number(rest[3]);
+      state.liftRecords = state.liftRecords.map((r) =>
+        r.macrocycleNum === macrocycleNum && r.workoutNum === workoutNum ? { ...r, date: newDate } : r,
+      );
+      noContent(res);
+      return;
+    }
+
     // DELETE /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/skip
     if (method === 'DELETE' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'skip') {
       const workoutNum = Number(rest[3]);

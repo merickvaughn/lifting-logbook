@@ -2,6 +2,7 @@ import { WeekType } from "@lifting-logbook/types";
 import { LAST_SET_COLUMN_KEYS, LAST_SET_HEADERS, LIFTING_PROGRAM_SPEC_HEADER_MAP } from "@src/core/constants";
 import { LiftingProgramSpec, SpreadsheetCell } from "@src/core/models";
 import { readLastSetCells } from "../../services/sets/lastSetPlan";
+import { parseGroupTiming } from "../../services/sets/groupTiming";
 import { PROGRAM_GROUP_PATTERN } from "../../services/sets/programGroups";
 import { LIFT_RECORD_MODIFICATION_SEPARATOR, unescapeCsvFormula } from "../export/serializeExportCsv";
 import { tableToObjects } from "./tableToObjects";
@@ -44,6 +45,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
   const hasLoadPctColumn = headers.includes("Load %");
   const hasHoldsMaxColumn = headers.includes("Holds Max?");
   const hasGroupColumn = headers.includes("Group");
+  const hasGroupTimingColumn = headers.includes("Group Timing");
   const hasModificationsColumn = headers.includes("Modifications");
   const hasAscendingColumn = headers.includes("Ascending?");
   const hasSetRepsColumn = headers.includes("Set Reps");
@@ -58,7 +60,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       // sheet carrying both columns keeps `WT Decrement %` as its decrement, and an
       // always-set `weightPct` would re-point that column's validation error at
       // `weightPct` (validateProgramSpecImport).
-      if (key === "weightPct" || key === "loadPct" || key === "holdsMax" || key === "group" || key === "modifications" || key === "ascending" || key === "setReps" || LAST_SET_KEYS.has(key)) {
+      if (key === "weightPct" || key === "loadPct" || key === "holdsMax" || key === "group" || key === "groupTiming" || key === "modifications" || key === "ascending" || key === "setReps" || LAST_SET_KEYS.has(key)) {
         continue;
       }
       let value: unknown = key === "week" && !hasWeekColumn ? 1 : obj[header];
@@ -130,6 +132,18 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
     if (hasSetRepsColumn) {
       const raw = String(obj["Set Reps"] ?? "").trim();
       result.setReps = raw === "" ? null : raw.split(",").map((entry) => Number(entry.trim() === "" ? NaN : entry.trim()));
+    }
+    // `Group Timing` (#2064), the same way: no column keeps the stored value and a blank cell is null,
+    // an untimed group. Text that isn't a timing in bounds leaves `groupTimingProblem` for the
+    // validator to name.
+    if (hasGroupTimingColumn) {
+      const raw = String(obj["Group Timing"] ?? "").trim();
+      if (raw === "") result.groupTiming = null;
+      else {
+        const read = parseGroupTiming(raw);
+        if ("timing" in read) result.groupTiming = read.timing;
+        else result.groupTimingProblem = read.problem;
+      }
     }
     // The last-set plan (#1740), from its six columns, the same way: no `Last Set` column keeps the
     // stored plan, and a row whose six cells are blank is null, no plan. A missing column of the

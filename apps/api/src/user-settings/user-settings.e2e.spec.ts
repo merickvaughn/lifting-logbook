@@ -52,6 +52,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
     });
   });
 
@@ -73,6 +74,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       unit: 'kg',
       lengthUnit: 'cm',
       defaultProgression: { type: 'double', increment: null, repsLow: 8, repsHigh: 12 },
+      bodyFatFormula: null,
     });
 
     const fetched = await get('/users/me/settings', token);
@@ -113,6 +115,23 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
 
     it('refuses a length unit other than in or cm', async () => {
       expect((await patchJson('/users/me/settings', 'settings-length-bad', { lengthUnit: 'mm' })).statusCode).toBe(400);
+    });
+  });
+
+  describe('bodyFatFormula (#2071)', () => {
+    it('is blank until chosen, returns the choice on the next read, and clears', async () => {
+      const token = 'settings-body-fat-formula';
+      expect((await get('/users/me/settings', token)).json().bodyFatFormula).toBeNull();
+      expect((await patchJson('/users/me/settings', token, { bodyFatFormula: 'female' })).statusCode).toBe(200);
+      expect((await get('/users/me/settings', token)).json().bodyFatFormula).toBe('female');
+      await patchJson('/users/me/settings', token, { unit: 'kg' });
+      expect((await get('/users/me/settings', token)).json().bodyFatFormula).toBe('female');
+      await patchJson('/users/me/settings', token, { bodyFatFormula: null });
+      expect((await get('/users/me/settings', token)).json().bodyFatFormula).toBeNull();
+    });
+
+    it('refuses a formula other than male or female', async () => {
+      expect((await patchJson('/users/me/settings', 'settings-formula-bad', { bodyFatFormula: 'other' })).statusCode).toBe(400);
     });
   });
 

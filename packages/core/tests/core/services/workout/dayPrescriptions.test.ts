@@ -209,6 +209,26 @@ describe("resolveDayPrescriptions — groups", () => {
   });
 });
 
+// A group's timing (#2064) goes with the group.
+describe("resolveDayPrescriptions — group timings", () => {
+  const cap = { kind: "cap" as const, seconds: 900 };
+  const timed = [{ ...squat, group: "A", groupTiming: cap }, { ...bench, group: "A", groupTiming: cap }, { ...deadlift, group: null }];
+
+  it("gives each member of a timed group its timing, and a swapped-in lift its slot's", () => {
+    const { planned } = resolveDayPrescriptions(timed, [replace("Bench Press", "Incline Bench Press")]);
+    expect(planned).toEqual([
+      { lift: "Squat", group: "A", groupTiming: cap },
+      { lift: "Incline Bench Press", replaces: "Bench Press", group: "A", groupTiming: cap },
+      { lift: "Deadlift" },
+    ]);
+  });
+
+  it("drops the timing with a group a remove leaves with one member", () => {
+    const { planned } = resolveDayPrescriptions(timed, [{ lift: "Bench Press", action: "remove" }]);
+    expect(planned).toEqual([{ lift: "Squat" }, { lift: "Deadlift" }]);
+  });
+});
+
 // A row's plan for its last working set (#1740) goes with its slot, as its group does.
 describe("resolveDayPrescriptions — last-set plans", () => {
   const drop: LastSetPlan = { style: "drop", stages: 2, reps: null, dropPct: 20, rule: "first" };

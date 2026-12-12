@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan } from './domain';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan, GroupTiming } from './domain';
 import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -226,6 +226,12 @@ export interface WorkoutLiftResponse {
    * this workout uses, and names itself in {@link dayGroupId}.
    */
   group?: string;
+  /**
+   * How the program day times this lift's row group (#2064): a cap or a round every interval. Every
+   * member of the group carries the same timing. Absent for an untimed group, a lift in no group, a
+   * program-day group's members, and a row group this workout split.
+   */
+  groupTiming?: GroupTiming;
   /**
    * The program-day group this lift's `group` comes from (#1743): a pairing the lifter made for
    * every workout on this day of the program. Absent for a row's group and for a lift in none. An
@@ -538,6 +544,30 @@ export type BodyMeasurementSide = 'none' | 'left' | 'right';
 export type BodyMeasurementUnit = WeightUnit | LengthUnit | '%';
 
 /**
+ * How a body-fat reading was measured (#2069). The first two are calculated by the app from tape
+ * measurements and never stored; `not_recorded` is for readings saved before methods existed.
+ */
+export const BODY_FAT_METHODS = [
+  'us_navy',
+  'relative_fat_mass',
+  'calipers',
+  'dexa',
+  'air_displacement',
+  'underwater_weighing',
+  'bioimpedance',
+  'body_scan_3d',
+  'visual_estimate',
+  'not_recorded',
+] as const;
+
+export type BodyFatMethod = (typeof BODY_FAT_METHODS)[number];
+
+/** Which sex-specific coefficients the calculated methods use. Not a sex or gender field. */
+export const BODY_FAT_FORMULAS = ['male', 'female'] as const;
+
+export type BodyFatFormula = (typeof BODY_FAT_FORMULAS)[number];
+
+/**
  * The length unit a lifter's settings read as: the one they chose, else `cm` for a kg lifter and
  * `in` otherwise, `lbs` being the app's default weight unit.
  */
@@ -552,22 +582,52 @@ export interface BodyMeasurementResponse {
   side: BodyMeasurementSide;
   value: number;
   unit: BodyMeasurementUnit;
+  /** Body fat only (#2071): how it was measured. Absent for every other kind. */
+  method?: BodyFatMethod;
 }
 
-/** One value in `PUT /measurements/:date`. `side` defaults to `none`. */
+/**
+ * One value in `PUT /measurements/:date`. `side` defaults to `none`. `method` is for body fat only
+ * and defaults to `not_recorded`; a calculated method can't be recorded (#2071).
+ */
 export interface BodyMeasurementValue {
   kind: string;
   side?: BodyMeasurementSide;
   value: number;
   unit: BodyMeasurementUnit;
+  method?: BodyFatMethod;
 }
 
 /**
  * `PUT /measurements/:date`: records or replaces each value sent; the date's other values are left
  * as they are. Recording a limb's side replaces its `none` value, and `none` replaces its sides.
+ * A body-fat value replaces only the one of its own method.
  */
 export interface RecordBodyMeasurementsRequest {
   values: BodyMeasurementValue[];
+}
+
+/** One body-fat reading: recorded, or calculated on read from tape measurements (#2071). */
+export interface BodyFatReadingResponse {
+  date: string; // "YYYY-MM-DD"
+  method: BodyFatMethod;
+  percent: number;
+  calculated: boolean;
+}
+
+/**
+ * `GET /measurements/body-fat`: one method's body-fat history (#2071). Methods are never mixed.
+ * Calculated methods appear only once the body-fat formula is set and a complete set of their tape
+ * measurements exists.
+ */
+export interface BodyFatHistoryResponse {
+  formula: BodyFatFormula | null;
+  /** Every method with a reading, the newest reading's first. */
+  methods: BodyFatMethod[];
+  /** The method `readings` are of: the one asked for, else the newest reading's; null with none. */
+  method: BodyFatMethod | null;
+  /** That method's readings, in date order. */
+  readings: BodyFatReadingResponse[];
 }
 
 // ---------------------------------------------------------------------------
@@ -827,6 +887,8 @@ export interface LiftingProgramSpecResponse {
    * letter are done together, in row order. Absent for a row in no group.
    */
   group?: string;
+  /** How the row's group is timed (#2064), the same on every row of the group. Absent for none. */
+  groupTiming?: GroupTiming;
   /** The row's plan for its last working set (#1740). Absent for a row with none. */
   lastSet?: LastSetPlan;
   /**
@@ -945,6 +1007,8 @@ export interface UserSettingsResponse {
   lengthUnit: LengthUnit;
   /** Null when unset: each lift's catalog default applies (#1210). */
   defaultProgression: DefaultProgressionSetting | null;
+  /** Which formula the calculated body-fat methods use (#2071); null leaves them unavailable. */
+  bodyFatFormula: BodyFatFormula | null;
 }
 
 export interface UpdateUserSettingsRequest {
@@ -955,6 +1019,8 @@ export interface UpdateUserSettingsRequest {
   lengthUnit?: LengthUnit | null;
   /** Replaces the whole default; `null` clears it so the catalog applies again. */
   defaultProgression?: DefaultProgressionRequest | null;
+  /** `null` clears it, which leaves the calculated body-fat methods unavailable (#2071). */
+  bodyFatFormula?: BodyFatFormula | null;
 }
 
 /**
@@ -1044,6 +1110,13 @@ export interface CustomProgramSpecRow {
    * as `holdsMax` does.
    */
   group?: string | null;
+  /**
+   * How the row's group is timed (#2064): a cap of 1 to 60 minutes, or a round every 1 to 600
+   * seconds for 1 to 25 rounds. Every row of a group gives the same timing, and a row in no group
+   * gives none. A response leaves it out when unset. In a request, null sets it unset; an update
+   * that leaves it out keeps the stored value while the row stays in a group.
+   */
+  groupTiming?: GroupTiming | null;
   /**
    * The row's plan for its last working set (#1740): a drop or rest-pause set. A response leaves
    * it out when unset. In a request, null sets it unset; an update that leaves it out keeps the
@@ -1166,6 +1239,12 @@ export type ImportErrorCode =
   | 'group-invalid'
   /** A program row alone in its group on its day: a group needs two or more rows (#1739). */
   | 'group-too-small'
+  /** A program row's `Group Timing` that isn't a cap or interval in bounds (#2064). */
+  | 'group-timing-invalid'
+  /** A program row with a `Group Timing` and no `Group` (#2064). */
+  | 'group-timing-no-group'
+  /** A program row whose `Group Timing` differs from its group's other rows' (#2064). */
+  | 'group-timing-mismatch'
   /** A program row's last-set plan (`Last Set` to `Stage Rule`) that is missing a field or contradicts itself (#1740). */
   | 'last-set-invalid'
   /** A program row's `Ascending?` that isn't TRUE, FALSE or blank (#1819). */

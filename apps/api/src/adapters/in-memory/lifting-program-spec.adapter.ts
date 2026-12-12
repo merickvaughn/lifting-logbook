@@ -2,6 +2,7 @@ import {
   LiftingProgramSpec,
   PRESET_BASE_SPECS,
   classifyAndCount,
+  keptGroupTiming,
   keptSetReps,
   programSpecNaturalKey,
   programSpecRowKind,
@@ -100,6 +101,8 @@ export class InMemoryLiftingProgramSpecRepository
           progression: _p,
           repsLow: _r,
           lastSetProblem: _l,
+          groupTimingProblem: _t,
+          groupTiming,
           loadPct,
           holdsMax,
           group,
@@ -113,6 +116,8 @@ export class InMemoryLiftingProgramSpecRepository
         const keptLoadPct = loadPct === undefined ? stored?.loadPct : loadPct;
         const keptHoldsMax = holdsMax === undefined ? stored?.holdsMax : holdsMax;
         const keptGroup = group === undefined ? stored?.group : group;
+        // And the stored `groupTiming` with no `Group Timing` column (#2064), while still in its group.
+        const keptTiming = keptGroupTiming(groupTiming, stored?.groupTiming, keptGroup, stored?.group);
         const keptLastSet = lastSet === undefined ? stored?.lastSet : lastSet;
         const keptModifications = modifications === undefined ? stored?.modifications : modifications;
         // And the stored `ascending` and `setReps` with no `Ascending?` or `Set Reps` column (#1819).
@@ -123,6 +128,7 @@ export class InMemoryLiftingProgramSpecRepository
           ...(keptLoadPct != null && { loadPct: keptLoadPct }),
           ...(keptHoldsMax === true && { holdsMax: true }),
           ...(keptGroup != null && { group: keptGroup }),
+          ...(keptTiming !== null && { groupTiming: keptTiming }),
           ...(keptLastSet != null && { lastSet: keptLastSet }),
           ...(keptAscending === true && { ascending: true }),
           ...(keptReps != null && keptReps.length > 0 && { setReps: [...keptReps] }),

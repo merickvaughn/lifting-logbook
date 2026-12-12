@@ -133,6 +133,8 @@ export function parseLiftRecords(
         // calendar day regardless of the parsing host's timezone (issue #884).
         value = toUTCMidnight(parseDateStringUTC(String(value ?? "")));
       }
+      // A file with no Notes column says nothing about notes, as a blank cell does (#2008).
+      if (key === "notes" && (value === undefined || value === null)) value = "";
       if (isExport && ESCAPED_FIELDS.has(key) && typeof value === "string") {
         value = unescapeCsvFormula(value);
       }

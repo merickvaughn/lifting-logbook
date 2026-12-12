@@ -26,6 +26,7 @@ import type {
   BarbellComplexResponse,
   CustomProgramResponse,
   CustomProgramSpecRow,
+  GroupTiming,
   LiftModificationResponse,
   SetStyle,
 } from '@lifting-logbook/types';
@@ -227,10 +228,22 @@ function slotGroup(inst: LiftInstance): string {
   return rest.every((g) => g === first) ? first : GROUP_VARIES;
 }
 
-/** A week's params with `group` set, or unset for '' (#1739). */
-function withGroup(params: WeekParams, group: string): WeekParams {
-  const { group: _old, ...rest } = params;
-  return group === '' ? rest : { ...rest, group };
+/**
+ * A week's params with `group` set, or unset for '' (#1739). The slot takes the timing of the group
+ * it joins, from `timing`, the timing its other members have that week (#2064): a timing kept from
+ * its old group would make the group's rows disagree, and the API refuses that.
+ */
+function withGroup(params: WeekParams, group: string, timing: GroupTiming | undefined): WeekParams {
+  if (params.group === group) return params;
+  const { group: _old, groupTiming: _oldTiming, ...rest } = params;
+  if (group === '') return rest;
+  return timing === undefined ? { ...rest, group } : { ...rest, group, groupTiming: timing };
+}
+
+/** The timing the slots of `day` other than `instId` in `group` have on `week`, if any (#2064). */
+function memberTiming(day: WorkoutDayModel, instId: string, week: EditableWeek, group: string): GroupTiming | undefined {
+  if (group === '') return undefined;
+  return day.instances.find((other) => other.id !== instId && other.weeks[week].group === group)?.weeks[week].groupTiming;
 }
 
 /**
@@ -436,9 +449,9 @@ export default function ProgramEditor({
                   : {
                       ...inst,
                       weeks: {
-                        1: withGroup(inst.weeks[1], group),
-                        2: withGroup(inst.weeks[2], group),
-                        3: withGroup(inst.weeks[3], group),
+                        1: withGroup(inst.weeks[1], group, memberTiming(d, inst.id, 1, group)),
+                        2: withGroup(inst.weeks[2], group, memberTiming(d, inst.id, 2, group)),
+                        3: withGroup(inst.weeks[3], group, memberTiming(d, inst.id, 3, group)),
                       },
                     },
               ),

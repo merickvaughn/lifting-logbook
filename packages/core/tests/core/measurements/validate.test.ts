@@ -1,5 +1,5 @@
 import type { BodyMeasurementValue } from '@lifting-logbook/types';
-import { findMeasurementProblem, replacedSides } from '../../../src/measurements';
+import { bodyFatMethodOf, findMeasurementProblem, replacedSides } from '../../../src/measurements';
 
 describe('replacedSides (#1865)', () => {
   it('replaces the sides with none, none with a side, and nothing for a kind that is not a limb', () => {
@@ -68,5 +68,46 @@ describe('findMeasurementProblem (#1865)', () => {
   it('refuses an empty request and a value that is not a finite number', () => {
     refused([], /must not be empty/);
     refused([{ kind: 'chest', value: Number.NaN, unit: 'in' }], /must be a number/);
+  });
+});
+
+describe('body-fat methods in findMeasurementProblem (#2071)', () => {
+  it('accepts two methods of body fat on one date', () => {
+    ok([
+      { kind: 'body_fat', value: 14, unit: '%', method: 'dexa' },
+      { kind: 'body_fat', value: 16, unit: '%', method: 'calipers' },
+    ]);
+  });
+
+  it('reads a body-fat value with no method as not recorded, so it clashes with an explicit one', () => {
+    refused(
+      [
+        { kind: 'body_fat', value: 14, unit: '%' },
+        { kind: 'body_fat', value: 15, unit: '%', method: 'not_recorded' },
+      ],
+      /more than once/,
+    );
+    refused(
+      [
+        { kind: 'body_fat', value: 14, unit: '%', method: 'dexa' },
+        { kind: 'body_fat', value: 15, unit: '%', method: 'dexa' },
+      ],
+      /more than once/,
+    );
+  });
+
+  it('refuses a calculated method, a method that is not on the list, and a method on another kind', () => {
+    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'us_navy' }], /calculated from tape measurements/);
+    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'relative_fat_mass' }], /calculated/);
+    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'guess' as unknown as 'dexa' }], /method must be one of/);
+    refused([{ kind: 'chest', value: 40, unit: 'in', method: 'dexa' }], /Chest has no method/);
+  });
+});
+
+describe('bodyFatMethodOf (#2071)', () => {
+  it('gives body fat its method or not_recorded, and every other kind none', () => {
+    expect(bodyFatMethodOf({ kind: 'body_fat', method: 'dexa' })).toBe('dexa');
+    expect(bodyFatMethodOf({ kind: 'body_fat' })).toBe('not_recorded');
+    expect(bodyFatMethodOf({ kind: 'chest' })).toBeUndefined();
   });
 });

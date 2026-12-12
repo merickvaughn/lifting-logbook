@@ -23,3 +23,10 @@ export type _OptionalityDiffers = Assert<Same<{ id: string; occurrence: number }
 
 // @ts-expect-error an optional field missing inside a nested object
 export type _NestedLacksOptional = Assert<Same<{ inner: { id: string } }, { inner: Row }>>;
+
+// A discriminated union (#2064) compares equal to itself, member by member.
+type Timed = { kind: 'cap'; seconds: number } | { kind: 'interval'; seconds: number; rounds: number };
+export type _UnionIdentical = Assert<Same<{ t?: Timed }, { t?: Timed }>>;
+
+// @ts-expect-error an optional field missing from one member of a union
+export type _UnionMemberLacksOptional = Assert<Same<{ kind: 'cap'; seconds: number } | { kind: 'interval'; seconds: number }, { kind: 'cap'; seconds: number } | { kind: 'interval'; seconds: number; rounds?: number }>>;

@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   unit: null,
   lengthUnit: 'in',
   defaultProgression: null,
+  bodyFatFormula: null,
 };
 
 export default async function ProgramsPage() {

@@ -870,6 +870,20 @@ describe('WorkoutLogger — a renumbered macrocycle (#1198)', () => {
     expect(screen.queryByText('Failed to log set. Try again.')).not.toBeInTheDocument();
   });
 
+  it('reloads a logged workout once its date changes, so its sets carry their new ids (#1997)', async () => {
+    jest.mocked(rescheduleWorkout).mockResolvedValue(undefined);
+    window.history.pushState({}, '', '/macrocycle/1/workout/1?from=history');
+    try {
+      render(<WorkoutLogger {...makeProps({ isReadOnly: true })} />);
+
+      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-10' } });
+
+      await waitFor(() => expect(mockAssign).toHaveBeenCalledWith('/macrocycle/1/workout/1?from=history'));
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   it('puts a logged workout’s date back and says why when the change is refused, after its one reload (#1200)', async () => {
     const reload = new ApiClientError("This page of '5-3-1' doesn't say which macrocycle it's for. Reload the page and try again.", 400, 'macrocycle-id-required');
     jest.mocked(rescheduleWorkout).mockRejectedValue(reload);

@@ -1,14 +1,15 @@
-import type { LastSetPlan } from '@lifting-logbook/types';
+import type { GroupTiming, LastSetPlan } from '@lifting-logbook/types';
 import type { LiftOverride } from '../../models/LiftOverride';
 import { AppliedLiftOverrides, PlannedLift, applyLiftOverrides } from './applyLiftOverrides';
 
 /**
  * A spec row, or anything shaped like one: it names the lift it prescribes, its group (#1739) and
- * its last-set plan (#1740).
+ * the group's timing (#2064), and its last-set plan (#1740).
  */
 interface LiftRow {
   lift: string;
   group?: string | null | undefined;
+  groupTiming?: GroupTiming | null | undefined;
   lastSet?: LastSetPlan | null | undefined;
 }
 
@@ -108,10 +109,12 @@ export function resolveDayPrescriptions<Row extends LiftRow>(
   // Each planned lift has its row's last-set plan too (#1740): a swap keeps its slot's, an add has none.
   const planned = applied.planned.map((lift, i) => {
     const group = plannedRows[i]?.group;
+    const groupTiming = plannedRows[i]?.groupTiming;
     const lastSet = plannedRows[i]?.lastSet;
     return {
       ...lift,
-      ...(group && (members.get(group) ?? 0) > 1 && { group }),
+      // The group's timing (#2064) goes with it: a group the overrides undid has no timing either.
+      ...(group && (members.get(group) ?? 0) > 1 && { group, ...(groupTiming && { groupTiming }) }),
       ...(lastSet && { lastSet }),
     };
   });

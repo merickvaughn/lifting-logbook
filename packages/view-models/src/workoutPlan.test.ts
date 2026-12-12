@@ -268,7 +268,8 @@ describe('computePlannedSets', () => {
 
   // The owner's OH Press-HV slot (#1141): Overhead Press's 103.75 max, run at 85%.
   describe('a row with a load percentage (#1526)', () => {
-    const hv = makeSpec({ lift: 'Overhead Press', sets: 3, reps: 12, increment: 2.5, wtDecrementPct: 0.1, loadPct: 0.85 });
+    // A dumbbell lift, so its light warm-up isn't raised to the empty bar (#2094).
+    const hv = makeSpec({ lift: 'Arnold Press', sets: 3, reps: 12, increment: 2.5, wtDecrementPct: 0.1, loadPct: 0.85 });
 
     it('plans every set from that share of the max, rounded once to the increment', () => {
       const scaled = 103.75 * 0.85; // 88.1875
@@ -335,11 +336,11 @@ describe('planLift — a row’s last-set plan (#1740)', () => {
   it('keeps a rest-pause plan’s weight and rest on every stage, on a double lift too', () => {
     const row = makeSpec({ warmUpPct: '', sets: 2, reps: 12, repsLow: 8, progression: 'double', increment: 2.5, lastSet: restPause });
     const rule = { type: 'double' as const, repsLow: 8, repsHigh: 12, increment: 2.5 };
-    expect(stagesOf(planLift(row, 30, { progression: { rule } }))).toEqual([
+    expect(stagesOf(planLift(row, 52.5, { progression: { rule } }))).toEqual([
       undefined,
       [
-        { weight: 30, reps: 3, restSeconds: 15 },
-        { weight: 30, reps: 3, restSeconds: 15 },
+        { weight: 52.5, reps: 3, restSeconds: 15 },
+        { weight: 52.5, reps: 3, restSeconds: 15 },
       ],
     ]);
   });

@@ -91,9 +91,12 @@ export class WorkoutsController {
     // has. The custom lifts are read only when there is a group, to match a member by its id.
     // An `ungroup` override naming a row group (`rowGroupOptOut`) splits that row group on this
     // workout only (#1846), before the program-day groups are applied, so they may take its letter.
+    // The split group's timing (#2064) goes with it.
     const optedOut = new Set(liftOverrides.filter((o) => o.action === 'ungroup').map((o) => o.lift));
-    const rowPlanned = dayPlanned.map(({ group, ...lift }) =>
-      group !== undefined && !optedOut.has(rowGroupOptOut(group)) ? { ...lift, group } : lift,
+    const rowPlanned = dayPlanned.map(({ group, groupTiming, ...lift }) =>
+      group !== undefined && !optedOut.has(rowGroupOptOut(group))
+        ? { ...lift, group, ...(groupTiming !== undefined && { groupTiming }) }
+        : lift,
     );
     const dayGroups = workoutKey
       ? programDayGroups.filter((g) => g.offset === workoutKey.offset && !optedOut.has(g.id))

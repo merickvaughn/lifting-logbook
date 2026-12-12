@@ -36,6 +36,9 @@ the value *comes from*:
    coarser value than the stored training max is not just acceptable but required — you
    cannot load a bar to a non-plate weight. Use `MROUND()` (`packages/core/src/constants/config.ts`),
    which rounds to the program spec's configured `increment` field, not a hardcoded value.
+   A barbell lift's planned weight is also never below the empty bar in the lifter's unit
+   (45 lb or 20 kg; `atLeastEmptyBar` in `packages/core/src/catalog/emptyBar.ts`,
+   [#2094](https://github.com/merickvaughn/lifting-logbook/issues/2094)).
 
 When adding a new code path that touches a training-max or 1RM weight, identify which of
 these three categories it falls into before deciding whether — and how — to round.

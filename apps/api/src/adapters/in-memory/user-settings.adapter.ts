@@ -1,4 +1,5 @@
 import type {
+  BodyFatFormula,
   DefaultProgressionSetting,
   LengthUnit,
   UserSettingsResponse,
@@ -17,6 +18,7 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
   private unit: WeightUnit | null = null;
   private lengthUnit: LengthUnit | null = null;
   private defaultProgression: DefaultProgressionSetting | null = null;
+  private bodyFatFormula: BodyFatFormula | null = null;
 
   async getSettings(): Promise<UserSettingsResponse> {
     return {
@@ -26,6 +28,7 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
       unit: this.unit,
       lengthUnit: resolveLengthUnit(this.lengthUnit, this.unit),
       defaultProgression: this.defaultProgression,
+      bodyFatFormula: this.bodyFatFormula,
     };
   }
 
@@ -40,6 +43,7 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
     }
     if (patch.unit !== undefined) this.unit = patch.unit;
     if (patch.lengthUnit !== undefined) this.lengthUnit = patch.lengthUnit;
+    if (patch.bodyFatFormula !== undefined) this.bodyFatFormula = patch.bodyFatFormula;
     if (patch.defaultProgression !== undefined) {
       this.defaultProgression = patch.defaultProgression && {
         type: patch.defaultProgression.type,
