@@ -320,10 +320,10 @@ describe('NonCycleWorkout (#1184)', () => {
 
     await user.type(lift, 's');
     const options = within(screen.getByRole('listbox', { name: 'Catalog matches' })).getAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['Squat', 'Bench Press']);
+    expect(options.map((o) => o.textContent)).toEqual(['Bench Press', 'Squat']);
     expect(lift).toHaveAttribute('aria-expanded', 'true');
 
-    await user.keyboard('{ArrowDown}{ArrowDown}');
+    await user.keyboard('{ArrowDown}');
     expect(screen.getByRole('option', { name: 'Bench Press' })).toHaveAttribute('aria-selected', 'true');
     expect(lift).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: 'Bench Press' }).id);
     await user.keyboard('{Enter}');

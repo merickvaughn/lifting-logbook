@@ -260,7 +260,8 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     await lift.click();
     await lift.press('ArrowDown');
     const options = main(page).getByRole('listbox', { name: 'Catalog matches' }).getByRole('option');
-    await expect(options).toHaveText([...PICKER_LIFT_NAMES]);
+    // Alphabetical, so the list can be scanned (#2137).
+    await expect(options).toHaveText([...PICKER_LIFT_NAMES].sort((x, y) => x.localeCompare(y, 'en', { sensitivity: 'base' })));
   });
 
   test('opens the list on a click, over the fields below rather than pushing them down', async ({ page }) => {

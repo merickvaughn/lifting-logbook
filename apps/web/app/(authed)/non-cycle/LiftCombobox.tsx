@@ -12,7 +12,8 @@ import styles from './NonCycleWorkout.module.css';
  * The list shows every match, scrolling past a few, and a lift matches on any of its spellings,
  * so every catalog lift can be found with or without typing (#2117). A click or tap opens the list
  * too, so it can be browsed without a keyboard, and the option the arrow keys reach scrolls into
- * view.
+ * view. The list is alphabetical, and a name that matches no lift says it will be used as typed
+ * (#2137).
  */
 export default function LiftCombobox({
   value,
@@ -29,8 +30,14 @@ export default function LiftCombobox({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const query = value.trim().toLowerCase();
-  const matches = options.filter((name) => name.toLowerCase() !== query && liftMatchesQuery(name, query));
+  // Alphabetical, so ~50 names can be scanned; the catalog's own order isn't one (#2137).
+  const matches = options
+    .filter((name) => name.toLowerCase() !== query && liftMatchesQuery(name, query))
+    .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
   const expanded = open && matches.length > 0;
+  // The live region stays mounted so the message is announced when it fills in; it has no role="status" so an idle form has none (#1945).
+  // A typed name that matches nothing is still used as written, so say so rather than show nothing.
+  const noMatch = open && query !== '' && matches.length === 0 && !options.some((name) => name.toLowerCase() === query);
 
   // The list scrolls past a few options, so keep the one the arrow keys reached in view (#2117).
   useEffect(() => {
@@ -93,6 +100,9 @@ export default function LiftCombobox({
           autoComplete="off"
           required
         />
+        <div aria-live="polite" className={noMatch ? styles.hint : styles.srOnly}>
+          {noMatch ? 'No catalog lift matches; the name you typed will be used.' : ''}
+        </div>
         {expanded && (
           <ul id={`${ids}-list`} role="listbox" aria-label="Catalog matches" className={styles.comboList}>
             {matches.map((name, i) => (

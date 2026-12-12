@@ -13,6 +13,8 @@ function Harness({ options }: { options: readonly string[] }) {
   return <LiftCombobox value={value} options={options} onChange={setValue} onBlur={() => {}} />;
 }
 
+const ALPHABETICAL = [...PICKER_LIFT_NAMES].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+
 function listed(): string[] {
   return within(screen.getByRole('listbox', { name: 'Catalog matches' }))
     .getAllByRole('option')
@@ -25,14 +27,14 @@ describe('LiftCombobox offers every catalog lift (#2117)', () => {
     render(<Harness options={PICKER_LIFT_NAMES} />);
     await user.click(screen.getByRole('combobox', { name: 'Lift' }));
     await user.keyboard('{ArrowDown}');
-    expect(listed()).toEqual([...PICKER_LIFT_NAMES]);
+    expect(listed()).toEqual(ALPHABETICAL);
   });
 
   it('lists every lift when the field is clicked or tapped, with no keyboard', async () => {
     const user = userEvent.setup();
     render(<Harness options={PICKER_LIFT_NAMES} />);
     await user.click(screen.getByRole('combobox', { name: 'Lift' }));
-    expect(listed()).toEqual([...PICKER_LIFT_NAMES]);
+    expect(listed()).toEqual(ALPHABETICAL);
   });
 
   it('scrolls the option the arrow keys reach into view', async () => {
@@ -46,7 +48,7 @@ describe('LiftCombobox offers every catalog lift (#2117)', () => {
       render(<Harness options={PICKER_LIFT_NAMES} />);
       screen.getByRole('combobox', { name: 'Lift' }).focus();
       await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
-      expect(scrolled.at(-1)).toBe(PICKER_LIFT_NAMES[2]);
+      expect(scrolled.at(-1)).toBe(ALPHABETICAL[2]);
     } finally {
       Element.prototype.scrollIntoView = original;
     }
@@ -70,6 +72,8 @@ describe('LiftCombobox offers every catalog lift (#2117)', () => {
     ['Clean & Press', 'Clean and Press'],
     ['Weighted Pull', 'Pull-up'],
     ['back squat', 'Squat'],
+    ['RDL', 'Romanian Deadlift'],
+    ['OHP', 'Overhead Press'],
   ])('offers the lift an alias names: %s finds %s', async (typed, name) => {
     const user = userEvent.setup();
     render(<Harness options={PICKER_LIFT_NAMES} />);
@@ -77,5 +81,47 @@ describe('LiftCombobox offers every catalog lift (#2117)', () => {
     await user.click(field);
     await user.paste(typed);
     expect(listed()).toContain(name);
+  });
+});
+
+describe('LiftCombobox order and empty state (#2137)', () => {
+  it('lists the lifts alphabetically, not in catalog order', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    const names = listed();
+    expect(names).toEqual(ALPHABETICAL);
+    expect(names.indexOf('Calf Raise')).toBeLessThan(names.indexOf('Squat'));
+  });
+
+  it('says the typed name will be used when nothing matches, in a live region', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('zzzz');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByText('No catalog lift matches; the name you typed will be used.')).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('keeps the typed name in the field after blur when nothing matches', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    const field = screen.getByRole('combobox', { name: 'Lift' });
+    await user.click(field);
+    await user.paste('Zercher Squat');
+    await user.tab();
+    expect(field).toHaveValue('Zercher Squat');
+  });
+
+  it('shows no message while something matches or once a full name is typed', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    const field = screen.getByRole('combobox', { name: 'Lift' });
+    await user.click(field);
+    await user.paste('squ');
+    expect(screen.queryByText(/No catalog lift matches/)).toBeNull();
+    await user.clear(field);
+    await user.paste('Squat');
+    expect(screen.queryByText(/No catalog lift matches/)).toBeNull();
   });
 });
