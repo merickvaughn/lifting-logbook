@@ -110,6 +110,9 @@
 .programName {
   font-size: 1rem;
   font-weight: 600;
+  /* A heading since #1974; keep the look it had as plain text. */
+  color: inherit;
+  line-height: inherit;
 }
 
 .programMeta {
@@ -417,6 +420,7 @@
 .catalogTierLabel {
   font-size: 0.8125rem;
   font-weight: 600;
+  line-height: inherit;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-text-muted, #6b7280);

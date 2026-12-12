@@ -90,16 +90,19 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
     setExpandedId((prev) => (prev === id ? null : id));
   }
 
-  function renderProgram(p: Program) {
+  // Program names are headings under their tier's heading, or under the page's when the list
+  // isn't grouped by tier, so the outline never skips a level (#1974).
+  function renderProgram(p: Program, NameHeading: 'h2' | 'h3') {
     const isActive = p.id === activeProgram;
     const isExpanded = expandedId === p.id;
+    const detailId = `program-detail-${p.id}`;
     return (
       <div
         key={p.id}
         className={`${styles.programCard} ${isActive ? styles.programCardActive : ''}`}
       >
         <div className={styles.programCardHeader}>
-          <span className={styles.programName}>{p.name}</span>
+          <NameHeading className={styles.programName}>{p.name}</NameHeading>
           <span className={styles.programMeta}>{p.meta}</span>
           {isActive && <span className={styles.currentBadge}>Current</span>}
         </div>
@@ -108,6 +111,8 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
           <button
             type="button"
             className={styles.btnSecondary}
+            aria-expanded={isExpanded}
+            aria-controls={detailId}
             onClick={() => toggleDetail(p.id)}
           >
             {isExpanded ? 'Hide Details' : 'View Details'}
@@ -127,7 +132,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
         </div>
 
         {isExpanded && (
-          <div className={styles.programDetail}>
+          <div id={detailId} className={styles.programDetail}>
             <p className={styles.programDescription}>{p.description}</p>
             <div className={styles.purposeTags}>
               {p.purposes.map((tag) => (
@@ -193,10 +198,11 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
   return (
     <>
       {/* Experience filter */}
-      <div className={styles.filterRow}>
+      <div className={styles.filterRow} role="group" aria-label="Experience level">
         <button
           type="button"
           className={`${styles.chip} ${experienceFilter === 'all' ? styles.chipActive : ''}`}
+          aria-pressed={experienceFilter === 'all'}
           onClick={() => setExperienceFilter('all')}
         >
           All Levels
@@ -206,6 +212,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
             key={level}
             type="button"
             className={`${styles.chip} ${experienceFilter === level ? styles.chipActive : ''}`}
+            aria-pressed={experienceFilter === level}
             onClick={() => setExperienceFilter(level)}
           >
             {level.charAt(0).toUpperCase() + level.slice(1)}
@@ -214,12 +221,13 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
       </div>
 
       {/* Goal filter */}
-      <div className={styles.filterRow}>
+      <div className={styles.filterRow} role="group" aria-label="Goal">
         {GOAL_OPTIONS.map(({ label, value }) => (
           <button
             key={value}
             type="button"
             className={`${styles.chip} ${goalFilter === value ? styles.chipActive : ''}`}
+            aria-pressed={goalFilter === value}
             onClick={() => setGoalFilter(value)}
           >
             {label}
@@ -247,11 +255,11 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
             if (programs.length === 0) return null;
             return (
               <div key={tier}>
-                <p className={styles.catalogTierLabel}>
+                <h2 className={styles.catalogTierLabel}>
                   {tier.charAt(0).toUpperCase() + tier.slice(1)}
-                </p>
+                </h2>
                 <div className={styles.programList}>
-                  {programs.map(renderProgram)}
+                  {programs.map((p) => renderProgram(p, 'h3'))}
                 </div>
               </div>
             );
@@ -261,7 +269,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
         )
       ) : (
         <div className={styles.programList}>
-          {filteredPrograms.length > 0 ? filteredPrograms.map(renderProgram) : emptyState}
+          {filteredPrograms.length > 0 ? filteredPrograms.map((p) => renderProgram(p, 'h2')) : emptyState}
         </div>
       )}
 
