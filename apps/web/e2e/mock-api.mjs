@@ -2386,7 +2386,10 @@ const server = createServer(async (req, res) => {
 
     // GET /programs/:p/spec
     if (method === 'GET' && rest[0] === 'spec') {
-      json(res, [...PROGRAM_SPEC, ...(state.complexSlot ? [COMPLEX_SPEC_ROW] : []), ...(state.journey ? [CHIN_UP_SPEC_ROW] : [])]);
+      // The same rows whatever /__reset was asked for: the web app caches a built-in program's spec
+      // for an hour (`fetchProgramSpec`), so a spec that changed between tests reached a later test
+      // stale. A row for a lift a workout doesn't plan is ignored.
+      json(res, [...PROGRAM_SPEC, COMPLEX_SPEC_ROW, CHIN_UP_SPEC_ROW]);
       return;
     }
 
