@@ -38,18 +38,14 @@ async function onMaintenance(url: string, sql: string[]): Promise<void> {
 }
 
 describeOrSkip('renumbering runbook functions as an owner FORCE ROW LEVEL SECURITY binds (#1237)', () => {
-  // Only read inside the guarded block, where both are set.
-  const template = new URL(TEMPLATE_URL ?? '');
-  const worker = new URL(WORKER_OWNER_URL ?? '');
-  // Named after this worker's database, so worktrees sharing one server don't collide.
-  const dbName = `${decodeURIComponent(worker.pathname.slice(1))}_forced_rls`;
-  const role = `${dbName}_migrator`;
-  const dbUrl = new URL(worker.toString());
-  dbUrl.pathname = `/${dbName}`;
-
+  // Jest runs a skipped describe's callback to collect its tests, so nothing here may parse the
+  // URLs, which are unset when the suite is skipped (#2135). beforeAll sets these instead.
+  let template: URL;
+  let dbName: string;
+  let role: string;
+  let dbUrl: URL;
+  let dropBoth: string[];
   let owner: PrismaClient;
-
-  const dropBoth = [`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`, `DROP ROLE IF EXISTS "${role}"`];
 
   /** Runs `sql` as the bound role, in a transaction of its own. */
   const asMigrator = <T>(sql: Prisma.Sql) =>
@@ -75,6 +71,15 @@ describeOrSkip('renumbering runbook functions as an owner FORCE ROW LEVEL SECURI
     (await owner.liftRecord.findMany({ where: { userId }, orderBy: { date: 'asc' } })).map((r) => r.macrocycleNum);
 
   beforeAll(async () => {
+    template = new URL(TEMPLATE_URL ?? '');
+    const worker = new URL(WORKER_OWNER_URL ?? '');
+    // Named after this worker's database, so worktrees sharing one server don't collide.
+    dbName = `${decodeURIComponent(worker.pathname.slice(1))}_forced_rls`;
+    role = `${dbName}_migrator`;
+    dbUrl = new URL(worker.toString());
+    dbUrl.pathname = `/${dbName}`;
+    dropBoth = [`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`, `DROP ROLE IF EXISTS "${role}"`];
+
     const templateName = decodeURIComponent(template.pathname.slice(1));
     await onMaintenance(template.toString(), [...dropBoth, `CREATE DATABASE "${dbName}" TEMPLATE "${templateName}"`]);
     owner = new PrismaClient({ datasources: { db: { url: dbUrl.toString() } } });
@@ -117,7 +122,7 @@ describeOrSkip('renumbering runbook functions as an owner FORCE ROW LEVEL SECURI
 
   afterAll(async () => {
     await owner?.$disconnect().catch(() => undefined);
-    if (TEMPLATE_URL) await onMaintenance(TEMPLATE_URL, dropBoth);
+    if (TEMPLATE_URL && dropBoth) await onMaintenance(TEMPLATE_URL, dropBoth);
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   it('runs as a role that is neither superuser nor BYPASSRLS, which FORCE hides every row from', async () => {
