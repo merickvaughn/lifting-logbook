@@ -1064,7 +1064,8 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         const lifts = res.json() as string[];
         expect(Array.isArray(lifts)).toBe(true);
         expect(lifts).toContain('Squat');
-        expect(lifts.length).toBeGreaterThan(0);
+        // Every catalog lift, not only the presets' (#2117).
+        expect(lifts).toEqual(expect.arrayContaining(['Thruster', 'Clean and Press', 'Front Squat']));
       });
 
       it('POST add override returns 201 with the override', async () => {

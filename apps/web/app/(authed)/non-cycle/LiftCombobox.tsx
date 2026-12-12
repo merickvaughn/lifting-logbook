@@ -1,16 +1,16 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { liftMatchesQuery } from '@/lib/liftNames';
 import styles from './NonCycleWorkout.module.css';
-
-/** How many matching lifts the list shows at once; typing more narrows it. */
-const SHOWN = 8;
 
 /**
  * The non-cycle form's **Lift** field (#1945): free text, with the catalog's lifts that match
  * what's typed as listbox options. A `<datalist>` exposed no options to a screen reader, so a
  * lifter had to guess a valid name. Arrow keys move through the options, Enter picks one and
  * Escape closes the list; any other name can still be typed, for a lift outside the catalog.
+ * The list shows every match, scrolling past a few, and a lift matches on any of its spellings,
+ * so every catalog lift can be found with or without typing (#2117).
  */
 export default function LiftCombobox({
   value,
@@ -27,9 +27,7 @@ export default function LiftCombobox({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const query = value.trim().toLowerCase();
-  const matches = options
-    .filter((name) => name.toLowerCase().includes(query) && name.toLowerCase() !== query)
-    .slice(0, SHOWN);
+  const matches = options.filter((name) => name.toLowerCase() !== query && liftMatchesQuery(name, query));
   const expanded = open && matches.length > 0;
 
   function pick(name: string) {

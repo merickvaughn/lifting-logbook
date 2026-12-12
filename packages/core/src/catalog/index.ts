@@ -5,6 +5,7 @@ export * from './liftIdentity';
 export * from './lifts';
 export * from './muscles';
 export * from './patterns';
+export * from './pickerNames';
 export * from './resolve';
 export * from './slotMaps';
 export * from './suggest';

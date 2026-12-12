@@ -148,6 +148,18 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Glutes', 'Hamstrings', 'Quads'], secondary: ['Traps', 'Upper Back', 'Lower Back', 'Calves'] },
     progression: LINEAR_5,
   },
+  // A clean and press cleans the bar to the shoulders and then presses it overhead (issue #2117),
+  // so it carries the clean's hinge and the press's vertical push. No primary source found
+  // measures muscle activity during the clean and press itself, so its muscles join Power Clean's
+  // and Overhead Press's. Like both of them it is a main lift on low reps, so it is
+  // role-`compound` on the compound default. The aliases are how lifters write it.
+  {
+    id: 'clean-and-press', name: 'Clean and Press', classification: 'compound',
+    movementProfile: { patterns: ['hinge', 'push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Glutes', 'Hamstrings', 'Quads', 'Front Delts'], secondary: ['Traps', 'Upper Back', 'Triceps', 'Side Delts', 'Lower Back', 'Calves'] },
+    progression: LINEAR_5,
+    aliases: ['Clean & Press', 'Barbell Clean and Press'],
+  },
   // A high-pull snatch takes a snatch-grip bar from the floor or the hang to chest height with a
   // full hip extension and a shrug, without the catch: a hinge with the traps and delts finishing
   // the pull. Javorek's Barbell Complex 1 programs it for sets of 6 (#2058), so it is an accessory

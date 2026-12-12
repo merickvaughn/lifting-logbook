@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { LIFT_NAMES } from "@lifting-logbook/types/values";
+import { PICKER_LIFT_NAMES } from "@lifting-logbook/core";
 import { fetchMacrocycleDashboard, fetchLiftCatalog, fetchTrainingMaxes } from "@/lib/api";
 import { getActiveProgram } from "@/lib/active-program";
 import { OnboardingFlow } from "./OnboardingFlow";
@@ -31,8 +31,9 @@ export default async function OnboardingPage() {
   // and ignores the :program param, so the active-program default is safe even
   // before a macrocycle exists.
   //
-  // On fetch failure we fall back to the full built-in LIFT_NAMES rather than
-  // a short default list: LIFT_NAMES keeps the add-a-lift picker fully searchable
+  // On fetch failure we fall back to the full built-in PICKER_LIFT_NAMES (every
+  // catalog lift, #2117) rather than a short default list: it keeps the add-a-lift
+  // picker fully searchable
   // even when the API is down, so users can add any catalog lift while entering
   // their training maxes. The failure is logged rather than swallowed so the
   // upstream catalog-fetch failure is observable (#458).
@@ -43,10 +44,10 @@ export default async function OnboardingPage() {
     catalog = await fetchLiftCatalog(program);
   } catch (e) {
     console.error(
-      "OnboardingPage: lift catalog fetch failed, falling back to built-in LIFT_NAMES",
+      "OnboardingPage: lift catalog fetch failed, falling back to built-in PICKER_LIFT_NAMES",
       e,
     );
-    catalog = [...LIFT_NAMES];
+    catalog = [...PICKER_LIFT_NAMES];
   }
 
   return <OnboardingFlow catalog={catalog} />;
