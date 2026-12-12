@@ -12,13 +12,13 @@ import {
   Post,
 } from '@nestjs/common';
 import { NamedLift, savedGroupLiftsProblem } from '@lifting-logbook/core';
-import { BarbellComplex, SavedGroup, SavedGroupResponse } from '@lifting-logbook/types';
+import { SavedGroup, SavedGroupResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { BarbellComplexConflictError, SavedGroupConflictError, SavedGroupNotFoundError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { complexComponentLift, isNameTaken, storedLiftName, withBuiltInComplexes } from './barbell-complex.util';
+import { ListedComplex, complexComponentLift, isNameTaken, storedLiftName, withBuiltInComplexes } from './barbell-complex.util';
 import { CreateSavedGroupDto, UpdateSavedGroupDto } from './saved-group.dto';
 
 function toSavedGroupResponse(group: SavedGroup, customLifts: readonly NamedLift[]): SavedGroupResponse {
@@ -61,7 +61,7 @@ function checkedLifts(customLifts: readonly NamedLift[], lifts: readonly string[
 function checkedName(
   name: string,
   groups: readonly SavedGroup[],
-  complexes: readonly BarbellComplex[],
+  complexes: readonly ListedComplex[],
   exceptId?: string,
 ): string {
   const trimmed = name.trim();

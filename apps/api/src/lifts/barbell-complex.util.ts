@@ -1,4 +1,4 @@
-import { COMPLEX_CATALOG, NamedLift, canonicalAliasFor, lookupLift } from '@lifting-logbook/core';
+import { BuiltInComplex, COMPLEX_CATALOG, NamedLift, canonicalAliasFor, lookupLift } from '@lifting-logbook/core';
 import { BarbellComplex } from '@lifting-logbook/types';
 import { modificationLiftId } from './lift-modification.util';
 
@@ -51,30 +51,31 @@ export function isLiftName(name: string, customLifts: readonly NamedLift[]): boo
   );
 }
 
-/** When the built-in complexes were added (#1818): the `createdAt` they report. */
-const BUILT_IN_COMPLEXES_ADDED = new Date('2026-12-10T00:00:00.000Z');
+/**
+ * A built-in complex in a list of complexes (#1818): its catalog entry, marked as built in (#2095).
+ * It has no owner, timing, max or creation time, rather than placeholder ones a reader could take
+ * for real values.
+ */
+export type ListedBuiltInComplex = BuiltInComplex & { builtIn: true };
+
+/** One of the account's complexes, or a built-in one. */
+export type ListedComplex = BarbellComplex | ListedBuiltInComplex;
+
+/** Whether `complex` is a built-in one. */
+export function isBuiltIn(complex: ListedComplex): complex is ListedBuiltInComplex {
+  return 'builtIn' in complex;
+}
 
 /**
  * The account's complexes followed by the built-in ones (#1818), which every account has without
  * defining them. Every built-in is listed and found by its id, so a built-in program's
  * `complex:javorek-1` row always plans. By name, the account's own complex comes first: one made
- * before a built-in took its name keeps it and is what a name finds ({@link firstByName}). A
- * built-in has no owner, timing or max of its own. Use it wherever complexes are looked up or names
- * compared; edits and deletes go through the account's own list, so a built-in's id is a 404 there.
+ * before a built-in took its name keeps it and is what a name finds ({@link firstByName}). Use it
+ * wherever complexes are looked up or names compared; edits and deletes go through the account's
+ * own list, so a built-in's id is a 404 there.
  */
-export function withBuiltInComplexes(own: readonly BarbellComplex[]): BarbellComplex[] {
-  return [
-    ...own,
-    ...COMPLEX_CATALOG.map((c) => ({
-      id: c.id,
-      userId: '',
-      name: c.name,
-      components: c.components,
-      interval: null,
-      trainingMax: null,
-      createdAt: BUILT_IN_COMPLEXES_ADDED,
-    })),
-  ];
+export function withBuiltInComplexes(own: readonly BarbellComplex[]): ListedComplex[] {
+  return [...own, ...COMPLEX_CATALOG.map((c): ListedBuiltInComplex => ({ ...c, builtIn: true }))];
 }
 
 /**
@@ -82,12 +83,12 @@ export function withBuiltInComplexes(own: readonly BarbellComplex[]): BarbellCom
  * of the same name: the account's own before a built-in (#1818), as {@link withBuiltInComplexes}
  * lists them.
  */
-export function firstByName(complexes: readonly BarbellComplex[]): {
-  exact: Map<string, BarbellComplex>;
-  lower: Map<string, BarbellComplex>;
+export function firstByName<T extends { name: string }>(complexes: readonly T[]): {
+  exact: Map<string, T>;
+  lower: Map<string, T>;
 } {
-  const exact = new Map<string, BarbellComplex>();
-  const lower = new Map<string, BarbellComplex>();
+  const exact = new Map<string, T>();
+  const lower = new Map<string, T>();
   for (const c of complexes) {
     if (!exact.has(c.name)) exact.set(c.name, c);
     if (!lower.has(c.name.toLowerCase())) lower.set(c.name.toLowerCase(), c);

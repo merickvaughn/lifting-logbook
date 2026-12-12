@@ -2,7 +2,6 @@ import {
   ComplexImportRow,
   NamedLift,
   buildImportSlotMap,
-  builtInComplexFor,
   complexImportKey,
   complexLift,
   groupComplexImportRows,
@@ -11,7 +10,7 @@ import {
   validateComplexImport,
 } from '@lifting-logbook/core';
 import { BarbellComplex, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
-import { firstByName, isLiftName, storedLiftName, withBuiltInComplexes } from '../lifts/barbell-complex.util';
+import { firstByName, isBuiltIn, isLiftName, storedLiftName, withBuiltInComplexes } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
 import { CreateBarbellComplexInput } from '../ports/IBarbellComplexRepository';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
@@ -139,7 +138,7 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
     const base = { key, label: name, after };
     const existing = byName.get(name) ?? byLowerName.get(name.toLowerCase());
     const earlier = created.get(name.toLowerCase());
-    if (existing && builtInComplexFor(existing.id)) {
+    if (existing && isBuiltIn(existing)) {
       // A built-in's name (#1818) can't be taken by an imported complex.
       return { delta: { ...base, kind: 'skip', message: `"${existing.name}" is the name of a complex that comes with the app; rename it in the file to import it` } };
     }
