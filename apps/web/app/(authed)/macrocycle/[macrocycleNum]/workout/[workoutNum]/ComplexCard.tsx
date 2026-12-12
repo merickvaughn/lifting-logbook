@@ -147,8 +147,19 @@ export default function ComplexCard({
     else headingRef.current?.focus();
   }, [refocus]);
 
+  // A staged round's first reps field, by round: Add moves there, above the sticky footer (#2023).
+  const firstReps = useRef(new Map<number, HTMLInputElement>());
+  const [addedRound, setAddedRound] = useState<number | null>(null);
+  useEffect(() => {
+    if (addedRound === null) return;
+    const input = firstReps.current.get(addedRound);
+    input?.scrollIntoView?.({ block: 'center' });
+    input?.focus({ preventScroll: true });
+  }, [addedRound]);
+
   function addRound() {
     setError(null);
+    setAddedRound(nextRound);
     setPending((list) => [
       ...list,
       { round: nextRound, reps: components.map((c) => String(c.reps)), saved: components.map(() => undefined) },
@@ -306,6 +317,7 @@ export default function ComplexCard({
           <p className={styles.complexNote}>
             {plannedRounds(workWeights.map((w) => formatWeight(w, 'lbs', unit)))}
             {rounds.length > 0 && <>. {roundsDone(rounds.length, workWeights.length)}</>}
+            {pending.length > 0 && <>. {pending.length === 1 ? '1 round' : `${pending.length} rounds`} not saved yet</>}
             {/* Acknowledges a typed weight off the plan, so the plan doesn't read as overruling it (#1966). */}
             {weight.trim() !== '' && Number(weight) >= 0 && !workWeights.includes(Number(weight)) && (
               <>. You’re using {formatWeight(Number(weight), 'lbs', unit)}</>
@@ -418,6 +430,11 @@ export default function ComplexCard({
                 <label key={j} className={styles.complexNote}>
                   {c.name}{' '}
                   <input
+                    ref={(el) => {
+                      if (j !== 0) return;
+                      if (el) firstReps.current.set(p.round, el);
+                      else firstReps.current.delete(p.round);
+                    }}
                     className={rowStyles.setInput}
                     type="number"
                     inputMode="numeric"

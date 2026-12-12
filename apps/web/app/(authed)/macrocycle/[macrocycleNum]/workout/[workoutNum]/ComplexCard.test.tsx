@@ -123,6 +123,15 @@ describe('ComplexCard (#1496)', () => {
     renderCard(slot());
     await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
     expect(screen.getByRole('group', { name: 'Round 1, not saved yet' })).toBeInTheDocument();
+    // Focus moves into the staged round, so it isn't left under the sticky footer.
+    expect(screen.getByLabelText('Bear round 1 Deadlift reps')).toHaveFocus();
+  });
+
+  it('counts staged rounds as not saved yet on the plan line (#2023)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot({ workWeights: [300, 300] }));
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs. 1 round not saved yet')).toBeInTheDocument();
   });
 
   it('acknowledges a typed weight off the plan, and drops it when back on the plan (#1966)', async () => {
