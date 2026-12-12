@@ -279,6 +279,9 @@ function createInitialState() {
     // /__reset?withLegacyHistory=true (#1995): macrocycle 1 is `legacy`, not `imported`, so History
     // offers its sets for editing.
     legacyHistory: false,
+    // GET /programs/:p/lifts. /__reset?lifts=A&lifts=B serves those names instead: a spec passes
+    // core's PICKER_LIFT_NAMES, which this mock can't import, to check every catalog lift (#2117).
+    liftCatalog: ['squat', 'bench-press', 'deadlift', 'overhead-press', 'barbell-row'],
     noCurrentMacrocycle: false,
     // Starting the next macrocycle (#1862) moves the current one's number on.
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
@@ -915,6 +918,7 @@ const server = createServer(async (req, res) => {
   // GET /__reset           — reset to defaults
   // GET /__reset?noCurrentMacrocycle=true — reset with no active macrocycle
   // GET /__reset?noTrainingMaxes=true — reset with no training maxes (a brand-new account, #1550)
+  // GET /__reset?lifts=A&lifts=B — GET /programs/:p/lifts serves these names (#2117)
   // -------------------------------------------------------------------------
   if (url.pathname === '/__reset') {
     state = createInitialState();
@@ -923,6 +927,9 @@ const server = createServer(async (req, res) => {
     }
     if (url.searchParams.get('noTrainingMaxes') === 'true') {
       state.trainingMaxes = [];
+    }
+    if (url.searchParams.has('lifts')) {
+      state.liftCatalog = url.searchParams.getAll('lifts');
     }
     if (url.searchParams.get('withSchedule') === 'true') {
       state.workoutSchedule = { type: 'fixed', days: [0, 2, 4] }; // Mon/Wed/Fri
@@ -2627,7 +2634,7 @@ const server = createServer(async (req, res) => {
 
     // GET /programs/:p/lifts
     if (method === 'GET' && rest[0] === 'lifts' && rest.length === 1) {
-      json(res, ['squat', 'bench-press', 'deadlift', 'overhead-press', 'barbell-row']);
+      json(res, state.liftCatalog);
       return;
     }
 

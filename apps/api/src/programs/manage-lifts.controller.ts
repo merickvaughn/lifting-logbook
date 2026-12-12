@@ -15,7 +15,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import type { LiftOverrideResponse } from '@lifting-logbook/types';
-import { LIFT_NAMES, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types/values';
+import { MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
@@ -24,6 +24,7 @@ import {
   AppliedLiftOverrides,
   LiftOccurrence,
   MAX_LIFT_OCCURRENCE,
+  PICKER_LIFT_NAMES,
   addedLiftRows,
   applyLiftOverrides,
   liftIdFor,
@@ -47,14 +48,15 @@ export class ManageLiftsController {
 
   @Get('lifts')
   async getLifts(@CurrentUser() user: AuthUser): Promise<string[]> {
-    // Merge the user's custom lift names with the built-in catalog so they are
-    // selectable everywhere lifts are picked. Downstream consumers (training
-    // maxes, lift records, workout generation) already accept arbitrary lift
+    // Merge the user's custom lift names with every built-in catalog lift
+    // (PICKER_LIFT_NAMES, #2117) so they are selectable everywhere lifts are
+    // picked. Downstream consumers (training maxes, lift records, workout
+    // generation) already accept arbitrary lift
     // strings, so no further wiring is needed. Deduped so a custom lift named
     // after a built-in does not appear twice.
     const { customLift } = await this.factory.forUser(user);
     const customNames = (await customLift.list()).map((c) => c.name);
-    return Array.from(new Set([...LIFT_NAMES, ...customNames]));
+    return Array.from(new Set([...PICKER_LIFT_NAMES, ...customNames]));
   }
 
   @Post('macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides')

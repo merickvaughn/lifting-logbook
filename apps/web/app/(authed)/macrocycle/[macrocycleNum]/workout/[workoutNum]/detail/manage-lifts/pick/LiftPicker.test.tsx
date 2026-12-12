@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftOverrideResponse } from '@lifting-logbook/types';
+import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 import LiftPicker from './LiftPicker';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { upsertLiftOverride } from '@/lib/client-api';
@@ -230,5 +231,30 @@ describe('LiftPicker — idempotency keys for a retried save (#1662)', () => {
 
     await waitFor(() => expect(keys()).toHaveLength(2));
     expect(keys()[1]).not.toBe(keys()[0]);
+  });
+});
+
+// The in-cycle Add a lift and Swap picker reads the same list as the + Workout form (#2117).
+describe('LiftPicker — every catalog lift (#2117)', () => {
+  const renderAll = () =>
+    render(
+      <LiftPicker program="5-3-1" macrocycleNum={1} workoutNum={2} action="add" catalog={[...PICKER_LIFT_NAMES]} onSaved={() => {}} />,
+    );
+  const offered = () => screen.getAllByRole('button').map((b) => b.textContent);
+
+  it('lists every lift before anything is typed', () => {
+    renderAll();
+    expect(offered()).toEqual([...PICKER_LIFT_NAMES]);
+  });
+
+  it.each([
+    ['Barbell Thruster', 'Thruster'],
+    ['Clean & Press', 'Clean and Press'],
+  ])('offers the lift an alias names: %s finds %s', async (typed, name) => {
+    const user = userEvent.setup();
+    renderAll();
+    await user.click(screen.getByPlaceholderText('Search lifts…'));
+    await user.paste(typed);
+    expect(offered()).toContain(name);
   });
 });

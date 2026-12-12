@@ -48,6 +48,10 @@ describe("liftIdFor (#1118)", () => {
     ["Thruster", "thruster"],
     ["Barbell Thruster", "thruster"],
     ["Battle Ropes", "battle-ropes"],
+    // #2117: a clean and press by its name or either alias.
+    ["Clean and Press", "clean-and-press"],
+    ["Clean & Press", "clean-and-press"],
+    ["Barbell Clean and Press", "clean-and-press"],
   ])("resolves %s to %s", (name, id) => {
     expect(liftIdFor(name)).toBe(id);
   });

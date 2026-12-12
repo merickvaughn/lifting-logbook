@@ -416,6 +416,8 @@ describe("validateLiftImport", () => {
       // #2078
       ["Thruster", "thruster"],
       ["Battle Ropes", "battle-ropes"],
+      // #2117
+      ["Clean and Press", "clean-and-press"],
     ])("recognizes %s as the catalog lift %s", (name, id) => {
       for (const form of [name, id]) {
         const records = [makeRecord({ lift: form as LiftRecord["lift"] })];
