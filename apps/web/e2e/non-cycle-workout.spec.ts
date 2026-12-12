@@ -241,6 +241,15 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     await expect(options).toHaveText([...PICKER_LIFT_NAMES]);
   });
 
+  test('opens the list on a click, over the fields below rather than pushing them down', async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    const weight = main(page).getByLabel('Weight (lbs)');
+    const before = (await weight.boundingBox())?.y;
+    await main(page).getByRole('combobox', { name: 'Lift' }).click();
+    await expect(main(page).getByRole('listbox', { name: 'Catalog matches' })).toBeVisible();
+    expect((await weight.boundingBox())?.y).toBe(before);
+  });
+
   for (const [typed, name] of [
     ['thrust', 'Thruster'],
     ['Barbell Thruster', 'Thruster'],

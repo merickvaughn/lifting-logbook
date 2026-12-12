@@ -71,14 +71,22 @@
 }
 
 .combo {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
+/* The list overlays the fields below it rather than pushing them down, so closing it after a
+   pick doesn't move the next field out from under the pointer (#2117). */
 .comboList {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
   list-style: none;
-  margin: 0;
+  margin: 2px 0 0;
   padding: 0;
   max-height: 200px;
   overflow-y: auto;
