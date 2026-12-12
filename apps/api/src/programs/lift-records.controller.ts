@@ -63,6 +63,7 @@ import { toLiftRecordResponse } from './mappers';
 import {
   assertMacrocycleWritable,
   checkMacrocycleId,
+  forgetNonCycleBatchKeys,
   lockForImport,
 } from './macrocycle-history.util';
 import { liftNamesFor, effectiveSlotMapFor } from './effective-slot-map.util';
@@ -335,11 +336,14 @@ export class LiftRecordsController {
   }
 
   /**
-   * Deletes one logged set by its id (#1496): how the complex card removes a round. 204, or 404 for
-   * an id with no set. Not on the non-cycle program, whose workouts are deleted whole.
+   * Deletes one logged set by its id: how the complex card removes a round (#1496), and how a
+   * lifter deletes a set logged by mistake (#1996). 204, or 404 for an id with no set. Also on the
+   * non-cycle program, where deleting a workout's last set leaves no workout, as deleting it whole
+   * does, and an import's undo record forgets the set.
    */
   @Delete('lift-records/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @AllowsNonCycleProgram()
   @UseInterceptors(IdempotencyInterceptor)
   async deleteLiftRecord(
     @Param('program') program: string,
@@ -352,8 +356,10 @@ export class LiftRecordsController {
     if (!key) throw new NotFoundException(`Lift record '${id}' not found for program '${program}'`);
     const idRow = await checkMacrocycleId(repos, program, key.macrocycleNum, macrocycleId, 'DELETE lift-records/:id');
     assertMacrocycleWritable(program, idRow);
-    const deleted = await repos.liftRecord.deleteLiftRecordsByNaturalKeys(program, [liftRecordNaturalKey(key)]);
+    const naturalKey = liftRecordNaturalKey(key);
+    const deleted = await repos.liftRecord.deleteLiftRecordsByNaturalKeys(program, [naturalKey]);
     if (deleted === 0) throw new NotFoundException(`Lift record '${id}' not found for program '${program}'`);
+    if (program === NON_CYCLE_PROGRAM) await forgetNonCycleBatchKeys(repos, [naturalKey]);
   }
 
   @Patch('lift-records/:id')

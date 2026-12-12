@@ -71,6 +71,28 @@ test('records a set with no plan, and History lists it', async ({ page }) => {
   await expect(row.getByRole('cell').nth(4)).toHaveText('—');
 });
 
+test('deletes one logged set, and a reload shows the other (#1996)', async ({ page }) => {
+  await page.goto('/non-cycle/new');
+  await main(page).getByLabel('Lift').fill('squat');
+  await main(page).getByLabel('Weight (lbs)').fill('245');
+  await main(page).getByLabel('Reps').fill('3');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+  await main(page).getByLabel('Reps').fill('2');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(main(page).getByText('Squat set 2: 245 lbs × 2')).toBeVisible();
+
+  await main(page).getByRole('button', { name: 'Edit Squat set 1' }).click();
+  page.once('dialog', (dialog) => void dialog.accept());
+  await main(page).getByRole('button', { name: 'Delete Squat set 1' }).click();
+  await expect(main(page).getByText('Squat set 1: 245 lbs × 3')).toBeHidden();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Non-cycle workout 1' })).toBeVisible();
+  await expect(main(page).getByText('Squat set 2: 245 lbs × 2')).toBeVisible();
+  await expect(main(page).getByText(/Squat set 1:/)).toHaveCount(0);
+});
+
 test('shows the workout, not an empty new one, on going back to it', async ({ page }) => {
   await page.goto('/non-cycle/new');
   await main(page).getByLabel('Lift').fill('squat');

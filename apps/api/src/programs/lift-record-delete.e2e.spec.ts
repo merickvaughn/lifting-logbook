@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import type { WorkoutResponse } from '@lifting-logbook/types';
+import type { MacrocycleDashboardResponse, WorkoutResponse } from '@lifting-logbook/types';
 import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
@@ -55,7 +55,7 @@ describe('DELETE lift-records/:id (e2e, in-memory adapters)', () => {
     };
     const remove = (recordId: string, macrocycleId: string | undefined = id) =>
       inject('DELETE', `${base}/lift-records/${encodeURIComponent(recordId)}`, undefined, macrocycleId);
-    return { id, records, log, remove };
+    return { id, inject, records, log, remove };
   };
 
   it('answers 204 and removes only that set', async () => {
@@ -68,6 +68,23 @@ describe('DELETE lift-records/:id (e2e, in-memory adapters)', () => {
     expect(res.statusCode).toBe(204);
     expect((await user.records()).map((r) => r.setNum)).toEqual([2]);
     expect((await user.remove(first)).statusCode).toBe(404);
+  });
+
+  // #1996: a workout whose last set is deleted reads as not logged, not as an empty logged one.
+  it('leaves the workout not logged once its last set is deleted', async () => {
+    const user = await as('delete-last');
+    const only = await user.log(1);
+    const completed = async () => {
+      const res = await user.inject('GET', `${base}/macrocycles/current`);
+      expect(res.statusCode).toBe(200);
+      return (res.json() as MacrocycleDashboardResponse).completedWorkoutNums;
+    };
+    expect(await completed()).toEqual([1]);
+
+    expect((await user.remove(only)).statusCode).toBe(204);
+
+    expect(await completed()).toEqual([]);
+    expect(await user.records()).toEqual([]);
   });
 
   it('answers 404 for an id with no set and for an id that is not a set id, removing nothing', async () => {

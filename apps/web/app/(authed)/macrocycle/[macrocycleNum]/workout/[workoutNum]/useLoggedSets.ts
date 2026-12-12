@@ -31,5 +31,14 @@ export function useLoggedSets(lifts: readonly LiftData[]) {
       setLoggedSets((prev) => withEditedSet(prev, key, record));
       setEditingSet(null);
     },
+    /** A logged set deleted (#1996): the set reads as not logged again. */
+    deleted(key: string) {
+      setLoggedSets((prev) => {
+        const next = new Map(prev);
+        next.delete(key);
+        return next;
+      });
+      setEditingSet(null);
+    },
   };
 }

@@ -25,7 +25,7 @@ import {
   type StageEntries,
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
-import { createLiftRecord, updateLiftRecord } from '@/lib/client-api';
+import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -66,6 +66,8 @@ export default function WorkingSetRow({
   unplanned = false,
   saveSet,
   updateSet,
+  deleteSet,
+  onDeleted,
 }: {
   lift: string;
   /**
@@ -77,6 +79,13 @@ export default function WorkingSetRow({
   saveSet?: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
   /** Writes an edit; by default `updateLiftRecord`. */
   updateSet?: (id: string, changes: UpdateLiftRecordRequest) => Promise<LiftRecordResponse>;
+  /** Deletes a logged set; by default `deleteLiftRecord`. */
+  deleteSet?: (id: string) => Promise<void>;
+  /**
+   * The logged set was deleted (#1996). Where given, the edit form offers Delete, which asks to
+   * confirm first.
+   */
+  onDeleted?: () => void;
   /** The group the set is logged in (#1744): a new set logs with it as its `setGroup`. */
   setGroup?: string | undefined;
   /**
@@ -290,6 +299,24 @@ export default function WorkingSetRow({
     }
   }
 
+  /** Deletes the logged set once the lifter confirms (#1996); Cancel sends nothing. */
+  async function handleDelete() {
+    if (!loggedRecord || !onDeleted) return;
+    if (!window.confirm(`Delete ${setName}? This can’t be undone.`)) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await (deleteSet ? deleteSet(loggedRecord.id) : deleteLiftRecord(program, loggedRecord.id, macrocycleId));
+      setSubmitting(false);
+      onDeleted();
+    } catch (err) {
+      logClientError('deleteLiftRecord', err, { program, id: loggedRecord.id });
+      if (followMovedMacrocycle(err)) return;
+      setError(writeFailureMessage(err, 'Failed to delete set. Try again.'));
+      setSubmitting(false);
+    }
+  }
+
   if (isReadOnly || isLogged) {
     const displayWeight = loggedRecord
       ? formatLoggedWeight(loggedRecord, bodyWeight, isBodyweightComponent, unit)
@@ -448,6 +475,17 @@ export default function WorkingSetRow({
             disabled={submitting}
           >
             Cancel
+          </button>
+        )}
+        {isEdit && onDeleted && (
+          <button
+            className={styles.cancelBtn}
+            type="button"
+            onClick={() => void handleDelete()}
+            disabled={submitting}
+            aria-label={`Delete ${setName}`}
+          >
+            Delete
           </button>
         )}
         {!isEdit && onDrop && (

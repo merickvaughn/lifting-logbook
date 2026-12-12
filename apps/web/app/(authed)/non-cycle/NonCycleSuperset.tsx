@@ -37,6 +37,7 @@ export default function NonCycleSuperset({
   onEditing,
   saveSet,
   updateSet,
+  deleteSet,
   onWritten,
   onAddRound,
   busy,
@@ -55,6 +56,8 @@ export default function NonCycleSuperset({
   onEditing: (key: string | null) => void;
   saveSet: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
   updateSet: (id: string, changes: UpdateLiftRecordRequest) => Promise<LiftRecordResponse>;
+  /** Deletes a logged set (#1996). */
+  deleteSet: (id: string) => Promise<void>;
   onWritten: () => void;
   onAddRound: (group: LoggerGroup, round: number) => void;
   busy: boolean;
@@ -102,6 +105,8 @@ export default function NonCycleSuperset({
             onRefreshModifications={() => Promise.resolve(null)}
             saveSet={saveSet}
             updateSet={updateSet}
+            deleteSet={deleteSet}
+            onDeleted={() => onEditing(null)}
             onLogged={onWritten}
             onEditStart={() => onEditing(key)}
             // Also Cancel's, which has written nothing.
