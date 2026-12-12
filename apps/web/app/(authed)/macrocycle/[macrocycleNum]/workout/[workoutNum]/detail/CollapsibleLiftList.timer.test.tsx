@@ -266,7 +266,7 @@ describe('CollapsibleLiftList with the timer', () => {
 
     await user.click(screen.getByRole('button', { name: /Start timed workout/ }));
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
-    await user.click(screen.getByRole('button', { name: END_SESSION_LABEL }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: END_SESSION_LABEL }));
 
     expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('timer-finished')).not.toBeInTheDocument();
