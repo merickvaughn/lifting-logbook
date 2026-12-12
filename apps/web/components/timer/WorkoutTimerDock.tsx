@@ -145,6 +145,15 @@ export default function WorkoutTimerDock({
           </button>
 
           <div className={styles.dockBtns}>
+            {/* Ending lives on the bar too, so stopping for the day doesn't mean finding the
+                expand button first (#2013). First, away from the primary action: it asks nothing. */}
+            <button
+              type="button"
+              className={`${styles.dockBtn} ${styles.dockBtnEnd} focus-ring`}
+              onClick={timer.end}
+            >
+              {END_SESSION_LABEL}
+            </button>
             <button
               type="button"
               className={`${styles.dockBtn} focus-ring`}
