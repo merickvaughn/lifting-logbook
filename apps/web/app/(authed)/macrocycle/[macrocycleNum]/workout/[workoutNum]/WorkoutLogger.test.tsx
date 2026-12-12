@@ -2053,6 +2053,29 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     );
   });
 
+  it('offers it once only a complex round is saved', async () => {
+    const user = userEvent.setup();
+    const bear = {
+      complex: {
+        found: true,
+        name: 'Bear',
+        components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
+        limitingLift: 'Deadlift',
+        missing: [],
+      },
+      tm: 150,
+      workWeights: [150],
+      ordinal: 0,
+      logged: [{ id: 'r-bear', setNum: 1, weight: 150, reps: 1, lift: 'deadlift', complexRound: 1 }],
+      timerAvailable: true,
+    };
+    render(<WorkoutLogger {...makeProps({ lifts: [squat(0)], complexes: [bear] })} />);
+
+    // At the last lift the footer points on to the complex, so it's in the overview.
+    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(/^0 of 3 sets logged\./);
+  });
+
   it('offers nothing to end before a set is logged, and Finish workout once every set is', () => {
     const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [squat(0)] })} />);
     expect(screen.queryByRole('button', { name: 'End workout' })).not.toBeInTheDocument();

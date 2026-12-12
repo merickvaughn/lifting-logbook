@@ -273,7 +273,9 @@ export default function WorkoutLogger({
   // Ending the day with sets left (#2051): once a set is logged and before every set is.
   const setCount = loggedSetCount(lifts, state);
   const setsLeft = setCount.planned - setCount.logged;
-  const canEndEarly = !isReadOnly && setCount.logged > 0 && !allSetsLogged(lifts, state);
+  // A saved complex round counts as a start too: a lifter may do the complex first.
+  const roundsSaved = complexes.some((slot) => (complexLogged.get(slot.ordinal) ?? slot.logged).length > 0);
+  const canEndEarly = !isReadOnly && (setCount.logged > 0 || roundsSaved) && !allSetsLogged(lifts, state);
   const endEarlyNoteId = useId();
   const endEarlyFooterId = useId();
   const setsLoggedText = `${setCount.logged} of ${setCount.planned} sets logged`;
