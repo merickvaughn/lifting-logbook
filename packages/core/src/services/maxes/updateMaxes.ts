@@ -582,7 +582,7 @@ function zoneReps(sets: readonly LiftRecord[]): number {
 }
 
 /** A zone's total must beat the last zone's by this share before the max rises (#2065). */
-export const DENSITY_GAIN = 0.2;
+const DENSITY_GAIN = 0.2;
 
 /**
  * The max after a density zone met its bar (#2065), by Charles Staley's rule: the lesser of 5% of

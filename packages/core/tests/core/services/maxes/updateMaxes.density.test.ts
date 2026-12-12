@@ -106,6 +106,16 @@ describe("updateMaxes — density for capped groups (#2065)", () => {
     expect(result.maxes).toEqual([max("Bench Press", 200)]);
   });
 
+  it("still decides a zone whose last set ran over the cap, on the sets before it", () => {
+    const records = [
+      ...zone("Bench Press", 1, "2026-01-05", [5, 5, 5, 5]),
+      ...zone("Bench Press", 2, "2026-01-12", [5, 5, 5, 5, 5]),
+      ...zone("Bench Press", 2, "2026-01-12", [5], { overTime: true, setNum: 6 }),
+    ];
+    const result = updateMaxes(spec, [max("Bench Press", 200)], records, withSettings());
+    expect(result.maxes).toEqual([max("Bench Press", 205, "2026-01-12")]); // 25 counted against 20
+  });
+
   it("compares only with the same program day", () => {
     // Day 2 (offset 2) is capped too, with fewer reps; Monday's zones are what week 2's compares with.
     const twoDays = [...spec, ...rows("Bench Press", {}, 3, 2)];
