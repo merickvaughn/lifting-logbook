@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
@@ -151,6 +151,97 @@ describe('NonCycleWorkout (#1184)', () => {
 
     expect(await screen.findByText('Logged Squat, set 2.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Reps')).toHaveFocus());
+  });
+
+  it('clears the carried weight when another lift is chosen, and keeps it for the same lift (#2138)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockResolvedValue(set('s2', 2, 235, 3));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+    await screen.findByText('Logged Squat, set 2.');
+    // The next set of the same lift starts from its weight.
+    expect(screen.getByLabelText('Weight (lbs)')).toHaveValue(235);
+
+    await user.clear(screen.getByLabelText('Lift'));
+    await user.type(screen.getByLabelText('Lift'), 'Bench Press');
+    expect(screen.getByLabelText('Weight (lbs)')).toHaveValue(null);
+  });
+
+  it('keeps a weight the lifter typed after the save when the lift changes (#2138)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockResolvedValue(set('s2', 2, 235, 3));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+    await screen.findByText('Logged Squat, set 2.');
+    await user.clear(screen.getByLabelText('Weight (lbs)'));
+    await user.type(screen.getByLabelText('Weight (lbs)'), '95');
+    await user.clear(screen.getByLabelText('Lift'));
+    await user.type(screen.getByLabelText('Lift'), 'Bench Press');
+    expect(screen.getByLabelText('Weight (lbs)')).toHaveValue(95);
+  });
+
+  it('keeps what is typed while a set saves, and leaves focus where it was put (#2138)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    let finish: (r: LiftRecordResponse) => void = () => undefined;
+    (createLiftRecord as jest.Mock).mockReturnValue(new Promise<LiftRecordResponse>((resolve) => (finish = resolve)));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+    expect(await screen.findByRole('button', { name: 'Saving…' })).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Lift'));
+    await user.type(screen.getByLabelText('Lift'), 'Bench Press');
+    await user.type(screen.getByLabelText('Reps'), '8');
+    await user.click(screen.getByLabelText('Lift'));
+
+    await act(async () => finish(set('s2', 2, 235, 3)));
+
+    expect(await screen.findByText('Logged Squat, set 2.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Lift')).toHaveValue('Bench Press');
+    expect(screen.getByLabelText('Reps')).toHaveValue(38);
+    expect(screen.getByLabelText('Lift')).toHaveFocus();
+    // The weight belonged to the Squat set, so it doesn't go on to Bench Press.
+    expect(screen.getByLabelText('Weight (lbs)')).toHaveValue(null);
+  });
+
+  it('keeps focus in the form after each of two later sets saves (#2138)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock)
+      .mockResolvedValueOnce(set('s2', 2, 235, 3))
+      .mockResolvedValueOnce(set('s3', 3, 245, 3));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+    await screen.findByText('Logged Squat, set 2.');
+    await waitFor(() => expect(screen.getByLabelText('Reps')).toHaveFocus());
+    await enterSet(user, '245', '3');
+    await screen.findByText('Logged Squat, set 3.');
+    await waitFor(() => expect(screen.getByLabelText('Reps')).toHaveFocus());
+  });
+
+  it('shows the save confirmation in the form, under Save set, and clears it while the next set saves (#2138)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    let finish: (r: LiftRecordResponse) => void = () => undefined;
+    (createLiftRecord as jest.Mock)
+      .mockResolvedValueOnce(set('s2', 2, 235, 3))
+      .mockReturnValueOnce(new Promise<LiftRecordResponse>((resolve) => (finish = resolve)));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+    const saved = await screen.findByText('Logged Squat, set 2.');
+    expect(screen.getByRole('form', { name: 'Log a set' })).toContainElement(saved);
+
+    await enterSet(user, '245', '3');
+    await screen.findByRole('button', { name: 'Saving…' });
+    expect(screen.queryByText('Logged Squat, set 2.')).not.toBeInTheDocument();
+    await act(async () => finish(set('s3', 3, 245, 3)));
+    expect(await screen.findByText('Logged Squat, set 3.')).toBeInTheDocument();
   });
 
   it('asks the server for the workout when back or forward brings back the empty new page at its number', () => {

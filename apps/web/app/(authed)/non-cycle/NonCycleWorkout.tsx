@@ -44,7 +44,6 @@ import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
 import GroupPicker, { type MadePairing } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/GroupPicker';
 import MaxResetDialog from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
-import rowStyles from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/SetRows.module.css';
 import StageRows from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/StageRows';
 import { useRefreshAfterWrite } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useRefreshAfterWrite';
 import { useUngroup } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
@@ -125,6 +124,13 @@ export default function NonCycleWorkout({
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
   const repsRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  // The lift whose saved weight the Weight field still carries, until the lifter edits either
+  // field (#2138): choosing another lift then clears it, so one lift's weight isn't logged on
+  // the next without being seen.
+  const [carriedFrom, setCarriedFrom] = useState<string | null>(null);
+  // What the fields hold now, for a save that ends after the lifter has typed on (#2138).
+  const typed = useRef({ lift: '', weight: '', reps: '' });
   // The later stages of the set in the form, and why they can't be saved (#1745).
   const [stages, setStages] = useState<StageEntries>(NO_STAGES);
   const [stageError, setStageError] = useState<{ message: string; invalid?: InvalidStageInput | undefined } | null>(null);
@@ -205,6 +211,10 @@ export default function NonCycleWorkout({
 
   function changeLift(value: string) {
     setLift(value);
+    if (carriedFrom !== null && value.trim().toLowerCase() !== carriedFrom.toLowerCase()) {
+      setWeight('');
+      setCarriedFrom(null);
+    }
     const match = catalog.find((name) => name.toLowerCase() === value.trim().toLowerCase());
     if (match) setReferenceLift(value);
   }
@@ -233,6 +243,9 @@ export default function NonCycleWorkout({
     () => nonCycleTimerPlans(shownComplexes.map(({ complex }) => complex), unit),
     [shownComplexes, unit],
   );
+  useEffect(() => {
+    typed.current = { lift, weight, reps };
+  }, [lift, weight, reps]);
   const weightValue = Number(weight);
   const repsValue = Number(reps);
   const canSave =
@@ -284,6 +297,9 @@ export default function NonCycleWorkout({
     const group = day.groups.find((g) => g.members.some((m) => !m.occurrence && listing(m.lift) === listed));
     setSaving(true);
     setError(null);
+    // The last save's confirmation would sit beside "Saving…" and read as this set's (#2138).
+    setStatus('');
+    const sent = { weight, reps };
     try {
       await addSet({
         lift: name,
@@ -293,11 +309,20 @@ export default function NonCycleWorkout({
         ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
         ...(group && { setGroup: group.tag }),
       });
-      setReps('');
+      // What the lifter typed while the set saved is theirs: keep it, and leave focus where they
+      // put it (#2138).
+      const now = typed.current;
+      if (now.reps === sent.reps) setReps('');
       setStages(NO_STAGES);
+      if (now.weight !== sent.weight) setCarriedFrom(null);
+      else if (now.lift.trim().toLowerCase() !== name.toLowerCase()) setWeight('');
+      else setCarriedFrom(name);
       // Save set was focused and is disabled now, with no reps, so focus would fall to the page
-      // (#1988). Reps is the field the next set starts from.
-      repsRef.current?.focus();
+      // (#1988). Reps is the field the next set starts from, unless focus has moved to another
+      // field of the form.
+      const active = document.activeElement;
+      const inField = active instanceof HTMLElement && formRef.current?.contains(active) && active.tagName !== 'BUTTON';
+      if (!inField) repsRef.current?.focus();
       refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
@@ -600,7 +625,7 @@ export default function NonCycleWorkout({
 
       {error && <p className={styles.error} role="alert">{error}</p>}
 
-      <form className={styles.form} aria-labelledby={`${ids}-set-form`} onSubmit={(e) => void saveSet(e)}>
+      <form ref={formRef} className={styles.form} aria-labelledby={`${ids}-set-form`} onSubmit={(e) => void saveSet(e)}>
         <h2 id={`${ids}-set-form`} className={styles.subtitle}>Log a set</h2>
         {(day.groups.length > 0 || shownComplexes.length > 0) && (
           <p className={styles.hint}>For a lift outside your groups. Log a group’s sets on its card below.</p>
@@ -637,6 +662,7 @@ export default function NonCycleWorkout({
               value={weight}
               onChange={(e) => {
                 setWeight(e.target.value);
+                setCarriedFrom(null);
                 setStageError(null);
               }}
               required
@@ -675,6 +701,8 @@ export default function NonCycleWorkout({
         <button type="submit" className={styles.primary} disabled={!canSave}>
           {saving ? 'Saving…' : 'Save set'}
         </button>
+        {/* Under the button, so a phone shows the save without scrolling (#2138). */}
+        <LiveStatus className={styles.saved}>{status}</LiveStatus>
       </form>
 
       {day.groups.map((group) => (
@@ -736,7 +764,6 @@ export default function NonCycleWorkout({
         )}
       </WorkoutTimerProvider>
 
-      <LiveStatus className={rowStyles.srOnly}>{status}</LiveStatus>
       {picking ? (
         <GroupPicker
           workout={workoutPlace}
