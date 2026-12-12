@@ -216,7 +216,8 @@ function DurationRow({
 }) {
   const name = context ? `${label} (${context})` : label;
   return (
-    <Field label={label} hint={hint}>
+    // The format is in the hint, which describes the field to a screen reader too (#2030).
+    <Field label={label} hint={`${hint.replace(/\.$/, '')}. Minutes and seconds, as m:ss`}>
       <DurationStepper name={name} value={value} step={step} onChange={onChange} />
     </Field>
   );
@@ -235,14 +236,21 @@ function ToggleRow({
 }) {
   return (
     <Field label={label} hint={hint}>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        className={`${styles.switch} ${checked ? styles.switchOn : ''} focus-ring`}
-        onClick={() => onChange(!checked)}
-      />
+      {/* The state in words beside the switch; the switch itself already says it to a screen
+          reader through aria-checked (#2030). */}
+      <span className={styles.switchRow}>
+        <span className={styles.switchState} aria-hidden="true">
+          {checked ? 'On' : 'Off'}
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={label}
+          className={`${styles.switch} ${checked ? styles.switchOn : ''} focus-ring`}
+          onClick={() => onChange(!checked)}
+        />
+      </span>
     </Field>
   );
 }
@@ -251,7 +259,20 @@ function ToggleRow({
 // Panel
 // ---------------------------------------------------------------------------
 
-export default function TimerSettingsPanel({ settings, onChange, lifts, openLift, onOpenLift }: Props) {
+export default function TimerSettingsPanel({
+  settings,
+  onChange: onSettingsChange,
+  lifts,
+  openLift,
+  onOpenLift,
+}: Props) {
+  // Every change saves at once; a polite message says so (#2030). It alternates a trailing full
+  // stop so each save is a new message for a screen reader, without remounting the live region.
+  const [saves, setSaves] = useState(0);
+  function onChange(next: TimerSettings) {
+    onSettingsChange(next);
+    setSaves((n) => n + 1);
+  }
   const activePreset: TimerPresetDurations | undefined = settings.presets[settings.preset];
 
   function setPresetField(field: TimerDurationField, value: number) {
@@ -340,7 +361,10 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
           rows far down the page (#1882). */}
       <p className={`${styles.sessionMeta} ${styles.settingsIntro}`}>
         Durations below apply to every lift in every workout. To change one lift, use{' '}
-        <a href="#per-lift-overrides">Per-lift overrides</a>.
+        <a href="#per-lift-overrides">Per-lift overrides</a>. Changes save as you make them.
+      </p>
+      <p aria-live="polite" className={styles.srOnly}>
+        {saves === 0 ? '' : `Saved${saves % 2 === 0 ? '.' : ''}`}
       </p>
 
       <h2 className={styles.sectionTitle}>Preset</h2>

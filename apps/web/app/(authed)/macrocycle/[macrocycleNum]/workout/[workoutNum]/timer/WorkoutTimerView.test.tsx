@@ -110,6 +110,42 @@ describe('WorkoutTimerView', () => {
       scrollTo.mockRestore();
     });
 
+    // #2030: a switch's state in words, a message on each save, and the duration format.
+    it('says beside each switch whether it is on, in words', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      const row = screen.getByRole('group', { name: 'Count up past zero' });
+      const toggle = within(row).getByRole('switch', { name: 'Count up past zero' });
+      const before = toggle.getAttribute('aria-checked') === 'true' ? 'On' : 'Off';
+      expect(within(row).getByText(before)).toBeInTheDocument();
+
+      await user.click(toggle);
+      expect(within(row).getByText(before === 'On' ? 'Off' : 'On')).toBeInTheDocument();
+    });
+
+    it('says a change was saved, through a polite live region', async () => {
+      const user = userEvent.setup();
+      const { container } = await renderView();
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      const live = () => [...container.querySelectorAll('[aria-live="polite"]')].map((el) => el.textContent);
+      expect(live()).not.toContain('Saved');
+
+      await user.click(screen.getByRole('switch', { name: 'Count up past zero' }));
+      expect(live()).toContain('Saved');
+      await user.click(screen.getByRole('switch', { name: 'Count up past zero' }));
+      expect(live()).toContain('Saved.');
+    });
+
+    it('describes a duration field as minutes and seconds', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      expect(screen.getAllByRole('group', { name: 'Working set' })[0]).toHaveAccessibleDescription(
+        /Minutes and seconds, as m:ss$/,
+      );
+    });
+
     it('says the preset rows change every lift, and links to the one-lift rows', async () => {
       const user = userEvent.setup();
       await renderView();
