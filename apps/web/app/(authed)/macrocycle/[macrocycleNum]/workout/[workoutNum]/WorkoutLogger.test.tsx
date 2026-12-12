@@ -1100,6 +1100,63 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     );
   });
 
+  describe('load amounts (#2157)', () => {
+    const VEST = modification('m-vest', 'Vest', { takesAmount: true, defaultAmount: 20 });
+    const VEST_REF = [{ id: 'm-vest', name: 'Vest', amount: 30 }];
+
+    it("starts the amount from the modification's default, sends what is typed, and shows it on the set", async () => {
+      const user = userEvent.setup();
+      mockFetchLiftModifications.mockResolvedValue([VEST]);
+      mockCreateLiftRecord.mockResolvedValue({
+        ...LOGGED,
+        modifications: [{ id: 'm-vest', name: 'Vest', amount: 25 }],
+      });
+      render(<WorkoutLogger {...makeProps({ lifts: [twoSets()] })} />);
+
+      await user.click(await screen.findByRole('button', { name: 'Vest', pressed: false }));
+      const field = screen.getByLabelText('Vest amount (lb)');
+      expect(field).toHaveValue(20);
+      await user.clear(field);
+      await user.type(field, '25');
+      const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
+      if (!logSet1) throw new Error('expected a Log button for set 1');
+      await user.click(logSet1);
+
+      await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
+      expect(createdBody(0)).toEqual(
+        expect.objectContaining({ modifications: ['m-vest'], modificationAmounts: { 'm-vest': 25 } }),
+      );
+      expect(await screen.findByText('225 lbs × 5 · Vest 25 lb')).toBeInTheDocument();
+    });
+
+    it("starts from the last logged set's amount, ahead of the default", async () => {
+      mockFetchLiftModifications.mockResolvedValue([VEST]);
+      render(<WorkoutLogger {...makeProps({ lifts: [twoSets({ ...LOGGED, modifications: VEST_REF })] })} />);
+
+      expect(screen.getByText('225 lbs × 5 · Vest 30 lb')).toBeInTheDocument();
+      expect(await screen.findByLabelText('Vest amount (lb)')).toHaveValue(30);
+    });
+
+    it('sends no amount for a blank field, and shows no field while the toggle is off', async () => {
+      const user = userEvent.setup();
+      mockFetchLiftModifications.mockResolvedValue([modification('m-vest', 'Vest', { takesAmount: true })]);
+      mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, modifications: [{ id: 'm-vest', name: 'Vest' }] });
+      render(<WorkoutLogger {...makeProps({ lifts: [twoSets()] })} />);
+
+      const toggle = await screen.findByRole('button', { name: 'Vest', pressed: false });
+      expect(screen.queryByLabelText('Vest amount (lb)')).not.toBeInTheDocument();
+      await user.click(toggle);
+      expect(screen.getByLabelText('Vest amount (lb)')).toHaveValue(null);
+      const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
+      if (!logSet1) throw new Error('expected a Log button for set 1');
+      await user.click(logSet1);
+
+      await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
+      expect(createdBody(0)).toEqual(expect.objectContaining({ modifications: ['m-vest'] }));
+      expect(createdBody(0)).not.toHaveProperty('modificationAmounts');
+    });
+  });
+
   it('keeps a toggle changed after a logged set across a reload, and clears it when the next set logs', async () => {
     const user = userEvent.setup();
     const draftKey = buildModificationsDraftKey('5-3-1', 1, 1, 'Back Squat');

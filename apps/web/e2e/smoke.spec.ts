@@ -208,6 +208,24 @@ test('workout logger adds a modification, toggles it on, and logs it with the se
   await expect(page.getByText(/× \d+ · Paused/)).toBeVisible();
 });
 
+test('workout logger logs a load amount beside the set and shows it, such as Vest 20 lb (#2157)', async ({ page, request }) => {
+  await request.post(`${MOCK_API}/v1/lifts/modifications`, {
+    data: { lift: 'Squat', name: 'Vest', takesAmount: true, defaultAmount: 20 },
+  });
+  await page.goto('/macrocycle/1/workout/1');
+
+  await page.getByRole('button', { name: 'Vest', pressed: false }).click();
+  await expect(page.getByLabel('Vest amount (lb)')).toHaveValue('20');
+
+  const logged = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+  await page.getByRole('button', { name: 'Log' }).first().click();
+
+  expect((await logged).postDataJSON()).toEqual(
+    expect.objectContaining({ modifications: ['mod-1'], modificationAmounts: { 'mod-1': 20 } }),
+  );
+  await expect(page.getByText(/× \d+ · Vest 20 lb/)).toBeVisible();
+});
+
 test("workout logger re-plans the sets from a modification's own max (#1153)", async ({ page, request }) => {
   const created = await request.post(`${MOCK_API}/v1/lifts/modifications`, {
     data: { lift: 'squat', name: 'Wide stance', maxMode: 'own' },

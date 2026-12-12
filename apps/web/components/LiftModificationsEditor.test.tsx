@@ -94,6 +94,57 @@ describe('LiftModificationsEditor (#1153)', () => {
     expect(mockPut).toHaveBeenCalledWith('5-3-1', 'm-wide', { weight: 70 });
   });
 
+  it('saves that a modification takes an amount, with its default (#2157)', async () => {
+    const user = userEvent.setup();
+    mockUpdate.mockResolvedValue({ ok: true, data: { ...PAUSED, takesAmount: true, defaultAmount: 20 } });
+    renderEditor();
+
+    const paused = await row('Paused');
+    expect(paused.queryByLabelText('Default amount (lbs)')).not.toBeInTheDocument();
+    await user.click(paused.getByLabelText('Takes an amount'));
+    await user.type(paused.getByLabelText('Default amount (lbs)'), '20');
+    await user.click(paused.getByRole('button', { name: 'Save' }));
+
+    expect(await paused.findByText('Saved.')).toBeInTheDocument();
+    expect(mockUpdate).toHaveBeenCalledWith('m-paused', { takesAmount: true, defaultAmount: 20 });
+  });
+
+  it('turns the amount off without sending a default, and takes a default away with null', async () => {
+    const user = userEvent.setup();
+    const VEST = modification('m-vest', 'Vest', { takesAmount: true, defaultAmount: 20 });
+    mockList.mockResolvedValue([VEST]);
+    mockMaxes.mockResolvedValue([]);
+    mockUpdate.mockResolvedValue({ ok: true, data: { ...VEST, defaultAmount: null } });
+    renderEditor();
+
+    const vest = await row('Vest');
+    expect(vest.getByLabelText('Takes an amount')).toBeChecked();
+    expect(vest.getByLabelText('Default amount (lbs)')).toHaveValue(20);
+    await user.clear(vest.getByLabelText('Default amount (lbs)'));
+    await user.click(vest.getByRole('button', { name: 'Save' }));
+    expect(await vest.findByText('Saved.')).toBeInTheDocument();
+    expect(mockUpdate).toHaveBeenLastCalledWith('m-vest', { defaultAmount: null });
+
+    mockUpdate.mockResolvedValue({ ok: true, data: { ...VEST, takesAmount: false, defaultAmount: null } });
+    await user.click(vest.getByLabelText('Takes an amount'));
+    await user.click(vest.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+    expect(mockUpdate).toHaveBeenLastCalledWith('m-vest', { takesAmount: false });
+  });
+
+  it('refuses a negative default amount, before saving anything', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    const paused = await row('Paused');
+    await user.click(paused.getByLabelText('Takes an amount'));
+    await user.type(paused.getByLabelText('Default amount (lbs)'), '-5');
+    await user.click(paused.getByRole('button', { name: 'Save' }));
+
+    expect(await paused.findByRole('alert')).toHaveTextContent('Enter a default amount of 0 or more.');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
   it('gives a modification its own max', async () => {
     const user = userEvent.setup();
     mockUpdate.mockResolvedValue({ ok: true, data: { ...PAUSED, maxMode: 'own' } });

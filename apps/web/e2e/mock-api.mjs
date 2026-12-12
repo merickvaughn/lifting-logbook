@@ -1515,6 +1515,8 @@ const server = createServer(async (req, res) => {
       name: body.name,
       description: body.description ?? '',
       maxMode: body.maxMode ?? 'none',
+      takesAmount: body.takesAmount ?? false,
+      defaultAmount: body.defaultAmount ?? null,
       createdAt: '2026-01-01T00:00:00.000Z',
     };
     state.liftModifications.push(created);
@@ -2529,10 +2531,12 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
       // A set names its modifications as { id, name }, as the API's response does (#1152).
-      const { modifications, ...fields } = body;
+      // An amount rides on its entry as `amount` (#2157).
+      const { modifications, modificationAmounts, ...fields } = body;
       const named = (modifications ?? []).map((id) => ({
         id,
         name: state.liftModifications.find((m) => m.id === id)?.name ?? id,
+        ...(modificationAmounts?.[id] !== undefined && { amount: modificationAmounts[id] }),
       }));
       // The API always sends notes and the set's date, which a request may leave out (#1695).
       const record = {

@@ -364,6 +364,8 @@ export default function WorkoutLogger({
     return {
       modifications: mods.listFor(lift),
       activeModifications: mods.active(lift),
+      amounts: mods.amounts(lift),
+      onAmountChange: (id, value) => mods.setAmount(lift, id, value),
       onRefreshModifications: () => mods.refresh(lift.lift),
     };
   }
