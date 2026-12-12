@@ -262,3 +262,21 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     });
   }
 });
+
+test('at phone size the save confirmation is on screen without scrolling, and a new lift starts with no weight (#2138)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/non-cycle/new');
+  await main(page).getByLabel('Lift').fill('Squat');
+  await main(page).getByLabel('Weight (lbs)').fill('245');
+  await main(page).getByLabel('Reps').fill('3');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+
+  const confirmation = main(page).getByText('Logged Squat, set 1.');
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toBeInViewport();
+  await expect(main(page).getByLabel('Weight (lbs)')).toHaveValue('245');
+
+  // The carried weight is the Squat's: another lift starts empty.
+  await main(page).getByLabel('Lift').fill('Bench Press');
+  await expect(main(page).getByLabel('Weight (lbs)')).toHaveValue('');
+});
