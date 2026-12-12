@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
 import type { CreateLiftRecordRequest } from '@lifting-logbook/types';
@@ -107,6 +107,22 @@ describe('ComplexCard (#1496)', () => {
   it('says rounds planned at one weight once, with their count (#1966)', () => {
     renderCard(slot({ workWeights: [300, 300] }));
     expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
+  });
+
+  it('says how many planned rounds are done once one is saved (#2023)', () => {
+    const round = (n: number) => ({ id: `r${n}-d`, setNum: n, weight: 300, reps: 1, lift: 'Deadlift', complexRound: n });
+    renderCard(slot({ workWeights: [300, 300], logged: [round(1)] }));
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs. 1 of 2 rounds done')).toBeInTheDocument();
+    cleanup();
+    renderCard(slot({ workWeights: [300, 300], logged: [round(1), round(2), round(3)] }));
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs. 3 rounds done')).toBeInTheDocument();
+  });
+
+  it('says a staged round isn’t saved yet (#2023)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot());
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    expect(screen.getByRole('group', { name: 'Round 1, not saved yet' })).toBeInTheDocument();
   });
 
   it('acknowledges a typed weight off the plan, and drops it when back on the plan (#1966)', async () => {

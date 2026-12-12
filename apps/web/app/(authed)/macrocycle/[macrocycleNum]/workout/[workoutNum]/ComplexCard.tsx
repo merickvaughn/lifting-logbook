@@ -37,6 +37,11 @@ function plannedRounds(weights: readonly string[]): string {
   return `Planned: ${weights.map((w, i) => `round ${i + 1} at ${w}`).join(', ')}`;
 }
 
+/** Progress against the plan once a round is saved (#2023): "1 of 2 rounds done". */
+function roundsDone(done: number, planned: number): string {
+  return done <= planned ? `${done} of ${planned} rounds done` : `${done} rounds done`;
+}
+
 /** The logged sets by round, in order. */
 function byRound(logged: readonly LoggedComplexSet[]): [number, LoggedComplexSet[]][] {
   const rounds = new Map<number, LoggedComplexSet[]>();
@@ -300,6 +305,7 @@ export default function ComplexCard({
         workWeights.length > 0 && (
           <p className={styles.complexNote}>
             {plannedRounds(workWeights.map((w) => formatWeight(w, 'lbs', unit)))}
+            {rounds.length > 0 && <>. {roundsDone(rounds.length, workWeights.length)}</>}
             {/* Acknowledges a typed weight off the plan, so the plan doesn't read as overruling it (#1966). */}
             {weight.trim() !== '' && Number(weight) >= 0 && !workWeights.includes(Number(weight)) && (
               <>. You’re using {formatWeight(Number(weight), 'lbs', unit)}</>
@@ -406,7 +412,8 @@ export default function ComplexCard({
 
           {pending.map((p) => (
             <fieldset key={p.round} className={rowStyles.setForm}>
-              <legend>Round {p.round}</legend>
+              {/* A staged round is a draft until Save (#2023). */}
+              <legend>Round {p.round}, not saved yet</legend>
               {components.map((c, j) => (
                 <label key={j} className={styles.complexNote}>
                   {c.name}{' '}
