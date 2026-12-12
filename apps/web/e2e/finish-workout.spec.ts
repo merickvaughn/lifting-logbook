@@ -57,3 +57,32 @@ test('leaves without saving on Not now', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/macrocycle\/1$/);
 });
+
+// #2051: a workout ended with sets left keeps them unlogged: End workout writes no set, and the one
+// set logged is what History lists (the mock's History holds program sets only under withJourney,
+// so the API e2e tests cover History reading a partly logged workout).
+test('ends a partly logged workout, leaving the rest unlogged', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to squat' }).click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  const logged = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+  await sets.getByRole('button', { name: 'Log' }).first().click();
+  expect((await logged).postDataJSON()).toMatchObject({ lift: 'squat', setNum: 1 });
+  await expect(sets.getByRole('button', { name: 'Log' })).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Switch to overview' }).click();
+  await expect(page.getByText(/^1 of 6 sets logged\. Finish workout appears once every set is logged/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Finish workout' })).toHaveCount(0);
+  const writes: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/lift-records') && req.method() !== 'GET') writes.push(`${req.method()} ${req.url()}`);
+  });
+  page.once('dialog', (d) => {
+    expect(d.message()).toBe('End the workout with 5 sets unlogged? They stay unlogged, and you can still log them here later.');
+    void d.accept();
+  });
+  await page.getByRole('button', { name: 'End workout' }).click();
+
+  await expect(page).toHaveURL(/\/macrocycle\/1$/);
+  expect(writes).toEqual([]);
+});

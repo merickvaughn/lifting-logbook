@@ -10,6 +10,7 @@ import {
   groupTitle,
   isDropped,
   isHeld,
+  loggedSetCount,
   isLiftLogged,
   isWorkoutReadOnly,
   loggedMemberSets,
@@ -269,6 +270,21 @@ export default function WorkoutLogger({
       onDone={finish.leave}
     />
   ) : null;
+  // Ending the day with sets left (#2051): once a set is logged and before every set is.
+  const setCount = loggedSetCount(lifts, state);
+  const setsLeft = setCount.planned - setCount.logged;
+  const canEndEarly = !isReadOnly && setCount.logged > 0 && !allSetsLogged(lifts, state);
+  const setsLoggedText = `${setCount.logged} of ${setCount.planned} sets logged`;
+  function handleEndEarly() {
+    const sets = setsLeft === 1 ? '1 set' : `${setsLeft} sets`;
+    if (!window.confirm(`End the workout with ${sets} unlogged? They stay unlogged, and you can still log them here later.`)) return;
+    handleFinishWorkout();
+  }
+  const endEarlyButton = canEndEarly && (
+    <button className={styles.endEarlyBtn} type="button" onClick={handleEndEarly} disabled={finish.finishing}>
+      {finish.finishing ? 'Finishing…' : 'End workout'}
+    </button>
+  );
   const finishButton = allSetsLogged(lifts, state) && (
     <button
       className={styles.finishBtn}
@@ -308,6 +324,13 @@ export default function WorkoutLogger({
         }}
       >
         {finishButton}
+        {canEndEarly && (
+          <p className={styles.setsLeftNote}>
+            {setsLoggedText}. Finish workout appears once every set is logged; End workout finishes now and
+            leaves the rest unlogged.
+          </p>
+        )}
+        {endEarlyButton}
         {finishDialog}
       </WorkoutOverview>
     );
@@ -621,9 +644,10 @@ export default function WorkoutLogger({
             </button>
           </>
         ) : (
-          <span className={styles.lastExercise}>Last lift</span>
+          <span className={styles.lastExercise}>Last lift{canEndEarly && ` · ${setsLoggedText}`}</span>
         )}
         {finishButton}
+        {!nextComplex && !(onLift && nextPosition) && endEarlyButton}
       </footer>
       {finishDialog}
     </div>

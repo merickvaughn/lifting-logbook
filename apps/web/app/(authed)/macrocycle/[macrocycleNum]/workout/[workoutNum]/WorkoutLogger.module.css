@@ -331,6 +331,30 @@
   background: var(--color-accent-hover);
 }
 
+/* End workout with sets left (#2051): a quieter outline beside Finish workout's fill. */
+.endEarlyBtn {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  background: none;
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.endEarlyBtn:disabled {
+  opacity: 0.5;
+}
+
+.setsLeftNote {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  margin: var(--space-3) 0 var(--space-2);
+}
+
 /* ---------------------------------------------------------------------------
    Body weight gate
    --------------------------------------------------------------------------- */
