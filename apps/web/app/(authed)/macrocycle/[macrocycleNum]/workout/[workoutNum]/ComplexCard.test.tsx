@@ -127,6 +127,15 @@ describe('ComplexCard (#1496)', () => {
     expect(screen.getByLabelText('Bear round 1 Deadlift reps')).toHaveFocus();
   });
 
+  it('moves into a round added again after a discard (#2023)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot());
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.click(screen.getByRole('button', { name: 'Discard Bear round 1' }));
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    expect(screen.getByLabelText('Bear round 1 Deadlift reps')).toHaveFocus();
+  });
+
   it('counts staged rounds as not saved yet on the plan line (#2023)', async () => {
     const user = userEvent.setup();
     renderCard(slot({ workWeights: [300, 300] }));
@@ -293,6 +302,8 @@ describe('ComplexCard (#1496)', () => {
     await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
     await waitFor(() => expect(mockedCreate).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(onWritten).toHaveBeenCalledTimes(1));
+    // Its deadlift is saved and its front squat isn't (#2023).
+    expect(screen.getByRole('group', { name: 'Round 1, partly saved' })).toBeInTheDocument();
   });
 
   it('numbers a new round after the logged ones, and starts the weight from them', async () => {

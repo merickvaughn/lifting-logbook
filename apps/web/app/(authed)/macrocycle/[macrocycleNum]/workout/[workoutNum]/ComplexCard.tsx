@@ -149,17 +149,18 @@ export default function ComplexCard({
 
   // A staged round's first reps field, by round: Add moves there, above the sticky footer (#2023).
   const firstReps = useRef(new Map<number, HTMLInputElement>());
-  const [addedRound, setAddedRound] = useState<number | null>(null);
+  // An object, so adding the same round number again (after a discard) moves there too.
+  const [addedRound, setAddedRound] = useState<{ round: number } | null>(null);
   useEffect(() => {
     if (addedRound === null) return;
-    const input = firstReps.current.get(addedRound);
+    const input = firstReps.current.get(addedRound.round);
     input?.scrollIntoView?.({ block: 'center' });
     input?.focus({ preventScroll: true });
   }, [addedRound]);
 
   function addRound() {
     setError(null);
-    setAddedRound(nextRound);
+    setAddedRound({ round: nextRound });
     setPending((list) => [
       ...list,
       { round: nextRound, reps: components.map((c) => String(c.reps)), saved: components.map(() => undefined) },
@@ -425,7 +426,9 @@ export default function ComplexCard({
           {pending.map((p) => (
             <fieldset key={p.round} className={rowStyles.setForm}>
               {/* A staged round is a draft until Save (#2023). */}
-              <legend>Round {p.round}, not saved yet</legend>
+              <legend>
+                Round {p.round}, {p.saved.some((id) => id !== undefined) ? 'partly saved' : 'not saved yet'}
+              </legend>
               {components.map((c, j) => (
                 <label key={j} className={styles.complexNote}>
                   {c.name}{' '}
