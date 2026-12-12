@@ -38,6 +38,10 @@ describe('proposeMaxReset — the Finish workout reset offer (#1580)', () => {
     });
   });
 
+  it("offers nothing for a capped group's member, which moves by density, as updateMaxes reads it (#2065)", () => {
+    expect(proposeMaxReset(squat({ type: 'density', logged: logged([210, 5], [210, 5], [210, 5]) }))).toBeNull();
+  });
+
   it('offers the weight itself when the target was missed', () => {
     expect(proposeMaxReset(squat({ logged: logged([210, 5], [210, 4], [210, 3]) }))).toEqual({
       lift: 'Back Squat',

@@ -1,4 +1,4 @@
-import type { ProgressionType } from '@lifting-logbook/types';
+import type { GroupTiming, ProgressionType } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import type { CatalogProgression } from '../../catalog/lifts';
 
@@ -12,6 +12,8 @@ export interface ProgressionRow {
   repsLow?: number | null;
   reps: number;
   increment: number;
+  /** The row's group timing (#2064): a capped group's members progress by `density` unless the row names a type. */
+  groupTiming?: GroupTiming | null;
 }
 
 /** A lift's own progression, set by the lifter in Manage Lifts (the `lift_metadata` columns). */
@@ -43,7 +45,7 @@ export interface UserProgressionDefault {
 }
 
 /** Where the resolved type and rep range came from. */
-export type ProgressionSource = 'row' | 'lift' | 'user' | 'catalog' | 'fallback';
+export type ProgressionSource = 'row' | 'cap' | 'lift' | 'user' | 'catalog' | 'fallback';
 
 export interface ResolvedProgression {
   type: ProgressionType;
@@ -62,6 +64,7 @@ export interface ResolvedProgression {
  *
  * The type and rep range come together from the first source that names a type:
  *   1. the program's spec `row`, when it names one (its range is `repsLow`–`reps`);
+ *   1a. `density` when the row is in a capped group (#2065), with the row's reps as its target;
  *   2. the lift's own value (`liftMeta`);
  *   3. the lifter's default (`userDefault`), when set;
  *   4. the built-in `catalogLift`'s default;
@@ -88,6 +91,9 @@ export function resolveProgression(
 
   if (row?.progression) {
     return { type: row.progression, repsLow: row.repsLow ?? null, repsHigh: row.reps, increment, source: 'row' };
+  }
+  if (row?.groupTiming?.kind === 'cap') {
+    return { type: 'density', repsLow: row.repsLow ?? null, repsHigh: row.reps, increment, source: 'cap' };
   }
   if (liftMeta?.progression) {
     return {
