@@ -10,10 +10,10 @@ import {
   groupTitle,
   isDropped,
   isHeld,
-  loggedSetCount,
   isLiftLogged,
   isWorkoutReadOnly,
   loggedMemberSets,
+  loggedSetCount,
   loggerPositions,
   maxResetRows,
   missingMaxStep,
@@ -278,7 +278,8 @@ export default function WorkoutLogger({
   const canEndEarly = !isReadOnly && (setCount.logged > 0 || roundsSaved) && !allSetsLogged(lifts, state);
   const endEarlyNoteId = useId();
   const endEarlyFooterId = useId();
-  const setsLoggedText = `${setCount.logged} of ${setCount.planned} sets logged`;
+  // Says a saved round is kept, since the count is of sets only.
+  const setsLoggedText = `${setCount.logged} of ${setCount.planned} sets logged${roundsSaved ? ', complex rounds saved' : ''}`;
   function handleEndEarly() {
     const sets = setsLeft === 1 ? '1 set' : `${setsLeft} sets`;
     if (!window.confirm(`End the workout with ${sets} unlogged? They stay unlogged, and you can still log them here later.`)) return;

@@ -2073,7 +2073,7 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
 
     // At the last lift the footer points on to the complex, so it's in the overview.
     await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
-    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(/^0 of 3 sets logged\./);
+    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(/^0 of 3 sets logged, complex rounds saved\. /);
   });
 
   it('offers nothing to end before a set is logged, and Finish workout once every set is', () => {
