@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import userEvent from '@testing-library/user-event';
 import type { BodyMeasurementResponse } from '@lifting-logbook/types';
@@ -444,7 +444,7 @@ describe('Body fat by method (#2072)', () => {
     );
     const user = await openTab([fat('2026-11-01', 20, 'dexa')]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Body fat');
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Body-fat method' }), 'US Navy tape method');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Body-fat method' }), 'US Navy tape method (calculated)');
     const table = await screen.findByRole('table', { name: 'Body fat, US Navy tape method by date, newest first' });
     expect(within(table).getAllByRole('row')[1]?.textContent).toBe('2026-11-0217.3 %');
     expect(mockFatHistory).toHaveBeenCalledWith('us_navy');
@@ -459,10 +459,13 @@ describe('Body fat by method (#2072)', () => {
       'These formulas were developed on groups of men and women. For most people, pick your sex at birth. If hormone therapy has changed your body composition, neither is validated for you; pick the one that matches your results from other methods, or use another method.',
     );
     await user.click(within(prompt).getByRole('radio', { name: 'Female' }));
+    // The API answers the read after the save with the saved formula.
+    mockFatHistory.mockResolvedValue({ ...NO_FAT_HISTORY, formula: 'female' });
     await user.click(within(prompt).getByRole('button', { name: 'Save formula' }));
     expect(mockSaveFormula).toHaveBeenCalledWith('female');
     await waitFor(() => expect(within(form()).queryByRole('group', { name: 'Body-fat formula: male / female' })).toBeNull());
-    expect(screen.getByText('Saved the body-fat formula.')).toBeInTheDocument();
+    expect(screen.getByText('Saved the body-fat formula: female.')).toBeInTheDocument();
+    expect(within(form()).getByText(/calculates this from your height, neck, natural waist and hips\. .* It uses the female formula\./)).toBeInTheDocument();
   });
 
   it('does not ask for the formula once it is set', async () => {
@@ -472,5 +475,69 @@ describe('Body fat by method (#2072)', () => {
     await user.selectOptions(methodSelect(), 'Relative Fat Mass (calculated from tape)');
     expect(within(form()).getByText(/calculates this from your height and natural waist/)).toBeInTheDocument();
     expect(within(form()).queryByRole('group', { name: 'Body-fat formula: male / female' })).toBeNull();
+  });
+
+  it('shows the saved formula, and lets it be changed', async () => {
+    mockFatHistory.mockResolvedValue({ ...NO_FAT_HISTORY, formula: 'male' });
+    const user = await openTab();
+    await waitFor(() => expect(mockFatHistory).toHaveBeenCalled());
+    await user.selectOptions(methodSelect(), 'US Navy tape method (calculated from tape)');
+    expect(within(form()).getByText(/from your height, neck and natural waist\. .* It uses the male formula\./)).toBeInTheDocument();
+    await user.click(within(form()).getByRole('button', { name: 'Change formula' }));
+    const prompt = within(form()).getByRole('group', { name: 'Body-fat formula: male / female' });
+    expect(within(prompt).getByRole('radio', { name: 'Male' })).toBeChecked();
+    await user.click(within(prompt).getByRole('radio', { name: 'Female' }));
+    await user.click(within(prompt).getByRole('button', { name: 'Save formula' }));
+    expect(mockSaveFormula).toHaveBeenCalledWith('female');
+  });
+
+  it('never asks for the formula while the setting is unread or its read failed', async () => {
+    let fail: (e: Error) => void = () => {};
+    mockFatHistory.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    const user = await openTab();
+    await user.selectOptions(methodSelect(), 'US Navy tape method (calculated from tape)');
+    expect(within(form()).queryByRole('group', { name: 'Body-fat formula: male / female' })).toBeNull();
+    fail(new Error('network'));
+    expect(await within(form()).findByText(/couldn’t read your body-fat formula/)).toBeInTheDocument();
+    expect(within(form()).queryByRole('group', { name: 'Body-fat formula: male / female' })).toBeNull();
+    expect(logClientError).toHaveBeenCalledWith('fetchBodyFatHistory', expect.any(Error));
+  });
+
+  it('reads the body-fat history again for a body-fat source, not for another kind', async () => {
+    const user = await openTab();
+    await waitFor(() => expect(mockFatHistory).toHaveBeenCalledTimes(1));
+    await user.type(within(form()).getByRole('spinbutton', { name: 'Chest (in)' }), '40');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await screen.findByText(/Saved 1 measurement/);
+    expect(mockFatHistory).toHaveBeenCalledTimes(1);
+    await user.type(within(form()).getByRole('spinbutton', { name: 'Natural waist (in)' }), '34');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() => expect(mockFatHistory).toHaveBeenCalledTimes(2));
+  });
+
+  it('starts the chart on the method the API says is newest, else breaks a same-date tie by list order', async () => {
+    const readings = [fat('2026-11-01', 20, 'dexa'), fat('2026-11-01', 23, 'calipers')];
+    let user = await openTab(readings);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Body fat');
+    expect(screen.getByRole('combobox', { name: 'Body-fat method' })).toHaveValue('calipers');
+    cleanup();
+    mockFatHistory.mockResolvedValue({ ...NO_FAT_HISTORY, methods: ['dexa', 'calipers'] });
+    user = await openTab(readings);
+    await waitFor(() => expect(mockFatHistory).toHaveBeenCalled());
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Body fat');
+    expect(screen.getByRole('combobox', { name: 'Body-fat method' })).toHaveValue('dexa');
+  });
+
+  it('clears a "Deleted" message once measurements are saved', async () => {
+    const mockDelete = deleteMeasurement as jest.MockedFunction<typeof deleteMeasurement>;
+    mockDelete.mockReset().mockResolvedValue(undefined);
+    const user = await openTab([m('2026-11-01', 'chest', 40), m('2026-11-01', 'neck', 15)]);
+    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-01' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-01' }));
+    await screen.findByText('Deleted Chest of 2026-11-01.');
+    await user.type(within(form()).getByRole('spinbutton', { name: 'Chest (in)' }), '41');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await screen.findByText(/Saved 1 measurement/);
+    expect(screen.queryByText('Deleted Chest of 2026-11-01.')).toBeNull();
   });
 });

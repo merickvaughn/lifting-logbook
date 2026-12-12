@@ -135,7 +135,7 @@ export default function HistoryTabs({
     // What the API replaced: each value's own date, kind and side, and a limb's other form.
     const gone = values.flatMap((v) => {
       const side = v.side ?? 'none';
-      return replacedSides(v.kind, side).map((s) => measurementKey({ date, kind: v.kind, side: s, ...(v.method && { method: v.method }) }));
+      return replacedSides(v.kind, side).map((s) => measurementKey({ date, kind: v.kind, side: s }));
     });
     const added = values.map(
       (v): BodyMeasurementResponse => ({

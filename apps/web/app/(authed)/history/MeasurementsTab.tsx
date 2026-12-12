@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BODY_FAT_KIND, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
+import { BODY_FAT_KIND, BODY_FAT_SOURCE_KINDS, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
 import { BODY_FAT_FORMULAS, BODY_FAT_METHODS, LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
 import type {
   BodyFatFormula,
@@ -52,12 +52,30 @@ function rowName(row: { kind: { label: string }; side: BodyMeasurementSide; meth
 /** The recordable methods the form offers, then the two the app calculates (#2072). */
 const FORM_BODY_FAT_METHODS = BODY_FAT_METHODS.filter((m) => m !== 'not_recorded' && !isCalculatedBodyFatMethod(m));
 const CALCULATED_METHODS = BODY_FAT_METHODS.filter(isCalculatedBodyFatMethod);
-/** What a calculated method is worked out from. */
-const CALCULATED_FROM: Partial<Record<BodyFatMethod, string>> = {
-  us_navy: 'your height, neck and natural waist, and hips with the female formula',
-  relative_fat_mass: 'your height and natural waist',
-};
+/** What a calculated method is worked out from, by formula setting (null while unknown). */
+function calculatedFrom(method: BodyFatMethod, formula: BodyFatFormula | null): string {
+  if (method === 'us_navy') {
+    if (formula === 'male') return 'your height, neck and natural waist';
+    if (formula === 'female') return 'your height, neck, natural waist and hips';
+    return 'your height, neck and natural waist, and your hips too with the female formula';
+  }
+  if (method === 'relative_fat_mass') return 'your height and natural waist';
+  return 'your tape measurements';
+}
 const FORMULA_LABEL: Record<BodyFatFormula, string> = { male: 'Male', female: 'Female' };
+/** The values a calculated body-fat reading is worked out from, as one string that changes when they do. */
+function bodyFatSourcesKey(measurements: readonly BodyMeasurementResponse[]): string {
+  return measurements
+    .filter((e) => BODY_FAT_SOURCE_KINDS.includes(e.kind))
+    .map((e) => `${e.date}|${e.kind}|${e.side}|${e.method ?? ''}|${e.value}|${e.unit}`)
+    .join(',');
+}
+/**
+ * The body-fat formula setting as the page knows it (#2072): a formula, null when the lifter has
+ * set none, or not known yet ('unread') or at all ('failed'). Only null asks for it, so a slow or
+ * failed read never offers to overwrite a saved setting.
+ */
+type FormulaState = BodyFatFormula | null | 'unread' | 'failed';
 
 /**
  * History > Measurements (#1866): the weigh-ins section (`weight`), then the other body
@@ -95,25 +113,30 @@ export default function MeasurementsTab({
   const actionButtons = useRef(new Map<string, HTMLButtonElement>());
   const heading = useRef<HTMLHeadingElement>(null);
   const [deleted, setDeleted] = useState<string | null>(null);
-  // The formula setting and the calculated methods the API offers (#2072), read again after each
-  // change of the measurements or the formula. Without them the form still records, and the chart
-  // offers the recorded methods.
-  const [formula, setFormula] = useState<BodyFatFormula | null>(null);
-  const [calculated, setCalculated] = useState<BodyFatMethod[]>([]);
+  // The formula setting and the body-fat methods the API lists, newest reading's first (#2072), read
+  // again when a value body fat is worked out from changes, or the formula does. Without them the
+  // form still records, and the chart offers the recorded methods.
+  const [formula, setFormula] = useState<FormulaState>('unread');
+  const [apiMethods, setApiMethods] = useState<BodyFatMethod[]>([]);
   const [formulaSaves, setFormulaSaves] = useState(0);
+  const fatSources = useMemo(() => bodyFatSourcesKey(measurements), [measurements]);
   useEffect(() => {
     let live = true;
     fetchBodyFatHistory()
       .then((history) => {
         if (!live) return;
         setFormula(history.formula);
-        setCalculated(history.methods.filter(isCalculatedBodyFatMethod));
+        setApiMethods(history.methods);
       })
-      .catch((e: unknown) => logClientError('fetchBodyFatHistory', e));
+      .catch((e: unknown) => {
+        logClientError('fetchBodyFatHistory', e);
+        if (live) setFormula((f) => (f === 'unread' ? 'failed' : f));
+      });
     return () => {
       live = false;
     };
-  }, [measurements, formulaSaves]);
+  }, [fatSources, formulaSaves]);
+  const calculated = useMemo(() => apiMethods.filter(isCalculatedBodyFatMethod), [apiMethods]);
   /**
    * The rows whose button may take focus after a render, first one still shown wins: its Confirm or
    * Delete, then the row after it, then the one before; the heading if none is left.
@@ -221,7 +244,10 @@ export default function MeasurementsTab({
 
         <RecordMeasurements
           lengthUnit={lengthUnit}
-          onRecorded={onRecorded}
+          onRecorded={(date, values) => {
+            setDeleted(null);
+            onRecorded(date, values);
+          }}
           formula={formula}
           onFormulaSaved={(saved) => {
             setFormula(saved);
@@ -334,7 +360,14 @@ export default function MeasurementsTab({
                 </tbody>
               </table>
             </div>
-            <MeasurementChart measurements={measurements} kinds={chartKinds} lengthUnit={lengthUnit} calculated={calculated} />
+            <MeasurementChart
+              measurements={measurements}
+              kinds={chartKinds}
+              lengthUnit={lengthUnit}
+              calculated={calculated}
+              newestMethod={apiMethods[0]}
+              fatSources={fatSources}
+            />
           </>
         )}
       </section>
@@ -353,8 +386,8 @@ function RecordMeasurements({
 }: {
   lengthUnit: LengthUnit;
   onRecorded: (date: string, values: BodyMeasurementValue[]) => void;
-  /** The body-fat formula setting, null while unset or unread (#2072). */
-  formula: BodyFatFormula | null;
+  /** The body-fat formula setting (#2072). */
+  formula: FormulaState;
   onFormulaSaved: (formula: BodyFatFormula) => void;
 }) {
   const [date, setDate] = useState(localToday);
@@ -368,6 +401,8 @@ function RecordMeasurements({
   const [fatMethod, setFatMethod] = useState<BodyFatMethod | ''>('');
   const errorId = useId();
   const fatCalculated = fatMethod !== '' && isCalculatedBodyFatMethod(fatMethod);
+  const [changingFormula, setChangingFormula] = useState(false);
+  const knownFormula = formula === 'male' || formula === 'female' ? formula : null;
 
   const set = (key: string, value: string) => {
     setFields((f) => ({ ...f, [key]: value }));
@@ -484,15 +519,27 @@ function RecordMeasurements({
                 )}
                 {kind.id === BODY_FAT_KIND && fatCalculated && (
                   <p className={styles.bodyWeightHint} aria-live="polite">
-                    The app calculates this from {CALCULATED_FROM[fatMethod as BodyFatMethod]}. Record those here; no
+                    The app calculates this from {calculatedFrom(fatMethod, knownFormula)}. Record those here; no
                     percentage is saved.
+                    {knownFormula && !changingFormula && (
+                      <>
+                        {' '}
+                        It uses the {knownFormula} formula.{' '}
+                        <button type="button" className={styles.bodyWeightButton} onClick={() => setChangingFormula(true)}>
+                          Change formula
+                        </button>
+                      </>
+                    )}
+                    {formula === 'failed' && ' We couldn’t read your body-fat formula just now. Try again in a moment.'}
                   </p>
                 )}
-                {kind.id === BODY_FAT_KIND && fatCalculated && formula === null && (
+                {kind.id === BODY_FAT_KIND && fatCalculated && (formula === null || changingFormula) && (
                   <FormulaPrompt
+                    current={knownFormula}
                     onSaved={(chosen) => {
                       onFormulaSaved(chosen);
-                      setSaved('Saved the body-fat formula.');
+                      setChangingFormula(false);
+                      setSaved(`Saved the body-fat formula: ${FORMULA_LABEL[chosen].toLowerCase()}.`);
                     }}
                   />
                 )}
@@ -584,8 +631,15 @@ function RecordMeasurements({
  * The body-fat formula setting, asked for when a calculated method is first chosen (#2072), with
  * the proposal's label and note. Saving it is a write of its own, apart from the measurements.
  */
-function FormulaPrompt({ onSaved }: { onSaved: (formula: BodyFatFormula) => void }) {
-  const [choice, setChoice] = useState<BodyFatFormula | null>(null);
+function FormulaPrompt({
+  current,
+  onSaved,
+}: {
+  /** The saved formula when the lifter is changing it, else null. */
+  current: BodyFatFormula | null;
+  onSaved: (formula: BodyFatFormula) => void;
+}) {
+  const [choice, setChoice] = useState<BodyFatFormula | null>(current);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = useId();
@@ -652,6 +706,8 @@ const MeasurementChart = memo(function MeasurementChart({
   kinds,
   lengthUnit,
   calculated,
+  newestMethod,
+  fatSources,
 }: {
   measurements: BodyMeasurementResponse[];
   /** The kinds with a value, in catalog order; a limb's sides repeat its kind. */
@@ -659,6 +715,10 @@ const MeasurementChart = memo(function MeasurementChart({
   lengthUnit: LengthUnit;
   /** The calculated body-fat methods the API has readings for (#2072). */
   calculated: readonly BodyFatMethod[];
+  /** The method of the newest body-fat reading, calculated ones included, when the API has said. */
+  newestMethod: BodyFatMethod | undefined;
+  /** Changes when a value body fat is worked out from changes, to read a calculated series again. */
+  fatSources: string;
 }) {
   // Body fat is offered once the API calculates it, even with no recorded reading (#2072).
   const fatKind = RECORDABLE_MEASUREMENT_KINDS.find((k) => k.id === BODY_FAT_KIND);
@@ -670,21 +730,31 @@ const MeasurementChart = memo(function MeasurementChart({
   // lists, starting on the newest reading's method.
   const recorded = recordedBodyFatMethods(measurements);
   const methods = BODY_FAT_METHODS.filter((m) => recorded.includes(m) || calculated.includes(m));
-  const newestFat = measurements
+  // Without the API's answer, the newest recorded reading's; a tie on date goes by list order.
+  const newestRecorded = measurements
     .filter((e) => e.kind === BODY_FAT_KIND)
-    .reduce<BodyMeasurementResponse | undefined>((a, e) => (a === undefined || e.date > a.date ? e : a), undefined);
+    .map((e) => ({ date: e.date, method: bodyFatMethodOf(e) ?? 'not_recorded' }))
+    .reduce<{ date: string; method: BodyFatMethod } | undefined>(
+      (a, e) =>
+        a === undefined ||
+        e.date > a.date ||
+        (e.date === a.date && BODY_FAT_METHODS.indexOf(e.method) < BODY_FAT_METHODS.indexOf(a.method))
+          ? e
+          : a,
+      undefined,
+    )?.method;
   const [pickedMethod, setPickedMethod] = useState<BodyFatMethod | null>(null);
-  const method =
-    pickedMethod !== null && methods.includes(pickedMethod)
-      ? pickedMethod
-      : (newestFat ? bodyFatMethodOf(newestFat) : undefined) ?? methods[0];
+  const method = [pickedMethod, newestMethod, newestRecorded, methods[0]].find(
+    (m): m is BodyFatMethod => m != null && methods.includes(m),
+  );
   const isFat = kind?.id === BODY_FAT_KIND;
   const fetchMethod = isFat && method !== undefined && isCalculatedBodyFatMethod(method) ? method : null;
   const [fetched, setFetched] = useState<{ method: BodyFatMethod; series: MeasurementSeries[] } | 'failed' | null>(null);
   useEffect(() => {
     if (fetchMethod === null) return;
     let live = true;
-    setFetched(null);
+    // A new method starts at Loading; reading the same one again keeps its chart until the answer.
+    setFetched((f) => (f !== null && f !== 'failed' && f.method === fetchMethod ? f : null));
     fetchBodyFatHistory(fetchMethod)
       .then((history) => {
         if (!live) return;
@@ -698,16 +768,18 @@ const MeasurementChart = memo(function MeasurementChart({
     return () => {
       live = false;
     };
-  }, [fetchMethod, measurements]);
+  }, [fetchMethod, fatSources]);
   if (!kind) return null;
   const unit = displayUnitFor(kind, lengthUnit);
+  /** The chart's and its table's name: the kind, and for body fat its method. */
+  const chartName = isFat && method !== undefined ? `${kind.label}, ${BODY_FAT_METHOD_LABELS[method]}` : kind.label;
   const methodPicker = isFat && methods.length > 1 && (
     <label className={styles.measureUnit}>
       Body-fat method{' '}
       <select className={styles.select} value={method} onChange={(e) => setPickedMethod(e.target.value as BodyFatMethod)}>
         {methods.map((m) => (
           <option key={m} value={m}>
-            {BODY_FAT_METHOD_LABELS[m]}
+            {isCalculatedBodyFatMethod(m) ? `${BODY_FAT_METHOD_LABELS[m]} (calculated)` : BODY_FAT_METHOD_LABELS[m]}
           </option>
         ))}
       </select>
@@ -760,8 +832,7 @@ const MeasurementChart = memo(function MeasurementChart({
   const firstDate = dates[0];
   const lastDate = dates[dates.length - 1];
   const sideNames = series.map((s) => (s.side === 'none' ? 'one value' : SIDE_LABEL[s.side].toLowerCase()));
-  const what = isFat && method !== undefined ? `${kind.label}, ${BODY_FAT_METHOD_LABELS[method]},` : kind.label;
-  const label = `${what} over time, ${sideNames.join(' and ')}, between ${min} and ${max} ${unit}`;
+  const label = `${isFat ? `${chartName},` : chartName} over time, ${sideNames.join(' and ')}, between ${min} and ${max} ${unit}`;
 
   return (
     <div className={styles.measureChart}>
@@ -804,7 +875,7 @@ const MeasurementChart = memo(function MeasurementChart({
         <p className={styles.bodyWeightHint}>{series.map((s) => SIDE_LINE[s.side].legend).join('. ')}.</p>
       )}
       <div className={styles.tableWrapper}>
-        <table className={styles.table} aria-label={`${isFat && method !== undefined ? `${kind.label}, ${BODY_FAT_METHOD_LABELS[method]}` : kind.label} by date, newest first`}>
+        <table className={styles.table} aria-label={`${chartName} by date, newest first`}>
           <thead>
             <tr>
               <th scope="col">Date</th>

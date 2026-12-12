@@ -93,6 +93,9 @@
 
 .searchInput,
 .select {
+  /* A long option, such as a body-fat method's name, shrinks the select on a phone (#2072). */
+  max-width: 100%;
+  min-width: 0;
   padding: 0.375rem 0.625rem;
   border: 1px solid var(--color-border, #d1d5db);
   border-radius: 4px;
@@ -430,6 +433,8 @@
 
 .measureUnit {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 0.75rem;
@@ -441,6 +446,8 @@
 }
 
 .measureGroup {
+  /* A fieldset is as wide as its widest content by default; let a long select shrink instead (#2072). */
+  min-width: 0;
   margin: 0.75rem 0;
   padding: 0.5rem 0.75rem 0.75rem;
   border: 1px solid var(--color-border);
@@ -477,6 +484,8 @@
 
 .measureField {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 0.375rem;
   font-size: 0.875rem;
