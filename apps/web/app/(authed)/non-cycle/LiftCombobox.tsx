@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { liftMatchesQuery } from '@/lib/liftNames';
 import styles from './NonCycleWorkout.module.css';
 
@@ -10,7 +10,9 @@ import styles from './NonCycleWorkout.module.css';
  * lifter had to guess a valid name. Arrow keys move through the options, Enter picks one and
  * Escape closes the list; any other name can still be typed, for a lift outside the catalog.
  * The list shows every match, scrolling past a few, and a lift matches on any of its spellings,
- * so every catalog lift can be found with or without typing (#2117).
+ * so every catalog lift can be found with or without typing (#2117). A click or tap opens the list
+ * too, so it can be browsed without a keyboard, and the option the arrow keys reach scrolls into
+ * view.
  */
 export default function LiftCombobox({
   value,
@@ -29,6 +31,11 @@ export default function LiftCombobox({
   const query = value.trim().toLowerCase();
   const matches = options.filter((name) => name.toLowerCase() !== query && liftMatchesQuery(name, query));
   const expanded = open && matches.length > 0;
+
+  // The list scrolls past a few options, so keep the one the arrow keys reached in view (#2117).
+  useEffect(() => {
+    if (expanded && active >= 0) document.getElementById(`${ids}-opt-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [expanded, active, ids]);
 
   function pick(name: string) {
     onChange(name);
@@ -75,6 +82,8 @@ export default function LiftCombobox({
             setActive(-1);
           }}
           onKeyDown={onKeyDown}
+          // A click or tap opens the list, so it can be browsed without a keyboard (#2117).
+          onClick={() => setOpen(true)}
           onBlur={() => {
             setOpen(false);
             setActive(-1);

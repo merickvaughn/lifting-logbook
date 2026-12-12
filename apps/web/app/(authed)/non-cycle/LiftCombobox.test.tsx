@@ -28,6 +28,30 @@ describe('LiftCombobox offers every catalog lift (#2117)', () => {
     expect(listed()).toEqual([...PICKER_LIFT_NAMES]);
   });
 
+  it('lists every lift when the field is clicked or tapped, with no keyboard', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    expect(listed()).toEqual([...PICKER_LIFT_NAMES]);
+  });
+
+  it('scrolls the option the arrow keys reach into view', async () => {
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? '');
+    };
+    try {
+      const user = userEvent.setup();
+      render(<Harness options={PICKER_LIFT_NAMES} />);
+      screen.getByRole('combobox', { name: 'Lift' }).focus();
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+      expect(scrolled.at(-1)).toBe(PICKER_LIFT_NAMES[2]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('offers each lift as its name is typed', async () => {
     const user = userEvent.setup();
     render(<Harness options={PICKER_LIFT_NAMES} />);
