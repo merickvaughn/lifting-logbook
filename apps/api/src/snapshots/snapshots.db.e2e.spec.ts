@@ -120,6 +120,8 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   // `setGroup`, `setStyle` and `stages` are nullable (#1738), so one taken before them restores its
   // sets ungrouped and in one stage, as every set logged before them was. `overTime` defaults to
   // false (#2066), so one taken before it restores its sets as inside their zone, as they were.
+  // `modificationAmounts` defaults to an empty object (#2156), so one taken before it restores its
+  // sets with no amounts, as every set logged before it had.
   LiftRecord: [
     'complex',
     'complexRound',
@@ -129,6 +131,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'lift',
     'loggedBodyWeight',
     'macrocycleNum',
+    'modificationAmounts',
     'modifications',
     'notes',
     'occurrence',
