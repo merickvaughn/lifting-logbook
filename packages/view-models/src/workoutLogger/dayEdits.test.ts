@@ -9,6 +9,7 @@ import {
   isLiftLogged,
   isWorkoutReadOnly,
   liveSets,
+  loggedSetCount,
   nextAddedSet,
   nextSetNum,
   NO_DAY_EDITS,
@@ -108,6 +109,16 @@ describe('whether the workout is logged', () => {
     expect(allSetsLogged([squat, lift({ lift: 'Curl', focus: { area: 'Arms', summary: '3 × 10' } })], state(both))).toBe(true);
     expect(allSetsLogged([squat], state(both.slice(0, 1)))).toBe(false);
     expect(allSetsLogged([lift({ focus: { area: 'Arms', summary: '' } })], state())).toBe(false);
+  });
+
+  it('counts the logged and planned sets as finishing does (#2051)', () => {
+    const curl = lift({ lift: 'Curl', focus: { area: 'Arms', summary: '3 × 10' } });
+    expect(loggedSetCount([squat, curl], state(both.slice(0, 1)))).toEqual({ logged: 1, planned: 2 });
+    expect(loggedSetCount([squat], state())).toEqual({ logged: 0, planned: 2 });
+    const dropped = withSetDropped(NO_DAY_EDITS, setKey(squat, 2));
+    expect(loggedSetCount([squat], state(both.slice(0, 1), dropped))).toEqual({ logged: 1, planned: 1 });
+    const added = withSetAdded(NO_DAY_EDITS, key, { setNum: 3, totalLoad: 210, reps: 5 });
+    expect(loggedSetCount([squat], state(both, added))).toEqual({ logged: 2, planned: 3 });
   });
 
   it('stays loggable for a visit that opened loggable, or with an added set to log', () => {

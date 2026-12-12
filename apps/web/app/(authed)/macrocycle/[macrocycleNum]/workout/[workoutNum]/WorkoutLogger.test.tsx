@@ -2135,3 +2135,99 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
     expect(mockPush).not.toHaveBeenCalled();
   });
 });
+
+describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
+  const squat = (loggedCount: number) =>
+    makeLift({
+      workingSets: [1, 2, 3].map((setNum) => ({
+        setNum,
+        totalLoad: 225,
+        reps: 5,
+        amrap: false,
+        ...(setNum <= loggedCount && { existing: { id: `rec-${setNum}`, weight: 225, reps: 5, notes: '' } }),
+      })),
+    });
+  let confirmSpy: jest.SpyInstance<boolean, [message?: string]>;
+  beforeEach(() => {
+    confirmSpy = jest.spyOn(window, 'confirm');
+  });
+  afterEach(() => {
+    confirmSpy.mockRestore();
+  });
+
+  it('says what is left and offers End workout, which leaves the rest unlogged', async () => {
+    const user = userEvent.setup();
+    confirmSpy.mockReturnValue(true);
+    render(<WorkoutLogger {...makeProps({ lifts: [squat(1)] })} />);
+
+    expect(screen.queryByRole('button', { name: 'Finish workout' })).not.toBeInTheDocument();
+    expect(screen.getByText('Last lift · 1 of 3 sets logged')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription('Last lift · 1 of 3 sets logged');
+    await user.click(screen.getByRole('button', { name: 'End workout' }));
+
+    expect(confirmSpy).toHaveBeenCalledWith(
+      'End the workout with 2 sets unlogged? They stay unlogged, and you can still log them here later.',
+    );
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    expect(mockCreateLiftRecord).not.toHaveBeenCalled();
+  });
+
+  it('stays on the workout when the lifter cancels', async () => {
+    const user = userEvent.setup();
+    confirmSpy.mockReturnValue(false);
+    render(<WorkoutLogger {...makeProps({ lifts: [squat(2)] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'End workout' }));
+
+    expect(confirmSpy).toHaveBeenCalledWith(
+      'End the workout with 1 set unlogged? They stay unlogged, and you can still log them here later.',
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('offers it in the overview too, with the count in words', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ lifts: [squat(1)] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+
+    expect(screen.getByText(/^1 of 3 sets logged\. Finish workout appears once every set is logged/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(
+      /^1 of 3 sets logged\. Finish workout appears once every set is logged/,
+    );
+  });
+
+  it('offers it once only a complex round is saved', async () => {
+    const user = userEvent.setup();
+    const bear = {
+      complex: {
+        found: true,
+        name: 'Bear',
+        components: [{ lift: 'Deadlift', reps: 1, name: 'Deadlift' }],
+        limitingLift: 'Deadlift',
+        missing: [],
+      },
+      tm: 150,
+      workWeights: [150],
+      ordinal: 0,
+      logged: [{ id: 'r-bear', setNum: 1, weight: 150, reps: 1, lift: 'deadlift', complexRound: 1 }],
+      timerAvailable: true,
+    };
+    render(<WorkoutLogger {...makeProps({ lifts: [squat(0)], complexes: [bear] })} />);
+
+    // At the last lift the footer points on to the complex, so it's in the overview.
+    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(/^0 of 3 sets logged, complex rounds saved\. /);
+  });
+
+  it('offers nothing to end before a set is logged, and Finish workout once every set is', () => {
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [squat(0)] })} />);
+    expect(screen.queryByRole('button', { name: 'End workout' })).not.toBeInTheDocument();
+    expect(screen.getByText('Last lift')).toBeInTheDocument();
+    unmount();
+
+    render(<WorkoutLogger {...makeProps({ lifts: [squat(3)] })} />);
+    expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'End workout' })).not.toBeInTheDocument();
+  });
+});

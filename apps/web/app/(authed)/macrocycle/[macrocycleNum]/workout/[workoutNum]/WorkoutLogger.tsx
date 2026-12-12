@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { convertWeight } from '@lifting-logbook/core';
 import {
   allSetsLogged,
@@ -13,6 +13,7 @@ import {
   isLiftLogged,
   isWorkoutReadOnly,
   loggedMemberSets,
+  loggedSetCount,
   loggerPositions,
   maxResetRows,
   missingMaxStep,
@@ -272,6 +273,33 @@ export default function WorkoutLogger({
       onDone={finish.leave}
     />
   ) : null;
+  // Ending the day with sets left (#2051): once a set is logged and before every set is.
+  const setCount = loggedSetCount(lifts, state);
+  const setsLeft = setCount.planned - setCount.logged;
+  // A saved complex round counts as a start too: a lifter may do the complex first.
+  const roundsSaved = complexes.some((slot) => (complexLogged.get(slot.ordinal) ?? slot.logged).length > 0);
+  const canEndEarly = !isReadOnly && (setCount.logged > 0 || roundsSaved) && !allSetsLogged(lifts, state);
+  const endEarlyNoteId = useId();
+  const endEarlyFooterId = useId();
+  // Says a saved round is kept, since the count is of sets only.
+  const setsLoggedText = `${setCount.logged} of ${setCount.planned} sets logged${roundsSaved ? ', complex rounds saved' : ''}`;
+  function handleEndEarly() {
+    const sets = setsLeft === 1 ? '1 set' : `${setsLeft} sets`;
+    if (!window.confirm(`End the workout with ${sets} unlogged? They stay unlogged, and you can still log them here later.`)) return;
+    handleFinishWorkout();
+  }
+  // Tied to the text beside it, which says what it does (#2051).
+  const endEarlyButton = (describedBy: string) => canEndEarly && (
+    <button
+      className={styles.endEarlyBtn}
+      type="button"
+      aria-describedby={describedBy}
+      onClick={handleEndEarly}
+      disabled={finish.finishing}
+    >
+      {finish.finishing ? 'Finishing…' : 'End workout'}
+    </button>
+  );
   const finishButton = allSetsLogged(lifts, state) && (
     <button
       className={styles.finishBtn}
@@ -311,6 +339,13 @@ export default function WorkoutLogger({
         }}
       >
         {finishButton}
+        {canEndEarly && (
+          <p id={endEarlyNoteId} className={styles.setsLeftNote}>
+            {setsLoggedText}. Finish workout appears once every set is logged; End workout finishes now and
+            leaves the rest unlogged.
+          </p>
+        )}
+        {endEarlyButton(endEarlyNoteId)}
         {finishDialog}
       </WorkoutOverview>
     );
@@ -633,9 +668,10 @@ export default function WorkoutLogger({
             </button>
           </>
         ) : (
-          <span className={styles.lastExercise}>Last lift</span>
+          <span id={endEarlyFooterId} className={styles.lastExercise}>Last lift{canEndEarly && ` · ${setsLoggedText}`}</span>
         )}
         {finishButton}
+        {!nextComplex && !(onLift && nextPosition) && endEarlyButton(endEarlyFooterId)}
       </footer>
       {finishDialog}
     </div>
