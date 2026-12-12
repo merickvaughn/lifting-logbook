@@ -138,6 +138,7 @@ export function toTimerLiftPlans(
       ...(detail.groupTiming?.kind === 'workrest' && {
         durations: { prep: 0, workSet: detail.groupTiming.workSeconds, restWork: detail.groupTiming.restSeconds },
         intervals: true,
+        workRest: true,
       }),
     };
   });

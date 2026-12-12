@@ -295,7 +295,7 @@ describe('buildTimerQueue — a work/rest timing (#2150)', () => {
   it('runs one lift as rounds of work then rest on its own clock, ignoring the lifter’s prep and rest', () => {
     const queue = buildTimerQueue(
       [
-        { lift: 'Thruster', group: 'A', intervals: true, durations: workRest, sets: rounds(3, '10 × 65 lbs') },
+        { lift: 'Thruster', group: 'A', intervals: true, workRest: true, durations: workRest, sets: rounds(3, '10 × 65 lbs') },
         { lift: 'Bench Press', sets: [{ type: 'work', setLabel: 'Set 1', spec: '5 × 200 lbs' }] },
       ],
       own(),
@@ -316,8 +316,8 @@ describe('buildTimerQueue — a work/rest timing (#2150)', () => {
   it('rests after every member’s work in a group, and moves on by itself until the last round', () => {
     const queue = buildTimerQueue(
       [
-        { lift: 'Thruster', group: 'A', intervals: true, durations: workRest, sets: rounds(2, '10 × 65 lbs') },
-        { lift: 'Burpee', group: 'A', intervals: true, durations: workRest, sets: rounds(2, '10 × 0 lbs') },
+        { lift: 'Thruster', group: 'A', intervals: true, workRest: true, durations: workRest, sets: rounds(2, '10 × 65 lbs') },
+        { lift: 'Burpee', group: 'A', intervals: true, workRest: true, durations: workRest, sets: rounds(2, '10 × 0 lbs') },
       ],
       own(),
     );
@@ -330,6 +330,24 @@ describe('buildTimerQueue — a work/rest timing (#2150)', () => {
       ['rest', 'Thruster', 'Round 2', 10, true],
       ['set', 'Burpee', 'Round 2', 20, false],
     ]);
+  });
+
+  it('leaves a timed complex in an untimed group as it was: the gap between lifts, and a rest that counts', () => {
+    const gapped = own();
+    const queue = buildTimerQueue(
+      [
+        { lift: 'Complex', group: 'A', intervals: true, durations: workRest, sets: rounds(2, '1 × 95 lbs') },
+        { lift: 'Burpee', group: 'A', sets: rounds(2, '10 × 0 lbs') },
+      ],
+      { ...gapped, behavior: { ...gapped.behavior, groupGap: 30 } },
+    );
+    expect(phasesOf(queue).slice(0, 4)).toEqual([
+      ['set', 'Complex', 'Round 1', 20, false],
+      ['rest', 'Complex', 'Round 1', 30, true],
+      ['prep', 'Burpee', 'Round 1', 15, false],
+      ['set', 'Burpee', 'Round 1', 45, false],
+    ]);
+    expect(queue.filter((p) => p.kind === 'rest' && p.label === 'Between lifts')).toHaveLength(2);
   });
 });
 

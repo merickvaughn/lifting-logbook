@@ -1,4 +1,5 @@
 import type { LastSetPlan, LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
+import { rowGroupOptOut } from "@lifting-logbook/types/values";
 import { floorToIncrement, MROUND, setRepsTarget, topSetNum } from "@src/core/constants";
 import { LiftingProgramSpec, LiftOverride, LiftRecord, ModificationMax, TrainingMax } from "@src/core/models";
 import { lookupLift, NamedLift } from "../../catalog/builtInLift";
@@ -300,12 +301,22 @@ export function updateMaxes(
     if (!dayRowFor) {
       const day = days[record.workoutNum - 1];
       const dayRows = day ? specRowsForWorkoutDay(programSpec, day.week, day.offset) : [];
-      dayRowFor = lookupByLift(
-        resolveDayPrescriptions(
-          dayRows,
-          options.liftOverrides.get(record.workoutNum) ?? [],
-        ).rowByStoredLift,
-      );
+      const overrides = options.liftOverrides.get(record.workoutNum) ?? [];
+      const rowFor = lookupByLift(resolveDayPrescriptions(dayRows, overrides).rowByStoredLift);
+      // A workout that split a row group (#1846) ran its lifts untimed, so a work/rest row (#2150)
+      // progresses there by its own sets, as the logger planned them.
+      const optedOut = new Set(overrides.filter((o) => o.action === "ungroup").map((o) => o.lift));
+      const untimed = new Map<LiftingProgramSpec, LiftingProgramSpec>();
+      dayRowFor = (name) => {
+        const row = rowFor(name);
+        if (!row?.group || row.groupTiming?.kind !== "workrest" || !optedOut.has(rowGroupOptOut(row.group))) return row;
+        let split = untimed.get(row);
+        if (!split) {
+          const { groupTiming: _timing, ...rest } = row;
+          untimed.set(row, (split = rest));
+        }
+        return split;
+      };
       specByWorkout.set(record.workoutNum, dayRowFor);
     }
     const dayRow = dayRowFor(record.lift);
@@ -324,17 +335,17 @@ export function updateMaxes(
     const resolved: ResolvedProgression = lookup ? lookup.resolve(lift, spec) : resolveProgression(spec, null, null, null);
     const target = spec ? spec.reps : resolved.repsHigh;
     if (target === null && NEEDS_TARGET.has(resolved.type)) return 'no-target-reps';
-    // A work/rest row (#2150) does its timing's rounds, at its reps each, whatever its `sets`, and
-    // has no last-set plan on a clock: every round reaching the target is what moves it.
+    // A work/rest row (#2150) does its timing's rounds, each its top set, whatever its `sets`, and
+    // has no last-set plan on a clock: every round reaching the top set's reps is what moves it.
     const workRest = spec?.groupTiming?.kind === 'workrest' ? spec.groupTiming : undefined;
     return {
       type: resolved.type,
       weekType: spec?.weekType ?? 'training',
       sets: workRest ? workRest.rounds : spec?.sets,
       target,
-      // Every round of a work/rest row is planned alike (#2150), so round 1 leads at the row's reps.
+      // Every round of a work/rest row is planned alike, as its top set (#2150), so round 1 leads.
       topSet: spec && !workRest ? topSetNum(spec) : 1,
-      targetFor: (setNum) => (spec && !workRest ? setRepsTarget(spec, setNum) : target ?? 0),
+      targetFor: (setNum) => (spec ? setRepsTarget(spec, workRest ? topSetNum(spec) : setNum) : target ?? 0),
       increment: resolved.increment,
       loadShare: spec?.loadPct ?? 1,
       holdsMax: spec?.holdsMax === true,

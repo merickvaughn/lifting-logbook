@@ -10,6 +10,7 @@ import {
   expandComplexSlots,
   programWorkoutKeys,
   singletonGroups,
+  timesLoneLift,
   withLengthWeeks,
   type LastSetPlanDraft,
 } from '@lifting-logbook/core';
@@ -307,22 +308,18 @@ function capSeconds(minutes: number): number {
   return seconds < MIN_CAP_SECONDS || seconds > MAX_CAP_SECONDS ? seconds : Math.round(seconds);
 }
 
-/** An interval draft with one number set, or unset for a cleared box (#2067). */
-function withTimingNumber(
-  timing: Extract<GroupTimingDraft, { kind: 'interval' }>,
-  field: 'seconds' | 'rounds',
-  value: number | null,
-): GroupTimingDraft {
-  const { [field]: _old, ...rest } = timing;
-  return value === null ? rest : { ...rest, [field]: value };
-}
+/** A work/rest timing's three boxes (#2150): its label, bound and the end of its accessible name. */
+const WORK_REST_FIELDS = [
+  { field: 'workSeconds', label: 'Work', unit: 'seconds, ', max: GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS, aria: 'work seconds' },
+  { field: 'restSeconds', label: 'Rest', unit: 'seconds, ', max: GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS, aria: 'rest seconds' },
+  { field: 'rounds', label: 'Rounds', unit: '', max: GROUP_TIMING_LIMITS.MAX_ROUNDS, aria: 'rounds' },
+] as const;
 
-/** A work/rest draft with one number set, or unset for a cleared box (#2150). */
-function withWorkRestNumber(
-  timing: Extract<GroupTimingDraft, { kind: 'workrest' }>,
-  field: 'workSeconds' | 'restSeconds' | 'rounds',
-  value: number | null,
-): GroupTimingDraft {
+/** An interval (#2067) or work/rest (#2150) draft with one number set, or unset for a cleared box. */
+function withTimingNumber<
+  T extends Extract<GroupTimingDraft, { kind: 'interval' | 'workrest' }>,
+  K extends Exclude<keyof T, 'kind'>,
+>(timing: T, field: K, value: number | null): Omit<T, K> | (Omit<T, K> & Record<K, number>) {
   const { [field]: _old, ...rest } = timing;
   return value === null ? rest : { ...rest, [field]: value };
 }
@@ -1075,7 +1072,7 @@ export default function ProgramEditor({
                 const timing = groupTimingOf(day, group);
                 const prefix = `Day ${n} group ${group}`;
                 const offers = (kind: GroupTimingDraft['kind']) =>
-                  !lone || (timing !== TIMING_VARIES && timing?.kind === kind);
+                  !lone || timesLoneLift({ kind }) || (timing !== TIMING_VARIES && timing?.kind === kind);
                 return (
                   <div key={group} className={styles.groupTimingFields}>
                     <label>
@@ -1101,44 +1098,24 @@ export default function ProgramEditor({
                         <option value="">None</option>
                         {offers('cap') && <option value="cap">Time cap</option>}
                         {offers('interval') && <option value="interval">Every interval</option>}
-                        <option value="workrest">Work/rest</option>
+                        {offers('workrest') && <option value="workrest">Work/rest</option>}
                       </select>
                     </label>
                     {timing !== TIMING_VARIES && timing?.kind === 'workrest' && (
                       <>
-                        <label>
-                          Work (seconds, 1–{GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS}){' '}
-                          <OptionalNumberField
-                            className={styles.specInput}
-                            min={1}
-                            max={GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS}
-                            value={timing.workSeconds}
-                            aria-label={`${prefix} work seconds`}
-                            onCommit={(v) => setGroupTiming(day.id, group, withWorkRestNumber(timing, 'workSeconds', v))}
-                          />
-                        </label>
-                        <label>
-                          Rest (seconds, 1–{GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS}){' '}
-                          <OptionalNumberField
-                            className={styles.specInput}
-                            min={1}
-                            max={GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS}
-                            value={timing.restSeconds}
-                            aria-label={`${prefix} rest seconds`}
-                            onCommit={(v) => setGroupTiming(day.id, group, withWorkRestNumber(timing, 'restSeconds', v))}
-                          />
-                        </label>
-                        <label>
-                          Rounds (1–{GROUP_TIMING_LIMITS.MAX_ROUNDS}){' '}
-                          <OptionalNumberField
-                            className={styles.specInput}
-                            min={1}
-                            max={GROUP_TIMING_LIMITS.MAX_ROUNDS}
-                            value={timing.rounds}
-                            aria-label={`${prefix} rounds`}
-                            onCommit={(v) => setGroupTiming(day.id, group, withWorkRestNumber(timing, 'rounds', v))}
-                          />
-                        </label>
+                        {WORK_REST_FIELDS.map(({ field, label, unit, max, aria }) => (
+                          <label key={field}>
+                            {label} ({unit}1–{max}){' '}
+                            <OptionalNumberField
+                              className={styles.specInput}
+                              min={1}
+                              max={max}
+                              value={timing[field]}
+                              aria-label={`${prefix} ${aria}`}
+                              onCommit={(v) => setGroupTiming(day.id, group, withTimingNumber(timing, field, v))}
+                            />
+                          </label>
+                        ))}
                       </>
                     )}
                     {timing !== TIMING_VARIES && timing?.kind === 'cap' && (

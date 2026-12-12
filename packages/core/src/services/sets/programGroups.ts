@@ -1,3 +1,6 @@
+import type { GroupTiming } from "@lifting-logbook/types";
+import { timesLoneLift } from "./groupTiming";
+
 /**
  * A program row's group (#1739): one letter, A to Z. The spec parser uppercases a lone letter
  * before testing it, and the database's CHECK on `custom_program_spec` holds the same rule.
@@ -21,7 +24,7 @@ export interface GroupedRow {
   offset: number;
   group?: string | null | undefined;
   /** The row's group timing (#2150): only its `kind` matters here. */
-  groupTiming?: { kind: string } | null | undefined;
+  groupTiming?: Pick<GroupTiming, "kind"> | null | undefined;
 }
 
 /** A group a day plans with only one row, which {@link singletonGroups} reports. */
@@ -49,7 +52,7 @@ export interface SingletonGroup {
 export function singletonGroups(rows: readonly GroupedRow[]): SingletonGroup[] {
   const groups = new Map<string, { week: number; offset: number; group: string; index: number; count: number }>();
   rows.forEach(({ week, offset, group, groupTiming }, index) => {
-    if (!group || groupTiming?.kind === "workrest") return;
+    if (!group || timesLoneLift(groupTiming)) return;
     const key = `${week}|${offset}|${group}`;
     const seen = groups.get(key);
     if (seen) seen.count += 1;

@@ -132,6 +132,12 @@ export interface TimerLiftPlan {
    */
   intervals?: boolean | undefined;
   /**
+   * Whether the lift runs on a work/rest timing (#2150): every working set is followed by its own
+   * rest, even between the lifts of a group's round, and the rests between rounds move on by
+   * themselves. Set with `intervals`; a timed complex sets `intervals` alone.
+   */
+  workRest?: boolean | undefined;
+  /**
    * The group the lift is done in (#1744): a superset or circuit, by its label. The plan's lifts
    * with the same label are timed round by round from the first of them, each member's working set
    * *k* right after the one before it with no rest, and one rest after each round: the longest

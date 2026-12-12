@@ -168,7 +168,7 @@ describe('toTimerLiftPlans', () => {
     const rounds = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Round ${n}`, weight: 65, reps: 10 }));
     const tabata = { kind: 'workrest' as const, workSeconds: 20, restSeconds: 10, rounds: 2 };
     const plans = toTimerLiftPlans([detail('Thruster', { group: 'A', groupTiming: tabata, plannedSets: rounds })], 'lbs', [], null);
-    expect(plans[0]).toMatchObject({ durations: { prep: 0, workSet: 20, restWork: 10 }, intervals: true });
+    expect(plans[0]).toMatchObject({ durations: { prep: 0, workSet: 20, restWork: 10 }, intervals: true, workRest: true });
     const phases = buildTimerQueue(plans, defaultTimerSettings()).map((p) => [p.kind, p.dur]);
     expect(phases).toEqual([
       ['set', 20],

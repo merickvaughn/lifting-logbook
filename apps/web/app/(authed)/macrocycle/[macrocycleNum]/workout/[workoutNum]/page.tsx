@@ -6,6 +6,7 @@ import {
   isBodyweightLift,
   lookupLift,
   setRepsTarget,
+  topSetNum,
   withOccurrence,
 } from '@lifting-logbook/core';
 import type {
@@ -308,8 +309,8 @@ export default async function WorkoutLoggingPage({
             planned: workSets.map((p) => ({
               setNum: p.setNum,
               weight: p.totalLoad,
-              // A work/rest lift's rounds all aim at the row's reps (#2150), as `updateMaxes` reads them.
-              ...(spec?.setReps && !workRest && { reps: setRepsTarget(spec, p.setNum) }),
+              // A work/rest lift's rounds all aim at the top set's reps (#2150), as `updateMaxes` reads them.
+              ...(spec?.setReps && { reps: setRepsTarget(spec, workRest ? topSetNum(spec) : p.setNum) }),
             })),
             // The slot's last-set plan, which a swapped-in lift keeps (#1740); a clock has no room for one.
             ...(wl.lastSet && !workRest && { lastSet: wl.lastSet }),

@@ -1,3 +1,4 @@
+import type { GroupTiming } from '@lifting-logbook/types';
 import { PROGRAM_GROUP_PATTERN, singletonGroups } from '@src/core';
 
 // The one rule for a group letter, shared by the spec import, the API's DTO and the parser (#1739).
@@ -41,13 +42,13 @@ describe('singletonGroups (#1739)', () => {
 
 // A work/rest timing times one lift too (#2150); a cap or an interval still needs two.
 describe('singletonGroups with a group timing (#2150)', () => {
-  const timed = (kind: string) => ({ week: 1, offset: 0, group: 'A', groupTiming: { kind } });
+  const timed = (kind: GroupTiming['kind']) => ({ week: 1, offset: 0, group: 'A', groupTiming: { kind } });
 
   it('keeps a group of one with a work/rest timing', () => {
     expect(singletonGroups([timed('workrest')])).toEqual([]);
   });
 
-  it.each(['cap', 'interval'])('still refuses a group of one with a %s timing', (kind) => {
+  it.each(['cap', 'interval'] as const)('still refuses a group of one with a %s timing', (kind) => {
     expect(singletonGroups([timed(kind)])).toEqual([expect.objectContaining({ group: 'A', index: 0 })]);
   });
 });

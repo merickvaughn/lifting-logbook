@@ -8,6 +8,7 @@ import {
   UpdateMaxesOptions,
 } from "@src/core";
 import type { LastSetPlan } from "@lifting-logbook/types";
+import { rowGroupOptOut } from "@lifting-logbook/types/values";
 
 // updateMaxes moves each max by its lift's resolved progression type (#1211; proposal
 // docs/proposals/2026-11-10-lift-progression-types.md, "Progression types" and "Lifts with no
@@ -727,5 +728,19 @@ describe("updateMaxes — a work/rest row on linear (#2150)", () => {
     const records = session("Thruster", 1, "2026-01-05", 65, [10, 10, 10]);
     const result = updateMaxes([tabata], [max("Thruster", 65)], records, BASE);
     expect(result.maxes).toEqual([max("Thruster", 65)]);
+  });
+
+  it("aims every round at the top set's own reps when the row gives each set its reps", () => {
+    const perSet = row("Thruster", { ...tabata, setReps: [8, 6, 4] });
+    const records = session("Thruster", 1, "2026-01-05", 65, [8, 8, 8, 8, 8, 8, 8, 8]);
+    const result = updateMaxes([perSet], [max("Thruster", 65)], records, BASE);
+    expect(result.maxes).toEqual([max("Thruster", 67.5, "2026-01-05")]);
+  });
+
+  it("reads a workout that split the group by the row's own sets, as the logger planned it", () => {
+    const records = session("Thruster", 1, "2026-01-05", 65, [10, 10, 10]);
+    const liftOverrides = new Map([[1, [{ lift: rowGroupOptOut("A"), action: "ungroup" as const }]]]);
+    const result = updateMaxes([tabata], [max("Thruster", 65)], records, { ...BASE, liftOverrides });
+    expect(result.maxes).toEqual([max("Thruster", 67.5, "2026-01-05")]);
   });
 });

@@ -352,9 +352,11 @@ export function planLift(
  */
 export function groupIntervalRounds(planned: readonly PlannedSet[], timing: GroupTiming | undefined): PlannedSet[] {
   const work = planned.filter((s) => s.type === 'work');
-  const first = work[0];
-  if (timing?.kind === 'workrest' && first !== undefined) {
-    const { stagePlan: _plan, ...set } = first;
+  // A work/rest timing's rounds (#2150) are all the row's top set, its heaviest working set (the
+  // last of an ascending row), which is the set progression reads the max from.
+  const top = work.reduce<PlannedSet | undefined>((best, s) => (best === undefined || s.weight > best.weight ? s : best), undefined);
+  if (timing?.kind === 'workrest' && top !== undefined) {
+    const { stagePlan: _plan, ...set } = top;
     const rounds = Array.from({ length: timing.rounds }, (_, k): PlannedSet => ({ ...set, setLabel: `Round ${k + 1}` }));
     return [...planned.filter((s) => s.type === 'warmup'), ...rounds];
   }

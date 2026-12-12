@@ -13,6 +13,15 @@ const CAP_TEXT = /^cap\s+(\d+)\s*(m|s)$/i;
 const INTERVAL_TEXT = /^every\s+(\d+)\s*s\s+x\s*(\d+)$/i;
 const WORK_REST_TEXT = /^(\d+)\s*s\s+on\s+(\d+)\s*s\s+off\s+x\s*(\d+)$/i;
 
+/**
+ * Whether a timing may time a group of one lift (#2150): only work/rest does. A cap or an interval,
+ * or no timing, needs two lifts to make a group. The program checks, the workout read and the
+ * editor all ask this.
+ */
+export function timesLoneLift(timing: Pick<GroupTiming, 'kind'> | null | undefined): boolean {
+  return timing?.kind === 'workrest';
+}
+
 /** What a `Group Timing` cell or stored text reads as: a timing, or why it isn't one. */
 export type GroupTimingRead = { timing: GroupTiming } | { problem: string };
 

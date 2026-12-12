@@ -33,6 +33,8 @@ export interface TimerQueueSet {
   durations?: Partial<TimerPresetDurations> | undefined;
   /** Carried down from {@link TimerLiftPlan.intervals}, so a working set's rest can be marked. */
   intervals?: boolean | undefined;
+  /** Carried down from {@link TimerLiftPlan.workRest}. */
+  workRest?: boolean | undefined;
   /**
    * Index of the {@link TimerLiftPlan} this set came from — the lift
    * occurrence's identity, carried onto every phase as `TimerPhase.liftIndex`.
@@ -112,6 +114,7 @@ export function flattenSets(
       activation: lift.activation,
       durations: lift.durations,
       intervals: lift.intervals,
+      workRest: lift.workRest,
       liftIndex,
       setOrdinal,
       firstOfLift: !opened.has(liftIndex),
@@ -211,7 +214,7 @@ export function buildTimerQueue(
 
   sets.forEach(
     (entry, setIndex) => {
-      const { lift, name, tm, activation, intervals, liftIndex, setOrdinal, firstOfLift, set, lead, round, groupTitle, rounds, groupLifts } = entry;
+      const { lift, name, tm, activation, intervals, workRest, liftIndex, setOrdinal, firstOfLift, set, lead, round, groupTitle, rounds, groupLifts } = entry;
       const common = {
         lift,
         ...(name !== undefined && { name }),
@@ -292,7 +295,7 @@ export function buildTimerQueue(
 
       // Between two lifts of a work/rest group's round (#2150), each lift's own rest: every work
       // phase is followed by a rest, and the next lift starts by itself when it runs out.
-      if (roundGoesOn && intervals === true && set.type === 'work') {
+      if (roundGoesOn && workRest === true && set.type === 'work') {
         queue.push({
           ...common,
           ...(stages.length > 0 && { stage: stages.length }),
@@ -352,7 +355,9 @@ export function buildTimerQueue(
         // A work/rest group's rounds (#2150) hand over the same way.
         ...(intervals === true &&
           set.type === 'work' &&
-          (inRound ? roundFollows : following?.liftIndex === liftIndex) && { autoAdvance: true as const }),
+          (inRound ? workRest === true && roundFollows : following?.liftIndex === liftIndex) && {
+            autoAdvance: true as const,
+          }),
       });
     },
   );
