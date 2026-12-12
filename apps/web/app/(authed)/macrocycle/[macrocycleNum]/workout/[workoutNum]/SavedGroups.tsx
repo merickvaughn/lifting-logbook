@@ -93,7 +93,7 @@ export default function SavedGroups({
       <h4 className={styles.dayPickerTitle}>Saved complexes</h4>
       {complexes === undefined && <p role="status">Loading complexes…</p>}
       {complexes === null && <p className={rowStyles.setError}>Your complexes didn&apos;t load. Try again.</p>}
-      {complexes?.length === 0 && <p>You have no complexes yet. Add one in Settings → Groups.</p>}
+      {complexes?.length === 0 && <p>You have no complexes yet. Add one in Settings → Complexes & Groups.</p>}
       {complexes && complexes.length > 0 && (
         <ul className={styles.dayPickerList} aria-label="Saved complexes">
           {complexes.map((c) => (
@@ -114,7 +114,7 @@ export default function SavedGroups({
       <h4 className={styles.dayPickerTitle}>Saved supersets and circuits</h4>
       {saved === undefined && <p role="status">Loading supersets and circuits…</p>}
       {saved === null && <p className={rowStyles.setError}>Your supersets and circuits didn&apos;t load. Try again.</p>}
-      {saved?.length === 0 && <p>You have no supersets or circuits saved. Save one in Settings → Groups.</p>}
+      {saved?.length === 0 && <p>You have no supersets or circuits saved. Save one in Settings → Complexes & Groups.</p>}
       {saved && saved.length > 0 && (
         <ul className={styles.dayPickerList} aria-label="Saved supersets and circuits">
           {saved.map((g) => (
