@@ -8,7 +8,9 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
-import type { BodyMeasurementValue } from '@lifting-logbook/types';
+import { isCalculatedBodyFatMethod } from '@lifting-logbook/core';
+import type { BodyMeasurementResponse, BodyMeasurementValue } from '@lifting-logbook/types';
+import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
 import { createTestApp } from '../testing/create-test-app';
 import { deleteUserRows } from '../testing/db-cleanup';
 import { measurementClient } from '../testing/measurement-client';
@@ -170,6 +172,68 @@ describeOrSkip('body measurements (full app, lifting_app role, #1865)', () => {
       const sides = rows.filter((row) => row.date.toISOString().startsWith(day)).map((row) => row.side);
       expect(sides.length === 1 && (sides[0] === 'none' || sides[0] === 'left')).toBe(true);
     }
+  });
+
+  it('keeps a body-fat reading per method, replaces only its own method, and keeps them to their lifter (#2071)', async () => {
+    const a = newLifter();
+    await a.put(D1, [
+      { kind: 'body_fat', value: 14, unit: '%', method: 'dexa' },
+      { kind: 'body_fat', value: 16, unit: '%', method: 'calipers' },
+      { kind: 'body_fat', value: 17, unit: '%' },
+    ]);
+    await a.put(D1, [{ kind: 'body_fat', value: 15, unit: '%', method: 'dexa' }]);
+    const rows = await owner.bodyMeasurement.findMany({ where: { userId: a.user }, orderBy: { method: 'asc' } });
+    expect(rows.map(({ method, value }) => [method, value])).toEqual([
+      ['calipers', 16],
+      ['dexa', 15],
+      ['not_recorded', 17],
+    ]);
+    // The list's order is the repository's, so it doesn't depend on how Postgres returns ties.
+    const listed = (await a.send('GET', '/measurements')).json() as BodyMeasurementResponse[];
+    expect(listed.filter((m) => m.kind === 'body_fat').map((m) => m.method)).toEqual(['calipers', 'dexa', 'not_recorded']);
+    expect((await a.send('DELETE', `/measurements/${D1}/body_fat?method=calipers`)).statusCode).toBe(204);
+
+    const b = newLifter();
+    const history = await b.send('GET', '/measurements/body-fat');
+    expect(history.json()).toEqual({ formula: null, methods: [], method: null, readings: [] });
+    expect((await b.send('DELETE', `/measurements/${D1}/body_fat?method=dexa`)).statusCode).toBe(404);
+    expect((await a.send('GET', '/measurements/body-fat?method=dexa')).json().readings).toEqual([
+      { date: D1, method: 'dexa', percent: 15, calculated: false },
+    ]);
+  });
+
+  it('stores a reading of every method the API accepts, so a new method fails here without its migration (#2071)', async () => {
+    const a = newLifter();
+    const recordable = BODY_FAT_METHODS.filter((m) => !isCalculatedBodyFatMethod(m));
+    const stored = await a.put(
+      D1,
+      recordable.map((method) => ({ kind: 'body_fat', value: 20, unit: '%', method })),
+    );
+    expect(stored.statusCode).toBe(204);
+    const rows = await owner.bodyMeasurement.findMany({ where: { userId: a.user, kind: 'body_fat' } });
+    expect(rows.map((row) => row.method).sort()).toEqual([...recordable].sort());
+  });
+
+  it('calculates from the stored tape measurements once the stored formula is set (#2071)', async () => {
+    const a = newLifter();
+    await a.put(D1, [
+      { kind: 'height', value: 70, unit: 'in' },
+      { kind: 'natural_waist', value: 35, unit: 'in' },
+    ]);
+    expect((await a.send('PATCH', '/users/me/settings', { bodyFatFormula: 'male' })).statusCode).toBe(200);
+    const res = (await a.send('GET', '/measurements/body-fat')).json();
+    expect(res).toMatchObject({ formula: 'male', methods: ['relative_fat_mass'], method: 'relative_fat_mass' });
+    expect(res.readings[0].percent).toBeCloseTo(24, 10);
+    // Another lifter neither sees the formula nor changes it by setting their own.
+    const b = newLifter();
+    expect((await b.send('GET', '/measurements/body-fat')).json()).toEqual({ formula: null, methods: [], method: null, readings: [] });
+    await b.send('PATCH', '/users/me/settings', { bodyFatFormula: 'female' });
+    expect((await a.send('GET', '/measurements/body-fat')).json().formula).toBe('male');
+    const settings = await owner.userSettings.findMany({ where: { userId: { in: [a.user, b.user] } }, orderBy: { bodyFatFormula: 'asc' } });
+    expect(settings.map((s) => [s.userId, s.bodyFatFormula])).toEqual([
+      [b.user, 'female'],
+      [a.user, 'male'],
+    ]);
   });
 
   it('stores each value as one body_measurement row for the lifter', async () => {

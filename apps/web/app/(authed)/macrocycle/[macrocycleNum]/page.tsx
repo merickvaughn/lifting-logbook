@@ -147,9 +147,9 @@ export default async function MacrocycleDashboardPage({
             if (!row) return { name: liftDisplayName(lift, complexes), sets: [] };
             const spec = { ...row, lift };
             // A row naming a complex plans from its weakest lift (#1495).
-            const complex = planComplex(lift, spec, weightFor, complexes);
+            const complex = planComplex(lift, spec, weightFor, complexes, unit);
             if (complex) return { name: complex.complex.name, sets: complex.plannedSets };
-            return { name: lift, sets: computePlannedSets(spec, weightFor(lift) ?? 0) };
+            return { name: lift, sets: computePlannedSets(spec, weightFor(lift) ?? 0, undefined, unit) };
           }),
         };
       });

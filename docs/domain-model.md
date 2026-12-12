@@ -70,6 +70,11 @@ other rows of its day that have the same letter (#1739, see [groups](#a-day-can-
 It is read in either case and stored uppercase. A blank cell is no group, a sheet without the
 column keeps each stored row's group, and a letter only one row of a day has is a row error that
 names the day.
+`Group Timing` is optional the same way, and times a group (#2064, see
+[timed groups](#a-group-can-be-timed)): `cap 15m`, `cap 90s` or `every 60s x10`. Every row of a
+group gives the same value; a group whose rows disagree, a timing on a row with no `Group`, and a
+timing out of bounds are row errors. A sheet without the column keeps each stored row's timing while
+the row stays in a group.
 `Last Set`, `Stages`, `Stage Reps`, `Drop %`, `Stage Rest` and `Stage Rule` are optional the same
 way, and plan the row's last working set as drop or rest-pause stages (#1740, see
 [last-set plans](#a-row-can-plan-its-last-set)). The six travel together: a sheet without `Last Set`
@@ -628,6 +633,23 @@ swapped-in lift keeps its slot's group and an added lift has none, and it drops 
 overrides (a remove, or a Combine) leave with one member. The workout response carries the result
 as `WorkoutLiftResponse.group`. A logged set's own group is `lift_record.setGroup` (below). The
 design is [`docs/proposals/2026-12-06-grouped-and-staged-sets.md`](proposals/2026-12-06-grouped-and-staged-sets.md).
+
+#### A group can be timed
+
+A row group can be **timed** ([#2064](https://github.com/merickvaughn/lifting-logbook/issues/2064)),
+by the optional `groupTiming` on each of its rows (`GroupTiming` in `packages/types`): a **cap**
+(`{ kind: 'cap', seconds }`, 1 to 60 minutes), the members done in turn until the time runs out, or
+an **interval** (`{ kind: 'interval', seconds, rounds }`, up to `MAX_INTERVAL_SECONDS` and
+`MAX_ROUNDS`, the complex limits), a round every interval. Every row of a group carries the same
+timing, and a row in no group carries none; the spec import and the custom-program API both refuse
+anything else (core `groupTimingConflicts`). It is stored as text in
+`custom_program_spec."groupTiming"`, in the form a spec file writes (`cap 15m`, `every 60s x10`,
+core `formatGroupTiming`), and a write that leaves it out keeps the stored timing only while the
+row stays in a group (`keptGroupTiming`). `resolveDayPrescriptions` hands each member its row's
+timing with its group, so the workout response names it as `WorkoutLiftResponse.groupTiming`, and a
+group the overrides drop or a workout splits loses its timing too. A program-day group is never
+timed. The design is
+[`docs/proposals/2026-12-10-timed-groups.md`](proposals/2026-12-10-timed-groups.md).
 
 A lifter can also **save a group by name** in Settings → Groups, beside their complexes
 ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)). A `saved_group` row holds

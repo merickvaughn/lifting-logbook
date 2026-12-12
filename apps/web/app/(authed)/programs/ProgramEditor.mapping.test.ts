@@ -221,6 +221,22 @@ describe('daysFromSpecs', () => {
     expect(specsFromDays(days).map((s) => s.setReps)).toEqual([[5, 3, 1], null, null]);
   });
 
+  // #2064: the editor doesn't show a group's timing yet, so a save carries it through, and drops it
+  // from a row the lifter took out of its group.
+  it('carries each group’s timing through an edit, and clears it with the group', () => {
+    const cap = { kind: 'cap' as const, seconds: 900 };
+    const rows: CustomProgramSpecRow[] = [
+      { ...legacyRow(1, 'Squat', 1), group: 'A', groupTiming: cap },
+      { ...legacyRow(1, 'Bench Press', 2), group: 'A', groupTiming: cap },
+    ];
+    const days = daysFromSpecs(rows);
+    expect(specsFromDays(days).filter((s) => s.week === 1).map((s) => s.groupTiming)).toEqual([cap, cap]);
+    const week1 = days[0]?.instances[0]?.weeks[1];
+    if (!week1) throw new Error('no week 1');
+    delete week1.group;
+    expect(specsFromDays(days).filter((s) => s.week === 1).map((s) => s.groupTiming)).toEqual([null, cap]);
+  });
+
   // #1739: a save replaces every row, so a dropped group would split the superset.
   it('carries each slot’s group through an edit round-trip, null for a slot in none', () => {
     const rows: CustomProgramSpecRow[] = [1, 2, 3].flatMap((week) => [

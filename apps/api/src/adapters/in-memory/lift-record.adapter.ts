@@ -19,6 +19,8 @@ import {
   LoggedSetCount,
   latestWorkoutByLift,
   setsByLift,
+  workoutSetsCollide,
+  workoutSetsCollideError,
 } from '../../ports/ILiftRecordRepository';
 import { TrainingRow } from '../../ports/ITrainingDataRepository';
 import { NumberedStore } from './renumber';
@@ -249,6 +251,15 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
     const after = before.filter((r) => !keySet.has(liftRecordNaturalKey(r)));
     this.store.set(program, after);
     return before.length - after.length;
+  }
+
+  async moveWorkoutSets(program: string, macrocycleNum: number, workoutNum: number, date: Date): Promise<number> {
+    const records = this.store.get(program) ?? [];
+    const inWorkout = (r: LiftRecord) => r.macrocycleNum === macrocycleNum && r.workoutNum === workoutNum;
+    const moving = records.filter(inWorkout);
+    if (workoutSetsCollide(moving)) throw workoutSetsCollideError();
+    this.store.set(program, records.map((r) => (inWorkout(r) ? { ...r, date } : r)));
+    return moving.length;
   }
 
   async getMacrocycleDateRanges(program: string, macrocycleNum?: number): Promise<Map<number, DateRange>> {

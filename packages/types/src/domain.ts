@@ -174,6 +174,31 @@ export interface ComplexInterval {
 }
 
 /**
+ * How a program group is timed (#2064, docs/proposals/2026-12-10-timed-groups.md):
+ *
+ * - `cap`: the members are done in turn, round after round, until `seconds` run out. There is no
+ *   set count; each member logs as many sets as fit.
+ * - `interval`: a round starts every `seconds`, for `rounds` rounds. Each member does its planned
+ *   reps in each round, and the rest of the interval is rest.
+ *
+ * A spec file writes it as `cap 15m`, `cap 90s` or `every 60s x10` (core `formatGroupTiming`).
+ */
+export type GroupTiming =
+  | { kind: 'cap'; seconds: number }
+  | { kind: 'interval'; seconds: number; rounds: number };
+
+/**
+ * The bounds a group timing is held to (#2064). A cap runs from 1 to 60 minutes; an interval and
+ * its rounds reuse the complex limits (`COMPLEX_LIMITS.MAX_INTERVAL_SECONDS`, `MAX_ROUNDS`).
+ */
+export const GROUP_TIMING_LIMITS = {
+  MIN_CAP_SECONDS: 60,
+  MAX_CAP_SECONDS: 3600,
+  MAX_INTERVAL_SECONDS: COMPLEX_LIMITS.MAX_INTERVAL_SECONDS,
+  MAX_ROUNDS: COMPLEX_LIMITS.MAX_ROUNDS,
+} as const;
+
+/**
  * A barbell complex (#1495): several lifts done back to back with one bar and one weight. A
  * program row plans one by naming it `complex:<id>`, at a percentage of its lowest component max.
  * See docs/proposals/2026-11-27-barbell-complexes.md.

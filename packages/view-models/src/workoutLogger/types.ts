@@ -1,4 +1,4 @@
-import type { LiftingProgramSpecResponse, LiftRecordResponse, SetResponse } from '@lifting-logbook/types';
+import type { LiftingProgramSpecResponse, LiftRecordResponse, SetResponse, WeightUnit } from '@lifting-logbook/types';
 import type {
   ComplexMaxResetProposal,
   FinishedComplex,
@@ -89,9 +89,10 @@ export interface LiftData {
    * The lift's spec row and its own max, so turning on an `own` modification can re-plan it
    * without a fetch (#1153). Absent where nothing plans the lift: a focus lift, or one with no spec
    * row, which toggles label but don't re-plan. `progression` is what the page planned it by besides
-   * the row (#1211), so a re-plan keeps its type.
+   * the row (#1211), so a re-plan keeps its type. `unit` is the lifter's, so a re-planned barbell
+   * set keeps to the same empty bar (#2094).
    */
-  plan?: { spec: LiftingProgramSpecResponse; liftMax: number; progression?: ProgressionPlan };
+  plan?: { spec: LiftingProgramSpecResponse; liftMax: number; unit?: WeightUnit; progression?: ProgressionPlan };
   /**
    * The modification ids the slot starts this lift on with (#1155), left out when none. Absent
    * after a Manage Lifts `replace` too: a modification belongs to one lift, so the slot's list

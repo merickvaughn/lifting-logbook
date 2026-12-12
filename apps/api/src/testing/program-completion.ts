@@ -2,6 +2,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { LightMyRequestResponse } from 'fastify';
 import {
   MROUND,
+  atLeastEmptyBar,
+  isBarbellLift,
   rowWorkPcts,
   setRepsTarget,
   complexIdOf,
@@ -184,14 +186,15 @@ export function slotsOf(
 /**
  * A row's working sets planned from `max`, as the workout page plans them (`computePlannedSets` in
  * view-models): `MROUND(max × loadPct × (1 − i × wtDecrementPct), increment)`, at the row's reps, in
- * the order done (an ascending row's lightest first) and at each set's own target (#1819).
+ * the order done (an ascending row's lightest first) and at each set's own target (#1819). A barbell
+ * row's sets are no lighter than a 45 lb bar (#2094), as the page plans them for a lifter in lbs.
  */
 export function plannedWorkSets(row: LiftingProgramSpecResponse, max: number): { setNum: number; weight: number; reps: number }[] {
-  return rowWorkPcts(row).map((pct: number, i: number) => ({
-    setNum: i + 1,
-    weight: MROUND(max * (row.loadPct ?? 1) * pct, row.increment),
-    reps: setRepsTarget(row, i + 1),
-  }));
+  const barbell = isBarbellLift(row.lift);
+  return rowWorkPcts(row).map((pct: number, i: number) => {
+    const weight = MROUND(max * (row.loadPct ?? 1) * pct, row.increment);
+    return { setNum: i + 1, weight: barbell ? atLeastEmptyBar(weight, 'lbs') : weight, reps: setRepsTarget(row, i + 1) };
+  });
 }
 
 /** Workout `n`'s date, `YYYY-MM-DD`: one day apart, from tomorrow, so every set is newer than a max written today. */

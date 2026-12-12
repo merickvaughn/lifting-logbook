@@ -76,7 +76,7 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       bodyMeasurements: withoutUserId(
         await this.prisma.bodyMeasurement.findMany({
           where: { ...where, kind: { not: WEIGHT.kind } },
-          orderBy: [{ date: 'asc' }, { kind: 'asc' }, { side: 'asc' }],
+          orderBy: [{ date: 'asc' }, { kind: 'asc' }, { side: 'asc' }, { method: 'asc' }],
         }),
       ),
       workoutDateOverrides: withoutUserId(await this.prisma.workoutDateOverride.findMany({ where })),

@@ -153,3 +153,61 @@ describe('ProgramEditor — groups that differ by week (#1739)', () => {
     expect(specs.map((s) => s.group)).toEqual(['A', 'A', 'A', 'A', 'A', 'A']);
   });
 });
+
+// A slot that changes group takes the timing of the group it joins, never its old one, so the
+// group's rows never disagree (#2064).
+describe('ProgramEditor — a timed group’s slots (#2064)', () => {
+  const CAP = { kind: 'cap' as const, seconds: 900 };
+  const lifts = ['Bench Press', 'Barbell Row', 'Back Squat', 'Deadlift'];
+  // Bench Press and Barbell Row are group A, capped; Back Squat and Deadlift are group B, untimed.
+  const program: CustomProgramResponse = {
+    id: 'p1', name: 'Mine', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '',
+    specs: [1, 2, 3].flatMap((week) =>
+      lifts.map((lift, i) => ({
+        week, offset: 0, order: i + 1, lift, increment: 5, sets: 3, reps: 10, amrap: false,
+        warmUpPct: '0.5', wtDecrementPct: 0, activation: '',
+        group: i < 2 ? 'A' : 'B', ...(i < 2 && { groupTiming: CAP }),
+      })),
+    ),
+  };
+
+  beforeEach(() => {
+    jest.mocked(updateCustomProgram).mockReset();
+    jest.mocked(updateCustomProgram).mockResolvedValue(program);
+  });
+
+  async function savedTimings(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(updateCustomProgram).toHaveBeenCalledTimes(1));
+    const specs = jest.mocked(updateCustomProgram).mock.calls[0]?.[1].specs ?? [];
+    return Object.fromEntries(specs.filter((s) => s.week === 1).map((s) => [s.lift, [s.group, s.groupTiming]]));
+  }
+
+  function renderEdit() {
+    render(
+      <ProgramEditor mode="edit" existing={program} activeProgram={null} defaultWeightIncrement={null}
+        onSaved={() => {}} onCancel={() => {}} />,
+    );
+  }
+
+  it('gives a slot that joins a timed group that group’s timing', async () => {
+    const user = userEvent.setup();
+    renderEdit();
+    await user.selectOptions(screen.getByLabelText(GROUP('Back Squat', 3)), 'A');
+    await user.selectOptions(screen.getByLabelText(GROUP('Deadlift', 4)), 'A');
+    expect(await savedTimings(user)).toEqual({
+      'Bench Press': ['A', CAP], 'Barbell Row': ['A', CAP], 'Back Squat': ['A', CAP], Deadlift: ['A', CAP],
+    });
+  });
+
+  it('drops a slot’s timing when it moves to an untimed group', async () => {
+    const user = userEvent.setup();
+    renderEdit();
+    // Leave group A with no slots, so nothing is refused for a lone group.
+    await user.selectOptions(screen.getByLabelText(GROUP('Bench Press', 1)), 'B');
+    await user.selectOptions(screen.getByLabelText(GROUP('Barbell Row', 2)), 'B');
+    expect(await savedTimings(user)).toEqual({
+      'Bench Press': ['B', null], 'Barbell Row': ['B', null], 'Back Squat': ['B', null], Deadlift: ['B', null],
+    });
+  });
+});

@@ -35,9 +35,11 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
     await app.close();
   });
 
+  // One instant for the file, so every offset counts from the day `TODAY` is, even in a run that
+  // crosses UTC midnight (#2075).
+  const NOW = new Date();
   const isoDay = (offsetDays: number) => {
-    const now = new Date();
-    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offsetDays))
+    return new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.getUTCDate() + offsetDays))
       .toISOString()
       .slice(0, 10);
   };
@@ -122,6 +124,27 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       const second = await start();
       expect([first.workoutNum, second.workoutNum]).toEqual([1, 2]);
       expect((await list()).map((r) => r.workoutNum).sort((a, b) => a - b)).toEqual([1, 2]);
+    });
+
+    // #2075: a run that crosses UTC midnight between two lines still means the same days by them.
+    it('refuses a set on another day after the clock passes UTC midnight mid-test', async () => {
+      const { inject, start } = newUser();
+      jest.useFakeTimers({
+        now: new Date(`${TODAY}T23:59:59.000Z`),
+        doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'setInterval', 'queueMicrotask', 'clearTimeout', 'clearInterval', 'clearImmediate'],
+      });
+      try {
+        const workout = await start({ date: TODAY });
+        jest.setSystemTime(new Date(new Date(`${TODAY}T00:00:00.000Z`).getTime() + 86_400_000 + 1_000));
+        const set = (date: string) =>
+          inject('POST', `/programs/${NON_CYCLE_PROGRAM}/lift-records`, {
+            macrocycleNum: 1, workoutNum: workout.workoutNum, date, lift: 'Squat', setNum: 2, weight: 225, reps: 4,
+          }, workout.macrocycleId);
+        expect((await set(isoDay(-1))).statusCode).toBe(400);
+        expect((await set(TODAY)).statusCode).toBe(201);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('adds later sets on the workout’s date, past workout 1000', async () => {

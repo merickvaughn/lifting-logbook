@@ -1100,6 +1100,31 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261209190000_drop_body_weight
 ```
 
+#### The body-fat method migration (#2071)
+
+`20261211120000_body_fat_method` adds a `method` column to `body_measurement`, marks every existing
+body-fat value `not_recorded`, and replaces the unique key on (lifter, date, kind, side) with one
+that includes the method, so two methods can share a date. It also adds `bodyFatFormula` to
+`user_settings`. Once it runs, the old API revision's measurement and weigh-in writes fail, since
+they name the dropped key, until the new revision serves; reads keep working. Approve this deploy
+while nobody is logging. It locks `body_measurement`, waiting up to 40 seconds, and runs in one
+transaction, so a failure changes nothing: mark it rolled back as above, naming this migration, and
+re-run the failed deploy jobs.
+
+To reverse it after it succeeded, run its `down.sql` as the migrator (see
+[Connecting as the migrator](#connecting-as-the-migrator)), then mark the migration rolled back, and
+deploy an API revision from before #2071 first, since the current one writes the `method` column.
+The old key allows one body-fat value per lifter and date, so `down.sql` keeps each date's most
+recently created row and deletes the rest. Editing a reading doesn't change when its row was
+created, so the row kept may not be the reading edited last, and nothing records which method it
+came from: `down.sql` drops every method and the formula setting. Back up first if those matter:
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261211120000_body_fat_method/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261211120000_body_fat_method
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

@@ -106,6 +106,8 @@ const _liftRecordRepo: ILiftRecordRepository = {
     Promise.resolve(null),
   deleteLiftRecordsByNaturalKeys: (): Promise<number> =>
     Promise.resolve(0),
+  moveWorkoutSets: (): Promise<number> =>
+    Promise.resolve(0),
 };
 
 // ---------------------------------------------------------------------------
@@ -255,6 +257,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
     }),
   upsertSettings: () =>
     Promise.resolve({
@@ -264,6 +267,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
     }),
   getTimerSettings: () => Promise.resolve(null),
   setTimerSettings: () => Promise.resolve(),

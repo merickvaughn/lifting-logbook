@@ -798,7 +798,9 @@ describeOrSkip('Postgres backend', () => {
         expect((await alice.call('POST', '/body-weight/batch', { entries: atCap })).statusCode).toBe(204);
         console.log(`[#1630] a batch of ${atCap.length} weigh-ins committed in ${Date.now() - started} ms`);
         expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id } })).toBe(MAX_BODY_WEIGHTS_PER_BATCH);
-      });
+        // A thousand upserts in one transaction: 1.9 s alone on a desktop, but past 5 s on a busy CI
+        // runner and past 15 s in a loaded local run (#2074), so it gets the suite's database budget.
+      }, DB_E2E_HOOK_TIMEOUT_MS);
 
       it('user isolation: another user can neither see nor delete a weigh-in', async () => {
         const alice = newLifter();

@@ -745,6 +745,8 @@ describe('WorkoutLoggingPage — what an own-max toggle re-plans from (#1153)', 
     expect(lifts[0]?.plan).toEqual({
       spec: spec('Squat'),
       liftMax: 200,
+      // The lifter's unit, so a re-plan keeps to the same empty bar (#2094).
+      unit: 'lbs',
       progression: { rule: { type: 'linear', repsLow: null, repsHigh: 5, increment: 5 } },
     });
   });

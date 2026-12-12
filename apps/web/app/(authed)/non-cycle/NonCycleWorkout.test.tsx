@@ -125,6 +125,32 @@ describe('NonCycleWorkout (#1184)', () => {
     replaceState.mockRestore();
   });
 
+  it('keeps focus in the form on the cleared Reps field when the first set starts the workout (#1988)', async () => {
+    const user = userEvent.setup();
+    (createNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);
+    const replaceState = jest.spyOn(window.history, 'replaceState').mockImplementation(() => undefined);
+    renderWorkout(null);
+
+    await user.type(screen.getByLabelText('Lift'), 'Squat');
+    await enterSet(user, '225', '5');
+
+    expect(await screen.findByRole('heading', { name: 'Non-cycle workout 3' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Reps')).toHaveFocus());
+    replaceState.mockRestore();
+  });
+
+  it('keeps focus in the form on the cleared Reps field when a later set saves (#1988)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockResolvedValue(set('s2', 2, 235, 3));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+
+    expect(await screen.findByText('Logged Squat, set 2.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Reps')).toHaveFocus());
+  });
+
   it('asks the server for the workout when back or forward brings back the empty new page at its number', () => {
     mockPathname = '/non-cycle/3';
     renderWorkout(null);
