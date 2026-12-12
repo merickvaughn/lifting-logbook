@@ -419,6 +419,7 @@ export default function WorkoutLogger({
         })}
         dayNumber={dayNumber}
         isReadOnly={isReadOnly}
+        {...(!isReadOnly && { timerHref: `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail` })}
         busy={ungroup.isBusy(group.label)}
         error={ungroup.errorFor(group.label)}
         renderMember={(member) => {

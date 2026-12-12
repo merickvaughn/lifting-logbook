@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import {
@@ -245,6 +246,12 @@ export default function LiftView({
       {!inGroup && lift.groupTiming?.kind === 'workrest' && (
         <p className={loggerStyles.focusTag}>
           Work/rest · {describeWorkRest(lift.groupTiming)} · the rest timer times each round
+          {!context.isReadOnly && (
+            <>
+              {' · '}
+              <Link href={`/macrocycle/${context.macrocycleNum}/workout/${context.workoutNum}/detail`}>Time the rounds</Link>
+            </>
+          )}
         </p>
       )}
 

@@ -98,6 +98,10 @@ describe('ProgramEditor — group timing', () => {
     await user.click(screen.getByRole('button', { name: /^Save$/ }));
     expect(await screen.findByText(/group A has only one lift\..*One lift on its own can be timed work\/rest\./)).toBeInTheDocument();
     expect(createCustomProgram).not.toHaveBeenCalled();
+    // The select says why it offers a lone lift only work/rest.
+    expect(screen.getByLabelText(TIMING)).toHaveAccessibleDescription(
+      'One lift on its own can only be timed work/rest. A time cap or an interval needs a second lift in group A.',
+    );
 
     await user.selectOptions(screen.getByLabelText(TIMING), 'workrest');
     await user.click(screen.getByRole('button', { name: /^Save$/ }));

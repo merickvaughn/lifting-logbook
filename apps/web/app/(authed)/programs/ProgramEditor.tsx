@@ -1081,6 +1081,7 @@ export default function ProgramEditor({
                         value={timing === TIMING_VARIES ? TIMING_VARIES : timing?.kind ?? ''}
                         title="A time cap does the group's lifts in turn until the time runs out; an interval starts a round every so many seconds; work/rest times each lift's work then rest, round after round"
                         aria-label={`${prefix} timing`}
+                        {...(lone && { 'aria-describedby': `${day.id}-${group}-lone` })}
                         onChange={(e) =>
                           setGroupTiming(
                             day.id,
@@ -1101,6 +1102,12 @@ export default function ProgramEditor({
                         {offers('workrest') && <option value="workrest">Work/rest</option>}
                       </select>
                     </label>
+                    {/* Says why a lone lift is offered only work/rest (#2150). */}
+                    {lone && (
+                      <p className={styles.infoText} id={`${day.id}-${group}-lone`}>
+                        One lift on its own can only be timed work/rest. A time cap or an interval needs a second lift in group {group}.
+                      </p>
+                    )}
                     {timing !== TIMING_VARIES && timing?.kind === 'workrest' && (
                       <>
                         {WORK_REST_FIELDS.map(({ field, label, unit, max, aria }) => (

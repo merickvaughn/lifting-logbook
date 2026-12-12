@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   describeWorkRest,
@@ -39,7 +40,10 @@ export default function SupersetCard({
   maxesNote = GROUP_MAXES_NOTE,
   footer,
   zone,
+  timerHref,
 }: {
+  /** Where a work/rest group's note links to time it (#2150), as a timed complex's does; absent for none. */
+  timerHref?: string;
   /**
    * A capped group's zone (#2066): its cap and where its clock is, the set it offers next, and a
    * way to add a round once every set shown is logged. Absent for any other group.
@@ -97,7 +101,15 @@ export default function SupersetCard({
       </p>
     : timing?.kind === 'workrest' && (
         // A work/rest group (#2150): each lift's work then rest, round after round.
-        <p className={styles.complexNote}>{`Work/rest: ${describeWorkRest(timing)}. The rest timer times each lift's work and rest.`}</p>
+        <p className={styles.complexNote}>
+          {`Work/rest: ${describeWorkRest(timing)}. The rest timer times each lift's work and rest.`}
+          {timerHref !== undefined && (
+            <>
+              {' '}
+              <Link href={timerHref}>Time the rounds</Link>
+            </>
+          )}
+        </p>
       );
 
   const planned = 'Your program plans these lifts together.';

@@ -93,6 +93,11 @@ test('runs a lone lift timed work/rest: its rounds in the logger, and its work a
   await request.get(`${MOCK_API}/__reset?withRowGroup=true&rowGroupLone=true&rowGroupTiming=workrest:20:10:8`);
   await page.goto('/macrocycle/1/workout/1');
   await expect(page.getByText('Work/rest · 20 s on, 10 s off, 8 rounds · the rest timer times each round')).toBeVisible();
+  // The note links to where the rounds are timed, as a timed complex's does.
+  await expect(page.getByRole('link', { name: 'Time the rounds' })).toHaveAttribute(
+    'href',
+    '/macrocycle/1/workout/1/detail',
+  );
   // One set row per round, each with its own reps, all at one weight and none taken to failure.
   const rounds = page.getByRole('region', { name: 'Working sets' }).getByRole('listitem');
   await expect(rounds).toHaveCount(8);
