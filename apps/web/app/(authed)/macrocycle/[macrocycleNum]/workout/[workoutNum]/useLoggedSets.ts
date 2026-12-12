@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   initialLoggedSets,
   withEditedSet,
@@ -10,9 +10,18 @@ import {
 /** The workout's logged sets by `setKey`, and the one being edited. */
 export function useLoggedSets(lifts: readonly LiftData[]) {
   const [loggedSets, setLoggedSets] = useState<ReadonlyMap<string, LoggedSet>>(() => initialLoggedSets(lifts));
+  // Sets deleted here (#1996): a refresh that read the workout before the delete would bring them
+  // back, so they stay out until logged again.
+  const deletedKeys = useRef(new Set<string>());
   // A day override refreshes the page in place (#1579), bringing a swapped-in lift's logged sets.
   useEffect(() => {
-    setLoggedSets((prev) => withExistingSets(prev, lifts));
+    setLoggedSets((prev) => {
+      const next = withExistingSets(prev, lifts);
+      if (next === prev || deletedKeys.current.size === 0) return next;
+      const kept = new Map(next);
+      for (const key of deletedKeys.current) kept.delete(key);
+      return kept;
+    });
   }, [lifts]);
   const [editingSet, setEditingSet] = useState<string | null>(null);
 
@@ -23,6 +32,7 @@ export function useLoggedSets(lifts: readonly LiftData[]) {
       setEditingSet(key);
     },
     logged(key: string, record: LoggedSet) {
+      deletedKeys.current.delete(key);
       setLoggedSets((prev) => new Map(prev).set(key, record));
       setEditingSet(null);
     },
@@ -33,6 +43,7 @@ export function useLoggedSets(lifts: readonly LiftData[]) {
     },
     /** A logged set deleted (#1996): the set reads as not logged again. */
     deleted(key: string) {
+      deletedKeys.current.add(key);
       setLoggedSets((prev) => {
         const next = new Map(prev);
         next.delete(key);

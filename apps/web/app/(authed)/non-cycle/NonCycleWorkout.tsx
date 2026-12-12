@@ -420,11 +420,18 @@ export default function NonCycleWorkout({
     window.history.replaceState(null, '', '/non-cycle/new');
   }
 
-  /** Deletes one set (#1996), from the list or a group's card: the last one takes the workout with it. */
-  async function deleteRecord(id: string): Promise<void> {
-    await deleteLiftRecord(NON_CYCLE_PROGRAM, id, workoutRef.current?.macrocycleId);
-    removeRecord(id);
-    refreshOwnPage();
+  /**
+   * Deletes one set (#1996), from the list or a group's card: the last one takes the workout with it.
+   * Tracked so Finish workout waits and doesn't offer a max from a set being deleted; a failed delete
+   * leaves the set in place, so it doesn't stop Finish the way a failed save does.
+   */
+  function deleteRecord(id: string): Promise<void> {
+    const done = deleteLiftRecord(NON_CYCLE_PROGRAM, id, workoutRef.current?.macrocycleId).then(() => {
+      removeRecord(id);
+      refreshOwnPage();
+    });
+    track(done.then(() => true, () => true));
+    return done;
   }
 
   /** Deletes one of the list's sets, once its row has asked to confirm. */
