@@ -76,12 +76,13 @@ function draftOf(c: BarbellComplexResponse): Draft {
 
 /**
  * A new complex's draft from a built-in one (#2088): its lifts and reps, under the first of
- * "<name> (copy)", "<name> (copy 2)", … that none of the lifter's complexes has.
+ * "<name> (copy)", "<name> (copy 2)", … that none of the lifter's complexes has, ignoring case as
+ * the API does when it refuses a taken name.
  */
 function copyDraftOf(builtIn: BarbellComplexResponse, own: readonly BarbellComplexResponse[]): Draft {
-  const taken = new Set(own.map((c) => c.name));
+  const taken = new Set(own.map((c) => c.name.toLowerCase()));
   let name = `${builtIn.name} (copy)`;
-  for (let n = 2; taken.has(name); n++) name = `${builtIn.name} (copy ${n})`;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${builtIn.name} (copy ${n})`;
   return { ...EMPTY_DRAFT, name, components: draftOf(builtIn).components };
 }
 

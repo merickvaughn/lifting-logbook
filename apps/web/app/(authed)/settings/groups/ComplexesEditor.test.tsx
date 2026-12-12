@@ -68,12 +68,12 @@ describe('ComplexesEditor (#1495)', () => {
       expect(createBarbellComplex).not.toHaveBeenCalled();
     });
 
-    it('picks a name none of the lifter’s complexes has', async () => {
+    it('picks a name none of the lifter’s complexes has, ignoring case as the API does', async () => {
       const user = userEvent.setup();
       const taken = (name: string, id: string): BarbellComplexResponse => ({ ...BEAR, id, name });
       render(
         <ComplexesEditor
-          initialComplexes={[taken('Javorek Complex 1 (copy)', 'c1'), taken('Javorek Complex 1 (copy 2)', 'c2'), JAVOREK]}
+          initialComplexes={[taken('Javorek Complex 1 (copy)', 'c1'), taken('javorek complex 1 (COPY 2)', 'c2'), JAVOREK]}
           customLifts={[]}
         />,
       );
