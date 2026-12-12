@@ -37,6 +37,11 @@ function plannedRounds(weights: readonly string[]): string {
   return `Planned: ${weights.map((w, i) => `round ${i + 1} at ${w}`).join(', ')}`;
 }
 
+/** Progress against the plan once a round is saved (#2023): "1 of 2 rounds done". */
+function roundsDone(done: number, planned: number): string {
+  return done <= planned ? `${done} of ${planned} rounds done` : `${done} rounds done`;
+}
+
 /** The logged sets by round, in order. */
 function byRound(logged: readonly LoggedComplexSet[]): [number, LoggedComplexSet[]][] {
   const rounds = new Map<number, LoggedComplexSet[]>();
@@ -142,8 +147,20 @@ export default function ComplexCard({
     else headingRef.current?.focus();
   }, [refocus]);
 
+  // A staged round's first reps field, by round: Add moves there, above the sticky footer (#2023).
+  const firstReps = useRef(new Map<number, HTMLInputElement>());
+  // An object, so adding the same round number again (after a discard) moves there too.
+  const [addedRound, setAddedRound] = useState<{ round: number } | null>(null);
+  useEffect(() => {
+    if (addedRound === null) return;
+    const input = firstReps.current.get(addedRound.round);
+    input?.scrollIntoView?.({ block: 'center' });
+    input?.focus({ preventScroll: true });
+  }, [addedRound]);
+
   function addRound() {
     setError(null);
+    setAddedRound({ round: nextRound });
     setPending((list) => [
       ...list,
       { round: nextRound, reps: components.map((c) => String(c.reps)), saved: components.map(() => undefined) },
@@ -300,6 +317,8 @@ export default function ComplexCard({
         workWeights.length > 0 && (
           <p className={styles.complexNote}>
             {plannedRounds(workWeights.map((w) => formatWeight(w, 'lbs', unit)))}
+            {rounds.length > 0 && <>. {roundsDone(rounds.length, workWeights.length)}</>}
+            {pending.length > 0 && <>. {pending.length === 1 ? '1 round' : `${pending.length} rounds`} not saved yet</>}
             {/* Acknowledges a typed weight off the plan, so the plan doesn't read as overruling it (#1966). */}
             {weight.trim() !== '' && Number(weight) >= 0 && !workWeights.includes(Number(weight)) && (
               <>. You’re using {formatWeight(Number(weight), 'lbs', unit)}</>
@@ -406,11 +425,19 @@ export default function ComplexCard({
 
           {pending.map((p) => (
             <fieldset key={p.round} className={rowStyles.setForm}>
-              <legend>Round {p.round}</legend>
+              {/* A staged round is a draft until Save (#2023). */}
+              <legend>
+                Round {p.round}, {p.saved.some((id) => id !== undefined) ? 'partly saved' : 'not saved yet'}
+              </legend>
               {components.map((c, j) => (
                 <label key={j} className={styles.complexNote}>
                   {c.name}{' '}
                   <input
+                    ref={(el) => {
+                      if (j !== 0) return;
+                      if (el) firstReps.current.set(p.round, el);
+                      else firstReps.current.delete(p.round);
+                    }}
                     className={rowStyles.setInput}
                     type="number"
                     inputMode="numeric"
