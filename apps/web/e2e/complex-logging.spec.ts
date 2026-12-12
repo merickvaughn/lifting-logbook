@@ -86,6 +86,29 @@ test('styles every Settings → Groups complexes button as a button', async ({ p
   await expectStyled('form');
 });
 
+// A built-in complex is copied into the new-complex form and saved as the lifter's own (#2088).
+test('copies a built-in complex and saves the copy as the lifter’s own', async ({ page }) => {
+  await page.goto('/settings/groups');
+  const editor = page.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Complexes' }) });
+  await editor.getByRole('button', { name: 'Copy Javorek Complex 1' }).click();
+
+  const form = editor.getByRole('form', { name: 'New complex' });
+  await expect(form.getByLabel('Complex name')).toHaveValue('Javorek Complex 1 (copy)');
+  await expect(form.getByLabel('Lift 5', { exact: true })).toHaveValue('Barbell Row');
+  await form.getByLabel('Reps 1').fill('8');
+  await form.getByRole('button', { name: 'Save complex' }).click();
+
+  const own = editor.getByRole('list', { name: 'Your complexes' });
+  await expect(own.getByText('Javorek Complex 1 (copy)', { exact: true })).toBeVisible();
+  await expect(own.getByText(/^Upright Row × 8 → High-pull Snatch × 6/)).toBeVisible();
+  // The built-in is unchanged, and still there after a reload.
+  await page.reload();
+  await expect(
+    editor.getByRole('list', { name: 'Built-in complexes' }).getByText(/^Upright Row × 6 → High-pull Snatch × 6/),
+  ).toHaveCount(1);
+  await expect(editor.getByRole('list', { name: 'Your complexes' }).getByText('Javorek Complex 1 (copy)', { exact: true })).toBeVisible();
+});
+
 // Interval timing (#1556): set in Settings → Groups, it shows on the complex's card, which
 // links to the details page where the timer runs. The mock plans no working sets for Bear, so the
 // rounds themselves and their timing are covered by apps/web/lib/__tests__/complexInterval.test.ts.

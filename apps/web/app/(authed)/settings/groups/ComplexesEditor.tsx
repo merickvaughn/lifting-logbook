@@ -74,6 +74,17 @@ function draftOf(c: BarbellComplexResponse): Draft {
   };
 }
 
+/**
+ * A new complex's draft from a built-in one (#2088): its lifts and reps, under the first of
+ * "<name> (copy)", "<name> (copy 2)", … that none of the lifter's complexes has.
+ */
+function copyDraftOf(builtIn: BarbellComplexResponse, own: readonly BarbellComplexResponse[]): Draft {
+  const taken = new Set(own.map((c) => c.name));
+  let name = `${builtIn.name} (copy)`;
+  for (let n = 2; taken.has(name); n++) name = `${builtIn.name} (copy ${n})`;
+  return { ...EMPTY_DRAFT, name, components: draftOf(builtIn).components };
+}
+
 /** The field a refusal is about, so it can be marked invalid and point at the message. */
 type Field = 'name' | `lift-${number}` | `reps-${number}` | keyof ComplexInterval | 'trainingMax';
 
@@ -489,14 +500,24 @@ export default function ComplexesEditor({
           <h3 className={styles.builtInHeading}>Built-in complexes</h3>
           <p>
             These come with the app, for the programs that plan them, and are planned from the lowest
-            training max among their lifts. They can&apos;t be changed: to change one, add a complex of
-            your own under another name.
+            training max among their lifts. They can&apos;t be changed: to change one, copy it and save
+            the copy as a complex of your own.
           </p>
           <ul aria-label="Built-in complexes" className={styles.list}>
             {builtIns.map((c) => (
               <li key={c.id} className={styles.item}>
                 <span className={styles.summary}>
                   <strong>{c.name}</strong> <span>{describe(c.components)}</span>
+                </span>
+                <span className={styles.actions}>
+                  <button
+                    type="button"
+                    className={buttons.button}
+                    disabled={busy}
+                    onClick={() => open(copyDraftOf(c, complexes))}
+                  >
+                    Copy {c.name}
+                  </button>
                 </span>
               </li>
             ))}
