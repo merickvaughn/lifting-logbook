@@ -649,6 +649,14 @@ group the overrides drop or a workout splits loses its timing too. A program-day
 timed. The design is
 [`docs/proposals/2026-12-10-timed-groups.md`](proposals/2026-12-10-timed-groups.md).
 
+The logger runs a timed group ([#2066](https://github.com/merickvaughn/lifting-logbook/issues/2066)).
+A capped group's card counts the zone down from its first logged set, a start kept on the device
+(`useZoneClocks`). It offers the next set, and **Add a round** once every set shown is logged, then
+marks the group done when the zone ends. A set logged after that is stored with
+`lift_record.overTime`, which the workout returns. A round added in a zone isn't held, since a cap
+has no set count to pass. The rest timer starts an interval group's rounds every interval: each
+round rests for what its planned phases leave of the interval (`TimerLiftPlan.groupInterval`).
+
 A lifter can also **save a group by name** in Settings → Groups, beside their complexes
 ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)). A `saved_group` row holds
 the name and its lifts in order, each stored as a complex component's lift is: a catalog lift by

@@ -361,6 +361,9 @@ function createInitialState() {
     // /__reset?withRowGroup=true (#1846): the program's rows plan squat and deadlift as row group
     // A, which a workout's `ungroup` override of `row-group:A` (in `ungrouped`) splits.
     rowGroup: false,
+    // /__reset?withRowGroup=true&rowGroupTiming=cap:60 or =every:30:3 (#2066): the row group is
+    // timed, a cap of so many seconds or a round every so many seconds for so many rounds.
+    rowGroupTiming: undefined,
     // Complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
     addedComplexes: {},
     // /__reset?withGroups=true (#1744): the sets logged in workout 1's lifts are kept, with their
@@ -523,7 +526,11 @@ function groupedLifts(rows, workoutNum) {
   const rowGroupLifts = ['squat', 'deadlift'];
   const planned =
     state.rowGroup && !out.has('row-group:A')
-      ? rows.map((l) => (rowGroupLifts.includes(l.lift) ? { ...l, group: 'A' } : l))
+      ? rows.map((l) =>
+          rowGroupLifts.includes(l.lift)
+            ? { ...l, group: 'A', ...(state.rowGroupTiming && { groupTiming: state.rowGroupTiming }) }
+            : l,
+        )
       : rows;
   const groups = state.dayGroups.filter((g) => g.offset === WORKOUT.offset && !out.has(g.id));
   // As `applyDayGroups` (packages/core/src/services/workout/dayGroups.ts): a lift already in a
@@ -1021,6 +1028,11 @@ const server = createServer(async (req, res) => {
     }
     if (url.searchParams.get('withRowGroup') === 'true') {
       state.rowGroup = true;
+    }
+    const timing = url.searchParams.get('rowGroupTiming')?.split(':');
+    if (timing?.[0] === 'cap') state.rowGroupTiming = { kind: 'cap', seconds: Number(timing[1]) };
+    if (timing?.[0] === 'every') {
+      state.rowGroupTiming = { kind: 'interval', seconds: Number(timing[1]), rounds: Number(timing[2]) };
     }
     if (url.searchParams.get('withLegacyHistory') === 'true') {
       state.legacyHistory = true;
