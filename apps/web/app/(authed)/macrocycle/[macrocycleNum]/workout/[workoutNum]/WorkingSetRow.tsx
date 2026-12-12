@@ -479,7 +479,7 @@ export default function WorkingSetRow({
         )}
         {isEdit && onDeleted && (
           <button
-            className={styles.cancelBtn}
+            className={styles.deleteBtn}
             type="button"
             onClick={() => void handleDelete()}
             disabled={submitting}
