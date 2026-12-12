@@ -635,24 +635,18 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   # GitHub's `sub` embeds the merge queue's synthetic ref
   # (repo:<owner>/<repo>:ref:refs/heads/gh-readonly-queue/main/pr-<N>-<40-char-sha>),
   # which overflows Google's 127-byte mapped-attribute limit and fails the exchange
-  # with `invalid_request`. No pull_request/push ref comes close, so the mapping was
-  # latent-broken until the merge queue went live and dropped the first queued PR.
-  # assertion.repository is constant-length and safely bounded. No ACCESS depends on
-  # the subject: both SA bindings below authorize via principalSet on
-  # attribute.repository, and no principal://.../subject/... binding exists anywhere.
+  # with `invalid_request`. No ACCESS depends on the subject: both SA bindings below
+  # authorize via principalSet on attribute.repository, and no
+  # principal://.../subject/... binding exists anywhere.
   #
-  # AUDIT granularity is knowingly traded away, however. Cloud Audit Logs derive the
-  # federated principal from google.subject, so every run — whatever the actor — now
-  # authenticates as one constant subject, and a staging apply can no longer be
-  # attributed to the actor or PR that triggered it. attribute.actor does NOT recover
-  # this: it is usable in IAM conditions and principalSet members, but it is not the
-  # identifier logged as the principal. A bounded composite
-  # ("assertion.repository + '/' + assertion.actor") would restore attribution while
-  # staying far under 127 bytes; it is deliberately NOT taken here because this change
-  # is the fix for a live auth outage and re-shaping the subject a second time would
-  # put an unproven value in the critical path. Tracked in #874.
+  # Cloud Audit Logs derive the federated principal from google.subject, so the subject
+  # carries the actor to keep a staging apply attributable (#874). attribute.actor does
+  # NOT do this: it is usable in IAM conditions and principalSet members, but it is not
+  # the identifier logged as the principal. Bound: this repository's slug (28 bytes) +
+  # '/' + a GitHub username (39 max) = 68 bytes, under the 127-byte limit, and it does
+  # not grow with the ref.
   attribute_mapping = {
-    "google.subject"       = "assertion.repository"
+    "google.subject"       = "assertion.repository + '/' + assertion.actor"
     "attribute.actor"      = "assertion.actor"
     "attribute.repository" = "assertion.repository"
   }
