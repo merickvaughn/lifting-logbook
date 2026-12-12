@@ -107,6 +107,8 @@ export interface CustomLift extends Lift {
   userId: string;
   isCustom: true;
   createdAt: Date;
+  /** Set once the lifter deletes the lift; the row stays so its name still resolves (#1137). */
+  archivedAt?: Date;
 }
 
 /**

@@ -18,6 +18,7 @@ interface CustomLiftRow {
   complexity: string;
   isBodyweightComponent: boolean;
   createdAt: Date;
+  archivedAt: Date | null;
 }
 
 export class PrismaCustomLiftRepository implements ICustomLiftRepository {
@@ -28,25 +29,40 @@ export class PrismaCustomLiftRepository implements ICustomLiftRepository {
 
   async list(): Promise<CustomLift[]> {
     const rows = await this.prisma.customLift.findMany({
-      where: { userId: this.userId },
+      where: { userId: this.userId, archivedAt: null },
       orderBy: { name: 'asc' },
     });
     return rows.map((r: CustomLiftRow) => this.toCustomLift(r));
   }
 
+  async get(id: string): Promise<CustomLift | undefined> {
+    const row = await this.prisma.customLift.findFirst({ where: { id, userId: this.userId } });
+    return row ? this.toCustomLift(row) : undefined;
+  }
+
   async create(input: CreateCustomLiftInput): Promise<CustomLift> {
+    const data = {
+      name: input.name,
+      classification: input.classification,
+      patterns: input.movementProfile?.patterns ?? [],
+      jointActions: input.movementProfile?.jointActions ?? [],
+      complexity: input.movementProfile?.complexity ?? 'simple',
+      isBodyweightComponent: input.isBodyweightComponent ?? false,
+    };
     try {
-      const row = await this.prisma.customLift.create({
-        data: {
-          userId: this.userId,
-          name: input.name,
-          classification: input.classification,
-          patterns: input.movementProfile?.patterns ?? [],
-          jointActions: input.movementProfile?.jointActions ?? [],
-          complexity: input.movementProfile?.complexity ?? 'simple',
-          isBodyweightComponent: input.isBodyweightComponent ?? false,
-        },
+      // The name is unique per user, archived rows included, so a name an archived lift holds is
+      // that lift coming back: restoring it keeps its id, and the history keyed by it (#1137).
+      const archived = await this.prisma.customLift.updateMany({
+        where: { userId: this.userId, name: input.name, archivedAt: { not: null } },
+        data: { ...data, archivedAt: null },
       });
+      if (archived.count > 0) {
+        const restored = await this.prisma.customLift.findFirst({
+          where: { userId: this.userId, name: input.name },
+        });
+        if (restored) return this.toCustomLift(restored);
+      }
+      const row = await this.prisma.customLift.create({ data: { userId: this.userId, ...data } });
       return this.toCustomLift(row);
     } catch (e) {
       if (e instanceof PrismaClientKnownRequestError && e.code === 'P2002') {
@@ -59,7 +75,9 @@ export class PrismaCustomLiftRepository implements ICustomLiftRepository {
   async update(id: string, patch: UpdateCustomLiftPatch): Promise<CustomLift> {
     // The PK is `id` alone, so guard on userId to preserve ownership isolation —
     // a bare where:{id} would let one user mutate another user's lift.
-    const owned = await this.prisma.customLift.findFirst({ where: { id, userId: this.userId } });
+    const owned = await this.prisma.customLift.findFirst({
+      where: { id, userId: this.userId, archivedAt: null },
+    });
     if (!owned) {
       throw new CustomLiftNotFoundError(id);
     }
@@ -95,9 +113,13 @@ export class PrismaCustomLiftRepository implements ICustomLiftRepository {
   async delete(id: string): Promise<void> {
     // The write is scoped to userId, so it needs no prior ownership read: an absent row and
     // another user's row both come back as count 0, which is the isolation update() gets from
-    // its findFirst. deleteMany reports a row gone since the request began as count 0 rather
-    // than raising P2025, so a lost race is the documented 404 and not an unhandled 500.
-    const { count } = await this.prisma.customLift.deleteMany({ where: { id, userId: this.userId } });
+    // its findFirst. updateMany reports a row gone since the request began as count 0 rather
+    // than raising P2025, so a lost race is the documented 404 and not an unhandled 500. An
+    // already archived lift counts as gone, so a double-tapped delete 404s as before (#1137).
+    const { count } = await this.prisma.customLift.updateMany({
+      where: { id, userId: this.userId, archivedAt: null },
+      data: { archivedAt: new Date() },
+    });
     if (count === 0) {
       throw new CustomLiftNotFoundError(id);
     }
@@ -117,6 +139,7 @@ export class PrismaCustomLiftRepository implements ICustomLiftRepository {
       isBodyweightComponent: row.isBodyweightComponent,
       isCustom: true,
       createdAt: row.createdAt,
+      ...(row.archivedAt ? { archivedAt: row.archivedAt } : {}),
     };
   }
 }
