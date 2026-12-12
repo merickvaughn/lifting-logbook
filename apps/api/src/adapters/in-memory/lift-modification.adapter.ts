@@ -62,6 +62,8 @@ export class InMemoryLiftModificationRepository implements ILiftModificationRepo
       }),
       description: input.description ?? '',
       maxMode: input.maxMode ?? 'none',
+      takesAmount: input.takesAmount ?? false,
+      defaultAmount: input.takesAmount ? (input.defaultAmount ?? null) : null,
       archivedAt: null,
     };
     this.store.set(modification.id, modification);
@@ -75,8 +77,12 @@ export class InMemoryLiftModificationRepository implements ILiftModificationRepo
       const taken = this.findByName(existing.lift, patch.name);
       if (taken && taken.id !== id) throw new LiftModificationConflictError(patch.name);
     }
+    const takesAmount = patch.takesAmount ?? existing.takesAmount;
     const updated: LiftModification = {
       ...existing,
+      takesAmount,
+      // Turning takesAmount off clears the default; null clears it directly.
+      defaultAmount: takesAmount ? (patch.defaultAmount === undefined ? existing.defaultAmount : patch.defaultAmount) : null,
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
       ...(patch.maxMode !== undefined ? { maxMode: patch.maxMode } : {}),

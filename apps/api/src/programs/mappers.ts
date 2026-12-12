@@ -147,7 +147,9 @@ const modificationRefs = (
 ): { modifications?: LiftModificationRef[] } => {
   const refs = (r.modifications ?? []).flatMap((id) => {
     const name = names.get(id);
-    return name === undefined ? [] : [{ id, name }];
+    if (name === undefined) return [];
+    const amount = r.modificationAmounts?.[id];
+    return [amount === undefined ? { id, name } : { id, name, amount }];
   });
   return refs.length > 0 ? { modifications: refs } : {};
 };

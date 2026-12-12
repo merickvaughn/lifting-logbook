@@ -60,6 +60,24 @@ describe("validateLiftImport", () => {
     expect(errors.map((e) => [e.row, e.code])).toEqual([[2, "modifications-invalid"]]);
   });
 
+  it("rejects an amount that isn't a number from 0, or names a modification the set lacks (#2156)", () => {
+    const { valid, errors } = validateLiftImport(
+      [
+        makeRecord({ modifications: ["vest"], modificationAmounts: { vest: 20 } }),
+        makeRecord({ setNum: 2, modifications: ["vest"], modificationAmounts: { vest: -1 } }),
+        makeRecord({ setNum: 3, modifications: ["vest"], modificationAmounts: { chains: 5 } }),
+        makeRecord({ setNum: 4, modifications: ["vest"], modificationAmounts: { vest: NaN } }),
+      ],
+      TEST_SLOT_MAP,
+    );
+    expect(valid.map((r) => r.setNum)).toEqual([1]);
+    expect(errors.map((e) => [e.row, e.code])).toEqual([
+      [2, "modifications-invalid"],
+      [3, "modifications-invalid"],
+      [4, "modifications-invalid"],
+    ]);
+  });
+
   it("keeps a held set, and rejects a Holds Max? cell that isn't TRUE, FALSE or blank (#1578)", () => {
     const unreadable = { ...makeRecord({ setNum: 2 }), holdsMax: "yes" } as unknown as LiftRecord;
     const { valid, errors } = validateLiftImport([makeRecord({ holdsMax: true }), unreadable], TEST_SLOT_MAP);

@@ -12,6 +12,7 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -19,6 +20,7 @@ import { Transform, Type } from 'class-transformer';
 import type { SetStyle, UpdateLiftRecordRequest } from '@lifting-logbook/types';
 import { SET_STRUCTURE_LIMITS, SET_STYLES } from '@lifting-logbook/types/values';
 import { SetStageDto } from './create-lift-record.dto';
+import { ModificationAmountsConstraint } from './modification-amounts.validator';
 import { MAX_NOTES_LENGTH, MAX_REPS, MAX_SET_MODIFICATIONS, MAX_WEIGHT } from './lift-record.limits';
 
 // `implements` is only weakly protective here: every member of
@@ -63,6 +65,11 @@ export class UpdateLiftRecordDto implements UpdateLiftRecordRequest {
   @ArrayUnique()
   @IsString({ each: true })
   modifications?: string[];
+
+  // Replaces the set's amounts; `{}` clears them. See CreateLiftRecordDto.modificationAmounts.
+  @ValidateIf((o: UpdateLiftRecordDto) => o.modificationAmounts !== undefined)
+  @Validate(ModificationAmountsConstraint)
+  modificationAmounts?: Record<string, number>;
 
   // Finish workout holds a lift's sets once the lifter has decided its max (#1578, #1580).
   @ValidateIf((o: UpdateLiftRecordDto) => o.holdsMax !== undefined)

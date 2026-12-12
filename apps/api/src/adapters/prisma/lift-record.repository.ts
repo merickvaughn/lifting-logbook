@@ -12,6 +12,8 @@ import {
   withComplex,
   withHoldsMax,
   withOverTime,
+  amountsForModifications,
+  withModificationAmounts,
   withModifications,
   withPlannedWeight,
   withLoggedBodyWeight,
@@ -182,6 +184,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         weight: true,
         reps: true,
         modifications: true,
+        modificationAmounts: true,
         complex: true,
       },
     });
@@ -203,6 +206,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         reps: r.reps,
         notes: r.notes,
         modifications: r.modifications ?? [],
+        modificationAmounts: r.modificationAmounts ?? {},
         ...complexColumns(r),
         holdsMax: r.holdsMax ?? false,
         overTime: r.overTime ?? false,
@@ -271,7 +275,9 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
     };
     const data = updateData(updates);
 
-    if (!check) {
+    // Replacing the modifications drops the amounts of any it removes, which takes the stored set (#2156).
+    const dropsAmounts = updates.modifications !== undefined && updates.modificationAmounts === undefined;
+    if (!check && !dropsAmounts) {
       try {
         return rowToLiftRecord(await this.prisma.liftRecord.update({ where, data }));
       } catch (e) {
@@ -289,8 +295,13 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
       if (!found) return null;
       const stored = await this.lockRecord(tx, found.id);
       if (!stored) return null;
-      await check(stored);
-      return rowToLiftRecord(await tx.liftRecord.update({ where: { id: found.id }, data }));
+      await check?.(stored);
+      // Replacing the modifications drops the amounts of any it removes (#2156).
+      const kept =
+        updates.modifications !== undefined && updates.modificationAmounts === undefined
+          ? { modificationAmounts: amountsForModifications(stored.modificationAmounts, updates.modifications) ?? {} }
+          : {};
+      return rowToLiftRecord(await tx.liftRecord.update({ where: { id: found.id }, data: { ...data, ...kept } }));
     });
   }
 
@@ -394,6 +405,13 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
   }
 }
 
+/** The stored JSON as an id-to-amount map; anything else (it is written only by this repository) is none. */
+export function amountsFromJson(value: unknown): Record<string, number> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value).filter((e): e is [string, number] => typeof e[1] === 'number');
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 /** The columns an update writes: only the fields it gives. */
 function updateData(updates: LiftRecordUpdates): Prisma.LiftRecordUpdateInput {
   return {
@@ -401,6 +419,7 @@ function updateData(updates: LiftRecordUpdates): Prisma.LiftRecordUpdateInput {
     ...(updates.reps !== undefined && { reps: updates.reps }),
     ...(updates.notes !== undefined && { notes: updates.notes }),
     ...(updates.modifications !== undefined && { modifications: updates.modifications }),
+    ...(updates.modificationAmounts !== undefined && { modificationAmounts: updates.modificationAmounts }),
     ...(updates.holdsMax !== undefined && { holdsMax: updates.holdsMax }),
     ...(updates.setGroup !== undefined && { setGroup: updates.setGroup }),
     ...(updates.setStyle !== undefined && { setStyle: updates.setStyle }),
@@ -456,6 +475,7 @@ export function rowToLiftRecord(row: {
   reps: number;
   notes: string;
   modifications?: string[];
+  modificationAmounts?: unknown;
   complex?: string | null;
   complexRound?: number | null;
   holdsMax?: boolean;
@@ -480,6 +500,7 @@ export function rowToLiftRecord(row: {
     reps: row.reps,
     notes: row.notes,
     ...withModifications(row.modifications),
+    ...withModificationAmounts(amountsFromJson(row.modificationAmounts)),
     ...withComplex(row.complex, row.complexRound),
     ...withHoldsMax(row.holdsMax),
     ...withOverTime(row.overTime),

@@ -340,6 +340,8 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
       name: 'Wide stance',
       description: '',
       maxMode: 'own',
+      takesAmount: false,
+      defaultAmount: null,
       createdAt: '2026-11-01T00:00:00.000Z',
     };
     jest.mocked(fetchLiftModificationsByLift).mockResolvedValue({ 'Back Squat': [wide] });

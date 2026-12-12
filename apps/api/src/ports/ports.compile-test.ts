@@ -321,6 +321,8 @@ const _liftModificationRepo: ILiftModificationRepository = {
       name: input.name,
       description: input.description ?? '',
       maxMode: input.maxMode ?? 'none',
+      takesAmount: false,
+      defaultAmount: null,
       archivedAt: null,
       createdAt: new Date(),
     }),

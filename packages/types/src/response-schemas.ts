@@ -23,7 +23,7 @@ import type {
 export type ResponseSchema = z.ZodMiniType;
 
 const weightUnit = z.enum(['lbs', 'kg']);
-const modificationRef = z.object({ id: z.string(), name: z.string() });
+const modificationRef = z.object({ id: z.string(), name: z.string(), amount: z.exactOptional(z.number()) });
 // A set's group and drop or rest-pause stages (#1738).
 const setStructure = {
   setGroup: z.exactOptional(z.string()),

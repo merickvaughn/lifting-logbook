@@ -259,6 +259,29 @@ export function withModifications(modifications: string[] | undefined): { modifi
 }
 
 /**
+ * `{ modificationAmounts }` when there are any, else `{}`, as {@link withModifications} (#2156).
+ * Spread it into the object.
+ */
+export function withModificationAmounts(
+  amounts: Record<string, number> | undefined,
+): { modificationAmounts?: Record<string, number> } {
+  return amounts && Object.keys(amounts).length > 0 ? { modificationAmounts: amounts } : {};
+}
+
+/**
+ * The amounts a set keeps when its modifications become `ids`: those of the modifications still
+ * on it. An update that removes a modification drops its amount (#2156).
+ */
+export function amountsForModifications(
+  amounts: Readonly<Record<string, number>> | undefined,
+  ids: readonly string[] | undefined,
+): Record<string, number> | undefined {
+  if (!amounts) return undefined;
+  const kept = Object.entries(amounts).filter(([id]) => ids?.includes(id));
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+}
+
+/**
  * `{ complex, complexRound }` for a set done in a complex, else `{}`, so an ordinary set keeps the
  * shape it had before complexes existed (#1494). A round with no complex is dropped. Takes a
  * stored row's nulls as absent. Spread it into the object.

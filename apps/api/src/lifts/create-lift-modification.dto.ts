@@ -1,4 +1,4 @@
-import { IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsNumber, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Transform } from 'class-transformer';
 import type {
   CreateLiftModificationRequest,
@@ -10,6 +10,8 @@ import {
 
 /** Bounds shared with UpdateLiftModificationDto, which reaches the same columns. */
 export const MAX_MODIFICATION_NAME_LENGTH = 100;
+/** The most a modification's default amount can be: the same bound a set's weight has. */
+export const MAX_MODIFICATION_AMOUNT = 10000;
 export const MAX_MODIFICATION_DESCRIPTION_LENGTH = 500;
 
 export const trimString = ({ value }: { value: unknown }): unknown =>
@@ -38,4 +40,15 @@ export class CreateLiftModificationDto implements CreateLiftModificationRequest 
   @ValidateIf((o: CreateLiftModificationDto) => o.maxMode !== undefined)
   @IsIn(LIFT_MODIFICATION_MAX_MODES)
   maxMode?: LiftModificationMaxMode;
+
+  @ValidateIf((o: CreateLiftModificationDto) => o.takesAmount !== undefined)
+  @IsBoolean()
+  takesAmount?: boolean;
+
+  // Only a modification that takes an amount has a default (#2156); the controller checks that.
+  @ValidateIf((o: CreateLiftModificationDto) => o.defaultAmount !== undefined)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(MAX_MODIFICATION_AMOUNT)
+  defaultAmount?: number;
 }

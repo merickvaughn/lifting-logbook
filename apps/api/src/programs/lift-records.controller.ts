@@ -42,6 +42,7 @@ import {
   withImportProgram,
   withPlannedWeight,
   withLoggedBodyWeight,
+  withModificationAmounts,
   withModifications,
   withOccurrence,
   withSetStructure,
@@ -71,10 +72,11 @@ import { ReadBeforeRlsTransaction, RlsTxTimeout } from '../adapters/prisma/rls-c
 import { IMPORT_TX_MAX_WAIT_MS, IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 
-/** Whether two sets carry the same modifications, in any order. */
+/** Whether two sets carry the same modifications and amounts, in any order. */
 function sameModifications(a: LiftRecord, b: LiftRecord): boolean {
   const ids = (r: LiftRecord) => [...(r.modifications ?? [])].sort().join();
-  return ids(a) === ids(b);
+  const amounts = (r: LiftRecord) => JSON.stringify(Object.entries(r.modificationAmounts ?? {}).sort());
+  return amounts(a) === amounts(b) && ids(a) === ids(b);
 }
 
 /** Whether two sets are in the same group and have the same style and stages (#1738). */
@@ -144,7 +146,13 @@ export class LiftRecordsController {
     assertMacrocycleWritable(program, idRow);
     if (nonCycle) await assertNonCycleSet(repos, body.workoutNum, body.date);
 
-    const modificationNames = await assertSetModifications(repos, body.lift, body.modifications ?? []);
+    const modificationNames = await assertSetModifications(
+      repos,
+      body.lift,
+      body.modifications ?? [],
+      [],
+      body.modificationAmounts,
+    );
 
     let effectiveDate: Date;
     if (body.date) {
@@ -192,6 +200,7 @@ export class LiftRecordsController {
       reps: body.reps,
       notes: body.notes ?? '',
       ...withModifications(body.modifications),
+      ...withModificationAmounts(body.modificationAmounts),
       ...withComplex(body.complex, body.complexRound),
       ...withHoldsMax(body.holdsMax),
       ...withOverTime(body.overTime),
@@ -383,10 +392,18 @@ export class LiftRecordsController {
     // set and writes only if they pass, as one step: two overlapping PATCHes can't each pass
     // against the old set and together store one these rules refuse (#1779).
     const check =
-      body.modifications !== undefined || structureChange
+      body.modifications !== undefined || body.modificationAmounts !== undefined || structureChange
         ? async (stored: LiftRecord) => {
-            if (body.modifications !== undefined) {
-              checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
+            if (body.modifications !== undefined || body.modificationAmounts !== undefined) {
+              // Amounts named here must belong to a modification the set will have; the stored
+              // amounts of ones it keeps are left as they are (#2156).
+              checkedNames = await assertSetModifications(
+                repos,
+                stored.lift,
+                body.modifications ?? stored.modifications ?? [],
+                stored.modifications,
+                body.modificationAmounts,
+              );
             }
             const merged = {
               weight: body.weight ?? stored.weight,

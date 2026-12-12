@@ -26,6 +26,10 @@ model LiftRecord {
   // The ids of the lift_modification rows on for this set; empty means unmodified (#1151).
   // Not part of the natural key: it is still set N of this lift.
   modifications String[] @default([])
+  // What each of those modifications carried on this set, by id (#2156): `{"<id>": 20}` for a
+  // 20 lb vest. Kept beside the weight, never in it, and read by no max, estimate, PR or volume.
+  // Not part of the natural key.
+  modificationAmounts Json @default("{}")
   // The barbell complex this set was done in, and its round from 1; null for an ordinary set
   // (#1494). A complex set never moves or estimates a training max. Not part of the natural key:
   // a complex set is numbered like any other set of its lift, and an import gives one that shares
@@ -357,6 +361,10 @@ model LiftModification {
   description      String    @default("")
   // 'none' | 'lift' | 'own', with a CHECK constraint
   maxMode          String    @default("none")
+  // A set that has this on records an amount with it, such as a vest's pounds (#2156), and the
+  // amount the logger offers when no earlier set had one. The default needs takesAmount.
+  takesAmount      Boolean   @default(false)
+  defaultAmount    Float?
   // Sheet spellings that mean this lift with this modification on. Nothing writes them until
   // import does (#1154).
   alternativeNames String[]  @default([])

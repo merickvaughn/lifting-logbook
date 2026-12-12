@@ -7,6 +7,8 @@ import {
   liftRecordNaturalKey,
   liftSpellings,
   withHoldsMax,
+  amountsForModifications,
+  withModificationAmounts,
   withModifications,
   withSetStructure,
 } from '@lifting-logbook/core';
@@ -224,13 +226,17 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
     if (!stored) return null;
     const records = this.store.get(program) ?? [];
     const idx = records.indexOf(stored);
-    const { modifications, holdsMax, setGroup, setStyle, stages, ...current } = stored;
+    const { modifications, modificationAmounts, holdsMax, setGroup, setStyle, stages, ...current } = stored;
+    const nextModifications = updates.modifications ?? modifications;
     const updated: LiftRecord = {
       ...current,
       weight: updates.weight ?? current.weight,
       reps: updates.reps ?? current.reps,
       notes: updates.notes ?? current.notes,
-      ...withModifications(updates.modifications ?? modifications),
+      ...withModifications(nextModifications),
+      ...withModificationAmounts(
+        updates.modificationAmounts ?? amountsForModifications(modificationAmounts, nextModifications),
+      ),
       ...withHoldsMax(updates.holdsMax ?? holdsMax),
       ...withSetStructure(
         updates.setGroup === undefined ? setGroup : updates.setGroup,
