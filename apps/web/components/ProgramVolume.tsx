@@ -39,8 +39,8 @@ export default function ProgramVolume({ specs, inputs }: Props) {
   const overrides = inputs?.overrides;
   const customLifts = inputs?.customLifts;
   const { muscles, patterns } = useMemo(() => {
-    // A built-in complex counts as a set of each of its lifts per round (#1818); #2082 does the
-    // same for the lifter's own complexes, which this component doesn't load.
+    // A built-in complex counts as a set of each of its lifts per round (#1818). The lifter's own
+    // complexes, which this component doesn't load, are expanded by the caller (#2082).
     const slots: VolumeSlot[] = expandComplexSlots(
       specs.map(({ week, lift, sets }) => ({ week, lift, sets })),
       (id) => builtInComplexFor(id)?.components.map((c) => c.lift),
