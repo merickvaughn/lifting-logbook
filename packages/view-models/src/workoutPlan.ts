@@ -343,8 +343,9 @@ export function planLift(
 /**
  * A lift's sets as an interval group runs them (#2066): an `every Ns xR` group does R rounds, so
  * its work sets are R, each at the row's work set for that round (the last one repeated, or the
- * extras cut) and labelled for its round. The last planned work set's last-set plan goes on the last
- * round. Any other timing, or none, keeps the plan.
+ * extras cut) and labelled for its round. The last planned work set's last-set plan stays on the last
+ * round when that set is the one it repeats; when the rounds cut it, the plan goes with it, since its
+ * stages are priced from that set's weight. Any other timing, or none, keeps the plan.
  */
 export function groupIntervalRounds(planned: readonly PlannedSet[], timing: GroupTiming | undefined): PlannedSet[] {
   const work = planned.filter((s) => s.type === 'work');
@@ -353,8 +354,8 @@ export function groupIntervalRounds(planned: readonly PlannedSet[], timing: Grou
   const rounds = Array.from({ length: timing.rounds }, (_, k) => k).flatMap((k): PlannedSet[] => {
     const source = work[Math.min(k, last)];
     if (source === undefined) return [];
-    const { stagePlan: _ignored, ...set } = source;
-    const stagePlan = k === timing.rounds - 1 ? work[last]?.stagePlan : undefined;
+    const { stagePlan: sourcePlan, ...set } = source;
+    const stagePlan = k === timing.rounds - 1 && k >= last ? sourcePlan : undefined;
     return [{ ...set, setLabel: `Set ${k + 1}`, ...(stagePlan && { stagePlan }) }];
   });
   return [...planned.filter((s) => s.type === 'warmup'), ...rounds];

@@ -736,11 +736,12 @@ describe('groupIntervalRounds (#2066)', () => {
     expect(sets.filter((s) => s.type === 'work').map((s) => s.weight)).toEqual([185]);
   });
 
-  it('moves the last work set’s last-set plan to the last round, whatever the round count', () => {
+  it('keeps the last-set plan on the last round when it repeats that set, and cuts it with the set', () => {
     const stagePlan = { setStyle: 'drop' as const, stages: [{ weight: 155, reps: 5 }] };
     const staged = [warm, work(1, 185), work(2, 195), { ...work(3, 205), stagePlan }];
     const cut = groupIntervalRounds(staged, { kind: 'interval', seconds: 60, rounds: 2 });
-    expect(cut.map((s) => s.stagePlan)).toEqual([undefined, undefined, stagePlan]);
+    // Its stages are priced from the 205 set, which two rounds don't reach.
+    expect(cut.map((s) => s.stagePlan)).toEqual([undefined, undefined, undefined]);
     const repeated = groupIntervalRounds(staged, { kind: 'interval', seconds: 60, rounds: 5 });
     expect(repeated.map((s) => s.stagePlan !== undefined)).toEqual([false, false, false, false, false, true]);
   });
