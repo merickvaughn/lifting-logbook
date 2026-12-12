@@ -97,3 +97,15 @@ test('sends the old Settings → Complexes address to Settings → Groups', asyn
   await expect(page).toHaveURL(/\/settings\/groups$/);
   await expect(page.getByRole('heading', { level: 2, name: 'Supersets and circuits' })).toBeVisible();
 });
+
+// The complexes are named where they're planned, and their tab names them (#2089).
+test('reaches the complexes from the Programs page, under a tab that names them', async ({ page }) => {
+  await page.goto('/programs');
+  await page.getByRole('link', { name: 'Barbell complexes' }).click();
+  await expect(page).toHaveURL(/\/settings\/groups$/);
+  await expect(
+    page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Complexes & Groups' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveTitle('Complexes & Groups — Settings — Lifting Logbook');
+  await expect(page.getByRole('heading', { level: 2, name: 'Complexes' })).toBeVisible();
+});

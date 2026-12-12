@@ -29,7 +29,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   },
   {
     href: '/settings/groups',
-    label: 'Groups',
+    label: 'Complexes & Groups',
     description: 'Build barbell complexes to plan in a program, and save supersets and circuits by name.',
   },
   {

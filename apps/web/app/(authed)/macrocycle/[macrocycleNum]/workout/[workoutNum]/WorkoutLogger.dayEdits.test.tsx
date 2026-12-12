@@ -500,7 +500,7 @@ describe('WorkoutLogger — + Group, a saved complex (#1579, #1744)', () => {
 
     await user.click(screen.getByRole('button', { name: '+ Group' }));
 
-    expect(await screen.findByText('You have no complexes yet. Add one in Settings → Groups.')).toBeInTheDocument();
+    expect(await screen.findByText('You have no complexes yet. Add one in Settings → Complexes & Groups.')).toBeInTheDocument();
   });
 
   it('says so when adding one fails, and logs it', async () => {

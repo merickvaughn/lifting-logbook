@@ -303,7 +303,7 @@ neither is part of the natural key or id.
   its lifts has no max it plans nothing and asks for the missing ones. A complex has no
   progression of its own.
 - **Its own training max** ([#1571](https://github.com/merickvaughn/lifting-logbook/issues/1571)).
-  A complex may have one, `barbell_complex.trainingMax` in lbs, set in Settings → Groups or by
+  A complex may have one, `barbell_complex.trainingMax` in lbs, set in Settings → Complexes & Groups or by
   answering Yes at Finish workout (see [Progression](#progression)).
   When set it replaces the weakest-link max: the row's percentages apply to it, and its lifts'
   maxes don't matter. No logged set changes it on its own.
@@ -653,7 +653,7 @@ timed. The program editor sets it with one Timing select per group
 group on every week. The design is
 [`docs/proposals/2026-12-10-timed-groups.md`](proposals/2026-12-10-timed-groups.md).
 
-A lifter can also **save a group by name** in Settings → Groups, beside their complexes
+A lifter can also **save a group by name** in Settings → Complexes & Groups, beside their complexes
 ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)). A `saved_group` row holds
 the name and its lifts in order, each stored as a complex component's lift is: a catalog lift by
 name, a custom lift by id. Its kind isn't stored: two lifts are a superset, three to ten a circuit
@@ -706,7 +706,7 @@ plans (a row's or a program-day group, by `group`) come first, then the pairings
 device, then the lifts whose logged sets carry one letter. **+ Group** lists the lifter's saved
 complexes, which add a `complex:<id>` slot as + Complex did, and saved supersets and circuits,
 which open **New group** with their lifts chosen. **New group** asks for the lifts and **One bar,
-one weight for every lift?** Yes saves a complex in Settings → Groups and adds it for the day. No
+one weight for every lift?** Yes saves a complex in Settings → Complexes & Groups and adds it for the day. No
 groups the lifts for this workout only, or for every Day *N* as a program-day group. *N* is the
 day as the program editor numbers it, the place of the workout's `offset` among the program's
 offsets (`programDayNumber`), so Leangains' offsets 0, 2 and 4 are Days 1, 2 and 3. A lift the day doesn't have is added for the day with an `add` override, as
