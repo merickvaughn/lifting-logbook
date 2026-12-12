@@ -39,6 +39,11 @@ export default async function ProgramsPage() {
         <Link href="/programs/focus">Focus work</Link>: extra accessory work for one muscle area, a
         month or quarter at a time, on top of your program.
       </p>
+      {/* Complexes are kept in Settings, so name them here where they are planned (#2089). */}
+      <p className={styles.focusLink}>
+        <Link href="/settings/groups">Barbell complexes</Link>: the ones that come with the app
+        and your own, in Settings → Complexes &amp; Groups. A program can plan any of them.
+      </p>
       <ProgramsTabs
         activeProgram={settings.activeProgram}
         workoutSchedule={settings.workoutSchedule ?? null}

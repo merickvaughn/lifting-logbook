@@ -39,7 +39,7 @@ function recordsAt(kind: ImportKind, programId: string): { href?: string; text: 
       return { href: '/programs', text: 'See the program in Programs → My Programs' };
     case 'complexes':
     case 'groups':
-      return { href: '/settings/groups', text: 'See them in Settings → Groups' };
+      return { href: '/settings/groups', text: 'See them in Settings → Complexes & Groups' };
     case 'custom-lifts':
       // No page lists custom lifts; Training Maxes shows one only once it has a max.
       return { text: 'Custom lifts have no page of their own: they appear in the lift choices when you add a lift to a workout or a group' };

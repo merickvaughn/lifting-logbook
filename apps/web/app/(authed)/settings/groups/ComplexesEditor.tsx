@@ -308,7 +308,7 @@ export default function ComplexesEditor({
       </p>
 
       {complexes.length === 0 ?
-        <p>No complexes yet.</p>
+        <p>No complexes of your own yet.</p>
       : <ul aria-label="Your complexes" className={styles.list}>
           {complexes.map((c) => (
             <li key={c.id} className={styles.item}>

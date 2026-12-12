@@ -41,10 +41,10 @@ describe('ComplexesEditor (#1495)', () => {
     builtIn: true,
   };
 
-  it('lists built-in complexes apart, with Copy but no Edit or Delete, and keeps "No complexes yet." for the lifter’s own (#1818, #2088)', () => {
+  it('lists built-in complexes apart, with Copy but no Edit or Delete, and keeps "No complexes of your own yet." for the lifter’s own (#1818, #2088)', () => {
     render(<ComplexesEditor initialComplexes={[JAVOREK]} customLifts={[]} />);
 
-    expect(screen.getByText('No complexes yet.')).toBeInTheDocument();
+    expect(screen.getByText('No complexes of your own yet.')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Your complexes' })).toBeNull();
     const builtIns = within(screen.getByRole('list', { name: 'Built-in complexes' }));
     expect(builtIns.getByText('Javorek Complex 1')).toBeInTheDocument();
@@ -138,7 +138,7 @@ describe('ComplexesEditor (#1495)', () => {
     jest.mocked(createBarbellComplex).mockResolvedValue({ ok: true, data: created });
     render(<ComplexesEditor initialComplexes={[]} customLifts={[HANG_CLEAN]} />);
 
-    expect(screen.getByText('No complexes yet.')).toBeInTheDocument();
+    expect(screen.getByText('No complexes of your own yet.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'New complex' }));
     await user.type(screen.getByLabelText('Complex name'), 'Morning');
     await user.selectOptions(screen.getByLabelText('Lift 1'), 'Hang Clean');
@@ -237,7 +237,7 @@ describe('ComplexesEditor (#1495)', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, delete Bear' }));
 
     await waitFor(() => expect(deleteBarbellComplex).toHaveBeenCalledWith('c-bear'));
-    expect(await screen.findByText('No complexes yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No complexes of your own yet.')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Deleted Bear.');
   });
 
