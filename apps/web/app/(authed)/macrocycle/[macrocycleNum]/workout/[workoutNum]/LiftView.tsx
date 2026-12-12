@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import {
+  describeWorkRest,
   formatWarmUpWeight,
   occurrenceKey,
   setKey,
@@ -50,6 +52,8 @@ export interface SetContext {
   workoutNum: number;
   date: string;
   unit: WeightUnit;
+  /** Where a work/rest lift's note links to time its rounds (#2150); absent when it can't be timed. */
+  timerHref?: string;
   /** `setNum` names the set on the logger's status line (#1877). */
   onLogged: (key: string, record: LoggedSet, setNum: number) => void;
   onEditStart: (key: string) => void;
@@ -238,6 +242,18 @@ export default function LiftView({
       {lift.focus && (
         <p className={loggerStyles.focusTag}>
           Focus work · {lift.focus.area} · {lift.focus.summary}
+        </p>
+      )}
+      {/* A lift timed work/rest on its own (#2150); a group's card says it for its members. */}
+      {!inGroup && lift.groupTiming?.kind === 'workrest' && (
+        <p className={loggerStyles.focusTag}>
+          Work/rest · {describeWorkRest(lift.groupTiming)} · the rest timer times each round
+          {context.timerHref !== undefined && (
+            <>
+              {' · '}
+              <Link href={context.timerHref}>Time the rounds</Link>
+            </>
+          )}
         </p>
       )}
 

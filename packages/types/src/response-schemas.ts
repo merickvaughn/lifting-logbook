@@ -111,6 +111,7 @@ const workoutLiftResponseSchema = z.object({
     z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('cap'), seconds: z.number() }),
       z.object({ kind: z.literal('interval'), seconds: z.number(), rounds: z.number() }),
+      z.object({ kind: z.literal('workrest'), workSeconds: z.number(), restSeconds: z.number(), rounds: z.number() }),
     ]),
   ),
   // The program-day group the lift's group comes from (#1743).

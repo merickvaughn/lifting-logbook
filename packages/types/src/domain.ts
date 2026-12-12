@@ -185,15 +185,21 @@ export interface ComplexInterval {
  * - `interval`: a round starts every `seconds`, for `rounds` rounds. Each member does its planned
  *   reps in each round, and the rest of the interval is rest.
  *
- * A spec file writes it as `cap 15m`, `cap 90s` or `every 60s x10` (core `formatGroupTiming`).
+ * - `workrest` (#2150): `rounds` rounds of `workSeconds` of work then `restSeconds` of rest, for
+ *   each member in turn, Tabata-style. The one kind a group of one lift may have.
+ *
+ * A spec file writes it as `cap 15m`, `cap 90s`, `every 60s x10` or `20s on 10s off x8` (core
+ * `formatGroupTiming`).
  */
 export type GroupTiming =
   | { kind: 'cap'; seconds: number }
-  | { kind: 'interval'; seconds: number; rounds: number };
+  | { kind: 'interval'; seconds: number; rounds: number }
+  | { kind: 'workrest'; workSeconds: number; restSeconds: number; rounds: number };
 
 /**
  * The bounds a group timing is held to (#2064). A cap runs from 1 to 60 minutes; an interval and
- * its rounds reuse the complex limits (`COMPLEX_LIMITS.MAX_INTERVAL_SECONDS`, `MAX_ROUNDS`).
+ * its rounds reuse the complex limits (`COMPLEX_LIMITS.MAX_INTERVAL_SECONDS`, `MAX_ROUNDS`), and so
+ * do a work/rest timing's work, its rest and its rounds (#2150), as a timed complex's do.
  */
 export const GROUP_TIMING_LIMITS = {
   MIN_CAP_SECONDS: 60,

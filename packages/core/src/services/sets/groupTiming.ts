@@ -3,18 +3,30 @@ import { GROUP_TIMING_LIMITS } from '@lifting-logbook/types/values';
 
 /**
  * A program group's timing (#2064, docs/proposals/2026-12-10-timed-groups.md): a cap (`cap 15m`,
- * `cap 90s`) or a round every interval (`every 60s x10`). Every member row of a group carries the
+ * `cap 90s`), a round every interval (`every 60s x10`), or rounds of work then rest
+ * (`20s on 10s off x8`, #2150). Every member row of a group carries the
  * same value; this module reads, writes and checks it for the spec import, the custom-program API
  * and the database, which stores {@link formatGroupTiming}'s text.
  */
 
 const CAP_TEXT = /^cap\s+(\d+)\s*(m|s)$/i;
 const INTERVAL_TEXT = /^every\s+(\d+)\s*s\s+x\s*(\d+)$/i;
+const WORK_REST_TEXT = /^(\d+)\s*s\s+on\s+(\d+)\s*s\s+off\s+x\s*(\d+)$/i;
+
+/**
+ * Whether a timing may time a group of one lift (#2150): only work/rest does. A cap or an interval,
+ * or no timing, needs two lifts to make a group. The program checks, the workout read and the
+ * editor all ask this.
+ */
+export function timesLoneLift(timing: Pick<GroupTiming, 'kind'> | null | undefined): boolean {
+  return timing?.kind === 'workrest';
+}
 
 /** What a `Group Timing` cell or stored text reads as: a timing, or why it isn't one. */
 export type GroupTimingRead = { timing: GroupTiming } | { problem: string };
 
-const FORMAT_MESSAGE = 'Group Timing must be cap <minutes>m, cap <seconds>s, or every <seconds>s x<rounds>, or be blank';
+const FORMAT_MESSAGE =
+  'Group Timing must be cap <minutes>m, cap <seconds>s, every <seconds>s x<rounds>, or <seconds>s on <seconds>s off x<rounds>, or be blank';
 
 /**
  * Why a timing is outside its bounds, or null for one inside them (#2064): a cap runs from 1 to 60
@@ -28,6 +40,16 @@ export function groupTimingProblem(timing: GroupTiming): string | null {
     return Number.isInteger(seconds) && seconds >= MIN_CAP_SECONDS && seconds <= MAX_CAP_SECONDS
       ? null
       : `A group's time cap runs from ${MIN_CAP_SECONDS / 60} to ${MAX_CAP_SECONDS / 60} minutes`;
+  }
+  if (timing.kind === 'workrest') {
+    // Work and rest each from 1 second, as a timed complex's are (#2150): a zero rest is no split.
+    const { workSeconds, restSeconds, rounds } = timing;
+    const inRange = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_INTERVAL_SECONDS;
+    if (!inRange(workSeconds)) return `A work/rest timing's work runs from 1 to ${MAX_INTERVAL_SECONDS} seconds`;
+    if (!inRange(restSeconds)) return `A work/rest timing's rest runs from 1 to ${MAX_INTERVAL_SECONDS} seconds`;
+    if (!Number.isInteger(rounds) || rounds < 1 || rounds > MAX_ROUNDS)
+      return `A work/rest timing runs for 1 to ${MAX_ROUNDS} rounds`;
+    return null;
   }
   const { seconds, rounds } = timing;
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > MAX_INTERVAL_SECONDS)
@@ -45,9 +67,17 @@ export function parseGroupTiming(text: string): GroupTimingRead {
   const raw = text.trim();
   const cap = CAP_TEXT.exec(raw);
   const every = INTERVAL_TEXT.exec(raw);
+  const workRest = WORK_REST_TEXT.exec(raw);
   let timing: GroupTiming;
   if (cap) timing = { kind: 'cap', seconds: Number(cap[1]) * (cap[2]?.toLowerCase() === 'm' ? 60 : 1) };
   else if (every) timing = { kind: 'interval', seconds: Number(every[1]), rounds: Number(every[2]) };
+  else if (workRest)
+    timing = {
+      kind: 'workrest',
+      workSeconds: Number(workRest[1]),
+      restSeconds: Number(workRest[2]),
+      rounds: Number(workRest[3]),
+    };
   else return { problem: FORMAT_MESSAGE };
   const problem = groupTimingProblem(timing);
   return problem ? { problem } : { timing };
@@ -60,6 +90,7 @@ export function parseGroupTiming(text: string): GroupTimingRead {
  */
 export function formatGroupTiming(timing: GroupTiming): string {
   if (timing.kind === 'interval') return `every ${timing.seconds}s x${timing.rounds}`;
+  if (timing.kind === 'workrest') return `${timing.workSeconds}s on ${timing.restSeconds}s off x${timing.rounds}`;
   return timing.seconds % 60 === 0 ? `cap ${timing.seconds / 60}m` : `cap ${timing.seconds}s`;
 }
 
@@ -84,7 +115,11 @@ export function readGroupTiming(value: unknown): GroupTiming | null {
  */
 export function groupTimingShape(value: unknown): GroupTiming | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { kind, seconds, rounds } = value as Record<string, unknown>;
+  const { kind, seconds, rounds, workSeconds, restSeconds } = value as Record<string, unknown>;
+  if (kind === 'workrest')
+    return typeof workSeconds === 'number' && typeof restSeconds === 'number' && typeof rounds === 'number'
+      ? { kind, workSeconds, restSeconds, rounds }
+      : null;
   if (typeof seconds !== 'number') return null;
   if (kind === 'cap') return { kind, seconds };
   return kind === 'interval' && typeof rounds === 'number' ? { kind, seconds, rounds } : null;

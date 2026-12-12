@@ -1,5 +1,13 @@
 import { setKey } from './sets';
-import { formatZoneClock, groupTimingOf, loggedMemberSets, nextZoneSet, zoneState } from './timedGroups';
+import {
+  describeWorkRest,
+  formatZoneClock,
+  groupTimingOf,
+  loggedMemberSets,
+  nextZoneSet,
+  workRestPrefill,
+  zoneState,
+} from './timedGroups';
 import type { LiftData, LoggedSet } from './types';
 
 const logged = (id: string): LoggedSet => ({ id, weight: 100, reps: 5 }) as LoggedSet;
@@ -28,6 +36,22 @@ describe('groupTimingOf (#2066)', () => {
     expect(groupTimingOf({ source: 'row', members: [lift('A')] })).toBeUndefined();
     expect(groupTimingOf({ source: 'workout', members: [lift('A', { groupTiming: cap })] })).toBeUndefined();
     expect(groupTimingOf({ source: 'day', members: [lift('A', { groupTiming: cap })] })).toBeUndefined();
+  });
+});
+
+describe('a work/rest timing on the logger (#2150)', () => {
+  const tabata = { kind: 'workrest' as const, workSeconds: 20, restSeconds: 10, rounds: 3 };
+  it('says the timing in words', () => {
+    expect(describeWorkRest(tabata)).toBe('20 s on, 10 s off, 3 rounds');
+    expect(describeWorkRest({ ...tabata, rounds: 1 })).toBe('20 s on, 10 s off, 1 round');
+  });
+  it('opens each round at last session’s reps when it logged as many rounds', () => {
+    expect(workRestPrefill(tabata, { reps: [12, 10, 9] })).toEqual([12, 10, 9]);
+  });
+  it('opens at the plan after a session of another shape, with no last session, or with another timing', () => {
+    expect(workRestPrefill(tabata, { reps: [5, 5] })).toBeUndefined();
+    expect(workRestPrefill(tabata, undefined)).toBeUndefined();
+    expect(workRestPrefill({ kind: 'interval', seconds: 60, rounds: 3 }, { reps: [5, 5, 5] })).toBeUndefined();
   });
 });
 

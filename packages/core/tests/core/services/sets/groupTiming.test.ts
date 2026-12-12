@@ -35,6 +35,41 @@ describe('parseGroupTiming and formatGroupTiming (#2064)', () => {
   });
 });
 
+// Tabata-style work/rest timing (#2150).
+describe('a work/rest timing (#2150)', () => {
+  const tabata = { kind: 'workrest' as const, workSeconds: 20, restSeconds: 10, rounds: 8 };
+
+  it('reads 20s on 10s off x8 in any case and spacing, and writes it back unchanged', () => {
+    expect(parseGroupTiming('20s on 10s off x8')).toEqual({ timing: tabata });
+    expect(parseGroupTiming('  20S ON 10s  OFF x 8 ')).toEqual({ timing: tabata });
+    expect(formatGroupTiming(tabata)).toBe('20s on 10s off x8');
+    expect(readGroupTiming(formatGroupTiming(tabata))).toEqual(tabata);
+  });
+
+  it.each([
+    ['0s on 10s off x8', "A work/rest timing's work runs from 1 to 600 seconds"],
+    ['20s on 0s off x8', "A work/rest timing's rest runs from 1 to 600 seconds"],
+    ['601s on 10s off x8', "A work/rest timing's work runs from 1 to 600 seconds"],
+    ['20s on 10s off x26', 'A work/rest timing runs for 1 to 25 rounds'],
+    ['20s on 10s off x0', 'A work/rest timing runs for 1 to 25 rounds'],
+  ])('refuses %j with its bound', (text, problem) => {
+    expect(parseGroupTiming(text)).toEqual({ problem });
+  });
+
+  it.each(['20s on x8', '20s 10s x8', '20s on 10s off'])('refuses %j as unreadable', (text) => {
+    expect(parseGroupTiming(text)).toEqual({ problem: expect.stringContaining('<seconds>s on <seconds>s off x<rounds>') });
+  });
+
+  it('accepts the bounds themselves: 1 and 600 seconds of each, 1 and 25 rounds', () => {
+    for (const text of ['1s on 1s off x1', '600s on 600s off x25']) expect(parseGroupTiming(text)).toHaveProperty('timing');
+  });
+
+  it('reads a stored work/rest timing, and one missing a field as none', () => {
+    expect(readGroupTiming({ ...tabata })).toEqual(tabata);
+    expect(readGroupTiming({ kind: 'workrest', workSeconds: 20, rounds: 8 })).toBeNull();
+  });
+});
+
 describe('readGroupTiming (#2064)', () => {
   it('reads stored text and a stored timing, and anything else as none', () => {
     expect(readGroupTiming('every 60s x10')).toEqual(every);

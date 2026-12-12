@@ -84,3 +84,41 @@ test('runs an interval group: each round rests for what is left of its interval'
   expect(roundRests).toHaveLength(2);
   for (const total of roundRests) expect(total).toBe(600);
 });
+
+// #2150: a work/rest timing, Tabata-style, on squat alone.
+test('runs a lone lift timed work/rest: its rounds in the logger, and its work and rest in the timer', async ({
+  page,
+  request,
+}) => {
+  await request.get(`${MOCK_API}/__reset?withRowGroup=true&rowGroupLone=true&rowGroupTiming=workrest:20:10:8`);
+  await page.goto('/macrocycle/1/workout/1');
+  await expect(page.getByText('Work/rest · 20 s on, 10 s off, 8 rounds · the rest timer times each round')).toBeVisible();
+  // The note links to where the rounds are timed, as a timed complex's does.
+  await expect(page.getByRole('link', { name: 'Time the rounds' })).toHaveAttribute(
+    'href',
+    '/macrocycle/1/workout/1/detail',
+  );
+  // One set row per round, each with its own reps, all at one weight and none taken to failure.
+  const rounds = page.getByRole('region', { name: 'Working sets' }).getByRole('listitem');
+  await expect(rounds).toHaveCount(8);
+  await expect(rounds.getByRole('spinbutton', { name: 'Reps' })).toHaveCount(8);
+  const weights = await rounds.getByRole('spinbutton', { name: 'Weight in lbs' }).evaluateAll((els) =>
+    els.map((el) => (el as HTMLInputElement).value),
+  );
+  expect(new Set(weights).size).toBe(1);
+  await expect(rounds.getByText('AMRAP')).toHaveCount(0);
+
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await expect(page.getByText('Ready')).toBeVisible();
+  const kinds = page.getByTestId('queue-kind');
+  await expect(kinds.first()).toBeVisible();
+  const labels = (await kinds.allTextContents()).map((l) => l.trim());
+  const durs = (await page.getByTestId('queue-dur').allTextContents()).map((d) => d.trim());
+  const rows = labels.map((label, i) => `${label} ${durs[i]}`);
+  // Eight 20-second rounds of work, each followed by a 10-second rest (the last leads into the next
+  // lift), with no "Get set" before a round.
+  const tabata = rows.filter((row) => row === 'Working set 0:20' || row === 'Rest 0:10');
+  expect(tabata).toEqual(
+    Array.from({ length: 16 }, (_, i) => (i % 2 === 0 ? 'Working set 0:20' : 'Rest 0:10')),
+  );
+});

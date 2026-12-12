@@ -136,4 +136,75 @@ describe('Group timing (e2e, in-memory adapters, #2064)', () => {
       ['Curl', undefined, undefined],
     ]);
   });
+
+  // #2150: a work/rest timing times one lift on its own, Tabata-style; a cap or an interval can't.
+  describe('a work/rest timing (#2150)', () => {
+    const TABATA = { kind: 'workrest', workSeconds: 20, restSeconds: 10, rounds: 8 } as const;
+    const LONE: CustomProgramSpecRow[] = [
+      { ...ROW, lift: 'Thruster', order: 1, group: 'A', groupTiming: TABATA },
+      { ...ROW, lift: 'Curl', order: 2 },
+    ];
+
+    it('keeps a lone lift timed work/rest as a group, and refuses a lone cap or interval', async () => {
+      const inject = as('workrest-lone');
+      const created = await inject('POST', '/programs/custom', { name: 'Tabata', specs: LONE });
+      expect(created.statusCode).toBe(201);
+      expect((created.json() as CustomProgramResponse).specs.map((s) => [s.lift, s.group, s.groupTiming])).toEqual([
+        ['Thruster', 'A', TABATA],
+        ['Curl', undefined, undefined],
+      ]);
+
+      for (const timing of [CAP, EVERY]) {
+        const lone = await inject('POST', '/programs/custom', { name: 'Lone', specs: [{ ...LONE[0], groupTiming: timing }] });
+        expect(lone.statusCode).toBe(400);
+        expect(lone.json().message).toContain('group A has only one lift');
+      }
+      const zeroRest = await inject('POST', '/programs/custom', {
+        name: 'Zero',
+        specs: [{ ...LONE[0], groupTiming: { ...TABATA, restSeconds: 0 } }],
+      });
+      expect(zeroRest.statusCode).toBe(400);
+      expect(JSON.stringify(zeroRest.json())).toContain("work/rest timing's rest runs from 1 to 600 seconds");
+    });
+
+    it('names the timing on the workout, and stores the rounds as ordinary sets at one weight', async () => {
+      const user = 'workrest-log';
+      const inject = as(user);
+      const created = await inject('POST', '/programs/custom', { name: 'Tabata', specs: LONE });
+      const base = `/programs/${created.json().id}`;
+      expect((await inject('POST', `${base}/switch`)).statusCode).toBe(200);
+      const first = (await inject('GET', `${base}/workouts/1`)).json() as WorkoutResponse;
+      expect(first.lifts.map((l) => [l.lift, l.group, l.groupTiming])).toEqual([
+        ['Thruster', 'A', TABATA],
+        ['Curl', undefined, undefined],
+      ]);
+
+      const reps = [10, 10, 9, 9, 8, 8, 8, 7];
+      for (const [i, r] of reps.entries()) {
+        const logged = await app.getHttpAdapter().getInstance().inject({
+          method: 'POST',
+          url: `${base}/lift-records`,
+          headers: {
+            authorization: `Bearer ${user}`,
+            'content-type': 'application/json',
+            [MACROCYCLE_ID_HEADER]: first.macrocycleId,
+          },
+          payload: JSON.stringify({
+            macrocycleNum: 1,
+            workoutNum: 1,
+            date: first.date,
+            lift: 'Thruster',
+            setNum: i + 1,
+            weight: 65,
+            reps: r,
+            setGroup: 'A',
+          }),
+        });
+        expect(logged.statusCode).toBe(201);
+      }
+      const after = (await inject('GET', `${base}/workouts/1`)).json() as WorkoutResponse;
+      const thruster = after.lifts.find((l) => l.lift === 'Thruster');
+      expect(thruster?.sets.map((s) => [s.setNum, s.weight, s.reps])).toEqual(reps.map((r, i) => [i + 1, 65, r]));
+    });
+  });
 });

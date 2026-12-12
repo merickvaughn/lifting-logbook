@@ -133,6 +133,13 @@ export function toTimerLiftPlans(
       ...(detail.group !== undefined && { group: detail.group }),
       // An interval group (#2066): a round starts every so many seconds, the rest of it rest.
       ...(detail.groupTiming?.kind === 'interval' && { groupInterval: detail.groupTiming.seconds }),
+      // A work/rest lift or group (#2150) runs on its timing's work and rest, as a timed complex
+      // does: no "Get set", and its rests move on by themselves, ahead of the lifter's presets.
+      ...(detail.groupTiming?.kind === 'workrest' && {
+        durations: { prep: 0, workSet: detail.groupTiming.workSeconds, restWork: detail.groupTiming.restSeconds },
+        intervals: true,
+        workRest: true,
+      }),
     };
   });
   if (focus === null) return planned;

@@ -1,6 +1,6 @@
 # Proposal: Tabata-Style Work/Rest Timing for a Lift or a Group
 
-**Status:** `draft`
+**Status:** `shipped`
 **Date:** 2026-12-11
 **Issue:** [#2150](https://github.com/merickvaughn/lifting-logbook/issues/2150)
 

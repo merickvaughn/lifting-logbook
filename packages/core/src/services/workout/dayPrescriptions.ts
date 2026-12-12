@@ -1,6 +1,7 @@
 import type { GroupTiming, LastSetPlan } from '@lifting-logbook/types';
 import type { LiftOverride } from '../../models/LiftOverride';
 import { AppliedLiftOverrides, PlannedLift, applyLiftOverrides } from './applyLiftOverrides';
+import { timesLoneLift } from '../sets/groupTiming';
 
 /**
  * A spec row, or anything shaped like one: it names the lift it prescribes, its group (#1739) and
@@ -114,7 +115,12 @@ export function resolveDayPrescriptions<Row extends LiftRow>(
     return {
       ...lift,
       // The group's timing (#2064) goes with it: a group the overrides undid has no timing either.
-      ...(group && (members.get(group) ?? 0) > 1 && { group, ...(groupTiming && { groupTiming }) }),
+      // A work/rest timing times one lift as well as several (#2150), so it keeps a group of one.
+      ...(group &&
+        ((members.get(group) ?? 0) > 1 || timesLoneLift(groupTiming)) && {
+          group,
+          ...(groupTiming && { groupTiming }),
+        }),
       ...(lastSet && { lastSet }),
     };
   });

@@ -63,15 +63,69 @@ describe('ProgramEditor — group timing', () => {
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Barbell Row');
     expect(screen.queryByLabelText(TIMING)).not.toBeInTheDocument();
+    // A day with lifts and no group says how to time one (#2150).
+    const howTo = /^To time lifts, give them a group letter\./;
+    expect(screen.getByText(howTo)).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText(GROUP('Bench Press', 1)), 'A');
-    // One slot isn't a group yet.
-    expect(screen.queryByLabelText(TIMING)).not.toBeInTheDocument();
+    expect(screen.queryByText(howTo)).not.toBeInTheDocument();
+    // One slot is a group only with a work/rest timing (#2150), the one it is offered.
+    const options = () => within(screen.getByLabelText(TIMING)).getAllByRole('option').map((o) => o.textContent);
+    expect(options()).toEqual(['None', 'Work/rest']);
     await user.selectOptions(screen.getByLabelText(GROUP('Barbell Row', 2)), 'A');
 
-    const select = screen.getByLabelText(TIMING);
-    expect(select).toHaveValue('');
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['None', 'Time cap', 'Every interval']);
+    expect(screen.getByLabelText(TIMING)).toHaveValue('');
+    expect(options()).toEqual(['None', 'Time cap', 'Every interval', 'Work/rest']);
+  });
+
+  // #2150: work/rest, Tabata-style, on a group and on one lift on its own.
+  it('saves a work/rest timing with its work, rest and rounds, starting at a Tabata', async () => {
+    const user = userEvent.setup();
+    await renderGroupA(user);
+    await user.selectOptions(screen.getByLabelText(TIMING), 'workrest');
+    expect(screen.getByLabelText('Day 1 group A work seconds')).toHaveValue(20);
+    expect(screen.getByLabelText('Day 1 group A rest seconds')).toHaveValue(10);
+    expect(screen.getByLabelText('Day 1 group A rounds')).toHaveValue(8);
+    await replace(user, 'Day 1 group A work seconds', '30');
+    await replace(user, 'Day 1 group A rest seconds', '15');
+
+    expect(await savedTimings(user)).toEqual(everyRow({ kind: 'workrest', workSeconds: 30, restSeconds: 15, rounds: 8 }));
+  });
+
+  it('saves one lift on its own with a work/rest timing, and refuses it with none', async () => {
+    const user = userEvent.setup();
+    render(<ProgramEditor mode="new" activeProgram={null} defaultWeightIncrement={null} onSaved={() => {}} onCancel={() => {}} />);
+    await user.type(screen.getByLabelText('Program Name'), 'Test');
+    await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
+    await user.selectOptions(screen.getByLabelText(GROUP('Bench Press', 1)), 'A');
+
+    await user.click(screen.getByRole('button', { name: /^Save$/ }));
+    expect(await screen.findByText(/group A has only one lift\..*One lift on its own can be timed work\/rest\./)).toBeInTheDocument();
+    expect(createCustomProgram).not.toHaveBeenCalled();
+    // The select says why it offers a lone lift only work/rest.
+    expect(screen.getByLabelText(TIMING)).toHaveAccessibleDescription(
+      'One lift on its own can only be timed work/rest. A time cap or an interval needs a second lift in group A.',
+    );
+
+    await user.selectOptions(screen.getByLabelText(TIMING), 'workrest');
+    await user.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(createCustomProgram).toHaveBeenCalledTimes(1));
+    const specs = jest.mocked(createCustomProgram).mock.calls[0]?.[0].specs ?? [];
+    expect(specs.map((s) => [s.group, s.groupTiming])).toEqual(
+      Array(3).fill(['A', { kind: 'workrest', workSeconds: 20, restSeconds: 10, rounds: 8 }]),
+    );
+  });
+
+  it('refuses a blank work/rest number before saving', async () => {
+    const user = userEvent.setup();
+    await renderGroupA(user);
+    await user.selectOptions(screen.getByLabelText(TIMING), 'workrest');
+    await replace(user, 'Day 1 group A rest seconds', '');
+    await user.click(screen.getByRole('button', { name: /^Save$/ }));
+    expect(
+      await screen.findByText('Day 1, group A: Give the work seconds, the rest seconds and the rounds.'),
+    ).toBeInTheDocument();
+    expect(createCustomProgram).not.toHaveBeenCalled();
   });
 
   it('saves a time cap on every week of each slot in the group, and none on the others', async () => {

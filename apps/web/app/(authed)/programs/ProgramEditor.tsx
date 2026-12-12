@@ -10,6 +10,7 @@ import {
   expandComplexSlots,
   programWorkoutKeys,
   singletonGroups,
+  timesLoneLift,
   withLengthWeeks,
   type LastSetPlanDraft,
 } from '@lifting-logbook/core';
@@ -211,11 +212,12 @@ const percentOf = (share: number | null | undefined): string =>
   share == null ? '' : String(Number((share * 100).toFixed(4)));
 
 /**
- * The group letters a day's slot can pick (#1739). A group needs two lifts, so a day of n lifts has
- * room for n / 2 groups, from A. A stored letter past them, such as one an import wrote, stays listed.
+ * The group letters a day's slot can pick (#1739). A lift timed work/rest is a group on its own
+ * (#2150), so a day of n lifts has room for n groups, from A. A stored letter past them, such as one
+ * an import wrote, stays listed.
  */
 function groupLetters(lifts: number, stored: readonly string[]): string[] {
-  const letters = Array.from({ length: Math.floor(lifts / 2) }, (_, i) => String.fromCharCode(65 + i));
+  const letters = Array.from({ length: lifts }, (_, i) => String.fromCharCode(65 + i));
   return [...letters, ...new Set(stored.filter((g) => g !== '' && !letters.includes(g)))];
 }
 
@@ -253,21 +255,26 @@ function memberTiming(day: WorkoutDayModel, instId: string, week: EditableWeek, 
 const TIMING_VARIES = 'varies';
 
 /**
- * The letters of `day` that two or more slots share on some week, in order (#2067): the groups a
- * Timing select is shown for. Counted per week, so a slot whose group differs by week (from a
- * spec file) still counts toward each letter it holds.
+ * The letters of `day`'s slots, in order (#2067): the groups a Timing select is shown for. A letter
+ * no two slots share on any week is `lone` (#2150): one lift, which only a work/rest timing may
+ * time. Counted per week, so a slot whose group differs by week (from a spec file) still counts
+ * toward each letter it holds.
  */
-function dayGroups(day: WorkoutDayModel): string[] {
-  const groups = new Set<string>();
+function dayGroups(day: WorkoutDayModel): { group: string; lone: boolean }[] {
+  const shared = new Set<string>();
+  const all = new Set<string>();
   for (const w of WEEKS) {
     const counts = new Map<string, number>();
     for (const inst of day.instances) {
       const group = inst.weeks[w].group;
       if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
     }
-    for (const [group, n] of counts) if (n > 1) groups.add(group);
+    for (const [group, n] of counts) {
+      all.add(group);
+      if (n > 1) shared.add(group);
+    }
   }
-  return [...groups].sort();
+  return [...all].sort().map((group) => ({ group, lone: !shared.has(group) }));
 }
 
 /** Every week's timing draft of the slots of `day` in `group`, '' standing for none (#2067). */
@@ -280,8 +287,11 @@ function groupDrafts(day: WorkoutDayModel, group: string): (GroupTimingDraft | '
 /** The group's one timing draft, undefined for none, or {@link TIMING_VARIES} when its rows differ. */
 function groupTimingOf(day: WorkoutDayModel, group: string): GroupTimingDraft | undefined | typeof TIMING_VARIES {
   // A key in a fixed field order, so two equal drafts built in different orders still match.
-  const keyOf = (d: GroupTimingDraft | '') =>
-    d === '' ? '' : `${d.kind}|${d.seconds ?? ''}|${d.kind === 'interval' ? d.rounds ?? '' : ''}`;
+  const keyOf = (d: GroupTimingDraft | '') => {
+    if (d === '') return '';
+    if (d.kind === 'workrest') return `${d.kind}|${d.workSeconds ?? ''}|${d.restSeconds ?? ''}|${d.rounds ?? ''}`;
+    return `${d.kind}|${d.seconds ?? ''}|${d.kind === 'interval' ? d.rounds ?? '' : ''}`;
+  };
   const [first = '', ...rest] = groupDrafts(day, group);
   const key = keyOf(first);
   if (!rest.every((d) => keyOf(d) === key)) return TIMING_VARIES;
@@ -298,19 +308,30 @@ function capSeconds(minutes: number): number {
   return seconds < MIN_CAP_SECONDS || seconds > MAX_CAP_SECONDS ? seconds : Math.round(seconds);
 }
 
-/** An interval draft with one number set, or unset for a cleared box (#2067). */
-function withTimingNumber(
-  timing: Extract<GroupTimingDraft, { kind: 'interval' }>,
-  field: 'seconds' | 'rounds',
-  value: number | null,
-): GroupTimingDraft {
+/** A work/rest timing's three boxes (#2150): its label, bound and the end of its accessible name. */
+const WORK_REST_FIELDS = [
+  { field: 'workSeconds', label: 'Work', unit: 'seconds, ', max: GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS, aria: 'work seconds' },
+  { field: 'restSeconds', label: 'Rest', unit: 'seconds, ', max: GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS, aria: 'rest seconds' },
+  { field: 'rounds', label: 'Rounds', unit: '', max: GROUP_TIMING_LIMITS.MAX_ROUNDS, aria: 'rounds' },
+] as const;
+
+/** An interval (#2067) or work/rest (#2150) draft with one number set, or unset for a cleared box. */
+function withTimingNumber<
+  T extends Extract<GroupTimingDraft, { kind: 'interval' | 'workrest' }>,
+  K extends Exclude<keyof T, 'kind'>,
+>(timing: T, field: K, value: number | null): Omit<T, K> | (Omit<T, K> & Record<K, number>) {
   const { [field]: _old, ...rest } = timing;
   return value === null ? rest : { ...rest, [field]: value };
 }
 
-/** A new timing of `kind`, at the values the proposal's examples use: a 15-minute cap, 60 s x 10. */
+/**
+ * A new timing of `kind`, at the values the proposals' examples use: a 15-minute cap, 60 s x 10,
+ * and a Tabata's 20 s on, 10 s off, 8 rounds (#2150).
+ */
 function freshTiming(kind: GroupTimingDraft['kind']): GroupTimingDraft {
-  return kind === 'cap' ? { kind, seconds: 900 } : { kind, seconds: 60, rounds: 10 };
+  if (kind === 'cap') return { kind, seconds: 900 };
+  if (kind === 'workrest') return { kind, workSeconds: 20, restSeconds: 10, rounds: 8 };
+  return { kind, seconds: 60, rounds: 10 };
 }
 
 /**
@@ -337,13 +358,20 @@ function groupTimingError(days: readonly WorkoutDayModel[]): string | null {
  */
 function loneGroupError(days: readonly WorkoutDayModel[]): string | null {
   const rows = days.flatMap((day, dayIdx) =>
-    day.instances.flatMap((inst) => WEEKS.map((week) => ({ week, offset: dayIdx, group: inst.weeks[week].group }))),
+    day.instances.flatMap((inst) =>
+      WEEKS.map((week) => {
+        const { group, groupTiming } = inst.weeks[week];
+        return { week, offset: dayIdx, group, groupTiming };
+      }),
+    ),
   );
+  // A work/rest timing keeps a group of one (#2150), so the message says how to keep the letter.
   const [lone] = singletonGroups(rows);
   if (!lone) return null;
   return (
     `Week ${lone.week}, Day ${lone.offset + 1}: group ${lone.group} has only one lift. ` +
-    'A group needs two or more: two make a superset, three or more a circuit.'
+    'A group needs two or more: two make a superset, three or more a circuit. ' +
+    'One lift on its own can be timed work/rest.'
   );
 }
 
@@ -1038,18 +1066,29 @@ export default function ProgramEditor({
                 ))
               )}
 
-              {/* One Timing select per group of the day (#2067), written to every slot of the group. */}
-              {dayGroups(day).map((group) => {
+              {/* One Timing select per group of the day (#2067), written to every slot of the group.
+                  A group of one lift is offered only work/rest, the one timing it may have (#2150). */}
+              {/* Timing is set per group, so a day with lifts and no group says how to time one (#2150). */}
+              {day.instances.length > 0 && dayGroups(day).length === 0 && (
+                <p className={styles.infoText}>
+                  To time lifts, give them a group letter. One lift with its own letter can be timed work/rest,
+                  Tabata-style.
+                </p>
+              )}
+              {dayGroups(day).map(({ group, lone }) => {
                 const timing = groupTimingOf(day, group);
                 const prefix = `Day ${n} group ${group}`;
+                const offers = (kind: GroupTimingDraft['kind']) =>
+                  !lone || timesLoneLift({ kind }) || (timing !== TIMING_VARIES && timing?.kind === kind);
                 return (
                   <div key={group} className={styles.groupTimingFields}>
                     <label>
                       Group {group} timing{' '}
                       <select
                         value={timing === TIMING_VARIES ? TIMING_VARIES : timing?.kind ?? ''}
-                        title="A time cap does the group's lifts in turn until the time runs out; an interval starts a round every so many seconds"
+                        title="A time cap does the group's lifts in turn until the time runs out; an interval starts a round every so many seconds; work/rest times each lift's work then rest, round after round"
                         aria-label={`${prefix} timing`}
+                        {...(lone && { 'aria-describedby': `${day.id}-${group}-lone` })}
                         onChange={(e) =>
                           setGroupTiming(
                             day.id,
@@ -1065,10 +1104,34 @@ export default function ProgramEditor({
                           </option>
                         )}
                         <option value="">None</option>
-                        <option value="cap">Time cap</option>
-                        <option value="interval">Every interval</option>
+                        {offers('cap') && <option value="cap">Time cap</option>}
+                        {offers('interval') && <option value="interval">Every interval</option>}
+                        {offers('workrest') && <option value="workrest">Work/rest</option>}
                       </select>
                     </label>
+                    {/* Says why a lone lift is offered only work/rest (#2150). */}
+                    {lone && (
+                      <p className={styles.infoText} id={`${day.id}-${group}-lone`}>
+                        One lift on its own can only be timed work/rest. A time cap or an interval needs a second lift in group {group}.
+                      </p>
+                    )}
+                    {timing !== TIMING_VARIES && timing?.kind === 'workrest' && (
+                      <>
+                        {WORK_REST_FIELDS.map(({ field, label, unit, max, aria }) => (
+                          <label key={field}>
+                            {label} ({unit}1–{max}){' '}
+                            <OptionalNumberField
+                              className={styles.specInput}
+                              min={1}
+                              max={max}
+                              value={timing[field]}
+                              aria-label={`${prefix} ${aria}`}
+                              onCommit={(v) => setGroupTiming(day.id, group, withTimingNumber(timing, field, v))}
+                            />
+                          </label>
+                        ))}
+                      </>
+                    )}
                     {timing !== TIMING_VARIES && timing?.kind === 'cap' && (
                       <label>
                         Minutes ({GROUP_TIMING_LIMITS.MIN_CAP_SECONDS / 60}–{GROUP_TIMING_LIMITS.MAX_CAP_SECONDS / 60}){' '}

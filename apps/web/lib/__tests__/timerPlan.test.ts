@@ -164,6 +164,19 @@ describe('toTimerLiftPlans', () => {
     expect(plans.map((p) => p.groupInterval)).toEqual([90, 90, undefined]);
   });
 
+  it('runs a work/rest lift on its timing’s work and rest, with no prep, ahead of the presets (#2150)', () => {
+    const rounds = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Round ${n}`, weight: 65, reps: 10 }));
+    const tabata = { kind: 'workrest' as const, workSeconds: 20, restSeconds: 10, rounds: 2 };
+    const plans = toTimerLiftPlans([detail('Thruster', { group: 'A', groupTiming: tabata, plannedSets: rounds })], 'lbs', [], null);
+    expect(plans[0]).toMatchObject({ durations: { prep: 0, workSet: 20, restWork: 10 }, intervals: true, workRest: true });
+    const phases = buildTimerQueue(plans, defaultTimerSettings()).map((p) => [p.kind, p.dur]);
+    expect(phases).toEqual([
+      ['set', 20],
+      ['rest', 10],
+      ['set', 20],
+    ]);
+  });
+
   describe('a pairing kept on the device (#1744)', () => {
     const sets = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight: 150, reps: 5 }));
     const lifts: WorkoutLiftResponse[] = ['Squat', 'Bench Press', 'Barbell Row'].map((lift) => ({
