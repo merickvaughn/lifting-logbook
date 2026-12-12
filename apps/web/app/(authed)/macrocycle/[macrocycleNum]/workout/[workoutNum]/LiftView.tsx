@@ -3,6 +3,7 @@
 import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import {
+  describeWorkRest,
   formatWarmUpWeight,
   occurrenceKey,
   setKey,
@@ -238,6 +239,12 @@ export default function LiftView({
       {lift.focus && (
         <p className={loggerStyles.focusTag}>
           Focus work · {lift.focus.area} · {lift.focus.summary}
+        </p>
+      )}
+      {/* A lift timed work/rest on its own (#2150); a group's card says it for its members. */}
+      {!inGroup && lift.groupTiming?.kind === 'workrest' && (
+        <p className={loggerStyles.focusTag}>
+          Work/rest · {describeWorkRest(lift.groupTiming)} · the rest timer times each round
         </p>
       )}
 

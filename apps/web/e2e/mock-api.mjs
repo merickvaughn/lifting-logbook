@@ -374,7 +374,9 @@ function createInitialState() {
     rowGroup: false,
     // /__reset?withRowGroup=true&rowGroupTiming=cap:60 or =every:30:3 (#2066): the row group is
     // timed, a cap of so many seconds or a round every so many seconds for so many rounds.
+    // =workrest:20:10:8 (#2150) times it work/rest, and with rowGroupLone=true only squat is in it.
     rowGroupTiming: undefined,
+    rowGroupLifts: ['squat', 'deadlift'],
     // Complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
     addedComplexes: {},
     // /__reset?withGroups=true (#1744): the sets logged in workout 1's lifts are kept, with their
@@ -541,7 +543,7 @@ function keptLift(lift, workoutNum) {
  */
 function groupedLifts(rows, workoutNum) {
   const out = new Set(state.ungrouped[workoutNum] ?? []);
-  const rowGroupLifts = ['squat', 'deadlift'];
+  const { rowGroupLifts } = state;
   const planned =
     state.rowGroup && !out.has('row-group:A')
       ? rows.map((l) =>
@@ -1061,6 +1063,15 @@ const server = createServer(async (req, res) => {
     if (timing?.[0] === 'every') {
       state.rowGroupTiming = { kind: 'interval', seconds: Number(timing[1]), rounds: Number(timing[2]) };
     }
+    if (timing?.[0] === 'workrest') {
+      state.rowGroupTiming = {
+        kind: 'workrest',
+        workSeconds: Number(timing[1]),
+        restSeconds: Number(timing[2]),
+        rounds: Number(timing[3]),
+      };
+    }
+    if (url.searchParams.get('rowGroupLone') === 'true') state.rowGroupLifts = ['squat'];
     if (url.searchParams.get('withLegacyHistory') === 'true') {
       state.legacyHistory = true;
     }

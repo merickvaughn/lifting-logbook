@@ -8526,6 +8526,32 @@
                   "seconds",
                   "rounds"
                 ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "workrest"
+                    ]
+                  },
+                  "workSeconds": {
+                    "type": "number"
+                  },
+                  "restSeconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "workSeconds",
+                  "restSeconds",
+                  "rounds"
+                ]
               }
             ],
             "nullable": true
@@ -8681,6 +8707,32 @@
                 "required": [
                   "kind",
                   "seconds",
+                  "rounds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "workrest"
+                    ]
+                  },
+                  "workSeconds": {
+                    "type": "number"
+                  },
+                  "restSeconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "workSeconds",
+                  "restSeconds",
                   "rounds"
                 ]
               }
@@ -10000,6 +10052,32 @@
             "required": [
               "kind",
               "seconds",
+              "rounds"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "workrest"
+                ]
+              },
+              "workSeconds": {
+                "type": "number"
+              },
+              "restSeconds": {
+                "type": "number"
+              },
+              "rounds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "workSeconds",
+              "restSeconds",
               "rounds"
             ]
           }

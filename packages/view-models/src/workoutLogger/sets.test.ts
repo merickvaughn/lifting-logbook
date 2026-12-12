@@ -84,6 +84,13 @@ describe('initialSetEntry (#1153, #1211)', () => {
     });
   });
 
+  it('opens a work/rest round at last time’s reps when it has them (#2150)', () => {
+    expect(initialSetEntry(null, undefined, { reps: 10, prefillReps: 12 }, 65)).toMatchObject({ weight: '65', reps: '12' });
+    expect(initialSetEntry(null, record({ weight: 65, reps: 9 }), { reps: 10, prefillReps: 12 }, 65)).toMatchObject({
+      reps: '9',
+    });
+  });
+
   it('opens a logged set at what it logged', () => {
     expect(initialSetEntry(null, record({ weight: 230, reps: 4, notes: 'easy' }), set, 225)).toMatchObject({
       weight: '230',

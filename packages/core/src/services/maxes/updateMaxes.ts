@@ -324,18 +324,22 @@ export function updateMaxes(
     const resolved: ResolvedProgression = lookup ? lookup.resolve(lift, spec) : resolveProgression(spec, null, null, null);
     const target = spec ? spec.reps : resolved.repsHigh;
     if (target === null && NEEDS_TARGET.has(resolved.type)) return 'no-target-reps';
+    // A work/rest row (#2150) does its timing's rounds, at its reps each, whatever its `sets`, and
+    // has no last-set plan on a clock: every round reaching the target is what moves it.
+    const workRest = spec?.groupTiming?.kind === 'workrest' ? spec.groupTiming : undefined;
     return {
       type: resolved.type,
       weekType: spec?.weekType ?? 'training',
-      sets: spec?.sets,
+      sets: workRest ? workRest.rounds : spec?.sets,
       target,
-      topSet: spec ? topSetNum(spec) : 1,
-      targetFor: (setNum) => (spec ? setRepsTarget(spec, setNum) : target ?? 0),
+      // Every round of a work/rest row is planned alike (#2150), so round 1 leads at the row's reps.
+      topSet: spec && !workRest ? topSetNum(spec) : 1,
+      targetFor: (setNum) => (spec && !workRest ? setRepsTarget(spec, setNum) : target ?? 0),
       increment: resolved.increment,
       loadShare: spec?.loadPct ?? 1,
       holdsMax: spec?.holdsMax === true,
       // Only the day's own row plans its last set (#1740): a fallback row's plan is another day's.
-      lastSet: ownDay && spec?.lastSet ? { plan: spec.lastSet, increment: spec.increment } : undefined,
+      lastSet: ownDay && spec?.lastSet && !workRest ? { plan: spec.lastSet, increment: spec.increment } : undefined,
     };
   };
   // Resolved once per spec row, lift name and whether the row is the record's own day's, not once

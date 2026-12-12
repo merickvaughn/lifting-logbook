@@ -276,6 +276,63 @@ describe('buildTimerQueue — intervals (#1556)', () => {
   });
 });
 
+// A work/rest timing (#2150): the web gives each member its own durations and `intervals`, as a
+// timed complex has, so the queue runs work then rest for each round on the program's clock.
+describe('buildTimerQueue — a work/rest timing (#2150)', () => {
+  const workRest = { prep: 0, workSet: 20, restWork: 10 };
+  const rounds = (n: number, spec: string) =>
+    Array.from({ length: n }, (_, k) => ({ type: 'work' as const, setLabel: `Round ${k + 1}`, spec }));
+  /** The lifter's own presets, which a work/rest lift must not use: a long prep, work and rest. */
+  const own = (): TimerSettings => {
+    const base = settings();
+    const active = base.presets[base.preset];
+    if (!active) throw new Error('no preset');
+    return { ...base, presets: { ...base.presets, [base.preset]: { ...active, prep: 15, workSet: 45, restWork: 120 } } };
+  };
+  const phasesOf = (queue: readonly TimerPhase[]) =>
+    queue.map((p) => [p.kind, p.lift, p.set.setLabel, p.dur, p.autoAdvance === true]);
+
+  it('runs one lift as rounds of work then rest on its own clock, ignoring the lifter’s prep and rest', () => {
+    const queue = buildTimerQueue(
+      [
+        { lift: 'Thruster', group: 'A', intervals: true, durations: workRest, sets: rounds(3, '10 × 65 lbs') },
+        { lift: 'Bench Press', sets: [{ type: 'work', setLabel: 'Set 1', spec: '5 × 200 lbs' }] },
+      ],
+      own(),
+    );
+    expect(phasesOf(queue)).toEqual([
+      ['set', 'Thruster', 'Round 1', 20, false],
+      ['rest', 'Thruster', 'Round 1', 10, true],
+      ['set', 'Thruster', 'Round 2', 20, false],
+      ['rest', 'Thruster', 'Round 2', 10, true],
+      ['set', 'Thruster', 'Round 3', 20, false],
+      // Leads into the bench press, which keeps the lifter's prep and work.
+      ['rest', 'Thruster', 'Round 3', 10, false],
+      ['prep', 'Bench Press', 'Set 1', 15, false],
+      ['set', 'Bench Press', 'Set 1', 45, false],
+    ]);
+  });
+
+  it('rests after every member’s work in a group, and moves on by itself until the last round', () => {
+    const queue = buildTimerQueue(
+      [
+        { lift: 'Thruster', group: 'A', intervals: true, durations: workRest, sets: rounds(2, '10 × 65 lbs') },
+        { lift: 'Burpee', group: 'A', intervals: true, durations: workRest, sets: rounds(2, '10 × 0 lbs') },
+      ],
+      own(),
+    );
+    expect(phasesOf(queue)).toEqual([
+      ['set', 'Thruster', 'Round 1', 20, false],
+      ['rest', 'Thruster', 'Round 1', 10, true],
+      ['set', 'Burpee', 'Round 1', 20, false],
+      ['rest', 'Burpee', 'Round 1', 10, true],
+      ['set', 'Thruster', 'Round 2', 20, false],
+      ['rest', 'Thruster', 'Round 2', 10, true],
+      ['set', 'Burpee', 'Round 2', 20, false],
+    ]);
+  });
+});
+
 describe('buildTimerQueue — staged sets (#1741)', () => {
   /** Bench Press whose last set is staged as `setStyle`, then a set of rows. */
   function stagedPlan(setStyle: 'drop' | 'rest_pause', stages: TimerLiftPlan['sets'][number]['stages']): TimerLiftPlan[] {

@@ -699,3 +699,33 @@ describe("updateMaxes: ascending rows and per-set targets (#1819)", () => {
     expect(result.flagged).toEqual([]);
   });
 });
+
+// A work/rest row (#2150, `20s on 10s off x8`) on `linear`: its rounds are its sets, each with the
+// row's reps as its target, so the weight rises only when every round reaches it.
+describe("updateMaxes — a work/rest row on linear (#2150)", () => {
+  const tabata = row("Thruster", {
+    progression: "linear",
+    sets: 3,
+    reps: 10,
+    group: "A",
+    groupTiming: { kind: "workrest", workSeconds: 20, restSeconds: 10, rounds: 8 },
+  });
+
+  it("raises the max when every one of the eight rounds reaches the target", () => {
+    const records = session("Thruster", 1, "2026-01-05", 65, [10, 10, 10, 10, 10, 10, 10, 11]);
+    const result = updateMaxes([tabata], [max("Thruster", 65)], records, BASE);
+    expect(result.maxes).toEqual([max("Thruster", 67.5, "2026-01-05")]);
+  });
+
+  it("holds the max when one round falls short", () => {
+    const records = session("Thruster", 1, "2026-01-05", 65, [10, 10, 10, 10, 10, 10, 9, 10]);
+    const result = updateMaxes([tabata], [max("Thruster", 65)], records, BASE);
+    expect(result.maxes).toEqual([max("Thruster", 65)]);
+  });
+
+  it("holds the max when fewer rounds than the timing's are logged, though the row plans three sets", () => {
+    const records = session("Thruster", 1, "2026-01-05", 65, [10, 10, 10]);
+    const result = updateMaxes([tabata], [max("Thruster", 65)], records, BASE);
+    expect(result.maxes).toEqual([max("Thruster", 65)]);
+  });
+});

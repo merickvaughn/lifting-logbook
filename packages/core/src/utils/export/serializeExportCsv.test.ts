@@ -468,6 +468,21 @@ describe('serializeProgramSpec', () => {
     expect(classifyImport(table).type).toBe('program-spec');
   });
 
+  it('writes a work/rest timing on a lone row and on a group, which reads back and validates unchanged (#2150)', () => {
+    const tabata = { kind: 'workrest' as const, workSeconds: 20, restSeconds: 10, rounds: 8 };
+    const rows = [
+      { ...spec, group: 'A', groupTiming: tabata },
+      { ...spec, lift: 'Squat', order: 2, group: 'B', groupTiming: tabata },
+      { ...spec, lift: 'Deadlift', order: 3, group: 'B', groupTiming: tabata },
+    ];
+    const table = parseCsvText(serializeProgramSpec(rows));
+    const [header = [], ...body] = table;
+    expect(body.map((r) => r[header.indexOf('Group Timing')])).toEqual(Array(3).fill('20s on 10s off x8'));
+    const parsed = parseLiftingProgramSpec(table);
+    expect(parsed.map((r) => r.groupTiming)).toEqual([tabata, tabata, tabata]);
+    expect(validateProgramSpecImport(parsed).errors).toEqual([]);
+  });
+
   it('writes the database text of a group timing, and text that is no timing as a blank (#2064)', () => {
     const table = parseCsvText(
       serializeProgramSpec([

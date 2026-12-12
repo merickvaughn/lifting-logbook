@@ -56,6 +56,11 @@ export interface WorkingSetData {
    * at `totalLoad` and `reps`: a round of a group on a non-cycle workout (#1745).
    */
   blank?: true;
+  /**
+   * The reps the set's form opens at in place of `reps`, which stays the target: a work/rest
+   * round's reps last time (#2150, `workRestPrefill`).
+   */
+  prefillReps?: number;
   /** Pre-populated when a logged record already exists for this set. */
   existing?: LoggedSet;
   /**

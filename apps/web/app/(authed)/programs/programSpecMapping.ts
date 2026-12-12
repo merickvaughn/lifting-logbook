@@ -190,7 +190,8 @@ export function lastSetDraftProblem(draft: LastSetPlanDraft | undefined, lift: s
 /** A group timing as it's edited (#2067): a number the lifter cleared is unset. */
 export type GroupTimingDraft =
   | { kind: 'cap'; seconds?: number }
-  | { kind: 'interval'; seconds?: number; rounds?: number };
+  | { kind: 'interval'; seconds?: number; rounds?: number }
+  | { kind: 'workrest'; workSeconds?: number; restSeconds?: number; rounds?: number };
 
 /**
  * Why a group timing draft can't be saved, or null when it can (#2067): a blank number, or core's
@@ -200,13 +201,21 @@ export function groupTimingDraftProblem(draft: GroupTimingDraft | undefined): st
   if (draft === undefined) return null;
   const timing = completeGroupTiming(draft);
   if (timing === null) {
-    return draft.kind === 'cap' ? "Give the time cap's minutes" : "Give the interval's seconds and its rounds";
+    if (draft.kind === 'cap') return "Give the time cap's minutes";
+    if (draft.kind === 'workrest') return 'Give the work seconds, the rest seconds and the rounds';
+    return "Give the interval's seconds and its rounds";
   }
   return groupTimingProblem(timing);
 }
 
 /** The draft as a timing, or null while a number is blank. */
 function completeGroupTiming(draft: GroupTimingDraft): GroupTiming | null {
+  if (draft.kind === 'workrest') {
+    const { workSeconds, restSeconds, rounds } = draft;
+    return workSeconds === undefined || restSeconds === undefined || rounds === undefined
+      ? null
+      : { kind: 'workrest', workSeconds, restSeconds, rounds };
+  }
   if (draft.seconds === undefined) return null;
   if (draft.kind === 'cap') return { kind: 'cap', seconds: draft.seconds };
   return draft.rounds === undefined ? null : { kind: 'interval', seconds: draft.seconds, rounds: draft.rounds };

@@ -20,6 +20,8 @@ export interface GroupedRow {
   week: number;
   offset: number;
   group?: string | null | undefined;
+  /** The row's group timing (#2150): only its `kind` matters here. */
+  groupTiming?: { kind: string } | null | undefined;
 }
 
 /** A group a day plans with only one row, which {@link singletonGroups} reports. */
@@ -39,11 +41,15 @@ export interface SingletonGroup {
  * more a circuit, so one row on its own is no group. The program-spec import and the custom-program
  * API both refuse these. A day is named by its week and offset, the two columns a spec file has;
  * the program editor numbers its days by position instead, so it writes its own message.
+ *
+ * A row with a work/rest timing (#2150) may be a group on its own: that timing times one lift as
+ * well as several, so a group of one is kept for it. Every row of a group gives the same timing
+ * (`groupTimingConflicts`), so the lone row's own timing decides.
  */
 export function singletonGroups(rows: readonly GroupedRow[]): SingletonGroup[] {
   const groups = new Map<string, { week: number; offset: number; group: string; index: number; count: number }>();
-  rows.forEach(({ week, offset, group }, index) => {
-    if (!group) return;
+  rows.forEach(({ week, offset, group, groupTiming }, index) => {
+    if (!group || groupTiming?.kind === "workrest") return;
     const key = `${week}|${offset}|${group}`;
     const seen = groups.get(key);
     if (seen) seen.count += 1;

@@ -48,13 +48,14 @@ describe('ProgramEditor — group', () => {
     expect(specs.map((s) => s.group)).toEqual([null, null, null, null, null, null]);
   });
 
-  it('offers a letter per two lifts on the day', async () => {
+  // A lift timed work/rest is a group on its own (#2150), so each lift has room for a letter.
+  it('offers a letter per lift on the day', async () => {
     const user = userEvent.setup();
     await renderWithLifts(user, ['Bench Press']);
     const options = (label: string) => within(screen.getByLabelText(label)).getAllByRole('option').map((o) => o.textContent);
-    expect(options(GROUP('Bench Press', 1))).toEqual(['None']);
-    await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Barbell Row');
     expect(options(GROUP('Bench Press', 1))).toEqual(['None', 'A']);
+    await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Barbell Row');
+    expect(options(GROUP('Bench Press', 1))).toEqual(['None', 'A', 'B']);
   });
 
   it('sends the picked letter on every week of each lift in the group', async () => {
@@ -91,7 +92,8 @@ describe('ProgramEditor — group', () => {
 
     expect(
       await screen.findByText(
-        'Week 1, Day 2: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit.',
+        'Week 1, Day 2: group A has only one lift. A group needs two or more: two make a superset, three or more a circuit. ' +
+          'One lift on its own can be timed work/rest.',
       ),
     ).toBeInTheDocument();
     expect(createCustomProgram).not.toHaveBeenCalled();

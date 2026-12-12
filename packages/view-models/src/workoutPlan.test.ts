@@ -750,4 +750,17 @@ describe('groupIntervalRounds (#2066)', () => {
     expect(groupIntervalRounds(planned, { kind: 'cap', seconds: 600 })).toEqual(planned);
     expect(groupIntervalRounds(planned, undefined)).toEqual(planned);
   });
+
+  // #2150: a work/rest timing's rounds are all at one weight, the row's first work set, with no last-set plan.
+  it('runs a work/rest timing’s rounds at the first work set’s weight and reps, labelled as rounds', () => {
+    const stagePlan = { setStyle: 'drop' as const, stages: [{ weight: 155, reps: 5 }] };
+    const staged = [warm, { ...work(1, 185), stagePlan }, work(2, 195)];
+    const sets = groupIntervalRounds(staged, { kind: 'workrest', workSeconds: 20, restSeconds: 10, rounds: 3 });
+    expect(sets).toEqual([
+      warm,
+      { type: 'work', setLabel: 'Round 1', weight: 185, reps: 5 },
+      { type: 'work', setLabel: 'Round 2', weight: 185, reps: 5 },
+      { type: 'work', setLabel: 'Round 3', weight: 185, reps: 5 },
+    ]);
+  });
 });

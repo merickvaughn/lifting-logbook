@@ -346,9 +346,18 @@ export function planLift(
  * extras cut) and labelled for its round. The last planned work set's last-set plan stays on the last
  * round when that set is the one it repeats; when the rounds cut it, the plan goes with it, since its
  * stages are priced from that set's weight. Any other timing, or none, keeps the plan.
+ *
+ * A work/rest timing (#2150, `20s on 10s off x8`) does its rounds at one weight: each round is the
+ * row's first work set, labelled `Round k`, with no last-set plan, which a clock has no room for.
  */
 export function groupIntervalRounds(planned: readonly PlannedSet[], timing: GroupTiming | undefined): PlannedSet[] {
   const work = planned.filter((s) => s.type === 'work');
+  const first = work[0];
+  if (timing?.kind === 'workrest' && first !== undefined) {
+    const { stagePlan: _plan, ...set } = first;
+    const rounds = Array.from({ length: timing.rounds }, (_, k): PlannedSet => ({ ...set, setLabel: `Round ${k + 1}` }));
+    return [...planned.filter((s) => s.type === 'warmup'), ...rounds];
+  }
   if (timing?.kind !== 'interval' || work.length === 0) return [...planned];
   const last = work.length - 1;
   const rounds = Array.from({ length: timing.rounds }, (_, k) => k).flatMap((k): PlannedSet[] => {

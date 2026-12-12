@@ -114,7 +114,12 @@ export function resolveDayPrescriptions<Row extends LiftRow>(
     return {
       ...lift,
       // The group's timing (#2064) goes with it: a group the overrides undid has no timing either.
-      ...(group && (members.get(group) ?? 0) > 1 && { group, ...(groupTiming && { groupTiming }) }),
+      // A work/rest timing times one lift as well as several (#2150), so it keeps a group of one.
+      ...(group &&
+        ((members.get(group) ?? 0) > 1 || groupTiming?.kind === 'workrest') && {
+          group,
+          ...(groupTiming && { groupTiming }),
+        }),
       ...(lastSet && { lastSet }),
     };
   });

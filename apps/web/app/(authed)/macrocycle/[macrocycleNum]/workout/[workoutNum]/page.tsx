@@ -29,7 +29,15 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
-import { groupIntervalRounds, liftSets, liftSpecsForWorkout, planComplex, planLift, programDayNumber } from '@lifting-logbook/view-models';
+import {
+  groupIntervalRounds,
+  liftSets,
+  liftSpecsForWorkout,
+  planComplex,
+  planLift,
+  programDayNumber,
+  workRestPrefill,
+} from '@lifting-logbook/view-models';
 import { getUserToday } from '@/lib/userToday';
 import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
@@ -254,6 +262,9 @@ export default async function WorkoutLoggingPage({
     // set of straight sets.
     const topLoad = Math.max(...workSets.map((p) => p.totalLoad));
     const amrapIndex = workSets.map((p) => p.totalLoad).lastIndexOf(topLoad);
+    // A work/rest lift's rounds open at last time's reps, round by round (#2150).
+    const workRest = wl.groupTiming?.kind === 'workrest';
+    const prefill = workRestPrefill(wl.groupTiming, wl.lastSession);
     const workingSets: WorkingSetData[] = workSets.map((p, i) => {
       const { setNum } = p;
       const record = logged.get(setNum);
@@ -262,8 +273,10 @@ export default async function WorkoutLoggingPage({
         setNum,
         totalLoad: p.totalLoad,
         reps: p.reps,
-        amrap: Boolean(spec?.amrap) && i === amrapIndex,
+        // A work/rest round ends on the clock, so none is taken to failure (#2150).
+        amrap: Boolean(spec?.amrap) && !workRest && i === amrapIndex,
         ...(record && { existing: toExisting(record) }),
+        ...(prefill?.[i] !== undefined && { prefillReps: prefill[i] }),
         // The last set's planned stages, which its form opens with (#1741).
         ...(p.stagePlan && { stagePlan: p.stagePlan }),
       };
@@ -295,10 +308,11 @@ export default async function WorkoutLoggingPage({
             planned: workSets.map((p) => ({
               setNum: p.setNum,
               weight: p.totalLoad,
-              ...(spec?.setReps && { reps: setRepsTarget(spec, p.setNum) }),
+              // A work/rest lift's rounds all aim at the row's reps (#2150), as `updateMaxes` reads them.
+              ...(spec?.setReps && !workRest && { reps: setRepsTarget(spec, p.setNum) }),
             })),
-            // The slot's last-set plan, which a swapped-in lift keeps (#1740).
-            ...(wl.lastSet && { lastSet: wl.lastSet }),
+            // The slot's last-set plan, which a swapped-in lift keeps (#1740); a clock has no room for one.
+            ...(wl.lastSet && !workRest && { lastSet: wl.lastSet }),
             // The row's increment, which the plan's drops round to, so the reset reads the drops
             // the set's plan could give it (#1741).
             ...(spec && { lastSetIncrement: spec.increment }),

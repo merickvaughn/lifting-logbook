@@ -278,6 +278,16 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Group Timing co
     expect(validateProgramSpecImport(rows).errors).toEqual([]);
   });
 
+  // #2150: a work/rest timing, on one lift alone or on a group; a lone cap or interval stays refused.
+  it("reads 20s on 10s off x8 on a lone row and on a group, and still refuses a lone cap", () => {
+    const tabata = { kind: "workrest", workSeconds: 20, restSeconds: 10, rounds: 8 };
+    const rows = parseLiftingProgramSpec(withTiming(["A", "20s on 10s off x8"], ["B", "30s on 15s off x6"], ["B", "30s on 15s off x6"]));
+    expect(rows.map((r) => r.groupTiming)).toEqual([tabata, { ...tabata, workSeconds: 30, restSeconds: 15, rounds: 6 }, { ...tabata, workSeconds: 30, restSeconds: 15, rounds: 6 }]);
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+    expect(codes(withTiming(["A", "cap 15m"]))).toEqual([[1, "group", "group-too-small"]]);
+    expect(codes(withTiming(["A", "20s on 0s off x8"]))).toEqual([[1, "groupTiming", "group-timing-invalid"]]);
+  });
+
   it("leaves it out for a sheet with no Group Timing column, so an import keeps the stored value", () => {
     const [parsed] = parseLiftingProgramSpec([header, row]);
     expect(parsed).not.toHaveProperty("groupTiming");

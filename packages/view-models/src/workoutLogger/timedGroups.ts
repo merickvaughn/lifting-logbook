@@ -54,6 +54,24 @@ export function nextZoneSet(
   return undefined;
 }
 
+/** A work/rest timing in words (#2150): `20 s on, 10 s off, 8 rounds`. */
+export function describeWorkRest(timing: Extract<GroupTiming, { kind: 'workrest' }>): string {
+  return `${timing.workSeconds} s on, ${timing.restSeconds} s off, ${timing.rounds} ${timing.rounds === 1 ? 'round' : 'rounds'}`;
+}
+
+/**
+ * The reps each round of a work/rest lift opens at (#2150): the lift's last session's, round by
+ * round, when that session logged as many sets as the timing has rounds, so it was most likely the
+ * same work/rest row. Absent otherwise, and for any other timing: each round then opens at its plan.
+ */
+export function workRestPrefill(
+  timing: GroupTiming | undefined,
+  lastSession: { reps: readonly number[] } | undefined,
+): readonly number[] | undefined {
+  if (timing?.kind !== 'workrest' || lastSession?.reps.length !== timing.rounds) return undefined;
+  return lastSession.reps;
+}
+
 /** How many of the members' sets are logged: a capped zone starts when this visit sees it rise. */
 export function loggedMemberSets(members: readonly LiftData[], loggedSets: ReadonlyMap<string, LoggedSet>): number {
   return members.reduce(

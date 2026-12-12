@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
+  describeWorkRest,
   groupRounds,
   groupTimingOf,
   groupTitle,
@@ -89,11 +90,15 @@ export default function SupersetCard({
   const zoneNote = zone && <ZoneNote title={title} zone={zone} isReadOnly={isReadOnly} />;
   // An interval group (#2066): the rest timer starts its rounds, so the card says how often.
   const timing = groupTimingOf({ source: group.source, members });
-  const intervalNote = timing?.kind === 'interval' && (
-    <p className={styles.complexNote}>
-      {`A round every ${timing.seconds} seconds, ${timing.rounds} rounds: the rest timer starts each round.`}
-    </p>
-  );
+  const intervalNote =
+    timing?.kind === 'interval' ?
+      <p className={styles.complexNote}>
+        {`A round every ${timing.seconds} seconds, ${timing.rounds} rounds: the rest timer starts each round.`}
+      </p>
+    : timing?.kind === 'workrest' && (
+        // A work/rest group (#2150): each lift's work then rest, round after round.
+        <p className={styles.complexNote}>{`Work/rest: ${describeWorkRest(timing)}. The rest timer times each lift's work and rest.`}</p>
+      );
 
   const planned = 'Your program plans these lifts together.';
   const rowNote = (text: string) => group.source === 'row' && <p className={styles.complexNote}>{text}</p>;

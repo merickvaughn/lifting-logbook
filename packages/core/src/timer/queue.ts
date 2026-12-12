@@ -290,6 +290,19 @@ export function buildTimerQueue(
         });
       });
 
+      // Between two lifts of a work/rest group's round (#2150), each lift's own rest: every work
+      // phase is followed by a rest, and the next lift starts by itself when it runs out.
+      if (roundGoesOn && intervals === true && set.type === 'work') {
+        queue.push({
+          ...common,
+          ...(stages.length > 0 && { stage: stages.length }),
+          kind: 'rest',
+          label: 'Rest',
+          dur: resolve('restWork'),
+          autoAdvance: true,
+        });
+        return;
+      }
       // Between two lifts of a round, the time set for moving between them (#1886), if any.
       if (roundGoesOn) {
         const gap = settings.behavior.groupGap;
@@ -336,10 +349,10 @@ export function buildTimerQueue(
         dur: inRound ? (roundRests.get(roundKey(entry)) ?? resolve('restWork')) : resolve(set.type === 'warmup' ? 'restWarmup' : 'restWork'),
         // An interval's rest between rounds is fixed: it hands over to the next round. The rest
         // after its last round leads into the next lift, so it counts up as any other rest does.
+        // A work/rest group's rounds (#2150) hand over the same way.
         ...(intervals === true &&
-          !inRound &&
           set.type === 'work' &&
-          following?.liftIndex === liftIndex && { autoAdvance: true as const }),
+          (inRound ? roundFollows : following?.liftIndex === liftIndex) && { autoAdvance: true as const }),
       });
     },
   );
