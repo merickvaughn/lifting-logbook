@@ -444,6 +444,11 @@ export interface LiftRecord {
    */
   holdsMax?: boolean;
   /**
+   * The set was logged after its group's time cap ran out (#2066): kept, but outside the zone, so
+   * the density progression doesn't count its reps. Absent means false.
+   */
+  overTime?: boolean;
+  /**
    * The weight the plan had for the set when it was logged, in the terms {@link weight} is in: the
    * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it
    * rather than with a plan rebuilt from today's max and body weight. Absent for a set with no plan

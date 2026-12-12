@@ -38,6 +38,7 @@ import {
   validateLiftImport,
   withComplex,
   withHoldsMax,
+  withOverTime,
   withImportProgram,
   withPlannedWeight,
   withLoggedBodyWeight,
@@ -193,6 +194,7 @@ export class LiftRecordsController {
       ...withModifications(body.modifications),
       ...withComplex(body.complex, body.complexRound),
       ...withHoldsMax(body.holdsMax),
+      ...withOverTime(body.overTime),
       ...withPlannedWeight(body.plannedWeight),
       ...withLoggedBodyWeight(body.loggedBodyWeight),
       ...withSetStructure(body.setGroup, body.setStyle, body.stages),
@@ -227,6 +229,7 @@ export class LiftRecordsController {
         existing.complex === record.complex &&
         existing.complexRound === record.complexRound &&
         Boolean(existing.holdsMax) === Boolean(record.holdsMax) &&
+        Boolean(existing.overTime) === Boolean(record.overTime) &&
         existing.plannedWeight === record.plannedWeight &&
         existing.loggedBodyWeight === record.loggedBodyWeight &&
         sameSetStructure(existing, record)

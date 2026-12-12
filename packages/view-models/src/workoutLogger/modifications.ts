@@ -1,5 +1,5 @@
 import type { LiftModificationResponse } from '@lifting-logbook/types';
-import { liftSets, planLift, type StagePlan } from '../workoutPlan';
+import { groupIntervalRounds, liftSets, planLift, type StagePlan } from '../workoutPlan';
 import { modificationIds, setKey } from './sets';
 import type { LiftData, LoggedSet, WorkingSetData } from './types';
 
@@ -142,12 +142,15 @@ export function replanLift(lift: LiftData, ownMax: number | undefined, bodyWeigh
   const dayBodyWeight = lift.isBodyweightComponent && bodyWeight != null ? bodyWeight : undefined;
   if (ownMax === undefined && dayBodyWeight === undefined) return lift;
   const { warmUpSets, workSets } = liftSets(
-    planLift(lift.plan.spec, lift.plan.liftMax, {
-      ...(ownMax !== undefined && { ownMax }),
-      progression: lift.plan.progression,
-      ...(dayBodyWeight !== undefined && { bodyWeight: dayBodyWeight }),
-      ...(lift.plan.unit !== undefined && { unit: lift.plan.unit }),
-    }),
+    groupIntervalRounds(
+      planLift(lift.plan.spec, lift.plan.liftMax, {
+        ...(ownMax !== undefined && { ownMax }),
+        progression: lift.plan.progression,
+        ...(dayBodyWeight !== undefined && { bodyWeight: dayBodyWeight }),
+        ...(lift.plan.unit !== undefined && { unit: lift.plan.unit }),
+      }),
+      lift.groupTiming,
+    ),
   );
   return {
     ...lift,

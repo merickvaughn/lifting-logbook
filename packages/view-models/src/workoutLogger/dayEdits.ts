@@ -128,10 +128,13 @@ export function isWorkoutReadOnly(
 /**
  * A set that moves no max on its own (#1579): any set of a lift added for the day, and a set
  * added past the plan. A planned set is never held, even if an added one once had its number.
- * Finish workout is where either can (#1580).
+ * Finish workout is where either can (#1580). A capped group's lift has no set count to pass
+ * (#2066): a round added in its zone is one more of the zone's sets, so it isn't held.
  */
 export function isHeld(lift: LiftData, setNum: number, dayEdits: WorkoutDayEdits): boolean {
-  return lift.added === true || addedSets(lift, dayEdits).some((a) => a.setNum === setNum);
+  if (lift.added === true) return true;
+  if (lift.groupTiming?.kind === 'cap') return false;
+  return addedSets(lift, dayEdits).some((a) => a.setNum === setNum);
 }
 
 /**

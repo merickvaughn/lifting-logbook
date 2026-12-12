@@ -328,6 +328,14 @@ export function withHoldsMax(holdsMax: boolean | null | undefined): { holdsMax?:
   return holdsMax ? { holdsMax: true } : {};
 }
 
+/**
+ * `{ overTime: true }` for a set logged after its group's time cap ran out, else `{}` (#2066), as
+ * {@link withHoldsMax} does. Spread it into the object.
+ */
+export function withOverTime(overTime: boolean | null | undefined): { overTime?: true } {
+  return overTime ? { overTime: true } : {};
+}
+
 /** A set's `loggedBodyWeight` (#1613), left absent when it has none. Spread it into the object. */
 export function withLoggedBodyWeight(loggedBodyWeight: number | null | undefined): { loggedBodyWeight?: number } {
   return loggedBodyWeight == null ? {} : { loggedBodyWeight };

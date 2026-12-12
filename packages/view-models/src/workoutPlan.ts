@@ -26,6 +26,7 @@ import type {
   BarbellComplexResponse,
   ComplexComponentResponse,
   ComplexInterval,
+  GroupTiming,
   MacrocycleDashboardResponse,
   LiftingProgramSpecResponse,
   PlannedStage,
@@ -340,6 +341,27 @@ export function planLift(
 }
 
 /**
+ * A lift's sets as an interval group runs them (#2066): an `every Ns xR` group does R rounds, so
+ * its work sets are R, each at the row's work set for that round (the last one repeated, or the
+ * extras cut) and labelled for its round. The last planned work set's last-set plan stays on the last
+ * round when that set is the one it repeats; when the rounds cut it, the plan goes with it, since its
+ * stages are priced from that set's weight. Any other timing, or none, keeps the plan.
+ */
+export function groupIntervalRounds(planned: readonly PlannedSet[], timing: GroupTiming | undefined): PlannedSet[] {
+  const work = planned.filter((s) => s.type === 'work');
+  if (timing?.kind !== 'interval' || work.length === 0) return [...planned];
+  const last = work.length - 1;
+  const rounds = Array.from({ length: timing.rounds }, (_, k) => k).flatMap((k): PlannedSet[] => {
+    const source = work[Math.min(k, last)];
+    if (source === undefined) return [];
+    const { stagePlan: sourcePlan, ...set } = source;
+    const stagePlan = k === timing.rounds - 1 && k >= last ? sourcePlan : undefined;
+    return [{ ...set, setLabel: `Set ${k + 1}`, ...(stagePlan && { stagePlan }) }];
+  });
+  return [...planned.filter((s) => s.type === 'warmup'), ...rounds];
+}
+
+/**
  * A plan as the logger lays it out: the warm-ups, then the working sets numbered from 1. The page
  * builds a lift's sets with it and the logger re-plans with it, so a re-planned set lines up with
  * the slot it replaces (#1153). A working set the plan stages keeps its style and stages (#1741).
@@ -548,6 +570,8 @@ export interface WorkoutLiftDetail {
   bodyweight?: { bodyWeight: number | null };
   /** The group the workout plans the lift in (`WorkoutLiftResponse.group`), which the timer runs round by round (#1744). */
   group?: string;
+  /** How that group is timed (`WorkoutLiftResponse.groupTiming`, #2066): the timer starts an interval group's rounds by it. */
+  groupTiming?: GroupTiming;
 }
 
 /** Shown in place of a bodyweight lift's weight when the day has no body weight to subtract. */
@@ -648,7 +672,8 @@ export function buildLiftDetails(
     const tm = maxFor(wl.lift)?.weight ?? 0;
     // The timer and this page plan from the lift's max; a slot's start-on modifications (#1155)
     // only set the logger's toggles.
-    const plannedSets = planLift(spec, tm, { progression: progressions[i], unit });
+    // An interval group runs the rounds its timing names (#2066).
+    const plannedSets = groupIntervalRounds(planLift(spec, tm, { progression: progressions[i], unit }), wl.groupTiming);
     return {
       lift: wl.lift,
       tm,
@@ -657,6 +682,7 @@ export function buildLiftDetails(
       workCount: plannedSets.filter((s) => s.type === 'work').length,
       plannedSets,
       ...(wl.group !== undefined && { group: wl.group }),
+      ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
     };
   });
 }

@@ -84,6 +84,7 @@ export function WorkingSetItem({
   mods,
   liftLabel,
   setGroup,
+  isOverTime,
 }: {
   lift: LiftData;
   set: WorkingSetData;
@@ -92,6 +93,8 @@ export function WorkingSetItem({
   mods: LiftModificationsProps;
   liftLabel?: string;
   setGroup?: string;
+  /** The set's group's time cap has run out (#2066): a set logged now is flagged over time. */
+  isOverTime?: () => boolean;
 }) {
   const key = setKey(lift, ws.setNum);
   const setName = liftLabel === undefined ? `set ${ws.setNum}` : `${liftLabel} set ${ws.setNum}`;
@@ -137,6 +140,7 @@ export function WorkingSetItem({
       onEditStart={() => context.onEditStart(key)}
       onEditSave={(record) => context.onEditSave(key, record)}
       setGroup={setGroup}
+      {...(isOverTime && { isOverTime })}
       liftLabel={liftLabel}
     />
   );

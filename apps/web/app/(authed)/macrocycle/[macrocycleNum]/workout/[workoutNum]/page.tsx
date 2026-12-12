@@ -29,7 +29,7 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
-import { liftSets, liftSpecsForWorkout, planComplex, planLift, programDayNumber } from '@lifting-logbook/view-models';
+import { groupIntervalRounds, liftSets, liftSpecsForWorkout, planComplex, planLift, programDayNumber } from '@lifting-logbook/view-models';
 import { getUserToday } from '@/lib/userToday';
 import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
@@ -211,12 +211,16 @@ export default async function WorkoutLoggingPage({
     const progression = progressions[liftIndex];
     const bodyweight = bodyweightLift(wl.lift, customLifts);
     // A bodyweight lift's planned drops cut the added load and keep the day's body weight (#1741).
+    // An interval group runs the rounds its timing names (#2066).
     const { warmUpSets, workSets } = liftSets(
-      planLift(spec, tm, {
-        progression,
-        unit,
-        ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
-      }),
+      groupIntervalRounds(
+        planLift(spec, tm, {
+          progression,
+          unit,
+          ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
+        }),
+        wl.groupTiming,
+      ),
     );
 
     // `planned: false` is the API's contract for "these sets are logged records".
@@ -232,6 +236,7 @@ export default async function WorkoutLoggingPage({
       notes: s.notes,
       ...(s.modifications && { modifications: s.modifications }),
       ...(s.holdsMax && { holdsMax: true }),
+      ...(s.overTime && { overTime: true }),
       ...(s.storedLift !== undefined && { storedLift: s.storedLift }),
       ...(s.plannedWeight !== undefined && { plannedWeight: s.plannedWeight }),
       // Whether a bodyweight set was stored as added load or as the total (#1628).
@@ -314,6 +319,7 @@ export default async function WorkoutLoggingPage({
       ...(wl.added && { added: true }),
       // The superset or circuit the workout plans it in, logged on one card (#1744).
       ...(wl.group !== undefined && { group: wl.group }),
+      ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
       // The lift whose slot it took, so a pairing for this workout follows the swap (#1744).
       ...(wl.replaces !== undefined && { replaces: wl.replaces }),

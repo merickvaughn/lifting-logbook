@@ -126,7 +126,7 @@ export default function WorkoutTimerView({
           return (
             <li key={`${item.kind}-${i}`} className={`${styles.queueRow} ${state}`}>
               <span className={styles.queueLabel}>
-                <span className={styles.queueKind}>
+                <span className={styles.queueKind} data-testid="queue-kind">
                   {/* The phase's own name, as the dial and the docked bar show it (#1921). */}
                   {item.label}
                 </span>
@@ -136,7 +136,9 @@ export default function WorkoutTimerView({
                   {item.kind !== 'rest' && groupPlaceLabel(item) ? ` · ${groupPlaceLabel(item)}` : ''}
                 </span>
               </span>
-              <span className={styles.queueDur}>{formatDuration(item.dur)}</span>
+              <span className={styles.queueDur} data-testid="queue-dur">
+                {formatDuration(item.dur)}
+              </span>
             </li>
           );
         })}

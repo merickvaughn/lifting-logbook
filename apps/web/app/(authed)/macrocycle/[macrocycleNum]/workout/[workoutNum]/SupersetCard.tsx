@@ -3,15 +3,19 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   groupRounds,
+  groupTimingOf,
   groupTitle,
   occurrenceKey,
   type LiftData,
   type LoggerGroup,
+  type RoundSet,
   type WorkingSetData,
+  type ZoneState,
 } from '@lifting-logbook/view-models';
 import GroupCard, { GROUP_MAXES_NOTE } from './GroupCard';
 import rowStyles from './SetRows.module.css';
 import type { UngroupScope } from './useUngroup';
+import { ZoneClock } from './useZoneClocks';
 import styles from './WorkoutLogger.module.css';
 
 /**
@@ -33,7 +37,19 @@ export default function SupersetCard({
   onUngroup,
   maxesNote = GROUP_MAXES_NOTE,
   footer,
+  zone,
 }: {
+  /**
+   * A capped group's zone (#2066): its cap and where its clock is, the set it offers next, and a
+   * way to add a round once every set shown is logged. Absent for any other group.
+   */
+  zone?: {
+    capSeconds: number;
+    state: ZoneState;
+    next: RoundSet | undefined;
+    nextName: string | undefined;
+    onAddRound: () => void;
+  };
   /** What the group does to maxes, where it isn't a program's workout (#1745). */
   maxesNote?: string;
   /** After the rounds, such as a non-cycle workout's **Add a round** (#1745). */
@@ -69,6 +85,15 @@ export default function SupersetCard({
   const questionId = useId();
   const rounds = groupRounds(members);
   const everyDay = dayNumber === undefined ? 'every day like this one' : `every Day ${dayNumber}`;
+
+  const zoneNote = zone && <ZoneNote title={title} zone={zone} isReadOnly={isReadOnly} />;
+  // An interval group (#2066): the rest timer starts its rounds, so the card says how often.
+  const timing = groupTimingOf({ source: group.source, members });
+  const intervalNote = timing?.kind === 'interval' && (
+    <p className={styles.complexNote}>
+      {`A round every ${timing.seconds} seconds, ${timing.rounds} rounds: the rest timer starts each round.`}
+    </p>
+  );
 
   const planned = 'Your program plans these lifts together.';
   const rowNote = (text: string) => group.source === 'row' && <p className={styles.complexNote}>{text}</p>;
@@ -144,6 +169,8 @@ export default function SupersetCard({
               <p className={styles.complexNote}>Paired for {everyDay} of this program.</p>
             )}
             {controls}
+            {zoneNote}
+            {intervalNote}
             {error && (
               <p className={rowStyles.setError} role="alert">
                 {error}
@@ -167,6 +194,57 @@ export default function SupersetCard({
         ))}
         {footer}
       </GroupCard>
+    </div>
+  );
+}
+
+/**
+ * A capped group's zone (#2066): before the first set, what the cap is and that the first set starts
+ * it; while it runs, the time left and the set it offers next, or **Add a round** once every set
+ * shown is logged; after it, that the group is done and a set logged now is kept as over time.
+ */
+function ZoneNote({
+  title,
+  zone,
+  isReadOnly,
+}: {
+  title: string;
+  zone: NonNullable<Parameters<typeof SupersetCard>[0]['zone']>;
+  isReadOnly: boolean;
+}) {
+  const minutes = Math.round((zone.capSeconds / 60) * 100) / 100;
+  const cap = `${minutes}-minute time cap`;
+  if (zone.state.status === 'waiting') {
+    return (
+      <p className={styles.complexNote}>
+        {isReadOnly ? `A ${cap}.` : `A ${cap}: the clock starts with your first set, and you go round until it runs out.`}
+      </p>
+    );
+  }
+  const addRound = !isReadOnly && (
+    <button className={rowStyles.editBtn} type="button" onClick={zone.onAddRound}>
+      Add a round
+    </button>
+  );
+  if (zone.state.status === 'over') {
+    return (
+      <div className={styles.zoneNote}>
+        <p className={styles.zoneOver} role="status">
+          {`Time’s up: ${title} is done. A set logged now is kept and marked over time.`}
+        </p>
+        {!zone.next && addRound}
+      </div>
+    );
+  }
+  return (
+    <div className={styles.zoneNote}>
+      {/* Read once a minute at most would still be noise: the clock is a timer, not announced. */}
+      <p className={styles.zoneClock} role="timer" aria-label={`${title} time left`}>
+        <ZoneClock startedAt={zone.state.startedAt} capSeconds={zone.capSeconds} /> left
+      </p>
+      {zone.next && zone.nextName ?
+        <p className={styles.complexNote}>{`Next: ${zone.nextName} set ${zone.next.set.setNum}`}</p>
+      : addRound}
     </div>
   );
 }

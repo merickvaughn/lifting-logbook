@@ -59,6 +59,7 @@ interface WireLiftRecord {
   complex?: string;
   complexRound?: number;
   holdsMax?: true;
+  overTime?: true;
   plannedWeight?: number;
   loggedBodyWeight?: number;
   setGroup?: string;

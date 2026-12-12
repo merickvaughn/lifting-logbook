@@ -46,6 +46,7 @@ export class PrismaWorkoutRepository implements IWorkoutRepository {
           modifications: r.modifications ?? [],
           ...complexColumns(r),
           holdsMax: r.holdsMax ?? false,
+          overTime: r.overTime ?? false,
           ...withPlannedWeight(r.plannedWeight),
           ...withLoggedBodyWeight(r.loggedBodyWeight),
           ...setStructureData(r),

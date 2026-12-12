@@ -185,6 +185,8 @@ export interface SetResponse {
   storedLift?: LiftName;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
+  /** Present, and true, when the set was logged after its group's time cap ran out (#2066). */
+  overTime?: true;
   /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
   plannedWeight?: number;
   /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
@@ -343,14 +345,17 @@ export interface RescheduleRequest {
 
 /**
  * Serialized lift record as returned by the API. `occurrence` is present only above 0 (#1027),
- * `modifications` only when there are any, and `holdsMax` only when true (#1578).
+ * `modifications` only when there are any, and `holdsMax` and `overTime` only when true (#1578,
+ * #2066).
  */
-export type LiftRecordResponse = Omit<Serialized<LiftRecord>, 'modifications' | 'holdsMax'> & {
+export type LiftRecordResponse = Omit<Serialized<LiftRecord>, 'modifications' | 'holdsMax' | 'overTime'> & {
   id: string;
   /** The modifications on for this set, present only when there are any. */
   modifications?: LiftModificationRef[];
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
+  /** Present, and true, when the set was logged after its group's time cap ran out (#2066). */
+  overTime?: true;
 };
 
 /** Request body for logging a new lift record. */
@@ -399,6 +404,11 @@ export interface CreateLiftRecordRequest {
    * added for the day. It still counts for PRs and volume. Omit, or false, for a planned set.
    */
   holdsMax?: boolean;
+  /**
+   * The set was logged after its group's time cap ran out (#2066). It is kept, but the density
+   * progression doesn't count it. Omit, or false, for a set inside the zone or in no capped group.
+   */
+  overTime?: boolean;
   /**
    * The weight the plan offered the set at when it was logged, in the terms `weight` is in: the
    * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it.

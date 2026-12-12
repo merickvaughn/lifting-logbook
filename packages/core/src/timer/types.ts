@@ -139,6 +139,12 @@ export interface TimerLiftPlan {
    * for a lift in no group; a label only one lift has groups nothing.
    */
   group?: string | undefined;
+  /**
+   * The seconds between round starts when the group is timed by interval (#2066), as its first lift
+   * carries it: each round rests for what its sets leave of the interval, then hands over to the
+   * next round. Absent for an untimed or capped group.
+   */
+  groupInterval?: number | undefined;
   sets: TimerSetPlan[];
 }
 

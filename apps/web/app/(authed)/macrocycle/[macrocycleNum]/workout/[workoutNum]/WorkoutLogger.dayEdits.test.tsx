@@ -13,7 +13,7 @@ import {
   upsertLiftOverride,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { buildDayEditsKey, readDayEdits } from '@/lib/workoutDayEdits';
+import { buildDayEditsKey, buildZoneStartsKey, readDayEdits } from '@/lib/workoutDayEdits';
 import { buildDraftKey, readDraft, writeDraft } from './workoutDraftStorage';
 
 // Changing a planned workout from the logger (#1579): + Set, Drop set, Swap, Remove, + Lift and
@@ -274,6 +274,17 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
     expect(window.localStorage.getItem(buildDayEditsKey('5-3-1', 1, 1))).toBeNull();
+  });
+
+  it('clears the capped zones’ starts (#2066)', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(buildZoneStartsKey('5-3-1', 1, 1), JSON.stringify({ A: Date.now() }));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets(1) })] })} />);
+
+    await logSet(user, 1);
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    expect(window.localStorage.getItem(buildZoneStartsKey('5-3-1', 1, 1))).toBeNull();
   });
 });
 

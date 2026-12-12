@@ -8071,6 +8071,9 @@
           "holdsMax": {
             "type": "boolean"
           },
+          "overTime": {
+            "type": "boolean"
+          },
           "plannedWeight": {
             "type": "number"
           },
@@ -11602,6 +11605,12 @@
             "enum": [
               true
             ]
+          },
+          "overTime": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
@@ -12912,6 +12921,12 @@
             "$ref": "#/components/schemas/LiftName"
           },
           "holdsMax": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "overTime": {
             "type": "boolean",
             "enum": [
               true
