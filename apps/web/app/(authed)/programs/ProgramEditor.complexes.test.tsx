@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, CustomProgramResponse } from '@lifting-logbook/types';
 import ProgramEditor from './ProgramEditor';
@@ -146,6 +146,48 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
     );
     expect(screen.getByText('Deleted complex', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.queryByText('complex:gone')).not.toBeInTheDocument();
+  });
+
+  it("counts a round of the lifter's own complex as a set of each of its lifts in the weekly sets (#2082)", () => {
+    const existing: CustomProgramResponse = {
+      id: 'p1',
+      name: 'Bears',
+      description: null,
+      baseTemplate: null,
+      lengthWeeks: null,
+      createdAt: '2026-11-27T00:00:00.000Z',
+      specs: [
+        {
+          week: 1,
+          offset: 0,
+          lift: 'complex:c-bear',
+          increment: 5,
+          order: 1,
+          sets: 3,
+          reps: 5,
+          amrap: false,
+          warmUpPct: '',
+          wtDecrementPct: 0,
+          activation: 'none',
+        },
+      ],
+    };
+    render(
+      <ProgramEditor
+        mode="edit"
+        existing={existing}
+        activeProgram={null}
+        defaultWeightIncrement={5}
+        complexes={[BEAR]}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const table = screen.getByRole('table', { name: 'Weekly working sets by muscle group' });
+    expect(table).not.toHaveTextContent('complex:');
+    expect(screen.queryByText('Not counted')).not.toBeInTheDocument();
+    // Quads: 3 sets of Front Squat (primary) and half credit for 3 of Deadlift (secondary).
+    expect(within(table).getByRole('rowheader', { name: 'Quads' }).closest('tr')).toHaveTextContent('4.5');
   });
 
   it('says a row’s complex couldn’t load, not that it was deleted, when the complexes couldn’t be read', () => {

@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import {
   buildMuscleTargetResolver,
   currentMaxLookup,
+  expandComplexSlots,
   movementPatternsFor,
   weeklySetsByMuscleGroup,
   weeklySetsByPattern,
@@ -94,6 +95,9 @@ export default async function MacrocycleDashboardPage({
   const complexes = await loadComplexes(specs, 'MacrocycleDashboardPage');
 
   const weekNums = [...new Set(workoutDays.map((w) => w.week))];
+  // The lifter's complexes and the built-in ones, as GET /lifts/complexes lists them.
+  const componentsOf = (id: string) => complexes.find((c) => c.id === id)?.components.map((c) => c.lift);
+  const countable = (slots: VolumeSlot[]) => slots.map((s) => ({ ...s, lift: liftDisplayName(s.lift, complexes) }));
 
   // Weekly working sets, Planned and Done, per muscle group and per pattern (#1019).
   const targetsFor = buildMuscleTargetResolver(volumeInputs.overrides, volumeInputs.customLifts);
@@ -123,17 +127,18 @@ export default async function MacrocycleDashboardPage({
             : effectiveDate < today
               ? 'missed'
               : 'upcoming';
-        // Overrides apply to the rows as stored, once for the card and the counts. A row naming a
-        // complex is counted under the complex's name, which no muscle claims.
+        // Overrides apply to the rows as stored, once for the card and the counts. A planned complex
+        // round is a set of each of its lifts (#1818, #2082); sets logged in a complex are already
+        // stored per lift. A complex that didn't load is counted under its name, which no muscle
+        // claims, so it shows as not counted.
         const slots = workoutVolumeSlots(
           week,
           w.lifts,
           liftOverrides[w.workoutNum] ?? [],
           loggedByWorkout.get(w.workoutNum) ?? [],
-          (lift) => liftDisplayName(lift, complexes),
         );
-        if (!skipped) planned.push(...slots.planned);
-        done.push(...slots.done);
+        if (!skipped) planned.push(...countable(expandComplexSlots(slots.planned, componentsOf)));
+        done.push(...countable(slots.done));
         // The card lists the day as its overrides leave it: a swap takes its slot's row, priced
         // from the replacement's own max; an added lift has no row, so no planned sets.
         // Which day of the program the workout is, as the logger's header names it (#1848).

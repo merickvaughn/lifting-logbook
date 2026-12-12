@@ -7,6 +7,7 @@ import {
   baseSpecMesocycleWeeks,
   complexIdOf,
   complexLift,
+  expandComplexSlots,
   programWorkoutKeys,
   singletonGroups,
   withLengthWeeks,
@@ -438,14 +439,16 @@ export default function ProgramEditor({
 
   // Live weekly set counts for the days as edited (#1018). Read straight from the days, not
   // through specsFromDays, which checks each last-set plan and throws on one still being typed.
-  // A complex row goes by its name, so "Not counted" lists it as the day does, not by its id.
+  // A complex's round is a set of each of its lifts (#1818, #2082). A complex that couldn't load,
+  // or was deleted, goes by its label, so "Not counted" lists it as the day does, not by its id.
   const volumeSpecs = useMemo(
     () =>
-      days.flatMap((day) =>
-        day.instances.flatMap((inst) =>
-          WEEKS.map((week) => ({ week, lift: liftLabel(inst.lift), sets: inst.weeks[week].sets })),
+      expandComplexSlots(
+        days.flatMap((day) =>
+          day.instances.flatMap((inst) => WEEKS.map((week) => ({ week, lift: inst.lift, sets: inst.weeks[week].sets }))),
         ),
-      ),
+        (id) => complexes?.find((c) => c.id === id)?.components.map((c) => c.lift),
+      ).map((slot) => ({ ...slot, lift: liftLabel(slot.lift) })),
     // liftLabel reads only `complexes`.
     [days, complexes],
   );

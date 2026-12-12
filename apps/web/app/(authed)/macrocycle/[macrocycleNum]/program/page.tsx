@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { expandComplexSlots } from '@lifting-logbook/core';
 import { notFound, redirect } from 'next/navigation';
 import { fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { liftDisplayName } from '@lifting-logbook/view-models';
@@ -95,9 +96,13 @@ export default async function MacrocycleProgramPage({
       </ul>
 
       <h3 className={styles.sectionLabel}>Sets per week</h3>
-      {/* A complex row goes by its name, so "Not counted" lists it as Lifts does. */}
+      {/* A complex's round is a set of each of its lifts (#1818, #2082); one that didn't load goes by
+          its name, so "Not counted" lists it as Lifts does. */}
       <ProgramVolume
-        specs={specs.map(({ week, lift, sets }) => ({ week, lift: liftDisplayName(lift, complexes), sets }))}
+        specs={expandComplexSlots(
+          specs.map(({ week, lift, sets }) => ({ week, lift, sets })),
+          (id) => complexes.find((c) => c.id === id)?.components.map((c) => c.lift),
+        ).map((slot) => ({ ...slot, lift: liftDisplayName(slot.lift, complexes) }))}
         inputs={volumeInputs}
       />
 

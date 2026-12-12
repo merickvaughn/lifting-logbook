@@ -243,6 +243,55 @@ describe('MacrocycleDashboardPage (#1118)', () => {
       );
     });
 
+    it("counts a planned round of the lifter's own complex as a set of each of its lifts (#2082)", async () => {
+      (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([row(0, 'complex:c-bear', 2)]);
+      (fetchBarbellComplexes as unknown as jest.Mock).mockResolvedValue([
+        {
+          id: 'c-bear',
+          name: 'Bear',
+          components: [
+            { lift: 'Deadlift', reps: 1 },
+            { lift: 'Front Squat', reps: 1 },
+          ],
+          createdAt: '2026-11-27T00:00:00.000Z',
+        },
+      ]);
+      (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+        program: 'p',
+        macrocycleNum: 1,
+        macrocycleStartDate: '2026-01-05',
+        weeks: [],
+      });
+
+      const { weeks } = await render();
+
+      expect(weeks[0]?.workouts[0]?.lifts.map((l) => l.name)).toEqual(['Bear']);
+      expect(weeks[0]?.volume?.planned.muscles.uncounted).toEqual([]);
+      expect(weeks[0]?.volume?.planned.muscles.counts).toEqual(
+        musclesOf([
+          { lift: 'Deadlift', sets: 2 },
+          { lift: 'Front Squat', sets: 2 },
+        ]),
+      );
+    });
+
+    it("leaves a complex that didn't load as not counted, under its name", async () => {
+      (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([row(0, 'complex:c-gone', 2)]);
+      (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+        program: 'p',
+        macrocycleNum: 1,
+        macrocycleStartDate: '2026-01-05',
+        weeks: [],
+      });
+
+      const { weeks } = await render();
+
+      expect(weeks[0]?.volume?.planned.muscles.uncounted.map((u) => u.lift)).toEqual([
+        weeks[0]?.workouts[0]?.lifts[0]?.name,
+      ]);
+      expect(JSON.stringify(weeks[0]?.volume)).not.toContain('complex:');
+    });
+
     it('counts the plan unchanged and nothing done from an API without the fields', async () => {
       (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
         program: 'p',
