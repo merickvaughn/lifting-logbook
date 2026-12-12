@@ -519,11 +519,14 @@ describe('mock-api workout journey (#2119)', () => {
     expect(await (await fetch(`${API}/body-weight/latest`)).json()).toEqual({ date: '2025-01-08', weight: 200, unit: 'lbs' });
   });
 
-  it('refuses to delete one non-cycle set, as the API does', async () => {
-    await fetch(`${BASE}/__reset`);
-    const res = await fetch(`${API}/programs/non-cycle/lift-records/nc-1`, { method: 'DELETE' });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ code: 'program-reserved' });
+  it('deletes one non-cycle set, and 404s for one it has no set for (#1996)', async () => {
+    await fetch(`${BASE}/__reset?withNonCycleWorkout=true`);
+    const before = (await (await fetch(`${API}/non-cycle-workouts`)).json()) as { id: string }[];
+    const id = before[0]?.id ?? '';
+    const del = () => fetch(`${API}/programs/non-cycle/lift-records/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    expect((await del()).status).toBe(204);
+    expect(((await (await fetch(`${API}/non-cycle-workouts`)).json()) as { id: string }[]).map((r) => r.id)).not.toContain(id);
+    expect((await del()).status).toBe(404);
   });
 
   it('under withJourney, plans chin-ups, dates each workout on its day, and lists a logged set until its delete', async () => {

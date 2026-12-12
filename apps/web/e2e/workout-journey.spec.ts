@@ -179,7 +179,7 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     await expect(main(page).getByText('Sled Drag set 1: 90 lbs × 12')).toBeVisible();
 
     const records = (await (await request.get(`${MOCK_API}/v1/non-cycle-workouts`)).json()) as { lift: string; reps: number }[];
-    // The non-cycle Bear round stays: one set's delete isn't offered there yet (#1996).
+    // The non-cycle Bear round stays: the journey removes a round only on workout 1.
     expect(records.map((r) => `${r.lift} × ${r.reps}`).sort()).toEqual([
       'Barbell Row × 8', 'Bench Press × 5', 'Sled Drag × 12', 'deadlift × 1', 'squat × 2',
     ]);

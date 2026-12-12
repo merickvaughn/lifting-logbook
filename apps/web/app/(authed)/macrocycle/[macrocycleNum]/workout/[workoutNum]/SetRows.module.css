@@ -296,6 +296,26 @@
   color: var(--color-text);
 }
 
+/* Delete sits beside Cancel in a logged set's edit form (#1996), so it reads as a danger
+   action. It carries its own background: error text on a logged row's green falls under
+   4.5:1 in navy, and error text on error-bg clears it in every theme. */
+.deleteBtn {
+  min-height: 44px;
+  min-width: 64px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-text);
+  color: var(--color-error-text);
+}
+
+.deleteBtn:disabled {
+  opacity: 0.5;
+}
+
 /* A removal's Confirm remove and Keep, kept together with room between them (#1949). */
 .confirmPair {
   display: inline-flex;

@@ -32,6 +32,7 @@ import type { PhaseTagText } from '@/lib/phases';
 import {
   createLiftRecord,
   createNonCycleWorkout,
+  deleteLiftRecord,
   deleteNonCycleWorkout,
   fetchNonCycleReference,
   updateLiftRecord,
@@ -419,6 +420,34 @@ export default function NonCycleWorkout({
     window.history.replaceState(null, '', '/non-cycle/new');
   }
 
+  /**
+   * Deletes one set (#1996), from the list or a group's card: the last one takes the workout with it.
+   * Tracked so Finish workout waits and doesn't offer a max from a set being deleted; a failed delete
+   * leaves the set in place, so it doesn't stop Finish the way a failed save does.
+   */
+  function deleteRecord(id: string): Promise<void> {
+    const done = deleteLiftRecord(NON_CYCLE_PROGRAM, id, workoutRef.current?.macrocycleId).then(() => {
+      removeRecord(id);
+      refreshOwnPage();
+    });
+    track(done.then(() => true, () => true));
+    return done;
+  }
+
+  /** Deletes one of the list's sets, once its row has asked to confirm. */
+  async function deleteListedSet(record: LiftRecordResponse): Promise<boolean> {
+    setError(null);
+    try {
+      await deleteRecord(record.id);
+      setStatus(`Deleted ${listing(record.lift)} set ${record.setNum}.`);
+      return true;
+    } catch (err) {
+      logClientError('deleteLiftRecord', err, { program: NON_CYCLE_PROGRAM, id: record.id });
+      setError(writeFailureMessage(err, 'Couldn’t delete the set. Please try again.'));
+      return false;
+    }
+  }
+
   /** Saves one of a group card's sets. The page, not the card, says which workout it goes in. */
   function saveCardSet(request: CreateLiftRecordRequest): Promise<LiftRecordResponse> {
     const { occurrence, notes, complex, complexRound, setGroup, setStyle, stages: later } = request;
@@ -662,6 +691,7 @@ export default function NonCycleWorkout({
           onEditing={setEditingSet}
           saveSet={saveCardSet}
           updateSet={updateRecord}
+          deleteSet={deleteRecord}
           onWritten={refreshOwnPage}
           onAddRound={addRound}
           busy={isBusy(group.label)}
@@ -744,7 +774,7 @@ export default function NonCycleWorkout({
           {singleSets.length > 0 && (
             <ul className={styles.sets}>
               {singleSets.map((record) => (
-                <NonCycleSetRow key={record.id} record={record} name={listing(record.lift)} unit={unit} onSave={saveEdit} />
+                <NonCycleSetRow key={record.id} record={record} name={listing(record.lift)} unit={unit} onSave={saveEdit} onDelete={deleteListedSet} />
               ))}
             </ul>
           )}

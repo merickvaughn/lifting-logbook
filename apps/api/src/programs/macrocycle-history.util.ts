@@ -475,6 +475,26 @@ export async function forgetNonCycleBatchKeys(
   return updates.length;
 }
 
+/**
+ * Drops deleted sets' natural keys from `program`'s own lift-records batches. A set logged again
+ * under the same key would otherwise be deleted by undoing the import that made the first (#1996).
+ */
+export async function forgetSetBatchKeys(
+  repos: Pick<RepositoryBundle, 'importBatch'>,
+  program: string,
+  naturalKeys: readonly string[],
+): Promise<number> {
+  const gone = new Set(naturalKeys);
+  const updates = (await repos.importBatch.listWithKeys('lift-records', naturalKeys))
+    .filter((batch) => batch.program === program)
+    .map((batch) => ({
+      id: batch.id,
+      preImage: Object.fromEntries(Object.entries(batch.preImage).filter(([key]) => !gone.has(key))),
+    }));
+  await repos.importBatch.updatePreImages(updates);
+  return updates.length;
+}
+
 /** Splits a lift-records pre-image's keys into set keys and the `legacy` rows' numbers. */
 export function splitLegacyRowKeys(keys: readonly string[]): { setKeys: string[]; legacyNums: number[] } {
   return {

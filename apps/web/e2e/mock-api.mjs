@@ -2210,15 +2210,15 @@ const server = createServer(async (req, res) => {
   }
 
   if (parts[0] === 'programs' && parts[1] === 'non-cycle' && parts[2] === 'lift-records') {
-    // DELETE /programs/non-cycle/lift-records/:id: refused, as the API's ReservedProgramGuard
-    // refuses it (a non-cycle workout is deleted whole; one set's delete is #1996).
+    // DELETE /programs/non-cycle/lift-records/:id: one set (#1996); the last one takes its workout.
     if (method === 'DELETE' && parts.length === 4) {
-      json(res, {
-        statusCode: 400,
-        code: 'program-reserved',
-        message: "'non-cycle' holds workouts outside any program, and can't be used here.",
-        error: 'Bad Request',
-      }, 400);
+      const id = decodeURIComponent(parts[3]);
+      if (!state.nonCycleRecords.some((r) => r.id === id)) {
+        json(res, { statusCode: 404, message: 'Lift record not found' }, 404);
+        return;
+      }
+      state.nonCycleRecords = state.nonCycleRecords.filter((r) => r.id !== id);
+      noContent(res);
       return;
     }
     const body = await readBody(req);

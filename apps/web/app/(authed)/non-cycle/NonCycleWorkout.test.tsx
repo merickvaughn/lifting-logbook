@@ -5,6 +5,7 @@ import NonCycleWorkout from './NonCycleWorkout';
 import {
   createLiftRecord,
   createNonCycleWorkout,
+  deleteLiftRecord,
   deleteNonCycleWorkout,
   fetchNonCycleReference,
   updateLiftRecord,
@@ -24,6 +25,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/client-api', () => ({
   createLiftRecord: jest.fn(),
   createNonCycleWorkout: jest.fn(),
+  deleteLiftRecord: jest.fn(),
   deleteNonCycleWorkout: jest.fn(),
   fetchNonCycleReference: jest.fn(),
   updateLiftRecord: jest.fn(),
@@ -369,6 +371,67 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t delete the workout.');
     expect(errorSpy).toHaveBeenCalledWith('[client-mutation] deleteNonCycleWorkout failed', failure, { workoutNum: 3 });
     expect(mockPush).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  // #1996: one set at a time, the workout staying while it has others.
+  it('deletes one set once confirmed, keeping the others', async () => {
+    const user = userEvent.setup();
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    (deleteLiftRecord as jest.Mock).mockResolvedValue(undefined);
+    renderWorkout({ ...WORKOUT, records: [set('s1', 1, 225, 5), set('s2', 2, 225, 4)] });
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete Squat set 1' }));
+
+    expect(confirm).toHaveBeenCalledWith('Delete Squat set 1? This can’t be undone.');
+    expect(deleteLiftRecord).toHaveBeenCalledWith('non-cycle', 's1', 'mc-non-cycle');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit Squat set 1' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Edit Squat set 2' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Non-cycle workout 3' })).toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  it('sends nothing when the set delete is cancelled', async () => {
+    const user = userEvent.setup();
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    renderWorkout(WORKOUT);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete Squat set 1' }));
+
+    expect(deleteLiftRecord).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    confirm.mockRestore();
+  });
+
+  it('goes back to a new workout once its last set is deleted', async () => {
+    const user = userEvent.setup();
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    (deleteLiftRecord as jest.Mock).mockResolvedValue(undefined);
+    renderWorkout(WORKOUT);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete Squat set 1' }));
+
+    expect(await screen.findByRole('heading', { name: 'New non-cycle workout' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete workout' })).not.toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  it('reports a failed set delete and keeps the set', async () => {
+    const user = userEvent.setup();
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    const failure = new Error('API 500');
+    (deleteLiftRecord as jest.Mock).mockRejectedValue(failure);
+    renderWorkout(WORKOUT);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete Squat set 1' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t delete the set.');
+    expect(errorSpy).toHaveBeenCalledWith('[client-mutation] deleteLiftRecord failed', failure, { program: 'non-cycle', id: 's1' });
+    expect(screen.getByRole('button', { name: 'Delete Squat set 1' })).toBeEnabled();
     confirm.mockRestore();
   });
 

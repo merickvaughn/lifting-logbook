@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import type { WorkoutResponse } from '@lifting-logbook/types';
+import { buildLiftRecordId } from '@lifting-logbook/core';
+import type { MacrocycleDashboardResponse, WorkoutResponse } from '@lifting-logbook/types';
 import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
@@ -55,7 +56,7 @@ describe('DELETE lift-records/:id (e2e, in-memory adapters)', () => {
     };
     const remove = (recordId: string, macrocycleId: string | undefined = id) =>
       inject('DELETE', `${base}/lift-records/${encodeURIComponent(recordId)}`, undefined, macrocycleId);
-    return { id, records, log, remove };
+    return { id, inject, records, log, remove };
   };
 
   it('answers 204 and removes only that set', async () => {
@@ -68,6 +69,49 @@ describe('DELETE lift-records/:id (e2e, in-memory adapters)', () => {
     expect(res.statusCode).toBe(204);
     expect((await user.records()).map((r) => r.setNum)).toEqual([2]);
     expect((await user.remove(first)).statusCode).toBe(404);
+  });
+
+  // #1996: a workout whose last set is deleted reads as not logged, not as an empty logged one.
+  it('leaves the workout not logged once its last set is deleted', async () => {
+    const user = await as('delete-last');
+    const only = await user.log(1);
+    const completed = async () => {
+      const res = await user.inject('GET', `${base}/macrocycles/current`);
+      expect(res.statusCode).toBe(200);
+      return (res.json() as MacrocycleDashboardResponse).completedWorkoutNums;
+    };
+    expect(await completed()).toEqual([1]);
+
+    expect((await user.remove(only)).statusCode).toBe(204);
+
+    expect(await completed()).toEqual([]);
+    expect(await user.records()).toEqual([]);
+  });
+
+  // #1996: an imported set deleted and logged again stays when its import is undone.
+  it('keeps a set logged again under a deleted imported set’s key when the import is undone', async () => {
+    const user = await as('delete-undo');
+    const boundary = '----DeleteUndoBoundary';
+    const csv = ['Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes', `${PROGRAM},1,1,2026-01-05,Squat,1,225,5,`].join('\n');
+    const commit = await app.getHttpAdapter().getInstance().inject({
+      method: 'POST',
+      url: `${base}/import?mode=commit&destination=lift-records`,
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}`, authorization: 'Bearer delete-undo' },
+      payload: [`--${boundary}`, 'Content-Disposition: form-data; name="file"; filename="upload.csv"', 'Content-Type: text/csv', '', csv, `--${boundary}--`].join('\r\n'),
+    });
+    expect(commit.statusCode).toBe(200);
+    expect(commit.json()).toMatchObject({ created: 1 });
+    const [imported] = await user.records();
+    if (!imported) throw new Error('the import wrote no set');
+
+    expect((await user.remove(buildLiftRecordId(PROGRAM, imported))).statusCode).toBe(204);
+    // Logged again under the set's key: the import stored the catalog id.
+    const again = { macrocycleNum: 1, workoutNum: 1, date: '2026-01-05', lift: imported.lift, setNum: 1, weight: 230, reps: 3 };
+    expect((await user.inject('POST', `${base}/lift-records`, again, user.id)).statusCode).toBe(201);
+    const undo = await user.inject('POST', `${base}/import/${(commit.json() as { batchId: string }).batchId}/undo`);
+
+    expect(undo.statusCode).toBe(200);
+    expect((await user.records()).map((r) => [r.setNum, r.weight, r.reps])).toEqual([[1, 230, 3]]);
   });
 
   it('answers 404 for an id with no set and for an id that is not a set id, removing nothing', async () => {

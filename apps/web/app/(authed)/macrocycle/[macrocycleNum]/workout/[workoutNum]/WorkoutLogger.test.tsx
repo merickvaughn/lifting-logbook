@@ -8,6 +8,7 @@ import type { LiftData, WorkingSetData, WorkoutLoggerProps } from './types';
 import {
   createLiftModification,
   createLiftRecord,
+  deleteLiftRecord,
   fetchLiftModifications,
   fetchLiftModificationsByLift,
   dismissMissingTrainingMax,
@@ -539,7 +540,6 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
 
     expect(await screen.findByText('Failed to log set. Try again.')).toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
-    jest.mocked(console.error).mockRestore();
   });
 
   it('refreshes after an edit saves', async () => {
@@ -631,6 +631,93 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2));
     await screen.findByText('Saved round 1.');
     expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WorkoutLogger — deleting a logged set (#1996)', () => {
+  const twoSets = () =>
+    makeProps({
+      lifts: [
+        makeLift({
+          workingSets: [
+            { setNum: 1, totalLoad: 225, reps: 5, amrap: false, existing: { id: 'rec-1', weight: 225, reps: 5, notes: '' } },
+            { setNum: 2, totalLoad: 225, reps: 5, amrap: false },
+          ],
+        }),
+      ],
+    });
+  let confirmSpy: jest.SpyInstance<boolean, [message?: string]>;
+  let errorSpy: jest.SpyInstance;
+  beforeEach(() => {
+    confirmSpy = jest.spyOn(window, 'confirm');
+    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    confirmSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it('asks to confirm, deletes the set, and shows it as not logged', async () => {
+    const user = userEvent.setup();
+    confirmSpy.mockReturnValue(true);
+    jest.mocked(deleteLiftRecord).mockResolvedValue(undefined);
+    render(<WorkoutLogger {...twoSets()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+
+    expect(confirmSpy).toHaveBeenCalledWith('Delete set 1? This can’t be undone.');
+    expect(deleteLiftRecord).toHaveBeenCalledWith('5-3-1', 'rec-1', undefined);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit set 1' })).not.toBeInTheDocument());
+    expect(screen.getAllByRole('button', { name: 'Log' })).toHaveLength(2);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    // The status line says so, replacing any earlier "Logged" message.
+    expect(screen.getByText('Deleted Back Squat, set 1.').closest('[aria-live]')).not.toBeNull();
+  });
+
+  it('keeps a deleted set not logged when a refresh read before the delete lands', async () => {
+    const user = userEvent.setup();
+    confirmSpy.mockReturnValue(true);
+    jest.mocked(deleteLiftRecord).mockResolvedValue(undefined);
+    const { rerender } = render(<WorkoutLogger {...twoSets()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit set 1' })).not.toBeInTheDocument());
+    // The stale refresh: new lifts, still carrying the deleted set.
+    rerender(<WorkoutLogger {...twoSets()} />);
+
+    expect(screen.queryByRole('button', { name: 'Edit set 1' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Log' })).toHaveLength(2);
+  });
+
+  it('sends nothing when the lifter cancels', async () => {
+    const user = userEvent.setup();
+    confirmSpy.mockReturnValue(false);
+    render(<WorkoutLogger {...twoSets()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+
+    expect(deleteLiftRecord).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
+  it("shows the API's reason when imported history refuses the delete", async () => {
+    const user = userEvent.setup();
+    confirmSpy.mockReturnValue(true);
+    const reason = "Macrocycle 1 of '5-3-1' is imported history and can't be changed. Undo its import to correct it.";
+    jest.mocked(deleteLiftRecord).mockRejectedValue(new ApiClientError(reason, 409, 'macrocycle-read-only'));
+    render(<WorkoutLogger {...twoSets()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(mockRefresh).not.toHaveBeenCalled();
+    jest.mocked(console.error).mockRestore();
   });
 });
 

@@ -361,6 +361,11 @@ export default function WorkoutLogger({
       onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
       onEditStart: sets.startEdit,
       onEditSave: handleEdited,
+      onDeleted: (key, setNum) => {
+        sets.deleted(key);
+        focus.announce(`Deleted ${liftName(lift.lift)}, set ${setNum}.`);
+        refreshAfterWrite();
+      },
     };
   }
 

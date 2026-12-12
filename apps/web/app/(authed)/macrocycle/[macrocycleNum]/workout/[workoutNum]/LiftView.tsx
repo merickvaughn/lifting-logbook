@@ -58,6 +58,8 @@ export interface SetContext {
   onLogged: (key: string, record: LoggedSet, setNum: number) => void;
   onEditStart: (key: string) => void;
   onEditSave: (key: string, record: LoggedSet) => void;
+  /** The logged set was deleted (#1996); `setNum` names it on the status line. */
+  onDeleted: (key: string, setNum: number) => void;
 }
 
 /** A lift's own modifications, which its sets log with. */
@@ -143,6 +145,7 @@ export function WorkingSetItem({
       onLogged={(record) => context.onLogged(key, record, ws.setNum)}
       onEditStart={() => context.onEditStart(key)}
       onEditSave={(record) => context.onEditSave(key, record)}
+      onDeleted={() => context.onDeleted(key, ws.setNum)}
       setGroup={setGroup}
       {...(isOverTime && { isOverTime })}
       liftLabel={liftLabel}
