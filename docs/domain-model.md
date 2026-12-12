@@ -344,16 +344,18 @@ neither is part of the natural key or id.
 
 | Registry | Count | Purpose |
 |---|---|---|
-| `LIFT_NAMES` (`domain.ts`) | 12 | Autocomplete / onboarding fallback |
-| `LIFT_CATALOG` (`core/catalog/lifts.ts`) | 39 | The real catalog: the four axes plus default muscles |
-| `CatalogLift.aliases` (per entry) | 5 | Names that are neither catalog nor slot names: four that presets use (`Weighted Pull-ups`, `Incline DB Press`, `Calf Raises`, `Lateral Raises`), and `Flat Bench Press` |
+| `LIFT_NAMES` (`domain.ts`) | 12 | The preset names lift pickers have always offered |
+| `PICKER_LIFT_NAMES` (`core/catalog/pickerNames.ts`) | one per catalog lift | What every lift picker offers: `LIFT_NAMES`, then each catalog lift none of them names (#2117) |
+| `LIFT_CATALOG` (`core/catalog/lifts.ts`) | 50 | The real catalog: the four axes plus default muscles |
+| `CatalogLift.aliases` (per entry) | 11 | Names that are neither catalog nor slot names: ones presets and sheets use (`Weighted Pull-ups`, `Incline DB Press`, `Calf Raises`, `Lateral Raises`, `Incline Bench P.`, `Wide-Grip CBL Curls`, `Spider Curls`), and how lifters write a lift (`Flat Bench Press`, `Barbell Thruster`, `Clean & Press`, `Barbell Clean and Press`) |
 
 They share 7 names exactly and diverge on 5 — `Squat`/`Back Squat`, `Dips`/`Dip`,
 `Face Pulls`/`Face Pull`, `Cable Curls`/`Cable Curl`, `Cable Lat Raise`/`Lateral Raise`.
 `DEFAULT_SLOT_MAP` (32 alias keys, [`core/catalog/slotMaps.ts`](../packages/core/src/catalog/slotMaps.ts))
-is the reconciliation layer and resolves all of them for import. The onboarding
-fallback in `apps/web/app/(authed)/onboarding/page.tsx` renders raw `LIFT_NAMES`
-strings **without** passing through that bridge.
+is the reconciliation layer and resolves all of them for import. `GET /programs/:program/lifts`
+and the onboarding fallback serve `PICKER_LIFT_NAMES`, so a picker keeps the preset spelling
+(`Squat`) and offers each other catalog lift by its catalog name; the pickers match a typed name
+against every spelling of a lift (`liftSpellings`), so an alias finds it too.
 
 `builtInLiftFor(name)` (`core/catalog/builtInLift.ts`) is the one lookup that accepts every form a
 built-in goes by:
@@ -646,7 +648,9 @@ core `formatGroupTiming`), and a write that leaves it out keeps the stored timin
 row stays in a group (`keptGroupTiming`). `resolveDayPrescriptions` hands each member its row's
 timing with its group, so the workout response names it as `WorkoutLiftResponse.groupTiming`, and a
 group the overrides drop or a workout splits loses its timing too. A program-day group is never
-timed. The design is
+timed. The program editor sets it with one Timing select per group
+([#2067](https://github.com/merickvaughn/lifting-logbook/issues/2067)), written to every slot of the
+group on every week. The design is
 [`docs/proposals/2026-12-10-timed-groups.md`](proposals/2026-12-10-timed-groups.md).
 
 The logger runs a timed group ([#2066](https://github.com/merickvaughn/lifting-logbook/issues/2066)).

@@ -139,6 +139,8 @@ describe("validateTrainingMaxImport", () => {
     // #2078
     ["Thruster", "thruster"],
     ["Battle Ropes", "battle-ropes"],
+    // #2117
+    ["Clean and Press", "clean-and-press"],
   ])("imports a %s max as the catalog lift %s's", (name, id) => {
     const { valid, errors } = validateTrainingMaxImport(
       [makeMax({ lift: name as TrainingMax["lift"], weight: 95 })],

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 
 // Non-cycle workouts (#1184): training outside any program.
 
@@ -221,4 +222,43 @@ test('deletes a workout and returns to History', async ({ page, request }) => {
   await main(page).getByRole('button', { name: 'Delete workout' }).click();
   await expect(page).toHaveURL(/\/history$/);
   await expect(page.getByRole('link', { name: 'Non-cycle workout 1' })).toHaveCount(0);
+});
+
+// The + Workout form offered only a few preset lifts, so Thruster and Clean and Press couldn't be
+// picked (#2117). The mock serves core's PICKER_LIFT_NAMES, which the real API serves.
+test.describe('the + Workout lift field offers every catalog lift (#2117)', () => {
+  test.beforeEach(async ({ request }) => {
+    const query = PICKER_LIFT_NAMES.map((name) => `lifts=${encodeURIComponent(name)}`).join('&');
+    await request.get(`${MOCK_API}/__reset?${query}`);
+  });
+
+  test('lists every lift when the list is opened without typing', async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.click();
+    await lift.press('ArrowDown');
+    const options = main(page).getByRole('listbox', { name: 'Catalog matches' }).getByRole('option');
+    await expect(options).toHaveText([...PICKER_LIFT_NAMES]);
+  });
+
+  test('opens the list on a click, over the fields below rather than pushing them down', async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    const weight = main(page).getByLabel('Weight (lbs)');
+    const before = (await weight.boundingBox())?.y;
+    await main(page).getByRole('combobox', { name: 'Lift' }).click();
+    await expect(main(page).getByRole('listbox', { name: 'Catalog matches' })).toBeVisible();
+    expect((await weight.boundingBox())?.y).toBe(before);
+  });
+
+  for (const [typed, name] of [
+    ['thrust', 'Thruster'],
+    ['Barbell Thruster', 'Thruster'],
+    ['clean and', 'Clean and Press'],
+  ]) {
+    test(`offers ${name} when "${typed}" is typed`, async ({ page }) => {
+      await page.goto('/non-cycle/new');
+      await main(page).getByRole('combobox', { name: 'Lift' }).fill(typed);
+      await expect(main(page).getByRole('listbox', { name: 'Catalog matches' }).getByRole('option', { name, exact: true })).toBeVisible();
+    });
+  }
 });

@@ -279,6 +279,9 @@ function createInitialState() {
     // /__reset?withLegacyHistory=true (#1995): macrocycle 1 is `legacy`, not `imported`, so History
     // offers its sets for editing.
     legacyHistory: false,
+    // GET /programs/:p/lifts. /__reset?lifts=A&lifts=B serves those names instead: a spec passes
+    // core's PICKER_LIFT_NAMES, which this mock can't import, to check every catalog lift (#2117).
+    liftCatalog: ['squat', 'bench-press', 'deadlift', 'overhead-press', 'barbell-row'],
     noCurrentMacrocycle: false,
     // Starting the next macrocycle (#1862) moves the current one's number on.
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
@@ -307,6 +310,9 @@ function createInitialState() {
     customPrograms: [],
     // Each custom program's macrocycle length (#1552), which the summary list leaves out.
     customProgramLengths: new Map(),
+    // Each saved custom program's rows, which GET /programs/custom/:id returns, so a spec can
+    // reload a program the editor saved (#2067).
+    customProgramSpecs: new Map(),
     // When true, the import preview response includes columnMappings with one
     // required field unmapped, to exercise the MAP_COLUMNS override flow.
     nonStandardColumns: false,
@@ -922,6 +928,7 @@ const server = createServer(async (req, res) => {
   // GET /__reset           — reset to defaults
   // GET /__reset?noCurrentMacrocycle=true — reset with no active macrocycle
   // GET /__reset?noTrainingMaxes=true — reset with no training maxes (a brand-new account, #1550)
+  // GET /__reset?lifts=A&lifts=B — GET /programs/:p/lifts serves these names (#2117)
   // -------------------------------------------------------------------------
   if (url.pathname === '/__reset') {
     state = createInitialState();
@@ -930,6 +937,9 @@ const server = createServer(async (req, res) => {
     }
     if (url.searchParams.get('noTrainingMaxes') === 'true') {
       state.trainingMaxes = [];
+    }
+    if (url.searchParams.has('lifts')) {
+      state.liftCatalog = url.searchParams.getAll('lifts');
     }
     if (url.searchParams.get('withSchedule') === 'true') {
       state.workoutSchedule = { type: 'fixed', days: [0, 2, 4] }; // Mon/Wed/Fri
@@ -1988,7 +1998,28 @@ const server = createServer(async (req, res) => {
     const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = created;
     state.customPrograms.push(summary);
     state.customProgramLengths.set(created.id, created.lengthWeeks);
+    state.customProgramSpecs.set(created.id, created.specs);
     json(res, created, 201);
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET /programs/custom/:id — a saved custom program with its rows (#2067)
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && parts[0] === 'programs' && parts[1] === 'custom' && parts.length === 3) {
+    const id = decodeURIComponent(parts[2]);
+    const summary = state.customPrograms.find((p) => p.id === id);
+    // Only a program saved through this mock has rows; a seeded summary with none is a missing
+    // fixture, so it 404s loudly rather than opening an empty editor.
+    if (!summary || !state.customProgramSpecs.has(id)) {
+      json(res, { statusCode: 404, message: 'Custom program not found' }, 404);
+      return;
+    }
+    json(res, {
+      ...summary,
+      lengthWeeks: state.customProgramLengths.get(id) ?? null,
+      specs: state.customProgramSpecs.get(id),
+    });
     return;
   }
 
@@ -2016,6 +2047,7 @@ const server = createServer(async (req, res) => {
     // edit — an edit-mode e2e asserting a rename would otherwise pass on stale data.
     const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = updated;
     state.customProgramLengths.set(id, updated.lengthWeeks);
+    state.customProgramSpecs.set(id, updated.specs);
     if (existing) Object.assign(existing, summary);
     else state.customPrograms.push(summary);
     json(res, updated);
@@ -2639,7 +2671,7 @@ const server = createServer(async (req, res) => {
 
     // GET /programs/:p/lifts
     if (method === 'GET' && rest[0] === 'lifts' && rest.length === 1) {
-      json(res, ['squat', 'bench-press', 'deadlift', 'overhead-press', 'barbell-row']);
+      json(res, state.liftCatalog);
       return;
     }
 

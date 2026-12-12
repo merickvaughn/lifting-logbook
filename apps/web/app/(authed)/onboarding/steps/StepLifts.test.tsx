@@ -139,6 +139,16 @@ describe('StepLifts — add a lift', () => {
     expect(screen.getByLabelText('Zercher Carry weight')).toBeInTheDocument();
   });
 
+  it('offers the catalog lift an alias names, not a custom lift (#2117)', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    // 'OH Press' is a spelling of Overhead Press, which isn't added yet.
+    await user.type(screen.getByLabelText('Add a lift'), 'OH Press');
+    expect(screen.getByRole('option', { name: 'Overhead Press' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /as a custom lift/i })).not.toBeInTheDocument();
+  });
+
   it('does not offer a custom-add when the query exactly matches a catalog lift', async () => {
     const user = userEvent.setup();
     render(<Harness />);
