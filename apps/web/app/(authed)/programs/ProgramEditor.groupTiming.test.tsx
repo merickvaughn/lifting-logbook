@@ -63,8 +63,12 @@ describe('ProgramEditor — group timing', () => {
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Barbell Row');
     expect(screen.queryByLabelText(TIMING)).not.toBeInTheDocument();
+    // A day with lifts and no group says how to time one (#2150).
+    const howTo = /^To time lifts, give them a group letter\./;
+    expect(screen.getByText(howTo)).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText(GROUP('Bench Press', 1)), 'A');
+    expect(screen.queryByText(howTo)).not.toBeInTheDocument();
     // One slot is a group only with a work/rest timing (#2150), the one it is offered.
     const options = () => within(screen.getByLabelText(TIMING)).getAllByRole('option').map((o) => o.textContent);
     expect(options()).toEqual(['None', 'Work/rest']);

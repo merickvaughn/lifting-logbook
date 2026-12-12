@@ -1068,6 +1068,13 @@ export default function ProgramEditor({
 
               {/* One Timing select per group of the day (#2067), written to every slot of the group.
                   A group of one lift is offered only work/rest, the one timing it may have (#2150). */}
+              {/* Timing is set per group, so a day with lifts and no group says how to time one (#2150). */}
+              {day.instances.length > 0 && dayGroups(day).length === 0 && (
+                <p className={styles.infoText}>
+                  To time lifts, give them a group letter. One lift with its own letter can be timed work/rest,
+                  Tabata-style.
+                </p>
+              )}
               {dayGroups(day).map(({ group, lone }) => {
                 const timing = groupTimingOf(day, group);
                 const prefix = `Day ${n} group ${group}`;
