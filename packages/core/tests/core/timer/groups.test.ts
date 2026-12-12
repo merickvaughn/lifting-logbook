@@ -295,7 +295,7 @@ describe('buildTimerQueue with an interval group (#2066)', () => {
       .map((phase) => [phase.label, phase.lift, phase.set.setLabel, phase.dur, phase.autoAdvance === true]);
     expect(rests).toEqual([
       // Two 30 s sets leave 60 s of the 120 s interval, and the next round starts on its own.
-      ['Until next round', 'Barbell Row', 'Set 1', 60, true],
+      ['Every 120 seconds: next round starts by itself', 'Barbell Row', 'Set 1', 60, true],
       // The last round leads into Curl, so it rests as any other group's last round does.
       ['Rest', 'Barbell Row', 'Set 2', st.presets[st.preset]?.restWork, false],
     ]);
@@ -307,20 +307,20 @@ describe('buildTimerQueue with an interval group (#2066)', () => {
     const withActivation = p.map((lift) => (lift.lift === 'Bench Press' ? { ...lift, activation: 'Band Pull-Apart' } : lift));
     const queue = buildTimerQueue(withActivation, st);
     expect(queue.some((phase) => phase.kind === 'activation')).toBe(true);
-    const roundRest = queue.find((phase) => phase.label === 'Until next round');
+    const roundRest = queue.find((phase) => phase.label === 'Every 120 seconds: next round starts by itself');
     expect(roundRest?.dur).toBe(120 - 30 - 30);
   });
 
   it('counts the time between lifts as part of the round', () => {
     const { plan: p, settings: st } = intervalPlan(15);
-    const roundRest = buildTimerQueue(p, st).find((phase) => phase.label === 'Until next round');
+    const roundRest = buildTimerQueue(p, st).find((phase) => phase.label === 'Every 120 seconds: next round starts by itself');
     expect(roundRest?.dur).toBe(120 - 30 - 15 - 30);
   });
 
   it('rests nothing when the sets take the whole interval', () => {
     const { plan: p, settings: st } = intervalPlan();
     const long = p.map((lift) => (lift.group ? { ...lift, groupInterval: 50 } : lift));
-    const roundRest = buildTimerQueue(long, st).find((phase) => phase.label === 'Next round: no rest left');
+    const roundRest = buildTimerQueue(long, st).find((phase) => phase.label === 'Every 50 seconds: next round starts now');
     expect(roundRest).toMatchObject({ dur: 0, autoAdvance: true });
   });
 });

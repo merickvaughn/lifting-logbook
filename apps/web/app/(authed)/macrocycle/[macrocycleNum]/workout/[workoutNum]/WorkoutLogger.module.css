@@ -274,8 +274,8 @@
 }
 
 /* A capped group's zone (#2066): its clock while it runs, and the line saying it is over. */
-.zoneRunning {
-  margin: 0 0 var(--space-2);
+.zoneNote {
+  margin: 0 0 var(--space-3);
 }
 
 /* The shown group's time left, on the fixed strip, so it stays in view below the card's clock. */

@@ -69,9 +69,10 @@ test('runs an interval group: each round rests for what is left of its interval'
   };
   // Each round's rest, named for the round it hands over to, is the interval less the round's own
   // phases since the rest before it.
-  const isRest = (label: string) => label === 'Rest' || label === 'Until next round';
+  const isRoundRest = (label: string) => label.startsWith('Every 600 seconds: next round starts');
+  const isRest = (label: string) => label === 'Rest' || isRoundRest(label);
   const roundRests = queue.flatMap((row, i) => {
-    if (row.label !== 'Until next round') return [];
+    if (!isRoundRest(row.label)) return [];
     const start = queue.slice(0, i).findLastIndex((r) => isRest(r.label)) + 1;
     const worked = queue.slice(start, i).reduce((sum, r) => sum + toSeconds(r.dur), 0);
     return [toSeconds(row.dur) + worked];

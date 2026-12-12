@@ -570,10 +570,14 @@ export default function WorkoutLogger({
       <footer className={styles.bottomStrip}>
         {/* The shown capped group's time left (#2066), which the card's own clock scrolls away
             from. Hidden from screen readers: the card's clock is the one they read. */}
-        {onLift && position?.kind === 'group' && shownZone?.state.status === 'running' && (
+        {onLift && position?.kind === 'group' && shownZone && shownZone.state.status !== 'waiting' && (
           <span className={styles.stripClock} aria-hidden="true" data-testid="strip-zone-clock">
             {`${groupTitle(position.group)}: `}
-            <ZoneClock startedAt={shownZone.state.startedAt} capSeconds={shownZone.capSeconds} /> left
+            {shownZone.state.status === 'running' ?
+              <>
+                <ZoneClock startedAt={shownZone.state.startedAt} capSeconds={shownZone.capSeconds} /> left
+              </>
+            : 'time’s up'}
           </span>
         )}
         {onLift && nextPosition ? (

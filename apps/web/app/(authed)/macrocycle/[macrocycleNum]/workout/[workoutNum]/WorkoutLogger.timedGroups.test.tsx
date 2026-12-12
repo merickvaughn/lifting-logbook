@@ -184,6 +184,8 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
     ).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('timer')).not.toBeInTheDocument();
     expect(dot.className).toMatch(/dotDone/);
+    // The strip still says the time is up, for a lifter scrolled down to the lowest set.
+    expect(screen.getByTestId('strip-zone-clock')).toHaveTextContent('Superset A: time’s up');
 
     await logSet(user, 'Barbell Row', 1);
     expect(mockCreateLiftRecord.mock.calls.at(-1)?.[1]).toMatchObject({ lift: 'Barbell Row', overTime: true });

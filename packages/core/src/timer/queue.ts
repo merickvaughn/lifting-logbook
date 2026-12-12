@@ -320,9 +320,9 @@ export function buildTimerQueue(
           ...common,
           ...(stages.length > 0 && { stage: stages.length }),
           kind: 'rest',
-          // Named for what it does, so the lifter knows the next round starts by itself, and that
-          // there is no rest when the round's sets fill the interval.
-          label: worked >= interval ? 'Next round: no rest left' : 'Until next round',
+          // Names the interval and that the next round starts by itself, and says so when the
+          // round's sets fill the interval and leave no rest.
+          label: roundRestLabel(interval, worked >= interval),
           dur: Math.max(0, interval - worked),
           autoAdvance: true,
         });
@@ -514,4 +514,12 @@ export function setProgress(
   const current = phase ? phase.setIndex + 1 : Math.min(1, total);
 
   return { current, total };
+}
+
+/**
+ * The rest between an interval group's rounds (#2066): the interval, in the words the logger's card
+ * uses, and that the next round starts by itself, now when the round's sets fill the interval.
+ */
+export function roundRestLabel(intervalSeconds: number, noRestLeft: boolean): string {
+  return `Every ${intervalSeconds} seconds: next round starts ${noRestLeft ? 'now' : 'by itself'}`;
 }
