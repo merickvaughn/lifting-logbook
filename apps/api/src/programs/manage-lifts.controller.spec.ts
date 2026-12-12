@@ -9,7 +9,7 @@ import { IMacrocycleDashboardRepository } from '../ports/IMacrocycleDashboardRep
 import { ILiftingProgramSpecRepository } from '../ports/ILiftingProgramSpecRepository';
 import { IWorkoutLiftOverrideRepository } from '../ports/IWorkoutLiftOverrideRepository';
 import { IRepositoryFactory } from '../ports/factory';
-import { MAX_LIFT_OCCURRENCE, liftIdFor } from '@lifting-logbook/core';
+import { LIFT_CATALOG, MAX_LIFT_OCCURRENCE, liftIdFor } from '@lifting-logbook/core';
 import { LiftOverrideLimitError, ProgramNotFoundError } from '../ports/errors';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { ManageLiftsController } from './manage-lifts.controller';
@@ -86,10 +86,20 @@ describe('ManageLiftsController', () => {
   });
 
   describe('getLifts', () => {
-    it('returns the full LIFT_NAMES catalog when the user has no custom lifts', async () => {
+    it('names every catalog lift once when the user has no custom lifts (#2117)', async () => {
       const result = await controller.getLifts(MOCK_USER_A);
-      expect(result).toEqual([...LIFT_NAMES]);
-      expect(result.length).toBeGreaterThan(0);
+      const ids = result.map(liftIdFor);
+      expect([...new Set(ids)].sort()).toEqual(LIFT_CATALOG.map((lift) => lift.id).sort());
+      expect(ids).toHaveLength(new Set(ids).size);
+    });
+
+    it('keeps the preset names it has always returned, first and in order (#2117)', async () => {
+      const result = await controller.getLifts(MOCK_USER_A);
+      expect(result.slice(0, LIFT_NAMES.length)).toEqual([...LIFT_NAMES]);
+    });
+
+    it.each(['Thruster', 'Clean and Press'])('offers %s (#2117)', async (name) => {
+      expect(await controller.getLifts(MOCK_USER_A)).toContain(name);
     });
   });
 

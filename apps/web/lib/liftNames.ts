@@ -1,4 +1,14 @@
-import { storedIdListing } from '@lifting-logbook/core';
+import { liftSpellings, storedIdListing } from '@lifting-logbook/core';
+
+/**
+ * Whether a lift picker's option `name` matches what the lifter typed: any spelling of the lift
+ * (its name, catalog id or an alias) containing `query`, ignoring case, so "barbell thruster"
+ * finds Thruster (#2117). An empty query matches every lift.
+ */
+export function liftMatchesQuery(name: string, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return liftSpellings(name).some((spelling) => spelling.toLowerCase().includes(q));
+}
 
 export type CustomLiftName = { id: string; name: string };
 

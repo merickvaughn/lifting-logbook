@@ -289,7 +289,10 @@ export interface LiftAlias {
  */
 export type LiftName = string & {};
 
-/** Canonical set of known lifts, used for validation and autocomplete. */
+/**
+ * The 12 preset names the built-in programs started with. Lift pickers offer them first, but
+ * what a picker offers is core's `PICKER_LIFT_NAMES`, which adds every other catalog lift (#2117).
+ */
 export const LIFT_NAMES = [
   // 5/3/1 big four
   'Squat',
