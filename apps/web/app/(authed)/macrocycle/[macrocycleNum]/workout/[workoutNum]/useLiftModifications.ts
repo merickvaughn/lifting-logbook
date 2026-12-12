@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { LiftModificationResponse } from '@lifting-logbook/types';
 import {
   activeModifications,
+  amountsToSend,
   modificationIds,
   occurrenceKey,
   ownMaxFor,
@@ -9,6 +10,7 @@ import {
   ownModification,
   replanLift,
   sameIds,
+  startingAmount,
   startingModifications,
   toggleModification,
   withLists,
@@ -56,6 +58,9 @@ export function useLiftModifications({
   // The toggles the lifter changed, by lift occurrence. One not changed starts from a toggle saved
   // on this device since the occurrence's last log, then its last logged set, then off (`chosen`).
   const [toggled, setToggled] = useState<ReadonlyMap<string, string[]>>(new Map());
+  // The amounts the lifter typed, by lift occurrence then modification id. One not typed starts
+  // from the occurrence's last logged amount, then the modification's default (#2157).
+  const [typedAmounts, setTypedAmounts] = useState<ReadonlyMap<string, Readonly<Record<string, string>>>>(new Map());
   // False for the server render and the first client one, which must match it (`ownMaxFor`).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -87,6 +92,15 @@ export function useLiftModifications({
   const starting = (lift: LiftData) => startingModifications(lift, readModificationsDraft(draftKey(lift)), loggedSets);
   const active = (lift: LiftData) =>
     activeModifications(modificationsByLift.get(lift.lift), toggled.get(occurrenceKey(lift)) ?? starting(lift));
+  // The amount field's text for each amount-taking modification in the lift's list.
+  const amounts = (lift: LiftData): Record<string, string> => {
+    const typed = typedAmounts.get(occurrenceKey(lift)) ?? {};
+    const shown: Record<string, string> = {};
+    for (const m of modificationsByLift.get(lift.lift) ?? []) {
+      if (m.takesAmount) shown[m.id] = typed[m.id] ?? startingAmount(lift, m, loggedSets);
+    }
+    return shown;
+  };
   const own = (lift: LiftData) => ownModification(modificationsByLift.get(lift.lift), active(lift));
 
   return {
@@ -95,6 +109,15 @@ export function useLiftModifications({
     listFor: (lift: LiftData) => modificationsByLift.get(lift.lift),
     /** The ids on for the occurrence's next set. */
     active,
+    /** The amount field's text by modification id, for the modifications that take one (#2157). */
+    amounts,
+    /** The `modificationAmounts` the occurrence's next set sends. */
+    amountsToSend: (lift: LiftData) =>
+      amountsToSend(modificationsByLift.get(lift.lift), active(lift), amounts(lift)),
+    setAmount(lift: LiftData, id: string, value: string) {
+      const key = occurrenceKey(lift);
+      setTypedAmounts((prev) => new Map(prev).set(key, { ...(prev.get(key) ?? {}), [id]: value }));
+    },
     /** Says which max the lift, shown as `name`, planned from while an `own` toggle is on. */
     ownMaxNote: (lift: LiftData, name: string) => ownMaxNote(lift, own(lift), ownMaxes, name),
     /** The lift as it plans now, from an `own` toggle's max when one is on (#1153). */

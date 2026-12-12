@@ -104,6 +104,8 @@ function ModificationRow({
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
   const [maxMode, setMaxMode] = useState(initial.maxMode);
+  const [takesAmount, setTakesAmount] = useState(initial.takesAmount);
+  const [defaultInput, setDefaultInput] = useState(initial.defaultAmount === null ? '' : String(initial.defaultAmount));
   const [maxInput, setMaxInput] = useState(initialMax === undefined ? '' : String(initialMax));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,10 +127,19 @@ function ModificationRow({
       setError('Enter a max above 0.');
       return;
     }
+    // A default is kept only while the modification takes an amount; blank means none.
+    const defaultAmount = takesAmount && defaultInput.trim() !== '' ? Number(defaultInput) : null;
+    if (defaultAmount !== null && !(defaultAmount >= 0)) {
+      setError('Enter a default amount of 0 or more.');
+      return;
+    }
     const changes: UpdateLiftModificationRequest = {
       ...(trimmed !== saved.name && { name: trimmed }),
       ...(description !== saved.description && { description }),
       ...(maxMode !== saved.maxMode && { maxMode }),
+      ...(takesAmount !== saved.takesAmount && { takesAmount }),
+      // Turning the amount off clears the default on the API, so it is sent only while on.
+      ...(takesAmount && defaultAmount !== saved.defaultAmount && { defaultAmount }),
     };
     setSaving(true);
     setError(null);
@@ -224,6 +235,34 @@ function ModificationRow({
           ))}
         </select>
       </div>
+      <div className={styles.field}>
+        <label className={styles.label} htmlFor={`${id}-takes-amount`}>
+          <input
+            id={`${id}-takes-amount`}
+            type="checkbox"
+            checked={takesAmount}
+            onChange={(e) => setTakesAmount(e.target.checked)}
+          />{' '}
+          Takes an amount
+        </label>
+        <p className={styles.hint}>A set records how much (a vest&apos;s 20 lb). It changes no max or plan.</p>
+      </div>
+      {takesAmount && (
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor={`${id}-default-amount`}>
+            Default amount (lbs)
+          </label>
+          <input
+            id={`${id}-default-amount`}
+            className={styles.input}
+            type="number"
+            min="0"
+            step="any"
+            value={defaultInput}
+            onChange={(e) => setDefaultInput(e.target.value)}
+          />
+        </div>
+      )}
       {maxMode === 'own' && (
         <div className={styles.field}>
           <label className={styles.label} htmlFor={`${id}-max`}>

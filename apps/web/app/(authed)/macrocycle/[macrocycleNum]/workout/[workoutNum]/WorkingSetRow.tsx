@@ -10,6 +10,7 @@ import type {
 } from '@lifting-logbook/types';
 import { formatWeight, withOccurrence } from '@lifting-logbook/core';
 import {
+  amountsToSend,
   editChoices,
   editedModifications,
   formatLoggedWeight,
@@ -53,6 +54,7 @@ export default function WorkingSetRow({
   unit,
   modifications,
   activeModifications,
+  amounts = {},
   onRefreshModifications,
   onLogged,
   onEditStart,
@@ -111,6 +113,8 @@ export default function WorkingSetRow({
   modifications: readonly LiftModificationResponse[] | null | undefined;
   /** The ids toggled on, sent with a new set. */
   activeModifications: readonly string[];
+  /** The amount field's text by modification id (#2157). */
+  amounts?: Readonly<Record<string, string>>;
   /** Fetches the lift's modifications again; `null` if that fails. */
   onRefreshModifications: () => Promise<LiftModificationResponse[] | null>;
   bodyWeight: number | null;
@@ -216,6 +220,8 @@ export default function WorkingSetRow({
     setSubmitting(true);
     // Left out when empty, so a set with no modifications sends what it always did.
     const sent = [...activeModifications];
+    // A blank amount sends none, so the set logs as it always did (#2157).
+    const sentAmounts = amountsToSend(modifications, sent, amounts);
     try {
       const request: CreateLiftRecordRequest = {
         program,
@@ -229,6 +235,7 @@ export default function WorkingSetRow({
         reps: parsed.reps,
         notes: entry.notes || undefined,
         ...(sent.length > 0 && { modifications: sent }),
+        ...(Object.keys(sentAmounts).length > 0 && { modificationAmounts: sentAmounts }),
         // A planned set says what it was offered at, so Finish workout reads it against that
         // rather than a plan rebuilt later from another max or body weight (#1609).
         ...(held ? { holdsMax: true } : !unplanned && { plannedWeight: defaultWeight }),

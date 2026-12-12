@@ -67,6 +67,9 @@ export interface LiftModificationsProps {
   /** The lift's modifications; `null` when the fetch failed and absent while it runs, both hiding the toggles. */
   modifications: readonly LiftModificationResponse[] | null | undefined;
   activeModifications: readonly string[];
+  /** The amount field's text by modification id, for the modifications that take one (#2157). */
+  amounts: Readonly<Record<string, string>>;
+  onAmountChange: (id: string, value: string) => void;
   onRefreshModifications: () => Promise<LiftModificationResponse[] | null>;
 }
 
@@ -141,6 +144,7 @@ export function WorkingSetItem({
       unit={context.unit}
       modifications={mods.modifications}
       activeModifications={mods.activeModifications}
+      amounts={mods.amounts}
       onRefreshModifications={mods.onRefreshModifications}
       onLogged={(record) => context.onLogged(key, record, ws.setNum)}
       onEditStart={() => context.onEditStart(key)}
@@ -209,7 +213,7 @@ export default function LiftView({
   inGroup?: boolean;
 }) {
   const { isReadOnly, bodyWeight, unit, program } = context;
-  const { modifications, activeModifications } = mods;
+  const { modifications, activeModifications, amounts, onAmountChange } = mods;
   const Heading = inGroup ? 'h3' : 'h2';
   // The set lists' headings, a level under the lift's, so a screen reader can jump between them (#1877).
   const SetsHeading = inGroup ? 'h4' : 'h3';
@@ -267,6 +271,8 @@ export default function LiftView({
           modifications={modifications}
           active={activeModifications}
           onToggle={onToggleModification}
+          amounts={amounts}
+          onAmountChange={onAmountChange}
         >
           {/* Keyed, so a half-typed name or an error doesn't carry over to the next lift. */}
           <AddModification key={occurrenceKey(lift)} program={program} lift={lift.lift} onAdded={onModificationAdded} />
