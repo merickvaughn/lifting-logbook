@@ -60,11 +60,13 @@
 .dotActive {
   width: 24px;
   border-radius: var(--radius-sm);
-  background: var(--color-accent-mark);
+  /* The dots sit on the dark header, not the page, so they keep the bright accent: the mark
+     tokens are for the light page and would fall below 3:1 here (iron: 2.75:1; #1946). */
+  background: var(--color-accent);
 }
 
 .dotDone {
-  background: var(--color-success-mark);
+  background: var(--color-success);
 }
 
 .body {
