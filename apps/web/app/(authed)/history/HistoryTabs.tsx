@@ -638,7 +638,8 @@ function LiftHistoryTab({
                 <th>% of TM</th>
                 <th>Context</th>
                 <th>Notes</th>
-                <th></th>
+                {/* Holds the record badge, supplements link and phase tag (#2229). */}
+                <th><span className={styles.srOnly}>Details</span></th>
               </tr>
             </thead>
             <tbody>
@@ -806,7 +807,7 @@ function TmTimelineTab({
                     <th>Date</th>
                     <th>Weight</th>
                     <th>Source</th>
-                    <th></th>
+                    <th><span className={styles.srOnly}>Record</span></th>
                   </tr>
                 </thead>
                 <tbody>

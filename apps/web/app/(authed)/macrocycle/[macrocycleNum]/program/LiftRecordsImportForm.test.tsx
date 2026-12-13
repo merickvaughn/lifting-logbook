@@ -34,6 +34,13 @@ async function uploadAndSubmit() {
 }
 
 // #1868: the form didn't say which columns the file needs.
+describe('LiftRecordsImportForm — heading level (#2230)', () => {
+  it('heads its section with an h2, one level below the page heading', () => {
+    render(<LiftRecordsImportForm program="5-3-1" />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Import Historical Lift Records' })).toBeInTheDocument();
+  });
+});
+
 describe('LiftRecordsImportForm — the file format', () => {
   it('names the columns and the export file that has them', () => {
     render(<LiftRecordsImportForm program="5-3-1" />);
