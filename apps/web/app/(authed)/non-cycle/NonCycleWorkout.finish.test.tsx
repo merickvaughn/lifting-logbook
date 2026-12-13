@@ -200,7 +200,8 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
-    expect(mockRefresh).toHaveBeenCalled();
+    // A refresh straight after the push dropped the navigation in the browser (#2127).
+    expect(mockRefresh).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
