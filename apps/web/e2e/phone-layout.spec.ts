@@ -88,6 +88,19 @@ test('the header is one row while a long page scrolls, and Menu reaches every de
   }
 });
 
+test('at 320px the brand gives way, so the header controls stay clear of the avatar (#2191)', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/macrocycle/1/workout/1', { timeout: 90_000 });
+  const repMax = page.getByRole('button', { name: 'Rep max calculator' });
+  await expect(repMax).toBeVisible();
+  for (const control of [page.getByRole('button', { name: 'Menu' }), repMax]) {
+    const box = await control.boundingBox();
+    // The avatar floats from 16px in at the right edge and is 28px wide (SignedInUserButton).
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320 - 16 - 28);
+  }
+  expect(await pageWidth(page)).toBe(320);
+});
+
 test('the calendar’s month names and Today label do not collide', async ({ page }) => {
   // A day whose window holds a January, the one month labelled with its year.
   await page.clock.setFixedTime(new Date('2026-12-08T12:00:00'));
