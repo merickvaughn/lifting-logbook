@@ -1223,7 +1223,7 @@ export default function ProgramEditor({
           + Add Day
         </button>
 
-        <h3 className={styles.sectionLabel}>Sets per week</h3>
+        <h2 className={styles.sectionLabel}>Sets per week</h2>
         <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} />
       </div>
 
