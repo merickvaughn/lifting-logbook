@@ -1919,8 +1919,20 @@ const server = createServer(async (req, res) => {
     if (rejectIfInvalidBody(res, body)) return;
     const stack = supplementStack();
     const dayTypeIds = stack.dayTypes.map((d) => d.id);
+    // An update (#2216) sets only the fields it names, logged as an edit; an unknown id refuses all.
+    const updates = body.updates ?? [];
+    if (updates.some((u) => !stack.items.some((i) => i.id === u.itemId))) {
+      json(res, { statusCode: 404, message: 'No such item' }, 404);
+      return;
+    }
+    for (const { itemId, ...fields } of updates) {
+      Object.assign(stack.items.find((i) => i.id === itemId), fields);
+      supplementLog('edited', { itemId, changes: fields }, url.searchParams.get('today'));
+    }
     for (const row of body.rows) {
+      const fromFile = Object.fromEntries(['manufacturer', 'keyCompound', 'category', 'typicalRange', 'ingredients', 'purpose'].filter((k) => row[k] !== undefined).map((k) => [k, row[k]]));
       const created = supplementItem(`supp-new-${(state.supplementNextId = (state.supplementNextId ?? 0) + 1)}`, row.name, {
+        ...fromFile,
         timing: row.timing, shortNote: row.shortNote, longNote: row.longNote, links: row.links, status: row.status,
         ...(row.catalogKey === undefined ? {} : { catalogKey: row.catalogKey }),
         // A workout-slot dose takes every day type, as the API does.

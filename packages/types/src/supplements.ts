@@ -337,12 +337,28 @@ export interface SupplementImportRowBody {
   links: SupplementLink[];
   doses: SupplementDose[];
   status: SupplementStatus;
+  /** From an exported CSV (#2216); a Google Sheet has none of these. Absent leaves the catalog's or blank. */
+  manufacturer?: string;
+  keyCompound?: string;
+  category?: string;
+  typicalRange?: string;
+  ingredients?: Ingredient[];
+}
+
+/**
+ * One update of `POST /supplements/import` (#2216): an item in the stack and only the fields the
+ * file has. Logged as a PATCH of the item would be.
+ */
+export interface SupplementImportUpdateBody extends Omit<SupplementItemBody, 'catalogKey' | 'unverified'> {
+  itemId: string;
 }
 
 export interface SupplementImportBody {
   /** Names the sheet in each item's `added` change: "Imported from <source>". */
   source: string;
   rows: SupplementImportRowBody[];
+  /** Items the file updates (#2216). At least one row or update. */
+  updates?: SupplementImportUpdateBody[];
   /** How many sheet rows the lifter skipped, for the import's log line only. */
   skipped?: number;
 }

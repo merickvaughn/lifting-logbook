@@ -1,0 +1,159 @@
+import type { SupplementItem } from '@lifting-logbook/types';
+import { SUPPLEMENT_EXPORT_COLUMNS, supplementExportRows, toCsv, toTsv } from '../../../src/supplements/export';
+import { defaultFileDecisions, fileImportBody, readSupplementFile } from '../../../src/supplements/fileImport';
+import { parseCsvText } from '../../../src/utils/parser/parseCsvText';
+import { catalogReference, findSupplement } from '../../../src/catalog/supplements';
+import { LIFT, REST, dose, ing, item } from './supplementFixtures';
+
+const dayTypes = [LIFT, REST];
+
+const tricky: SupplementItem = item('t', {
+  name: 'Mag; glycinate',
+  manufacturer: '=Thorne',
+  keyCompound: 'Magnesium',
+  purpose: 'Sleep, recovery',
+  timing: "'Night",
+  shortNote: 'Line one\nline two, "quoted"',
+  longNote: '',
+  category: 'Mineral',
+  typicalRange: '200-400 mg',
+  ingredients: [ing('magnesium', 200, 'mg'), ing('l-theanine', 1.5, 'g')],
+  links: [{ label: 'Shop: US', url: 'https://example.com/a;b' }, { label: '', url: 'https://example.com/c' }],
+  doses: [
+    dose({ slot: 'pre', amount: '1 (big) scoop × 2', servings: 2, dayTypes: ['lift', 'rest'] }),
+    dose({ slot: 'pm', amount: '2\\3 g', servings: 0.5, dayTypes: [] }),
+  ],
+});
+
+const plain: SupplementItem = item('p', { name: 'Glycine', status: 'pending', doses: [dose({ slot: 'all', amount: '3 g', dayTypes: [] })] });
+
+const ALL = [...SUPPLEMENT_EXPORT_COLUMNS];
+
+const readCsv = (items: SupplementItem[], against: SupplementItem[]) =>
+  readSupplementFile(parseCsvText(toCsv(supplementExportRows({ items, dayTypes }, ALL)), { bom: true }), { items: against, dayTypes });
+
+describe('readSupplementFile (#2216)', () => {
+  it('reads every column of an exported CSV back as new rows with the same fields', () => {
+    const read = readCsv([tricky, plain], []);
+    if (!read.ok) throw new Error(read.error);
+    expect(read.rows.map((r) => r.problems)).toEqual([[], []]);
+    const body = fileImportBody(read.rows, defaultFileDecisions(read.rows), 'supplements.csv');
+    expect(body.updates).toEqual([]);
+    expect(body.rows).toEqual([
+      {
+        name: tricky.name,
+        amount: '',
+        timing: tricky.timing,
+        purpose: tricky.purpose,
+        shortNote: tricky.shortNote,
+        longNote: '',
+        links: tricky.links,
+        doses: tricky.doses,
+        status: 'active',
+        manufacturer: tricky.manufacturer,
+        keyCompound: tricky.keyCompound,
+        category: tricky.category,
+        typicalRange: tricky.typicalRange,
+        ingredients: tricky.ingredients,
+      },
+      expect.objectContaining({ name: 'Glycine', status: 'pending', doses: plain.doses }),
+    ]);
+  });
+
+  it('reads a copy for a spreadsheet the same as the CSV', () => {
+    const tsv = toTsv(supplementExportRows({ items: [tricky], dayTypes }, ALL));
+    const read = readSupplementFile(parseCsvText(tsv, { delimiter: '\t' }), { items: [], dayTypes });
+    const csv = readCsv([tricky], []);
+    expect(read).toEqual(csv);
+  });
+
+  it('starts a row matching an item’s name on Update, and an unchanged item updates to itself', () => {
+    const read = readCsv([tricky, plain], [tricky, { ...plain, name: 'GLYCINE' }]);
+    if (!read.ok) throw new Error(read.error);
+    expect(read.rows.map((r) => r.match?.id)).toEqual(['t', 'p']);
+    expect(defaultFileDecisions(read.rows)).toEqual(['update', 'update']);
+    const body = fileImportBody(read.rows, ['update', 'skip'], 'S');
+    expect(body.rows).toEqual([]);
+    expect(body.skipped).toBe(1);
+    const { itemId, ...fields } = body.updates?.[0] ?? { itemId: '' };
+    expect(itemId).toBe('t');
+    expect(fields).toEqual(expect.objectContaining({ doses: tricky.doses, links: tricky.links, ingredients: tricky.ingredients, status: 'active' }));
+  });
+
+  it('matches headers in any case, ignores unknown columns and changes only the file’s columns', () => {
+    const read = readSupplementFile(
+      [
+        ['PRODUCT', 'short NOTE', 'Rating'],
+        ['Glycine', 'Before bed', '5'],
+      ],
+      { items: [plain], dayTypes },
+    );
+    if (!read.ok) throw new Error(read.error);
+    expect(read.columns).toEqual(['product', 'shortNote']);
+    expect(fileImportBody(read.rows, ['update'], 'S').updates).toEqual([{ itemId: 'p', shortNote: 'Before bed' }]);
+  });
+
+  it('reports an unknown slot, unit, day type, link and status, leaving each out', () => {
+    const read = readSupplementFile(
+      [
+        ['Product', 'Dosage', 'Ingredients', 'Links', 'Status'],
+        ['Zinc', 'Bedtime 15 mg; Night 15 mg (Lift day, Leg day); Pre-workout 1 (Leg day)', 'Zinc 15 IU; Copper 1 mg', 'not a link', 'Maybe'],
+      ],
+      { items: [], dayTypes },
+    );
+    if (!read.ok) throw new Error(read.error);
+    const [row] = read.rows;
+    expect(row?.doses).toEqual([{ slot: 'pm', amount: '15 mg', servings: 1, dayTypes: ['lift'] }]);
+    expect(row?.details.ingredients).toEqual([{ key: 'copper', amount: 1, unit: 'mg' }]);
+    expect(row?.details.links).toEqual([]);
+    expect(row?.status).toBeUndefined();
+    expect(row?.problems).toEqual([
+      expect.stringContaining('“Bedtime 15 mg” doesn’t start with a timing slot'),
+      'Day type “Leg day” isn’t one of your day types, so Night leaves it out.',
+      'Day type “Leg day” isn’t one of your day types, so Pre-workout leaves it out.',
+      'Pre-workout names no day type you have, and a workout dose needs one, so it was left out.',
+      expect.stringContaining('has unit “IU”'),
+      'Link “not a link” isn’t a web link this app can save, so it was left out.',
+      'Status “Maybe” isn’t Active or Pending, so it was left as it is.',
+    ]);
+  });
+
+  it('drops a Purpose or Typical range equal to the catalog’s, which the export wrote in their place', () => {
+    const read = readSupplementFile(
+      [
+        ['Product', 'Purpose', 'Typical range'],
+        ['Creatine monohydrate', 'x', ''],
+      ],
+      { items: [], dayTypes },
+    );
+    if (!read.ok) throw new Error(read.error);
+    const catalogKey = read.rows[0]?.catalogKey;
+    expect(catalogKey).toBe('creatine-monohydrate');
+    // An item with the catalog's reference and no purpose or range of its own exports the catalog's.
+    const entry = findSupplement('Creatine monohydrate');
+    if (!entry) throw new Error('catalog has no creatine');
+    const own = item('c', { name: 'Creatine monohydrate', catalogKey: entry.key, reference: catalogReference(entry) });
+    const rows = supplementExportRows({ items: [own], dayTypes }, ['product', 'purpose', 'typicalRange']);
+    expect(rows[1]?.[1]).not.toBe('');
+    // Read as a new row (the catalog's) and as an update of the item (its own reference).
+    for (const against of [[], [own]]) {
+      const exported = readSupplementFile(rows, { items: against, dayTypes });
+      if (!exported.ok) throw new Error(exported.error);
+      expect(exported.rows[0]?.details).toEqual({});
+    }
+    // A Purpose the lifter set is kept, even when it equals the catalog's.
+    const set = readSupplementFile(rows, { items: [{ ...own, purpose: rows[1]?.[1] ?? '' }], dayTypes });
+    expect(set.ok && set.rows[0]?.details).toEqual({ purpose: rows[1]?.[1] });
+  });
+
+  it('refuses a file with no Product column, or no rows under it', () => {
+    expect(readSupplementFile([['Name', 'Dose']], { items: [], dayTypes })).toEqual({ ok: false, error: expect.stringContaining('no Product column') });
+    expect(readSupplementFile([['Product'], ['  ']], { items: [], dayTypes })).toEqual({ ok: false, error: expect.stringContaining('no rows') });
+  });
+
+  it('gives a workout dose naming no day type every day type', () => {
+    const read = readSupplementFile([['Product', 'Dosage'], ['Caffeine', 'Pre-workout 200 mg']], { items: [], dayTypes });
+    if (!read.ok) throw new Error(read.error);
+    expect(read.rows[0]?.doses).toEqual([{ slot: 'pre', amount: '200 mg', servings: 1, dayTypes: ['lift', 'rest'] }]);
+  });
+});

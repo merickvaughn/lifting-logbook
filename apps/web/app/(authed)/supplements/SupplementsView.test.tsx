@@ -343,16 +343,18 @@ describe('Import from Google Sheets', () => {
 
   async function openImport() {
     render(<SupplementsView stack={STACK} />);
-    const button = screen.getByRole('button', { name: 'Import from Google Sheets' });
+    const button = screen.getByRole('button', { name: 'Import' });
     await userEvent.click(button);
-    return { button, dialog: screen.getByRole('dialog', { name: 'Import from Google Sheets' }) };
+    const dialog = screen.getByRole('dialog', { name: 'Import supplements' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'From Google Sheets' }));
+    return { button, dialog };
   }
 
   it('the page’s button opens the dialog, and closing it returns focus to the button', async () => {
     const { button, dialog } = await openImport();
     expect(within(dialog).getByRole('heading', { name: 'Paste a link' })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog', { name: 'Import from Google Sheets' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Import supplements' })).not.toBeInTheDocument();
     expect(button).toHaveFocus();
     expect(importSupplements).not.toHaveBeenCalled();
   });
@@ -368,7 +370,7 @@ describe('Import from Google Sheets', () => {
     // Potassium is in the stack already, so it starts as skipped and only Iron is imported.
     expect(within(dialog).getByLabelText('Potassium (row 2)')).toHaveValue('skip');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Import 1 item' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import from Google Sheets' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import supplements' })).not.toBeInTheDocument());
     expect(screen.getByTestId('supp-announcement')).toHaveTextContent('Imported 1 item.');
     expect(button).toHaveFocus();
   });

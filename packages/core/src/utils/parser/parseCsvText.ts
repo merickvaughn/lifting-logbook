@@ -18,17 +18,20 @@ const PARSE_OPTIONS = { skip_empty_lines: true };
  * Parses a raw CSV string into a 2D array of SpreadsheetCells.
  * The first row is treated as the header row (same convention as parseLiftRecords).
  *
+ * `delimiter` reads tab-separated text (a spreadsheet copy); `bom` drops a leading byte-order mark,
+ * as the supplement export writes one (#2216).
+ *
  * @throws CsvParseError when the text isn't valid CSV.
  */
-export function parseCsvText(text: string): SpreadsheetCell[][] {
+export function parseCsvText(text: string, options: { delimiter?: string; bom?: boolean } = {}): SpreadsheetCell[][] {
   try {
-    return parse(text, PARSE_OPTIONS) as SpreadsheetCell[][];
+    return parse(text, { ...PARSE_OPTIONS, ...options }) as SpreadsheetCell[][];
   } catch (err) {
     if (!(err instanceof CsvError)) throw err;
     if (err.code === 'CSV_RECORD_INCONSISTENT_FIELDS_LENGTH') {
       // The error doesn't carry the expected count, so read it off the first row. csv-parse
       // sets `lines` and `record` on this error but types its context fields as unknown.
-      const [first = []] = parse(text, { ...PARSE_OPTIONS, to: 1 }) as string[][];
+      const [first = []] = parse(text, { ...PARSE_OPTIONS, ...options, to: 1 }) as string[][];
       const got = (err.record as string[] | undefined)?.length ?? 0;
       throw new CsvParseError(
         `Line ${String(err.lines)} has ${got} cells, but the first row has ${first.length}. ` +

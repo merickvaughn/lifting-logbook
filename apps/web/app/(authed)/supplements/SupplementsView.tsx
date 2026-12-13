@@ -328,7 +328,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           Edit days
         </button>
         <button ref={importOpener} type="button" onClick={() => setImportOpen(true)}>
-          Import from Google Sheets
+          Import
         </button>
       </div>
 
@@ -554,7 +554,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
 
       {importOpen && (
         <ImportDialog
-          items={stack.items}
+          stack={stack}
           onCancel={() => setImportOpen(false)}
           onDone={(count) => {
             setImportOpen(false);

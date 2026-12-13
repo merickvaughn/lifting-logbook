@@ -129,3 +129,7 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 /* Import from Google Sheets (#1379) */
 .importRow { display: grid; gap: 0.25rem; justify-items: start; padding: 0.5rem 0; border-top: 1px solid var(--color-border); }
 .importRow p { margin: 0; }
+/* Import from a CSV file or pasted copy (#2216). */
+.importSources { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.importSources button { border: 1px solid var(--color-border-strong); border-radius: 6px; padding: 0.5rem 0.75rem; min-height: 2.75rem; cursor: pointer; font: inherit; }
+.importProblems { margin: 0; padding-left: 1.25rem; font-size: 0.85rem; color: var(--color-error-text); }

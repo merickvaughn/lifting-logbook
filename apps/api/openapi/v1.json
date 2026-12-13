@@ -10883,6 +10883,24 @@
           },
           "status": {
             "$ref": "#/components/schemas/SupplementStatus"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "keyCompound": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "typicalRange": {
+            "type": "string"
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngredientDto"
+            }
           }
         },
         "required": [
@@ -11189,6 +11207,12 @@
               "$ref": "#/components/schemas/ImportRowDto"
             }
           },
+          "updates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportUpdateDto"
+            }
+          },
           "skipped": {
             "type": "number"
           }
@@ -11252,6 +11276,65 @@
         "required": [
           "spelling",
           "keys"
+        ]
+      },
+      "ImportUpdateDto": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SupplementStatus"
+          },
+          "doses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoseDto"
+            }
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "keyCompound": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "timing": {
+            "type": "string"
+          },
+          "shortNote": {
+            "type": "string"
+          },
+          "longNote": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "typicalRange": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkDto"
+            }
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngredientDto"
+            }
+          }
+        },
+        "required": [
+          "itemId"
         ]
       },
       "Ingredient": {

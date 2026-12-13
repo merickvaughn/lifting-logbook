@@ -25,6 +25,7 @@ import type {
   RemoveSupplementItemsBody,
   SupplementImportBody,
   SupplementImportRowBody,
+  SupplementImportUpdateBody,
   SupplementItemBody,
   SupplementNameBody,
   SupplementSettingsBody,
@@ -163,11 +164,27 @@ export class ImportRowDto implements SupplementImportRowBody {
   @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => LinkDto) links!: LinkDto[];
   @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses!: DoseDto[];
   @IsIn(STATUSES) status!: SupplementStatus;
+  @Optional() @IsString() @MaxLength(NAME) manufacturer?: string;
+  @Optional() @IsString() @MaxLength(NAME) keyCompound?: string;
+  @Optional() @IsString() @MaxLength(NAME) category?: string;
+  @Optional() @IsString() @MaxLength(NAME) typicalRange?: string;
+  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => IngredientDto)
+  ingredients?: IngredientDto[];
+}
+
+/** An item the import updates (#2216): the same fields a PATCH takes, plus the item's id. */
+export class ImportUpdateDto extends ItemDetailsDto implements SupplementImportUpdateBody {
+  @IsString() @MinLength(1) @MaxLength(NAME) itemId!: string;
+  @Optional() @IsString() @MinLength(1) @MaxLength(NAME) name?: string;
+  @Optional() @IsIn(STATUSES) status?: SupplementStatus;
+  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
 }
 
 export class ImportSupplementsDto implements SupplementImportBody {
   @IsString() @MinLength(1) @MaxLength(NAME) source!: string;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ImportRowDto) rows!: ImportRowDto[];
+  /** Empty when the import only updates; the controller refuses an import with neither. */
+  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ImportRowDto) rows!: ImportRowDto[];
+  @Optional() @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ImportUpdateDto) updates?: ImportUpdateDto[];
   /** Sheet rows the lifter skipped; logged, never stored. */
   @Optional() @IsInt() @Min(0) @Max(500) skipped?: number;
 }

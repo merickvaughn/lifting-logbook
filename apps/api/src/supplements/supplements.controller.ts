@@ -81,6 +81,32 @@ import {
 
 const DETAIL_KEYS = ['name', 'manufacturer', 'keyCompound', 'purpose', 'timing', 'shortNote', 'longNote', 'links', 'ingredients', 'category', 'typicalRange'] as const;
 
+/**
+ * The changes that bring `item` to `body`: one per kind (edited details, moved doses, started or
+ * pended, confirmed), each only when something differs from what's stored. A PATCH and an import's
+ * update (#2216) both log through this, so an import's edit reads in History as a PATCH's does.
+ */
+function itemChanges(
+  item: SupplementItem,
+  body: Partial<SupplementItemDetails> & { doses?: SupplementDose[]; status?: SupplementItem['status']; unverified?: boolean },
+): SupplementChangeBody[] {
+  const changes: SupplementChangeBody[] = [];
+  const details: Partial<SupplementItemDetails> = {};
+  for (const key of DETAIL_KEYS) {
+    const value = body[key];
+    if (value !== undefined && !isSameData(value, item[key])) Object.assign(details, { [key]: value });
+  }
+  if (Object.keys(details).length > 0) changes.push({ type: 'edited', itemId: item.id, changes: details });
+  if (body.doses !== undefined && !isSameData(body.doses, item.doses)) {
+    changes.push({ type: 'moved', itemId: item.id, doses: body.doses });
+  }
+  if (body.status !== undefined && body.status !== item.status) {
+    changes.push({ type: body.status === 'active' ? 'started' : 'moved_to_pending', itemId: item.id });
+  }
+  if (body.unverified === false && item.unverified) changes.push({ type: 'confirmed', itemId: item.id });
+  return changes;
+}
+
 /** `GET /changes` page size: the default, and the most one request may ask for. */
 const CHANGES_PAGE = 200;
 const CHANGES_PAGE_MAX = 1000;
@@ -371,9 +397,14 @@ export class SupplementsController {
     @Query('today') today: string | undefined,
     @CurrentUser() user: AuthUser,
   ): Promise<SupplementStackResponse> {
+    if (dto.rows.length === 0 && (dto.updates ?? []).length === 0) {
+      throw new BadRequestException('An import needs at least one row or update');
+    }
     const state = await this.write(user, today, dto, (state, body) => {
       const allDayTypes = state.dayTypes.map((d) => d.id);
-      return body.rows.map((row): SupplementChangeBody => {
+      // An update changes only the fields the file has, logged as a PATCH would be (#2216).
+      const updates = (body.updates ?? []).flatMap(({ itemId, ...fields }) => itemChanges(find(state, itemId).item, fields));
+      const added = body.rows.map((row): SupplementChangeBody => {
         const entry = row.catalogKey === undefined ? undefined : supplementByKey(row.catalogKey);
         if (row.catalogKey !== undefined && !entry) throw new BadRequestException(`No catalog entry ${row.catalogKey}`);
         const needsDayType = (d: SupplementDose) => isWorkoutSlot(d.slot) && d.dayTypes.length === 0;
@@ -383,6 +414,14 @@ export class SupplementsController {
           .map((d) => (needsDayType(d) ? { ...d, dayTypes: allDayTypes } : d));
         const lost = [...new Set(dropped.map((d) => d.amount))].filter((a) => a !== '' && !doses.some((d) => d.amount === a));
         const timing = [...lost, row.timing].filter((t) => t !== '').join(' ').slice(0, SUPPLEMENT_TEXT_MAX.name);
+        // An exported CSV's own columns (#2216); a sheet has none, so the catalog's or blanks stay.
+        const fromFile = {
+          ...(row.manufacturer === undefined ? {} : { manufacturer: row.manufacturer }),
+          ...(row.keyCompound === undefined ? {} : { keyCompound: row.keyCompound }),
+          ...(row.category === undefined ? {} : { category: row.category }),
+          ...(row.typicalRange === undefined ? {} : { typicalRange: row.typicalRange }),
+          ...(row.ingredients === undefined ? {} : { ingredients: row.ingredients }),
+        };
         const typed = {
           name: row.name,
           ...(timing === '' ? {} : { timing }),
@@ -390,6 +429,7 @@ export class SupplementsController {
           shortNote: row.shortNote,
           longNote: row.longNote,
           links: row.links,
+          ...fromFile,
         };
         const fields = entry
           ? itemFromCatalog(entry, typed)
@@ -397,10 +437,12 @@ export class SupplementsController {
         const item: SupplementItem = { id: randomUUID(), ...fields, status: row.status, unverified: false, doses };
         return { type: 'added', item, note: `Imported from ${body.source}` };
       });
+      return [...updates, ...added];
     });
     this.logger.log(
       {
         imported: dto.rows.length,
+        updated: (dto.updates ?? []).length,
         pending: dto.rows.filter((r) => r.status === 'pending').length,
         skipped: dto.skipped ?? 0,
       },
@@ -420,24 +462,7 @@ export class SupplementsController {
     @Query('today') today: string | undefined,
     @CurrentUser() user: AuthUser,
   ): Promise<SupplementStackResponse> {
-    const state = await this.write(user, today, dto, (state, body) => {
-      const { item } = find(state, id);
-      const changes: SupplementChangeBody[] = [];
-      const details: Partial<SupplementItemDetails> = {};
-      for (const key of DETAIL_KEYS) {
-        const value = body[key];
-        if (value !== undefined && !isSameData(value, item[key])) Object.assign(details, { [key]: value });
-      }
-      if (Object.keys(details).length > 0) changes.push({ type: 'edited', itemId: id, changes: details });
-      if (body.doses !== undefined && !isSameData(body.doses, item.doses)) {
-        changes.push({ type: 'moved', itemId: id, doses: body.doses });
-      }
-      if (body.status !== undefined && body.status !== item.status) {
-        changes.push({ type: body.status === 'active' ? 'started' : 'moved_to_pending', itemId: id });
-      }
-      if (body.unverified === false && item.unverified) changes.push({ type: 'confirmed', itemId: id });
-      return changes;
-    });
+    const state = await this.write(user, today, dto, (state, body) => itemChanges(find(state, id).item, body));
     return view(state);
   }
 
