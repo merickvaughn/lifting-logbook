@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 
 // Non-cycle workouts (#1184): training outside any program.
@@ -248,6 +248,12 @@ test('deletes a workout and returns to History', async ({ page, request }) => {
 
 // The + Workout form offered only a few preset lifts, so Thruster and Clean and Press couldn't be
 // picked (#2117). The mock serves core's PICKER_LIFT_NAMES, which the real API serves.
+async function box(locator: Locator) {
+  const found = await locator.boundingBox();
+  if (!found) throw new Error('The element has no box on the page.');
+  return found;
+}
+
 test.describe('the + Workout lift field offers every catalog lift (#2117)', () => {
   test.beforeEach(async ({ request }) => {
     const query = PICKER_LIFT_NAMES.map((name) => `lifts=${encodeURIComponent(name)}`).join('&');
@@ -275,7 +281,8 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
 
   for (const [typed, name] of [
     ['thrust', 'Thruster'],
-    ['Barbell Thruster', 'Thruster'],
+    // An alias match shows the spelling that matched (#2164).
+    ['Barbell Thruster', 'Thruster (Barbell Thruster)'],
     ['clean and', 'Clean and Press'],
   ]) {
     test(`offers ${name} when "${typed}" is typed`, async ({ page }) => {
@@ -284,6 +291,39 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
       await expect(main(page).getByRole('listbox', { name: 'Catalog matches' }).getByRole('option', { name, exact: true })).toBeVisible();
     });
   }
+
+  test('at 1280 by 800 the open list shows at least 8 lifts at once (#2164)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/non-cycle/new');
+    await main(page).getByRole('combobox', { name: 'Lift' }).click();
+    const list = main(page).getByRole('listbox', { name: 'Catalog matches' });
+    const listBox = await box(list);
+    const rowBox = await box(list.getByRole('option').first());
+    expect(listBox.height / rowBox.height).toBeGreaterThanOrEqual(8);
+    // The whole list is on screen, not cut off by the viewport's bottom edge.
+    expect(listBox.y + listBox.height).toBeLessThanOrEqual(800);
+  });
+
+  test('at 375 by 812 the open list pushes Weight and Reps down rather than covering them (#2164)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/non-cycle/new');
+    await main(page).getByRole('combobox', { name: 'Lift' }).click();
+    const listBox = await box(main(page).getByRole('listbox', { name: 'Catalog matches' }));
+    for (const label of ['Weight (lbs)', 'Reps']) {
+      const field = await box(main(page).getByLabel(label));
+      expect(field.y).toBeGreaterThanOrEqual(listBox.y + listBox.height);
+    }
+  });
+
+  test('at 1280 by 800 a name that matches no lift leaves the Weight field where it was (#2164)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/non-cycle/new');
+    const weight = main(page).getByLabel('Weight (lbs)');
+    const before = (await weight.boundingBox())?.y;
+    await main(page).getByRole('combobox', { name: 'Lift' }).fill('Zercher Squat');
+    await expect(main(page).getByText('No catalog lift matches; the name you typed will be used.')).toBeVisible();
+    expect((await weight.boundingBox())?.y).toBe(before);
+  });
 });
 
 test('at phone size the save confirmation is on screen without scrolling, and a new lift starts with no weight (#2138)', async ({ page }) => {

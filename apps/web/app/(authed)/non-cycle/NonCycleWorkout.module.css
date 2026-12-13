@@ -88,14 +88,51 @@
   list-style: none;
   margin: 2px 0 0;
   padding: 0;
-  max-height: 200px;
+  /* 8.5 rows of 2.5rem, so a half row shows the list scrolls and the list fits under the field
+     at 1280 by 800; capped for short screens (#2164). */
+  max-height: min(21.25rem, 60vh);
   overflow-y: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
 }
 
+/* The no-match message sits where the list does, so it doesn't push the fields below down
+   mid-typing (#2164). */
+.comboMessage {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  margin: 2px 0 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+/* On a phone the list and message push Weight and Reps down rather than cover them, so a tap
+   meant for Weight can't land on a lift hidden over it (#2164). */
+@media (max-width: 480px) {
+  .comboList,
+  .comboMessage {
+    position: static;
+  }
+
+  /* Taller rows for a thumb: 8.5 rows of 3rem. */
+  .comboList {
+    max-height: 25.5rem;
+  }
+
+  .comboOption {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
 .comboOption {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-4);
   background: var(--color-surface);
   color: var(--color-text);
   font-size: var(--font-size-base);
