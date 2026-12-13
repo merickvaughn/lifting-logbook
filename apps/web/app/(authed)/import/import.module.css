@@ -46,7 +46,7 @@
 .select:focus,
 .fileInput:focus {
   outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -300,7 +300,7 @@
   min-width: 0;
   min-height: 36px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--color-accent-mark);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
   background: var(--color-bg);
@@ -327,7 +327,7 @@
 
 .maxEditWeight:focus {
   outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -600,7 +600,7 @@
 
 .mappingSelect:focus {
   outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -677,7 +677,7 @@
 .chipActive {
   background: var(--color-accent);
   color: var(--color-on-accent);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
 }
 
 .bulkBar {
@@ -745,7 +745,7 @@
   width: 16px;
   height: 16px;
   cursor: pointer;
-  accent-color: var(--color-accent);
+  accent-color: var(--color-accent-mark);
 }
 
 .kindBadge {
@@ -776,7 +776,7 @@
   width: 100%;
   min-height: 32px;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--color-accent-mark);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
   background: var(--color-bg);

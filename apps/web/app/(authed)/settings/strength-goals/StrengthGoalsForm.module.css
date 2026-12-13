@@ -127,7 +127,7 @@
 
 /* A reached goal. Not the accent, which under iron is the same green as success. */
 .progressFill.reached {
-  background: var(--color-success);
+  background: var(--color-success-mark);
 }
 
 .actions {

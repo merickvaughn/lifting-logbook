@@ -12,7 +12,7 @@
 }
 
 .chipList:focus-within {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
 }
 
 .chip {

@@ -4,7 +4,7 @@
 .subtitle { margin: 0 0 1rem; }
 .switcher { display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: 8px; overflow: hidden; margin-bottom: 1rem; }
 .segment { padding: 0.5rem 1rem; background: var(--color-surface); color: var(--color-text); border: 0; cursor: pointer; font: inherit; }
-.segmentOn { background: var(--color-accent); color: var(--color-on-accent); }
+.segmentOn { background: var(--color-accent); color: var(--color-on-accent); box-shadow: inset 0 0 0 1px var(--color-accent-mark); /* edge reaches 3:1 (#1946) */ }
 .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
 .cardHeader { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 .cardTitle { margin: 0; font-size: 1.1rem; color: var(--color-text-heading); }
