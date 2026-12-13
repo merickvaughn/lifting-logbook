@@ -295,7 +295,7 @@ describe('Lift History set delete (#2158)', () => {
     const form = await openForm(user);
     await user.click(within(form).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' }));
 
-    expect(confirm).toHaveBeenCalledWith('Delete Back Squat set of 2026-03-02? This can’t be undone.');
+    expect(confirm).toHaveBeenCalledWith('Delete Back Squat set of 2026-03-02 (225 lbs × 5)? This can’t be undone.');
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(mockDelete).toHaveBeenCalledWith('5-3-1', 'a', 'mc-2');
     expect(mockUpdate).not.toHaveBeenCalled();
@@ -304,8 +304,19 @@ describe('Lift History set delete (#2158)', () => {
     expect(screen.queryByRole('button', { name: 'Edit Back Squat set of 2026-03-02' })).not.toBeInTheDocument();
     expect(screen.getByText('225 lbs × 3')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Set deleted.');
-    // The set's row went with its Edit button, so focus goes to the top of the list.
-    expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveFocus();
+    // The set's row went with its Edit button, so focus goes to the next set's.
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-04' })).toHaveFocus();
+  });
+
+  it('sends focus to the search box when no other set has an Edit', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockDelete.mockResolvedValue(undefined);
+    renderHistory([record({}), record({ id: 'imported', macrocycleNum: 1, date: '2026-01-05' })]);
+
+    await user.click(within(await openForm(user)).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' }));
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveFocus());
   });
 
   it('sends nothing when the confirm is cancelled, and keeps the form open', async () => {

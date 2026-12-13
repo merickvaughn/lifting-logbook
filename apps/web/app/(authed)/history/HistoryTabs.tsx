@@ -559,7 +559,14 @@ function LiftHistoryTab({
     setSavedNote(saved ? 'Set saved.' : null);
     setLastSaved(saved ? id : null);
   };
+  // Focus goes to the next set's Edit (else the one before), where the deleted row was; with
+  // neither, the effect below hands it to the search box.
   const removeDeleted = (id: string) => {
+    const at = visible.findIndex((r) => r.id === id);
+    const neighbour = [...visible.slice(at + 1), ...visible.slice(0, at).reverse()].find(
+      (r) => r.id !== id && editButtons.current.has(r.id),
+    );
+    if (neighbour) setRefocus(neighbour.id);
     setSaving(false);
     setEditing((open) => (open === id ? null : open));
     setDeleted((ids) => new Set(ids).add(id));
@@ -594,7 +601,8 @@ function LiftHistoryTab({
   }, [records, deleted, search, liftFilter, listing]);
 
   // When the rows no longer hold the saved or deleted set, its Edit button took focus with it:
-  // hand focus to the search box, at the top of the list.
+  // hand focus to the search box, which is what hid the set, or, for a deleted set with no other
+  // Edit to go to, the top of the list.
   useEffect(() => {
     if (lastSaved === null || editButtons.current.has(lastSaved)) return;
     if (document.activeElement === document.body) searchInput.current?.focus();

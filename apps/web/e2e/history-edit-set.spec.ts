@@ -34,7 +34,7 @@ test('deletes a past set after a confirm, and it stays gone after a reload (#215
   await page.getByRole('button', { name: 'Edit Deadlift set of 2025-01-06', exact: true }).click();
   const form = page.getByRole('form', { name: 'Edit Deadlift set of 2025-01-06', exact: true });
   page.once('dialog', (dialog) => {
-    expect(dialog.message()).toBe('Delete Deadlift set of 2025-01-06? This can’t be undone.');
+    expect(dialog.message()).toBe('Delete Deadlift set of 2025-01-06 (230 lbs × 5)? This can’t be undone.');
     void dialog.accept();
   });
   const del = page.waitForRequest((req) => req.method() === 'DELETE' && req.url().includes('/lift-records/r2'));
@@ -43,6 +43,7 @@ test('deletes a past set after a confirm, and it stays gone after a reload (#215
   await expect(form).toBeHidden();
   await expect(page.getByRole('status').filter({ hasText: 'Set deleted.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit Deadlift set of 2025-01-06', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit squat set of 2025-01-06', exact: true })).toBeFocused();
 
   await page.reload();
   // The day's other set is still listed; the deleted one isn't.

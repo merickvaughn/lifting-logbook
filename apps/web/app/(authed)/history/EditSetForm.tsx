@@ -80,10 +80,14 @@ export default function EditSetForm({
   const [invalid, setInvalid] = useState<'weight' | 'reps' | null>(null);
   const weightInput = useRef<HTMLInputElement>(null);
   const repsInput = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const ids = useId();
 
   useEffect(() => {
     (weightLocked ? repsInput : weightInput).current?.focus();
+    // Focus scrolls only the field into view: bring the buttons below it on screen too, which on a
+    // phone can sit at the screen's bottom edge (#2158).
+    form.current?.scrollIntoView?.({ block: 'nearest' });
   }, [weightLocked]);
 
   async function handleSubmit(event: React.FormEvent) {
@@ -126,7 +130,9 @@ export default function EditSetForm({
 
   /** Deletes the set once the lifter confirms (#2158); Cancel on the prompt sends nothing. */
   async function handleDelete() {
-    if (!window.confirm(`Delete ${liftName} set of ${record.date}? This can’t be undone.`)) return;
+    // The weight and reps tell apart two sets of one lift on one day.
+    const set = `${liftName} set of ${record.date} (${shownWeight} ${unit} × ${record.reps})`;
+    if (!window.confirm(`Delete ${set}? This can’t be undone.`)) return;
     setInvalid(null);
     setError(null);
     setBusy('delete');
@@ -146,6 +152,7 @@ export default function EditSetForm({
 
   return (
     <form
+      ref={form}
       className={styles.editSetForm}
       aria-label={`Edit ${liftName} set of ${record.date}`}
       // The form's own messages say what's wrong, in the alert below, rather than the browser's.
