@@ -407,7 +407,10 @@ describe('NonCycleWorkout (#1184)', () => {
       // The form opens on the last lift, Squat, which has set 1, so its set is Squat's set 2, named
       // as a group card names its sets.
       expect(screen.getByLabelText('Lift')).toHaveValue('Squat');
-      expect(screen.getByRole('group', { name: 'Squat, set 2 stages' })).toBeInTheDocument();
+      // A screen reader hears the hint with the stage controls, not only after Save set.
+      expect(screen.getByRole('group', { name: 'Squat, set 2 stages' })).toHaveAccessibleDescription(
+        'Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. For a saved set, use its Edit.',
+      );
       expect(screen.getByRole('button', { name: 'Add a drop to Squat, set 2' })).toHaveTextContent('Add a drop');
       expect(screen.queryByRole('group', { name: /^Set \d+ stages$/ })).not.toBeInTheDocument();
 

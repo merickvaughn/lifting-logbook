@@ -36,6 +36,7 @@ export default function StageRows({
   disabled,
   invalid,
   onChange,
+  describedBy,
 }: {
   setNum: number;
   /** What the set is called, "Set N" by default; a group's card names its lift too (#1744). */
@@ -49,6 +50,8 @@ export default function StageRows({
   /** The stage input the form's error is about, marked invalid. */
   invalid: InvalidStageInput | undefined;
   onChange: (entries: StageEntries) => void;
+  /** The id of text that says what a stage adds, read with the stage controls (#2183). */
+  describedBy?: string;
 }) {
   const { setStyle, stages } = entries;
   // Held by ref, not found through an attribute: a stage's id is from the module's counter, so it
@@ -90,7 +93,7 @@ export default function StageRows({
     { style: 'rest_pause', label: 'Add a rest-pause' },
   ];
   return (
-    <div className={styles.stages} role="group" aria-label={`${setName} stages`}>
+    <div className={styles.stages} role="group" aria-label={`${setName} stages`} aria-describedby={describedBy}>
       {stages.map((stage, i) => {
         const n = stageNumber(i);
         const isInvalid = (field: InvalidStageInput['field']) => invalid?.index === i && invalid.field === field;

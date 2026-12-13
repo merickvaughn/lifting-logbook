@@ -705,6 +705,7 @@ export default function NonCycleWorkout({
             setStages(entries);
             setStageError(null);
           }}
+          describedBy={`${ids}-stage-hint`}
         />
         {stageError && <p className={styles.error} role="alert">{stageError.message}</p>}
         <button type="submit" className={styles.primary} disabled={!canSave}>
@@ -713,8 +714,8 @@ export default function NonCycleWorkout({
         {/* Under the button, so a phone shows the save without scrolling (#2138). */}
         <LiveStatus className={styles.saved}>{status}</LiveStatus>
         {/* What the stage buttons above Save set add (#2183). Below the saved message, which a
-            phone must show without scrolling (#2138). */}
-        <p className={styles.hint}>
+            phone must show without scrolling (#2138). The stage controls read it as their description. */}
+        <p id={`${ids}-stage-hint`} className={styles.hint}>
           Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a
           rest-pause more reps at the same weight after a short rest. For a saved set, use its Edit.
         </p>
