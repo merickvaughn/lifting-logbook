@@ -19,13 +19,17 @@ const PARSE_OPTIONS = { skip_empty_lines: true };
  * The first row is treated as the header row (same convention as parseLiftRecords).
  *
  * `delimiter` reads tab-separated text (a spreadsheet copy); `bom` drops a leading byte-order mark,
- * as the supplement export writes one (#2216).
+ * as the supplement export writes one, and `relaxColumnCount` accepts a row shorter or longer than
+ * the first, as a hand-edited copy can be (#2216).
  *
  * @throws CsvParseError when the text isn't valid CSV.
  */
-export function parseCsvText(text: string, options: { delimiter?: string; bom?: boolean } = {}): SpreadsheetCell[][] {
+export function parseCsvText(
+  text: string,
+  { relaxColumnCount, ...options }: { delimiter?: string; bom?: boolean; relaxColumnCount?: boolean } = {},
+): SpreadsheetCell[][] {
   try {
-    return parse(text, { ...PARSE_OPTIONS, ...options }) as SpreadsheetCell[][];
+    return parse(text, { ...PARSE_OPTIONS, ...options, ...(relaxColumnCount ? { relax_column_count: true } : {}) }) as SpreadsheetCell[][];
   } catch (err) {
     if (!(err instanceof CsvError)) throw err;
     if (err.code === 'CSV_RECORD_INCONSISTENT_FIELDS_LENGTH') {

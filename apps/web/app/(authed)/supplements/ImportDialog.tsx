@@ -40,7 +40,10 @@ const rowCount = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`;
 const DECISIONS: readonly ImportDecision[] = ['active', 'pending', 'skip', 'merge'];
 const FILE_DECISIONS: readonly FileImportDecision[] = ['update', 'active', 'pending', 'skip'];
 
-/** The import endpoint's limit, and a file size well past any supplement list. */
+/** The text fields a file row may set, shown under its dosage in the review, in the export's column order. */
+const TEXT_DETAILS = ['manufacturer', 'keyCompound', 'purpose', 'timing', 'shortNote', 'longNote', 'category', 'typicalRange'] as const;
+
+/** A file size well past any supplement list. */
 const MAX_FILE_BYTES = 1024 * 1024;
 
 /** `File.text()` is missing from the jsdom the tests run in; FileReader works there and in every browser. */
@@ -53,8 +56,12 @@ function readFileText(file: File): Promise<string> {
   });
 }
 
-/** Cells of a CSV file, or of a copy for a spreadsheet, which is tab-separated. */
-const cellsOf = (text: string) => parseCsvText(text, { bom: true, ...(/^[^\n]*\t/.test(text) ? { delimiter: '\t' } : {}) });
+/**
+ * Cells of a CSV file, or of a copy for a spreadsheet, which is tab-separated. A row may be short,
+ * as a hand-edited copy's can be: `readSupplementFile` leaves its missing columns as they are.
+ */
+const cellsOf = (text: string) =>
+  parseCsvText(text, { bom: true, relaxColumnCount: true, ...(/^[^\n]*\t/.test(text) ? { delimiter: '\t' } : {}) });
 
 interface Props {
   /** The stack: its items, so a row already in it is flagged, and its day types, which a Dosage names. */
@@ -378,7 +385,12 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
             {step.rows.map((r, i) => {
               const id = `file-row-${i}`;
               const dosage = r.doses?.map((d) => doseText(d, stack.dayTypes)).join('; ');
-              const described = [`${id}-line`, r.match ? `${id}-match` : '', r.problems.length > 0 ? `${id}-problems` : ''].filter(Boolean).join(' ');
+              const values = TEXT_DETAILS.map((k) => r.details[k] ?? '')
+                .filter((v) => v !== '')
+                .join(' · ');
+              const described = [`${id}-line`, values ? `${id}-values` : '', r.match ? `${id}-match` : '', r.problems.length > 0 ? `${id}-problems` : '']
+                .filter(Boolean)
+                .join(' ');
               const decision = fileDecisions[i] ?? 'skip';
               return (
                 <li key={r.index} className={styles.importRow}>
@@ -388,6 +400,11 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
                   <span id={`${id}-line`} className={styles.line2}>
                     {dosage || (r.doses ? 'No dosage' : 'Dosage not in the file')}
                   </span>
+                  {values && (
+                    <span id={`${id}-values`} className={styles.line2}>
+                      {values}
+                    </span>
+                  )}
                   {r.match && (
                     <p id={`${id}-match`} className={styles.line2}>
                       In your stack as {r.match.name}.

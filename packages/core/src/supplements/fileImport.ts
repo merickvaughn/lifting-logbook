@@ -24,6 +24,9 @@ import { EXPORT_HEADER, SUPPLEMENT_EXPORT_COLUMNS, SUPPLEMENT_SLOT_LABEL, type S
  * export's; a column the export doesn't write is ignored, and a column the file lacks is left as
  * it is in the stack. Cells follow the grammar in `export.ts`.
  *
+ * A Dosage entry may start with a slot's label or a common word for it (`Bedtime`, `pre-workout`,
+ * `anytime`; `SLOT_WORDS`), since a lifter edits the file by hand.
+ *
  * What can't be read is reported per row, never guessed: an entry with an unknown slot, an
  * ingredient with an unknown unit, an invalid link or Status, and a day type the stack doesn't
  * have are each left out with a problem naming them. A workout-slot dose left with no day types
@@ -103,15 +106,41 @@ const SLOTS = (Object.entries(SUPPLEMENT_SLOT_LABEL) as [SupplementSlot, string]
 
 const isWorkoutSlot = (slot: SupplementSlot) => (WORKOUT_SLOTS as readonly string[]).includes(slot);
 
-function readDose(entry: string, dayTypes: readonly SupplementDayType[], problems: string[]): SupplementDose | undefined {
+/**
+ * Words a lifter editing the file may write for a slot, read as the slot (the sheet import's
+ * timing words, #1379, plus the time-of-day names), each followed by a space or the end.
+ */
+const SLOT_WORDS: readonly [SupplementSlot, RegExp][] = [
+  ['pm', /^(bed\s?time|pre-?\s?bed|before bed|evening|pm)(?=\s|$)/iu],
+  ['pre', /^(pre-?\s?workout)(?=\s|$)/iu],
+  ['intra', /^(intra-?\s?workout)(?=\s|$)/iu],
+  ['post', /^(post-?\s?workout)(?=\s|$)/iu],
+  ['all', /^(any\s?time|all day)(?=\s|$)/iu],
+  ['am', /^(am)(?=\s|$)/iu],
+  ['noon', /^(noon|midday)(?=\s|$)/iu],
+];
+
+/** The entry's slot and the label text it starts with: a slot label, or one of `SLOT_WORDS`. */
+function slotOf(entry: string): [SupplementSlot, string] | undefined {
   const lower = entry.toLowerCase();
-  const found = SLOTS.find(([, label]) => lower.startsWith(label.toLowerCase()) && /^(\s|$)/.test(entry.slice(label.length)));
+  const label = SLOTS.find(([, l]) => lower.startsWith(l.toLowerCase()) && /^(\s|$)/.test(entry.slice(l.length)));
+  if (label) return [label[0], entry.slice(0, label[1].length)];
+  for (const [slot, word] of SLOT_WORDS) {
+    const m = word.exec(entry);
+    if (m) return [slot, m[0]];
+  }
+  return undefined;
+}
+
+function readDose(entry: string, dayTypes: readonly SupplementDayType[], problems: string[]): SupplementDose | undefined {
+  const found = slotOf(entry);
   if (!found) {
     problems.push(`Dosage “${unescape(entry)}” doesn’t start with a timing slot (${Object.values(SUPPLEMENT_SLOT_LABEL).join(', ')}), so it was left out.`);
     return undefined;
   }
-  const [slot, label] = found;
-  let rest = entry.slice(label.length).trim();
+  const [slot, written] = found;
+  const label = SUPPLEMENT_SLOT_LABEL[slot];
+  let rest = entry.slice(written.length).trim();
   let names: string[] = [];
   const open = indexUnescaped(rest, '(');
   if (open >= 0 && rest.endsWith(')')) {
@@ -190,7 +219,8 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
   table.slice(1).forEach((cells, r) => {
     const cell = (column: SupplementExportColumn) => {
       const i = at.get(column);
-      return i === undefined ? undefined : unguardCell(text(cells[i])).trim();
+      // A short row (a hand-edited copy's) lacks its last cells: those columns are left as they are.
+      return i === undefined || i >= cells.length ? undefined : unguardCell(text(cells[i])).trim();
     };
     const name = clamp(cell('product') ?? '', NAME_MAX);
     if (name === '') return;

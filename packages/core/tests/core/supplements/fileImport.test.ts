@@ -97,7 +97,7 @@ describe('readSupplementFile (#2216)', () => {
     const read = readSupplementFile(
       [
         ['Product', 'Dosage', 'Ingredients', 'Links', 'Status'],
-        ['Zinc', 'Bedtime 15 mg; Night 15 mg (Lift day, Leg day); Pre-workout 1 (Leg day)', 'Zinc 15 IU; Copper 1 mg', 'not a link', 'Maybe'],
+        ['Zinc', 'With lunch 15 mg; Night 15 mg (Lift day, Leg day); Pre-workout 1 (Leg day)', 'Zinc 15 IU; Copper 1 mg', 'not a link', 'Maybe'],
       ],
       { items: [], dayTypes },
     );
@@ -108,7 +108,7 @@ describe('readSupplementFile (#2216)', () => {
     expect(row?.details.links).toEqual([]);
     expect(row?.status).toBeUndefined();
     expect(row?.problems).toEqual([
-      expect.stringContaining('“Bedtime 15 mg” doesn’t start with a timing slot'),
+      expect.stringContaining('“With lunch 15 mg” doesn’t start with a timing slot'),
       'Day type “Leg day” isn’t one of your day types, so Night leaves it out.',
       'Day type “Leg day” isn’t one of your day types, so Pre-workout leaves it out.',
       'Pre-workout names no day type you have, and a workout dose needs one, so it was left out.',
@@ -149,6 +149,25 @@ describe('readSupplementFile (#2216)', () => {
   it('refuses a file with no Product column, or no rows under it', () => {
     expect(readSupplementFile([['Name', 'Dose']], { items: [], dayTypes })).toEqual({ ok: false, error: expect.stringContaining('no Product column') });
     expect(readSupplementFile([['Product'], ['  ']], { items: [], dayTypes })).toEqual({ ok: false, error: expect.stringContaining('no rows') });
+  });
+
+  it('reads the timing words a lifter may type for a slot, in any case', () => {
+    const read = readSupplementFile(
+      [['Product', 'Dosage'], ['Zinc', 'Bedtime 15 mg; pre-workout 1 scoop (Lift day); anytime 2 g; AM; Evening 1 g ×2']],
+      { items: [], dayTypes },
+    );
+    if (!read.ok) throw new Error(read.error);
+    expect(read.rows[0]?.problems).toEqual([]);
+    expect(read.rows[0]?.doses).toEqual([
+      { slot: 'pm', amount: '15 mg', servings: 1, dayTypes: [] },
+      { slot: 'pre', amount: '1 scoop', servings: 1, dayTypes: ['lift'] },
+      { slot: 'all', amount: '2 g', servings: 1, dayTypes: [] },
+      { slot: 'am', amount: '', servings: 1, dayTypes: [] },
+      { slot: 'pm', amount: '1 g', servings: 2, dayTypes: [] },
+    ]);
+    // A word that only starts with one isn't read as it.
+    const amber = readSupplementFile([['Product', 'Dosage'], ['Zinc', 'Ambient 1 g']], { items: [], dayTypes });
+    expect(amber.ok && amber.rows[0]?.doses).toEqual([]);
   });
 
   it('gives a workout dose naming no day type every day type', () => {

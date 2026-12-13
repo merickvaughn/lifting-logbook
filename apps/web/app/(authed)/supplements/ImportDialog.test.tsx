@@ -251,7 +251,7 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
   const CSV = [
     'Product,Manufacturer,Dosage,Status',
     'Zinc,Thorne,Night 15 mg,Pending',
-    'Glycine,NOW,Morning 3 g; Bedtime 1 g,',
+    'Glycine,NOW,Morning 3 g; With lunch 1 g,',
     'Magnesium,,Pre-workout 200 mg (Leg day),Active',
     '',
   ].join('\r\n');
@@ -289,12 +289,14 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
     expect(zinc).toHaveValue('pending');
     expect(within(zinc).getAllByRole('option').map((o) => o.textContent)).toEqual(['Active', 'Pending', 'Skip']);
     expect(screen.getByLabelText('Magnesium (line 4)')).toHaveValue('active');
+    // Each row shows what it will set besides the dosage.
+    expect(zinc).toHaveAccessibleDescription('Night 15 mg Thorne');
   });
 
   it('shows what couldn’t be read on its row: an unknown slot and an unknown day type', async () => {
     await pasteAndRead(CSV, [{ name: 'Glycine' }]);
     expect(screen.getByLabelText('Glycine (line 3)')).toHaveAccessibleDescription(
-      expect.stringContaining('“Bedtime 1 g” doesn’t start with a timing slot'),
+      expect.stringContaining('“With lunch 1 g” doesn’t start with a timing slot'),
     );
     expect(screen.getByLabelText('Magnesium (line 4)')).toHaveAccessibleDescription(
       expect.stringContaining('Day type “Leg day” isn’t one of your day types'),
@@ -342,9 +344,20 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('reads a short row, as a hand-edited copy can have, leaving its missing columns as they are', async () => {
+    doImport.mockResolvedValue({});
+    const { user } = await pasteAndRead('Product\tManufacturer\tShort note\nZinc\tThorne\tWith dinner\nGlycine\tNOW\n', [
+      { name: 'Glycine', id: 'g1', shortNote: 'keep' },
+    ]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Import 2 rows' }));
+    await waitFor(() => expect(doImport).toHaveBeenCalledTimes(1));
+    expect(imported().updates).toEqual([{ itemId: 'g1', manufacturer: 'NOW' }]);
+  });
+
   it('says why text that isn’t valid CSV can’t be read, and stays on the step', async () => {
-    await pasteAndRead('Product,Manufacturer\nZinc,Thorne,extra\n');
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t read the pasted copy. Line 2 has 3 cells, but the first row has 2.');
+    await pasteAndRead('Product,Manufacturer\nZinc,"Thorne\n');
+    expect(screen.getByRole('alert')).toHaveTextContent(/^Couldn’t read the pasted copy\. The file isn't valid CSV/);
     expect(screen.getByRole('heading', { name: 'Choose a file or paste' })).toBeInTheDocument();
   });
 
