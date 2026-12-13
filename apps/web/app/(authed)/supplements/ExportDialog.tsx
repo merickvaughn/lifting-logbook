@@ -74,7 +74,8 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
       // Usually the browser refusing (permission denied, page not focused); reported so a
       // browser that always refuses shows up in Grafana (#2215).
       logClientError('supplements.exportCopy', err, { format: what, columns: columns.length });
-      say('Couldn’t copy: the browser blocked the clipboard. Download the CSV instead, or try again.', true);
+      const instead = what === 'as text' ? 'allow clipboard access for this site' : 'download the CSV instead';
+      say(`Couldn’t copy: the browser blocked the clipboard. Try again, or ${instead}.`, true);
     }
   }
 
@@ -83,14 +84,14 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
       <div className={styles.form}>
         <fieldset>
           <legend>
-            Columns <span className={styles.muted}>(for all three; remembered on this device)</span>
+            Columns <span className={styles.muted}>(each button below uses these; remembered on this device)</span>
           </legend>
           <div className={styles.exportShortcuts}>
             <button type="button" onClick={() => choose(SUPPLEMENT_EXPORT_COLUMNS)}>
               Tick all
             </button>
             <button type="button" onClick={() => choose(DEFAULT_EXPORT_COLUMNS)}>
-              Usual set
+              Back to the usual 8
             </button>
           </div>
           <div className={styles.exportColumns}>

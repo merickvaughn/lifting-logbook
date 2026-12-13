@@ -35,17 +35,17 @@ describe('ExportDialog (#2215)', () => {
   it('starts with the owner’s minimum set ticked, says the columns serve all three and are remembered', () => {
     open();
     expect(screen.getByRole('heading', { name: 'Export your supplements' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: /Columns \(for all three; remembered on this device\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /Columns \(each button below uses these; remembered on this device\)/ })).toBeInTheDocument();
     for (const name of MINIMUM) expect(box(name)).toBeChecked();
     for (const name of REST) expect(box(name)).not.toBeChecked();
   });
 
-  it('Tick all and Usual set choose the columns in one click', async () => {
+  it('Tick all and Back to the usual 8 choose the columns in one click', async () => {
     const user = userEvent.setup();
     open();
     await user.click(screen.getByRole('button', { name: 'Tick all' }));
     for (const name of [...MINIMUM, ...REST]) expect(box(name)).toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'Usual set' }));
+    await user.click(screen.getByRole('button', { name: 'Back to the usual 8' }));
     for (const name of REST) expect(box(name)).not.toBeChecked();
   });
 
@@ -121,6 +121,10 @@ describe('ExportDialog (#2215)', () => {
     await user.click(screen.getByRole('button', { name: 'Copy as text' }));
     const first = await screen.findByText(/^Couldn’t copy: the browser blocked the clipboard\./);
     expect(alert).toContainElement(first);
+    // Text is for a message, so the CSV is no help; the spreadsheet copy offers it.
+    expect(alert).toHaveTextContent('Try again, or allow clipboard access for this site.');
+    await user.click(screen.getByRole('button', { name: 'Copy for a spreadsheet' }));
+    expect(await screen.findByText(/download the CSV instead\.$/)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
     expect(logClientError).toHaveBeenCalledWith('supplements.exportCopy', expect.any(DOMException), { format: 'as text', columns: 8 });
     // A retry puts a new text node in the alert, so a screen reader announces it again.
