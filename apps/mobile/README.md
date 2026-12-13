@@ -25,13 +25,30 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 9 | [`config.ts`](config.ts) | Which environment a build talks to: its API URL and Clerk publishable key, both public values, picked by `EXPO_PUBLIC_APP_ENV` (default `staging`) |
 | 10 | [`auth.ts`](auth.ts), [`api.ts`](api.ts) | The auth-header strategy (the Clerk session token as a bearer header) and `useApiClient()`, the one API client |
 | 11 | [`components/Button.tsx`](components/Button.tsx) | The shared button, at least 48 dp tall |
+| 12 | [`components/Screen.tsx`](components/Screen.tsx) | The frame every screen draws in: themed background, padding, centred content that moves above the keyboard and scrolls. Wrap a new screen in it rather than a bare `View`, so its form buttons stay visible with the keyboard open |
 
 ## Environments
 
 A build talks to the environment `EXPO_PUBLIC_APP_ENV` names when the bundle is built, and to
-staging when it is unset. Only staging exists today; production is added once its Clerk instance is
-checked for native sign-in. [`config.ts`](config.ts) holds only public values: the API checks the
-Clerk token itself, and a publishable key is on every sign-in page. Never put a secret key there.
+staging when it is unset. Two exist: `staging` and `production`. [`config.ts`](config.ts) holds only
+public values: the API checks the Clerk token itself, and a publishable key is on every sign-in
+page. Never put a secret key there.
+
+To build for production, set the variable when Metro bundles the app, and clear Metro's cache so a
+bundle built for staging isn't reused. From `apps/mobile`, in Git Bash:
+
+```bash
+EXPO_PUBLIC_APP_ENV=production npx expo start --dev-client --clear
+```
+
+or, in PowerShell, `$env:EXPO_PUBLIC_APP_ENV='production'; npx expo start --dev-client --clear`.
+PowerShell keeps that variable for the rest of the terminal session, so run
+`Remove-Item Env:EXPO_PUBLIC_APP_ENV` before going back to staging there. The same variable works with `npx expo run:android`. Expo inlines `EXPO_PUBLIC_*` variables into the
+bundle ([Expo environment variables](https://docs.expo.dev/guides/environment-variables/)), so the
+installed development build needs no rebuild to switch: restart Metro with the other value. A
+production build signs in to the real accounts and reads and writes real data. Production's Clerk
+instance is a production instance with the Native API on; it sends a real email code, and a
+`+clerk_test` address doesn't work there.
 
 To sign in on an emulator against staging, use `mobile-signin+clerk_test@example.com` with the code
 `424242`. Staging's Clerk instance is a development instance, where a `+clerk_test` address takes

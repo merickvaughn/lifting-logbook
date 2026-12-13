@@ -66,7 +66,7 @@
 
 .optionSelected {
   background: var(--color-surface-alt);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 2px var(--color-accent-glow);
 }
 
@@ -128,7 +128,7 @@
 
 .numberInput:focus {
   outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -192,7 +192,7 @@
 
 .liftSearchInput:focus {
   outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -450,7 +450,7 @@
 
 .goalChipActive {
   background: var(--color-accent);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   color: var(--color-on-accent);
 }
 

@@ -1690,7 +1690,7 @@ const server = createServer(async (req, res) => {
   // GET /supplements (#1376): a small stack, product names and amounts only
   // -------------------------------------------------------------------------
   const supplementItem = (id, name, over = {}) => ({
-    id, name, keyCompound: '', timing: '', shortNote: '', longNote: '', status: 'active',
+    id, name, manufacturer: '', keyCompound: '', purpose: '', timing: '', shortNote: '', longNote: '', status: 'active',
     unverified: false, links: [], category: '', typicalRange: '', ingredients: [], doses: [], ...over,
   });
   const supplementStack = () => ({

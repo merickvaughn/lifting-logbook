@@ -23,6 +23,14 @@ test("fails on the values #1318 reported", () => {
   assert.ok(findFailures(old).some((f) => f.startsWith('navy: --color-text-muted #7f8c8d')));
 });
 
+test("holds marks to 3:1, and fails on iron's bright green that #1946 reported", () => {
+  const old = css.replace('--color-accent-mark: #15803d', '--color-accent-mark: #22c55e');
+  assert.notEqual(old, css);
+  assert.ok(
+    findFailures(old).some((f) => f.startsWith('iron: --color-accent-mark #22c55e on --color-bg') && f.endsWith('below 3:1')),
+  );
+});
+
 test('fails on a missing token, a non-hex value and a stylesheet with no theme', () => {
   assert.ok(findFailures('[data-theme="x"] { --color-text: red; }').length > 0);
   assert.equal(findFailures('body {}').length, 1);

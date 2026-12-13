@@ -12,7 +12,9 @@ export const dose = (slot: SupplementDose['slot'], amount: string, dayTypes: str
 export const item = (id: string, name: string, over: Partial<SupplementItem> = {}): SupplementItem => ({
   id,
   name,
+  manufacturer: '',
   keyCompound: '',
+  purpose: '',
   timing: '',
   shortNote: '',
   longNote: '',

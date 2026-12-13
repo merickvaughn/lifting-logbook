@@ -148,7 +148,7 @@
 
 /* Distinct from the selection ring, so keyboard focus and selection can both be seen. */
 .bar:focus-visible {
-  outline: 2px dashed var(--color-accent);
+  outline: 2px dashed var(--color-accent-mark);
   outline-offset: 3px;
 }
 
@@ -168,7 +168,7 @@
 
 .weightLine polyline {
   fill: none;
-  stroke: var(--color-accent);
+  stroke: var(--color-accent-mark);
   stroke-width: 2;
 }
 
@@ -177,7 +177,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--color-accent);
+  background: var(--color-accent-mark);
   transform: translate(-50%, -50%);
 }
 
@@ -250,7 +250,7 @@
 }
 
 .phaseBand:focus-visible {
-  outline: 2px dashed var(--color-accent);
+  outline: 2px dashed var(--color-accent-mark);
   outline-offset: 3px;
 }
 

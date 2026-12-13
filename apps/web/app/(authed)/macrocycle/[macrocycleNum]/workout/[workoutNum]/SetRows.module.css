@@ -43,7 +43,7 @@
 
 .modToggle[aria-pressed='true'] {
   background: var(--color-accent);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   color: var(--color-on-accent);
 }
 
@@ -90,7 +90,7 @@
 
 .modInput:focus {
   outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -200,7 +200,7 @@
 
 .setInput:focus {
   outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -222,7 +222,7 @@
 
 .notesInput:focus {
   outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 

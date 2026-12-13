@@ -28,7 +28,9 @@ const TODAY = '2026-11-20';
 const item = (id: string, p: Partial<SupplementItem> = {}): SupplementItem => ({
   id,
   name: id,
+  manufacturer: '',
   keyCompound: '',
+  purpose: '',
   timing: '',
   shortNote: '',
   longNote: '',
@@ -317,6 +319,16 @@ describeOrSkip('PrismaSupplementRepository (e2e, lifting_app role)', () => {
     );
     const [stored] = (await asUser((repo) => repo.load())).items;
     expect(stored).toMatchObject({ links, category: 'Recovery', typicalRange: '3-5 g' });
+  });
+
+  it('round-trips manufacturer and purpose, and the replayed log agrees (#2214)', async () => {
+    await asUser((repo) =>
+      repo.write(async (state) => apply(state, [{ type: 'added', item: item('m', { manufacturer: 'Thorne', purpose: 'Sleep' }) }])),
+    );
+    const stored = await asUser((repo) => repo.load());
+    expect(stored.items.find((i) => i.id === 'm')).toMatchObject({ manufacturer: 'Thorne', purpose: 'Sleep' });
+    const log = await asUser((repo) => repo.changesThrough(TODAY));
+    expect(stackAsOf(log, TODAY).stack).toEqual(stored.items);
   });
 
   it('converts text[] links to labelled JSON links in place, keeping every URL in order (#1409)', async () => {
