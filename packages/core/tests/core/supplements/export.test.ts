@@ -1,3 +1,4 @@
+import { parse } from 'csv-parse/sync';
 import type { SupplementItem } from '@lifting-logbook/types';
 import {
   DEFAULT_EXPORT_COLUMNS,
@@ -92,8 +93,24 @@ describe('doseText', () => {
       'Pre-workout 1 scoop ×1.5 (Lift day, Rest day)',
     );
   });
-  it('drops a day type the stack no longer has', () => {
-    expect(doseText(dose({ slot: 'post', amount: '1', dayTypes: ['gone'] }), dayTypes)).toBe('Post-workout 1');
+  it('writes a day type the stack no longer has by its id, so the dose stays limited to it', () => {
+    expect(doseText(dose({ slot: 'post', amount: '1', dayTypes: ['gone'] }), dayTypes)).toBe('Post-workout 1 (gone)');
+  });
+  it('escapes what would end an amount or a day type name, and leaves the common case plain', () => {
+    const odd = [{ id: 'h', name: 'Lift, heavy (A)' }];
+    expect(doseText(dose({ slot: 'pre', amount: '1 scoop (10 g); ×2 \\ cap', servings: 2, dayTypes: ['h'] }), odd)).toBe(
+      'Pre-workout 1 scoop \\(10 g\\)\\; \\×2 \\\\ cap ×2 (Lift\\, heavy \\(A\\))',
+    );
+  });
+  it('writes servings exactly, however many decimals', () => {
+    expect(doseText(dose({ slot: 'am', amount: '', servings: 1 / 3, dayTypes: [] }), dayTypes)).toBe('Morning ×0.3333333333333333');
+  });
+});
+
+describe('Links cell', () => {
+  it('escapes a colon in a label and a semicolon anywhere, so each link splits back on its first unescaped ": "', () => {
+    const linked = item('l', { links: [{ label: 'Shop: EU', url: 'https://x.test/a;b' }] });
+    expect(supplementExportRows({ items: [linked], dayTypes }, ['links'])[1]).toEqual(['Shop\\: EU: https://x.test/a\\;b']);
   });
 });
 
@@ -109,20 +126,35 @@ describe('toCsv and toTsv', () => {
     expect(toTsv(rows)).toBe('Product\tLong note\nFish oil, triple\t"Says ""burp-free""\nTake with food"');
   });
   it('guards a cell a spreadsheet would run as a formula, and the guard comes off again', () => {
-    for (const cell of ['=HYPERLINK("x")', '+1', '-2 g', '@SUM(A1)']) {
+    for (const cell of ['=HYPERLINK("x")', '+1', '-2 g', '@SUM(A1)', '  =1', '\tx', '\rx', '\u{FF1D}1']) {
       expect(guardCell(cell)).toBe(`'${cell}`);
       expect(unguardCell(guardCell(cell))).toBe(cell);
     }
     expect(guardCell('Creatine')).toBe('Creatine');
-    expect(unguardCell("'tis the season")).toBe("'tis the season");
     expect(toCsv([['=1+1']])).toBe("'=1+1\r\n");
+    expect(toTsv([['=1+1', '-2']])).toBe("'=1+1\t'-2");
+  });
+  it('guards a cell that already starts with an apostrophe, so every value reads back as written', () => {
+    for (const cell of ["'tis the season", "'=x", "''", "'-2", "'"]) {
+      expect(unguardCell(guardCell(cell))).toBe(cell);
+    }
+    expect(guardCell("'=x")).toBe("''=x");
+  });
+  it('writes CSV an RFC 4180 parser reads back cell for cell, guards and line breaks included', () => {
+    const rows = [
+      ['Product', 'Long note', 'Links'],
+      ['Fish oil, triple', 'Line one\r\nline two\rthree', "'=x; =y"],
+      ['-2 g', '"quoted"', ''],
+    ];
+    const read = (parse(toCsv(rows)) as string[][]).map((r) => r.map(unguardCell));
+    expect(read).toEqual(rows);
   });
 });
 
 describe('toReadableText', () => {
   it('writes a block per item: product (maker), then each non-blank cell as a labelled line', () => {
-    const rows = supplementExportRows({ items: [creatine, item('g', { name: 'Glycine', doses: [] })], dayTypes }, ['product', 'manufacturer', 'purpose', 'dosage', 'shortNote']);
-    expect(toReadableText(rows)).toBe(
+    const stack = { items: [creatine, item('g', { name: 'Glycine', doses: [] })], dayTypes };
+    expect(toReadableText(stack, ['shortNote', 'product', 'manufacturer', 'purpose', 'dosage'])).toBe(
       [
         'Creatine monohydrate (Thorne)',
         '  Purpose: Strength',
@@ -132,5 +164,8 @@ describe('toReadableText', () => {
         'Glycine',
       ].join('\n'),
     );
+  });
+  it('guards a product name a spreadsheet would run, since a paste puts the line in a cell', () => {
+    expect(toReadableText({ items: [item('x', { name: '=HYPERLINK("x")' })], dayTypes }, ['product'])).toBe(`'=HYPERLINK("x")`);
   });
 });

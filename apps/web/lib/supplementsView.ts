@@ -8,6 +8,7 @@ import {
   isWorkoutSlot,
   itemIngredients,
   placements,
+  SUPPLEMENT_SLOT_LABEL,
   toNanograms,
   totalOf,
   type Placement,
@@ -24,15 +25,8 @@ import type {
 /** What the page needs from `GET /supplements`; the totals and advisories come from `@lifting-logbook/core`. */
 export type Stack = SupplementStackResponse;
 
-export const SLOT_LABEL: Record<SupplementSlot, string> = {
-  pre: 'Pre-workout',
-  intra: 'Intra-workout',
-  post: 'Post-workout',
-  all: 'Throughout the day',
-  am: 'Morning',
-  noon: 'Afternoon',
-  pm: 'Night',
-};
+/** The page's slot names: core's, which the export writes and the import reads back (#2215). */
+export const SLOT_LABEL: Record<SupplementSlot, string> = SUPPLEMENT_SLOT_LABEL;
 
 export const WORKOUT_ORDER: SupplementSlot[] = ['pre', 'intra', 'post'];
 export const DAILY_ORDER: SupplementSlot[] = ['all', 'am', 'noon', 'pm'];

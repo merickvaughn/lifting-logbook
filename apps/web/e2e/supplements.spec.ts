@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
@@ -319,9 +320,9 @@ test('Export downloads a dated CSV of the ticked columns, one row per item (#221
   const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download CSV' }).click()]);
   expect(download.suggestedFilename()).toMatch(/^supplements-\d{4}-\d{2}-\d{2}\.csv$/);
   const path = await download.path();
-  const text = (await import('node:fs')).readFileSync(path, 'utf8');
+  const text = readFileSync(path, 'utf8');
   const [header, ...rows] = text.replace(/^\u{FEFF}/u, '').trimEnd().split('\r\n');
   expect(header).toBe('Product,Manufacturer,Compound,Purpose,Dosage,Timing,Short note,Long note');
   expect(rows.some((r) => r.startsWith('Nutricost Pre-X,'))).toBe(true);
-  await expect(dialog.getByRole('status')).toHaveText(/^Downloaded supplements-.*\.csv\.$/);
+  await expect(dialog.getByRole('status')).toHaveText(/^Saving supplements-.*\.csv\. Your browser shows it in its downloads\.$/);
 });

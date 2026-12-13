@@ -1,19 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  DEFAULT_EXPORT_COLUMNS,
-  EXPORT_HEADER,
-  SUPPLEMENT_EXPORT_COLUMNS,
-  supplementExportRows,
-  toCsv,
-  toReadableText,
-  toTsv,
-} from '@lifting-logbook/core';
+import { DEFAULT_EXPORT_COLUMNS, EXPORT_HEADER, SUPPLEMENT_EXPORT_COLUMNS, supplementExportRows, toCsv, toReadableText, toTsv } from '@lifting-logbook/core';
 import type { SupplementExportColumn } from '@lifting-logbook/core';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import type { Stack } from '@/lib/supplementsView';
+import { saveFile } from '../settings/data/saveFile';
 import { BulkDialog } from './BulkDialogs';
 import styles from './supplements.module.css';
 
@@ -21,15 +14,15 @@ import styles from './supplements.module.css';
 export const EXPORT_COLUMNS_KEY = 'll.supplements.exportColumns.v1';
 
 /**
- * The stored columns, or the owner's minimum set when none are stored or storage can't be read.
- * Unknown names are dropped, so a renamed column can't break the dialog.
+ * The stored columns, or the owner's minimum set when none are stored or storage can't be read
+ * (disabled, or not JSON). Unknown names are dropped, so a renamed column can't break the dialog.
  */
-export function storedColumns(): SupplementExportColumn[] {
+function storedColumns(): SupplementExportColumn[] {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(EXPORT_COLUMNS_KEY) ?? 'null');
     if (Array.isArray(parsed)) return SUPPLEMENT_EXPORT_COLUMNS.filter((c) => parsed.includes(c));
   } catch {
-    // Storage disabled or the value isn't JSON: start from the minimum set.
+    // Covered by "starts from the minimum set when storage can't be read" in ExportDialog.test.tsx.
   }
   return [...DEFAULT_EXPORT_COLUMNS];
 }
@@ -38,7 +31,7 @@ function storeColumns(columns: SupplementExportColumn[]) {
   try {
     window.localStorage.setItem(EXPORT_COLUMNS_KEY, JSON.stringify(columns));
   } catch {
-    // Storage full or disabled: the choice holds for this visit only.
+    // Storage full or disabled: the choice holds for this visit only. Covered by the same test.
   }
 }
 
@@ -50,43 +43,38 @@ const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
  */
 export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose: () => void }) {
   const [columns, setColumns] = useState<SupplementExportColumn[]>(storedColumns);
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  // The message after an action. `n` counts them and keys the text, so repeating an action puts a
+  // new text node in the live region, which a screen reader announces again.
+  const [message, setMessage] = useState<{ text: string; error: boolean; n: number } | null>(null);
   const count = stack.items.length;
   const none = columns.length === 0;
 
-  const rows = () => supplementExportRows(stack, columns);
+  function choose(next: readonly SupplementExportColumn[]) {
+    const ordered = SUPPLEMENT_EXPORT_COLUMNS.filter((c) => next.includes(c));
+    setColumns(ordered);
+    storeColumns(ordered);
+  }
 
-  function toggle(column: SupplementExportColumn, on: boolean) {
-    const next = SUPPLEMENT_EXPORT_COLUMNS.filter((c) => (c === column ? on : columns.includes(c)));
-    setColumns(next);
-    storeColumns(next);
+  function say(text: string, error = false) {
+    setMessage((m) => ({ text, error, n: (m?.n ?? 0) + 1 }));
   }
 
   function download() {
     const name = `supplements-${localToday()}.csv`;
     // A byte-order mark so Excel reads the file as UTF-8 (×, µ and curly quotes survive).
-    const url = URL.createObjectURL(new Blob(['\u{FEFF}', toCsv(rows())], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    link.click();
-    URL.revokeObjectURL(url);
-    setError('');
-    setStatus(`Downloaded ${name}.`);
+    saveFile(new Blob(['\u{FEFF}', toCsv(supplementExportRows(stack, columns))], { type: 'text/csv;charset=utf-8' }), name);
+    say(`Saving ${name}. Your browser shows it in its downloads.`);
   }
 
   async function copy(text: string, what: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setError('');
-      setStatus(`Copied ${plural(count)} ${what}.`);
+      say(`Copied ${plural(count)} ${what}.`);
     } catch (err) {
       // Usually the browser refusing (permission denied, page not focused); reported so a
       // browser that always refuses shows up in Grafana (#2215).
       logClientError('supplements.exportCopy', err, { format: what, columns: columns.length });
-      setStatus('');
-      setError('Couldn’t copy: the browser blocked the clipboard. Download the CSV instead, or try again.');
+      say('Couldn’t copy: the browser blocked the clipboard. Download the CSV instead, or try again.', true);
     }
   }
 
@@ -94,11 +82,25 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
     <BulkDialog id="supp-export-title" title="Export your supplements" subtitle={`${plural(count)}, one row each.`} busy={false} onCancel={onClose}>
       <div className={styles.form}>
         <fieldset>
-          <legend>Columns</legend>
+          <legend>
+            Columns <span className={styles.muted}>(for all three; remembered on this device)</span>
+          </legend>
+          <div className={styles.exportShortcuts}>
+            <button type="button" onClick={() => choose(SUPPLEMENT_EXPORT_COLUMNS)}>
+              Tick all
+            </button>
+            <button type="button" onClick={() => choose(DEFAULT_EXPORT_COLUMNS)}>
+              Usual set
+            </button>
+          </div>
           <div className={styles.exportColumns}>
             {SUPPLEMENT_EXPORT_COLUMNS.map((c) => (
               <label key={c} className={styles.check}>
-                <input type="checkbox" checked={columns.includes(c)} onChange={(e) => toggle(c, e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={columns.includes(c)}
+                  onChange={(e) => choose(e.target.checked ? [...columns, c] : columns.filter((x) => x !== c))}
+                />
                 {EXPORT_HEADER[c]}
               </label>
             ))}
@@ -109,15 +111,19 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
           <button type="button" disabled={none} onClick={download}>
             Download CSV
           </button>
-          <button type="button" disabled={none} onClick={() => copy(toTsv(rows()), 'for a spreadsheet')}>
+          <button type="button" disabled={none} onClick={() => copy(toTsv(supplementExportRows(stack, columns)), 'for a spreadsheet')}>
             Copy for a spreadsheet
           </button>
-          <button type="button" disabled={none} onClick={() => copy(toReadableText(rows()), 'as text')}>
+          <button type="button" disabled={none} onClick={() => copy(toReadableText(stack, columns), 'as text')}>
             Copy as text
           </button>
         </div>
-        <p role="status">{status}</p>
-        {error && <p role="alert">{error}</p>}
+        <div className={styles.exportMessage}>
+          <p role="status">{message && !message.error && <span key={message.n}>{message.text}</span>}</p>
+          <p role="alert" className={styles.exportError}>
+            {message?.error && <span key={message.n}>{message.text}</span>}
+          </p>
+        </div>
       </div>
     </BulkDialog>
   );
