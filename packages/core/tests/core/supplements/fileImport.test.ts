@@ -101,7 +101,7 @@ describe('readSupplementFile (#2216)', () => {
     expect(same.rows[0]?.unchanged).toBe(true);
     const edited = readSupplementFile([['Product', 'Ingredients', 'Short note'], ['Night mix', 'magnesium 300 mg', 'new']], { items: [mix], dayTypes });
     if (!edited.ok) throw new Error(edited.error);
-    expect(edited.rows[0]?.problems).toEqual(['Night mix is a mix, so its ingredients come from its parts: Ingredients was left as it is.']);
+    expect(edited.rows[0]?.problems).toEqual(['Night mix is a mix, so its ingredients come from its parts: updating it leaves Ingredients as they are.']);
     // An update leaves the mix's ingredients; "Add as new" makes a standalone item, which keeps the file's.
     expect(fileImportBody(edited.rows, ['update'], 'S').updates).toEqual([{ itemId: 'm', shortNote: 'new' }]);
     expect(fileImportBody(edited.rows, ['active'], 'S').rows[0]?.ingredients).toEqual([ing('magnesium', 300, 'mg')]);
@@ -121,6 +121,15 @@ describe('readSupplementFile (#2216)', () => {
       'Lines 2 and 3 name the same product. Set all but one of them to Skip.',
     );
     expect(fileImportConflict(read.rows, ['skip', 'skip', 'active', 'pending'])).toBe('Lines 4 and 5 name the same product. Set all but one of them to Skip.');
+    // Every repeated product is named at once.
+    expect(fileImportConflict(read.rows, ['update', 'update', 'active', 'active'])).toBe(
+      'Lines 2 and 3 name the same product. Lines 4 and 5 name the same product. For each, set all but one to Skip.',
+    );
+    // A line left on Update that changes nothing isn't sent, so it doesn't clash.
+    const same = readSupplementFile([['Product', 'Short note'], ['Glycine', plain.shortNote], ['Glycine', 'new']], { items: [plain], dayTypes });
+    if (!same.ok) throw new Error(same.error);
+    expect(same.rows[0]?.unchanged).toBe(true);
+    expect(fileImportConflict(same.rows, ['update', 'update'])).toBeUndefined();
   });
 
   it('refuses what the import endpoint would: a link it can’t save, a long list, a long file', () => {
@@ -134,11 +143,15 @@ describe('readSupplementFile (#2216)', () => {
     if (!read.ok) throw new Error(read.error);
     const [row] = read.rows;
     expect(row?.details.links?.map((l) => l.url)).toEqual(['https://10.0.0.1/c', 'https://example.co.uk/d']);
-    // Links `@IsUrl` refuses (the re-review's list), and one it accepts that an ASCII-only check didn't.
-    const refused = [`http://${'a'.repeat(64)}.com/`, 'http://300.1.1.1/', 'http://a.com:0/', 'http://@a.com/', 'http://a:b:c@a.com/', 'http://a@b@c.com/'];
-    const links = readSupplementFile([['Product', 'Links'], ['Zinc', [...refused, 'https://ünicode.com/x'].join('; ')]], { items: [], dayTypes });
+    // Links `@IsUrl` refuses (the reviews' lists), and a host in another script, refused on its
+    // row rather than risked: written as punycode, it's kept.
+    const refused = [
+      `http://${'a'.repeat(64)}.com/`, 'http://300.1.1.1/', 'http://010.0.0.1/', 'http://a.com:0/', 'http://@a.com/', 'http://a:b:c@a.com/',
+      'http://a@b@c.com/', 'http://ａｂ.com/', 'http://a.𝒜𝒜/', 'https://ünicode.com/x',
+    ];
+    const links = readSupplementFile([['Product', 'Links'], ['Zinc', [...refused, 'https://xn--nicode-2ya.com/x'].join('; ')]], { items: [], dayTypes });
     if (!links.ok) throw new Error(links.error);
-    expect(links.rows[0]?.details.links?.map((l) => l.url)).toEqual(['https://ünicode.com/x']);
+    expect(links.rows[0]?.details.links?.map((l) => l.url)).toEqual(['https://xn--nicode-2ya.com/x']);
     expect(links.rows[0]?.problems).toHaveLength(refused.length);
     expect(row?.doses).toHaveLength(100);
     expect(row?.problems).toContain('Dosage has 101 entries, more than 100, so the rest were left out.');

@@ -391,7 +391,7 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
     const { user, onDone } = await pasteAndRead(CSV, [{ name: 'Glycine' }]);
     await user.click(screen.getByRole('button', { name: 'Import 3 rows' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t import\. Nothing was saved\.$/);
-    expect(logClientError).toHaveBeenCalledWith('supplements.importFile', bug, { rows: 3, decisions: 3 });
+    expect(logClientError).toHaveBeenCalledWith('supplements.importFile', bug, { rows: 3, decisions: 3, updates: 1 });
     expect(doImport).not.toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
   });
@@ -420,7 +420,7 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
     const { user, onDone } = await pasteAndRead(CSV, [{ name: 'Glycine' }]);
     await user.click(screen.getByRole('button', { name: 'Import 3 rows' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t import\. Nothing was saved\.$/);
-    expect(logClientError).toHaveBeenCalledWith('supplements.importFile', expect.any(Error), { rows: 3, decisions: 3 });
+    expect(logClientError).toHaveBeenCalledWith('supplements.importFile', expect.any(Error), { rows: 3, decisions: 3, updates: 1 });
     expect(onDone).not.toHaveBeenCalled();
   });
 });

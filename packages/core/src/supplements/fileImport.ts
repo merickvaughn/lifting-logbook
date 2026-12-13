@@ -132,23 +132,30 @@ function entries(cell: string, column: string, problems: string[]): string[] {
 /**
  * Whether a link `parseHttpUrl` read also passes the API's link check (`@IsUrl` in `LinkDto`,
  * validator.js's `isURL` with its defaults), so one link can't fail the whole import: no user
- * name or password (which `isURL` allows, but a saved link shouldn't carry), no port 0, and a host that is an IPv4 address or a domain of letters, digits
- * and hyphens (any script) ending in letters or `xn--` punycode, each label at most 63 long.
- * `supplements.dto.spec.ts` checks the two agree on a list of links.
+ * name or password (which `isURL` allows, but a saved link shouldn't carry), no port 0, and a
+ * host that is a plain IPv4 address (no leading zeros) or an ASCII domain: labels of letters,
+ * digits and hyphens, at most 63 long, ending in letters or `xn--` punycode.
+ *
+ * Deliberately narrower than `isURL`, never wider: a link it refuses is named on its row, while a
+ * link the API refuses would fail the whole import. So a host in another script must be written
+ * as punycode. `supplements.dto.spec.ts` checks, over a generated set of links, that every link
+ * kept here passes `LinkDto`.
  */
 function savableLink(url: string, parsed: HttpUrl): boolean {
   const authority = url.replace(/^https?:\/\//iu, '').split(/[/?#]/u)[0] ?? '';
   if (authority.includes('@') || parsed.port === '0') return false;
   const host = parsed.hostname;
-  const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u.exec(host);
-  if (octets) return octets.slice(1).every((o) => Number(o) <= 255);
+  if (IPV4.test(host)) return true;
   const labels = host.split('.');
   return (
     labels.length > 1 &&
-    labels.every((l) => /^[\p{L}\p{N}-]{1,63}$/u.test(l) && !l.startsWith('-') && !l.endsWith('-')) &&
-    /^(\p{L}{2,}|xn--[a-z0-9-]+)$/iu.test(labels[labels.length - 1] ?? '')
+    labels.every((l) => /^[a-z0-9-]{1,63}$/iu.test(l) && !l.startsWith('-') && !l.endsWith('-')) &&
+    /^([a-z]{2,}|xn--[a-z0-9-]+)$/iu.test(labels[labels.length - 1] ?? '')
   );
 }
+
+const OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
+const IPV4 = new RegExp(`^${OCTET}(\\.${OCTET}){3}$`, 'u');
 
 /** Slot labels longest first, so `Pre-workout` isn't read as a shorter label's prefix. */
 const SLOTS = (Object.entries(SUPPLEMENT_SLOT_LABEL) as [SupplementSlot, string][]).sort((a, b) => b[1].length - a[1].length);
@@ -337,7 +344,7 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
       // own, so an update leaves them (`mix`), though an add keeps them.
       details.ingredients = read;
       if (matched?.parts && !isSameData(read, itemIngredients(matched))) {
-        problems.push(`${matched.name} is a mix, so its ingredients come from its parts: Ingredients was left as it is.`);
+        problems.push(`${matched.name} is a mix, so its ingredients come from its parts: updating it leaves Ingredients as they are.`);
       }
     }
     const links = cell('links');
@@ -421,13 +428,18 @@ function updateFields(row: SupplementFileRow): Omit<SupplementImportUpdateBody, 
 export function fileImportConflict(rows: readonly SupplementFileRow[], decisions: readonly FileImportDecision[]): string | undefined {
   const kept = new Map<string, number[]>();
   rows.forEach((row, i) => {
-    if (decisions[i] === 'skip') return;
+    const d = decisions[i];
+    // An Update that changes nothing isn't sent, so it can't clash.
+    if (d === 'skip' || (d === 'update' && row.unchanged)) return;
     const key = norm(row.name);
     kept.set(key, [...(kept.get(key) ?? []), row.fileRow]);
   });
-  const repeated = [...kept.values()].find((lines) => lines.length > 1);
-  if (!repeated) return undefined;
-  return `Lines ${repeated.slice(0, -1).join(', ')} and ${repeated[repeated.length - 1]} name the same product. Set all but one of them to Skip.`;
+  const repeated = [...kept.values()].filter((lines) => lines.length > 1);
+  if (repeated.length === 0) return undefined;
+  return repeated
+    .map((lines) => `Lines ${lines.slice(0, -1).join(', ')} and ${lines[lines.length - 1]} name the same product.`)
+    .concat(repeated.length === 1 ? 'Set all but one of them to Skip.' : 'For each, set all but one to Skip.')
+    .join(' ');
 }
 
 /**

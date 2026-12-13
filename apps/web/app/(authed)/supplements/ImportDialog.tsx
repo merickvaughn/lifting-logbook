@@ -195,7 +195,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
   const commitFile = (source: string, rows: SupplementFileRow[]) => {
     if (busy) return;
     // The body is built inside `run`, so a failure building it is reported like a failed request.
-    return run('supplements.importFile', 'Couldn’t import. Nothing was saved.', { rows: rows.length, decisions: fileDecisions.length }, async () => {
+    return run('supplements.importFile', 'Couldn’t import. Nothing was saved.', { rows: rows.length, decisions: fileDecisions.length, updates: fileDecisions.filter((d) => d === 'update').length }, async () => {
       const body = fileImportBody(rows, fileDecisions, source);
       await importSupplements(body, localToday());
       router.refresh();
