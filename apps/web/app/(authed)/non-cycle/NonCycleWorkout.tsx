@@ -593,9 +593,12 @@ export default function NonCycleWorkout({
     }
   }
 
+  /**
+   * History is fetched fresh on the way in, so no refresh: a refresh made just after Finish's
+   * Server Action returned dropped the navigation, leaving the lifter on this page (#2127).
+   */
   function leaveWorkout() {
     router.push('/history');
-    router.refresh();
   }
 
   async function deleteWorkout() {

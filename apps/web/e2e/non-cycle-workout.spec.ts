@@ -253,6 +253,25 @@ test('Finish workout offers to raise the program’s max, and Yes writes it and 
   expect(records.map((r) => r.holdsMax)).toEqual([true]);
 });
 
+// With no max to reset, Finish goes straight to History, as it does after the dialog (#2127).
+test('Finish workout goes to History when no max needs resetting (#2127)', async ({ page }) => {
+  await page.goto('/non-cycle/new');
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+  await main(page).getByLabel('Lift').fill('Bench Press');
+  // Under the mock's 200 lb bench max, so no reset is offered.
+  await main(page).getByLabel('Weight (lbs)').fill('185');
+  await main(page).getByLabel('Reps').fill('5');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+
+  await main(page).getByRole('button', { name: 'Finish workout' }).click();
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Reset training maxes?' })).toHaveCount(0);
+  // History is read fresh without a refresh: it lists the workout just finished.
+  await expect(page.getByRole('link', { name: 'Non-cycle workout 1' }).first()).toBeVisible();
+});
+
 test('deletes a workout and returns to History', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
   await page.goto('/non-cycle/1');

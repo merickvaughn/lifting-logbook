@@ -137,7 +137,7 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     // The date fills in once the page has hydrated; a set saved before then has none.
     await expect(main(page).getByLabel('Date')).not.toHaveValue('');
 
-    for (const [lift, weight, reps] of [['Bench Press', '210', '5'], ['Sled Drag', '90', '10']] as const) {
+    for (const [lift, weight, reps] of [['Bench Press', '185', '5'], ['Sled Drag', '90', '10']] as const) {
       await main(page).getByLabel('Lift').fill(lift);
       await main(page).getByLabel('Weight (lbs)').fill(weight);
       await main(page).getByLabel('Reps').fill(reps);
@@ -155,7 +155,7 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     await form.getByRole('button', { name: 'Group', exact: true }).click();
     // The bench press set already logged is round 1 of the superset; the row joins it.
     const round1 = main(page).getByRole('region', { name: 'Superset A round 1' });
-    await expect(round1.getByRole('listitem').first()).toContainText(/Bench Press, set 1.*Logged:\s*210 lbs × 5/);
+    await expect(round1.getByRole('listitem').first()).toContainText(/Bench Press, set 1.*Logged:\s*185 lbs × 5/);
     await round1.getByLabel('Barbell Row set 1 weight in lbs').fill('135');
     await round1.getByLabel('Barbell Row set 1 reps').fill('8');
     const rowSet = page.waitForRequest((req) => req.method() === 'POST' && req.url().includes('lift-records'));
@@ -184,12 +184,8 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
       'Barbell Row × 8', 'Bench Press × 5', 'Sled Drag × 12', 'deadlift × 1', 'squat × 2',
     ]);
 
-    // The bench press went past its 200 lb max, so Finish offers to raise it (#1719). Finish with
-    // no max to reset doesn't leave the page (#2127).
+    // Every set is under its max, so Finish goes straight to History with nothing to ask (#2127).
     await main(page).getByRole('button', { name: 'Finish workout' }).click();
-    const reset = page.getByRole('dialog', { name: 'Reset training maxes?' });
-    await expect(reset.getByRole('listitem', { name: 'Bench Press' })).toContainText('200 lbs → 215 lbs');
-    await reset.getByRole('button', { name: 'Not now' }).click();
     await expect(page).toHaveURL(/\/history$/);
   });
 
