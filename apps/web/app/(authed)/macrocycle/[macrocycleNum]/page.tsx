@@ -34,15 +34,20 @@ import {
   type WorkoutCell,
 } from '@lifting-logbook/view-models';
 import { resolveProgramPlanMeta } from '@/lib/programPlan';
+import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import EndMacrocycle from './EndMacrocycle';
 import MacrocycleDashboardGrid from './MacrocycleDashboardGrid';
 
 export default async function MacrocycleDashboardPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ macrocycleNum: string }>;
+  searchParams?: Promise<{ [FINISHED_PARAM]?: string | string[] }>;
 }) {
   const { macrocycleNum: macrocycleNumParam } = await params;
+  // Set by Finish workout, to say on arrival which workout it finished (#2198).
+  const finished = finishedWorkoutNum((await searchParams)?.[FINISHED_PARAM]);
   const requestedMacrocycleNum = Number(macrocycleNumParam);
   const program = await getActiveProgram();
 
@@ -191,6 +196,7 @@ export default async function MacrocycleDashboardPage({
         unit={unit}
         mesocycleWeeks={mesocycleWeeks}
         unlistedLogged={unlistedLogged}
+        finishedWorkoutNum={finished}
         volumeNotes={{
           muscleSettingsFailed: volumeInputs.overridesFailed,
           customLiftsFailed: volumeInputs.customLiftsFailed,

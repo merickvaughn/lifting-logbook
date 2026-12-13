@@ -254,7 +254,7 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     await user.click(screen.getByRole('button', { name: '+ Set' }));
     await user.click(within(setRow(3)).getByRole('button', { name: 'Drop set 3' }));
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(readDayEdits(buildDayEditsKey('5-3-1', 1, 1))).toEqual({ added: {}, dropped: ['0:Back Squat-2', '0:Back Squat-3'] });
     unmount();
 
@@ -272,7 +272,7 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     await user.click(screen.getByRole('button', { name: '+ Set' }));
     await logSet(user, 2);
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(window.localStorage.getItem(buildDayEditsKey('5-3-1', 1, 1))).toBeNull();
   });
 
@@ -283,7 +283,7 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
 
     await logSet(user, 1);
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(window.localStorage.getItem(buildZoneStartsKey('5-3-1', 1, 1))).toBeNull();
   });
 });

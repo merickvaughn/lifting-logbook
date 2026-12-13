@@ -265,11 +265,37 @@ test('Finish workout goes to History when no max needs resetting (#2127)', async
   await expect(page).toHaveURL(/\/non-cycle\/1$/);
 
   await main(page).getByRole('button', { name: 'Finish workout' }).click();
-  await expect(page).toHaveURL(/\/history$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Reset training maxes?' })).toHaveCount(0);
   // History is read fresh without a refresh: it lists the workout just finished.
   await expect(page.getByRole('link', { name: 'Non-cycle workout 1' }).first()).toBeVisible();
+  // It says so (#2198), and the flag that told it to is taken off the URL.
+  await expect(page.getByRole('status').filter({ hasText: 'Non-cycle workout 1 finished.' })).toBeVisible();
+  await expect(page).toHaveURL(/\/history$/);
+});
+
+// #2198: a keyboard Finish lands on the message, not on <body> at the top of the page.
+test('a keyboard Finish workout says it finished on History and puts focus on that message (#2198)', async ({ page }) => {
+  await page.goto('/non-cycle/new');
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+  await main(page).getByLabel('Lift').fill('Bench Press');
+  await main(page).getByLabel('Weight (lbs)').fill('185');
+  await main(page).getByLabel('Reps').fill('5');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+
+  await tabTo(page, main(page).getByRole('button', { name: 'Finish workout' }));
+  await page.keyboard.press('Enter');
+
+  const status = page.getByRole('status').filter({ hasText: 'Non-cycle workout 1 finished.' });
+  await expect(status).toBeVisible();
+  await expect(status).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+  await expect(page).toHaveURL(/\/history$/);
+  // A reload doesn't say it again.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await expect(page.getByText('Non-cycle workout 1 finished.')).toHaveCount(0);
 });
 
 test('deletes a workout and returns to History', async ({ page, request }) => {

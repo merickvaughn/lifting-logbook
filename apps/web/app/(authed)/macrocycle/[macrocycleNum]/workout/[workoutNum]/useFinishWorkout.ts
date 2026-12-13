@@ -8,6 +8,7 @@ import {
   type MaxResetRow,
 } from '@lifting-logbook/view-models';
 import { fetchMissingTrainingMaxes } from '@/lib/client-api';
+import { finishedHref } from '@/lib/finishedFlag';
 import { logClientError } from '@/lib/log-client-error';
 import { withTimeout } from '@/lib/with-timeout';
 
@@ -24,11 +25,13 @@ export const MISSING_MAX_READ_TIMEOUT_MS = 5_000;
 export function useFinishWorkout({
   program,
   macrocycleNum,
+  workoutNum,
   lifts,
   loggedSets,
 }: {
   program: string;
   macrocycleNum: number;
+  workoutNum: number;
   lifts: readonly LiftData[];
   loggedSets: ReadonlyMap<string, LoggedSet>;
 }) {
@@ -47,8 +50,9 @@ export function useFinishWorkout({
     };
   }, []);
 
+  // The flag has the dashboard say the workout finished (#2198).
   function leave() {
-    router.push(`/macrocycle/${macrocycleNum}`);
+    router.push(finishedHref(`/macrocycle/${macrocycleNum}`, workoutNum));
   }
 
   // Offers to set up a training max for a lift this workout logged that plans from one and has none
