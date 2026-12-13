@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { StrictMode, useState } from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SwitchProgramDialog from './SwitchProgramDialog';
 import { switchProgram } from './actions';
@@ -70,12 +70,30 @@ describe('SwitchProgramDialog — focus and name', () => {
     expect(opener).toHaveFocus();
   });
 
-  it('announces a failed switch', async () => {
+  it('announces a failed switch and puts focus back on Cancel', async () => {
     const user = userEvent.setup();
     (switchProgram as jest.Mock).mockRejectedValue(new Error('Switch failed on the server'));
     render(<Harness />);
     await user.click(screen.getByRole('button', { name: 'Choose This Program' }));
     await user.click(screen.getByRole('button', { name: 'Confirm Switch' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Switch failed on the server');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
+  });
+
+  // Next runs development builds in Strict Mode, which runs each effect twice; the
+  // usability test found focus left on the page after Escape there.
+  it('returns focus to the opener under Strict Mode', async () => {
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <Harness />
+      </StrictMode>,
+    );
+    const opener = screen.getByRole('button', { name: 'Choose This Program' });
+    opener.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(opener).toHaveFocus();
   });
 });

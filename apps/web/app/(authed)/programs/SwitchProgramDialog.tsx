@@ -49,8 +49,11 @@ export default function SwitchProgramDialog({
   const openerRef = useRef<HTMLElement | null>(null);
   const closingRef = useRef(false);
 
-  // Declared before the trap, so it reads the opener before the trap moves focus in.
+  // Declared before the trap, so it reads the opener before the trap moves focus in. Read
+  // once: React's development Strict Mode runs effects twice, and by the second run focus
+  // is already on Cancel.
   useEffect(() => {
+    if (openerRef.current) return;
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   }, []);
 
@@ -78,6 +81,12 @@ export default function SwitchProgramDialog({
   useEffect(() => {
     if (step === 'schedule-info') dismissRef.current?.focus();
   }, [step]);
+
+  // The buttons were disabled while the switch ran, which drops focus to the page; a
+  // failure leaves the dialog open, so bring focus back to Cancel.
+  useEffect(() => {
+    if (error && !isPending) dismissRef.current?.focus();
+  }, [error, isPending]);
 
   function handleConfirm() {
     startTransition(async () => {

@@ -272,6 +272,33 @@ describe('StrengthGoalsForm — write failures are reported', () => {
     expect(screen.getByRole('button', { name: /Record new weight/ })).toHaveFocus();
   });
 
+  it('saves the body weight with Enter and cancels with Escape', async () => {
+    const user = userEvent.setup();
+    (saveBodyWeight as jest.Mock).mockReset().mockResolvedValue(undefined);
+    renderForm();
+    await user.click(screen.getByRole('button', { name: /Record new weight/ }));
+    await user.type(screen.getByLabelText('Body weight'), '180{Enter}');
+    expect(saveBodyWeight).toHaveBeenCalledWith(180, expect.any(String));
+    const card = await screen.findByRole('button', { name: /Record new weight/ });
+    expect(card).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByLabelText('Body weight')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Record new weight/ })).toHaveFocus();
+  });
+
+  it('puts focus back in the field after a failed save', async () => {
+    const user = userEvent.setup();
+    (saveBodyWeight as jest.Mock).mockReset().mockRejectedValue(new Error('API 500'));
+    renderForm();
+    await user.click(screen.getByRole('button', { name: /Record new weight/ }));
+    await user.type(screen.getByLabelText('Body weight'), '180');
+    await user.click(screen.getByRole('button', { name: 'Save body weight' }));
+    await screen.findByRole('alert');
+    await waitFor(() => expect(screen.getByLabelText('Body weight')).toHaveFocus());
+  });
+
   it('opens the body-weight editor with Space', async () => {
     const user = userEvent.setup();
     renderForm();

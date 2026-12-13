@@ -106,6 +106,17 @@ export default function StrengthGoalsForm({
     bwReturnFocusRef.current = false;
     bwCardRef.current?.focus();
   }, [editingBw]);
+  // Save disables itself while it runs, which drops focus to the page: after a failure,
+  // focus goes back to the field to correct it.
+  const bwInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (bwError && !savingBw) bwInputRef.current?.focus();
+  }, [bwError, savingBw]);
+  function cancelBw() {
+    setEditingBw(false);
+    setBwError(null);
+    bwReturnFocusRef.current = true;
+  }
 
   // The goals stored now, kept as saves and removals land so every lookup below reads them.
   // The ref holds the latest list before React re-renders, so a handler resuming after its `await` builds
@@ -295,9 +306,19 @@ export default function StrengthGoalsForm({
         {editingBw ? (
           <div className={styles.row}>
             <input
+              ref={bwInputRef}
               type="number"
               value={bwInput}
               onChange={(e) => setBwInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !savingBw) {
+                  e.preventDefault();
+                  void handleSaveBw();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  cancelBw();
+                }
+              }}
               className={styles.bodyWeightInput}
               aria-label="Body weight"
               autoFocus
@@ -310,19 +331,10 @@ export default function StrengthGoalsForm({
               disabled={savingBw}
               aria-label={savingBw ? 'Saving body weight' : 'Save body weight'}
             >
-              {savingBw ? '…' : '✓'}
+              {savingBw ? '…' : <><span aria-hidden="true">✓ </span>Save</>}
             </button>
-            <button
-              type="button"
-              className={buttons.button}
-              aria-label="Cancel"
-              onClick={() => {
-                setEditingBw(false);
-                setBwError(null);
-                bwReturnFocusRef.current = true;
-              }}
-            >
-              ✕
+            <button type="button" className={buttons.button} onClick={cancelBw}>
+              Cancel
             </button>
             {bwError && <span role="alert" className={styles.inlineError}>{bwError}</span>}
           </div>
