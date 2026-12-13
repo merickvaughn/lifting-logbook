@@ -546,8 +546,18 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
           </div>
 
           <label>
+            Manufacturer
+            <input maxLength={SUPPLEMENT_TEXT_MAX.name} placeholder="e.g. Thorne" value={values.manufacturer} onChange={(e) => set('manufacturer', e.target.value)} />
+          </label>
+
+          <label>
             Key compound <Suggested show={suggested.has('keyCompound')} ai={aiField('keyCompound')} />
             <input maxLength={SUPPLEMENT_TEXT_MAX.name} placeholder="e.g. Anthocyanins, 300 mg caffeine" value={values.keyCompound} onChange={(e) => set('keyCompound', e.target.value, 'keyCompound')} />
+          </label>
+
+          <label>
+            Purpose <span className={styles.muted}>(why you take it)</span>
+            <input maxLength={SUPPLEMENT_TEXT_MAX.text} placeholder="e.g. Strength and power" value={values.purpose} onChange={(e) => set('purpose', e.target.value)} />
           </label>
 
           <fieldset className={styles.doses}>

@@ -293,6 +293,30 @@ describe('saving', () => {
     );
   });
 
+  it('sends manufacturer and purpose on an add, trimmed (#2214)', async () => {
+    (createSupplementItem as jest.Mock).mockResolvedValue({});
+    add('daily');
+    await user.type(field('Name'), 'Zinc');
+    await user.type(field('Manufacturer'), ' Thorne ');
+    await user.type(field(/^Purpose/), 'Immunity');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(createSupplementItem).toHaveBeenCalled());
+    expect((createSupplementItem as jest.Mock).mock.calls[0][0]).toMatchObject({ manufacturer: 'Thorne', purpose: 'Immunity' });
+  });
+
+  it('opens an edit with the item’s manufacturer and purpose, and saves a change to them', async () => {
+    (updateSupplementItem as jest.Mock).mockResolvedValue({});
+    const glycine = STACK.items.find((i) => i.id === 'glycine') as SupplementItem;
+    const { onDismiss } = setup({ kind: 'edit', item: { ...glycine, manufacturer: 'NOW', purpose: 'Sleep' } });
+    expect(field('Manufacturer')).toHaveValue('NOW');
+    expect(field(/^Purpose/)).toHaveValue('Sleep');
+    await user.clear(field(/^Purpose/));
+    await user.type(field(/^Purpose/), 'Collagen');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onDismiss).toHaveBeenCalled());
+    expect((updateSupplementItem as jest.Mock).mock.calls[0][1]).toMatchObject({ manufacturer: 'NOW', purpose: 'Collagen' });
+  });
+
   it('an edit never sends a catalog key, even after a name that matches the catalog', async () => {
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([CREATINE]);
     (updateSupplementItem as jest.Mock).mockResolvedValue({});

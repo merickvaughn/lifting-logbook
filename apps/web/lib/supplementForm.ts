@@ -70,7 +70,9 @@ export interface LinkRow {
 
 export interface FormValues {
   name: string;
+  manufacturer: string;
   keyCompound: string;
+  purpose: string;
   doses: DoseRow[];
   typicalRange: string;
   status: SupplementStatus;
@@ -106,7 +108,7 @@ const proteinOf = (item: SupplementItem): string => {
 /** The form as each entry point opens it. */
 export function presetValues(preset: Preset, dayTypeId: string): FormValues {
   const base: FormValues = {
-    name: '', keyCompound: '', doses: [], typicalRange: '', status: 'active', timing: '', shortNote: '',
+    name: '', manufacturer: '', keyCompound: '', purpose: '', doses: [], typicalRange: '', status: 'active', timing: '', shortNote: '',
     protein: '', category: '', longNote: '', links: [],
   };
   return preset === 'workout'
@@ -127,7 +129,9 @@ export function replaceValues(item: SupplementItem, dayTypeId: string): FormValu
 export function itemValues(item: SupplementItem): FormValues {
   return {
     name: item.name,
+    manufacturer: item.manufacturer,
     keyCompound: item.keyCompound,
+    purpose: item.purpose,
     doses: item.doses.map((d) => ({ slot: d.slot, amount: d.amount, servings: String(d.servings), dayTypes: [...d.dayTypes] })),
     typicalRange: item.typicalRange,
     status: item.status,
@@ -235,7 +239,9 @@ export function toBody(
   const entry = opts.entry ?? (suggested && suggestionEntry(suggested.suggestion));
   const body: SupplementItemBody = {
     name: values.name.trim(),
+    manufacturer: values.manufacturer.trim(),
     keyCompound: values.keyCompound.trim(),
+    purpose: values.purpose.trim(),
     timing: values.timing.trim(),
     shortNote: values.shortNote.trim(),
     longNote: values.longNote.trim(),
@@ -270,7 +276,9 @@ export function candidateItem(values: Pick<FormValues, 'doses' | 'status' | 'pro
   return {
     id: '',
     name: '',
+    manufacturer: '',
     keyCompound: '',
+    purpose: '',
     timing: '',
     shortNote: '',
     longNote: '',

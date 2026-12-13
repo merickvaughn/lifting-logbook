@@ -38,7 +38,9 @@ export function supplementsRows(state: SupplementStackState): Cell[][] {
 
 const FIELD_LABELS: Record<string, string> = {
   name: 'name',
+  manufacturer: 'manufacturer',
   keyCompound: 'key compound',
+  purpose: 'purpose',
   timing: 'timing',
   shortNote: 'short note',
   longNote: 'long note',
