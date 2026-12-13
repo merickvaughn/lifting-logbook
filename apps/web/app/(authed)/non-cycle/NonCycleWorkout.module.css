@@ -113,6 +113,28 @@
   border-radius: var(--radius-sm);
 }
 
+/* Once the field is left, the new-lift note is a line under it, not over the fields (#2199). */
+.newLift {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* The lift a near-miss name offers, as a link-style button inside the note (#2199). */
+.suggestion {
+  /* At least 24 px tall (WCAG 2.2 target size), 44 px on a phone below. */
+  display: inline-block;
+  min-height: 24px;
+  vertical-align: middle;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .comboOption {
   padding: var(--space-2) var(--space-4);
   background: var(--color-surface);
@@ -124,6 +146,21 @@
 .comboOption:hover,
 .comboActive {
   background: var(--color-surface-alt);
+}
+
+/* The option the arrow keys reach, which Enter picks, also gets a bar down its left edge: the grey
+   fill alone is a faint shade change and is the hover style too (#2196). The bar holds 3:1
+   against the list and the fill in every theme (check-theme-contrast.mjs). */
+.comboActive {
+  box-shadow: inset 4px 0 0 var(--color-accent-mark);
+}
+
+/* Forced colors drop box shadows and backgrounds, so the active option is outlined instead. */
+@media (forced-colors: active) {
+  .comboActive {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* On a phone the list and message push Weight and Reps down rather than cover them, so a tap
@@ -138,6 +175,11 @@
   /* Taller rows for a thumb: 5.5 rows of 3rem, so the list ends on screen under the field. */
   .comboList {
     max-height: 16.5rem;
+  }
+
+  /* A thumb-sized target for the near-miss suggestion (#2199). */
+  .suggestion {
+    min-height: 44px;
   }
 
   .comboOption {

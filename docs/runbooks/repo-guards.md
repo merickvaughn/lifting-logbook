@@ -211,7 +211,9 @@ white. A non-text mark, one the eye needs to see a state or a control's edge, us
 selected borders, progress fills, step dots, chart strokes, `accent-color` and the timer dial.
 The check holds the mark tokens to 3:1 on the page
 ([SC 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast),
-[#1946](https://github.com/merickvaughn/lifting-logbook/issues/1946)). A selected fill keeps
+[#1946](https://github.com/merickvaughn/lifting-logbook/issues/1946)), and `--color-accent-mark`
+also on `--color-surface-alt`, the fill under the + Workout Lift list's arrow-key bar
+([#2196](https://github.com/merickvaughn/lifting-logbook/issues/2196)). A selected fill keeps
 `--color-accent` behind its `--color-on-accent` text, and gains a `--color-accent-mark` edge. The
 check can't see which token a rule uses.
 
