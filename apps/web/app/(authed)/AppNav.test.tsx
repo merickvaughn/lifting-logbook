@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { APP_NAV_TOOLS_ID } from '@/lib/app-nav-tools';
 import AppNav from './AppNav';
 
 jest.mock('next/navigation', () => ({
@@ -110,7 +111,7 @@ describe('AppNav', () => {
       document.removeEventListener('click', stopNavigation, true);
     });
 
-    it('closes on a tap outside the header but not inside it', async () => {
+    it('closes on a tap outside the panel but not inside it', async () => {
       const user = userEvent.setup();
       mockedUsePathname.mockReturnValue('/history');
       render(
@@ -121,9 +122,24 @@ describe('AppNav', () => {
       );
 
       await user.click(menu());
-      await user.click(screen.getByRole('link', { name: 'Lifting Logbook' }).parentElement as HTMLElement);
+      const panel = document.getElementById(menu().getAttribute('aria-controls') ?? '') as HTMLElement;
+      await user.pointer({ keys: '[MouseLeft]', target: panel });
       expect(menu()).toHaveAttribute('aria-expanded', 'true');
       await user.click(screen.getByText('Page content'));
+      expect(menu()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('closes when a page tool in the header is tapped, so its dialog never opens over the menu', async () => {
+      const user = userEvent.setup();
+      mockedUsePathname.mockReturnValue('/macrocycle/1/workout/1');
+      render(<AppNav />);
+      // A page puts a control into the tools slot through a portal, as RepMaxCalculator does.
+      const tool = document.createElement('button');
+      tool.textContent = 'Rep max';
+      document.getElementById(APP_NAV_TOOLS_ID)?.appendChild(tool);
+
+      await user.click(menu());
+      await user.click(tool);
       expect(menu()).toHaveAttribute('aria-expanded', 'false');
     });
 

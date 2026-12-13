@@ -34,13 +34,15 @@ export default function AppNav() {
   const pathname = usePathname() ?? '';
   const [open, setOpen] = useState(false);
   const menuId = useId();
-  const headerRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   // A new page closes the menu.
   useEffect(() => setOpen(false), [pathname]);
 
-  // While open, Escape closes it and returns focus to Menu, and a tap outside the header closes it.
+  // While open, Escape closes it and returns focus to Menu, and a tap anywhere but the panel or
+  // Menu closes it. That includes a page tool in the header such as Rep max, so its dialog
+  // never opens over the menu and the two never both answer one Escape.
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -49,7 +51,8 @@ export default function AppNav() {
       buttonRef.current?.focus();
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (!headerRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!panelRef.current?.contains(target) && !buttonRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
@@ -69,7 +72,7 @@ export default function AppNav() {
   const close = () => setOpen(false);
 
   return (
-    <header ref={headerRef} className={styles.appHeader}>
+    <header className={styles.appHeader}>
       <Link href="/macrocycle" className={styles.brand}>
         Lifting Logbook
       </Link>
@@ -87,7 +90,7 @@ export default function AppNav() {
           <span className={styles.menuIcon} aria-hidden="true" />
         </button>
         {/* On desktop `display: contents`, so the links stay items of the nav's row. */}
-        <div id={menuId} className={open ? `${styles.links} ${styles.open}` : styles.links}>
+        <div ref={panelRef} id={menuId} className={open ? `${styles.links} ${styles.open}` : styles.links}>
           {LINKS.map(({ href, label, match }) => {
             // Boundary-safe: exact hub match or a real sub-path, so a sibling like
             // `/settings-export` can't mis-highlight `/settings` (mirrors SettingsNav).
