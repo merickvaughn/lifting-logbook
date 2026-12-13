@@ -49,6 +49,8 @@ export const MARK_MINIMUM = 3;
 export const MARK_PAIRS = [
   ['accent-mark', PAGE],
   ['success-mark', PAGE],
+  // A field's edge is how you find it on the page, and fields sit on all three (#2231).
+  ['border-field', [...PAGE, 'surface-alt']],
 ];
 
 function luminance(hex) {
