@@ -65,6 +65,15 @@ describe('SupplementsView opened from a Lift History link', () => {
 describe('SupplementsView on a lift day', () => {
   beforeEach(() => render(<SupplementsView stack={STACK} />));
 
+  it('opens Export as a dialog, and takes focus back to Export when it closes (#2215)', async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }));
+    const dialog = screen.getByRole('dialog', { name: 'Export your supplements' });
+    expect(within(dialog).getByRole('button', { name: 'Download CSV' })).toBeEnabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveFocus();
+  });
+
   it('opens History as a dialog, and takes focus back to History when it closes', async () => {
     const history = screen.getByRole('button', { name: 'History' });
     await userEvent.click(history);

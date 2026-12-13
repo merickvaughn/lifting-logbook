@@ -308,3 +308,20 @@ test('an edit saves the manufacturer and purpose, and the detail panel shows the
   await expect(detail.getByText('Manufacturer', { exact: true })).toBeVisible();
   await expect(detail.getByText('Energy before training')).toBeVisible();
 });
+
+test('Export downloads a dated CSV of the ticked columns, one row per item (#2215)', async ({ page }) => {
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export your supplements' });
+  await expect(dialog.getByRole('checkbox', { name: 'Product' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Links' })).not.toBeChecked();
+
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download CSV' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^supplements-\d{4}-\d{2}-\d{2}\.csv$/);
+  const path = await download.path();
+  const text = (await import('node:fs')).readFileSync(path, 'utf8');
+  const [header, ...rows] = text.replace(/^\u{FEFF}/u, '').trimEnd().split('\r\n');
+  expect(header).toBe('Product,Manufacturer,Compound,Purpose,Dosage,Timing,Short note,Long note');
+  expect(rows.some((r) => r.startsWith('Nutricost Pre-X,'))).toBe(true);
+  await expect(dialog.getByRole('status')).toHaveText(/^Downloaded supplements-.*\.csv\.$/);
+});

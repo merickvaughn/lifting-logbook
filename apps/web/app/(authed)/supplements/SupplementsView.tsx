@@ -8,6 +8,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { SLOT_LABEL, buildView, type RowModel, type Stack } from '@/lib/supplementsView';
 import { CombineDialog, MoveDialog } from './BulkDialogs';
 import { DayTypesDialog, type DaySettings } from './DayTypesDialog';
+import ExportDialog from './ExportDialog';
 import HistoryDialog from './HistoryDialog';
 import ImportDialog from './ImportDialog';
 import SupplementDetail from './SupplementDetail';
@@ -119,6 +120,8 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   const importOpener = useRef<HTMLButtonElement>(null);
   const importWasOpen = useRef(false);
   const historyOpener = useRef<HTMLButtonElement>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportOpener = useRef<HTMLButtonElement>(null);
   // The day types just saved, until the refresh brings a stack that has them: reopening Edit days
   // before then must start from what was saved, or a second Save would write the old ones back.
   const [savedDays, setSavedDays] = useState<{ against: Stack; settings: DaySettings }>();
@@ -282,6 +285,9 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
       <div className={styles.toolbar}>
         <button ref={historyOpener} type="button" onClick={() => setHistoryOpen(true)}>
           History
+        </button>
+        <button ref={exportOpener} type="button" onClick={() => setExportOpen(true)}>
+          Export
         </button>
         <button
           ref={modeToggle}
@@ -553,6 +559,15 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           onDone={(count) => {
             setImportOpen(false);
             setAnnouncement(`Imported ${plural(count)}.`);
+          }}
+        />
+      )}
+      {exportOpen && (
+        <ExportDialog
+          stack={stack}
+          onClose={() => {
+            setExportOpen(false);
+            exportOpener.current?.focus();
           }}
         />
       )}
