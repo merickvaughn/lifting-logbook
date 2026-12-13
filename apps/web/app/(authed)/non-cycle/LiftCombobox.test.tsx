@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -20,6 +22,33 @@ function listed(): string[] {
     .getAllByRole('option')
     .map((o) => o.textContent ?? '');
 }
+
+// The option the arrow keys reach was shown only by the grey hover fill (#2196). Its bar is CSS,
+// which jsdom doesn't paint, so this reads the rules: the active option has a cue in the 3:1 mark
+// color, and hover alone doesn't get it.
+describe('the arrow-key option has a cue besides a grey fill (#2196)', () => {
+  const css = readFileSync(join(__dirname, 'NonCycleWorkout.module.css'), 'utf8');
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...bare.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => ({
+    selectors: selector.split(',').map((s) => s.trim()),
+    body,
+  }));
+
+  it('gives .comboActive a bar in --color-accent-mark', () => {
+    const own = rules.filter((r) => r.selectors.length === 1 && r.selectors[0] === '.comboActive');
+    expect(own.some((r) => /box-shadow:\s*inset[^;]*var\(--color-accent-mark\)/.test(r.body))).toBe(true);
+  });
+
+  it('keeps the bar off hover', () => {
+    const hover = rules.filter((r) => r.selectors.some((s) => s.includes(':hover')));
+    expect(hover.length).toBeGreaterThan(0);
+    expect(hover.every((r) => !/accent-mark|box-shadow|outline/.test(r.body))).toBe(true);
+  });
+
+  it('outlines the active option when forced colors drop the bar', () => {
+    expect(css).toMatch(/@media \(forced-colors: active\)\s*\{\s*\.comboActive\s*\{[^}]*outline:\s*2px solid Highlight/);
+  });
+});
 
 describe('LiftCombobox offers every catalog lift (#2117)', () => {
   it('lists every lift when opened without typing', async () => {
