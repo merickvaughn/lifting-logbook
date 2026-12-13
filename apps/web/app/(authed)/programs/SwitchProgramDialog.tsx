@@ -89,6 +89,10 @@ export default function SwitchProgramDialog({
   }, [error, isPending]);
 
   function handleConfirm() {
+    // A retry starts clean, and the buttons disable while it runs, so focus moves to the
+    // dialog itself rather than falling to the page behind it.
+    setError(null);
+    dialogRef.current?.focus();
     startTransition(async () => {
       try {
         const result = await switchProgram(programId);
@@ -131,7 +135,7 @@ export default function SwitchProgramDialog({
       aria-modal="true"
       aria-labelledby={titleId}
     >
-      <div className={styles.dialog} ref={dialogRef}>
+      <div className={styles.dialog} ref={dialogRef} tabIndex={-1}>
         {step === 'schedule-info' && workoutSchedule && macrocycleNum !== null ? (
           <>
             <p id={titleId} className={styles.dialogTitle}>Schedule applied to {programName}</p>

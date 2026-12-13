@@ -80,6 +80,23 @@ describe('SwitchProgramDialog — focus and name', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
   });
 
+  it('keeps focus in the dialog while a retry runs, and clears the old error', async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {};
+    (switchProgram as jest.Mock)
+      .mockReset()
+      .mockRejectedValueOnce(new Error('Switch failed on the server'))
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ macrocycleNum: 2 }); }));
+    render(<Harness />);
+    await user.click(screen.getByRole('button', { name: 'Choose This Program' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm Switch' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Confirm Switch' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+    finish();
+  });
+
   // Next runs development builds in Strict Mode, which runs each effect twice; the
   // usability test found focus left on the page after Escape there.
   it('returns focus to the opener under Strict Mode', async () => {
