@@ -39,6 +39,11 @@ export type TimerEvent =
   | { type: 'togglePause' }
   /** Adds or removes seconds from the current rest phase. */
   | { type: 'nudge'; seconds: number }
+  /**
+   * Restarts the current phase at its full planned length (#2187), dropping any
+   * nudge. A paused run stays paused.
+   */
+  | { type: 'reset' }
   | { type: 'end' }
   /** Re-resolves the run's anchor against a queue rebuilt under it. */
   | { type: 'reanchor' }
@@ -154,6 +159,13 @@ export function reduceTimerRun(
       const floor = phase && phase.kind === 'rest' ? -phase.dur : 0;
       const bonus = Math.max(floor, run.bonus + event.seconds);
       return bonus === run.bonus ? run : { ...run, bonus };
+    }
+
+    case 'reset': {
+      // A fresh start on the phase the run is on, so its clock, its nudge and its
+      // countdown cues all begin again. Read through the anchor, as `tick` does.
+      const active = activeTimerPhase(ctx.queue, run);
+      return active ? startAt(run, ctx, active.index, undefined, run?.pausedAt != null) : run;
     }
 
     case 'end':

@@ -41,7 +41,7 @@
 /* Focusable because it is aria-disabled (not `disabled`), so the "Coming soon"
    reason is reachable by keyboard/AT users — give it a visible focus ring. */
 .editButton:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-accent-mark);
   outline-offset: 2px;
 }
 
