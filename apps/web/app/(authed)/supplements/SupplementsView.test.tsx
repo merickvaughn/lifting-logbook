@@ -227,7 +227,7 @@ describe('SupplementsView for a new stack', () => {
   });
 
   it('shows an active item with no doses under Not scheduled', () => {
-    const fresh = { id: 'new', name: 'New powder', keyCompound: '', timing: '', shortNote: '', longNote: '', status: 'active' as const, unverified: false, links: [], category: '', typicalRange: '', ingredients: [], doses: [] };
+    const fresh = { id: 'new', name: 'New powder', manufacturer: '', keyCompound: '', purpose: '', timing: '', shortNote: '', longNote: '', status: 'active' as const, unverified: false, links: [], category: '', typicalRange: '', ingredients: [], doses: [] };
     render(<SupplementsView stack={{ ...STACK, items: [fresh] }} />);
     const unscheduled = screen.getByRole('region', { name: 'Not scheduled' });
     expect(within(unscheduled).getByRole('button', { name: /New powder/ })).toHaveTextContent('dose?No dose yet');

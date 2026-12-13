@@ -158,10 +158,22 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
       <section>
         <h3 className={styles.sectionHeading}>How you take it</h3>
         <dl className={styles.facts}>
+          {item.manufacturer && (
+            <>
+              <dt>Manufacturer</dt>
+              <dd>{item.manufacturer}</dd>
+            </>
+          )}
           {item.keyCompound && (
             <>
               <dt>Key compound</dt>
               <dd>{item.keyCompound}</dd>
+            </>
+          )}
+          {item.purpose && (
+            <>
+              <dt>Purpose</dt>
+              <dd>{item.purpose}</dd>
             </>
           )}
           <dt>Dose</dt>

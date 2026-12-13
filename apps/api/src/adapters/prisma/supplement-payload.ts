@@ -154,7 +154,9 @@ export function parseItem(value: Json | undefined): SupplementItem {
   return {
     id: string(o, 'id'),
     name: string(o, 'name', ''),
+    manufacturer: string(o, 'manufacturer', ''),
     keyCompound: string(o, 'keyCompound', ''),
+    purpose: string(o, 'purpose', ''),
     timing: string(o, 'timing', ''),
     shortNote: string(o, 'shortNote', ''),
     longNote: string(o, 'longNote', ''),
@@ -171,7 +173,7 @@ export function parseItem(value: Json | undefined): SupplementItem {
   };
 }
 
-const DETAIL_KEYS = ['name', 'keyCompound', 'timing', 'shortNote', 'longNote', 'category', 'typicalRange'] as const;
+const DETAIL_KEYS = ['name', 'manufacturer', 'keyCompound', 'purpose', 'timing', 'shortNote', 'longNote', 'category', 'typicalRange'] as const;
 
 function parseDetails(value: Json | undefined): Partial<SupplementItemDetails> {
   const o = object(value, 'changes');

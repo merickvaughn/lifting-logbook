@@ -131,7 +131,7 @@ describe('Supplements HTTP (e2e, in-memory adapters)', () => {
   it('rejects an explicit null rather than storing it or failing on it', async () => {
     const { inject, add, changes, get } = newUser();
     const item = await add('Magnesium');
-    for (const field of ['name', 'status', 'doses', 'ingredients', 'links', 'keyCompound', 'unverified', 'category', 'typicalRange']) {
+    for (const field of ['name', 'status', 'doses', 'ingredients', 'links', 'keyCompound', 'manufacturer', 'purpose', 'unverified', 'category', 'typicalRange']) {
       const res = await inject('PATCH', `/supplements/items/${item.id}?today=${TODAY}`, { [field]: null });
       expect([field, res.statusCode]).toEqual([field, 400]);
     }
@@ -215,6 +215,24 @@ describe('Supplements HTTP (e2e, in-memory adapters)', () => {
     expect((await changes()).slice(1)).toEqual([
       { type: 'edited', date: TODAY, seq: 2, itemId: item.id, changes: { links, category: 'Sleep', typicalRange: '200-400 mg' } },
     ]);
+  });
+
+  it('saves a manufacturer and purpose on create, edits them as one `edited` change, and reads them back (#2214)', async () => {
+    const { ok, add, changes } = newUser();
+    const item = await add('Creatine', { manufacturer: 'Thorne', purpose: 'Strength' });
+    expect(item).toMatchObject({ manufacturer: 'Thorne', purpose: 'Strength' });
+    const stack = await ok('PATCH', `/supplements/items/${item.id}?today=${TODAY}`, { manufacturer: 'Klean', purpose: 'Power' });
+    expect(stack.items[0]).toMatchObject({ manufacturer: 'Klean', purpose: 'Power' });
+    expect((await changes()).slice(1)).toEqual([
+      { type: 'edited', date: TODAY, seq: 2, itemId: item.id, changes: { manufacturer: 'Klean', purpose: 'Power' } },
+    ]);
+  });
+
+  it('defaults manufacturer and purpose to blank, and rejects a manufacturer over the name limit', async () => {
+    const { add, inject } = newUser();
+    expect(await add('Glycine')).toMatchObject({ manufacturer: '', purpose: '' });
+    const res = await inject('POST', `/supplements/items?today=${TODAY}`, { name: 'Zinc', manufacturer: 'x'.repeat(201) });
+    expect(res.statusCode).toBe(400);
   });
 
   it('logs only the fields an update changes, and nothing for an update that changes nothing', async () => {
