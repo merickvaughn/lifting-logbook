@@ -40,8 +40,9 @@ bundle built for staging isn't reused. From `apps/mobile`, in Git Bash:
 EXPO_PUBLIC_APP_ENV=production npx expo start --dev-client --clear
 ```
 
-or, in PowerShell, `$env:EXPO_PUBLIC_APP_ENV='production'; npx expo start --dev-client --clear`. The
-same variable works with `npx expo run:android`. Expo inlines `EXPO_PUBLIC_*` variables into the
+or, in PowerShell, `$env:EXPO_PUBLIC_APP_ENV='production'; npx expo start --dev-client --clear`.
+PowerShell keeps that variable for the rest of the terminal session, so run
+`Remove-Item Env:EXPO_PUBLIC_APP_ENV` before going back to staging there. The same variable works with `npx expo run:android`. Expo inlines `EXPO_PUBLIC_*` variables into the
 bundle ([Expo environment variables](https://docs.expo.dev/guides/environment-variables/)), so the
 installed development build needs no rebuild to switch: restart Metro with the other value. A
 production build signs in to the real accounts and reads and writes real data. Production's Clerk
