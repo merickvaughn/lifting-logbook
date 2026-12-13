@@ -1,0 +1,50 @@
+import { render, screen } from '@testing-library/react-native';
+import { KeyboardAvoidingView, ScrollView, Text } from 'react-native';
+
+import HomeScreen from './app/(authed)/index';
+import SignInScreen from './app/sign-in';
+import { Screen } from './components/Screen';
+import { ThemeProvider } from './theme';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
+const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
+
+jest.mock('expo-router', () => ({ Redirect: () => null }));
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+
+beforeEach(() => resetClerk());
+
+// #2102: a form's buttons stay above the keyboard because the screen pads its content up by the
+// keyboard's height and scrolls. Kept outside app/, where Expo Router would treat a test file as a route.
+describe('Screen', () => {
+  it('moves out of the keyboard’s way and scrolls, letting a tap reach a button', () => {
+    render(
+      <ThemeProvider>
+        <Screen testID="frame">
+          <Text>Form</Text>
+        </Screen>
+      </ThemeProvider>,
+    );
+    const frame = screen.UNSAFE_getByType(KeyboardAvoidingView);
+    expect(frame.props.testID).toBe('frame');
+    // `padding` keeps the space it frees inside the themed frame; `height` left a strip of the
+    // window's own color under the frame on Android after the keyboard closed.
+    expect(frame.props.behavior).toBe('padding');
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');
+    expect(screen.getByText('Form')).toBeTruthy();
+  });
+
+  it.each([
+    ['sign-in', SignInScreen, 'sign-in-screen'],
+    ['home', HomeScreen, 'home-screen'],
+  ])('frames the %s screen', (name, Component, testID) => {
+    clerk.isSignedIn = name === 'home';
+    render(
+      <ThemeProvider>
+        <Component />
+      </ThemeProvider>,
+    );
+    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.testID).toBe(testID);
+  });
+});

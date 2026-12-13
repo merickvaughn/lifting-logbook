@@ -25,6 +25,7 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 9 | [`config.ts`](config.ts) | Which environment a build talks to: its API URL and Clerk publishable key, both public values, picked by `EXPO_PUBLIC_APP_ENV` (default `staging`) |
 | 10 | [`auth.ts`](auth.ts), [`api.ts`](api.ts) | The auth-header strategy (the Clerk session token as a bearer header) and `useApiClient()`, the one API client |
 | 11 | [`components/Button.tsx`](components/Button.tsx) | The shared button, at least 48 dp tall |
+| 12 | [`components/Screen.tsx`](components/Screen.tsx) | The frame every screen draws in: themed background, padding, centred content that moves above the keyboard and scrolls. Wrap a new screen in it rather than a bare `View`, so its form buttons stay visible with the keyboard open |
 
 ## Environments
 
