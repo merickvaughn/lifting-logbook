@@ -24,7 +24,8 @@ export function supplementsRows(state: SupplementStackState): Cell[][] {
   const dayTypeName = new Map(state.dayTypes.map((d) => [d.id, d.name]));
   const rows: Cell[][] = [SUPPLEMENTS_HEADER];
   for (const item of state.items) {
-    const notes = joinNonEmpty([item.shortNote, item.longNote], '\n\n');
+    // Purpose rides in Notes, where a sheet import's Purpose went before it had a field (#2214).
+    const notes = joinNonEmpty([item.purpose && `Purpose: ${item.purpose}`, item.shortNote, item.longNote], '\n\n');
     const links = item.links.map((l) => (l.label ? `${l.label}: ${l.url}` : l.url)).join('\n');
     const shared = [item.timing, notes, links, item.status];
     if (item.doses.length === 0) rows.push([item.name, '', '', '', '', ...shared]);
