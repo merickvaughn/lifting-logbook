@@ -14,8 +14,8 @@ jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());
 
-// #2102: a form's buttons stay above the keyboard because the screen shrinks to the space above it
-// and scrolls. Kept outside app/, where Expo Router would treat a test file as a route.
+// #2102: a form's buttons stay above the keyboard because the screen pads its content up by the
+// keyboard's height and scrolls. Kept outside app/, where Expo Router would treat a test file as a route.
 describe('Screen', () => {
   it('moves out of the keyboard’s way and scrolls, letting a tap reach a button', () => {
     render(

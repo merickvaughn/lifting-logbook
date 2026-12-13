@@ -10,8 +10,8 @@ type Props = {
 
 /**
  * The frame every screen draws in: the theme's background, 24 dp padding, and content centred on
- * the screen. When the keyboard opens, the frame shrinks to the space above it and the content
- * scrolls, so a form's buttons stay where they can be seen and tapped (#2102).
+ * the screen. When the keyboard opens, the frame pads its content up by the keyboard's height and
+ * the content scrolls, so a form's buttons stay where they can be seen and tapped (#2102).
  *
  * The app draws edge to edge (Expo SDK 55), so Android no longer resizes the window for the
  * keyboard and `softwareKeyboardLayoutMode` has nothing to resize; the padding has to come from
