@@ -49,6 +49,7 @@ const emptyRows = (): UserDataRows => ({
   supplementMixParts: [],
   supplementChanges: [],
   googleSheetLinks: [],
+  medications: [],
 });
 
 const record = (overrides: Partial<LiftRecordExportRow> = {}): LiftRecordExportRow => ({

@@ -16,6 +16,7 @@ import {
 import { IUserSettingsRepository } from '../../ports/IUserSettingsRepository';
 import { InMemoryStrengthGoalRepository } from './strength-goal.adapter';
 import { InMemorySupplementRepository } from './supplement.adapter';
+import { InMemoryMedicationRepository } from './medication.adapter';
 import { InMemoryTrainingMaxRepository } from './training-max.adapter';
 
 /**
@@ -36,6 +37,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     private readonly userSettings: IUserSettingsRepository,
     private readonly supplement: InMemorySupplementRepository,
     private readonly googleSheetLink: InMemoryGoogleSheetLinkRepository,
+    private readonly medication: InMemoryMedicationRepository,
     // Left out where one spec store serves every user (SystemDbRepositoryFactory), so an export
     // can't carry another user's programs.
     private readonly liftingProgramSpec?: InMemoryLiftingProgramSpecRepository,
@@ -134,6 +136,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       focusBlocks: [],
       focusDayStates: [],
       googleSheetLinks: this.googleSheetLink.exportRows(),
+      medications: this.medication.exportRows(),
       ...this.supplement.exportRows(),
     };
   }

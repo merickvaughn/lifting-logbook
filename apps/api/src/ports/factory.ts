@@ -23,6 +23,7 @@ import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
 import { ISavedGroupRepository } from './ISavedGroupRepository';
 import { IStrengthGoalRepository } from './IStrengthGoalRepository';
 import { ISupplementRepository } from './ISupplementRepository';
+import { IMedicationRepository } from './IMedicationRepository';
 import { ITrainingMaxHistoryRepository } from './ITrainingMaxHistoryRepository';
 import { ITrainingMaxRepository } from './ITrainingMaxRepository';
 import { ITrainingDataRepository } from './ITrainingDataRepository';
@@ -44,6 +45,7 @@ export interface RepositoryBundle {
   googleSheetLink: IGoogleSheetLinkRepository;
   idempotencyKey: IIdempotencyKeyRepository;
   macrocycle: IMacrocycleRepository;
+  medication: IMedicationRepository;
   macrocycleDashboard: IMacrocycleDashboardRepository;
   macrocycleScheduledWorkout: IMacrocycleScheduledWorkoutRepository;
   importBatch: IImportBatchRepository;

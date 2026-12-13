@@ -96,6 +96,30 @@ describe('Supplement suggestion routes (#1381, e2e, in-memory adapters, provider
     expect(rawLines.join('\n')).not.toContain('Zorblax');
   });
 
+  it("sends no medication to the provider or the label database, though the user has one (#1382)", async () => {
+    const outbound = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ hits: [] }), { status: 200 }));
+    const send = jest.spyOn(OpenAICompatibleLlmClient.prototype, 'send').mockResolvedValue({
+      output: { suggestion: null },
+      inputTokens: 1,
+      outputTokens: 1,
+      truncated: false,
+    });
+    const user = { authorization: `Bearer supplement-suggestions-e2e-${++nextUser}`, 'content-type': 'application/json' };
+    const inject = (url: string, body: unknown) =>
+      app.getHttpAdapter().getInstance().inject({ method: 'POST', url, headers: user, payload: JSON.stringify(body) });
+    const created = await inject('/medications', { name: 'Zymotrex Quinolone', drugClass: 'quinolone-antibiotic' });
+    expect(created.statusCode).toBe(201);
+
+    expect((await inject('/supplements/ai-suggestion', { name: 'Magnesium' })).statusCode).toBe(200);
+    expect((await inject('/supplements/label-lookup', { name: 'Magnesium' })).statusCode).toBe(200);
+
+    // Both calls reached their targets, so the absence below is the payload's doing.
+    expect(send).toHaveBeenCalled();
+    expect(outbound).toHaveBeenCalled();
+    const sent = JSON.stringify([send.mock.calls, outbound.mock.calls]);
+    expect(sent).not.toMatch(/zymotrex|quinolone|medication/i);
+  });
+
   it('answers a lookup with no usable name none, and 400s one with no name', async () => {
     const outbound = jest.spyOn(globalThis, 'fetch');
     expect((await post('/supplements/label-lookup', { name: ' \n ' })).json()).toEqual({ status: 'none' });

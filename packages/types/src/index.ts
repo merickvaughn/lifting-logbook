@@ -7,6 +7,7 @@ export type * from './analytics';
 export type * from './focus';
 export type * from './progression';
 export type * from './supplements';
+export type * from './medications';
 export type * from './google-sheet';
 export type * from './errors';
 export type * from './phases';

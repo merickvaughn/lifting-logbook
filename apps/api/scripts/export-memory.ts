@@ -73,6 +73,7 @@ function seed(): UserDataRows {
     supplementMixParts: [],
     supplementChanges: [],
     googleSheetLinks: [],
+    medications: [],
   };
 }
 

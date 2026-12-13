@@ -7,6 +7,7 @@ export * from './IBodyWeightRepository';
 export * from './ICustomProgramRepository';
 export * from './IFocusRepository';
 export * from './ISupplementRepository';
+export * from './IMedicationRepository';
 export * from './IMacrocycleDashboardRepository';
 export * from './IMacrocycleRepository';
 export * from './IMacrocyclePlanningAgent';

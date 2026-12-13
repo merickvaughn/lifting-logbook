@@ -20,6 +20,12 @@ describe('supplement suggestion payload (#1381)', () => {
     expect(() => encodeURIComponent(sent)).not.toThrow();
   });
 
+  it('has no medication field: medications are not an input of the payload (#1382)', () => {
+    const payload = buildSupplementPayload('Magnesium');
+    expect(JSON.stringify(payload)).not.toMatch(/medication|drugClass|anticoagulant|quinolone/i);
+    expect(buildSupplementPayload).toHaveLength(1);
+  });
+
   it('is empty for a name with nothing usable', () => {
     expect(buildSupplementPayload(' \n\t ').untrustedName).toBe('');
   });

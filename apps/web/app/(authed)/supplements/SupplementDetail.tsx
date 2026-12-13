@@ -17,7 +17,9 @@ import {
   suggestedSearch,
   SLOT_LABEL,
   num,
+  INTERACTION_SOURCE,
   type AdvisoryNote,
+  type InteractionNote,
   type Stack,
 } from '@/lib/supplementsView';
 import styles from './supplements.module.css';
@@ -29,6 +31,8 @@ interface Props {
   item: SupplementItem;
   dayTypeId: string;
   notes: AdvisoryNote[];
+  /** Interactions with the lifter's medications (#1382). */
+  interactions?: InteractionNote[];
   onClose: () => void;
   /** Opens the item's Edit form above this panel. */
   onEdit: () => void;
@@ -37,7 +41,7 @@ interface Props {
 }
 
 /** The detail panel: a native modal `<dialog>`, so the browser traps focus and closes it on Esc. */
-export default function SupplementDetail({ stack, item, dayTypeId, notes, onClose, onEdit, onReplace }: Props) {
+export default function SupplementDetail({ stack, item, dayTypeId, notes, interactions = [], onClose, onEdit, onReplace }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -152,6 +156,21 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
               <strong>{n.line}.</strong> {n.explanation}
             </p>
           ))}
+        </section>
+      )}
+
+      {interactions.length > 0 && (
+        <section>
+          <h3 className={styles.sectionHeading}>Medication interactions</h3>
+          {interactions.map((x) => (
+            <p key={`${x.rule}:${x.medicationName}`} className={styles.callout}>
+              <strong>{x.medicationName}.</strong> {x.advice}{' '}
+              <a href={INTERACTION_SOURCE[x.source].url} target="_blank" rel="noopener noreferrer">
+                {INTERACTION_SOURCE[x.source].label}
+              </a>
+            </p>
+          ))}
+          <p className={styles.muted}>Confirm with a pharmacist.</p>
         </section>
       )}
 

@@ -28,6 +28,7 @@ import { PrismaSavedGroupRepository } from './saved-group.repository';
 import { PrismaPhaseStretchRepository } from './phase-stretch.repository';
 import { PrismaStrengthGoalRepository } from './strength-goal.repository';
 import { PrismaSupplementRepository } from './supplement.repository';
+import { PrismaMedicationRepository } from './medication.repository';
 import { PrismaTrainingMaxRepository } from './training-max.repository';
 import { PrismaTrainingMaxHistoryRepository } from './training-max-history.repository';
 import { PrismaWorkoutDateOverrideRepository } from './workout-date-override.repository';
@@ -92,6 +93,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       savedGroup: new PrismaSavedGroupRepository(db, user.id),
       strengthGoal: new PrismaStrengthGoalRepository(db, user.id),
       supplement: new PrismaSupplementRepository(db, user.id),
+      medication: new PrismaMedicationRepository(db, user.id),
       trainingMax: new PrismaTrainingMaxRepository(db, user.id),
       trainingMaxHistory: new PrismaTrainingMaxHistoryRepository(db, user.id),
       trainingData: new PrismaTrainingDataRepository(db, user.id),

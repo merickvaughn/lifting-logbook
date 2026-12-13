@@ -86,6 +86,7 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     await owner.supplementItem.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.supplementDayType.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
     await owner.supplementChange.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
+    await owner.medication.deleteMany({ where: { userId: { in: [USER_ALICE, USER_BOB] } } });
   };
 
   beforeAll(async () => {
@@ -162,6 +163,11 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
       await owner.supplementChange.create({
         data: { userId, seq: 1, date: new Date('2026-11-20'), type: 'mix_split', payload: { mixId: `${userId}-mix` } },
       });
+    }
+
+    // Seed a medication for both users (#1382).
+    for (const userId of [USER_ALICE, USER_BOB]) {
+      await owner.medication.create({ data: { userId, name: 'Example', drugClass: 'other' } });
     }
 
     // Seed both users' lift modifications (#1151).
@@ -347,6 +353,27 @@ describeOrSkip('Row-Level Security (e2e, lifting_app role)', () => {
     await expect(
       asUser(appDb, USER_ALICE, (tx) => supplementTable(tx, table).create({ data: { ...bobRows[0], ...key } })),
     ).rejects.toThrow(/row-level security/);
+  });
+
+  it("cannot read or write another user's medication rows, and fails closed (#1382)", async () => {
+    const rows = await asUser(appDb, USER_ALICE, (tx) => tx.medication.findMany());
+    expect(rows.map((row) => row.userId)).toEqual([USER_ALICE]);
+    expect(await asUser(appDb, null, (tx) => tx.medication.count())).toBe(0);
+
+    // An unscoped update or delete reaches only Alice's own row.
+    const updated = await asUser(appDb, USER_ALICE, (tx) => tx.medication.updateMany({ data: { name: 'Changed' } }));
+    expect(updated.count).toBe(1);
+    const bob = await owner.medication.findMany({ where: { userId: USER_BOB } });
+    expect(bob.map((row) => row.name)).toEqual(['Example']);
+
+    // A row under Bob's id: only WITH CHECK stops Alice writing it.
+    await expect(
+      asUser(appDb, USER_ALICE, (tx) => tx.medication.create({ data: { userId: USER_BOB, name: 'Planted', drugClass: 'other' } })),
+    ).rejects.toThrow(/row-level security/);
+
+    const deleted = await asUser(appDb, USER_ALICE, (tx) => tx.medication.deleteMany());
+    expect(deleted.count).toBe(1);
+    expect(await owner.medication.count({ where: { userId: USER_BOB } })).toBe(1);
   });
 
   it("isolates supplement_change reads and inserts, and lifting_app can't update or delete a change (#1374)", async () => {
