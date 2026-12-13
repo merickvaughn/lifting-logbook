@@ -90,7 +90,7 @@ describe('WorkoutLogger — the AMRAP badge (#2204)', () => {
     const row = within(setRow(2));
     const badge = row.getByRole('button', { name: /^AMRAP/ });
     const explanation = document.getElementById(badge.getAttribute('aria-controls') ?? '');
-    expect(explanation).not.toBeNull();
+    if (!explanation) throw new Error('the badge controls no element');
     expect(setRow(2)).toContainElement(explanation);
     expect(explanation).not.toBeVisible();
 
@@ -98,7 +98,7 @@ describe('WorkoutLogger — the AMRAP badge (#2204)', () => {
     expect(badge).toHaveAttribute('aria-expanded', 'true');
     expect(explanation).toBeVisible();
     expect(explanation).toHaveTextContent(definition);
-    expect(within(explanation as HTMLElement).getByRole('link', { name: 'More in the Glossary' })).toHaveAttribute(
+    expect(within(explanation).getByRole('link', { name: 'More in the Glossary' })).toHaveAttribute(
       'href',
       '/glossary#amrap',
     );
