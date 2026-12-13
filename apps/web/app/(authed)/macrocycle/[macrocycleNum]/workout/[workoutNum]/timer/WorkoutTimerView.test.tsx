@@ -207,11 +207,42 @@ describe('WorkoutTimerView', () => {
     expect(screen.getByText('Ready')).toBeInTheDocument();
   });
 
+  // #2187: restarting the current countdown, for example after an interruption.
+  it('resets the running set to its full length, and a reload shows it', async () => {
+    const T0 = 1_800_000_000_000;
+    let now = T0;
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const user = userEvent.setup();
+      const { unmount } = await renderView();
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      // A warm-up set is half a minute by default; ten seconds of it pass.
+      now = T0 + 10_000;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      expect(screen.getByRole('timer')).toHaveTextContent('0:20');
+
+      await user.click(screen.getByRole('button', { name: 'Reset countdown' }));
+      expect(screen.getByRole('timer')).toHaveTextContent('0:30');
+      expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled();
+
+      await settleTimerStorage();
+      unmount();
+      await renderView();
+      expect(screen.getByRole('timer')).toHaveTextContent('0:30');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('disables the run controls while idle', async () => {
     await renderView();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '+30s' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reset countdown' })).toBeDisabled();
   });
 
   it('lists the session queue with a row per phase', async () => {

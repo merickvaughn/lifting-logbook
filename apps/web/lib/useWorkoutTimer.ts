@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   activeTimerPhase,
+  formatDuration,
   applyClassifications,
   buildTimerQueue,
   defaultTimerSettings,
@@ -83,6 +84,8 @@ export interface WorkoutTimerControls {
   togglePause: () => void;
   /** Adds or removes seconds from the current rest phase. */
   nudge: (seconds: number) => void;
+  /** Restarts the current phase at its full length; a paused run stays paused (#2187). */
+  reset: () => void;
   /** Ends the session and clears the persisted run. */
   end: () => void;
 }
@@ -104,6 +107,9 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
 
 /** What both surfaces say once the last timed set is behind the lifter (#1921). */
 export const WORKOUT_FINISHED_LABEL = 'Every timed set is done';
+
+/** What both surfaces say when the current countdown is reset (#2187), before the phase. */
+export const RESET_ANNOUNCEMENT = 'Countdown reset';
 
 /** Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). */
 export const TIMER_LOGS_NOTHING_HINT = "The timer logs nothing: record your sets with Start Logging";
@@ -425,6 +431,20 @@ export function useWorkoutTimer(
     [dispatch],
   );
 
+  // The phase stays the same, so the phase announcement doesn't fire; say the reset instead,
+  // since the countdown itself is a silent role="timer" (#2187).
+  const reset = useCallback(() => {
+    const active = activeTimerPhase(queue, runRef.current);
+    if (!active) return;
+    const paused = runRef.current?.pausedAt != null;
+    dispatch({ type: 'reset' });
+    // The restored time and whether it waits, since a nudge is dropped and a pause is kept.
+    setAnnouncement(
+      `${RESET_ANNOUNCEMENT} to ${formatDuration(active.phase.dur)}${paused ? ', paused' : ''}: ` +
+        `${active.phase.label}, ${phaseSubject(active.phase)}`,
+    );
+  }, [queue, dispatch]);
+
   const end = useCallback(() => {
     dispatch({ type: 'end' });
     setAnnouncement('');
@@ -532,6 +552,7 @@ export function useWorkoutTimer(
     previous,
     togglePause,
     nudge,
+    reset,
     end,
   };
 }
