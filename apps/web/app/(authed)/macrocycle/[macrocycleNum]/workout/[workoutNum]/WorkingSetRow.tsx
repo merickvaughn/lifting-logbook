@@ -30,6 +30,7 @@ import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/clie
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import { AmrapBadge, AmrapExplanation } from './AmrapBadge';
 import { ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
 import StageRows from './StageRows';
@@ -173,6 +174,8 @@ export default function WorkingSetRow({
   const setName = liftLabel === undefined ? `set ${set.setNum}` : `${liftLabel} set ${set.setNum}`;
   const choices = editChoices(modifications, loggedRecord);
   const errorId = useId();
+  const amrapId = useId();
+  const [amrapOpen, setAmrapOpen] = useState(false);
   const weightInput = useRef<HTMLInputElement>(null);
   const repsInput = useRef<HTMLInputElement>(null);
 
@@ -375,7 +378,13 @@ export default function WorkingSetRow({
         onSubmit={isEdit ? handleSave : handleLog}
       >
         <span className={styles.setNum}>{setTitle}</span>
-        {set.amrap && <span className={styles.amrapBadge}>AMRAP</span>}
+        {set.amrap && (
+          <AmrapBadge
+            expanded={amrapOpen}
+            controls={amrapId}
+            onToggle={() => setAmrapOpen((open) => !open)}
+          />
+        )}
         <label className={styles.srOnly} htmlFor={`weight-${lift}-${set.setNum}`}>
           {editsTotal ? 'Total weight (lbs)' : 'Weight (lbs)'}
         </label>
@@ -421,6 +430,8 @@ export default function WorkingSetRow({
           aria-describedby={badEntry?.reps ? errorId : undefined}
           aria-label={liftLabel === undefined ? 'Reps' : `${setName} reps`}
         />
+        {/* On a line of its own straight after the badge's weight × reps, so it opens near the badge (#2204). */}
+        {set.amrap && <AmrapExplanation id={amrapId} hidden={!amrapOpen} />}
         <label className={styles.srOnly} htmlFor={`notes-${lift}-${set.setNum}`}>
           Notes (optional)
         </label>
