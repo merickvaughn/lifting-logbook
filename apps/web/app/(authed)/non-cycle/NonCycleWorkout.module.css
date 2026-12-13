@@ -92,8 +92,20 @@
      at 1280 by 800; capped for short screens (#2164). */
   max-height: min(21.25rem, 60vh);
   overflow-y: auto;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
+}
+
+/* A short list or the message is stretched to cover Weight and Reps whole (#2192). The stretched
+   part lets a click through to the field under it; an option still takes its own click. */
+.comboList[data-stretched],
+.comboMessage[data-stretched] {
+  pointer-events: none;
+}
+
+.comboList[data-stretched] > .comboOption {
+  pointer-events: auto;
 }
 
 /* The no-match message sits where the list does, so it doesn't push the fields below down
@@ -135,9 +147,10 @@
     position: static;
   }
 
-  /* Taller rows for a thumb: 5.5 rows of 3rem, so the list ends on screen under the field. */
+  /* Taller rows for a thumb: 4.5 rows of 3rem, so the half row shows the list scrolls and the
+     Weight field below it is still on a 375 by 812 screen with the empty-field list open (#2192). */
   .comboList {
-    max-height: 16.5rem;
+    max-height: 13.5rem;
   }
 
   .comboOption {
