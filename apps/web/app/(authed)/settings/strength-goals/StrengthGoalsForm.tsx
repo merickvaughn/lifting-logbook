@@ -330,7 +330,7 @@ export default function StrengthGoalsForm({
           <button
             type="button"
             ref={bwCardRef}
-            className={styles.bodyWeightCard}
+            className={`${styles.bodyWeightCard} focus-ring`}
             onClick={() => {
               setEditingBw(true);
               setBwInput(
