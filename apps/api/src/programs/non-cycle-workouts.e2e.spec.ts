@@ -19,6 +19,7 @@ import { seedTrainingMaxes } from '../adapters/in-memory/fixtures';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
+import { withFakeDate } from '../testing/with-fake-date';
 
 /** Non-cycle workouts (proposal 2026-11-06, decision 23, #1184), in-memory adapters. */
 describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
@@ -129,11 +130,7 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
     // #2075: a run that crosses UTC midnight between two lines still means the same days by them.
     it('refuses a set on another day after the clock passes UTC midnight mid-test', async () => {
       const { inject, start } = newUser();
-      jest.useFakeTimers({
-        now: new Date(`${TODAY}T23:59:59.000Z`),
-        doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'setInterval', 'queueMicrotask', 'clearTimeout', 'clearInterval', 'clearImmediate'],
-      });
-      try {
+      await withFakeDate(new Date(`${TODAY}T23:59:59.000Z`), async () => {
         const workout = await start({ date: TODAY });
         jest.setSystemTime(new Date(new Date(`${TODAY}T00:00:00.000Z`).getTime() + 86_400_000 + 1_000));
         const set = (date: string) =>
@@ -142,9 +139,7 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
           }, workout.macrocycleId);
         expect((await set(isoDay(-1))).statusCode).toBe(400);
         expect((await set(TODAY)).statusCode).toBe(201);
-      } finally {
-        jest.useRealTimers();
-      }
+      });
     });
 
     it('adds later sets on the workout’s date, past workout 1000', async () => {

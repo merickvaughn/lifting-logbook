@@ -19,6 +19,7 @@ import {
   failingKeyWrapper,
 } from './fakes';
 import { createTestApp } from '../testing/create-test-app';
+import { withFakeDate } from '../testing/with-fake-date';
 
 /**
  * In-memory E2E for linking a Google Sheet (#1432, ADR-047). Google is a fake client and KMS a
@@ -101,7 +102,6 @@ describe('Google Sheet link (e2e, in-memory)', () => {
   });
   afterEach(async () => {
     jest.restoreAllMocks();
-    jest.useRealTimers();
     await app.close();
   });
 
@@ -197,8 +197,9 @@ describe('Google Sheet link (e2e, in-memory)', () => {
 
     it('rejects an expired state', async () => {
       const { state } = await authorize(app, 'gs-expired');
-      jest.useFakeTimers({ now: Date.now() + 10 * 60_000 + 1, doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'queueMicrotask'] });
-      const res = await call(app, 'POST', '/callback', 'gs-expired', { code: FAKE_CODE, state });
+      const res = await withFakeDate(Date.now() + 10 * 60_000 + 1, () =>
+        call(app, 'POST', '/callback', 'gs-expired', { code: FAKE_CODE, state }),
+      );
       expect(res.statusCode).toBe(400);
       expect(google.calls).toEqual([]);
     });

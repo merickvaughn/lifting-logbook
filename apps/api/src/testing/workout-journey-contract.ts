@@ -11,6 +11,7 @@ import type {
   WorkoutResponse,
 } from '@lifting-logbook/types';
 import { programClient, type ProgramClient } from './program-completion';
+import { withFakeDate } from './with-fake-date';
 
 /**
  * One backend the workout journey runs against (#2119). `workout-journey.e2e.spec.ts` supplies the
@@ -108,18 +109,9 @@ export function describeWorkoutJourney(backend: JourneyBackend): void {
     it('starts the program with its training maxes', async () => {
       // A max moves only for a set dated after it was set (updateMaxes' `newer`), and the API dates
       // a max by its clock. The lifter sets the maxes before the program starts, so the clock reads
-      // that day for this one request. Every timer Jest can fake except `Date` stays real, so the app's
-      // timers run as usual.
-      jest.useFakeTimers({
-        now: new Date(`${MAXES_SET}T12:00:00Z`),
-        doNotFake: [
-          'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
-          'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval',
-          'clearInterval', 'setTimeout', 'clearTimeout',
-        ],
-      });
-      try {
-        await lifter().setMaxes({
+      // that day for this one request. The app's timers stay real.
+      await withFakeDate(new Date(`${MAXES_SET}T12:00:00Z`), () =>
+        lifter().setMaxes({
           [BENCH]: 200,
           // A bodyweight lift's max is a total load (#1613): 200 is body weight plus 20 added.
           [PULL_UP]: 200,
@@ -127,10 +119,8 @@ export function describeWorkoutJourney(backend: JourneyBackend): void {
           'Cable Row': 150,
           Deadlift: 300,
           Squat: 250,
-        });
-      } finally {
-        jest.useRealTimers();
-      }
+        }),
+      );
       await call(201, 'POST', `${BASE}/macrocycles/initialize`, { macrocycleDate: DAY_1 });
       await lifter().holdMacrocycleId();
       const first = await workout();
