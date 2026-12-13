@@ -100,6 +100,8 @@ describe('Download My Data HTTP (e2e, in-memory adapters)', () => {
     for (const name of ['Citrulline', 'Beta-alanine']) {
       const res = await write('POST', '/supplements/items?today=2026-11-20', {
         name,
+        manufacturer: 'Nutricost',
+        purpose: 'Pump',
         doses: [{ slot: 'pre', amount: '1', servings: 1, dayTypes: ['lift'] }],
       });
       expect(res.statusCode).toBe(201);
@@ -117,6 +119,8 @@ describe('Download My Data HTTP (e2e, in-memory adapters)', () => {
       ['Citrulline', true],
       ['Beta-alanine', true],
     ]);
+    // The item's own columns go out whole, the manufacturer and purpose with them (#2214).
+    expect(tables.supplementItems[1]).toMatchObject({ manufacturer: 'Nutricost', purpose: 'Pump' });
     expect(tables.supplementDoses).toHaveLength(3);
     expect(tables.supplementMixParts).toHaveLength(2);
     expect(tables.supplementChanges.map((c: { type: string }) => c.type)).toEqual(['day_types_set', 'added', 'added', 'mix_created']);

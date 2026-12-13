@@ -79,7 +79,7 @@ import {
   UpdateSupplementItemDto,
 } from './supplements.dto';
 
-const DETAIL_KEYS = ['name', 'keyCompound', 'timing', 'shortNote', 'longNote', 'links', 'ingredients', 'category', 'typicalRange'] as const;
+const DETAIL_KEYS = ['name', 'manufacturer', 'keyCompound', 'purpose', 'timing', 'shortNote', 'longNote', 'links', 'ingredients', 'category', 'typicalRange'] as const;
 
 /** `GET /changes` page size: the default, and the most one request may ask for. */
 const CHANGES_PAGE = 200;
@@ -271,7 +271,9 @@ export class SupplementsController {
         ? itemFromCatalog(entry, body)
         : {
             name: body.name,
+            manufacturer: body.manufacturer ?? '',
             keyCompound: body.keyCompound ?? '',
+            purpose: body.purpose ?? '',
             timing: body.timing ?? '',
             shortNote: body.shortNote ?? '',
             longNote: body.longNote ?? '',
@@ -384,13 +386,14 @@ export class SupplementsController {
         const typed = {
           name: row.name,
           ...(timing === '' ? {} : { timing }),
+          purpose: row.purpose ?? '',
           shortNote: row.shortNote,
           longNote: row.longNote,
           links: row.links,
         };
         const fields = entry
           ? itemFromCatalog(entry, typed)
-          : { keyCompound: '', category: '', typicalRange: '', ingredients: [], timing: '', ...typed };
+          : { manufacturer: '', keyCompound: '', category: '', typicalRange: '', ingredients: [], timing: '', ...typed };
         const item: SupplementItem = { id: randomUUID(), ...fields, status: row.status, unverified: false, doses };
         return { type: 'added', item, note: `Imported from ${body.source}` };
       });
@@ -602,7 +605,9 @@ export class SupplementsController {
       const mix: SupplementItem = {
         id,
         name: body.name,
+        manufacturer: '',
         keyCompound: '',
+        purpose: '',
         timing: first.timing,
         shortNote: '',
         longNote: '',

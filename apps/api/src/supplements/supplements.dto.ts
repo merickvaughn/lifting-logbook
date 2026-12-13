@@ -68,7 +68,9 @@ export class LinkDto {
 
 /** The fields an `edited` change sets, besides the name. */
 class ItemDetailsDto {
+  @Optional() @IsString() @MaxLength(NAME) manufacturer?: string;
   @Optional() @IsString() @MaxLength(NAME) keyCompound?: string;
+  @Optional() @IsString() @MaxLength(TEXT) purpose?: string;
   @Optional() @IsString() @MaxLength(NAME) timing?: string;
   @Optional() @IsString() @MaxLength(TEXT) shortNote?: string;
   @Optional() @IsString() @MaxLength(TEXT) longNote?: string;
@@ -155,6 +157,7 @@ export class ImportRowDto implements SupplementImportRowBody {
   @Optional() @IsString() @MaxLength(NAME) catalogKey?: string;
   @IsString() @MaxLength(NAME) amount!: string;
   @IsString() @MaxLength(NAME) timing!: string;
+  @Optional() @IsString() @MaxLength(TEXT) purpose?: string;
   @IsString() @MaxLength(TEXT) shortNote!: string;
   @IsString() @MaxLength(TEXT) longNote!: string;
   @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => LinkDto) links!: LinkDto[];
