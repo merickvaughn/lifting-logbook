@@ -417,6 +417,8 @@ function createInitialState() {
     lengthUnit: null,
     // The body-fat formula setting (#2072), null while unset.
     bodyFatFormula: null,
+    // The mid-thigh distance in cm (#2272), null to use the default for the length unit.
+    midThighDistanceCm: null,
   };
 }
 
@@ -1955,6 +1957,8 @@ const server = createServer(async (req, res) => {
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
+      midThighDistanceCm:
+        state.midThighDistanceCm ?? ((state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in')) === 'cm' ? 15 : 15.24),
     });
     return;
   }
@@ -1970,6 +1974,7 @@ const server = createServer(async (req, res) => {
     if ('unit' in body) state.unit = body.unit;
     if ('lengthUnit' in body) state.lengthUnit = body.lengthUnit;
     if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
+    if ('midThighDistanceCm' in body) state.midThighDistanceCm = body.midThighDistanceCm;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -1988,6 +1993,8 @@ const server = createServer(async (req, res) => {
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
+      midThighDistanceCm:
+        state.midThighDistanceCm ?? ((state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in')) === 'cm' ? 15 : 15.24),
     });
     return;
   }

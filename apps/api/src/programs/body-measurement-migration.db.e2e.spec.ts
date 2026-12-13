@@ -34,12 +34,13 @@ class Rollback extends Error {}
 // Needs no database: the API validates against the catalog, so a side or unit the catalog allows
 // and the CHECK refuses would be a 500 on write.
 describe('20261208213000_body_measurement CHECK constraints (#1864)', () => {
-  const sql = readFileSync(
-    path.join(__dirname, `../../prisma/migrations/${MIGRATION}/migration.sql`),
-    'utf8',
-  );
+  const read = (migration: string) =>
+    readFileSync(path.join(__dirname, `../../prisma/migrations/${migration}/migration.sql`), 'utf8');
+  // The unit CHECK was last replaced by the physique kinds migration (#2272), which added mm.
+  const sqlFor = (constraint: string) =>
+    constraint === 'body_measurement_unit_check' ? read('20261213200000_physique_measurement_kinds') : read(MIGRATION);
   const listed = (constraint: string): string[] => {
-    const match = new RegExp(`"${constraint}" CHECK \\("\\w+" IN \\(([^)]*)\\)\\)`).exec(sql);
+    const match = new RegExp(`"${constraint}" CHECK \\("\\w+" IN \\(([^)]*)\\)\\)`).exec(sqlFor(constraint));
     return match?.[1]?.split(',').map((v) => v.trim().replace(/^'|'$/g, '')) ?? [];
   };
 

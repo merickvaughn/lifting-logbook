@@ -29,6 +29,7 @@ export const RECORDABLE_MEASUREMENT_KINDS: readonly MeasurementKindDef[] = MEASU
 export const MEASUREMENT_GROUP_LABELS: Readonly<Record<Exclude<MeasurementGroup, 'weight'>, string>> = {
   static: 'Height and reach',
   circumference: 'Around the body',
+  skinfold: 'Skinfolds (calipers, in mm)',
   clothing: 'Clothing sizes',
   composition: 'Body composition',
 };
@@ -76,9 +77,11 @@ export function aroundToFlat(kind: string, around: number): number {
   return round(around / 2);
 }
 
-/** The unit a kind is entered and shown in, given the lifter's length unit. */
+/** The unit a kind is entered and shown in, given the lifter's length unit. Skinfolds are always mm (#2272). */
 export function displayUnitFor(kind: MeasurementKindDef, lengthUnit: LengthUnit): BodyMeasurementUnit {
-  return kind.valueType === 'percent' ? '%' : lengthUnit;
+  if (kind.valueType === 'percent') return '%';
+  if (kind.valueType === 'skinfold') return 'mm';
+  return lengthUnit;
 }
 
 /** A stored value in the unit it is shown in; percentages and values already in that unit pass through. */
@@ -87,6 +90,16 @@ export function convertMeasurement(value: number, from: BodyMeasurementUnit, to:
   if (from === 'in' && to === 'cm') return round(value * CM_PER_IN);
   if (from === 'cm' && to === 'in') return round(value / CM_PER_IN);
   throw new Error(`Can't convert ${from} to ${to}`);
+}
+
+/**
+ * A kind's how-to hint. Mid-thigh's names the lifter's distance above the kneecap (#2272), in the
+ * length unit, since every reading must be taken at the same point.
+ */
+export function measurementHint(kind: MeasurementKindDef, lengthUnit: LengthUnit, midThighDistanceCm: number): string {
+  if (kind.id !== 'mid_thigh') return kind.hint;
+  const distance = lengthUnit === 'cm' ? round(midThighDistanceCm) : round(midThighDistanceCm / CM_PER_IN);
+  return `${kind.hint} Your mid-thigh distance is ${distance} ${lengthUnit}.`;
 }
 
 function round(n: number): number {

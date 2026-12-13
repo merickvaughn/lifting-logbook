@@ -497,6 +497,9 @@ model UserSettings {
   // Which formula the calculated body-fat methods use (#2071): 'male' or 'female'. Null leaves
   // them unavailable. A formula choice, not a sex or gender field.
   bodyFatFormula              String?
+  // How far above the top of the kneecap mid-thigh is measured, in cm (#2272): 5 to 30. Null reads
+  // as 15 cm, or 6 in for a lifter who measures in inches.
+  midThighDistanceCm          Float?
 
   @@map("user_settings")
 }

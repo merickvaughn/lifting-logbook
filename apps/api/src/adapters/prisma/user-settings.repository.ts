@@ -11,6 +11,7 @@ import {
   isLiftProgressionType,
   LENGTH_UNIT_OPTIONS,
   resolveLengthUnit,
+  resolveMidThighDistanceCm,
   isValidSchedule,
 } from '@lifting-logbook/types/values';
 import { PrismaExecutor } from './prisma-tx.util';
@@ -43,14 +44,16 @@ function parseBodyFatFormula(value: unknown): BodyFatFormula | null {
 
 function toResponse(row: UserSettings | null): UserSettingsResponse {
   const unit = parseUnit(row?.unit);
+  const lengthUnit = resolveLengthUnit(parseLengthUnit(row?.lengthUnit), unit);
   return {
     activeProgram: row?.activeProgram ?? null,
     workoutSchedule: parseSchedule(row?.workoutSchedule),
     defaultWeightIncrement: row?.defaultWeightIncrement ?? null,
     unit,
-    lengthUnit: resolveLengthUnit(parseLengthUnit(row?.lengthUnit), unit),
+    lengthUnit,
     defaultProgression: parseDefaultProgression(row),
     bodyFatFormula: parseBodyFatFormula(row?.bodyFatFormula),
+    midThighDistanceCm: resolveMidThighDistanceCm(row?.midThighDistanceCm, lengthUnit),
   };
 }
 
@@ -105,6 +108,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     if (patch.unit !== undefined) update.unit = patch.unit;
     if (patch.lengthUnit !== undefined) update.lengthUnit = patch.lengthUnit;
     if (patch.bodyFatFormula !== undefined) update.bodyFatFormula = patch.bodyFatFormula;
+    if (patch.midThighDistanceCm !== undefined) update.midThighDistanceCm = patch.midThighDistanceCm;
     // The four columns are written together, so a new default never inherits a stale range
     // or increment from the one it replaces.
     const progression =
@@ -129,6 +133,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     if (patch.unit != null) create.unit = patch.unit;
     if (patch.lengthUnit != null) create.lengthUnit = patch.lengthUnit;
     if (patch.bodyFatFormula != null) create.bodyFatFormula = patch.bodyFatFormula;
+    if (patch.midThighDistanceCm != null) create.midThighDistanceCm = patch.midThighDistanceCm;
     Object.assign(create, progression);
 
     const row = await this.prisma.userSettings.upsert({

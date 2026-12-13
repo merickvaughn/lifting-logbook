@@ -183,6 +183,34 @@ describe('MeasurementsTab (#1866)', () => {
     ]);
   });
 
+  it('records a skinfold in mm and shows it in mm whatever the length unit (#2272)', async () => {
+    const user = await openTab([m('2026-11-01', 'skinfold_triceps', 12.5, 'none', 'mm')], 'in');
+    expect(latestRows()).toEqual([['Triceps skinfold', '12.5 mm', '2026-11-01']]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Lengths in' }), 'cm');
+    expect(latestRows()).toEqual([['Triceps skinfold', '12.5 mm', '2026-11-01']]);
+
+    expect(within(form()).getByRole('group', { name: 'Skinfolds (calipers, in mm)' })).toBeInTheDocument();
+    await user.type(within(form()).getByRole('spinbutton', { name: 'Abdomen skinfold (mm)' }), '18');
+    await user.clear(within(form()).getByLabelText('Measurement date'));
+    await user.type(within(form()).getByLabelText('Measurement date'), '2026-12-01');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() =>
+      expect(mockRecord).toHaveBeenCalledWith('2026-12-01', [
+        { kind: 'skinfold_abdomen', side: 'none', value: 18, unit: 'mm' },
+      ]),
+    );
+  });
+
+  it('names the mid-thigh distance from settings in the Mid-thigh hint (#2272)', async () => {
+    const user = userEvent.setup();
+    render(
+      <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} lengthUnit="cm" midThighDistanceCm={18} unit="kg" />,
+    );
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+    await user.click(within(form()).getByRole('button', { name: 'How to measure Mid-thigh' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Your mid-thigh distance is 18 cm.');
+  });
+
   it('shows a field’s hint from its info button by keyboard, as the button’s description', async () => {
     const user = await openTab();
     const info = within(form()).getByRole('button', { name: 'How to measure Chest' });

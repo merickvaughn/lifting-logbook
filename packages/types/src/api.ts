@@ -562,7 +562,8 @@ export const LENGTH_UNIT_OPTIONS = ['in', 'cm'] as const;
 /** `none` for a kind that isn't a limb, or a limb measured once; `left` and `right` otherwise. */
 export type BodyMeasurementSide = 'none' | 'left' | 'right';
 
-export type BodyMeasurementUnit = WeightUnit | LengthUnit | '%';
+/** `mm` is for skinfolds only (#2272): entered and shown in mm whatever the length unit. */
+export type BodyMeasurementUnit = WeightUnit | LengthUnit | '%' | 'mm';
 
 /**
  * How a body-fat reading was measured (#2069). The first two are calculated by the app from tape
@@ -594,6 +595,17 @@ export type BodyFatFormula = (typeof BODY_FAT_FORMULAS)[number];
  */
 export function resolveLengthUnit(stored: LengthUnit | null | undefined, weightUnit: WeightUnit | null | undefined): LengthUnit {
   return stored ?? (weightUnit === 'kg' ? 'cm' : 'in');
+}
+
+/** Where a mid-thigh reading is taken, in cm above the top of the kneecap (#2272): limits and defaults. */
+export const MID_THIGH_DISTANCE_LIMITS = { MIN_CM: 5, MAX_CM: 30 } as const;
+
+/** 15 cm, or 6 in (15.24 cm) for a lifter who measures in inches, so the default reads as a round number. */
+export const DEFAULT_MID_THIGH_DISTANCE_CM: Readonly<Record<LengthUnit, number>> = { cm: 15, in: 15.24 };
+
+/** The mid-thigh distance a lifter's settings read as: the one they set, else the default for their length unit. */
+export function resolveMidThighDistanceCm(stored: number | null | undefined, lengthUnit: LengthUnit): number {
+  return stored ?? DEFAULT_MID_THIGH_DISTANCE_CM[lengthUnit];
 }
 
 /** One recorded value, as `GET /measurements` returns it. */
@@ -1030,6 +1042,11 @@ export interface UserSettingsResponse {
   defaultProgression: DefaultProgressionSetting | null;
   /** Which formula the calculated body-fat methods use (#2071); null leaves them unavailable. */
   bodyFatFormula: BodyFatFormula | null;
+  /**
+   * How far above the top of the kneecap mid-thigh is measured, in cm (#2272): the lifter's choice,
+   * else what `resolveMidThighDistanceCm` gives for the length unit. Never null.
+   */
+  midThighDistanceCm: number;
 }
 
 export interface UpdateUserSettingsRequest {
@@ -1042,6 +1059,8 @@ export interface UpdateUserSettingsRequest {
   defaultProgression?: DefaultProgressionRequest | null;
   /** `null` clears it, which leaves the calculated body-fat methods unavailable (#2071). */
   bodyFatFormula?: BodyFatFormula | null;
+  /** In cm, within `MID_THIGH_DISTANCE_LIMITS`; `null` clears it so the default applies again. */
+  midThighDistanceCm?: number | null;
 }
 
 /**

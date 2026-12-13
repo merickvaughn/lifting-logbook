@@ -37,6 +37,8 @@ export interface UpsertSettingsPatch {
   // Which formula the calculated body-fat methods use (#2071); explicit `null` clears it, which
   // leaves them unavailable; `undefined` leaves it unchanged.
   bodyFatFormula?: BodyFatFormula | null;
+  // Where mid-thigh is measured, in cm (#2272); explicit `null` clears it so the default applies.
+  midThighDistanceCm?: number | null;
 }
 
 export interface IUserSettingsRepository {

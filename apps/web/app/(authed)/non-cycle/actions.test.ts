@@ -45,6 +45,7 @@ const settings = (activeProgram: string | null): UserSettingsResponse => ({
   lengthUnit: 'in',
   defaultProgression: null,
   bodyFatFormula: null,
+  midThighDistanceCm: 15.24,
 });
 
 describe('readNonCycleMaxReset (#1719)', () => {

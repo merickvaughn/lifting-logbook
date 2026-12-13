@@ -20,6 +20,14 @@ export async function saveLengthUnit(lengthUnit: LengthUnit): Promise<UserSettin
   return result;
 }
 
+// Where mid-thigh is measured, in cm above the kneecap (#2272). Not logged here or by the caller.
+export async function saveMidThighDistance(midThighDistanceCm: number): Promise<UserSettingsResponse> {
+  const result = await updateUserSettings({ midThighDistanceCm });
+  revalidatePath('/settings/units');
+  revalidatePath('/history');
+  return result;
+}
+
 // Which formula the calculated body-fat methods use (#2072), asked for on History > Measurements
 // when a calculated method is first chosen. Health data: never logged here or by the caller.
 export async function saveBodyFatFormula(bodyFatFormula: BodyFatFormula): Promise<UserSettingsResponse> {
