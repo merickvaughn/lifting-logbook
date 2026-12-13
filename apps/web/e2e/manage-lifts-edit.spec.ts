@@ -25,8 +25,8 @@ test.beforeEach(async ({ request }) => {
 test('an unknown lift gets the not-found page with a 404', async ({ page }) => {
   const response = await page.goto(`${EDIT}/not-a-lift`);
   expect(response?.status()).toBe(404);
-  // A role query: Next's 500 page also carries this text, hidden.
-  await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();
+  // The app's own not-found page (#2228); a 500 would show neither this heading nor the 404.
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
 });
 
 test('a lift in the workout opens its edit form', async ({ page }) => {
