@@ -101,16 +101,98 @@
   background: var(--color-accent-hover);
 }
 
-/* At phone width the header is the brand and two rows of links, not three. Only the brand
-   shares a row with the floating UserButton, so the links can use the full width. The top
-   padding stays, which keeps the first row of links below the button. */
+/* Opens the links at phone width; above it the links are always in the row (#2191). */
+.menuButton {
+  display: none;
+}
+
+/* On desktop the wrapper drops out of layout, so each link is an item of the nav's row. */
+.links {
+  display: contents;
+}
+
+/* At phone width the header is one row, so it covers little of the page as it scrolls (#2191):
+   the brand, then Menu and any page tool, clear of the floating UserButton as on desktop. The
+   links open in a panel under the row. */
 @media (max-width: 600px) {
   .appHeader {
-    padding-right: var(--space-4);
+    flex-wrap: nowrap;
   }
 
-  .link,
-  .action {
-    padding-inline: var(--space-2);
+  .menuButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: none;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+    cursor: pointer;
+  }
+
+  .menuButton:hover,
+  .menuButton[aria-expanded='true'] {
+    color: var(--color-text-heading);
+    background: var(--color-surface-alt);
+  }
+
+  .menuButton:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* Three bars drawn with the current color, so they follow the theme. */
+  .menuIcon {
+    width: 18px;
+    height: 2px;
+    background: currentColor;
+    box-shadow:
+      0 -6px 0 currentColor,
+      0 6px 0 currentColor;
+  }
+
+  /* On the narrowest phones (320px) the brand gives way, so Menu and Rep max stay clear of the
+     floating UserButton. Its accessible name is still the whole text. */
+  .brand {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nav {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .links {
+    display: none;
+  }
+
+  .links.open {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-4) var(--space-3);
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.12);
+  }
+
+  .links.open .link,
+  .links.open .action {
+    min-height: 44px;
+  }
+
+  /* Starts a workout rather than opening a section, so it keeps its outline and sits apart. */
+  .links.open .action {
+    align-self: flex-start;
+    margin-top: var(--space-1);
   }
 }
