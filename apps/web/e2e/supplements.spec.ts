@@ -291,3 +291,20 @@ test('saving an edit from a row’s detail panel returns focus to that row', asy
   await expect(detail).toBeHidden();
   await expect(row).toBeFocused();
 });
+
+test('an edit saves the manufacturer and purpose, and the detail panel shows them (#2214)', async ({ page }) => {
+  await page.goto('/supplements');
+  const row = page.getByRole('button', { name: /Nutricost Pre-X/ });
+  await row.click();
+  const detail = page.getByRole('dialog', { name: 'Nutricost Pre-X' });
+  await detail.getByRole('button', { name: 'Edit', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Edit Nutricost Pre-X' });
+  await form.getByLabel('Manufacturer').fill('Nutricost');
+  await form.getByLabel(/^Purpose/).fill('Energy before training');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toBeHidden();
+
+  await row.click();
+  await expect(detail.getByText('Manufacturer', { exact: true })).toBeVisible();
+  await expect(detail.getByText('Energy before training')).toBeVisible();
+});
