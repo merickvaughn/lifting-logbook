@@ -308,6 +308,23 @@ describe('Lift History set delete (#2158)', () => {
     expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-04' })).toHaveFocus();
   });
 
+  it('lists the same set again once it is logged again after the refresh', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockDelete.mockResolvedValue(undefined);
+    const props = { tmEntries: [], macrocycles: MACROCYCLES, unit: 'lbs' as const };
+    const other = record({ id: 'b', date: '2026-03-04', reps: 3 });
+    const { rerender } = render(<HistoryTabs records={[record({}), other]} {...props} />);
+
+    await user.click(within(await openForm(user)).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    // The refresh no longer has the set; a later one has it again, under the same id.
+    rerender(<HistoryTabs records={[other]} {...props} />);
+    rerender(<HistoryTabs records={[record({}), other]} {...props} />);
+
+    expect(screen.getByText('225 lbs × 5')).toBeInTheDocument();
+  });
+
   it('sends focus to the search box when no other set has an Edit', async () => {
     const user = userEvent.setup();
     jest.spyOn(window, 'confirm').mockReturnValue(true);

@@ -533,9 +533,17 @@ function LiftHistoryTab({
   const [saving, setSaving] = useState(false);
   /**
    * Sets deleted here (#2158), left out of the list at once rather than when the refresh lands.
-   * The refreshed records no longer hold them, so a stale id here hides nothing.
    */
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
+  // Once the refreshed records no longer hold a deleted set, its id is let go: an id is built from
+  // the set's place in the program, so the same set logged again later comes back with it.
+  useEffect(() => {
+    setDeleted((ids) => {
+      const held = new Set(records.map((r) => r.id));
+      const kept = [...ids].filter((id) => held.has(id));
+      return kept.length === ids.size ? ids : new Set(kept);
+    });
+  }, [records]);
   /** Says a save or delete went through, for screen readers and for a row the search now hides. */
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
