@@ -110,7 +110,8 @@ function queryKey(pair: string): string {
 }
 
 /** A sheet row mapped to an item to import, before the lifter reviews it. */
-export interface SupplementImportCandidate extends Omit<SupplementImportRowBody, 'status'> {
+export interface SupplementImportCandidate extends Omit<SupplementImportRowBody, 'status' | 'purpose'> {
+  purpose: string;
   /** 0-based position among the candidates. */
   index: number;
   /** The row's number in the sheet, 1-based as the sheet shows it. */
@@ -182,8 +183,8 @@ export function mapSupplementSheet(
       ...(entry ? { catalogKey: entry.key } : {}),
       amount,
       timing,
-      // Purpose fills the short note only when the catalog has no uses for the item.
-      shortNote: entry && entry.uses.length > 0 ? '' : clamp(purpose, TEXT_MAX),
+      purpose: clamp(purpose, TEXT_MAX),
+      shortNote: '',
       longNote: clamp(notes, TEXT_MAX),
       links,
       doses,
@@ -233,7 +234,7 @@ export function applyImportReview(
       if (into) {
         into.timing = clamp(join(into.timing, body.timing), NAME_MAX);
         into.longNote = clamp(join(into.longNote, body.longNote), TEXT_MAX);
-        into.shortNote = into.shortNote || body.shortNote;
+        into.purpose = into.purpose || body.purpose || '';
         into.links.push(...body.links.filter((l) => !into.links.some((x) => x.url === l.url)));
         for (const dose of body.doses) {
           const same = into.doses.find((x) => x.slot === dose.slot);

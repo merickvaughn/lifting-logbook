@@ -80,7 +80,11 @@ export interface SupplementLink {
 export interface SupplementItem {
   id: string;
   name: string;
+  /** Who makes the product (#2214). Empty when unset. */
+  manufacturer: string;
   keyCompound: string;
+  /** Why the lifter takes it, in their words (#2214). Empty when unset. */
+  purpose: string;
   timing: string;
   shortNote: string;
   longNote: string;
@@ -109,7 +113,17 @@ export interface SupplementItem {
  */
 export type SupplementItemDetails = Pick<
   SupplementItem,
-  'name' | 'keyCompound' | 'timing' | 'shortNote' | 'longNote' | 'links' | 'ingredients' | 'category' | 'typicalRange'
+  | 'name'
+  | 'manufacturer'
+  | 'keyCompound'
+  | 'purpose'
+  | 'timing'
+  | 'shortNote'
+  | 'longNote'
+  | 'links'
+  | 'ingredients'
+  | 'category'
+  | 'typicalRange'
 >;
 
 /**
@@ -316,6 +330,8 @@ export interface SupplementImportRowBody {
    */
   amount: string;
   timing: string;
+  /** The sheet's Purpose (#2214). Optional, so a client sent before the field existed still imports. */
+  purpose?: string;
   shortNote: string;
   longNote: string;
   links: SupplementLink[];

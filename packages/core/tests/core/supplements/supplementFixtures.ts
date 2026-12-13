@@ -27,7 +27,9 @@ export function item(id: string, p: Partial<SupplementItem> = {}): SupplementIte
   return {
     id,
     name: id,
+    manufacturer: '',
     keyCompound: '',
+    purpose: '',
     timing: '',
     shortNote: '',
     longNote: '',

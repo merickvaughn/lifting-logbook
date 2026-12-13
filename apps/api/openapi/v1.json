@@ -8322,7 +8322,13 @@
               "$ref": "#/components/schemas/DoseDto"
             }
           },
+          "manufacturer": {
+            "type": "string"
+          },
           "keyCompound": {
+            "type": "string"
+          },
+          "purpose": {
             "type": "string"
           },
           "timing": {
@@ -10852,6 +10858,9 @@
             "type": "string"
           },
           "timing": {
+            "type": "string"
+          },
+          "purpose": {
             "type": "string"
           },
           "shortNote": {
@@ -13536,7 +13545,13 @@
                   "name": {
                     "type": "string"
                   },
+                  "manufacturer": {
+                    "type": "string"
+                  },
                   "keyCompound": {
+                    "type": "string"
+                  },
+                  "purpose": {
                     "type": "string"
                   },
                   "timing": {
@@ -13896,7 +13911,13 @@
           "name": {
             "type": "string"
           },
+          "manufacturer": {
+            "type": "string"
+          },
           "keyCompound": {
+            "type": "string"
+          },
+          "purpose": {
             "type": "string"
           },
           "timing": {
@@ -13954,7 +13975,9 @@
         "required": [
           "id",
           "name",
+          "manufacturer",
           "keyCompound",
+          "purpose",
           "timing",
           "shortNote",
           "longNote",
@@ -14999,7 +15022,13 @@
               "$ref": "#/components/schemas/DoseDto"
             }
           },
+          "manufacturer": {
+            "type": "string"
+          },
           "keyCompound": {
+            "type": "string"
+          },
+          "purpose": {
             "type": "string"
           },
           "timing": {
