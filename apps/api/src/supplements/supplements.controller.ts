@@ -27,6 +27,7 @@ import {
   applyChange,
   isSameData,
   isWorkoutSlot,
+  itemChanges,
   parseGoogleSheetUrl,
   itemFromCatalog,
   searchSupplements,
@@ -44,12 +45,12 @@ import type {
   SupplementCreatedResponse,
   SupplementDose,
   SupplementItem,
-  SupplementItemDetails,
   SupplementSheetResponse,
   SupplementSheetTab,
   SupplementStackResponse,
 } from '@lifting-logbook/types';
 import {
+  SUPPLEMENT_IMPORT_MAX,
   SUPPLEMENT_TEXT_MAX,
 } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -79,41 +80,13 @@ import {
   UpdateSupplementItemDto,
 } from './supplements.dto';
 
-const DETAIL_KEYS = ['name', 'manufacturer', 'keyCompound', 'purpose', 'timing', 'shortNote', 'longNote', 'links', 'ingredients', 'category', 'typicalRange'] as const;
-
-/**
- * The changes that bring `item` to `body`: one per kind (edited details, moved doses, started or
- * pended, confirmed), each only when something differs from what's stored. A PATCH and an import's
- * update (#2216) both log through this, so an import's edit reads in History as a PATCH's does.
- */
-function itemChanges(
-  item: SupplementItem,
-  body: Partial<SupplementItemDetails> & { doses?: SupplementDose[]; status?: SupplementItem['status']; unverified?: boolean },
-): SupplementChangeBody[] {
-  const changes: SupplementChangeBody[] = [];
-  const details: Partial<SupplementItemDetails> = {};
-  for (const key of DETAIL_KEYS) {
-    const value = body[key];
-    if (value !== undefined && !isSameData(value, item[key])) Object.assign(details, { [key]: value });
-  }
-  if (Object.keys(details).length > 0) changes.push({ type: 'edited', itemId: item.id, changes: details });
-  if (body.doses !== undefined && !isSameData(body.doses, item.doses)) {
-    changes.push({ type: 'moved', itemId: item.id, doses: body.doses });
-  }
-  if (body.status !== undefined && body.status !== item.status) {
-    changes.push({ type: body.status === 'active' ? 'started' : 'moved_to_pending', itemId: item.id });
-  }
-  if (body.unverified === false && item.unverified) changes.push({ type: 'confirmed', itemId: item.id });
-  return changes;
-}
-
 /** `GET /changes` page size: the default, and the most one request may ask for. */
 const CHANGES_PAGE = 200;
 const CHANGES_PAGE_MAX = 1000;
 /** The largest `seq` there can be: `supplement_change.seq` is a Postgres `integer`. */
 const SEQ_MAX = 2_147_483_647;
 /** The most rows a supplement import reads from one tab; `ImportSupplementsDto` takes as many. */
-const MAX_IMPORT_ROWS = 500;
+const MAX_IMPORT_ROWS = SUPPLEMENT_IMPORT_MAX.rows;
 
 /** The link if it's a web link, else '': only http(s) targets go back to the client. */
 const webLink = (href: string) => (/^https?:\/\//i.test(href.trim()) ? href : '');

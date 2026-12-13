@@ -79,6 +79,7 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .aiButton[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
 .infoBanner, .noMatchBanner { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--color-surface); font-size: 0.85rem; }
 .formButtons { display: flex; gap: 0.5rem; }
+.formButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
 .exportColumns { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.25rem 0.75rem; }
 .exportButtons, .exportShortcuts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .exportShortcuts { margin-bottom: 0.5rem; }

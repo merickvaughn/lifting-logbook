@@ -1936,7 +1936,10 @@ const server = createServer(async (req, res) => {
       return;
     }
     const today = url.searchParams.get('today');
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    // Key order doesn't matter, as in the API's `isSameData`.
+    const canonical = (v) =>
+      JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0))) : x));
+    const same = (a, b) => canonical(a) === canonical(b);
     for (const { itemId, doses, status, ...fields } of updates) {
       const item = stack.items.find((i) => i.id === itemId);
       const changes = Object.fromEntries(Object.entries(fields).filter(([k, v]) => !same(v, item[k])));

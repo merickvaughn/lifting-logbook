@@ -12,11 +12,11 @@ import type {
   SupplementSlot,
   SupplementStatus,
 } from '@lifting-logbook/types';
-import { INGREDIENT_UNITS, SUPPLEMENT_TEXT_MAX, WORKOUT_SLOTS } from '@lifting-logbook/types/values';
+import { INGREDIENT_UNITS, SUPPLEMENT_IMPORT_MAX, SUPPLEMENT_TEXT_MAX, WORKOUT_SLOTS } from '@lifting-logbook/types/values';
 import { catalogReference, findSupplement } from '../catalog/supplements';
 import type { SpreadsheetCell } from '../models';
-import { parseHttpUrl } from '../utils/httpUrl';
-import { isSameData } from './apply';
+import { type HttpUrl, parseHttpUrl } from '../utils/httpUrl';
+import { isSameData, itemChanges } from './apply';
 import { itemIngredients } from './totals';
 import { EXPORT_HEADER, SUPPLEMENT_EXPORT_COLUMNS, SUPPLEMENT_SLOT_LABEL, type SupplementExportColumn, unguardCell } from './export';
 
@@ -55,6 +55,8 @@ export interface SupplementFileRow {
   fromReference: { update: ReferenceColumn[]; add: ReferenceColumn[] };
   doses?: SupplementDose[];
   status?: SupplementStatus;
+  /** The matched item is a mix: its ingredients come from its parts, so an update leaves them. */
+  mix?: true;
   /** Updating the matched item would change nothing: the row is left out of an update. */
   unchanged?: true;
   /** The file line of an earlier row naming the same product; this row starts on Skip. */
@@ -78,8 +80,8 @@ interface Stack {
 const NAME_MAX = SUPPLEMENT_TEXT_MAX.name;
 const TEXT_MAX = SUPPLEMENT_TEXT_MAX.text;
 /** The import endpoint's limits (`ImportSupplementsDto`): rows per request and entries per list. */
-const MAX_FILE_ROWS = 500;
-const LIST_MAX = 100;
+const MAX_FILE_ROWS = SUPPLEMENT_IMPORT_MAX.rows;
+const LIST_MAX = SUPPLEMENT_IMPORT_MAX.list;
 const clamp = (s: string, max: number) => (s.length > max ? [...s].slice(0, max).join('') : s);
 const norm = (s: string) => s.trim().toLowerCase();
 
@@ -126,12 +128,25 @@ function entries(cell: string, column: string, problems: string[]): string[] {
 }
 
 /**
- * Whether `host` passes the API's link check (`@IsUrl` in `LinkDto`): an IPv4 address, or a
- * domain whose last label is letters (or `xn--` punycode), with no underscore.
+ * Whether a link `parseHttpUrl` read also passes the API's link check (`@IsUrl` in `LinkDto`,
+ * validator.js's `isURL` with its defaults), so one link can't fail the whole import: no user
+ * name or password (which `isURL` allows, but a saved link shouldn't carry), no port 0, and a host that is an IPv4 address or a domain of letters, digits
+ * and hyphens (any script) ending in letters or `xn--` punycode, each label at most 63 long.
+ * `supplements.dto.spec.ts` checks the two agree on a list of links.
  */
-const savableHost = (host: string) =>
-  /^\d{1,3}(\.\d{1,3}){3}$/u.test(host) ||
-  (!host.includes('_') && /^([a-z0-9-]+\.)+([a-z]{2,}|xn--[a-z0-9-]+)$/iu.test(host) && host.split('.').every((l) => !l.startsWith('-') && !l.endsWith('-')));
+function savableLink(url: string, parsed: HttpUrl): boolean {
+  const authority = url.replace(/^https?:\/\//iu, '').split(/[/?#]/u)[0] ?? '';
+  if (authority.includes('@') || parsed.port === '0') return false;
+  const host = parsed.hostname;
+  const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u.exec(host);
+  if (octets) return octets.slice(1).every((o) => Number(o) <= 255);
+  const labels = host.split('.');
+  return (
+    labels.length > 1 &&
+    labels.every((l) => /^[\p{L}\p{N}-]{1,63}$/u.test(l) && !l.startsWith('-') && !l.endsWith('-')) &&
+    /^(\p{L}{2,}|xn--[a-z0-9-]+)$/iu.test(labels[labels.length - 1] ?? '')
+  );
+}
 
 /** Slot labels longest first, so `Pre-workout` isn't read as a shorter label's prefix. */
 const SLOTS = (Object.entries(SUPPLEMENT_SLOT_LABEL) as [SupplementSlot, string][]).sort((a, b) => b[1].length - a[1].length);
@@ -226,7 +241,7 @@ function readLink(entry: string, problems: string[]): SupplementLink | undefined
   const label = colon < 0 ? '' : unescape(entry.slice(0, colon).trim());
   const url = colon < 0 ? plain : unescape(entry.slice(colon + 1).trim());
   const parsed = parseHttpUrl(url);
-  if (!parsed || !savableHost(parsed.hostname) || url.length > TEXT_MAX || label.length > SUPPLEMENT_TEXT_MAX.linkLabel) {
+  if (!parsed || !savableLink(url, parsed) || url.length > TEXT_MAX || label.length > SUPPLEMENT_TEXT_MAX.linkLabel) {
     problems.push(`Link “${plain}” isn’t a web link this app can save, so it was left out.`);
     return undefined;
   }
@@ -249,7 +264,8 @@ function repeatsReference(
   };
   return (['purpose', 'typicalRange'] as const).filter((k) => {
     const value = details[k];
-    return value !== undefined && value !== '' && value === written[k] && !own?.[k];
+    // Blank after trimming, as the export judges it (`export.ts`), counts as no value of their own.
+    return value !== undefined && value !== '' && value === written[k] && !own?.[k]?.trim();
   });
 }
 
@@ -268,6 +284,12 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
   }
   if (!at.has('product')) {
     return { ok: false, error: 'The first row has no Product column. Use a file this app exported, or add a Product header.' };
+  }
+  // Counted before reading, so an oversized paste isn't read row by row only to be refused.
+  const productAt = at.get('product') ?? 0;
+  const named = table.slice(1).filter((cells) => unguardCell(text(cells[productAt])).trim() !== '').length;
+  if (named > MAX_FILE_ROWS) {
+    return { ok: false, error: `The file has ${named} rows; an import takes at most ${MAX_FILE_ROWS}. Split it into smaller files.` };
   }
   const rows: SupplementFileRow[] = [];
   /** Each product name's first file line, so a repeat is flagged. */
@@ -309,9 +331,10 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
     const ingredients = cell('ingredients');
     if (ingredients !== undefined) {
       const read = entries(ingredients, 'Ingredients', problems).flatMap((e) => readIngredient(e, problems) ?? []);
-      // A mix's cell is its parts' ingredients, which the export flattens: they aren't the mix's own.
-      if (!matched?.parts) details.ingredients = read;
-      else if (!isSameData(read, itemIngredients(matched))) {
+      // A mix's cell is its parts' ingredients, which the export flattens: they aren't the mix's
+      // own, so an update leaves them (`mix`), though an add keeps them.
+      details.ingredients = read;
+      if (matched?.parts && !isSameData(read, itemIngredients(matched))) {
         problems.push(`${matched.name} is a mix, so its ingredients come from its parts: Ingredients was left as it is.`);
       }
     }
@@ -327,12 +350,7 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
       update: matched ? repeatsReference(details, matched.reference, matched) : [],
       add: repeatsReference(details, entry ? catalogReference(entry) : undefined),
     };
-    const unchanged =
-      matched !== undefined &&
-      (Object.keys(details) as (keyof typeof details)[]).every((k) => fromReference.update.includes(k as ReferenceColumn) || isSameData(details[k], matched[k])) &&
-      (doses === undefined || isSameData(doses, matched.doses)) &&
-      (status === undefined || status === matched.status);
-    rows.push({
+    const row: SupplementFileRow = {
       index: rows.length,
       fileRow: r + 2,
       name,
@@ -342,15 +360,15 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
       fromReference,
       ...(doses === undefined ? {} : { doses }),
       ...(status === undefined ? {} : { status }),
-      ...(unchanged ? { unchanged: true as const } : {}),
+      ...(matched?.parts ? { mix: true as const } : {}),
       ...(repeatOf === undefined ? {} : { repeatOf }),
       problems,
-    });
+    };
+    // The API's own rule (`itemChanges`) on the update this row would send.
+    if (matched && itemChanges(matched, updateFields(row)).length === 0) row.unchanged = true;
+    rows.push(row);
   });
   if (rows.length === 0) return { ok: false, error: 'The file has no rows with a product under its header.' };
-  if (rows.length > MAX_FILE_ROWS) {
-    return { ok: false, error: `The file has ${rows.length} rows; an import takes at most ${MAX_FILE_ROWS}. Split it into smaller files.` };
-  }
   return { ok: true, columns: [...at.keys()], rows };
 }
 
@@ -368,25 +386,51 @@ export const defaultFileDecisions = (rows: readonly SupplementFileRow[]): FileIm
 const withoutReference = (details: SupplementFileRow['details'], columns: readonly ReferenceColumn[]) =>
   Object.fromEntries(Object.entries(details).filter(([k]) => !columns.includes(k as ReferenceColumn))) as SupplementFileRow['details'];
 
+/** What updating the matched item from `row` sends: the file's columns, less reference text and a mix's ingredients. */
+function updateFields(row: SupplementFileRow): Omit<SupplementImportUpdateBody, 'itemId'> {
+  const { ingredients, ...details } = withoutReference(row.details, row.fromReference.update);
+  return {
+    ...details,
+    ...(ingredients === undefined || row.mix ? {} : { ingredients }),
+    ...(row.doses === undefined ? {} : { doses: row.doses }),
+    ...(row.status === undefined ? {} : { status: row.status }),
+  };
+}
+
+/**
+ * Why the reviewed rows can't be imported as decided, or undefined: two rows kept for one product,
+ * which would update one item twice (the API refuses it) or add two items of one name.
+ */
+export function fileImportConflict(rows: readonly SupplementFileRow[], decisions: readonly FileImportDecision[]): string | undefined {
+  const kept = new Map<string, number[]>();
+  rows.forEach((row, i) => {
+    if (decisions[i] === 'skip') return;
+    const key = norm(row.name);
+    kept.set(key, [...(kept.get(key) ?? []), row.fileRow]);
+  });
+  const repeated = [...kept.values()].find((lines) => lines.length > 1);
+  if (!repeated) return undefined;
+  return `Lines ${repeated.slice(0, -1).join(', ')} and ${repeated[repeated.length - 1]} name the same product. Set all but one of them to Skip.`;
+}
+
 /**
  * The import request for the reviewed rows: skipped rows left out, `update` rows as updates
- * (an unchanged one left out, so it isn't counted), the rest added. `decisions` has one per row.
+ * (an unchanged one left out and counted as skipped), the rest added. `decisions` has one per row.
  */
 export function fileImportBody(rows: readonly SupplementFileRow[], decisions: readonly FileImportDecision[], source: string): SupplementImportBody {
   if (decisions.length !== rows.length) throw new Error(`fileImportBody: ${decisions.length} decisions for ${rows.length} rows`);
   const added: SupplementImportRowBody[] = [];
   const updates: SupplementImportUpdateBody[] = [];
+  let skipped = 0;
   rows.forEach((row, i) => {
+    // Always defined: the lengths were checked above; the test only narrows the type.
     const d = decisions[i];
-    if (d === undefined || d === 'skip') return;
+    if (d === undefined || d === 'skip' || (d === 'update' && row.match && row.unchanged)) {
+      skipped++;
+      return;
+    }
     if (d === 'update' && row.match) {
-      if (row.unchanged) return;
-      updates.push({
-        itemId: row.match.id,
-        ...withoutReference(row.details, row.fromReference.update),
-        ...(row.doses === undefined ? {} : { doses: row.doses }),
-        ...(row.status === undefined ? {} : { status: row.status }),
-      });
+      updates.push({ itemId: row.match.id, ...updateFields(row) });
       return;
     }
     const { purpose, shortNote, longNote, links, timing, ...rest } = withoutReference(row.details, row.fromReference.add);
@@ -404,5 +448,5 @@ export function fileImportBody(rows: readonly SupplementFileRow[], decisions: re
       ...rest,
     });
   });
-  return { source, rows: added, updates, skipped: decisions.filter((d) => d === 'skip').length };
+  return { source, rows: added, updates, skipped };
 }

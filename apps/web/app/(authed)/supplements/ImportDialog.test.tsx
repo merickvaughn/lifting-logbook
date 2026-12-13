@@ -4,6 +4,7 @@ import { ApiClientError } from '@lifting-logbook/api-client';
 import ImportDialog from './ImportDialog';
 import { fetchSupplementSheet, importSupplements } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { fileImportBody, readSupplementFile } from '@lifting-logbook/core';
 import type { SupplementItem } from '@lifting-logbook/types';
 
 const refresh = jest.fn();
@@ -11,6 +12,15 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 jest.mock('@/lib/client-api', () => ({ fetchSupplementSheet: jest.fn(), importSupplements: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 jest.mock('@/lib/calendarDay', () => ({ localToday: () => '2026-11-22' }));
+// The real reader and request builder, wrapped so a test can make one throw as a bug would.
+jest.mock('@lifting-logbook/core', () => {
+  const actual = jest.requireActual('@lifting-logbook/core');
+  return {
+    ...actual,
+    readSupplementFile: jest.fn(actual.readSupplementFile),
+    fileImportBody: jest.fn(actual.fileImportBody),
+  };
+});
 
 const fetchSheet = fetchSupplementSheet as jest.Mock;
 const doImport = importSupplements as jest.Mock;
@@ -364,16 +374,44 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
   });
 
   it('reports a reader failure that isn’t the file’s fault, and says it couldn’t read it', async () => {
-    // A malformed reference makes the reader throw a plain TypeError, as a reader bug would.
-    await pasteAndRead('Product\nZinc\n', [{ name: 'Zinc', reference: { uses: 5 } as unknown as SupplementItem['reference'] }]);
+    const bug = new Error('reader bug');
+    jest.mocked(readSupplementFile).mockImplementationOnce(() => {
+      throw bug;
+    });
+    await pasteAndRead('Product\nZinc\n', [{ name: 'Zinc' }]);
     expect(screen.getByRole('alert')).toHaveTextContent(/^Couldn’t read the pasted copy\.$/);
-    expect(logClientError).toHaveBeenCalledWith('supplements.importReadText', expect.any(TypeError), { length: 'Product\nZinc\n'.length });
+    expect(logClientError).toHaveBeenCalledWith('supplements.importReadText', bug, { length: 'Product\nZinc\n'.length });
+  });
+
+  it('reports a failure building the request, and sends nothing', async () => {
+    const bug = new Error('fileImportBody: 2 decisions for 3 rows');
+    jest.mocked(fileImportBody).mockImplementationOnce(() => {
+      throw bug;
+    });
+    const { user, onDone } = await pasteAndRead(CSV, [{ name: 'Glycine' }]);
+    await user.click(screen.getByRole('button', { name: 'Import 3 rows' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t import\. Nothing was saved\.$/);
+    expect(logClientError).toHaveBeenCalledWith('supplements.importFile', bug, { rows: 3, decisions: 3 });
+    expect(doImport).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('won’t import two kept rows for one product, and names their lines', async () => {
+    const { user } = await pasteAndRead('Product,Short note\nGlycine,a\nGlycine,b\n', [{ name: 'Glycine', id: 'g1' }]);
+    // The repeat starts on Skip, so the import is allowed.
+    expect(screen.getByRole('button', { name: 'Import 1 row' })).toBeEnabled();
+    await user.selectOptions(screen.getByLabelText('Glycine (line 3)'), 'update');
+    expect(screen.getByRole('status')).toHaveTextContent('Lines 2 and 3 name the same product. Set all but one of them to Skip.');
+    expect(screen.getByRole('button', { name: 'Import 2 rows' })).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Glycine (line 2)'), 'skip');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.getByRole('button', { name: 'Import 1 row' })).toBeEnabled();
   });
 
   it('says when a row changes nothing on its item, and doesn’t count it', async () => {
     await pasteAndRead('Product,Manufacturer\nGlycine,NOW\n', [{ name: 'Glycine', id: 'g1', manufacturer: 'NOW' }]);
     expect(screen.getByText('In your stack as Glycine. The file changes nothing on it.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Nothing changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Nothing to import' })).toBeDisabled();
   });
 
   it('says nothing was saved when the import fails, and reports the counts', async () => {
@@ -381,7 +419,7 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
     const { user, onDone } = await pasteAndRead(CSV, [{ name: 'Glycine' }]);
     await user.click(screen.getByRole('button', { name: 'Import 3 rows' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t import\. Nothing was saved\.$/);
-    expect(logClientError).toHaveBeenCalledWith('supplements.importFile', expect.any(Error), { rows: 3, added: 2, updated: 1 });
+    expect(logClientError).toHaveBeenCalledWith('supplements.importFile', expect.any(Error), { rows: 3, decisions: 3 });
     expect(onDone).not.toHaveBeenCalled();
   });
 });

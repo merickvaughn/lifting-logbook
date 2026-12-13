@@ -17,7 +17,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { INGREDIENT_UNITS, SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
+import { INGREDIENT_UNITS, SUPPLEMENT_IMPORT_MAX, SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type {
   CreateSupplementMixBody,
   IngredientUnit,
@@ -40,7 +40,8 @@ const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const STATUSES: SupplementStatus[] = ['active', 'pending'];
 const TEXT = SUPPLEMENT_TEXT_MAX.text;
 const NAME = SUPPLEMENT_TEXT_MAX.name;
-const LIST = 100;
+const LIST = SUPPLEMENT_IMPORT_MAX.list;
+const IMPORT_ROWS = SUPPLEMENT_IMPORT_MAX.rows;
 
 /**
  * Optional, but not nullable: `@IsOptional()` would also let an explicit `null` through, which
@@ -187,10 +188,10 @@ export class ImportUpdateDto extends ItemChangeDto implements SupplementImportUp
 export class ImportSupplementsDto implements SupplementImportBody {
   @IsString() @MinLength(1) @MaxLength(NAME) source!: string;
   /** Empty when the import only updates; the controller refuses an import with neither. */
-  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ImportRowDto) rows!: ImportRowDto[];
-  @Optional() @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ImportUpdateDto) updates?: ImportUpdateDto[];
+  @IsArray() @ArrayMaxSize(IMPORT_ROWS) @ValidateNested({ each: true }) @Type(() => ImportRowDto) rows!: ImportRowDto[];
+  @Optional() @IsArray() @ArrayMaxSize(IMPORT_ROWS) @ValidateNested({ each: true }) @Type(() => ImportUpdateDto) updates?: ImportUpdateDto[];
   /** Sheet rows the lifter skipped; logged, never stored. */
-  @Optional() @IsInt() @Min(0) @Max(500) skipped?: number;
+  @Optional() @IsInt() @Min(0) @Max(IMPORT_ROWS) skipped?: number;
 }
 
 /** The catalog lookup request (#1458): the typed name, empty matching nothing. */

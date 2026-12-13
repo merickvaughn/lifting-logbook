@@ -294,6 +294,13 @@ export interface SupplementAsOfResponse {
  */
 export const SUPPLEMENT_TEXT_MAX = { name: 200, text: 2000, linkLabel: 60 } as const;
 
+/**
+ * The most rows (and updates) one supplement import takes, and the most entries in one list field
+ * (doses, links, ingredients). The API validates against these, and the file import's reader
+ * refuses beyond them so one value can't fail the whole import (#2216).
+ */
+export const SUPPLEMENT_IMPORT_MAX = { rows: 500, list: 100 } as const;
+
 /** The 409 code for a write that lost a race with another write to the stack (ADR-046). */
 export const SUPPLEMENT_STALE_CODE = 'supplement-stale';
 /** The 409 code for restoring an item that isn't removed, or is folded into a mix. */

@@ -11,6 +11,7 @@ import {
   defaultFileDecisions,
   doseText,
   fileImportBody,
+  fileImportConflict,
   mapSupplementSheet,
   readSupplementFile,
 } from '@lifting-logbook/core';
@@ -193,24 +194,20 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
 
   const commitFile = (source: string, rows: SupplementFileRow[]) => {
     if (busy) return;
-    const body = fileImportBody(rows, fileDecisions, source);
-    const updated = (body.updates ?? []).length;
-    return run(
-      'supplements.importFile',
-      'Couldn’t import. Nothing was saved.',
-      { rows: rows.length, added: body.rows.length, updated },
-      async () => {
-        await importSupplements(body, localToday());
-        router.refresh();
-        onDone(body.rows.length, updated);
-      },
-    );
+    // The body is built inside `run`, so a failure building it is reported like a failed request.
+    return run('supplements.importFile', 'Couldn’t import. Nothing was saved.', { rows: rows.length, decisions: fileDecisions.length }, async () => {
+      const body = fileImportBody(rows, fileDecisions, source);
+      await importSupplements(body, localToday());
+      router.refresh();
+      onDone(body.rows.length, (body.updates ?? []).length);
+    });
   };
 
   const importing = step.kind === 'review' ? applyImportReview(step.rows, decisions).length : 0;
   // An Update that changes nothing isn't sent, so it isn't counted.
   const fileCount =
     step.kind === 'fileReview' ? fileDecisions.filter((d, i) => d !== 'skip' && !(d === 'update' && step.rows[i]?.unchanged)).length : 0;
+  const conflict = step.kind === 'fileReview' ? fileImportConflict(step.rows, fileDecisions) : undefined;
 
   return (
     <BulkDialog id="import-title" title="Import supplements" subtitle="Add or update items from a Google Sheet or a CSV file." busy={busy} onCancel={onCancel}>
@@ -452,9 +449,10 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
               );
             })}
           </ul>
+          <p role="status">{conflict}</p>
           <div className={styles.formButtons}>
-            <button type="button" disabled={busy || fileCount === 0} onClick={() => void commitFile(step.source, step.rows)}>
-              {busy ? 'Importing…' : fileCount === 0 ? 'Nothing changes' : `Import ${fileCount} ${fileCount === 1 ? 'row' : 'rows'}`}
+            <button type="button" disabled={busy || fileCount === 0 || conflict !== undefined} onClick={() => void commitFile(step.source, step.rows)}>
+              {busy ? 'Importing…' : fileCount === 0 ? 'Nothing to import' : `Import ${fileCount} ${fileCount === 1 ? 'row' : 'rows'}`}
             </button>
             <button type="button" disabled={busy} onClick={() => go({ kind: 'file' })}>
               Back
