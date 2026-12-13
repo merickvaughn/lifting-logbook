@@ -48,7 +48,8 @@ export function nearMissLift(name: string, options: readonly string[]): string |
   const spellings = (option: string) => liftSpellings(option).map((s) => s.toLowerCase().replace(/-/g, ' '));
   return (
     sorted.find((option) => spellings(option).includes(typed)) ??
-    sorted.find((option) => spellings(option).some((spelling) => oneEditApart(typed, spelling)))
+    // One edit is most of a short abbreviation, so "DL" isn't offered RDL; they still match in another case.
+    sorted.find((option) => spellings(option).some((spelling) => spelling.length > 3 && oneEditApart(typed, spelling)))
   );
 }
 

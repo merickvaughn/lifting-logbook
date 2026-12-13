@@ -31,7 +31,7 @@ describe('nearMissLift', () => {
     expect(nearMissLift(typed, [...PICKER_LIFT_NAMES, 'Trap Bar Deadlift'])).toBe(offered);
   });
 
-  it.each(['Sled Drag', 'Bench Prs', 'Bnech Pres', ''])('"%s" offers nothing', (typed) => {
+  it.each(['Sled Drag', 'Bench Prs', 'Bnech Pres', 'DL', 'OH', ''])('"%s" offers nothing', (typed) => {
     expect(nearMissLift(typed, PICKER_LIFT_NAMES)).toBeUndefined();
   });
 });
