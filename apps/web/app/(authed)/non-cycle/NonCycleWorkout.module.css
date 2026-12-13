@@ -126,6 +126,21 @@
   background: var(--color-surface-alt);
 }
 
+/* The option the arrow keys reach, which Enter picks, also gets a bar down its left edge: the grey
+   fill alone is a faint shade change and is the hover style too (#2196). The bar holds 3:1
+   against the list and the fill in every theme (check-theme-contrast.mjs). */
+.comboActive {
+  box-shadow: inset 4px 0 0 var(--color-accent-mark);
+}
+
+/* Forced colors drop box shadows and backgrounds, so the active option is outlined instead. */
+@media (forced-colors: active) {
+  .comboActive {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 /* On a phone the list and message push Weight and Reps down rather than cover them, so a tap
    meant for Weight can't land on a lift hidden over it (#2164). After the rules it overrides,
    which have the same specificity. */

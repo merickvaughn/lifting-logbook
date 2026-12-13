@@ -31,6 +31,14 @@ test("holds marks to 3:1, and fails on iron's bright green that #1946 reported",
   );
 });
 
+test('holds the accent mark to 3:1 on the surface-alt fill under the Lift list bar (#2196)', () => {
+  const dim = css.replace('--color-surface-alt: #eeeeee', '--color-surface-alt: #2e7d4a');
+  assert.notEqual(dim, css);
+  assert.ok(
+    findFailures(dim).some((f) => f.startsWith('iron: --color-accent-mark #15803d on --color-surface-alt') && f.endsWith('below 3:1')),
+  );
+});
+
 test('fails on a missing token, a non-hex value and a stylesheet with no theme', () => {
   assert.ok(findFailures('[data-theme="x"] { --color-text: red; }').length > 0);
   assert.equal(findFailures('body {}').length, 1);
