@@ -27,7 +27,7 @@
 }
 
 .set {
-  stroke: var(--color-accent);
+  stroke: var(--color-accent-mark);
 }
 
 .rest {

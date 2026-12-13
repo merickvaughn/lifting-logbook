@@ -26,12 +26,12 @@
 }
 
 .option:has(input:checked) {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   background: var(--color-accent-soft);
 }
 
 .option input {
-  accent-color: var(--color-accent);
+  accent-color: var(--color-accent-mark);
 }
 
 .label,

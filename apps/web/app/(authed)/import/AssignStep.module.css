@@ -63,7 +63,7 @@
 
 .btn[aria-pressed='true'] {
   background: var(--color-accent);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   color: var(--color-on-accent);
 }
 

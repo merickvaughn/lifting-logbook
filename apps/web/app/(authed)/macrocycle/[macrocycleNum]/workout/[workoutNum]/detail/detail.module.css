@@ -327,7 +327,7 @@
 
 .setRowActive {
   background: var(--color-accent-soft);
-  box-shadow: inset 2px 0 0 var(--color-accent);
+  box-shadow: inset 2px 0 0 var(--color-accent-mark);
 }
 
 .setRowActive .setLabel {
@@ -833,7 +833,7 @@
 
 .chipOn {
   border-style: solid;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   color: var(--color-accent-text);
   background: var(--color-accent-soft);
 }

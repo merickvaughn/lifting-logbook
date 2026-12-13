@@ -98,7 +98,7 @@
 
 .progressFill {
   height: 100%;
-  background: var(--color-accent);
+  background: var(--color-accent-mark);
   transition: width var(--transition-base);
 }
 
@@ -382,7 +382,7 @@
 
 .presetActive {
   background: var(--color-accent);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   color: var(--color-on-accent);
 }
 
@@ -486,7 +486,7 @@
 }
 
 .switchOn {
-  background: var(--color-success);
+  background: var(--color-success-mark);
 }
 
 .switchOn::after {
@@ -600,7 +600,7 @@
 
 .volume {
   width: 9rem;
-  accent-color: var(--color-accent);
+  accent-color: var(--color-accent-mark);
 }
 
 .volumeValue {

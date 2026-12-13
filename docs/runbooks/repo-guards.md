@@ -204,9 +204,16 @@ Every theme's text colors must reach 4.5:1 on the backgrounds they're drawn on
 [#1318](https://github.com/merickvaughn/lifting-logbook/issues/1318)). The check holds the list of
 text/background token pairs (`PAIRS`); a new text or surface token needs a pair there.
 
-`--color-accent` and `--color-success` are for fills and marks. Colored **text** uses
+`--color-accent` and `--color-success` are for fills behind text. Colored **text** uses
 `--color-accent-text` and `--color-success-text`, because iron's bright accent is about 2.3:1 on
-white. The check can't see which token a rule uses, and it doesn't check non-text marks.
+white. A non-text mark, one the eye needs to see a state or a control's edge, uses
+`--color-accent-mark` or `--color-success-mark`. That covers focus rings and focus borders,
+selected borders, progress fills, step dots, chart strokes, `accent-color` and the timer dial.
+The check holds the mark tokens to 3:1 on the page
+([SC 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast),
+[#1946](https://github.com/merickvaughn/lifting-logbook/issues/1946)). A selected fill keeps
+`--color-accent` behind its `--color-on-accent` text, and gains a `--color-accent-mark` edge. The
+check can't see which token a rule uses.
 
 ```bash
 node scripts/check-theme-contrast.mjs && node --test scripts/check-theme-contrast.test.mjs

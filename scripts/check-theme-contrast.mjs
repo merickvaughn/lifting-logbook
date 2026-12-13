@@ -2,11 +2,13 @@
 /**
  * Fails when a theme's text token is below the WCAG 2.2 contrast minimum (SC 1.4.3,
  * https://www.w3.org/TR/WCAG22/#contrast-minimum) of 4.5:1 on a background token it is
- * painted on (#1318). Every theme block in apps/web/app/globals.css is checked;
- * check-design-tokens.mjs keeps packages/design-tokens equal to it.
+ * painted on (#1318), or a mark token is below 3:1 on the page (SC 1.4.11, #1946). Every
+ * theme block in apps/web/app/globals.css is checked; check-design-tokens.mjs keeps
+ * packages/design-tokens equal to it.
  *
  * It reads hex values only, and fails on a missing or non-hex token rather than skipping
- * the pair. It does not cover non-text marks, gradients, opacity or hard-coded colors.
+ * the pair. It checks the mark tokens' values, not that each mark in a stylesheet uses them,
+ * and it does not cover gradients, opacity or hard-coded colors.
  *
  * Usage: node scripts/check-theme-contrast.mjs [path/to/globals.css]
  */
@@ -35,6 +37,18 @@ export const PAIRS = [
   ['phase-test', ['phase-test-bg']],
   ['on-accent', ['accent', 'accent-hover']],
   ['on-success', ['success']],
+];
+
+/**
+ * Non-text marks (focus rings, selected edges, progress fills, dots, strokes) need 3:1 against
+ * the page they sit on (SC 1.4.11, https://www.w3.org/TR/WCAG22/#non-text-contrast; #1946).
+ */
+export const MARK_MINIMUM = 3;
+
+/** [mark token, background tokens], without the `--color-` prefix. */
+export const MARK_PAIRS = [
+  ['accent-mark', PAGE],
+  ['success-mark', PAGE],
 ];
 
 function luminance(hex) {
@@ -68,7 +82,11 @@ export function findFailures(css) {
   if (Object.keys(themes).length === 0) return ['no [data-theme="…"] block found'];
   const failures = [];
   for (const [theme, tokens] of Object.entries(themes)) {
-    for (const [text, backgrounds] of PAIRS) {
+    const checks = [
+      ...PAIRS.map((pair) => [...pair, MINIMUM]),
+      ...MARK_PAIRS.map((pair) => [...pair, MARK_MINIMUM]),
+    ];
+    for (const [text, backgrounds, minimum] of checks) {
       for (const bg of backgrounds) {
         const values = [tokens[text], tokens[bg]];
         if (!values.every((v) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v ?? ''))) {
@@ -76,9 +94,9 @@ export function findFailures(css) {
           continue;
         }
         const ratio = contrast(...values);
-        if (ratio < MINIMUM) {
+        if (ratio < minimum) {
           failures.push(
-            `${theme}: --color-${text} ${values[0]} on --color-${bg} ${values[1]} is ${ratio.toFixed(2)}:1`,
+            `${theme}: --color-${text} ${values[0]} on --color-${bg} ${values[1]} is ${ratio.toFixed(2)}:1, below ${minimum}:1`,
           );
         }
       }
@@ -92,8 +110,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.argv[2] ?? fileURLToPath(new URL('../apps/web/app/globals.css', import.meta.url));
   const failures = findFailures(readFileSync(path, 'utf8'));
   if (failures.length > 0) {
-    console.error(`Theme contrast below ${MINIMUM}:1:\n  ${failures.join('\n  ')}`);
+    console.error(`Theme contrast below ${MINIMUM}:1 for text or ${MARK_MINIMUM}:1 for marks:\n  ${failures.join('\n  ')}`);
     process.exit(1);
   }
-  console.log(`Theme contrast OK (${MINIMUM}:1).`);
+  console.log(`Theme contrast OK (text ${MINIMUM}:1, marks ${MARK_MINIMUM}:1).`);
 }
