@@ -68,8 +68,8 @@ interface Props {
   stack: { items: readonly SupplementItem[]; dayTypes: readonly SupplementDayType[] };
   /** ×, or Esc: nothing was imported. */
   onCancel: () => void;
-  /** The import saved `count` items, added or updated. */
-  onDone: (count: number) => void;
+  /** The import added `added` items and updated `updated` (a file import's; 0 for a sheet's). */
+  onDone: (added: number, updated?: number) => void;
 }
 
 /**
@@ -188,15 +188,15 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
   const commitFile = (source: string, rows: SupplementFileRow[]) => {
     if (busy) return;
     const body = fileImportBody(rows, fileDecisions, source);
-    const count = body.rows.length + (body.updates ?? []).length;
+    const updated = (body.updates ?? []).length;
     return run(
       'supplements.importFile',
       'Couldn’t import. Nothing was saved.',
-      { rows: rows.length, added: body.rows.length, updated: (body.updates ?? []).length },
+      { rows: rows.length, added: body.rows.length, updated },
       async () => {
         await importSupplements(body, localToday());
         router.refresh();
-        onDone(count);
+        onDone(body.rows.length, updated);
       },
     );
   };
@@ -358,7 +358,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
               <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={(e) => void chooseFile(e.currentTarget)} />
             </label>
             <label>
-              Or paste a copy for a spreadsheet, or the CSV text
+              Or paste rows copied from a spreadsheet, or CSV text
               <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={5} />
             </label>
             <div className={styles.formButtons}>

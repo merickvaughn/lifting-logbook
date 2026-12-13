@@ -556,9 +556,15 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
         <ImportDialog
           stack={stack}
           onCancel={() => setImportOpen(false)}
-          onDone={(count) => {
+          onDone={(added, updated = 0) => {
             setImportOpen(false);
-            setAnnouncement(`Imported ${plural(count)}.`);
+            setAnnouncement(
+              updated === 0
+                ? `Imported ${plural(added)}.`
+                : added === 0
+                  ? `Updated ${plural(updated)}.`
+                  : `Imported ${plural(added)} and updated ${plural(updated)}.`,
+            );
           }}
         />
       )}

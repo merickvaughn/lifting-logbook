@@ -276,7 +276,7 @@ test('Import from a pasted CSV: a new row is added and a row naming an item upda
 
   await expect(dialog).toBeHidden();
   await expect(importButton).toBeFocused();
-  await expect(page.getByTestId('supp-announcement')).toHaveText('Imported 2 items.');
+  await expect(page.getByTestId('supp-announcement')).toHaveText('Imported 1 item and updated 1 item.');
   await expect(page.getByRole('button', { name: /^Zinc picolinate/ })).toBeVisible();
   await page.getByRole('button', { name: /^Glycine/ }).click();
   await expect(page.getByRole('dialog', { name: 'Glycine' }).getByText('Sleep quality')).toBeVisible();

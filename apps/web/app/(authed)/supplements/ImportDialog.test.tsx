@@ -308,7 +308,8 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
     const { user, onDone } = await pasteAndRead(CSV, [{ name: 'Glycine', id: 'g1', shortNote: 'keep' }]);
     await user.selectOptions(screen.getByLabelText('Magnesium (line 4)'), 'skip');
     await user.click(screen.getByRole('button', { name: 'Import 2 rows' }));
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith(2));
+    // One added, one updated, so the page can say which.
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(1, 1));
     expect(doImport).toHaveBeenCalledTimes(1);
     expect(imported()).toEqual({
       source: 'the pasted copy',
