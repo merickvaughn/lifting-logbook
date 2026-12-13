@@ -405,6 +405,15 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     await expect(main(page).getByText('No catalog lift matches; the name you typed will be used.')).toBeHidden();
   });
 
+  test('at 1280 by 800 Tab from the Lift field with the full list open moves to Weight (#2192)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/non-cycle/new');
+    await main(page).getByRole('combobox', { name: 'Lift' }).click();
+    await expect(main(page).getByRole('listbox', { name: 'Catalog matches' })).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(main(page).getByLabel('Weight (lbs)')).toBeFocused();
+  });
+
   test('at 375 by 812 the empty-field list leaves the Weight input on screen (#2192)', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/non-cycle/new');

@@ -140,7 +140,9 @@ export default function LiftCombobox({
           {noMatch ? 'No catalog lift matches; the name you typed will be used.' : ''}
         </div>
         {expanded && (
-          <ul ref={listRef} id={`${ids}-list`} role="listbox" aria-label="Catalog matches" className={styles.comboList}>
+          // tabIndex -1: Chrome makes a scrolling list a Tab stop, so Tab from Lift landed on the
+          // list, which then closed, and focus was lost instead of reaching Weight (#2192).
+          <ul ref={listRef} id={`${ids}-list`} role="listbox" aria-label="Catalog matches" className={styles.comboList} tabIndex={-1}>
             {matches.map((name, i) => (
               <li
                 key={name}
