@@ -121,6 +121,23 @@ describe('BrowseTab — state and outline for assistive technology (#1974)', () 
     expect(document.getElementById(open.getAttribute('aria-controls') ?? '')).toBeInTheDocument();
   });
 
+  it('describes each card’s buttons by its program, and heads the parts of its details', async () => {
+    const user = userEvent.setup();
+    render(<BrowseTab activeProgram={null} workoutSchedule={null} />);
+    const heading = screen.getByRole('heading', { level: 3, name: 'Leangains (Berkhan)' });
+    const card = heading.parentElement?.parentElement;
+    if (!(card instanceof HTMLElement)) throw new Error('Test setup: no Leangains card');
+    const view = within(card).getByRole('button', { name: 'View Details' });
+    expect(view).toHaveAccessibleDescription('Leangains (Berkhan)');
+    expect(within(card).getByRole('button', { name: 'Choose This Program' })).toHaveAccessibleDescription(
+      'Leangains (Berkhan)',
+    );
+
+    await user.click(view);
+    expect(within(card).getByRole('heading', { level: 4, name: 'Progression' })).toBeInTheDocument();
+    expect(within(card).getByRole('heading', { level: 4, name: 'Sample Schedule' })).toBeInTheDocument();
+  });
+
   it('says which experience level and goal are selected', async () => {
     const user = userEvent.setup();
     render(<BrowseTab activeProgram={null} workoutSchedule={null} />);

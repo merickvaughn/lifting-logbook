@@ -96,13 +96,17 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
     const isActive = p.id === activeProgram;
     const isExpanded = expandedId === p.id;
     const detailId = `program-detail-${p.id}`;
+    // Every card's buttons share their names, so each is described by its program's name.
+    const nameId = `program-name-${p.id}`;
+    // The detail's parts are headings one level below the program's name.
+    const SectionHeading = NameHeading === 'h2' ? 'h3' : 'h4';
     return (
       <div
         key={p.id}
         className={`${styles.programCard} ${isActive ? styles.programCardActive : ''}`}
       >
         <div className={styles.programCardHeader}>
-          <NameHeading className={styles.programName}>{p.name}</NameHeading>
+          <NameHeading id={nameId} className={styles.programName}>{p.name}</NameHeading>
           <span className={styles.programMeta}>{p.meta}</span>
           {isActive && <span className={styles.currentBadge}>Current</span>}
         </div>
@@ -113,6 +117,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
             className={styles.btnSecondary}
             aria-expanded={isExpanded}
             aria-controls={detailId}
+            aria-describedby={nameId}
             onClick={() => toggleDetail(p.id)}
           >
             {isExpanded ? 'Hide Details' : 'View Details'}
@@ -121,6 +126,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
             <button
               type="button"
               className={styles.btnPrimary}
+              aria-describedby={nameId}
               onClick={() => setSwitchTarget(p)}
             >
               Choose This Program
@@ -155,21 +161,21 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
                 <div className={styles.metaCellValue}>{p.daysPerWeek}×/week</div>
               </div>
             </div>
-            <p className={styles.sectionLabel}>Progression</p>
+            <SectionHeading className={styles.sectionLabel}>Progression</SectionHeading>
             <p className={styles.infoText}>{p.progression}</p>
-            <p className={styles.sectionLabel}>Deload Strategy</p>
+            <SectionHeading className={styles.sectionLabel}>Deload Strategy</SectionHeading>
             <p className={styles.infoText}>{p.deloads}</p>
-            <p className={styles.sectionLabel}>Core Lifts</p>
+            <SectionHeading className={styles.sectionLabel}>Core Lifts</SectionHeading>
             <div className={styles.liftChips}>
               {p.lifts.map((l) => <span key={l} className={styles.liftChip}>{l}</span>)}
             </div>
             {PRESET_BASE_SPECS[p.id] && (
               <>
-                <p className={styles.sectionLabel}>Sets per week</p>
+                <SectionHeading className={styles.sectionLabel}>Sets per week</SectionHeading>
                 <ProgramVolume specs={PRESET_BASE_SPECS[p.id]} inputs={volumeInputs} />
               </>
             )}
-            <p className={styles.sectionLabel}>Sample Schedule</p>
+            <SectionHeading className={styles.sectionLabel}>Sample Schedule</SectionHeading>
             <div className={styles.scheduleList}>
               {p.schedule.map((day) => (
                 <div key={day.day} className={styles.scheduleDay}>
