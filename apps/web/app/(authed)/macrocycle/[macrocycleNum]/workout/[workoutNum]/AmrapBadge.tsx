@@ -5,10 +5,12 @@ import { glossaryTerm } from '@lifting-logbook/view-models';
 import styles from './SetRows.module.css';
 
 /**
- * The AMRAP set's badge (#2204). It's a disclosure button: tapping it opens
- * {@link AmrapExplanation} under the set, so a lifter learns the term without
- * leaving the workout. Its accessible name spells the letters out, so a screen
- * reader says what they mean even while the explanation is closed.
+ * The AMRAP set's badge (#2204). It's a disclosure button
+ * (https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/), not an `InfoTip`
+ * tooltip, because the explanation carries a link: tapping it opens
+ * {@link AmrapExplanation} straight after it, so a lifter learns the term
+ * without leaving the workout. Its accessible name spells the letters out, so a
+ * screen reader says what they mean even while the explanation is closed.
  */
 export function AmrapBadge({
   expanded,
