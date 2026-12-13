@@ -60,11 +60,11 @@
 .dotActive {
   width: 24px;
   border-radius: var(--radius-sm);
-  background: var(--color-accent);
+  background: var(--color-accent-mark);
 }
 
 .dotDone {
-  background: var(--color-success);
+  background: var(--color-success-mark);
 }
 
 .body {

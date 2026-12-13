@@ -27,7 +27,7 @@
 }
 
 .brand:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-accent-mark);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -62,7 +62,7 @@
 }
 
 .link:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-accent-mark);
   outline-offset: 2px;
 }
 
@@ -87,13 +87,15 @@
 }
 
 .action:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-accent-mark);
   outline-offset: 2px;
 }
 
 .active {
   color: var(--color-on-accent);
   background: var(--color-accent);
+  /* The fill alone can be too faint on the page to show the state; the edge reaches 3:1 (#1946). */
+  box-shadow: inset 0 0 0 1px var(--color-accent-mark);
 }
 
 .active:hover {

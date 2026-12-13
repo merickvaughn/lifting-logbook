@@ -10,7 +10,7 @@
 }
 
 .searchInput:focus {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
 }
 
 .liftList {
