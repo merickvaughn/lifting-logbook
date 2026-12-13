@@ -68,8 +68,8 @@ test('opens Settings at the top, and Back and Forward keep each position', async
   await expect(page.locator('body')).toHaveAttribute('data-same-document', 'true');
 });
 
-// On a phone the sticky header is three rows tall, so a shallow scroll survived a nav click
-// and the new page's heading sat under it (#1892).
+// On a phone the sticky header was three rows tall, so a shallow scroll survived a nav click
+// and the new page's heading sat under it (#1892). The links are now behind Menu (#2191).
 test('on a phone, a nav destination opens at the top and Back restores the position', async ({
   page,
 }) => {
@@ -86,6 +86,7 @@ test('on a phone, a nav destination opens at the top and Back restores the posit
   });
 
   await scrollTo(page, 120);
+  await page.getByRole('button', { name: 'Menu' }).click();
   await page
     .getByRole('navigation', { name: 'Primary' })
     .getByRole('link', { name: 'Glossary' })

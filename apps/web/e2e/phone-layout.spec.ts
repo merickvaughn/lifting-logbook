@@ -41,15 +41,64 @@ test('History keeps its tabs on screen and marks the link in its intro', async (
   );
 });
 
-test('the header shows every destination in two rows of links', async ({ page }) => {
-  await page.goto('/history');
-  const nav = page.getByRole('navigation', { name: 'Primary' });
-  const tops = await nav.getByRole('link').evaluateAll((links) => links.map((l) => l.getBoundingClientRect().top));
-  expect(tops).toHaveLength(7);
-  expect(new Set(tops).size).toBe(2);
-  // The signed-in avatar floats from 16px to 44px down the right edge (SignedInUserButton).
-  // It isn't rendered under dev auth, so its space is asserted rather than the button.
-  expect(Math.min(...tops)).toBeGreaterThanOrEqual(44);
+test('the header is one row while a long page scrolls, and Menu reaches every destination (#2191)', async ({
+  page,
+}) => {
+  // A workout: long enough to scroll, and it puts Rep max in the header.
+  await page.goto('/macrocycle/1/workout/1', { timeout: 90_000 });
+  const header = page.locator('header').filter({ has: page.getByRole('navigation', { name: 'Primary' }) });
+  const menu = page.getByRole('button', { name: 'Menu' });
+  const repMax = page.getByRole('button', { name: 'Rep max calculator' });
+  await expect(repMax).toBeVisible();
+
+  await page.mouse.wheel(0, 1500);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  const box = await header.boundingBox();
+  expect(box?.y).toBe(0);
+  // One row: 12px padding either side of a 44px button, and a 1px border.
+  expect(box?.height).toBeLessThanOrEqual(70);
+  // The brand, Menu and Rep max share the row, and the links are hidden until Menu opens it.
+  const brand = await page.getByRole('link', { name: 'Lifting Logbook' }).boundingBox();
+  for (const control of [menu, repMax]) {
+    const controlBox = await control.boundingBox();
+    expect(Math.abs((controlBox?.y ?? 0) + (controlBox?.height ?? 0) / 2 - ((brand?.y ?? 0) + (brand?.height ?? 0) / 2))).toBeLessThanOrEqual(2);
+    // Clear of the signed-in avatar, which floats from 16px in at the right edge
+    // (SignedInUserButton). It isn't rendered under dev auth, so its space is asserted.
+    expect((controlBox?.x ?? 0) + (controlBox?.width ?? 0)).toBeLessThanOrEqual(375 - 16 - 28);
+  }
+  await expect(page.getByRole('link', { name: 'History' })).toBeHidden();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+
+  // Each destination: one menu open, one tap.
+  const destinations: Array<[string, RegExp]> = [
+    ['History', /\/history$/],
+    ['Programs', /\/programs$/],
+    ['Calendar', /\/calendar$/],
+    ['Supplements', /\/supplements$/],
+    ['Glossary', /\/glossary$/],
+    ['Settings', /\/settings$/],
+    ['+ Workout', /\/non-cycle\/new$/],
+  ];
+  for (const [name, url] of destinations) {
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name, exact: true }).click();
+    await expect(page).toHaveURL(url, { timeout: 30_000 });
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  }
+});
+
+test('at 320px the brand gives way, so the header controls stay clear of the avatar (#2191)', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/macrocycle/1/workout/1', { timeout: 90_000 });
+  const repMax = page.getByRole('button', { name: 'Rep max calculator' });
+  await expect(repMax).toBeVisible();
+  for (const control of [page.getByRole('button', { name: 'Menu' }), repMax]) {
+    const box = await control.boundingBox();
+    // The avatar floats from 16px in at the right edge and is 28px wide (SignedInUserButton).
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320 - 16 - 28);
+  }
+  expect(await pageWidth(page)).toBe(320);
 });
 
 test('the calendar’s month names and Today label do not collide', async ({ page }) => {

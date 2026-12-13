@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 
 // Non-cycle workouts (#1184): training outside any program.
@@ -52,9 +52,18 @@ test('records a set with no plan, and History lists it', async ({ page }) => {
   await page.getByRole('link', { name: 'Record a non-cycle workout' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'New non-cycle workout' })).toBeVisible();
 
+  // The date's default, and that the first set fixes it (#2183).
+  await expect(main(page).getByLabel('Date')).toHaveAccessibleDescription('Today by default. Locked once a set is saved.');
   await main(page).getByLabel('Lift').fill('squat');
-  // The active program's max for the lift, from the mock's 300 lb squat.
-  await expect(main(page).getByText('Training max 300 lbs.')).toBeVisible();
+  // The active program's max for the lift, from the mock's 300 lb squat, said to be the program's (#2183).
+  await expect(main(page).getByText('Your program’s training max: 300 lbs.')).toBeVisible();
+  // What the stage buttons add, and whose set they add to (#2183).
+  await expect(
+    main(page).getByText(
+      'Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. For a saved set, use its Edit.',
+    ),
+  ).toBeVisible();
+  await expect(main(page).getByRole('button', { name: 'Add a drop to Squat, set 1' })).toBeVisible();
   await main(page).getByLabel('Weight (lbs)').fill('245');
   await main(page).getByLabel('Reps').fill('3');
   await main(page).getByRole('button', { name: 'Save set' }).click();
@@ -62,6 +71,13 @@ test('records a set with no plan, and History lists it', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Non-cycle workout 1' })).toBeVisible();
   await expect(page).toHaveURL(/\/non-cycle\/1$/);
   await expect(main(page).getByText('Squat set 1: 245 lbs × 3')).toBeVisible();
+  // The heading's number and the per-lift set numbers are explained (#2183).
+  await expect(
+    main(page).getByText(
+      'Non-cycle workouts are numbered in the order you start them, and each lift’s sets are numbered on their own, from 1.',
+    ),
+  ).toBeVisible();
+  await expect(main(page).getByLabel('Date')).toHaveAccessibleDescription('Locked once the first set was saved.');
 
   await page.goto('/history');
   const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Non-cycle workout 1' }) });
@@ -237,6 +253,25 @@ test('Finish workout offers to raise the program’s max, and Yes writes it and 
   expect(records.map((r) => r.holdsMax)).toEqual([true]);
 });
 
+// With no max to reset, Finish goes straight to History, as it does after the dialog (#2127).
+test('Finish workout goes to History when no max needs resetting (#2127)', async ({ page }) => {
+  await page.goto('/non-cycle/new');
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+  await main(page).getByLabel('Lift').fill('Bench Press');
+  // Under the mock's 200 lb bench max, so no reset is offered.
+  await main(page).getByLabel('Weight (lbs)').fill('185');
+  await main(page).getByLabel('Reps').fill('5');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+
+  await main(page).getByRole('button', { name: 'Finish workout' }).click();
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Reset training maxes?' })).toHaveCount(0);
+  // History is read fresh without a refresh: it lists the workout just finished.
+  await expect(page.getByRole('link', { name: 'Non-cycle workout 1' }).first()).toBeVisible();
+});
+
 test('deletes a workout and returns to History', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
   await page.goto('/non-cycle/1');
@@ -248,6 +283,12 @@ test('deletes a workout and returns to History', async ({ page, request }) => {
 
 // The + Workout form offered only a few preset lifts, so Thruster and Clean and Press couldn't be
 // picked (#2117). The mock serves core's PICKER_LIFT_NAMES, which the real API serves.
+async function box(locator: Locator) {
+  const found = await locator.boundingBox();
+  if (!found) throw new Error('The element has no box on the page.');
+  return found;
+}
+
 test.describe('the + Workout lift field offers every catalog lift (#2117)', () => {
   test.beforeEach(async ({ request }) => {
     const query = PICKER_LIFT_NAMES.map((name) => `lifts=${encodeURIComponent(name)}`).join('&');
@@ -275,7 +316,8 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
 
   for (const [typed, name] of [
     ['thrust', 'Thruster'],
-    ['Barbell Thruster', 'Thruster'],
+    // An alias match shows the spelling that matched (#2164).
+    ['Barbell Thruster', 'Thruster (Barbell Thruster)'],
     ['clean and', 'Clean and Press'],
   ]) {
     test(`offers ${name} when "${typed}" is typed`, async ({ page }) => {
@@ -284,6 +326,44 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
       await expect(main(page).getByRole('listbox', { name: 'Catalog matches' }).getByRole('option', { name, exact: true })).toBeVisible();
     });
   }
+
+  test('at 1280 by 800 the open list shows at least 8 lifts at once (#2164)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/non-cycle/new');
+    await main(page).getByRole('combobox', { name: 'Lift' }).click();
+    const list = main(page).getByRole('listbox', { name: 'Catalog matches' });
+    const listBox = await box(list);
+    const rowBox = await box(list.getByRole('option').first());
+    expect(listBox.height / rowBox.height).toBeGreaterThanOrEqual(8);
+    // The whole list is on screen, not cut off by the viewport's bottom edge.
+    expect(listBox.y + listBox.height).toBeLessThanOrEqual(800);
+  });
+
+  test('at 375 by 812 the open list pushes Weight and Reps down rather than covering them (#2164)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/non-cycle/new');
+    await main(page).getByRole('combobox', { name: 'Lift' }).click();
+    const listBox = await box(main(page).getByRole('listbox', { name: 'Catalog matches' }));
+    // The list ends on screen, so the page needn't be scrolled past it.
+    expect(listBox.y + listBox.height).toBeLessThanOrEqual(812);
+    // Rows stay 48 px tall for a thumb.
+    const rowBox = await box(main(page).getByRole('option').first());
+    expect(rowBox.height).toBeGreaterThanOrEqual(48);
+    for (const label of ['Weight (lbs)', 'Reps']) {
+      const field = await box(main(page).getByLabel(label));
+      expect(field.y).toBeGreaterThanOrEqual(listBox.y + listBox.height);
+    }
+  });
+
+  test('at 1280 by 800 a name that matches no lift leaves the Weight field where it was (#2164)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/non-cycle/new');
+    const weight = main(page).getByLabel('Weight (lbs)');
+    const before = (await weight.boundingBox())?.y;
+    await main(page).getByRole('combobox', { name: 'Lift' }).fill('Zercher Squat');
+    await expect(main(page).getByText('No catalog lift matches; the name you typed will be used.')).toBeVisible();
+    expect((await weight.boundingBox())?.y).toBe(before);
+  });
 });
 
 test('at phone size the save confirmation is on screen without scrolling, and a new lift starts with no weight (#2138)', async ({ page }) => {

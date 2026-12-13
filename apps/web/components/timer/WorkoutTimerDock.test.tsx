@@ -115,6 +115,41 @@ describe('WorkoutTimerDock', () => {
     expect(region()).toHaveTextContent(/Working set, Bench Press/i);
   });
 
+  // #2187: restarting the current countdown, for example after an interruption.
+  it('resets the current set to its full length from the sheet, kept paused and saved', async () => {
+    const T0 = 1_800_000_000_000;
+    let now = T0;
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const user = userEvent.setup();
+      const { container } = await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+      // A working set is a minute by default; twenty seconds of it pass, then a pause.
+      now = T0 + 20_000;
+      await user.click(within(sheet).getByRole('button', { name: 'Pause' }));
+      expect(within(sheet).getByRole('timer')).toHaveTextContent('0:40');
+
+      now = T0 + 50_000;
+      await user.click(within(sheet).getByRole('button', { name: 'Reset countdown' }));
+
+      expect(within(sheet).getByRole('timer')).toHaveTextContent('1:00');
+      expect(within(sheet).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      // The countdown is a silent role="timer", so the reset is said in the polite region.
+      expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent(
+        'Countdown reset to 1:00, paused: Working set, Bench Press',
+      );
+      // The saved run is the reset one, so a reload shows the full minute too.
+      await settleTimerStorage();
+      const saved = JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run;
+      expect(saved).toMatchObject({ startedAt: T0 + 50_000, pausedAt: T0 + 50_000, pausedMs: 0, bonus: 0 });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   // #2013: stopping for the day doesn't mean finding the expand button first.
   it('ends the session from the collapsed bar, clearing the saved run', async () => {
     const user = userEvent.setup();

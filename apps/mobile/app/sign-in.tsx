@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '../components/Button';
+import { Screen } from '../components/Screen';
 import { useTheme, type Theme } from '../theme';
 
 /**
@@ -83,7 +84,7 @@ export default function SignInScreen() {
   }
 
   return (
-    <View testID="sign-in-screen" style={styles.container}>
+    <Screen testID="sign-in-screen">
       <Text accessibilityRole="header" style={styles.title}>
         Sign in to Lifting Logbook
       </Text>
@@ -140,7 +141,7 @@ export default function SignInScreen() {
         </>
       )}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-    </View>
+    </Screen>
   );
 }
 
@@ -152,7 +153,6 @@ function messageOf(error: unknown): string {
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: theme.colorBg, justifyContent: 'center', padding: 24 },
     title: { fontSize: 24, fontWeight: 'bold', marginBottom: 24, color: theme.colorTextHeading },
     label: { fontSize: 14, fontWeight: '600', marginBottom: 6, color: theme.colorText },
     body: { fontSize: 16, marginBottom: 16, color: theme.colorText },

@@ -24,7 +24,7 @@
 }
 
 .link:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-accent-mark);
   outline-offset: -2px;
 }
 
@@ -48,7 +48,7 @@
 
 .back {
   flex-shrink: 0;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 /* On a phone the label goes, so the name keeps what room there is. */

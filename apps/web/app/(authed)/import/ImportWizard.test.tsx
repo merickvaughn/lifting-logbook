@@ -50,6 +50,11 @@ import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/imp
 import { localToday } from '@/lib/calendarDay';
 import { PROGRAMS as CATALOG } from '@lifting-logbook/view-models';
 
+// The skipped-rows list's items: the wizard's progress steps are list items too (#1955).
+function skippedRows(): HTMLElement[] {
+  return screen.getAllByRole('listitem').filter((item) => !item.closest('nav'));
+}
+
 // File.text() is not implemented in jsdom; use FileReader instead.
 function readFileText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -631,8 +636,9 @@ describe('ImportWizard', () => {
     });
     await navigateToReview(user, file);
 
-    // REVIEW step shows the editable TM list.
-    expect(screen.getByText('Review')).toBeInTheDocument();
+    // REVIEW step shows the editable TM list. The step names are also in the progress list (#1955),
+    // so read the current step from there.
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Review');
     expect(screen.getByLabelText('Weight for squat')).toBeInTheDocument();
     expect(screen.getByLabelText('Weight for pin press')).toBeInTheDocument();
 
@@ -2233,7 +2239,7 @@ describe('ImportWizard', () => {
     await commitLiftRecordsImport(user, file);
     await user.click(screen.getByText('Skipped rows'));
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(MAX_RENDERED_IMPORT_SKIPS);
+    expect(skippedRows()).toHaveLength(MAX_RENDERED_IMPORT_SKIPS);
     expect(screen.queryByText(new RegExp(`Row ${totalSkipped}:`))).not.toBeInTheDocument();
     expect(
       screen.getByText(new RegExp(`…and ${overflowCount} more skipped row\\(s\\) not shown\\.`)),
@@ -2271,7 +2277,7 @@ describe('ImportWizard', () => {
     await commitLiftRecordsImport(user, file);
     await user.click(screen.getByText('Skipped rows'));
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(skippedRows()).toHaveLength(2);
     expect(screen.queryByText(/more skipped row\(s\) not shown/)).not.toBeInTheDocument();
   });
 

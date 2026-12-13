@@ -67,13 +67,14 @@ describe('LiftCombobox offers every catalog lift (#2117)', () => {
     }
   });
 
+  // The option shows the spelling that matched, so the lifter sees why it's offered (#2164).
   it.each([
-    ['Barbell Thruster', 'Thruster'],
-    ['Clean & Press', 'Clean and Press'],
-    ['Weighted Pull', 'Pull-up'],
-    ['back squat', 'Squat'],
-    ['RDL', 'Romanian Deadlift'],
-    ['OHP', 'Overhead Press'],
+    ['Barbell Thruster', 'Thruster (Barbell Thruster)'],
+    ['Clean & Press', 'Clean and Press (Clean & Press)'],
+    ['Weighted Pull', 'Pull-up (Weighted Pull-ups)'],
+    ['back squat', 'Squat (Back Squat)'],
+    ['RDL', 'Romanian Deadlift (RDL)'],
+    ['OHP', 'Overhead Press (OHP)'],
   ])('offers the lift an alias names: %s finds %s', async (typed, name) => {
     const user = userEvent.setup();
     render(<Harness options={PICKER_LIFT_NAMES} />);
@@ -123,5 +124,34 @@ describe('LiftCombobox order and empty state (#2137)', () => {
     await user.clear(field);
     await user.paste('Squat');
     expect(screen.queryByText(/No catalog lift matches/)).toBeNull();
+  });
+});
+
+describe('LiftCombobox shows why a lift matched, and keeps the form still (#2164)', () => {
+  it('fills in the name alone when an option matched through an alias is picked', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    const field = screen.getByRole('combobox', { name: 'Lift' });
+    await user.click(field);
+    await user.paste('RDL');
+    await user.click(screen.getByRole('option', { name: 'Romanian Deadlift (RDL)' }));
+    expect(field).toHaveValue('Romanian Deadlift');
+  });
+
+  it('shows no bracket when the name itself contains what was typed', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('romanian');
+    expect(listed()).toEqual(['Romanian Deadlift']);
+  });
+
+  it('draws the no-match message where the list goes, not as a line under the field', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('zzzz');
+    // identity-obj-proxy maps a CSS module class to its own name.
+    expect(screen.getByText('No catalog lift matches; the name you typed will be used.')).toHaveClass('comboMessage');
   });
 });
