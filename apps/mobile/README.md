@@ -29,9 +29,24 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 ## Environments
 
 A build talks to the environment `EXPO_PUBLIC_APP_ENV` names when the bundle is built, and to
-staging when it is unset. Only staging exists today; production is added once its Clerk instance is
-checked for native sign-in. [`config.ts`](config.ts) holds only public values: the API checks the
-Clerk token itself, and a publishable key is on every sign-in page. Never put a secret key there.
+staging when it is unset. Two exist: `staging` and `production`. [`config.ts`](config.ts) holds only
+public values: the API checks the Clerk token itself, and a publishable key is on every sign-in
+page. Never put a secret key there.
+
+To build for production, set the variable when Metro bundles the app, and clear Metro's cache so a
+bundle built for staging isn't reused. From `apps/mobile`, in Git Bash:
+
+```bash
+EXPO_PUBLIC_APP_ENV=production npx expo start --dev-client --clear
+```
+
+or, in PowerShell, `$env:EXPO_PUBLIC_APP_ENV='production'; npx expo start --dev-client --clear`. The
+same variable works with `npx expo run:android`. Expo inlines `EXPO_PUBLIC_*` variables into the
+bundle ([Expo environment variables](https://docs.expo.dev/guides/environment-variables/)), so the
+installed development build needs no rebuild to switch: restart Metro with the other value. A
+production build signs in to the real accounts and reads and writes real data. Production's Clerk
+instance is a production instance with the Native API on; it sends a real email code, and a
+`+clerk_test` address doesn't work there.
 
 To sign in on an emulator against staging, use `mobile-signin+clerk_test@example.com` with the code
 `424242`. Staging's Clerk instance is a development instance, where a `+clerk_test` address takes
