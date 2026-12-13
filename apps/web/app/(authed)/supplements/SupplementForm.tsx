@@ -661,7 +661,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
           </div>
           <label>
             Long note <span className={styles.muted}>(shown in the detail panel)</span>
-            <textarea maxLength={SUPPLEMENT_TEXT_MAX.text} placeholder="Why you take it, what you’ve noticed, brand to rebuy..." value={values.longNote} onChange={(e) => set('longNote', e.target.value)} />
+            <textarea maxLength={SUPPLEMENT_TEXT_MAX.text} placeholder="What you’ve noticed, how it mixes, when to reorder..." value={values.longNote} onChange={(e) => set('longNote', e.target.value)} />
           </label>
 
           <fieldset className={styles.links}>
