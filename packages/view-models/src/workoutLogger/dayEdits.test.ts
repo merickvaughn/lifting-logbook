@@ -88,6 +88,11 @@ describe('added and dropped sets (#1579)', () => {
     expect(isHeld(lift({ added: true }), 1, NO_DAY_EDITS)).toBe(true);
   });
 
+  it('holds every set of a focus lift, which follows its block, not the program (#2232)', () => {
+    const focusLift = lift({ focus: { area: 'Shoulders', summary: '3 × 10–12' } });
+    expect([1, 2, 3].map((setNum) => isHeld(focusLift, setNum, NO_DAY_EDITS))).toEqual([true, true, true]);
+  });
+
   it('drops a set until it is logged, and undoes a drop', () => {
     const dropped = withSetDropped(NO_DAY_EDITS, setKey(squat, 2));
     expect(withSetDropped(dropped, setKey(squat, 2))).toBe(dropped);
