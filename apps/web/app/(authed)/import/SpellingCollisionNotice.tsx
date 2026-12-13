@@ -69,7 +69,7 @@ function KeepRowForm({
           {creating ? 'Creating…' : 'Keep'}
         </button>
       </div>
-      {error && <span className={styles.createLiftError}>{error}</span>}
+      {error && <span role="alert" className={styles.createLiftError}>{error}</span>}
     </div>
   );
 }

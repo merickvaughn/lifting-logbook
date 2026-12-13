@@ -60,6 +60,10 @@
   border: 1px solid var(--color-border);
   cursor: pointer;
   width: fit-content;
+  /* A <button> since #2225: keep the card's text look. */
+  font: inherit;
+  color: inherit;
+  text-align: left;
 }
 
 .bodyWeightValue {

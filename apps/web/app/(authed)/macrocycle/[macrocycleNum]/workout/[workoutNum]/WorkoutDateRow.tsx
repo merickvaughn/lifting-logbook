@@ -25,7 +25,7 @@ export default function WorkoutDateRow({
         value={date}
         onChange={(e) => onChange(e.target.value)}
       />
-      {error && <p className={rowStyles.setError}>{error}</p>}
+      {error && <p role="alert" className={rowStyles.setError}>{error}</p>}
     </div>
   );
 }

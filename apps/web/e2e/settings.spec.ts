@@ -283,7 +283,7 @@ for (const [theme, surface, borderStrong] of [
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
     const main = page.getByRole('main');
-    await expect(main.getByRole('button', { name: 'Record new body weight' })).toHaveCSS(
+    await expect(main.getByRole('button', { name: /Record new weight/ })).toHaveCSS(
       'background-color',
       surface,
     );

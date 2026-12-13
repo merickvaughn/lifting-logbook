@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { convertWeight, evaluateStrengthTier, formatWeight, lookupByStoredId, roundToDisplay, storedIdListing } from '@lifting-logbook/core';
 import type {
   BodyWeightResponse,
@@ -98,6 +98,25 @@ export default function StrengthGoalsForm({
   const [editingBw, setEditingBw] = useState(false);
   const [savingBw, setSavingBw] = useState(false);
   const [bwError, setBwError] = useState<string | null>(null);
+  // The editor replaces the card, so closing it puts focus back on the card (#2225).
+  const bwCardRef = useRef<HTMLButtonElement>(null);
+  const bwReturnFocusRef = useRef(false);
+  useEffect(() => {
+    if (editingBw || !bwReturnFocusRef.current) return;
+    bwReturnFocusRef.current = false;
+    bwCardRef.current?.focus();
+  }, [editingBw]);
+  // Save disables itself while it runs, which drops focus to the page: after a failure,
+  // focus goes back to the field to correct it.
+  const bwInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (bwError && !savingBw) bwInputRef.current?.focus();
+  }, [bwError, savingBw]);
+  function cancelBw() {
+    setEditingBw(false);
+    setBwError(null);
+    bwReturnFocusRef.current = true;
+  }
 
   // The goals stored now, kept as saves and removals land so every lookup below reads them.
   // The ref holds the latest list before React re-renders, so a handler resuming after its `await` builds
@@ -181,6 +200,7 @@ export default function StrengthGoalsForm({
       await saveBodyWeight(w, preferredUnit);
       setCurrentBw(w);
       setCurrentBwUnit(preferredUnit);
+      bwReturnFocusRef.current = true;
       setEditingBw(false);
     } catch (err) {
       logClientError('saveBodyWeight', err);
@@ -286,25 +306,43 @@ export default function StrengthGoalsForm({
         {editingBw ? (
           <div className={styles.row}>
             <input
+              ref={bwInputRef}
               type="number"
               value={bwInput}
               onChange={(e) => setBwInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !savingBw) {
+                  e.preventDefault();
+                  void handleSaveBw();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  cancelBw();
+                }
+              }}
               className={styles.bodyWeightInput}
               aria-label="Body weight"
               autoFocus
             />
             <span>{preferredUnit}</span>
-            <button type="button" className={buttons.primary} onClick={handleSaveBw} disabled={savingBw}>
-              {savingBw ? '…' : '✓'}
+            <button
+              type="button"
+              className={buttons.primary}
+              onClick={handleSaveBw}
+              disabled={savingBw}
+              aria-label={savingBw ? 'Saving body weight' : 'Save body weight'}
+            >
+              {savingBw ? '…' : <><span aria-hidden="true">✓ </span>Save</>}
             </button>
-            <button type="button" className={buttons.button} onClick={() => { setEditingBw(false); setBwError(null); }}>
-              ✕
+            <button type="button" className={buttons.button} onClick={cancelBw}>
+              Cancel
             </button>
-            {bwError && <span className={styles.inlineError}>{bwError}</span>}
+            {bwError && <span role="alert" className={styles.inlineError}>{bwError}</span>}
           </div>
         ) : (
-          <div
-            className={styles.bodyWeightCard}
+          <button
+            type="button"
+            ref={bwCardRef}
+            className={`${styles.bodyWeightCard} focus-ring`}
             onClick={() => {
               setEditingBw(true);
               setBwInput(
@@ -313,14 +351,14 @@ export default function StrengthGoalsForm({
                   : '',
               );
             }}
-            role="button"
-            aria-label="Record new body weight"
           >
             <span className={styles.bodyWeightValue}>
               {currentBw !== null ? formatWeight(currentBw, currentBwUnit, preferredUnit) : 'No weight recorded'}
             </span>
-            <span className={styles.hint}>✎ Record new weight</span>
-          </div>
+            <span className={styles.hint}>
+              <span aria-hidden="true">✎ </span>Record new weight
+            </span>
+          </button>
         )}
       </section>
 
@@ -470,7 +508,7 @@ export default function StrengthGoalsForm({
                   </button>
                 )}
               </div>
-              {row.error && <p className={styles.error}>{row.error}</p>}
+              {row.error && <p role="alert" className={styles.error}>{row.error}</p>}
             </div>
           );
         })}

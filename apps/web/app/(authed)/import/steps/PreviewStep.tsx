@@ -89,7 +89,7 @@ export function PreviewStep({ w }: { w: ImportWizardController }) {
       )}
 
       {commitErrors && (
-        <div className={styles.errorBox}>
+        <div role="alert" className={styles.errorBox}>
           <strong>{plannedCommit ? 'Commit failed:' : "This file can't be imported yet:"}</strong>
           <ul className={styles.errorList}>
             {commitErrors.slice(0, MAX_RENDERED_IMPORT_ERRORS).map((e, i) => (

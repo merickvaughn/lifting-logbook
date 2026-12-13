@@ -242,6 +242,11 @@
   box-shadow: 0 20px 40px rgba(0,0,0,0.15);
 }
 
+/* Holds focus only while a switch runs (#2227); the box isn't a control, so no ring. */
+.dialog:focus {
+  outline: none;
+}
+
 .dialogTitle { font-size: 1.125rem; font-weight: 600; margin-bottom: 0.75rem; }
 .dialogBody { font-size: 0.9375rem; color: var(--color-text, #111827); margin-bottom: 1.25rem; }
 .dialogActions { display: flex; gap: 0.5rem; justify-content: flex-end; }

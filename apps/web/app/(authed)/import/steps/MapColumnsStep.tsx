@@ -155,7 +155,7 @@ export function MapColumnsStep({
       ) : (
         <p className={styles.infoBox}>No column information available for this file.</p>
       )}
-      {state.error && <p className={styles.errorNote}>{state.error}</p>}
+      {state.error && <p role="alert" className={styles.errorNote}>{state.error}</p>}
     </>
   );
 }

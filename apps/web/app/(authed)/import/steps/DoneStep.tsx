@@ -184,7 +184,7 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
         </div>
       )}
 
-      {state.error && <p className={styles.errorNote}>{state.error}</p>}
+      {state.error && <p role="alert" className={styles.errorNote}>{state.error}</p>}
     </div>
   );
 }
