@@ -401,7 +401,7 @@ describe('NonCycleWorkout (#1184)', () => {
       renderWorkout(WORKOUT);
       expect(
         screen.getByText(
-          'Add a drop: more reps at a lighter weight. Add a rest-pause: more reps at the same weight after a short rest.',
+          'Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. For a saved set, use its Edit.',
         ),
       ).toBeInTheDocument();
       // The form opens on the last lift, Squat, which has set 1, so its set is Squat's set 2, named

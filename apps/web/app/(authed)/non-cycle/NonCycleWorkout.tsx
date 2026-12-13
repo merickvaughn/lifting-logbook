@@ -715,7 +715,8 @@ export default function NonCycleWorkout({
         {/* What the stage buttons above Save set add (#2183). Below the saved message, which a
             phone must show without scrolling (#2138). */}
         <p className={styles.hint}>
-          Add a drop: more reps at a lighter weight. Add a rest-pause: more reps at the same weight after a short rest.
+          Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a
+          rest-pause more reps at the same weight after a short rest. For a saved set, use its Edit.
         </p>
       </form>
 

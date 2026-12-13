@@ -60,7 +60,7 @@ test('records a set with no plan, and History lists it', async ({ page }) => {
   // What the stage buttons add, and whose set they add to (#2183).
   await expect(
     main(page).getByText(
-      'Add a drop: more reps at a lighter weight. Add a rest-pause: more reps at the same weight after a short rest.',
+      'Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. For a saved set, use its Edit.',
     ),
   ).toBeVisible();
   await expect(main(page).getByRole('button', { name: 'Add a drop to Squat, set 1' })).toBeVisible();
