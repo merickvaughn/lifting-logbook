@@ -5,7 +5,7 @@
  *
  * `EXPO_PUBLIC_APP_ENV` picks the environment when the bundle is built (Expo inlines
  * `EXPO_PUBLIC_*` variables, https://docs.expo.dev/guides/environment-variables/); with none set, a
- * build talks to staging. Production is added once its Clerk instance is checked for native sign-in.
+ * build talks to staging; `EXPO_PUBLIC_APP_ENV=production` builds one for production.
  */
 export interface AppConfig {
   /** The API's base URL, without a trailing slash. */
@@ -17,6 +17,12 @@ export const ENVIRONMENTS = {
   staging: {
     apiUrl: 'https://lifting-logbook-stg-api-mn3pkptvma-uc.a.run.app',
     clerkPublishableKey: 'pk_test_Y2xlYXItZWxlcGhhbnQtMTMuY2xlcmsuYWNjb3VudHMuZGV2JA',
+  },
+  // The production Cloud Run API service, and the key on the production web app's sign-in page
+  // (Frontend API clerk.liftinglogbook.com, Native API on, #2100).
+  production: {
+    apiUrl: 'https://lifting-logbook-prod-api-fvijrjuzmq-uc.a.run.app',
+    clerkPublishableKey: 'pk_live_Y2xlcmsubGlmdGluZ2xvZ2Jvb2suY29tJA',
   },
 } as const satisfies Record<string, AppConfig>;
 

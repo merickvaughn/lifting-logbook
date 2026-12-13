@@ -459,7 +459,10 @@ export function toCatalogEntry(e: CatalogSupplement): SupplementCatalogEntry {
 
 /** The fields of a new item the lifter may have typed, which autofill must not overwrite. */
 export type TypedItemFields = Partial<
-  Pick<SupplementItem, 'name' | 'keyCompound' | 'timing' | 'shortNote' | 'longNote' | 'ingredients' | 'links' | 'category' | 'typicalRange'>
+  Pick<
+    SupplementItem,
+    'name' | 'manufacturer' | 'keyCompound' | 'purpose' | 'timing' | 'shortNote' | 'longNote' | 'ingredients' | 'links' | 'category' | 'typicalRange'
+  >
 >;
 
 /**
@@ -472,12 +475,29 @@ export type TypedItemFields = Partial<
 export function itemFromCatalog(
   e: CatalogSupplement,
   typed: TypedItemFields = {},
-): Pick<SupplementItem, 'name' | 'keyCompound' | 'timing' | 'shortNote' | 'longNote' | 'links' | 'category' | 'typicalRange' | 'ingredients' | 'catalogKey' | 'reference'> {
+): Pick<
+  SupplementItem,
+  | 'name'
+  | 'manufacturer'
+  | 'keyCompound'
+  | 'purpose'
+  | 'timing'
+  | 'shortNote'
+  | 'longNote'
+  | 'links'
+  | 'category'
+  | 'typicalRange'
+  | 'ingredients'
+  | 'catalogKey'
+  | 'reference'
+> {
   const text = (value: string | undefined, fallback: string) => (value !== undefined && value.trim() !== '' ? value : fallback);
   const list = <T>(value: T[] | undefined, fallback: T[]) => (value !== undefined && value.length > 0 ? value : fallback);
   return {
     name: text(typed.name, e.name),
+    manufacturer: typed.manufacturer ?? '',
     keyCompound: typed.keyCompound ?? e.keyCompound,
+    purpose: typed.purpose ?? '',
     timing: typed.timing ?? e.timing,
     shortNote: typed.shortNote ?? '',
     longNote: typed.longNote ?? '',
