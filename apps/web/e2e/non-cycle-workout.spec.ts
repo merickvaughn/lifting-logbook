@@ -382,7 +382,8 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     await page.goto('/non-cycle/new');
     const lift = main(page).getByRole('combobox', { name: 'Lift' });
     await lift.fill('Bench Pres');
-    await main(page).getByLabel('Weight (lbs)').click();
+    // Leave the field; on desktop the open list lies over Weight, so it isn't clicked (#2164).
+    await lift.press('Tab');
     await main(page).getByRole('button', { name: 'Bench Press', exact: true }).click();
     await expect(lift).toHaveValue('Bench Press');
     await expect(main(page).getByText(/New lift/)).toHaveCount(0);
