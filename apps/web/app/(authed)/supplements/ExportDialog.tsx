@@ -1,0 +1,131 @@
+'use client';
+
+import { useState } from 'react';
+import { DEFAULT_EXPORT_COLUMNS, EXPORT_HEADER, SUPPLEMENT_EXPORT_COLUMNS, supplementExportRows, toCsv, toReadableText, toTsv } from '@lifting-logbook/core';
+import type { SupplementExportColumn } from '@lifting-logbook/core';
+import { localToday } from '@/lib/calendarDay';
+import { logClientError } from '@/lib/log-client-error';
+import type { Stack } from '@/lib/supplementsView';
+import { saveFile } from '../settings/data/saveFile';
+import { BulkDialog } from './BulkDialogs';
+import styles from './supplements.module.css';
+
+/** The columns last chosen on this device (#2213, decision 4). */
+export const EXPORT_COLUMNS_KEY = 'll.supplements.exportColumns.v1';
+
+/**
+ * The stored columns, or the owner's minimum set when none are stored or storage can't be read
+ * (disabled, or not JSON). Unknown names are dropped, so a renamed column can't break the dialog.
+ */
+function storedColumns(): SupplementExportColumn[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(EXPORT_COLUMNS_KEY) ?? 'null');
+    if (Array.isArray(parsed)) return SUPPLEMENT_EXPORT_COLUMNS.filter((c) => parsed.includes(c));
+  } catch {
+    // Covered by "starts from the minimum set when storage can't be read" in ExportDialog.test.tsx.
+  }
+  return [...DEFAULT_EXPORT_COLUMNS];
+}
+
+function storeColumns(columns: SupplementExportColumn[]) {
+  try {
+    window.localStorage.setItem(EXPORT_COLUMNS_KEY, JSON.stringify(columns));
+  } catch {
+    // Storage full or disabled: the choice holds for this visit only. Covered by the same test.
+  }
+}
+
+const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
+
+/**
+ * Export the supplement list (#2215): pick the columns, then download a CSV or copy the list for a
+ * spreadsheet (tab-separated) or as readable text. One row per item (#2213, decision 3).
+ */
+export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose: () => void }) {
+  const [columns, setColumns] = useState<SupplementExportColumn[]>(storedColumns);
+  // The message after an action. `n` counts them and keys the text, so repeating an action puts a
+  // new text node in the live region, which a screen reader announces again.
+  const [message, setMessage] = useState<{ text: string; error: boolean; n: number } | null>(null);
+  const count = stack.items.length;
+  const none = columns.length === 0;
+
+  function choose(next: readonly SupplementExportColumn[]) {
+    const ordered = SUPPLEMENT_EXPORT_COLUMNS.filter((c) => next.includes(c));
+    setColumns(ordered);
+    storeColumns(ordered);
+  }
+
+  function say(text: string, error = false) {
+    setMessage((m) => ({ text, error, n: (m?.n ?? 0) + 1 }));
+  }
+
+  function download() {
+    const name = `supplements-${localToday()}.csv`;
+    // A byte-order mark so Excel reads the file as UTF-8 (×, µ and curly quotes survive).
+    saveFile(new Blob(['\u{FEFF}', toCsv(supplementExportRows(stack, columns))], { type: 'text/csv;charset=utf-8' }), name);
+    say(`Saving ${name}. Your browser shows it in its downloads.`);
+  }
+
+  async function copy(text: string, what: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      say(`Copied ${plural(count)} ${what}.`);
+    } catch (err) {
+      // Usually the browser refusing (permission denied, page not focused); reported so a
+      // browser that always refuses shows up in Grafana (#2215).
+      logClientError('supplements.exportCopy', err, { format: what, columns: columns.length });
+      const instead = what === 'as text' ? 'allow clipboard access for this site' : 'download the CSV instead';
+      say(`Couldn’t copy: the browser blocked the clipboard. Try again, or ${instead}.`, true);
+    }
+  }
+
+  return (
+    <BulkDialog id="supp-export-title" title="Export your supplements" subtitle={`${plural(count)}, one row each.`} busy={false} onCancel={onClose}>
+      <div className={styles.form}>
+        <fieldset>
+          <legend>
+            Columns <span className={styles.muted}>(each button below uses these; remembered on this device)</span>
+          </legend>
+          <div className={styles.exportShortcuts}>
+            <button type="button" onClick={() => choose(SUPPLEMENT_EXPORT_COLUMNS)}>
+              Tick all
+            </button>
+            <button type="button" onClick={() => choose(DEFAULT_EXPORT_COLUMNS)}>
+              Back to the usual 8
+            </button>
+          </div>
+          <div className={styles.exportColumns}>
+            {SUPPLEMENT_EXPORT_COLUMNS.map((c) => (
+              <label key={c} className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={columns.includes(c)}
+                  onChange={(e) => choose(e.target.checked ? [...columns, c] : columns.filter((x) => x !== c))}
+                />
+                {EXPORT_HEADER[c]}
+              </label>
+            ))}
+          </div>
+          {none && <p className={styles.muted}>Tick at least one column.</p>}
+        </fieldset>
+        <div className={styles.exportButtons}>
+          <button type="button" disabled={none} onClick={download}>
+            Download CSV
+          </button>
+          <button type="button" disabled={none} onClick={() => copy(toTsv(supplementExportRows(stack, columns)), 'for a spreadsheet')}>
+            Copy for a spreadsheet
+          </button>
+          <button type="button" disabled={none} onClick={() => copy(toReadableText(stack, columns), 'as text')}>
+            Copy as text
+          </button>
+        </div>
+        <div className={styles.exportMessage}>
+          <p role="status">{message && !message.error && <span key={message.n}>{message.text}</span>}</p>
+          <p role="alert" className={styles.exportError}>
+            {message?.error && <span key={message.n}>{message.text}</span>}
+          </p>
+        </div>
+      </div>
+    </BulkDialog>
+  );
+}
