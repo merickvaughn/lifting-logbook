@@ -105,7 +105,10 @@ export default function WorkingSetRow({
   /** Which occurrence of `lift` in the workout (`LiftData.occurrence`); absent means 0. */
   occurrence: number | undefined;
   set: WorkingSetData;
-  /** A set added past the plan, or one of a lift added for the day: it logs with `holdsMax` (#1579). */
+  /**
+   * A set added past the plan, one of a lift added for the day (#1579), or one of a focus lift
+   * (#2232): it logs with `holdsMax`.
+   */
   held: boolean;
   /** Drops the set from today's list (#1579). Offered on a set not yet logged, where given. */
   onDrop?: () => void;

@@ -82,6 +82,16 @@ describe('SupplementDetail for Pre-X on a lift day', () => {
     expect(dialog).toHaveTextContent('Timing30–60 min before');
   });
 
+  it('shows the manufacturer and purpose when set, and leaves them out when blank (#2214)', () => {
+    const { dialog } = open('pre-x', withItem('pre-x', { manufacturer: 'Nutricost', purpose: 'Energy' }));
+    expect(dialog).toHaveTextContent('ManufacturerNutricost');
+    expect(dialog).toHaveTextContent('PurposeEnergy');
+    cleanup();
+    const { dialog: plain } = open('pre-x');
+    expect(plain).not.toHaveTextContent('Manufacturer');
+    expect(plain).not.toHaveTextContent('Purpose');
+  });
+
   it('shows overlaps as ingredient, this item and day total, with a caption', () => {
     const { dialog } = open('pre-x');
     const section = within(dialog).getByRole('heading', { name: /Overlaps/ }).closest('section') as HTMLElement;

@@ -7,6 +7,9 @@ import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 
+// What the Lift field says about a name that is no catalog or custom lift (#2199).
+const NEW_LIFT = 'New lift: not in the catalog or your custom lifts, so the name you typed will be used.';
+
 // Next dev compiles a route on its first visit, which on Windows can exceed the default
 // timeouts (#698).
 test.beforeAll(async ({ browser }, testInfo) => {
@@ -361,7 +364,7 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     const weight = main(page).getByLabel('Weight (lbs)');
     const before = (await weight.boundingBox())?.y;
     await main(page).getByRole('combobox', { name: 'Lift' }).fill('Zercher Squat');
-    await expect(main(page).getByText('No catalog lift matches; the name you typed will be used.')).toBeVisible();
+    await expect(main(page).getByText(NEW_LIFT)).toBeVisible();
     expect((await weight.boundingBox())?.y).toBe(before);
   });
 
@@ -379,7 +382,7 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
       const shown =
         panel === 'listbox'
           ? main(page).getByRole('listbox', { name: 'Catalog matches' })
-          : main(page).getByText('No catalog lift matches; the name you typed will be used.');
+          : main(page).getByText(NEW_LIFT);
       await expect(shown).toBeVisible();
       const panelBox = await box(shown);
       const panelBottom = panelBox.y + panelBox.height;
@@ -399,10 +402,11 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     const weight = main(page).getByLabel('Weight (lbs)');
     const spot = await box(weight);
     await main(page).getByRole('combobox', { name: 'Lift' }).fill('Zercher Squat');
-    await expect(main(page).getByText('No catalog lift matches; the name you typed will be used.')).toBeVisible();
+    await expect(main(page).getByText(NEW_LIFT)).toBeVisible();
     await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
     await expect(weight).toBeFocused();
-    await expect(main(page).getByText('No catalog lift matches; the name you typed will be used.')).toBeHidden();
+    // The note stays once the field is left, as a line under it rather than over the fields (#2199).
+    await expect(main(page).getByText(NEW_LIFT)).toHaveClass(/newLift/);
   });
 
   test('at 1280 by 800 Tab from the Lift field with the full list open moves to Weight (#2192)', async ({ page }) => {
@@ -422,6 +426,45 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     const weight = await box(main(page).getByLabel('Weight (lbs)'));
     expect(weight.y + weight.height).toBeLessThanOrEqual(812);
     await expect(main(page).getByLabel('Weight (lbs)')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('at 1280 by 800 the near-miss suggestion in a stretched note still takes its click (#2192, #2199)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.fill('Bnech Press');
+    await main(page).getByRole('button', { name: 'Bench Press', exact: true }).click();
+    await expect(lift).toHaveValue('Bench Press');
+  });
+
+  test('says a name is a new lift before Save set, and still once the field is left (#2199)', async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.fill('Sled Drag');
+    await expect(main(page).getByText(NEW_LIFT)).toBeVisible();
+    await main(page).getByLabel('Weight (lbs)').fill('90');
+    await expect(main(page).getByText(NEW_LIFT)).toBeVisible();
+    await expect(main(page).getByRole('button', { name: 'Save set' })).toBeVisible();
+  });
+
+  test('offers the catalog lift for a near-miss name, and fills it in (#2199)', async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.fill('Bench Pres');
+    // Leave the field; on desktop the open list lies over Weight, so it isn't clicked (#2164).
+    await lift.press('Tab');
+    await main(page).getByRole('button', { name: 'Bench Press', exact: true }).click();
+    await expect(lift).toHaveValue('Bench Press');
+    await expect(main(page).getByText(/New lift/)).toHaveCount(0);
+  });
+
+  test('at 375 by 812 the near-miss suggestion is a thumb-sized target (#2199)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.fill('Bench Pres');
+    await lift.press('Tab');
+    expect((await box(main(page).getByRole('button', { name: 'Bench Press', exact: true }))).height).toBeGreaterThanOrEqual(44);
   });
 });
 

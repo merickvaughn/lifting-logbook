@@ -47,7 +47,8 @@ export const MARK_MINIMUM = 3;
 
 /** [mark token, background tokens], without the `--color-` prefix. */
 export const MARK_PAIRS = [
-  ['accent-mark', PAGE],
+  // surface-alt: the + Workout Lift list's arrow-key bar sits on that fill (#2196).
+  ['accent-mark', [...PAGE, 'surface-alt']],
   ['success-mark', PAGE],
 ];
 

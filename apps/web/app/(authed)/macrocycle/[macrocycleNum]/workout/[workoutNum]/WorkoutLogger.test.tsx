@@ -872,7 +872,8 @@ describe('WorkoutLogger — focus lifts (#1060)', () => {
     expect(screen.getByText('Focus work · Shoulders · 1 × 10–12')).toBeInTheDocument();
   });
 
-  it('logs a focus set as an ordinary lift record against the workout', async () => {
+  // Held, so it never moves the program's max: it follows its block's progression (#2232).
+  it('logs a focus set as a held lift record against the workout', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, lift: 'Lateral Raise', weight: 25, reps: 12 });
     render(<WorkoutLogger {...makeProps({ lifts: [raise] })} />);
@@ -890,7 +891,7 @@ describe('WorkoutLogger — focus lifts (#1060)', () => {
         weight: 25,
         reps: 12,
         notes: undefined,
-        plannedWeight: 25,
+        holdsMax: true,
       }, undefined),
     );
   });

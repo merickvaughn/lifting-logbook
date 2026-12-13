@@ -133,6 +133,7 @@ test('the untimed logging page lists focus lifts and logs them as lift records (
   await expect(page.getByText('Focus work · Shoulders · 3 × 10–12')).toBeVisible();
 
   // A focus set is an ordinary lift record against this workout, prefilled from its prescription.
+  // It holds the max: it follows its block's progression, never the program's (#2232).
   const posted = page.waitForRequest(
     (req) => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/lift-records'),
   );
@@ -144,6 +145,7 @@ test('the untimed logging page lists focus lifts and logs them as lift records (
     setNum: 1,
     weight: 25,
     reps: 12,
+    holdsMax: true,
   });
 });
 
