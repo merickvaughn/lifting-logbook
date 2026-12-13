@@ -311,6 +311,9 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     const listBox = await box(main(page).getByRole('listbox', { name: 'Catalog matches' }));
     // The list ends on screen, so the page needn't be scrolled past it.
     expect(listBox.y + listBox.height).toBeLessThanOrEqual(812);
+    // Rows stay 48 px tall for a thumb.
+    const rowBox = await box(main(page).getByRole('option').first());
+    expect(rowBox.height).toBeGreaterThanOrEqual(48);
     for (const label of ['Weight (lbs)', 'Reps']) {
       const field = await box(main(page).getByLabel(label));
       expect(field.y).toBeGreaterThanOrEqual(listBox.y + listBox.height);

@@ -113,8 +113,22 @@
   border-radius: var(--radius-sm);
 }
 
+.comboOption {
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+  cursor: pointer;
+}
+
+.comboOption:hover,
+.comboActive {
+  background: var(--color-surface-alt);
+}
+
 /* On a phone the list and message push Weight and Reps down rather than cover them, so a tap
-   meant for Weight can't land on a lift hidden over it (#2164). */
+   meant for Weight can't land on a lift hidden over it (#2164). After the rules it overrides,
+   which have the same specificity. */
 @media (max-width: 480px) {
   .comboList,
   .comboMessage {
@@ -129,19 +143,6 @@
   .comboOption {
     padding: var(--space-3) var(--space-4);
   }
-}
-
-.comboOption {
-  padding: var(--space-2) var(--space-4);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--font-size-base);
-  cursor: pointer;
-}
-
-.comboOption:hover,
-.comboActive {
-  background: var(--color-surface-alt);
 }
 
 .srOnly {
