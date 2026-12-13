@@ -28,7 +28,7 @@ test('program editor: build multiple workout days, place a lift on two of them, 
   await page.goto('/programs');
 
   // Enter the "My Programs" editor (the New Program sub-tab is the default).
-  await page.getByRole('button', { name: 'My Programs' }).click();
+  await page.getByRole('tab', { name: 'My Programs' }).click();
   await expect(page.getByLabel('Program Name')).toBeVisible({ timeout: 15_000 });
 
   await page.getByLabel('Program Name').fill('Upper/Lower Split');
@@ -55,7 +55,7 @@ test('program editor: build multiple workout days, place a lift on two of them, 
 // #2067: a group's Timing, saved, is there when the program is opened again after a reload.
 test('program editor: time a group, save, and see the timing kept after a reload', async ({ page }) => {
   await page.goto('/programs');
-  await page.getByRole('button', { name: 'My Programs' }).click();
+  await page.getByRole('tab', { name: 'My Programs' }).click();
   await expect(page.getByLabel('Program Name')).toBeVisible({ timeout: 15_000 });
   await page.getByLabel('Program Name').fill('Timed Supersets');
 
@@ -74,7 +74,7 @@ test('program editor: time a group, save, and see the timing kept after a reload
 
   // A reload reads the program list from the API again.
   await page.reload();
-  await page.getByRole('button', { name: 'My Programs' }).click();
+  await page.getByRole('tab', { name: 'My Programs' }).click();
   await page.getByRole('button', { name: 'Edit Custom' }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
 

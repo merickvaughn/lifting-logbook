@@ -40,9 +40,13 @@ export default function ProgramsTabs({
 
   return (
     <>
-      <div className={styles.tabs}>
+      <div className={styles.tabs} role="tablist" aria-label="Program views">
         <button
           type="button"
+          role="tab"
+          id="programs-tab-browse"
+          aria-selected={activeTab === 'browse'}
+          aria-controls="programs-panel"
           className={`${styles.tab} ${activeTab === 'browse' ? styles.tabActive : ''}`}
           onClick={() => setActiveTab('browse')}
         >
@@ -50,6 +54,10 @@ export default function ProgramsTabs({
         </button>
         <button
           type="button"
+          role="tab"
+          id="programs-tab-editor"
+          aria-selected={activeTab === 'editor'}
+          aria-controls="programs-panel"
           className={`${styles.tab} ${activeTab === 'editor' ? styles.tabActive : ''}`}
           onClick={() => setActiveTab('editor')}
         >
@@ -57,6 +65,11 @@ export default function ProgramsTabs({
         </button>
       </div>
 
+      <div
+        role="tabpanel"
+        id="programs-panel"
+        aria-labelledby={activeTab === 'browse' ? 'programs-tab-browse' : 'programs-tab-editor'}
+      >
       {activeTab === 'browse' && (
         <BrowseTab activeProgram={currentActive} workoutSchedule={workoutSchedule} volumeInputs={volumeInputs} />
       )}
@@ -71,6 +84,7 @@ export default function ProgramsTabs({
           onProgramSaved={handleProgramSaved}
         />
       )}
+      </div>
     </>
   );
 }
