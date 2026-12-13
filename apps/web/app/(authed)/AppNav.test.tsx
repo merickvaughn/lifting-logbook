@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import AppNav from './AppNav';
 
 jest.mock('next/navigation', () => ({
@@ -56,6 +57,86 @@ describe('AppNav', () => {
     expect(start).toHaveAttribute('aria-current', 'page');
     expect(start).toHaveAttribute('href', '/non-cycle/new');
     expect(screen.getByRole('link', { name: 'History' })).not.toHaveAttribute('aria-current');
+  });
+
+  describe('the phone Menu button (#2191)', () => {
+    const menu = () => screen.getByRole('button', { name: 'Menu' });
+
+    it('starts closed and controls the panel holding the links', () => {
+      mockedUsePathname.mockReturnValue('/history');
+      render(<AppNav />);
+
+      expect(menu()).toHaveAttribute('aria-expanded', 'false');
+      const panel = document.getElementById(menu().getAttribute('aria-controls') ?? '');
+      expect(panel).toContainElement(screen.getByRole('link', { name: 'History' }));
+      expect(panel).toContainElement(screen.getByRole('link', { name: '+ Workout' }));
+    });
+
+    it('opens and closes on click', async () => {
+      const user = userEvent.setup();
+      mockedUsePathname.mockReturnValue('/history');
+      render(<AppNav />);
+
+      await user.click(menu());
+      expect(menu()).toHaveAttribute('aria-expanded', 'true');
+      await user.click(menu());
+      expect(menu()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('closes on Escape and returns focus to Menu', async () => {
+      const user = userEvent.setup();
+      mockedUsePathname.mockReturnValue('/history');
+      render(<AppNav />);
+
+      await user.click(menu());
+      await user.tab();
+      expect(screen.getByRole('link', { name: 'History' })).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(menu()).toHaveAttribute('aria-expanded', 'false');
+      expect(menu()).toHaveFocus();
+    });
+
+    it('closes when a link is chosen, even the current page', async () => {
+      const user = userEvent.setup();
+      mockedUsePathname.mockReturnValue('/history');
+      render(<AppNav />);
+      // jsdom can't follow a link; stop the browser default so it doesn't try.
+      const stopNavigation = (event: MouseEvent) => event.preventDefault();
+      document.addEventListener('click', stopNavigation, true);
+
+      await user.click(menu());
+      await user.click(screen.getByRole('link', { name: 'History' }));
+      expect(menu()).toHaveAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', stopNavigation, true);
+    });
+
+    it('closes on a tap outside the header but not inside it', async () => {
+      const user = userEvent.setup();
+      mockedUsePathname.mockReturnValue('/history');
+      render(
+        <>
+          <AppNav />
+          <p>Page content</p>
+        </>,
+      );
+
+      await user.click(menu());
+      await user.click(screen.getByRole('link', { name: 'Lifting Logbook' }).parentElement as HTMLElement);
+      expect(menu()).toHaveAttribute('aria-expanded', 'true');
+      await user.click(screen.getByText('Page content'));
+      expect(menu()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('closes when the page changes', async () => {
+      const user = userEvent.setup();
+      mockedUsePathname.mockReturnValue('/history');
+      const { rerender } = render(<AppNav />);
+
+      await user.click(menu());
+      mockedUsePathname.mockReturnValue('/programs');
+      rerender(<AppNav />);
+      expect(menu()).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 
   it('renders nothing during the onboarding flow', () => {
