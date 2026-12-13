@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { liftMatchesQuery } from '@/lib/liftNames';
+import { liftMatchesQuery, matchedSpelling } from '@/lib/liftNames';
 import styles from './NonCycleWorkout.module.css';
 
 /**
@@ -13,7 +13,8 @@ import styles from './NonCycleWorkout.module.css';
  * so every catalog lift can be found with or without typing (#2117). A click or tap opens the list
  * too, so it can be browsed without a keyboard, and the option the arrow keys reach scrolls into
  * view. The list is alphabetical, and a name that matches no lift says it will be used as typed
- * (#2137).
+ * (#2137). An option matched through another spelling shows it ("Romanian Deadlift (RDL)"), and the
+ * no-match message is drawn where the list is, so it doesn't push the fields below down (#2164).
  */
 export default function LiftCombobox({
   value,
@@ -38,6 +39,12 @@ export default function LiftCombobox({
   // The live region stays mounted so the message is announced when it fills in; it has no role="status" so an idle form has none (#1945).
   // A typed name that matches nothing is still used as written, so say so rather than show nothing.
   const noMatch = open && query !== '' && matches.length === 0 && !options.some((name) => name.toLowerCase() === query);
+
+  // A lift matched through another spelling shows it, so the lifter sees why it's offered (#2164).
+  function optionText(name: string): string {
+    const spelling = matchedSpelling(name, query);
+    return spelling ? `${name} (${spelling})` : name;
+  }
 
   // The list scrolls past a few options, so keep the one the arrow keys reached in view (#2117).
   useEffect(() => {
@@ -100,7 +107,7 @@ export default function LiftCombobox({
           autoComplete="off"
           required
         />
-        <div aria-live="polite" className={noMatch ? styles.hint : styles.srOnly}>
+        <div aria-live="polite" className={noMatch ? styles.comboMessage : styles.srOnly}>
           {noMatch ? 'No catalog lift matches; the name you typed will be used.' : ''}
         </div>
         {expanded && (
@@ -118,7 +125,7 @@ export default function LiftCombobox({
                   pick(name);
                 }}
               >
-                {name}
+                {optionText(name)}
               </li>
             ))}
           </ul>
