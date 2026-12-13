@@ -411,7 +411,10 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
                     </span>
                   )}
                   <p id={`${id}-match`} className={styles.line2}>
-                    {r.match ? `In your stack as ${r.match.name}.${r.unchanged ? ' The file changes nothing on it.' : ''}` : 'New: not in your stack.'}
+                    {r.match
+                      ? `In your stack as ${r.match.name}.${r.unchanged ? ' The file changes nothing on it.' : r.changes ? ` Updating changes its ${r.changes.map((c) => EXPORT_HEADER[c]).join(', ')}.` : ''}`
+                      : 'New: not in your stack.'}
+                    {r.repeatOf !== undefined && ` Line ${r.repeatOf} names the same product.`}
                   </p>
                   {r.problems.length > 0 && (
                     <ul id={`${id}-problems`} className={styles.importProblems}>

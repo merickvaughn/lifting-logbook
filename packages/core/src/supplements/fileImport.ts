@@ -59,6 +59,8 @@ export interface SupplementFileRow {
   mix?: true;
   /** Updating the matched item would change nothing: the row is left out of an update. */
   unchanged?: true;
+  /** The columns updating the matched item would change, in the export's order. */
+  changes?: SupplementExportColumn[];
   /** The file line of an earlier row naming the same product; this row starts on Skip. */
   repeatOf?: number;
   /** What couldn't be read, each a sentence for the review step. */
@@ -303,9 +305,9 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
     const name = clamp(cell('product') ?? '', NAME_MAX);
     if (name === '') return;
     const problems: string[] = [];
+    // A repeat isn't a problem with the row: the review says so, and refuses two kept (`fileImportConflict`).
     const repeatOf = firstLine.get(norm(name));
     if (repeatOf === undefined) firstLine.set(norm(name), r + 2);
-    else problems.push(`Line ${repeatOf} names the same product. Import only one of the two.`);
     const matched = stack.items.find((i) => norm(i.name) === norm(name));
     const entry = findSupplement(name);
     const details: SupplementFileRow['details'] = {};
@@ -365,7 +367,11 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
       problems,
     };
     // The API's own rule (`itemChanges`) on the update this row would send.
-    if (matched && itemChanges(matched, updateFields(row)).length === 0) row.unchanged = true;
+    if (matched) {
+      const changes = itemChanges(matched, updateFields(row));
+      if (changes.length === 0) row.unchanged = true;
+      else row.changes = changedColumns(changes);
+    }
     rows.push(row);
   });
   if (rows.length === 0) return { ok: false, error: 'The file has no rows with a product under its header.' };
@@ -385,6 +391,17 @@ export const defaultFileDecisions = (rows: readonly SupplementFileRow[]): FileIm
 /** `details` without the columns that only repeat reference text. */
 const withoutReference = (details: SupplementFileRow['details'], columns: readonly ReferenceColumn[]) =>
   Object.fromEntries(Object.entries(details).filter(([k]) => !columns.includes(k as ReferenceColumn))) as SupplementFileRow['details'];
+
+/** The export columns `changes` would change. */
+function changedColumns(changes: readonly ReturnType<typeof itemChanges>[number][]): SupplementExportColumn[] {
+  const changed = new Set<string>();
+  for (const c of changes) {
+    if (c.type === 'edited') for (const k of Object.keys(c.changes)) changed.add(k === 'keyCompound' ? 'compound' : k);
+    else if (c.type === 'moved') changed.add('dosage');
+    else if (c.type === 'started' || c.type === 'moved_to_pending') changed.add('status');
+  }
+  return SUPPLEMENT_EXPORT_COLUMNS.filter((c) => changed.has(c));
+}
 
 /** What updating the matched item from `row` sends: the file's columns, less reference text and a mix's ingredients. */
 function updateFields(row: SupplementFileRow): Omit<SupplementImportUpdateBody, 'itemId'> {

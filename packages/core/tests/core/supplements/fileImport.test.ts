@@ -111,7 +111,9 @@ describe('readSupplementFile (#2216)', () => {
     const read = readSupplementFile([['Product', 'Short note'], ['Glycine', 'a'], ['glycine', 'b'], ['Zinc', ''], ['Zinc', '']], { items: [plain], dayTypes });
     if (!read.ok) throw new Error(read.error);
     expect(read.rows.map((r) => r.repeatOf)).toEqual([undefined, 2, undefined, 4]);
-    expect(read.rows[1]?.problems).toEqual(['Line 2 names the same product. Import only one of the two.']);
+    expect(read.rows[1]?.problems).toEqual([]);
+    // What updating Glycine from each line would change.
+    expect(read.rows.map((r) => r.changes)).toEqual([['shortNote'], ['shortNote'], undefined, undefined]);
     expect(defaultFileDecisions(read.rows)).toEqual(['update', 'skip', 'active', 'skip']);
     expect(fileImportConflict(read.rows, defaultFileDecisions(read.rows))).toBeUndefined();
     // Two kept rows for one product would update one item twice, or add two of one name.

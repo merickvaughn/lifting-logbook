@@ -398,8 +398,9 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
 
   it('won’t import two kept rows for one product, and names their lines', async () => {
     const { user } = await pasteAndRead('Product,Short note\nGlycine,a\nGlycine,b\n', [{ name: 'Glycine', id: 'g1' }]);
-    // The repeat starts on Skip, so the import is allowed.
+    // The repeat starts on Skip, so the import is allowed; each row says what it would change.
     expect(screen.getByRole('button', { name: 'Import 1 row' })).toBeEnabled();
+    expect(screen.getByText('In your stack as Glycine. Updating changes its Short note. Line 2 names the same product.')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Glycine (line 3)'), 'update');
     expect(screen.getByRole('status')).toHaveTextContent('Lines 2 and 3 name the same product. Set all but one of them to Skip.');
     expect(screen.getByRole('button', { name: 'Import 2 rows' })).toBeDisabled();
