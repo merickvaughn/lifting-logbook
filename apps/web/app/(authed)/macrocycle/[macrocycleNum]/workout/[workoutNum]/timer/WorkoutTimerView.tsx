@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
+  RESET_PHASE_LABEL,
   formatDuration,
   groupPlaceLabel,
   isRoundRest,
@@ -310,6 +311,14 @@ export default function WorkoutTimerView({
             disabled={!running}
           >
             Previous
+          </button>
+          <button
+            type="button"
+            className={`${styles.microBtn} focus-ring`}
+            onClick={timer.reset}
+            disabled={!running}
+          >
+            {RESET_PHASE_LABEL}
           </button>
           <button
             type="button"

@@ -83,6 +83,8 @@ export interface WorkoutTimerControls {
   togglePause: () => void;
   /** Adds or removes seconds from the current rest phase. */
   nudge: (seconds: number) => void;
+  /** Restarts the current phase at its full length; a paused run stays paused (#2187). */
+  reset: () => void;
   /** Ends the session and clears the persisted run. */
   end: () => void;
 }
@@ -425,6 +427,8 @@ export function useWorkoutTimer(
     [dispatch],
   );
 
+  const reset = useCallback(() => dispatch({ type: 'reset' }), [dispatch]);
+
   const end = useCallback(() => {
     dispatch({ type: 'end' });
     setAnnouncement('');
@@ -532,6 +536,7 @@ export function useWorkoutTimer(
     previous,
     togglePause,
     nudge,
+    reset,
     end,
   };
 }

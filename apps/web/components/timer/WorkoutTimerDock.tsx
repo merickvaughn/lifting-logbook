@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
+  RESET_PHASE_LABEL,
   groupPlaceLabel,
   isRoundRest,
   phaseSubject,
@@ -268,6 +269,13 @@ export default function WorkoutTimerDock({
                 onClick={timer.previous}
               >
                 Previous
+              </button>
+              <button
+                type="button"
+                className={`${styles.microBtn} focus-ring`}
+                onClick={timer.reset}
+              >
+                {RESET_PHASE_LABEL}
               </button>
               <button type="button" className={`${styles.microBtn} focus-ring`} onClick={timer.end}>
                 {END_SESSION_LABEL}
