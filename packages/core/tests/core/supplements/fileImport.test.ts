@@ -107,7 +107,7 @@ describe('readSupplementFile (#2216)', () => {
     const read = readSupplementFile([['Product', 'Short note'], ['Glycine', 'a'], ['glycine', 'b'], ['Zinc', ''], ['Zinc', '']], { items: [plain], dayTypes });
     if (!read.ok) throw new Error(read.error);
     expect(read.rows.map((r) => r.repeatOf)).toEqual([undefined, 2, undefined, 4]);
-    expect(read.rows[1]?.problems).toEqual(['Line 2 names the same product, so this row starts on Skip.']);
+    expect(read.rows[1]?.problems).toEqual(['Line 2 names the same product. Import only one of the two.']);
     expect(defaultFileDecisions(read.rows)).toEqual(['update', 'skip', 'active', 'skip']);
   });
 

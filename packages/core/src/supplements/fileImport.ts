@@ -283,7 +283,7 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
     const problems: string[] = [];
     const repeatOf = firstLine.get(norm(name));
     if (repeatOf === undefined) firstLine.set(norm(name), r + 2);
-    else problems.push(`Line ${repeatOf} names the same product, so this row starts on Skip.`);
+    else problems.push(`Line ${repeatOf} names the same product. Import only one of the two.`);
     const matched = stack.items.find((i) => norm(i.name) === norm(name));
     const entry = findSupplement(name);
     const details: SupplementFileRow['details'] = {};

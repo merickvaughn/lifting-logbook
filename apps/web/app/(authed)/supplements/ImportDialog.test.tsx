@@ -290,7 +290,7 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
     expect(within(zinc).getAllByRole('option').map((o) => o.textContent)).toEqual(['Active', 'Pending', 'Skip']);
     expect(screen.getByLabelText('Magnesium (line 4)')).toHaveValue('active');
     // Each row shows what it will set besides the dosage.
-    expect(zinc).toHaveAccessibleDescription('Night 15 mg Thorne');
+    expect(zinc).toHaveAccessibleDescription('Night 15 mg Thorne New: not in your stack.');
   });
 
   it('shows what couldn’t be read on its row: an unknown slot and an unknown day type', async () => {
@@ -373,7 +373,7 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
   it('says when a row changes nothing on its item, and doesn’t count it', async () => {
     await pasteAndRead('Product,Manufacturer\nGlycine,NOW\n', [{ name: 'Glycine', id: 'g1', manufacturer: 'NOW' }]);
     expect(screen.getByText('In your stack as Glycine. The file changes nothing on it.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Import 0 rows' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Nothing changes' })).toBeDisabled();
   });
 
   it('says nothing was saved when the import fails, and reports the counts', async () => {

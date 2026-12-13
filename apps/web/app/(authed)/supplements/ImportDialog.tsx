@@ -396,7 +396,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
               const values = TEXT_DETAILS.map((k) => r.details[k] ?? '')
                 .filter((v) => v !== '')
                 .join(' · ');
-              const described = [`${id}-line`, values ? `${id}-values` : '', r.match ? `${id}-match` : '', r.problems.length > 0 ? `${id}-problems` : '']
+              const described = [`${id}-line`, values ? `${id}-values` : '', `${id}-match`, r.problems.length > 0 ? `${id}-problems` : '']
                 .filter(Boolean)
                 .join(' ');
               const decision = fileDecisions[i] ?? 'skip';
@@ -413,11 +413,9 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
                       {values}
                     </span>
                   )}
-                  {r.match && (
-                    <p id={`${id}-match`} className={styles.line2}>
-                      In your stack as {r.match.name}.{r.unchanged ? ' The file changes nothing on it.' : ''}
-                    </p>
-                  )}
+                  <p id={`${id}-match`} className={styles.line2}>
+                    {r.match ? `In your stack as ${r.match.name}.${r.unchanged ? ' The file changes nothing on it.' : ''}` : 'New: not in your stack.'}
+                  </p>
                   {r.problems.length > 0 && (
                     <ul id={`${id}-problems`} className={styles.importProblems}>
                       {r.problems.map((p) => (
@@ -456,7 +454,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
           </ul>
           <div className={styles.formButtons}>
             <button type="button" disabled={busy || fileCount === 0} onClick={() => void commitFile(step.source, step.rows)}>
-              {busy ? 'Importing…' : `Import ${fileCount} ${fileCount === 1 ? 'row' : 'rows'}`}
+              {busy ? 'Importing…' : fileCount === 0 ? 'Nothing changes' : `Import ${fileCount} ${fileCount === 1 ? 'row' : 'rows'}`}
             </button>
             <button type="button" disabled={busy} onClick={() => go({ kind: 'file' })}>
               Back
