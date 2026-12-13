@@ -4,7 +4,7 @@ import { itemIngredients } from './totals';
 /**
  * The supplement list as rows, for a CSV download or a copy to the clipboard (#2215). One row per
  * item (#2213, decision 3): its doses go in one Dosage cell, `Pre-workout 3 g ×2 (Lift day); Night
- * 2 g`, and its ingredients in one Ingredients cell, `caffeine 200 mg; l-theanine 100 mg`. The
+ * 2 g`, and its ingredients in one Ingredients cell, `Caffeine 200 mg; L-theanine 100 mg`. The
  * import (#2216) reads both back with `parseDosage` and `parseIngredients`.
  */
 
@@ -84,7 +84,8 @@ export function doseText(dose: SupplementDose, dayTypes: readonly SupplementDayT
     .join(' ');
 }
 
-const ingredientText = (i: Ingredient) => `${i.key} ${number(i.amount)} ${i.unit}`;
+/** `l-theanine` as `L-theanine`: keys are lower case, so the import lowercases to read one back. */
+const ingredientText = (i: Ingredient) => `${i.key.charAt(0).toUpperCase()}${i.key.slice(1)} ${number(i.amount)} ${i.unit}`;
 const linkText = (l: SupplementLink) => (l.label.trim() === '' ? l.url : `${l.label.trim()}: ${l.url}`);
 
 /** The cell of `column` for `item`. Purpose falls back to the catalog's uses when the lifter set none. */

@@ -52,7 +52,7 @@ describe('supplementExportRows (#2215)', () => {
       Status: 'Active',
       Category: 'Performance',
       'Typical range': '3-5 g',
-      Ingredients: 'creatine 5 g',
+      Ingredients: 'Creatine 5 g',
       Links: 'Amazon: https://www.amazon.com/dp/B000; https://example.com/c',
     });
   });
@@ -81,7 +81,7 @@ describe('supplementExportRows (#2215)', () => {
       ],
     });
     const [, row] = supplementExportRows({ items: [mix], dayTypes }, ['dosage', 'status', 'ingredients']);
-    expect(row).toEqual(['', 'Pending', 'caffeine 200 mg; l-theanine 100 mg']);
+    expect(row).toEqual(['', 'Pending', 'Caffeine 200 mg; L-theanine 100 mg']);
   });
 });
 

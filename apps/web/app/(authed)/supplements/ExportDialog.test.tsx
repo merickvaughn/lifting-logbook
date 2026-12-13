@@ -4,7 +4,9 @@ import { dose, item } from '@/lib/__tests__/supplementsTestStack';
 import type { Stack } from '@/lib/supplementsView';
 
 jest.mock('@/lib/calendarDay', () => ({ localToday: () => '2026-12-13' }));
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
+import { logClientError } from '@/lib/log-client-error';
 import ExportDialog, { EXPORT_COLUMNS_KEY } from './ExportDialog';
 
 // Fixture stack: product names, makers and amounts only.
@@ -85,6 +87,7 @@ describe('ExportDialog (#2215)', () => {
     await user.click(screen.getByRole('button', { name: 'Copy as text' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t copy: the browser blocked the clipboard.');
     expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(logClientError).toHaveBeenCalledWith('supplements.exportCopy', expect.any(DOMException), { format: 'as text', columns: 8 });
   });
 
   it('downloads a dated CSV that starts with a byte-order mark', async () => {

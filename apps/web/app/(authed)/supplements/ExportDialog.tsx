@@ -12,6 +12,7 @@ import {
 } from '@lifting-logbook/core';
 import type { SupplementExportColumn } from '@lifting-logbook/core';
 import { localToday } from '@/lib/calendarDay';
+import { logClientError } from '@/lib/log-client-error';
 import type { Stack } from '@/lib/supplementsView';
 import { BulkDialog } from './BulkDialogs';
 import styles from './supplements.module.css';
@@ -80,9 +81,10 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
       await navigator.clipboard.writeText(text);
       setError('');
       setStatus(`Copied ${plural(count)} ${what}.`);
-    } catch {
-      // A browser condition (permission denied, page not focused), not a failed write to the API,
-      // so it isn't sent to logClientError, which is for API mutations.
+    } catch (err) {
+      // Usually the browser refusing (permission denied, page not focused); reported so a
+      // browser that always refuses shows up in Grafana (#2215).
+      logClientError('supplements.exportCopy', err, { format: what, columns: columns.length });
       setStatus('');
       setError('Couldn’t copy: the browser blocked the clipboard. Download the CSV instead, or try again.');
     }
