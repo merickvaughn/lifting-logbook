@@ -209,8 +209,8 @@ export default function RepMaxCalculator({ unit }: { unit: WeightUnit }) {
                 </select>
                 {/* Down, not to nearest: docs/standards/training-max-precision.md, category 2. */}
                 <p id={`${id}-rounding-hint`} className={styles.hint}>
-                  Estimates round down to the nearest {display(increment)}, never up, so none asks
-                  for more than your set supports. Match your smallest plate jump.
+                  Estimates round down to the nearest {display(increment)}, never up, so no weight
+                  here is more than your set supports. Match your smallest plate jump.
                 </p>
               </div>
             </div>
