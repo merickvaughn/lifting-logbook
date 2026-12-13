@@ -123,7 +123,7 @@ export function SourceStep({ w }: { w: ImportWizardController }) {
           )}
         </>
       )}
-      {state.error && <p className={styles.errorNote}>{state.error}</p>}
+      {state.error && <p role="alert" className={styles.errorNote}>{state.error}</p>}
     </>
   );
 }

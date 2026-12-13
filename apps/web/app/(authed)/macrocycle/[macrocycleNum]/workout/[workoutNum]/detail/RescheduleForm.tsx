@@ -79,7 +79,7 @@ export default function RescheduleForm({ program, macrocycleNum, macrocycleId, w
         />
       </div>
       {error && (
-        <p id="reschedule-error" className={styles.error}>
+        <p id="reschedule-error" role="alert" className={styles.error}>
           {error}
         </p>
       )}

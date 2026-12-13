@@ -61,7 +61,7 @@ export default function BodyWeightGate({
           onChange={(e) => setInput(e.target.value)}
           autoFocus
         />
-        {error && <p className={styles.gateError}>{error}</p>}
+        {error && <p role="alert" className={styles.gateError}>{error}</p>}
         <button
           className={styles.gateSubmit}
           type="submit"

@@ -101,7 +101,7 @@ export function ReviewStep({ w, preview }: { w: ImportWizardController; preview:
           )}
         </div>
       )}
-      {state.error && <p className={styles.errorNote}>{state.error}</p>}
+      {state.error && <p role="alert" className={styles.errorNote}>{state.error}</p>}
     </fieldset>
   );
 }

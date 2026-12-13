@@ -252,11 +252,41 @@ describe('StrengthGoalsForm — write failures are reported', () => {
     const failure = new Error('API 500');
     (saveBodyWeight as jest.Mock).mockRejectedValue(failure);
     renderForm();
-    await user.click(screen.getByRole('button', { name: 'Record new body weight' }));
+    await user.click(screen.getByRole('button', { name: /Record new weight/ }));
     await user.type(screen.getByLabelText('Body weight'), '180');
-    await user.click(screen.getByRole('button', { name: '✓' }));
-    expect(await screen.findByText('Save failed')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save body weight' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
     expect(logClientError).toHaveBeenCalledWith('saveBodyWeight', failure);
+  });
+
+  // #2225: the card is a real button, named by what it shows, and focus comes back to it.
+  it('opens the body-weight editor from the keyboard and returns focus on Cancel', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const card = screen.getByRole('button', { name: /Record new weight/ });
+    expect(card.tagName).toBe('BUTTON');
+    card.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByLabelText('Body weight')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: /Record new weight/ })).toHaveFocus();
+  });
+
+  it('opens the body-weight editor with Space', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    screen.getByRole('button', { name: /Record new weight/ }).focus();
+    await user.keyboard(' ');
+    expect(screen.getByLabelText('Body weight')).toBeInTheDocument();
+  });
+
+  it('announces a failed goal save', async () => {
+    const user = userEvent.setup();
+    (saveStrengthGoal as jest.Mock).mockRejectedValue(new Error('API 500'));
+    renderForm();
+    await user.type(screen.getByLabelText('Body weight ratio for Back Squat'), '1.5');
+    await user.click(screen.getByRole('button', { name: '✓ Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
   });
 
   it('reports a failed goal save', async () => {

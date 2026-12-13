@@ -109,6 +109,23 @@ describe('TrainingMaxesForm row names (#1291)', () => {
     });
   });
 
+  // #2226: a failed save is announced, not only shown.
+  it('announces a failed save', async () => {
+    const user = userEvent.setup();
+    (saveTrainingMaxes as jest.Mock).mockReset().mockRejectedValue(new Error('API 500'));
+    render(
+      <TrainingMaxesForm
+        program="5-3-1"
+        lifts={['bench-press']}
+        maxes={[{ lift: 'bench-press', weight: 200, unit: 'lbs', dateUpdated: '2026-10-01' }]}
+        customLifts={[]}
+        increments={{}}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Save failed. Please try again.');
+  });
+
   it('keeps two rows apart when they store two spellings of one lift', () => {
     const byId = { lift: 'bench-press', weight: 200, unit: 'lbs', dateUpdated: '2026-10-01' } as const;
     const byName = { lift: 'Bench Press', weight: 190, unit: 'lbs', dateUpdated: '2025-01-01' } as const;

@@ -193,7 +193,7 @@ export default function TrainingMaxesForm({
                       suppressHydrationWarning
                     />
                     {row.error && (
-                      <span className={styles.errorText}>{row.error}</span>
+                      <span role="alert" className={styles.errorText}>{row.error}</span>
                     )}
                     {unit !== row.unit && row.value !== '' && !isNaN(Number(row.value)) && (
                       <span className={styles.conversionHint}>
@@ -211,7 +211,7 @@ export default function TrainingMaxesForm({
           </tbody>
         </table>
       </div>
-      {saveError && <p className={styles.saveError}>{saveError}</p>}
+      {saveError && <p role="alert" className={styles.saveError}>{saveError}</p>}
       <button
         className={styles.saveButton}
         onClick={handleSave}
