@@ -122,6 +122,10 @@
 
 /* The lift a near-miss name offers, as a link-style button inside the note (#2199). */
 .suggestion {
+  /* At least 24 px tall (WCAG 2.2 target size), 44 px on a phone below. */
+  display: inline-block;
+  min-height: 24px;
+  vertical-align: middle;
   padding: 0;
   border: 0;
   background: none;
@@ -156,6 +160,11 @@
   /* Taller rows for a thumb: 5.5 rows of 3rem, so the list ends on screen under the field. */
   .comboList {
     max-height: 16.5rem;
+  }
+
+  /* A thumb-sized target for the near-miss suggestion (#2199). */
+  .suggestion {
+    min-height: 44px;
   }
 
   .comboOption {

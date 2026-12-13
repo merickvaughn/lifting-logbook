@@ -388,6 +388,15 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     await expect(lift).toHaveValue('Bench Press');
     await expect(main(page).getByText(/New lift/)).toHaveCount(0);
   });
+
+  test('at 375 by 812 the near-miss suggestion is a thumb-sized target (#2199)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.fill('Bench Pres');
+    await lift.press('Tab');
+    expect((await box(main(page).getByRole('button', { name: 'Bench Press', exact: true }))).height).toBeGreaterThanOrEqual(44);
+  });
 });
 
 test('at phone size the save confirmation is on screen without scrolling, and a new lift starts with no weight (#2138)', async ({ page }) => {
